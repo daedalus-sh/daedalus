@@ -24,8 +24,10 @@
 # dataset is snapshotted right before the switch, and a failed switch or
 # verify stops the container, rolls the dataset back to THAT snapshot, reverts
 # the commit and switches back. `-r`: the only snapshots newer than it were
-# taken of the failed state, minutes old. The snapshot is kept after a
-# success, as the way back to the old version by hand.
+# taken of the failed state, minutes old. After a success the snapshot just
+# taken is kept, as the way back to the old version by hand, and the target's
+# older pre-update snapshots are destroyed: each was the way back to a version
+# two or more moves behind, and nothing else removes them.
 #
 # The root helper's `version-update` verb (version-update.nix), one run at a
 # time, the request its run file's payload (host/lib.sh take_request). Runs as
@@ -252,6 +254,20 @@ else
     rollback_all
     fail verifying "$CONTAINER is not running after the switch — rolled back"
   fi
+fi
+
+# --- prune ----------------------------------------------------------------
+# A failed destroy is logged, never fatal: the update itself succeeded.
+if [ -n "$SNAPSHOT" ]; then
+  while read -r old; do
+    case "$old" in
+    "$SNAPSHOT") ;;
+    "$DATASET@daedalus-pre-$TARGET-"*)
+      log_run "$LOGFILE" zfs destroy "$old" ||
+        log_line "$LOGFILE" "could not destroy $old"
+      ;;
+    esac
+  done < <(zfs list -H -t snapshot -o name -d 1 "$DATASET" 2>/dev/null || true)
 fi
 
 # --- push -----------------------------------------------------------------
