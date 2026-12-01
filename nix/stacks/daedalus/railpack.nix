@@ -14,7 +14,7 @@
 # mise is the third artifact of that release. `prepare` resolves versions by
 # running mise ON THE HOST, and railpack gets it by downloading
 # github.com/jdx/mise's release tarball with no checksum into a writable cache
-# (v0.43.1 core/mise/install.go). Its `ensureInstalled` only stats
+# (v0.44.0 core/mise/install.go). Its `ensureInstalled` only stats
 # `<InstallDir>/mise-<Version>` — InstallDir is /tmp/railpack/mise
 # (core/mise/mise.go), Version is core/mise/version.txt — and downloads when
 # the file is absent. So the build agent binds `miseBinary` read-only at
@@ -50,8 +50,8 @@
 }:
 
 let
-  version = "0.43.1";
-  # railpack v0.43.1's core/mise/version.txt — moves with `version`.
+  version = "0.44.0";
+  # railpack v0.44.0's core/mise/version.txt — moves with `version`.
   miseVersion = "2026.11.12";
 
   railpack = pkgs.stdenvNoCC.mkDerivation {
@@ -60,8 +60,8 @@ let
 
     src = pkgs.fetchurl {
       url = "https://github.com/railwayapp/railpack/releases/download/v${version}/railpack-v${version}-x86_64-unknown-linux-musl.tar.gz";
-      # = GitHub's asset digest sha256:248a8f60f36854aabed6124113631078a802de3461660855fc4de9c26065c1fb
-      hash = "sha256-ejhJposvFC3NnPrmjJHF1cs7q0sedJ/Hls2RkKOBHqA=";
+      # = GitHub's asset digest sha256:50b55b6762321c4eb2a2b8850ea0ffcb70b3250f1a2b15519b4901b17ce09411
+      hash = "sha256-ULVbZ2IyHE6yoriFDqD/y3CzJQ8aKxVRm0kBsXzglBE=";
     };
 
     # The tarball has no top-level directory: LICENSE, README.md, railpack.
@@ -110,7 +110,7 @@ let
 
     # No `--version` install check: mise looks for updates over the network
     # when asked, and the sandbox has none. Checked by hand at pin time
-    # ("2026.10.14 linux-x64 (2026-10-18)"); railpack never re-checks a present
+    # ("2026.11.12 linux-x64 (2026-11-21)"); railpack never re-checks a present
     # binary.
     installPhase = ''
       runHook preInstall
@@ -133,7 +133,7 @@ in
     fleet.builder = {
       inherit railpack;
       # Same release as `version` above — bumped together, never apart.
-      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:1f0bb3015946a77d33555756abdceb31885025763c63363ccfb27d83ad919ff9";
+      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:ca7b4f62a572e1910cf51dc181bd5b51111a07efe6604f80536e16a9923ffae2";
       miseBinary = "${mise}/bin/mise";
       misePath = "/tmp/railpack/mise/mise-${miseVersion}";
     };
