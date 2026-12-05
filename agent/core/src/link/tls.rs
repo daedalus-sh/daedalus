@@ -818,6 +818,52 @@ mod tests {
         );
     }
 
+    /// A machine built before the hybrid offers X25519 alone (ring's provider
+    /// here): this controller still admits it, on X25519.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_peer_without_the_hybrid_still_connects() {
+        let (node, ctl) = (id(1), id(2));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_cfg = server_config(&ctl).unwrap();
+        let server = std::thread::spawn(move || {
+            let (sock, _) = listener.accept().unwrap();
+            let s = Tls::server(sock, server_cfg, Duration::from_secs(5)).unwrap();
+            (
+                s.conn.negotiated_key_exchange_group().map(|g| g.name()),
+                s.peer_key(),
+            )
+        });
+        let ring = rustls::crypto::ring::default_provider();
+        let old = rustls::crypto::CryptoProvider {
+            cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256],
+            kx_groups: vec![rustls::crypto::ring::kx_group::X25519],
+            ..ring
+        };
+        let pin = digest(ctl.public_key().as_bytes());
+        let (certs, key) = certificate_and_key(&node);
+        let config = ClientConfig::builder_with_provider(Arc::new(old))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(PinnedController::armed(pin)))
+            .with_client_auth_cert(certs, key)
+            .unwrap();
+        let c = Tls::client(
+            TcpStream::connect(addr).unwrap().into(),
+            Arc::new(config),
+            &server_name_for(pin),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        let group = c.conn.negotiated_key_exchange_group().map(|g| g.name());
+        assert_eq!(group, Some(rustls::NamedGroup::X25519));
+        let (group, peer) = server.join().unwrap();
+        assert_eq!(group, Some(rustls::NamedGroup::X25519));
+        assert_eq!(peer, Some(*node.public_key().as_bytes()));
+    }
+
     /// aws-lc-rs's provider, offering the hybrid and nothing else: the
     /// handshake completes only if this provider's X25519MLKEM768 lays out
     /// its shares and its secret as theirs does.
