@@ -225,8 +225,10 @@ in
         Restart = "always";
         RestartSec = "2s";
         # 64 PTYs (a few descriptors each), the nodes' connections, and what
-        # the terminals' own children open.
-        LimitNOFILE = 8192;
+        # the terminals' own children open: the soft limit. The hard one stays
+        # systemd's default, because a terminal's `podman exec` sets the
+        # container's own limits (Podman 6) and may not raise past it.
+        LimitNOFILE = "8192:524288";
       };
     };
 
