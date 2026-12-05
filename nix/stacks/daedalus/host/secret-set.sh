@@ -67,15 +67,16 @@ fail() {
   exit 1
 }
 
-# sops with the host's identity.
-#
-# The identity is derived from the SSH host key by ssh-to-age through
-# SOPS_AGE_KEY_CMD, so it lives in a pipe for the length of one call and is
-# never written to a file or an environment variable — sops-nix derives the
-# same identity the same way at activation, which is why this box's own
-# recipient in .sops.yaml matches it. $HOSTKEY is read by root, at its own
-# path, and by nothing else. HOME is an empty private directory, so sops
-# finds no other identity (root's, an age keys.txt) to try.
+# sops with the host's identity, the one sops-nix decrypts with at activation,
+# which is why this box's own recipient in .sops.yaml matches it. It is one
+# of two, as the host chose (sops.age.*):
+#   - an age key file ($HOST_AGE_KEY), read in place by root;
+#   - the SSH host key ($HOSTKEY), from which ssh-to-age derives the identity
+#     through SOPS_AGE_KEY_CMD, so it lives in a pipe for the length of one
+#     call and is never written to a file or an environment variable.
+# Either is read by root, at its own path, and by nothing else. HOME is an
+# empty private directory, so sops finds no other identity (root's, an age
+# keys.txt) to try.
 #
 # sops runs as root, so it opens nothing in the operator's tree by name: it
 # stands in $SOPS_DIR, a root-private directory holding a copy of the site's
@@ -86,9 +87,14 @@ fail() {
 # never finds another.
 sops_host() {
   (
-    cd "$SOPS_DIR" &&
+    cd "$SOPS_DIR" || exit 1
+    if [ -n "$HOST_AGE_KEY" ]; then
+      SOPS_AGE_KEY_FILE="$HOST_AGE_KEY" HOME="$SOPS_HOME" \
+        "$SOPS" --config "$SOPS_DIR/.sops.yaml" "$@"
+    else
       SOPS_AGE_KEY_CMD="$SSH_TO_AGE -private-key -i $HOSTKEY" HOME="$SOPS_HOME" \
         "$SOPS" --config "$SOPS_DIR/.sops.yaml" "$@"
+    fi
   )
 }
 
@@ -102,7 +108,8 @@ SOPS_HOME="$(mktemp -d)"
 SOPS_DIR="$(mktemp -d)"
 trap 'rm -rf "$REQ" "$WORK" "$SEALED" "$SOPS_HOME" "$SOPS_DIR"' EXIT
 
-[ -r "$HOSTKEY" ] || fail "cannot read the host key $HOSTKEY"
+HOST_IDENTITY="${HOST_AGE_KEY:-$HOSTKEY}"
+[ -n "$HOST_IDENTITY" ] && [ -r "$HOST_IDENTITY" ] || fail "cannot read the host's sops identity $HOST_IDENTITY"
 take_request >"$REQ" || exit 1
 
 APP="$(jq -r '.selectors.app // ""' "$REQ")"

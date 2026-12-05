@@ -8,11 +8,16 @@
 # Rootless-podman note: secrets read by containers need
 # `owner = <the operator>` — podman runs as the operator and reads env files /
 # bind-mount sources with their uid before the userns remap.
-_:
+{ lib, ... }:
 
 {
-  # The host's decryption identity, derived from its SSH host key at
-  # activation. Rotating the host key means re-encrypting (sops updatekeys)
-  # with the new recipient — do that BEFORE the old key is destroyed.
-  sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+  # The host's decryption identity: by default derived from its SSH host key
+  # at activation. A host that wants another — an age key file of its own,
+  # which is what a post-quantum recipient needs, since none can be derived
+  # from an SSH key — sets `sops.age.keyFile` and empties this list. The file
+  # must be on a filesystem mounted before activation.
+  #
+  # Changing the identity means re-encrypting (sops updatekeys) with the new
+  # recipient — do that BEFORE the old key is destroyed.
+  sops.age.sshKeyPaths = lib.mkDefault [ "/etc/ssh/ssh_host_ed25519_key" ];
 }

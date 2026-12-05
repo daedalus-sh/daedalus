@@ -8,6 +8,9 @@ the first switch, replace each with real ciphertext:
    (`ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub`) so it decrypts at
    activation, and your own age key so a clone anywhere plus that key is
    the whole recovery path.
+   For post-quantum recipients use age key files instead (`age-keygen -pq`):
+   one on the box, named by `sops.age.keyFile` with `sops.age.sshKeyPaths`
+   emptied, and your own.
 2. Create each file with `sops` in the format its reader expects:
 
    | File | Format | Contents |

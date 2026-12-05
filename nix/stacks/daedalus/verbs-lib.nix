@@ -105,16 +105,18 @@ let
       // {
         PREV_DIR = prevDir;
         SITE_LOCK = siteLock;
-        # The identity sops opens the sealed value with, read by root alone.
-        HOSTKEY = lib.head config.sops.age.sshKeyPaths;
+        # The identity sops opens the sealed value with, read by root alone:
+        # the host's age key file when it names one, else its SSH host key.
+        HOST_AGE_KEY = if config.sops.age.keyFile != null then config.sops.age.keyFile else "";
+        HOSTKEY = if config.sops.age.sshKeyPaths != [ ] then lib.head config.sops.age.sshKeyPaths else "";
         SITE_DIR = config.fleet.site.path;
         SECRET_APPS = lib.concatStringsSep " " secretApps;
         # sopsStatic, the same binary the container bind-mounts. Nothing here
         # runs in a container, but `pkgs.sops` would be a SECOND 49 MB sops in
         # the system closure for no difference in behaviour.
         SOPS = "${sopsStatic}/bin/sops";
-        # The same derivation sops-nix uses at activation, which is why the
-        # identity it produces matches the `age13…` recipient in site/.sops.yaml.
+        # For a host on its SSH key: the same derivation sops-nix uses at
+        # activation, so the identity matches that recipient in site/.sops.yaml.
         SSH_TO_AGE = "${pkgs.ssh-to-age}/bin/ssh-to-age";
       };
     files = [
