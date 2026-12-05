@@ -98,7 +98,8 @@ the change is refused).
   certificate mandatory. A key the set does not hold gets `access_denied`,
   which a TLS 1.3 client reads on its **first read**, not at connect. The
   daedalus agent's own client (its pure-Rust provider) meets it on X25519 +
-  ChaCha20-Poly1305, proven by `interop/`.
+  ChaCha20-Poly1305, proven by `interop/`: ring has no ML-KEM, so the
+  post-quantum hybrid the agent prefers is not used on this link.
 - **Before admission** a connection holds a pre-auth slot and has 5 s to
   finish the handshake. Two pools, neither able to starve the other:
   - **the network**: 32 in all, 3 per source address (an IPv6 /64 is one), as

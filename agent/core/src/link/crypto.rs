@@ -1,9 +1,11 @@
 //! The primitives rustls runs the controller link on, all pure Rust: one
-//! TLS 1.3 suite (`TLS13_CHACHA20_POLY1305_SHA256`), one key exchange
-//! (X25519) and one signature scheme (ed25519) — the only kind of key an
-//! agent has. rustls does the protocol; this file hands it the maths from
-//! the RustCrypto and dalek crates (`chacha20poly1305`, `sha2`, `hmac`,
-//! `x25519-dalek`, `ed25519-dalek`) and the OS's random numbers.
+//! TLS 1.3 suite (`TLS13_CHACHA20_POLY1305_SHA256`), two key exchanges (the
+//! post-quantum hybrid X25519MLKEM768, which both ends prefer, and X25519
+//! for a peer built before it) and one signature scheme (ed25519) — the only
+//! kind of key an agent has. rustls does the protocol; this file hands it
+//! the maths from the RustCrypto and dalek crates (`chacha20poly1305`,
+//! `sha2`, `hmac`, `x25519-dalek`, `ml-kem`, `ed25519-dalek`) and the OS's
+//! random numbers.
 //!
 //! Why not rustls' ring provider: ring is C and assembly, built by a C
 //! compiler for each target, and the link must build without one on every
@@ -14,7 +16,8 @@
 //! sequence number, the TLS 1.3 additional data, the content type appended
 //! inside the ciphertext), and a test on Linux runs a handshake and a record
 //! in each direction between this provider and ring's, so a mistake here
-//! cannot hide behind both ends sharing it.
+//! cannot hide behind both ends sharing it. ring has no ML-KEM, so that test
+//! meets on X25519; the hybrid is checked the same way against aws-lc-rs.
 
 use std::sync::Arc;
 
@@ -22,14 +25,16 @@ use chacha20poly1305::aead::{AeadInPlace, KeyInit};
 use chacha20poly1305::ChaCha20Poly1305;
 use ed25519_dalek::Signer as _;
 use hmac::Mac;
+use ml_kem::{Decapsulate as _, KeyExport as _};
 use rustls::crypto::cipher::{
     make_tls13_aad, AeadKey, InboundOpaqueMessage, InboundPlainMessage, Iv, MessageDecrypter,
     MessageEncrypter, Nonce, OutboundOpaqueMessage, OutboundPlainMessage, PrefixedPayload,
     Tls13AeadAlgorithm, UnsupportedOperationError,
 };
 use rustls::crypto::{
-    hash, hmac as rhmac, tls13::HkdfUsingHmac, ActiveKeyExchange, CryptoProvider, GetRandomFailed,
-    KeyProvider, SecureRandom, SharedSecret, SupportedKxGroup, WebPkiSupportedAlgorithms,
+    hash, hmac as rhmac, tls13::HkdfUsingHmac, ActiveKeyExchange, CompletedKeyExchange,
+    CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom, SharedSecret, SupportedKxGroup,
+    WebPkiSupportedAlgorithms,
 };
 use rustls::pki_types::{
     alg_id, AlgorithmIdentifier, InvalidSignature, PrivateKeyDer, SignatureVerificationAlgorithm,
@@ -47,7 +52,7 @@ use zeroize::{Zeroize, Zeroizing};
 pub fn provider() -> Arc<CryptoProvider> {
     Arc::new(CryptoProvider {
         cipher_suites: vec![TLS13_CHACHA20_POLY1305_SHA256],
-        kx_groups: vec![&X25519],
+        kx_groups: vec![&X25519MLKEM768, &X25519],
         signature_verification_algorithms: ALGORITHMS,
         secure_random: &OsRandom,
         key_provider: &Ed25519Keys,
@@ -242,20 +247,28 @@ impl MessageDecrypter for ChaChaRecords {
 
 // ── key exchange ──────────────────────────────────────────────────────────
 
+/// Fresh bytes from the OS; a failing RNG is an error, not a panic.
+fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
+    use rand_core::RngCore;
+    let mut bytes = Zeroizing::new([0u8; N]);
+    rand_core::OsRng
+        .try_fill_bytes(&mut bytes[..])
+        .map_err(|_| Error::FailedToGetRandomBytes)?;
+    Ok(bytes)
+}
+
+fn bad_share() -> Error {
+    rustls::PeerMisbehaved::InvalidKeyShare.into()
+}
+
 #[derive(Debug)]
 struct X25519Group;
 
 static X25519: X25519Group = X25519Group;
 
 impl SupportedKxGroup for X25519Group {
-    /// A fresh secret from the OS; a failing RNG is an error, not a panic.
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        use rand_core::RngCore;
-        let mut secret = Zeroizing::new([0u8; 32]);
-        rand_core::OsRng
-            .try_fill_bytes(&mut secret[..])
-            .map_err(|_| Error::FailedToGetRandomBytes)?;
-        Ok(Box::new(X25519Exchange::from_secret(secret)))
+        Ok(Box::new(X25519Exchange::from_secret(random()?)))
     }
 
     fn name(&self) -> NamedGroup {
@@ -276,20 +289,22 @@ impl X25519Exchange {
         let public = x25519_dalek::x25519(*secret, x25519_dalek::X25519_BASEPOINT_BYTES);
         Self { secret, public }
     }
-}
 
-impl ActiveKeyExchange for X25519Exchange {
-    fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
-        let peer: [u8; 32] = peer_pub_key
-            .try_into()
-            .map_err(|_| Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
+    fn shared(&self, peer_pub_key: &[u8]) -> Result<Zeroizing<[u8; 32]>, Error> {
+        let peer: [u8; 32] = peer_pub_key.try_into().map_err(|_| bad_share())?;
         let shared = Zeroizing::new(x25519_dalek::x25519(*self.secret, peer));
         // RFC 8446 §7.4.2 / RFC 7748 §6.1: an all-zero result is a
         // small-order peer key. Checked without an early exit.
         if shared.iter().fold(0u8, |acc, b| acc | b) == 0 {
-            return Err(rustls::PeerMisbehaved::InvalidKeyShare.into());
+            return Err(bad_share());
         }
-        Ok(SharedSecret::from(&shared[..]))
+        Ok(shared)
+    }
+}
+
+impl ActiveKeyExchange for X25519Exchange {
+    fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
+        Ok(SharedSecret::from(&self.shared(peer_pub_key)?[..]))
     }
 
     fn pub_key(&self) -> &[u8] {
@@ -298,6 +313,123 @@ impl ActiveKeyExchange for X25519Exchange {
 
     fn group(&self) -> NamedGroup {
         NamedGroup::X25519
+    }
+}
+
+/// X25519MLKEM768 (draft-ietf-tls-ecdhe-mlkem): ML-KEM-768 and X25519 run
+/// side by side, and the secret is both results, ML-KEM's first. A recorded
+/// handshake stays closed unless both are broken, so a quantum computer that
+/// undoes X25519 still faces ML-KEM, and a flaw in ML-KEM still faces X25519.
+///
+/// The two ends do different work. The client makes an ML-KEM key pair and
+/// sends its encapsulation key beside an X25519 share (`start`, `complete`);
+/// the server encapsulates to that key and answers with the ciphertext
+/// beside its own X25519 share (`start_and_complete`).
+#[derive(Debug)]
+struct X25519MlKem768Group;
+
+static X25519MLKEM768: X25519MlKem768Group = X25519MlKem768Group;
+
+/// ML-KEM-768's encapsulation key and ciphertext (FIPS 203, table 3).
+const MLKEM_KEY: usize = 1184;
+const MLKEM_CIPHERTEXT: usize = 1088;
+
+/// The secret both ends derive: ML-KEM's 32 bytes, then X25519's.
+fn hybrid_secret(mut kem: ml_kem::B32, x25519: &[u8; 32]) -> SharedSecret {
+    let mut both = Zeroizing::new([0u8; 64]);
+    both[..32].copy_from_slice(&kem);
+    both[32..].copy_from_slice(x25519);
+    kem.as_mut_slice().zeroize();
+    SharedSecret::from(&both[..])
+}
+
+impl SupportedKxGroup for X25519MlKem768Group {
+    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
+        let seed = random::<64>()?;
+        let kem = ml_kem::DecapsulationKey768::from_seed(ml_kem::Seed::from(*seed));
+        let x25519 = X25519Exchange::from_secret(random()?);
+        let mut public = Vec::with_capacity(MLKEM_KEY + 32);
+        public.extend_from_slice(&kem.encapsulation_key().to_bytes());
+        public.extend_from_slice(&x25519.public);
+        Ok(Box::new(HybridExchange {
+            kem,
+            x25519,
+            public,
+        }))
+    }
+
+    fn start_and_complete(&self, peer_pub_key: &[u8]) -> Result<CompletedKeyExchange, Error> {
+        if peer_pub_key.len() != MLKEM_KEY + 32 {
+            return Err(bad_share());
+        }
+        let (key, peer_x25519) = peer_pub_key.split_at(MLKEM_KEY);
+        // `new` runs FIPS 203 §7.2's check on the key: every coefficient
+        // below the modulus.
+        let key = ml_kem::EncapsulationKey768::new(key.try_into().map_err(|_| bad_share())?)
+            .map_err(|_| bad_share())?;
+        let message = random::<32>()?;
+        let (ciphertext, kem) = key.encapsulate_deterministic(&ml_kem::B32::from(*message));
+        let x25519 = X25519Exchange::from_secret(random()?);
+        let shared = x25519.shared(peer_x25519)?;
+        let mut pub_key = Vec::with_capacity(MLKEM_CIPHERTEXT + 32);
+        pub_key.extend_from_slice(&ciphertext);
+        pub_key.extend_from_slice(&x25519.public);
+        Ok(CompletedKeyExchange {
+            group: NamedGroup::X25519MLKEM768,
+            pub_key,
+            secret: hybrid_secret(kem, &shared),
+        })
+    }
+
+    fn name(&self) -> NamedGroup {
+        NamedGroup::X25519MLKEM768
+    }
+}
+
+/// The client's half: its ML-KEM decapsulation key and X25519 scalar (both
+/// wiped when dropped), and the share it sent, the encapsulation key then
+/// the X25519 public key.
+struct HybridExchange {
+    kem: ml_kem::DecapsulationKey768,
+    x25519: X25519Exchange,
+    public: Vec<u8>,
+}
+
+impl ActiveKeyExchange for HybridExchange {
+    fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
+        if peer_pub_key.len() != MLKEM_CIPHERTEXT + 32 {
+            return Err(bad_share());
+        }
+        let (ciphertext, peer_x25519) = peer_pub_key.split_at(MLKEM_CIPHERTEXT);
+        let shared = self.x25519.shared(peer_x25519)?;
+        // Decapsulation never fails: a ciphertext made for another key
+        // yields a secret the server does not have, and the handshake ends
+        // at the first record.
+        let kem = self
+            .kem
+            .decapsulate(ciphertext.try_into().map_err(|_| bad_share())?);
+        Ok(hybrid_secret(kem, &shared))
+    }
+
+    /// The X25519 share alone, which rustls offers beside the hybrid one: a
+    /// peer that only knows X25519 picks it without a second round trip.
+    fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
+        Some((NamedGroup::X25519, &self.x25519.public))
+    }
+
+    fn complete_hybrid_component(
+        self: Box<Self>,
+        peer_pub_key: &[u8],
+    ) -> Result<SharedSecret, Error> {
+        Ok(SharedSecret::from(&self.x25519.shared(peer_pub_key)?[..]))
+    }
+
+    fn pub_key(&self) -> &[u8] {
+        &self.public
+    }
+
+    fn group(&self) -> NamedGroup {
+        NamedGroup::X25519MLKEM768
     }
 }
 
@@ -505,6 +637,51 @@ mod tests {
         assert!(kx.complete(&[0u8; 32]).is_err());
         let kx = X25519.start().unwrap();
         assert!(kx.complete(&[1u8; 31]).is_err());
+    }
+
+    /// The two ends of the hybrid reach one 64-byte secret, and a share of
+    /// the wrong size, a key with a coefficient past the modulus or a
+    /// small-order X25519 point is refused.
+    #[test]
+    fn the_hybrid_agrees_and_refuses_bad_shares() {
+        let client = X25519MLKEM768.start().unwrap();
+        let share = client.pub_key().to_vec();
+        assert_eq!(share.len(), MLKEM_KEY + 32);
+        let server = X25519MLKEM768.start_and_complete(&share).unwrap();
+        assert_eq!(server.group, NamedGroup::X25519MLKEM768);
+        assert_eq!(server.pub_key.len(), MLKEM_CIPHERTEXT + 32);
+        let secret = client.complete(&server.pub_key).unwrap();
+        assert_eq!(secret.secret_bytes().len(), 64);
+        assert_eq!(secret.secret_bytes(), server.secret.secret_bytes());
+
+        // Too short, and the X25519 half all zeroes.
+        assert!(X25519MLKEM768.start_and_complete(&share[1..]).is_err());
+        let mut small = share.clone();
+        small[MLKEM_KEY..].fill(0);
+        assert!(X25519MLKEM768.start_and_complete(&small).is_err());
+        // The first coefficient set to 0xfff, past the modulus 3329.
+        let mut unreduced = share.clone();
+        unreduced[0] = 0xff;
+        unreduced[1] |= 0x0f;
+        assert!(X25519MLKEM768.start_and_complete(&unreduced).is_err());
+
+        let client = X25519MLKEM768.start().unwrap();
+        assert!(client.complete(&server.pub_key[1..]).is_err());
+        let client = X25519MLKEM768.start().unwrap();
+        let mut small = server.pub_key.clone();
+        small[MLKEM_CIPHERTEXT..].fill(0);
+        assert!(client.complete(&small).is_err());
+    }
+
+    /// A ciphertext made for another key gives a secret the server does not
+    /// hold: ML-KEM rejects implicitly, so the two halves differ.
+    #[test]
+    fn a_ciphertext_for_another_key_gives_another_secret() {
+        let other = X25519MLKEM768.start().unwrap();
+        let server = X25519MLKEM768.start_and_complete(other.pub_key()).unwrap();
+        let client = X25519MLKEM768.start().unwrap();
+        let secret = client.complete(&server.pub_key).unwrap();
+        assert_ne!(secret.secret_bytes(), server.secret.secret_bytes());
     }
 
     fn unhex<const N: usize>(s: &str) -> [u8; N] {

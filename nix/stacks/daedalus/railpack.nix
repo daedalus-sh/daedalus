@@ -14,7 +14,7 @@
 # mise is the third artifact of that release. `prepare` resolves versions by
 # running mise ON THE HOST, and railpack gets it by downloading
 # github.com/jdx/mise's release tarball with no checksum into a writable cache
-# (v0.44.0 core/mise/install.go). Its `ensureInstalled` only stats
+# (v0.45.0 core/mise/install.go). Its `ensureInstalled` only stats
 # `<InstallDir>/mise-<Version>` — InstallDir is /tmp/railpack/mise
 # (core/mise/mise.go), Version is core/mise/version.txt — and downloads when
 # the file is absent. So the build agent binds `miseBinary` read-only at
@@ -50,8 +50,8 @@
 }:
 
 let
-  version = "0.44.0";
-  # railpack v0.44.0's core/mise/version.txt — moves with `version`.
+  version = "0.45.0";
+  # railpack v0.45.0's core/mise/version.txt — moves with `version`.
   miseVersion = "2026.11.12";
 
   railpack = pkgs.stdenvNoCC.mkDerivation {
@@ -60,8 +60,8 @@ let
 
     src = pkgs.fetchurl {
       url = "https://github.com/railwayapp/railpack/releases/download/v${version}/railpack-v${version}-x86_64-unknown-linux-musl.tar.gz";
-      # = GitHub's asset digest sha256:50b55b6762321c4eb2a2b8850ea0ffcb70b3250f1a2b15519b4901b17ce09411
-      hash = "sha256-ULVbZ2IyHE6yoriFDqD/y3CzJQ8aKxVRm0kBsXzglBE=";
+      # = GitHub's asset digest sha256:532518acd96b20b2589c91f64e55864a2db1920731b92baa78db3f23e5055fa2
+      hash = "sha256-UyUYrNlrILJYnJH2TlWGSi2xkgcxuSuqeNs/I+UFX6I=";
     };
 
     # The tarball has no top-level directory: LICENSE, README.md, railpack.
@@ -133,7 +133,7 @@ in
     fleet.builder = {
       inherit railpack;
       # Same release as `version` above — bumped together, never apart.
-      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:ca7b4f62a572e1910cf51dc181bd5b51111a07efe6604f80536e16a9923ffae2";
+      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:3620d603951c274718afae19c23b6fb86cfa1b2a48b0b5e107b8c8e8d6a2ef01";
       miseBinary = "${mise}/bin/mise";
       misePath = "/tmp/railpack/mise/mise-${miseVersion}";
     };

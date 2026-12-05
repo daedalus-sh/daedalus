@@ -2,8 +2,8 @@
 //! (`daedalus_agent::link::tls::Client` — its pure-Rust provider, its
 //! self-signed certificate, its SHA-256 pin) against the host's server config
 //! (santree-remote-tls, ring). Both speak TLS 1.3 with ed25519 and nothing
-//! else, so they meet on X25519 + ChaCha20-Poly1305, the one suite the agent
-//! offers.
+//! else, and ring has no ML-KEM, so they meet on X25519 + ChaCha20-Poly1305
+//! from the share the agent sends beside its hybrid one.
 //!
 //! - an allowed node key completes the handshake and gets `hello` answered;
 //! - a key outside the allow-list completes its side of the handshake (TLS

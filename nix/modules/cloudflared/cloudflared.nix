@@ -178,6 +178,11 @@ in
         "--metrics"
         "0.0.0.0:2000"
         "--no-autoupdate"
+        # Post-quantum key exchange or no tunnel: without it cloudflared
+        # prefers the hybrid but may settle on a classical curve. It also
+        # pins the transport to QUIC, so a network that drops UDP 7844 has
+        # no HTTP/2 over TCP to fall back to.
+        "--post-quantum"
         "run"
       ];
 

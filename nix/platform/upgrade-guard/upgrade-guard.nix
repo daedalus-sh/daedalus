@@ -325,7 +325,10 @@ in
     (lib.mkIf cfg.bootFallback.enable {
       assertions = [
         {
-          assertion = config.boot.initrd.systemd.enable;
+          # NixOS 26.11 removed the scripted initrd and this option with
+          # it: every initrd there is systemd's.
+          assertion =
+            lib.versionAtLeast config.system.nixos.release "26.11" || config.boot.initrd.systemd.enable;
           message = "fleet.upgradeGuard.bootFallback needs a systemd initrd (boot.initrd.systemd.enable).";
         }
       ];

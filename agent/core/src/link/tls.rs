@@ -746,25 +746,30 @@ mod tests {
         assert!(pair(&client, &ctl, right).0.is_ok());
     }
 
-    /// The provider against ring's, on Linux where ring is built anyway:
-    /// a handshake and a record each way between the two, so the record
-    /// layer cannot be wrong the same way at both ends.
-    #[cfg(target_os = "linux")]
+    /// Two ends of this provider settle on the hybrid, not on X25519.
     #[test]
-    fn this_provider_interoperates_with_rings() {
+    fn two_ends_meet_on_the_hybrid() {
+        let (node, ctl) = (id(1), id(2));
+        let client = Client::new(&node).unwrap();
+        let (c, s) = pair(&client, &ctl, digest(ctl.public_key().as_bytes()));
+        for end in [c.ok().unwrap(), s.unwrap()] {
+            let group = end.conn.negotiated_key_exchange_group().map(|g| g.name());
+            assert_eq!(group, Some(rustls::NamedGroup::X25519MLKEM768));
+        }
+    }
+
+    /// The provider against the two others, on Linux where their C is built
+    /// anyway: a handshake and a record each way with a controller on
+    /// `theirs`, so neither the record layer nor a key exchange can be wrong
+    /// the same way at both ends.
+    #[cfg(target_os = "linux")]
+    fn meets(theirs: rustls::crypto::CryptoProvider, greeting: &'static str) {
         let (node, ctl) = (id(1), id(2));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        // The controller on ring's provider, restricted to the same suite.
         let (certs, key) = certificate_and_key(&ctl);
-        let ring = rustls::crypto::ring::default_provider();
-        let ring = rustls::crypto::CryptoProvider {
-            cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256],
-            kx_groups: vec![rustls::crypto::ring::kx_group::X25519],
-            ..ring
-        };
         let server_cfg = Arc::new(
-            ServerConfig::builder_with_provider(Arc::new(ring))
+            ServerConfig::builder_with_provider(Arc::new(theirs))
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .unwrap()
                 .with_client_cert_verifier(Arc::new(AnyEd25519Machine))
@@ -775,7 +780,7 @@ mod tests {
             let (sock, _) = listener.accept().unwrap();
             let mut s = Tls::server(sock, server_cfg, Duration::from_secs(5)).unwrap();
             let got = recv_line(&mut s);
-            s.send("from ring").unwrap();
+            s.send(greeting).unwrap();
             (got, s.peer_key())
         });
         let pin = digest(ctl.public_key().as_bytes());
@@ -789,9 +794,46 @@ mod tests {
             .map_err(|e| format!("{e:?}"))
             .unwrap();
         c.send("from this provider").unwrap();
-        assert_eq!(recv_line(&mut c), b"from ring");
+        assert_eq!(recv_line(&mut c), greeting.as_bytes());
         let (got, peer) = server.join().unwrap();
         assert_eq!(got, b"from this provider");
         assert_eq!(peer, Some(*node.public_key().as_bytes()));
+    }
+
+    /// ring's provider, restricted to the same suite. It has no ML-KEM, so
+    /// the two settle on X25519 from the share sent beside the hybrid one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn this_provider_interoperates_with_rings() {
+        let ring = rustls::crypto::ring::default_provider();
+        meets(
+            rustls::crypto::CryptoProvider {
+                cipher_suites: vec![
+                    rustls::crypto::ring::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
+                ],
+                kx_groups: vec![rustls::crypto::ring::kx_group::X25519],
+                ..ring
+            },
+            "from ring",
+        );
+    }
+
+    /// aws-lc-rs's provider, offering the hybrid and nothing else: the
+    /// handshake completes only if this provider's X25519MLKEM768 lays out
+    /// its shares and its secret as theirs does.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_hybrid_interoperates_with_aws_lc_rs() {
+        let theirs = rustls::crypto::aws_lc_rs::default_provider();
+        meets(
+            rustls::crypto::CryptoProvider {
+                cipher_suites: vec![
+                    rustls::crypto::aws_lc_rs::cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
+                ],
+                kx_groups: vec![rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768],
+                ..theirs
+            },
+            "from aws-lc-rs",
+        );
     }
 }
