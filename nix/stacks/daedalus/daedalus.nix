@@ -457,13 +457,21 @@ in
     # inherited XDG_DATA_HOME or CONTAINERS_* would point podman at another.
     # Checks run in name order, hence the `z`: after the upgrade guard and the
     # inhibitors, so a switch they refuse builds nothing.
+    #
+    # The RUNNING system's podman is asked first whether the tag is there: on
+    # a release upgrade the new generation's podman may be a major that
+    # cannot open this system's configuration yet, and an image that exists
+    # needs neither.
     system.preSwitchChecks.z-daedalus-image = lib.mkIf (source == "local") ''
       case "''${2:-}" in
         dry-activate) exit 0 ;;
       esac
-      ${pkgs.util-linux}/bin/setpriv --reuid ${config.fleet.operator.user} --regid ${config.fleet.operator.group} --init-groups --inh-caps=-all \
-        ${pkgs.coreutils}/bin/env -i HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} PATH=/run/wrappers/bin \
-        ${localImage.service.serviceConfig.ExecStart}
+      as_operator() {
+        ${pkgs.util-linux}/bin/setpriv --reuid ${config.fleet.operator.user} --regid ${config.fleet.operator.group} --init-groups --inh-caps=-all \
+        ${pkgs.coreutils}/bin/env -i HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} PATH=/run/wrappers/bin "$@"
+      }
+      as_operator /run/current-system/sw/bin/podman image exists ${localImage.image} && exit 0
+      as_operator ${localImage.service.serviceConfig.ExecStart}
     '';
 
     # Its base on System › Updates: the Dockerfile's node, every stage of it. A
