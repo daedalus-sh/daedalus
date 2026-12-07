@@ -104,6 +104,7 @@
         "railpack.nix"
         "root-helper.nix"
         "session-host.nix"
+        "switch-quiet.nix"
         "version-update.nix"
       ];
 
