@@ -232,8 +232,20 @@ function GrafanaLogsBoard({ mcp }: { mcp: boolean }) {
     <LogBoard
       source={{ container: 'grafana' }}
       title="Grafana logs"
-      neighbours={
-        mcp
+      neighbours={[
+        {
+          source: { unit: 'daedalus-switch-quiet.service' },
+          label: 'Rebuild quiet window',
+          role: 'what mutes restart alerts during a rebuild',
+          note: 'Runs on every nixos-rebuild test or switch, including one run by hand, and opens a 25-minute Grafana silence on the restart alerts (container gone, probe failing, 5xx, scrape down). Steps aside when a daedalus Apply or update already holds one. Look here if a rebuild still mailed you.',
+        },
+        {
+          source: { unit: 'daedalus-boot-quiet.service' },
+          label: 'Boot quiet window',
+          role: 'what mutes restart alerts after a boot',
+          note: 'Runs once per boot: waits up to five minutes for Grafana, then opens a 20-minute silence on the same restart alerts. Nothing is dropped; whatever still fires when the window ends is mailed then.',
+        },
+        ...(mcp
           ? [
               {
                 source: { container: 'mcp-grafana' },
@@ -254,8 +266,8 @@ function GrafanaLogsBoard({ mcp }: { mcp: boolean }) {
                 note: 'Renders the bearer from the token unit’s file into an env file LiteLLM reads at start. After a rotation, restart LiteLLM: the render runs again first.',
               },
             ]
-          : undefined
-      }
+          : []),
+      ]}
       foot={
         <p className={FOOT}>
           Rule evaluation, provisioning and notification delivery all land here. An alert that
