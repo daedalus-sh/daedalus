@@ -74,10 +74,15 @@
         };
         merge.conflictstyle = "zdiff3";
         diff.colorMoved = "default";
-        # The repo is operator-owned; root-run git (flake-autoupgrade,
-        # nixos-rebuild's flake eval) would refuse with "dubious
-        # ownership" without this.
-        safe.directory = config.fleet.config.repo;
+        # Both repos are operator-owned; root-run git (flake-autoupgrade,
+        # the update verbs, nixos-rebuild's flake eval) would refuse them
+        # with "dubious ownership" without this. The engine clone is the
+        # `git+file` flake input: Nix opens it whenever the locked rev is
+        # not in its cache, which is every first build after a `nix-gc`.
+        safe.directory = [
+          config.fleet.config.repo
+          "${config.fleet.operator.home}/projects/daedalus"
+        ];
       };
     };
 
