@@ -99,6 +99,10 @@ pub(super) fn handle(
             Some(may_change(peer)),
         )),
         R::SettingsSet(p) => settings_set(shared, peer, p, &crate::core::paths::config_path()),
+        R::ScreenPost(p) => {
+            shared.screen.post(*p).map_err(bad)?;
+            Ok(Value::Null)
+        }
         R::EnrollBegin(_) | R::EnrollFinish(_) | R::EnrollLeave => enroll(shared, peer, req),
     }
 }

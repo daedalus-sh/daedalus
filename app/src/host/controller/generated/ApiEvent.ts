@@ -2,9 +2,10 @@
 import type { NodeLeague } from "./NodeLeague";
 import type { NodeLeft } from "./NodeLeft";
 import type { NodePolicyRequest } from "./NodePolicyRequest";
+import type { NodeScreen } from "./NodeScreen";
 
 /**
  * An event, pushed to a connection that asked for them
  * (`events.subscribe`): what moved, for the app to act on.
  */
-export type ApiEvent = { "e": "nodes.left", "p": NodeLeft } | { "e": "nodes.policy_request", "p": NodePolicyRequest } | { "e": "nodes.league", "p": NodeLeague };
+export type ApiEvent = { "e": "nodes.left", "p": NodeLeft } | { "e": "nodes.policy_request", "p": NodePolicyRequest } | { "e": "nodes.league", "p": NodeLeague } | { "e": "nodes.screen", "p": NodeScreen };

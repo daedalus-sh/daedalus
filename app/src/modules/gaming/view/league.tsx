@@ -1,33 +1,27 @@
 import { useState } from 'react'
-import { Ago } from '../../../components/ago'
-import { NUM_CELL } from '../../../components/modules/parts'
 import { usePoll } from '../../../components/poll'
-import {
-  CELL_NAME,
-  CELL_QUIET,
-  CELL_SUB,
-  TABLE,
-  TABLE_HEAD,
-  TABLE_ROW_DENSE,
-} from '../../../components/table'
-import { CAPTION, FOOT, MONO } from '../../../components/tokens'
-import { Board, BoardGrid, Chip, Facts, Stat, StatStrip } from '../../../components/viz'
+import { ServiceHead } from '../../../components/service-head'
+import { CAPTION } from '../../../components/tokens'
+import { BoardGrid, type Tone } from '../../../components/viz'
 import type { LeagueMachine } from '../../../core/league/read'
-import { compact, duration, num } from '../../../lib/format'
-import type { LiveSummary, LiveTeam } from '../../../lib/league/summary'
+import { ago } from '../../../lib/format'
+import { patchOf } from '../../../lib/league/board'
 import { fetchLeagueGamesFn, fetchLeagueLiveFn } from '../../../server/league'
 import type { GamingData } from '../data'
-import { ChampSelectBoard, ProfileBoard } from './league-champ'
-import { GamesBoard } from './league-games'
-import { RawBoard, StorageBoard } from './league-raw'
+import { ChampSelectBoard, ProfileBoard, QueueBoard } from './league-champ'
+import { FormBoard, GamesBoard } from './league-games'
+import { LiveBoards } from './league-live'
+import { PHASE } from './league-parts'
+import { RawBoard } from './league-raw'
+import { ScreenBoard } from './league-screen'
 
 /**
  * League of Legends, as the machines' agents read it on loopback — the
  * client's API and, during a game, the game's own (agent/src/node/league/).
- * Everything the agent pushes is kept (core/league/): the live picture here,
- * a second by second record of the last few games, and every game's record
- * the client's match history holds. The page reads the live half every
- * second while it is open.
+ * The page follows the moment: in a game, the picture of the game and the
+ * live scoreboard come first; in champion select, the picks; in the
+ * client, the account and the games. It reads the live half every second
+ * and the kept games every fifteen.
  */
 export function LeagueView({ data }: { data: Extract<GamingData, { tab: 'league' }> }) {
   const [live, setLive] = useState(data.live)
@@ -50,227 +44,82 @@ export function LeagueView({ data }: { data: Extract<GamingData, { tab: 'league'
   const m = live.machines[0]
   if (m === undefined) {
     return (
-      <p className={CAPTION}>
-        No machine has reported League of Legends yet. Open the client on a Windows or macOS machine
-        running agent 0.33 or later and this page fills within seconds.
-      </p>
+      <>
+        <Head m={null} patch={null} />
+        <p className={CAPTION}>
+          No machine has reported League of Legends yet. Open the client on a Windows or macOS
+          machine running agent 0.33 or later and this page fills within seconds.
+        </p>
+      </>
     )
   }
-  const phase = m.client?.phase ?? null
+  const phase = m.client?.running ? (m.client.phase ?? null) : null
+  const queueing = phase === 'Lobby' || phase === 'Matchmaking' || phase === 'ReadyCheck'
+  const builds = m.bodies.builds as { version?: unknown } | undefined
+  const patch = patchOf(typeof builds?.version === 'string' ? builds.version : null)
 
   return (
     <>
-      <StatusStrip m={m} />
+      <Head m={m} patch={patch} />
       <BoardGrid>
+        <ScreenBoard m={m} />
         {phase === 'ChampSelect' && m.bodies.champSelect !== undefined && (
           <ChampSelectBoard body={m.bodies.champSelect} champions={m.champions} />
         )}
-        {m.live !== null && <LiveBoards live={m.live} at={m.liveAt} />}
+        {m.live !== null && (
+          <LiveBoards live={m.live} at={m.liveAt} champions={m.champions} patch={patch} />
+        )}
+        {queueing && <QueueBoard m={m} />}
         <ProfileBoard m={m} />
+        <FormBoard games={games.games} />
         <GamesBoard games={games.games} />
-        <RawBoard m={m} />
-        <StorageBoard storage={games.storage} policy={live.policy} />
+        <RawBoard m={m} storage={games.storage} policy={live.policy} />
       </BoardGrid>
     </>
   )
 }
 
-const PHASE: Record<string, string> = {
-  None: 'In the client',
-  Lobby: 'In a lobby',
-  Matchmaking: 'Looking for a match',
-  ReadyCheck: 'Match found',
-  ChampSelect: 'Champion select',
-  GameStart: 'Loading',
-  InProgress: 'In game',
-  Reconnect: 'Reconnecting',
-  WaitingForStats: 'Waiting for stats',
-  PreEndOfGame: 'Game over',
-  EndOfGame: 'Game over',
-}
-
-function StatusStrip({ m }: { m: LeagueMachine }) {
-  const c = m.client
+/** The page's head: the client's patch, where it runs, what it is doing. */
+function Head({ m, patch }: { m: LeagueMachine | null; patch: string | null }) {
+  const c = m?.client ?? null
   const errors = Object.entries(c?.errors ?? {})
+  const verdict: { label: string; tone: Tone } =
+    c === null
+      ? { label: 'not seen', tone: 'muted' }
+      : !c.running
+        ? { label: 'closed', tone: 'muted' }
+        : errors.length > 0
+          ? { label: `${String(errors.length)} reads failing`, tone: 'warn' }
+          : { label: PHASE[c.phase ?? ''] ?? 'running', tone: 'ok' }
   return (
-    <StatStrip>
-      <Stat
-        label="Machine"
-        value={m.name}
-        sub={c === null ? 'never seen the client' : <Ago at={c.at} />}
-      />
-      <Stat
-        label="Client"
-        value={c?.running ? 'running' : 'closed'}
-        tone={c?.running ? 'ok' : 'muted'}
-        sub={c?.install ?? undefined}
-      />
-      <Stat
-        label="Phase"
-        value={c?.phase === null || c === null ? '—' : (PHASE[c.phase] ?? c.phase)}
-      />
-      <Stat
-        label="Game clock"
-        value={m.live === null ? '—' : duration(Math.floor(m.live.gameTime))}
-        sub={m.liveAt === null ? 'no game running' : <Ago at={m.liveAt} />}
-      />
-      <Stat
-        label="Reads"
-        value={errors.length === 0 ? 'clean' : `${String(errors.length)} failing`}
-        tone={errors.length === 0 ? 'ok' : 'warn'}
-        title={errors.map(([k, v]) => `${k}: ${v}`).join('\n')}
-        sub={c?.tls === null || c === null ? undefined : `TLS ${c.tls}`}
-      />
-    </StatStrip>
-  )
-}
-
-function LiveBoards({ live, at }: { live: LiveSummary; at: string | null }) {
-  const teams = Object.entries(live.teams)
-  const mine = live.me.team
-  const order = teams.sort(([a], [b]) => Number(b === mine) - Number(a === mine))
-  const [a, b] = order
-  const diff = a !== undefined && b !== undefined ? a[1].itemGold - b[1].itemGold : null
-  return (
-    <>
-      <Board
-        title={`Live game · ${live.mode ?? ''} · ${duration(Math.floor(live.gameTime))}`}
-        span={12}
-        aside={at === null ? undefined : <Ago at={at} />}
-      >
-        <StatStrip>
-          {order.map(([team, t]) => (
-            <Stat
-              key={team}
-              label={team === mine ? 'Your team' : 'Enemy team'}
-              value={`${String(t.kills)} kills`}
-              sub={`items worth ${compact(t.itemGold)} gold`}
-            />
-          ))}
-          {diff !== null && (
-            <Stat
-              label="Item value lead"
-              value={`${diff >= 0 ? '+' : ''}${compact(diff)}`}
-              tone={diff >= 0 ? 'ok' : 'warn'}
-              sub="your team minus theirs"
-            />
-          )}
-          <Stat label="Your gold" value={num(live.me.gold)} sub={`level ${num(live.me.level)}`} />
-        </StatStrip>
-        {order.map(([team, t]) => (
-          <TeamTable key={team} team={team} t={t} mine={team === mine} me={live.me.riotId} />
-        ))}
-        <p className={FOOT}>
-          Item value is what the items each player holds cost, as the game prices them: the closest
-          thing to a team&apos;s gold the game shows about the other side. Nothing here is hidden
-          from you in the game itself.
-        </p>
-      </Board>
-      <MyStatsBoard live={live} />
-      <EventsBoard live={live} />
-    </>
-  )
-}
-
-function TeamTable({
-  team,
-  t,
-  mine,
-  me,
-}: {
-  team: string
-  t: LiveTeam
-  mine: boolean
-  me: string | null
-}) {
-  return (
-    <table className={TABLE}>
-      <thead>
-        <tr className={TABLE_HEAD}>
-          <th className="text-left">
-            {mine ? 'Your team' : 'Enemy team'} · {team}
-          </th>
-          <th className={NUM_CELL}>Lvl</th>
-          <th className={NUM_CELL}>K / D / A</th>
-          <th className={NUM_CELL}>CS</th>
-          <th className={NUM_CELL}>Wards</th>
-          <th className="text-left">Items</th>
-          <th className={NUM_CELL}>Value</th>
-        </tr>
-      </thead>
-      <tbody>
-        {t.players.map((p) => (
-          <tr key={p.riotId} className={TABLE_ROW_DENSE}>
-            <td>
-              <p className={CELL_NAME}>
-                {p.champion} {p.riotId === me && <Chip tone="accent">you</Chip>}{' '}
-                {p.isDead && <Chip tone="bad">dead {num(p.respawn)}s</Chip>}
-              </p>
-              <p className={CELL_SUB}>
-                {p.riotId} · {p.position ?? '—'} · {p.spells.join(' + ')}
-                {p.keystone !== null && ` · ${p.keystone}`}
-              </p>
-            </td>
-            <td className={NUM_CELL}>{num(p.level)}</td>
-            <td className={NUM_CELL}>
-              {p.kills} / {p.deaths} / {p.assists}
-            </td>
-            <td className={NUM_CELL}>{p.cs}</td>
-            <td className={NUM_CELL}>{num(p.wardScore, 1)}</td>
-            <td className={CELL_QUIET}>
-              {p.items
-                .map((i) => i.name)
-                .filter(Boolean)
-                .join(', ') || '—'}
-            </td>
-            <td className={NUM_CELL}>{compact(p.itemGold)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-/** The active player's champion stats, as the game reports them. */
-function MyStatsBoard({ live }: { live: LiveSummary }) {
-  const rows = Object.entries(live.me.stats)
-    .filter(([, v]) => typeof v === 'number' || typeof v === 'string')
-    .map(([k, v]) => ({
-      k: k.replace(/([A-Z])/g, ' $1').toLowerCase(),
-      v: typeof v === 'number' ? num(v, 2) : String(v),
-    }))
-  return (
-    <Board title="Your champion" span={6}>
-      {rows.length === 0 ? (
-        <p className={CAPTION}>The game reports no stats (spectating?).</p>
-      ) : (
-        <Facts rows={rows} />
-      )}
-    </Board>
-  )
-}
-
-function EventsBoard({ live }: { live: LiveSummary }) {
-  const events = [...live.events].reverse().slice(0, 40)
-  return (
-    <Board title="Events" span={6} aside={`${String(live.events.length)} so far`}>
-      <table className={TABLE}>
-        <tbody>
-          {events.map((e) => (
-            <tr key={e.id} className={TABLE_ROW_DENSE}>
-              <td className={`${CELL_QUIET} w-16`}>{duration(Math.floor(e.time))}</td>
-              <td>
-                <p className={CELL_NAME}>{e.name}</p>
-                <p className={`${CELL_SUB} ${MONO}`}>
-                  {Object.entries(e.detail)
-                    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
-                    .join(' · ')}
-                </p>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Board>
+    <ServiceHead
+      logo="/icon-league-of-legends.svg"
+      name="League of Legends"
+      version={patch === null ? null : `patch ${patch}`}
+      versionNote={m === null ? undefined : `on ${m.name}`}
+      verdict={verdict}
+      compare={
+        c === null || m === null
+          ? []
+          : [
+              {
+                k: 'Last heard',
+                v: ago(c.at, Date.now()),
+                note: `from the agent on ${m.name}`,
+              },
+              { k: 'Installed in', v: c.install, note: 'where the launcher recorded it' },
+              {
+                k: 'Connection',
+                v: c.tls === 'pinned' ? "Riot's certificate" : c.tls === null ? null : 'unverified',
+                note:
+                  c.tls === 'pinned'
+                    ? 'both APIs checked against the root Riot ships'
+                    : 'loopback only, without checking the certificate',
+              },
+              ...errors.map(([k, v]) => ({ k: 'Failing', v: k, note: v })),
+            ]
+      }
+      lede="What the agent reads from the League client: your account, champion select, every game the client lists, and each game you play, second by second."
+    />
   )
 }

@@ -316,6 +316,14 @@ impl Tray {
             Box::new(Watcher::new())
         };
         let session = Worker::start(backing)?;
+        // Pictures of the League game window (node/league/screen/): the tray
+        // is the process in the user's session, which the service is not.
+        #[cfg(windows)]
+        if cfg.telemetry != config::TelemetryLevel::Off {
+            let _ = std::thread::Builder::new()
+                .name("league-screen".into())
+                .spawn(crate::node::league::screen::run_taker);
+        }
         Ok(Self {
             session,
             ui,

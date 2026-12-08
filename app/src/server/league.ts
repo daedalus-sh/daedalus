@@ -1,4 +1,4 @@
-import { asValidator, int, obj, oneOf, str, withMessage } from '../lib/contract/decode'
+import { asValidator, int, nstr, obj, oneOf, str, withMessage } from '../lib/contract/decode'
 import { nodeIdField } from '../lib/contract/fields'
 import { readFn } from './fn'
 
@@ -35,4 +35,26 @@ export const fetchLeagueKeyFn = readFn
   .handler(async ({ data }) => {
     const { readKey } = await import('../core/league/read')
     return readKey(data.node, data.kind, data.key)
+  })
+
+/**
+ * A machine's newest picture of the game (core/league/screen.ts), as a data
+ * URL — or null when it is still the one taken at `since`, so a page that
+ * asks every few seconds moves the megabyte only when there is a new one.
+ */
+export const fetchLeagueScreenFn = readFn
+  .validator(
+    asValidator(withMessage(obj({ node: nodeIdField, since: nstr }), 'expected { node, since }')),
+  )
+  .handler(async ({ data }) => {
+    const { screenSince } = await import('../core/league/screen')
+    const s = screenSince(data.node, data.since)
+    return s === null
+      ? null
+      : {
+          at: s.at,
+          width: s.width,
+          height: s.height,
+          src: `data:image/jpeg;base64,${s.data}`,
+        }
   })

@@ -860,6 +860,24 @@ impl Registry {
                 },
                 Err(err) => bad("league frame", err),
             },
+            // A picture's part, handed on as it came.
+            name::SCREEN => match serde_json::from_value::<crate::link::wire::ScreenPart>(p) {
+                Ok(part) => match part.check() {
+                    Ok(()) => {
+                        self.events
+                            .publish(&crate::api::wire::ApiEvent::NodesScreen(
+                                crate::api::wire::NodeScreen {
+                                    id: id.to_string(),
+                                    part,
+                                },
+                            ));
+                    }
+                    Err(why) => {
+                        tracing::warn!(node = id, why, "link: a screen part refused; dropped");
+                    }
+                },
+                Err(err) => bad("screen part", err),
+            },
             _ => {}
         }
     }

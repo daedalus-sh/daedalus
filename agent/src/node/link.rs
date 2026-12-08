@@ -1010,6 +1010,13 @@ fn converse(
                 }
                 said = Instant::now();
             }
+            // The newest picture of the game, its parts together (league/screen/).
+            for part in shared.screen.take().unwrap_or_default() {
+                if let Err(e) = tls.send(&wire::event(name::SCREEN, &part)) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
+            }
         }
         if said.elapsed() >= cadence.heartbeat {
             if let Err(e) = tls.send(wire::HB_LINE) {

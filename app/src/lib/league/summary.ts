@@ -22,6 +22,11 @@ export const PHASE_KEYS = {
   lobby: '/lol-lobby/v2/lobby',
   search: '/lol-matchmaking/v1/search',
   history: '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19',
+  builds: '/system/v1/builds',
+  honor: '/lol-honor-v2/v1/profile',
+  masteryScore: '/lol-champion-mastery/v1/local-player/champion-mastery-score',
+  region: '/riotclient/region-locale',
+  challenges: '/lol-challenges/v1/summary-player-data/local-player',
 } as const
 
 export type LivePlayer = {
@@ -245,6 +250,7 @@ export function gameSummary(
   const d = o(src.detail)
   if (src.detail !== undefined && n(d.gameId) !== null) {
     put('mode', s(d.gameMode))
+    put('queue', queueName(n(d.queueId)))
     put('durationSecs', n(d.gameDuration))
     const created = n(d.gameCreation)
     if (created !== null) put('startedAt', new Date(created).toISOString())
@@ -286,4 +292,27 @@ function positive(v: unknown): number | null {
 /** The games the match history list names, newest first. */
 export function historyGames(body: unknown): J[] {
   return a(o(o(body).games).games).map(o)
+}
+
+/** Riot's queue ids for the queues people play; another id is named by its number. */
+const QUEUES: Record<number, string> = {
+  400: 'Normal Draft',
+  420: 'Ranked Solo/Duo',
+  430: 'Normal Blind',
+  440: 'Ranked Flex',
+  450: 'ARAM',
+  480: 'Swiftplay',
+  490: 'Quickplay',
+  700: 'Clash',
+  830: 'Co-op vs AI (Intro)',
+  840: 'Co-op vs AI (Beginner)',
+  850: 'Co-op vs AI (Intermediate)',
+  900: 'ARURF',
+  1700: 'Arena',
+  1900: 'URF',
+}
+
+export function queueName(id: number | null): string | null {
+  if (id === null || id <= 0) return null
+  return QUEUES[id] ?? `Queue ${String(id)}`
 }

@@ -1,0 +1,165 @@
+import { NUM_CELL } from '../../../components/modules/parts'
+import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '../../../components/table'
+import { CAPTION, SUB } from '../../../components/tokens'
+import { Chip, Measures, Trend } from '../../../components/viz'
+import type { GameDetail } from '../../../core/league/read'
+import { cn } from '../../../lib/cn'
+import { compact, duration, num } from '../../../lib/format'
+import type { BoardTeam } from '../../../lib/league/board'
+import { ChampIcon, Items, KdaCell } from './league-parts'
+import { JsonFold } from './league-raw'
+
+// One game, opened in place under its row: the final scoreboard out of the
+// match history's record, the game second by second when the agent kept it,
+// and what Riot sent, folded.
+
+export function GameView({ g }: { g: GameDetail }) {
+  const board = g.board
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-foreground/[0.02] p-4 ring-1 ring-hairline">
+      {board === null ? (
+        <p className={CAPTION}>The client has not sent this game&apos;s record yet.</p>
+      ) : (
+        board.teams.map((t, i) => (
+          <TeamBoard key={t.teamId} t={t} first={i === 0} patch={board.patch} />
+        ))
+      )}
+      <Series g={g} />
+      <div className="flex flex-wrap gap-x-1">
+        <JsonFold label="Match record" value={g.bodies.detail} />
+        <JsonFold label="Timeline" value={g.bodies.timeline} />
+        <JsonFold label="End-of-game stats" value={g.bodies.eog} />
+        <JsonFold label="Champion select" value={g.bodies.champSelect} />
+        <JsonFold label="Last live read" value={g.bodies.live} />
+      </div>
+    </div>
+  )
+}
+
+function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: string | null }) {
+  const objectives = [
+    t.towers === null ? null : `${String(t.towers)} towers`,
+    t.dragons === null ? null : `${String(t.dragons)} dragons`,
+    t.barons === null ? null : `${String(t.barons)} barons`,
+  ].filter((x) => x !== null)
+  return (
+    <table className={TABLE}>
+      <thead>
+        <tr className={TABLE_HEAD}>
+          <th className="text-left">
+            <span className="inline-flex items-center gap-2">
+              {first ? 'Your team' : 'Enemy team'}
+              {t.win !== null && (
+                <Chip tone={t.win ? 'ok' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
+              )}
+              <span className="font-normal normal-case tracking-normal">
+                {String(t.kills)} kills · {compact(t.gold)} gold
+                {objectives.length > 0 && ` · ${objectives.join(' · ')}`}
+              </span>
+            </span>
+          </th>
+          <th className={NUM_CELL}>K / D / A</th>
+          <th className={NUM_CELL}>CS</th>
+          <th className={NUM_CELL}>Damage</th>
+          <th className={NUM_CELL}>Gold</th>
+          <th className="text-left">Items</th>
+        </tr>
+      </thead>
+      <tbody>
+        {t.players.map((p) => (
+          <tr key={p.name} className={cn(TABLE_ROW_DENSE, p.me && 'bg-(--accent)/[0.06]')}>
+            <td>
+              <span className="flex items-center gap-2.5">
+                <span className="relative">
+                  <ChampIcon id={p.championId} name={null} size={28} />
+                  {p.level !== null && (
+                    <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-[0.6rem] tabular-nums ring-1 ring-hairline">
+                      {p.level}
+                    </span>
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className={`${CELL_NAME} flex items-center gap-1.5`}>
+                    {p.name.split('#')[0]}
+                    {p.me && <Chip tone="accent">you</Chip>}
+                  </span>
+                  <span className={CELL_SUB}>{num(p.vision)} vision</span>
+                </span>
+              </span>
+            </td>
+            <td className={NUM_CELL}>
+              <KdaCell k={p.kills} d={p.deaths} a={p.assists} />
+            </td>
+            <td className={NUM_CELL}>{num(p.cs)}</td>
+            <td className={NUM_CELL}>{compact(p.damage)}</td>
+            <td className={NUM_CELL}>{compact(p.gold)}</td>
+            <td>
+              <Items ids={p.items} patch={patch} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** The game as the agent read it every second — only the last few games keep it. */
+function Series({ g }: { g: GameDetail }) {
+  const series = g.series
+  const last = series.at(-1)
+  if (series.length < 2 || last === undefined) return null
+  const mine = g.final?.me.team ?? null
+  const teams = Object.keys(last.teams)
+  const ours = teams.find((t) => t === mine) ?? teams[0]
+  const theirs = teams.find((t) => t !== ours)
+  const lead = series.map(
+    (p) =>
+      (ours === undefined ? 0 : (p.teams[ours]?.itemGold ?? 0)) -
+      (theirs === undefined ? 0 : (p.teams[theirs]?.itemGold ?? 0)),
+  )
+  const finalLead = lead.at(-1) ?? 0
+  return (
+    <div className="flex flex-col gap-1">
+      <Measures
+        items={[
+          {
+            k: 'Item lead at the end',
+            v: `${finalLead >= 0 ? '+' : ''}${compact(finalLead)}`,
+            tone: finalLead >= 0 ? 'ok' : 'warn',
+          },
+          { k: 'Biggest lead', v: compact(Math.max(0, ...lead)) },
+          { k: 'Biggest deficit', v: compact(Math.max(0, ...lead.map((x) => -x))) },
+          { k: 'Read', v: `${num(series.length)} times over ${duration(Math.floor(last.t))}` },
+        ]}
+      />
+      <div className="grid gap-x-6 min-[56rem]:grid-cols-2">
+        <div>
+          <p className={SUB}>Your team&apos;s item value</p>
+          <Trend
+            values={series.map((p) => (ours === undefined ? 0 : (p.teams[ours]?.itemGold ?? 0)))}
+            tone="ok"
+            height={70}
+          />
+        </div>
+        <div>
+          <p className={SUB}>The enemy team&apos;s item value</p>
+          <Trend
+            values={series.map((p) =>
+              theirs === undefined ? 0 : (p.teams[theirs]?.itemGold ?? 0),
+            )}
+            tone="warn"
+            height={70}
+          />
+        </div>
+        <div>
+          <p className={SUB}>Your CS</p>
+          <Trend values={series.map((p) => p.me.cs ?? 0)} tone="accent" height={70} />
+        </div>
+        <div>
+          <p className={SUB}>Your unspent gold</p>
+          <Trend values={series.map((p) => p.me.gold ?? 0)} height={70} />
+        </div>
+      </div>
+    </div>
+  )
+}

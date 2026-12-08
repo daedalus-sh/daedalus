@@ -1,22 +1,18 @@
 import { useState } from 'react'
 import { Ago } from '../../../components/ago'
 import { NUM_CELL } from '../../../components/modules/parts'
-import {
-  CELL_MONO,
-  CELL_QUIET,
-  TABLE,
-  TABLE_HEAD,
-  TABLE_ROW_DENSE,
-} from '../../../components/table'
+import { CELL_MONO, CELL_NAME, TABLE, TABLE_ROW_DENSE } from '../../../components/table'
 import { CAPTION, FOOT, MONO } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { Board, Chip } from '../../../components/viz'
-import type { LeagueMachine } from '../../../core/league/read'
+import type { LeagueKey, LeagueMachine } from '../../../core/league/read'
+import { cn } from '../../../lib/cn'
 import { bytes, num } from '../../../lib/format'
 import { fetchLeagueKeyFn } from '../../../server/league'
 
-// Everything the agent pushed, by key: the raw view, for deciding later what
-// the rest of the page (and the MCP tools to come) should read.
+// Everything the agent pushed, by key, grouped by what it is about: the raw
+// view, for deciding later what the rest of the page (and the MCP tools to
+// come) should read. What is kept, and for how long, is its footer.
 
 const PRE = `${MONO} m-0 max-h-[28rem] overflow-auto whitespace-pre rounded-md bg-muted/40 p-3 text-[0.72rem]`
 
@@ -29,7 +25,7 @@ export function JsonFold({ label, value }: { label: string; value: unknown }) {
   const [open, setOpen] = useState(false)
   if (value === null || value === undefined) return null
   return (
-    <div>
+    <div className={open ? 'basis-full' : undefined}>
       <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
         {open ? '▾' : '▸'} {label}
       </Button>
@@ -38,7 +34,38 @@ export function JsonFold({ label, value }: { label: string; value: unknown }) {
   )
 }
 
-export function RawBoard({ m }: { m: LeagueMachine }) {
+/** The groups, in the order they are listed; the first match wins. */
+const GROUPS: { name: string; test: (k: LeagueKey) => boolean }[] = [
+  { name: 'The game', test: (k) => k.kind === 'live' },
+  {
+    name: 'Account',
+    test: (k) =>
+      /^\/(lol-summoner|lol-chat|lol-honor|lol-champion-mastery|lol-challenges|lol-champions|riotclient\/region)/.test(
+        k.key,
+      ),
+  },
+  { name: 'Ranked', test: (k) => k.key.startsWith('/lol-ranked') },
+  {
+    name: 'Lobby, queue and champion select',
+    test: (k) =>
+      /^\/(lol-gameflow|lol-lobby|lol-matchmaking|lol-champ-select|lol-pre-end-of-game|lol-end-of-game)/.test(
+        k.key,
+      ),
+  },
+  { name: 'Match history', test: (k) => k.key.startsWith('/lol-match-history') },
+  { name: 'Client and settings', test: () => true },
+]
+
+export function RawBoard({
+  m,
+  storage,
+  policy,
+}: {
+  m: LeagueMachine
+  storage: { table: string; bytes: number; rows: number }[]
+  policy: { frameGames: number; gamesKept: number }
+}) {
+  const [group, setGroup] = useState<string | null>(null)
   const [shown, setShown] = useState<{
     kind: string
     key: string
@@ -53,76 +80,85 @@ export function RawBoard({ m }: { m: LeagueMachine }) {
     const r = await fetchLeagueKeyFn({ data: { node: m.id, kind: kind as 'lcu', key } })
     if (r !== null) setShown({ kind, key, ...r })
   }
+  const grouped = GROUPS.map((g) => ({ name: g.name, keys: [] as LeagueKey[] }))
+  for (const k of m.keys) {
+    const i = GROUPS.findIndex((g) => g.test(k))
+    grouped[i]?.keys.push(k)
+  }
+  const kept = storage.reduce((t, s) => t + s.bytes, 0)
   return (
-    <Board title="Everything the agent read" span={12} aside={`${String(m.keys.length)} keys`}>
-      <table className={TABLE}>
-        <thead>
-          <tr className={TABLE_HEAD}>
-            <th className="text-left">Source</th>
-            <th className="text-left">Key</th>
-            <th className={NUM_CELL}>Size</th>
-            <th className={NUM_CELL}>Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {m.keys.map((k) => (
-            <tr
-              key={`${k.kind} ${k.key}`}
-              className={`${TABLE_ROW_DENSE} cursor-pointer`}
-              onClick={() => void open(k.kind, k.key)}
-            >
-              <td className={CELL_QUIET}>{k.kind}</td>
-              <td className={CELL_MONO}>
-                {k.key || '(client)'} {k.absent && <Chip>nothing there</Chip>}
-              </td>
-              <td className={NUM_CELL}>{bytes(k.bytes)}</td>
-              <td className={NUM_CELL}>
-                <Ago at={k.at} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {shown !== null && (
-        <>
-          <p className={CAPTION}>
-            <span className={MONO}>{shown.key || '(client)'}</span> as read <Ago at={shown.at} />
-          </p>
-          <JsonView value={shown.body} />
-        </>
-      )}
-      <p className={FOOT}>
-        Every endpoint the agent reads, its newest answer. Click one to see it whole. The client is
-        read on a schedule by phase (champion select and the live game every second, the rest every
-        few seconds to minutes); a key is pushed when it changes, and again every five minutes.
-      </p>
-    </Board>
-  )
-}
-
-export function StorageBoard({
-  storage,
-  policy,
-}: {
-  storage: { table: string; bytes: number; rows: number }[]
-  policy: { frameGames: number; gamesKept: number }
-}) {
-  return (
-    <Board title="What is kept" span={6}>
+    <Board title="What the agent reads" span={12} aside={`${String(m.keys.length)} endpoints`}>
       <table className={TABLE}>
         <tbody>
-          {storage.map((t) => (
-            <tr key={t.table} className={TABLE_ROW_DENSE}>
-              <td className={CELL_MONO}>{t.table}</td>
-              <td className={NUM_CELL}>{num(t.rows)} rows</td>
-              <td className={NUM_CELL}>{bytes(t.bytes)}</td>
-            </tr>
-          ))}
+          {grouped
+            .filter((g) => g.keys.length > 0)
+            .map((g) => {
+              const isOpen = group === g.name
+              const newest = g.keys.reduce((x, k) => (k.at > x ? k.at : x), '')
+              return [
+                <tr
+                  key={g.name}
+                  className={cn(
+                    TABLE_ROW_DENSE,
+                    'cursor-pointer',
+                    isOpen && 'bg-foreground/[0.03]',
+                  )}
+                  onClick={() => setGroup(isOpen ? null : g.name)}
+                >
+                  <td className={CELL_NAME}>
+                    <span className="mr-1.5 inline-block w-3 text-muted-foreground">
+                      {isOpen ? '▾' : '▸'}
+                    </span>
+                    {g.name}
+                  </td>
+                  <td className={NUM_CELL}>{num(g.keys.length)}</td>
+                  <td className={NUM_CELL}>{bytes(g.keys.reduce((t, k) => t + k.bytes, 0))}</td>
+                  <td className={NUM_CELL}>{newest === '' ? '—' : <Ago at={newest} />}</td>
+                </tr>,
+                ...(isOpen
+                  ? g.keys.map((k) => {
+                      const on = shown?.kind === k.kind && shown.key === k.key
+                      return [
+                        <tr
+                          key={`${k.kind} ${k.key}`}
+                          className={cn(
+                            TABLE_ROW_DENSE,
+                            'cursor-pointer',
+                            on && 'bg-foreground/[0.03]',
+                          )}
+                          onClick={() => void open(k.kind, k.key)}
+                        >
+                          <td className={cn(CELL_MONO, 'pl-6')}>
+                            {k.key || 'the client process'} {k.absent && <Chip>nothing there</Chip>}
+                          </td>
+                          <td />
+                          <td className={NUM_CELL}>{bytes(k.bytes)}</td>
+                          <td className={NUM_CELL}>
+                            <Ago at={k.at} />
+                          </td>
+                        </tr>,
+                        on && shown !== null ? (
+                          <tr key={`${k.kind} ${k.key} body`}>
+                            <td colSpan={4} className="pb-3">
+                              <JsonView value={shown.body} />
+                            </td>
+                          </tr>
+                        ) : null,
+                      ]
+                    })
+                  : []),
+              ]
+            })}
         </tbody>
       </table>
       <p className={CAPTION}>
-        Second-by-second frames for the last {policy.frameGames} games; the record of the last{' '}
-        {policy.gamesKept} games (end-of-game stats, match history record and timeline).
+        The client is read by phase: champion select and the game every second, the rest every few
+        seconds to minutes. An endpoint is sent when it changes, and again every five minutes.
+      </p>
+      <p className={FOOT}>
+        Kept: the last {num(policy.gamesKept)} games&apos; records, and the last{' '}
+        {num(policy.frameGames)} second by second: {bytes(kept)} in the database, across{' '}
+        {storage.map((s) => `${s.table} (${num(s.rows)} rows)`).join(', ')}.
       </p>
     </Board>
   )

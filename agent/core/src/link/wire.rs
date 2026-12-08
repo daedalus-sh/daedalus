@@ -90,6 +90,9 @@ pub mod name {
     /// node → controller: one reading of League of Legends (`LeagueFrame`),
     /// handed on to the app as it came and kept by nobody here.
     pub const LEAGUE: &str = "league";
+    /// node → controller: one part of the newest picture of the League game
+    /// window (`ScreenPart`), handed on to the app as it came.
+    pub const SCREEN: &str = "screen";
 }
 
 /// `policy_request`'s parameters: the settings a machine's own user may ask
@@ -368,6 +371,71 @@ impl LeagueFrame {
         }
         if self.kind == LeagueKind::Unknown {
             return Err("a league frame of a kind this controller does not know".into());
+        }
+        Ok(())
+    }
+}
+
+/// node → controller (`screen`): one part of one picture of the League of
+/// Legends game window, taken every few seconds while a game runs. A
+/// picture is a JPEG at the window's own size, base64 encoded and cut into
+/// `parts` lines, because one picture can be more than a line holds
+/// (`MAX_SCREEN_DATA` each). Parts of one picture share its `id` and travel
+/// together, in order; the controller keeps none of them and the app keeps
+/// only the newest whole picture.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenPart {
+    /// The picture: counts up within one run of the taker.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: u64,
+    /// This part's place, from 0, and how many the picture has.
+    pub part: u32,
+    pub parts: u32,
+    /// When it was taken, RFC 3339.
+    pub at: String,
+    /// The picture's size in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// Which window it shows (`game`).
+    pub window: String,
+    /// This part of the base64 JPEG.
+    pub data: String,
+}
+
+/// The most base64 one part carries: well inside a line.
+pub const MAX_SCREEN_DATA: usize = 700 * 1024;
+/// The most parts one picture has (about 5.6 MB of JPEG).
+pub const MAX_SCREEN_PARTS: u32 = 8;
+
+impl ScreenPart {
+    pub fn check(&self) -> Result<(), String> {
+        if self.parts == 0 || self.parts > MAX_SCREEN_PARTS || self.part >= self.parts {
+            return Err(format!(
+                "a picture is 1 to {MAX_SCREEN_PARTS} parts, this one's place among them"
+            ));
+        }
+        if self.data.is_empty() || self.data.len() > MAX_SCREEN_DATA {
+            return Err(format!(
+                "a picture's part carries 1 to {MAX_SCREEN_DATA} bytes"
+            ));
+        }
+        if !self
+            .data
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            return Err("a picture's part is base64".into());
+        }
+        if self.width == 0 || self.height == 0 || self.width > 16_384 || self.height > 16_384 {
+            return Err("a picture is 1 to 16384 pixels a side".into());
+        }
+        if self.at.len() > 64
+            || self.window.is_empty()
+            || self.window.len() > 32
+            || !self.window.bytes().all(|b| b.is_ascii_lowercase())
+        {
+            return Err("a picture's clock or window name is malformed".into());
         }
         Ok(())
     }

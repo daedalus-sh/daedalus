@@ -45,6 +45,7 @@ use crate::core::shared::Shared;
 use crate::link::wire::{self, name, LeagueFrame, LeagueKind};
 use crate::util::Shutdown;
 
+pub mod screen;
 mod source;
 
 /// One tick.

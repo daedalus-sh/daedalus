@@ -476,6 +476,19 @@ const EVENTS: { [E in ApiEvent['e']]: Decoder<Extract<ApiEvent, { e: E }>['p']> 
       body: (v) => v,
     }),
   }),
+  'nodes.screen': obj({
+    id: nodeId,
+    part: obj({
+      id: int,
+      part: int,
+      parts: int,
+      at: str,
+      width: int,
+      height: int,
+      window: str,
+      data: str,
+    }),
+  }),
 }
 
 /** An event as the agent pushed it, decoded; a protocol error for one this app does not know. */

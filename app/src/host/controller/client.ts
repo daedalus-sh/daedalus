@@ -473,6 +473,14 @@ export function controller(): ControllerClient {
             .catch(() => undefined)
           return
         }
+        // A part of a picture of a machine's League game (core/league/screen.ts): memory only.
+        if (event.e === 'nodes.screen') {
+          const part = event.p.part
+          void import('../../core/league/screen')
+            .then((m) => m.takePart(id, part))
+            .catch(() => undefined)
+          return
+        }
         void Promise.all([import('../../core/nodes'), import('../../core/ctx')])
           .then(async ([m, c]) =>
             event.e === 'nodes.left'

@@ -3,6 +3,7 @@
 // frame into series. Every body is Riot's and passes through untyped to the
 // page's raw view; the typed parts are lib/league/summary.ts's.
 
+import { type Scoreboard, scoreboard } from '../../lib/league/board'
 import { apply, type Diff } from '../../lib/league/diff'
 import {
   type GameSummary,
@@ -13,6 +14,7 @@ import {
   PHASE_KEYS,
 } from '../../lib/league/summary'
 import { FRAME_GAMES, GAMES_KEPT, latest } from './ingest'
+import { screenMeta } from './screen'
 
 export type LeagueKey = {
   kind: string
@@ -39,6 +41,8 @@ export type LeagueMachine = {
   bodies: Partial<Record<keyof typeof PHASE_KEYS, Json>>
   live: LiveSummary | null
   liveAt: string | null
+  /** The newest picture of the game window (screen.ts), without its bytes. */
+  screen: { at: string; width: number; height: number } | null
   /** Champion id → name, from the client's champion list (champion select names ids only). */
   champions: Record<number, string>
   keys: LeagueKey[]
@@ -65,6 +69,8 @@ export async function readLive(): Promise<LeagueLive> {
     const cb = (c?.body ?? null) as Record<string, unknown> | null
     const bodies: LeagueMachine['bodies'] = {}
     for (const [name, key] of Object.entries(PHASE_KEYS) as [keyof typeof PHASE_KEYS, string][]) {
+      // The history is the games list's, read from the tables; not sent every second.
+      if (name === 'history') continue
       const f = get('lcu', key)
       if (f !== undefined && f.body !== null) bodies[name] = f.body as Json
     }
@@ -89,6 +95,7 @@ export async function readLive(): Promise<LeagueLive> {
       bodies,
       live: lf?.body == null ? null : liveSummary(lf.body),
       liveAt: lf?.body == null ? null : lf.at,
+      screen: screenMeta(id),
       champions: championNames(get('lcu', CHAMPIONS)?.body),
       keys: [...frames.values()]
         .map((f) => ({
@@ -134,16 +141,28 @@ export async function readGames(limit = 50): Promise<{
   storage: { table: string; bytes: number; rows: number }[]
 }> {
   const r = await import('../../lib/repo/league')
-  const [rows, storage] = await Promise.all([r.listGames(limit), r.sizes()])
+  const [rows, storage, nodes] = await Promise.all([r.listGames(limit), r.sizes(), latest()])
+  // A game from the match history names its champion by id alone.
+  const names: Record<number, string> = {}
+  for (const keys of nodes.values()) {
+    Object.assign(names, championNames(keys.get(`lcu\u0000${CHAMPIONS}`)?.body))
+  }
   return {
-    games: rows.map((g) => ({
-      gameId: g.gameId,
-      startedAt: g.startedAt?.toISOString() ?? null,
-      endedAt: g.endedAt?.toISOString() ?? null,
-      summary: g.summary as GameSummary,
-      frames: g.frames,
-      has: { detail: g.hasDetail, timeline: g.hasTimeline, eog: g.hasEog },
-    })),
+    games: rows.map((g) => {
+      const summary = g.summary as GameSummary
+      const id = summary.championId
+      return {
+        gameId: g.gameId,
+        startedAt: g.startedAt?.toISOString() ?? null,
+        endedAt: g.endedAt?.toISOString() ?? null,
+        summary:
+          summary.champion === null && id !== null && names[id] !== undefined
+            ? { ...summary, champion: names[id] }
+            : summary,
+        frames: g.frames,
+        has: { detail: g.hasDetail, timeline: g.hasTimeline, eog: g.hasEog },
+      }
+    }),
     storage,
   }
 }
@@ -172,6 +191,8 @@ export type GameDetail = {
   endedAt: string | null
   series: GamePoint[]
   final: LiveSummary | null
+  /** The final scoreboard, from the match history's record (lib/league/board.ts). */
+  board: Scoreboard | null
   keys: { kind: string; key: string; count: number; bytes: number }[]
   bodies: {
     champSelect: Json
@@ -229,6 +250,7 @@ export async function readGame(gameId: number): Promise<GameDetail | null> {
     endedAt: g.endedAt?.toISOString() ?? null,
     series,
     final: g.live === null ? null : liveSummary(g.live),
+    board: scoreboard(g.detail, await puuidOf(g.nodeId)),
     keys,
     bodies: {
       champSelect: g.champSelect as Json,
@@ -250,4 +272,12 @@ function championNames(body: unknown): Record<number, string> {
     if (typeof c.id === 'number' && typeof c.name === 'string') out[c.id] = c.name
   }
   return out
+}
+
+/** Who plays on `node`, by the client's own summoner. */
+async function puuidOf(node: string | null): Promise<string | null> {
+  const b = (node === null ? undefined : (await latest()).get(node))?.get(
+    `lcu\u0000${PHASE_KEYS.summoner}`,
+  )?.body as { puuid?: unknown } | null | undefined
+  return typeof b?.puuid === 'string' ? b.puuid : null
 }

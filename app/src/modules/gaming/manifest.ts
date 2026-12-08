@@ -13,6 +13,6 @@ export const manifest = {
     { id: 'minecraft', label: 'Minecraft', nix: 'minecraft', health: 'minecraft-ping' },
     // Fronts no service of the box: what the machines' agents read from the
     // League client (agent/src/node/league/), kept by core/league/.
-    { id: 'league', label: 'League of Legends', boardSpans: [12, 12, 6, 6] },
+    { id: 'league', label: 'League of Legends', boardSpans: [6, 6, 12, 12] },
   ],
 } as const satisfies ModuleManifest

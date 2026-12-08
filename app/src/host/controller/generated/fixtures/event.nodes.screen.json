@@ -1,0 +1,16 @@
+{
+  "e": "nodes.screen",
+  "p": {
+    "id": "0123456789abcdef",
+    "part": {
+      "id": 3,
+      "part": 0,
+      "parts": 1,
+      "at": "2026-12-08T21:04:05Z",
+      "width": 3440,
+      "height": 1440,
+      "window": "game",
+      "data": "/9j/4AAQ"
+    }
+  }
+}

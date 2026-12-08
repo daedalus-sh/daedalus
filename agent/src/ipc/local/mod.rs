@@ -46,6 +46,7 @@
 //! | `enroll.leave`   | —                | a sentence; logged out                         |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
 //! | `settings.set`   | `{key, value}`   | `{sent}`, `{unchanged}` or `{confirm_url}` (the operator) |
+//! | `screen.post`    | a `ScreenPart`   | null; the newest League picture, one part (node/league/screen/) |
 //!
 //! The report and the roster are the session's to post; any peer the gate
 //! lets through may, since each of those is a user the machine runs Claude
@@ -108,6 +109,7 @@ methods! {
         "enroll.leave" => EnrollLeave,
         "settings.get" => SettingsGet,
         "settings.set" => SettingsSet(SetParams),
+        "screen.post" => ScreenPost(Box<crate::link::wire::ScreenPart>),
     }
 }
 

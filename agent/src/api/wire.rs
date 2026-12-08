@@ -26,7 +26,9 @@ use crate::claude::{Report, Roster, SessionAction, Summary};
 use crate::core::config::{Mode, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
-use crate::link::wire::{Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest};
+use crate::link::wire::{
+    Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
+};
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
 
@@ -103,6 +105,10 @@ pub enum ApiEvent {
     /// on as it came: the controller keeps none of it.
     #[serde(rename = "nodes.league")]
     NodesLeague(NodeLeague),
+    /// One part of a picture of a machine's League game window (link/wire.rs
+    /// `ScreenPart`), handed on as it came.
+    #[serde(rename = "nodes.screen")]
+    NodesScreen(NodeScreen),
 }
 
 // ── the methods ───────────────────────────────────────────────────────────
@@ -626,6 +632,14 @@ pub struct NodePolicyRequest {
 pub struct NodeLeague {
     pub id: String,
     pub frame: LeagueFrame,
+}
+
+/// `nodes.screen`'s payload: machine `id` sent `part` of a picture.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NodeScreen {
+    pub id: String,
+    pub part: ScreenPart,
 }
 
 /// How a verb ended.
@@ -1218,6 +1232,22 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 kind: crate::link::wire::LeagueKind::Lcu,
                 key: "/lol-gameflow/v1/gameflow-phase".into(),
                 body: serde_json::json!("InProgress"),
+            },
+        })),
+    ));
+    out.push((
+        "event.nodes.screen".into(),
+        v(&ApiEvent::NodesScreen(NodeScreen {
+            id: "0123456789abcdef".into(),
+            part: ScreenPart {
+                id: 3,
+                part: 0,
+                parts: 1,
+                at: "2026-12-08T21:04:05Z".into(),
+                width: 3440,
+                height: 1440,
+                window: "game".into(),
+                data: "/9j/4AAQ".into(),
             },
         })),
     ));

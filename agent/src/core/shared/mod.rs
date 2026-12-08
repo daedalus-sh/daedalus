@@ -91,6 +91,8 @@ pub struct Shared {
     pub providers: Arc<ProvidersHub>,
     /// League of Legends frames waiting for the link (node/league/).
     pub league: Arc<crate::node::league::LeagueHub>,
+    /// The newest picture of the League game window, for the link (node/league/screen/).
+    pub screen: Arc<crate::node::league::screen::ScreenHub>,
     pub link: Arc<LinkHub>,
     pub update: Arc<UpdateState>,
     pub power: Arc<PowerHub>,
@@ -115,6 +117,7 @@ impl Shared {
             telemetry: Arc::default(),
             providers: Arc::default(),
             league: Arc::default(),
+            screen: Arc::default(),
             link: Arc::new(LinkHub::new(stop.clone())),
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),

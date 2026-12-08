@@ -1,0 +1,196 @@
+//! Pictures of the League of Legends game window, every `EVERY` while a
+//! game runs: a cheap stand-in for a stream, shown on Gaming › League.
+//!
+//! **Who takes them.** The service runs in session 0 on Windows, which sees
+//! no desktop, so the tray takes them (`run_taker`, Windows only): it is the
+//! process in the user's session. It finds the game's window by its title
+//! (the game alone, never the client, whose social panel carries chat, and
+//! never the desktop), skips it while minimised, and takes one frame of it
+//! through Windows.Graphics.Capture (capture.rs) — the API OBS and Discord
+//! use, which sees a DirectX window where BitBlt sees black. The picture
+//! is a JPEG at the window's own size (an ultrawide stays ultrawide),
+//! base64, cut into parts of at most `MAX_SCREEN_DATA` so each fits a line,
+//! and posted to the service part by part (`screen.post`, ipc/local/).
+//!
+//! **What the service does with them** (`ScreenHub`): gathers one
+//! picture's parts and keeps the newest whole one until the link takes it,
+//! so a picture taken while the link is down is replaced by the next and
+//! never queued. The link sends its parts as `screen` lines, together; the
+//! controller hands each on as `nodes.screen` and the app keeps only the
+//! newest whole picture, in memory.
+
+use std::sync::Mutex;
+
+use crate::link::wire::ScreenPart;
+
+#[cfg(windows)]
+mod capture;
+
+/// How often a picture is taken while a game runs.
+#[cfg(windows)]
+const EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The service's half: one picture being gathered, the newest whole one.
+#[derive(Default)]
+pub struct ScreenHub {
+    inner: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    gathering: Vec<ScreenPart>,
+    ready: Option<Vec<ScreenPart>>,
+}
+
+impl ScreenHub {
+    /// One part, in order: the first part of a picture starts it again;
+    /// the last makes it the one the link sends next.
+    pub fn post(&self, part: ScreenPart) -> Result<(), String> {
+        part.check()?;
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let same = g
+            .gathering
+            .first()
+            .is_some_and(|p| p.id == part.id && p.parts == part.parts);
+        if part.part == 0 || !same {
+            g.gathering.clear();
+        }
+        if part.part as usize != g.gathering.len() {
+            g.gathering.clear();
+            return Err("a picture's parts come in order, from the first".into());
+        }
+        let whole = part.part + 1 == part.parts;
+        g.gathering.push(part);
+        if whole {
+            g.ready = Some(std::mem::take(&mut g.gathering));
+        }
+        Ok(())
+    }
+
+    /// The newest whole picture, once.
+    pub fn take(&self) -> Option<Vec<ScreenPart>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ready
+            .take()
+    }
+}
+
+/// One picture as parts: `jpeg` base64 encoded, cut at `MAX_SCREEN_DATA`.
+/// None when it would take more than `MAX_SCREEN_PARTS`.
+pub fn parts_of(
+    id: u64,
+    at: &str,
+    width: u32,
+    height: u32,
+    window: &str,
+    jpeg: &[u8],
+) -> Option<Vec<ScreenPart>> {
+    use crate::link::wire::{MAX_SCREEN_DATA, MAX_SCREEN_PARTS};
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(jpeg);
+    // base64 is ASCII, so cutting at any byte keeps each part whole.
+    let chunks: Vec<&str> = b64
+        .as_bytes()
+        .chunks(MAX_SCREEN_DATA)
+        .map(|c| std::str::from_utf8(c).unwrap_or_default())
+        .collect();
+    let parts = u32::try_from(chunks.len()).ok()?;
+    if parts == 0 || parts > MAX_SCREEN_PARTS {
+        return None;
+    }
+    Some(
+        chunks
+            .into_iter()
+            .enumerate()
+            .map(|(i, data)| ScreenPart {
+                id,
+                part: i as u32,
+                parts,
+                at: at.to_string(),
+                width,
+                height,
+                window: window.to_string(),
+                data: data.to_string(),
+            })
+            .collect(),
+    )
+}
+
+/// The tray's taker (module doc), for the life of the tray.
+#[cfg(windows)]
+pub fn run_taker() {
+    use crate::ipc::local::LocalRequest;
+    let mut id: u64 = 0;
+    let mut last_error: Option<String> = None;
+    loop {
+        std::thread::sleep(EVERY);
+        let shot = match capture::game_window() {
+            Ok(Some(shot)) => shot,
+            Ok(None) => continue,
+            Err(e) => {
+                let e = format!("{e:#}");
+                if last_error.as_deref() != Some(&e) {
+                    tracing::warn!(error = %e, "league screen: no picture");
+                    last_error = Some(e);
+                }
+                continue;
+            }
+        };
+        last_error = None;
+        id += 1;
+        let at = crate::time::now_rfc3339();
+        let Some(parts) = parts_of(id, &at, shot.width, shot.height, "game", &shot.jpeg) else {
+            tracing::warn!(
+                bytes = shot.jpeg.len(),
+                "league screen: a picture too large to send"
+            );
+            continue;
+        };
+        for part in parts {
+            let req = LocalRequest::ScreenPost(Box::new(part));
+            if let Err(e) = crate::ipc::local::call::<serde_json::Value>(&req) {
+                tracing::debug!(error = ?e, "league screen: the service did not take a part");
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_goes_in_parts_and_comes_out_whole_once() {
+        let jpeg = vec![7u8; 1_200_000];
+        let parts = parts_of(1, "2026-12-08T04:00:00Z", 3440, 1440, "game", &jpeg).unwrap();
+        assert_eq!(parts.len(), 3);
+        let hub = ScreenHub::default();
+        for p in parts.clone() {
+            assert!(hub.take().is_none());
+            hub.post(p).unwrap();
+        }
+        let got = hub.take().unwrap();
+        assert_eq!(got, parts);
+        assert!(hub.take().is_none());
+    }
+
+    #[test]
+    fn parts_out_of_order_are_refused_and_a_new_picture_replaces_the_old() {
+        let a = parts_of(1, "t", 10, 10, "game", &vec![1u8; 1_000_000]).unwrap();
+        let b = parts_of(2, "t", 10, 10, "game", &[2u8; 10]).unwrap();
+        let hub = ScreenHub::default();
+        assert!(hub.post(a[1].clone()).is_err());
+        hub.post(a[0].clone()).unwrap();
+        hub.post(b[0].clone()).unwrap();
+        assert_eq!(hub.take().unwrap(), b);
+    }
+
+    #[test]
+    fn a_picture_past_the_parts_is_not_sent() {
+        let huge = vec![0u8; 8 * 700 * 1024];
+        assert!(parts_of(1, "t", 10, 10, "game", &huge).is_none());
+    }
+}
