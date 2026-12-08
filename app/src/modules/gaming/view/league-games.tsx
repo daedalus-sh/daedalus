@@ -50,7 +50,7 @@ export function FormBoard({ games }: { games: GameListItem[] }) {
             title={`${g.summary.champion ?? ''} · ${g.summary.result === 'win' ? 'Victory' : 'Defeat'}`}
             className={cn(
               'size-3.5 rounded-[3px]',
-              g.summary.result === 'win' ? 'bg-(--success)' : 'bg-(--danger) opacity-70',
+              g.summary.result === 'win' ? 'bg-(--info)' : 'bg-(--danger) opacity-70',
             )}
           />
         ))}

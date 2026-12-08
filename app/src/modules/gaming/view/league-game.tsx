@@ -50,7 +50,7 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
             <span className="inline-flex items-center gap-2">
               {first ? 'Your team' : 'Enemy team'}
               {t.win !== null && (
-                <Chip tone={t.win ? 'ok' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
+                <Chip tone={t.win ? 'info' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
               )}
               <span className="font-normal normal-case tracking-normal">
                 {String(t.kills)} kills · {compact(t.gold)} gold

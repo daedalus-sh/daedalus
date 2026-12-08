@@ -94,7 +94,7 @@ function ItemSlot({ id, patch }: { id: number; patch: string | null }) {
 
 /** Victory or defeat, as the client says it. */
 export function Result({ result }: { result: 'win' | 'loss' | null | string }) {
-  if (result === 'win') return <Chip tone="ok">Victory</Chip>
+  if (result === 'win') return <Chip tone="info">Victory</Chip>
   if (result === 'loss') return <Chip tone="bad">Defeat</Chip>
   return <Chip>—</Chip>
 }
