@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ago } from '../../../components/ago'
-import { NUM_CELL, QuietState } from '../../../components/modules/parts'
+import { NUM_CELL } from '../../../components/modules/parts'
 import { usePoll } from '../../../components/poll'
 import {
   CELL_NAME,
@@ -50,11 +50,10 @@ export function LeagueView({ data }: { data: Extract<GamingData, { tab: 'league'
   const m = live.machines[0]
   if (m === undefined) {
     return (
-      <QuietState>
-        No machine has reported League of Legends yet. The agent reads it on any Windows or macOS
-        machine where the client runs, from agent 0.33 on; open the client there and this page fills
-        within seconds.
-      </QuietState>
+      <p className={CAPTION}>
+        No machine has reported League of Legends yet. Open the client on a Windows or macOS machine
+        running agent 0.33 or later and this page fills within seconds.
+      </p>
     )
   }
   const phase = m.client?.phase ?? null
