@@ -147,7 +147,9 @@ export async function readGames(limit = 50): Promise<{
   for (const keys of nodes.values()) {
     Object.assign(names, championNames(keys.get(`lcu\u0000${CHAMPIONS}`)?.body))
   }
-  const ids = new Map(Object.entries(names).map(([k, v]) => [v, Number(k)]))
+  // The lowest id for a name: special modes add copies (Warwick 60019).
+  const ids = new Map<string, number>()
+  for (const [k, v] of Object.entries(names)) if (!ids.has(v)) ids.set(v, Number(k))
   return {
     games: rows.map((g) => {
       const summary = g.summary as GameSummary

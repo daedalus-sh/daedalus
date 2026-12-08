@@ -245,7 +245,10 @@ function slots(p: LivePlayer): number[] {
 }
 
 function idsByName(champions: Record<number, string>): Map<string, number> {
-  return new Map(Object.entries(champions).map(([id, name]) => [name, Number(id)]))
+  // The lowest id for a name: special modes add copies.
+  const ids = new Map<string, number>()
+  for (const [id, name] of Object.entries(champions)) if (!ids.has(name)) ids.set(name, Number(id))
+  return ids
 }
 
 const MODES: Record<string, string> = {

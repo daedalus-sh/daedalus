@@ -70,13 +70,13 @@ type Slot = {
   nodes: Map<string, NodeState>
   chain: Promise<void>
   backlog: number
-  hydrated: boolean
+  hydrated: Promise<void> | null
 }
 const holder = globalThis as unknown as Record<symbol, Slot | undefined>
 function slot(): Slot {
   let s = holder[SLOT]
   if (s === undefined) {
-    s = { nodes: new Map(), chain: Promise.resolve(), backlog: 0, hydrated: false }
+    s = { nodes: new Map(), chain: Promise.resolve(), backlog: 0, hydrated: null }
     holder[SLOT] = s
   }
   return s
@@ -294,8 +294,8 @@ function puuidOf(st: NodeState): string | null {
  */
 export async function latest(): Promise<Map<string, Map<string, Latest>>> {
   const s = slot()
-  if (!s.hydrated) {
-    s.hydrated = true
+  // One load, shared: a second caller waits for it rather than reading an empty map.
+  s.hydrated ??= (async () => {
     const rows = await (await repo()).readLatest()
     for (const row of rows) {
       const st = state(row.nodeId)
@@ -310,6 +310,12 @@ export async function latest(): Promise<Map<string, Map<string, Latest>>> {
         })
       }
     }
+  })()
+  try {
+    await s.hydrated
+  } catch (e) {
+    s.hydrated = null // try again on the next read
+    throw e
   }
   return new Map([...s.nodes].map(([id, st]) => [id, st.latest]))
 }
