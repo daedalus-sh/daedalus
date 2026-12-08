@@ -249,3 +249,8 @@ export function HeadStripSkeleton() {
     </span>
   )
 }
+
+/** A picture not here yet, at the shape it will have (`ratio` is width / height). */
+export function PictureSkeleton({ ratio }: { ratio: number }) {
+  return <span className={cn(SK, 'w-full rounded-lg')} style={{ aspectRatio: String(ratio) }} />
+}
