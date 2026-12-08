@@ -33,7 +33,7 @@ export function LiveBoards({
   return (
     <>
       <Board
-        title={`${live.mode === null ? 'Live game' : modeName(live.mode)} · ${duration(Math.floor(live.gameTime))}`}
+        title={`${live.mode ? modeName(live.mode) : 'Live game'} · ${duration(Math.floor(live.gameTime))}`}
         span={12}
         aside={at === null ? undefined : <Ago at={at} />}
       >
@@ -140,7 +140,7 @@ function PlayerCell({ p, id, me }: { p: LivePlayer; id: number | null; me: boole
         </span>
         <span className={CELL_SUB}>
           {p.riotId}
-          {p.position !== null && p.position !== 'NONE' && ` · ${title(p.position)}`}
+          {p.position && p.position !== 'NONE' && ` · ${title(p.position)}`}
           {p.spells.length > 0 && ` · ${p.spells.join(' + ')}`}
         </span>
       </span>
@@ -245,10 +245,12 @@ const MODES: Record<string, string> = {
   PRACTICETOOL: 'Practice Tool',
 }
 
-export function modeName(mode: string): string {
+export function modeName(mode: string | null | undefined): string {
+  if (typeof mode !== 'string' || mode === '') return '—'
   return MODES[mode] ?? title(mode)
 }
 
-function title(w: string): string {
+function title(w: string | null | undefined): string {
+  if (typeof w !== 'string') return ''
   return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
 }

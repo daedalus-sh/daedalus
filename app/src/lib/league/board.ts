@@ -162,7 +162,8 @@ export function rankedQueues(ranked: unknown): RankedQueue[] {
 }
 
 /** "BRONZE" → "Bronze". */
-export function title(word: string): string {
+export function title(word: string | null | undefined): string {
+  if (typeof word !== 'string') return ''
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
 }
 

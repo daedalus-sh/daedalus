@@ -179,7 +179,7 @@ export function GamesBoard({ games }: { games: GameListItem[] }) {
                             {g.frames > 0 && <Chip tone="info">second by second</Chip>}
                           </span>
                           <span className={CELL_SUB}>
-                            {s.queue ?? (s.mode === null ? '—' : modeName(s.mode))} ·{' '}
+                            {s.queue ?? modeName(s.mode)} ·{' '}
                             {g.startedAt === null ? 'start unknown' : <When at={g.startedAt} />}
                           </span>
                         </span>
