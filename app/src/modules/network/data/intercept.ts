@@ -1,5 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { localDay } from '../../../lib/format'
 
 /**
  * Network › Intercept: the box's own man-in-the-middle.
@@ -61,6 +62,14 @@ export type InterceptData = {
   tenants: InterceptTenant[]
   hosts: { host: string; flows: number }[]
   ca: { subject: string; fingerprint: string; notBefore: number; notAfter: number } | null
+  /**
+   * The CA's expiry as the page prints it, formatted here: the date in the
+   * box's timezone and the days left read two clocks, and a render doing it
+   * would disagree with its own hydration.
+   */
+  caExpires: string | null
+  /** The first hourly column's day, `MM-DD`, for the axis; same reason. */
+  firstDay: string | null
   recent: InterceptFlow[]
   /** Requests per hour over the last day, and how many of them did not pass cleanly. */
   hourly: { t: number; flows: number; failed: number }[]
@@ -132,6 +141,11 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
     tenants,
     hosts: state?.hosts ?? [],
     ca: state?.ca ?? null,
+    caExpires:
+      state?.ca == null
+        ? null
+        : `${localDay(state.ca.notAfter * 1000)} (${String(Math.round((state.ca.notAfter * 1000 - Date.now()) / 86400_000))} days)`,
+    firstDay: flows[0] === undefined ? null : localDay(flows[0].t * 1000).slice(5),
     recent: (state?.recent ?? []).slice(0, 150),
     hourly: flows.map((p) => ({
       t: p.t,

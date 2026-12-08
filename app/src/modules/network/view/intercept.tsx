@@ -13,7 +13,7 @@ import {
   type Tone,
 } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
-import { bytes, DASH, localDay, ms, num } from '../../../lib/format'
+import { bytes, DASH, ms, num } from '../../../lib/format'
 import type { NetworkData } from '../data'
 import { RequestTable } from './intercept-requests'
 import { AXIS, CAPTION, EMPTY, FOOT, LIVE, MAIN, MONO, NOTE, ROW, ROWS, SIDE } from './shared'
@@ -147,7 +147,7 @@ function TrafficBoard({ d }: { d: D }) {
       />
       {d.hourly.length > 0 && (
         <p className={AXIS}>
-          <span>{localDay((d.hourly[0]?.t ?? 0) * 1000).slice(5)}</span>
+          <span>{d.firstDay ?? ''}</span>
           <span>requests per hour, the ones that did not pass cleanly in red</span>
           <span>now</span>
         </p>
@@ -275,16 +275,12 @@ function HostsBoard({ d }: { d: D }) {
 }
 
 function CaBoard({ d }: { d: D }) {
-  const days = d.ca === null ? null : Math.round((d.ca.notAfter * 1000 - Date.now()) / 86400_000)
   return (
     <Board title="Certificate authority" icon="⛨" span={4}>
       <Facts
         rows={[
           { k: 'Subject', v: d.ca?.subject ?? DASH },
-          {
-            k: 'Expires',
-            v: d.ca === null ? DASH : `${localDay(d.ca.notAfter * 1000)} (${String(days)} days)`,
-          },
+          { k: 'Expires', v: d.caExpires ?? DASH },
           {
             k: 'SHA-256',
             v: <span className={cn(MONO, 'text-[0.7rem]')}>{d.ca?.fingerprint ?? DASH}</span>,
