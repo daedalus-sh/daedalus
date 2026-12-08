@@ -89,9 +89,12 @@ type State = {
   recent?: InterceptFlow[]
 }
 
-const FAILED =
-  '(sum(increase(intercept_flows_total{outcome!="passthrough"}[1h])) or vector(0))' +
-  ' + (sum(increase(intercept_tls_failures_total[1h])) or vector(0))'
+// The per-tenant totals, not a sum over the per-host series: those are born at
+// 1 with every new host, and increase() cannot count a series' first sample,
+// so most requests would vanish from the count. The totals exist at 0 from the
+// proxy's start for every declared tenant. TLS refusals are in both.
+const FLOWS = 'sum(increase(intercept_requests_total[1h]))'
+const FAILED = 'sum(increase(intercept_failed_total[1h]))'
 
 export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   const version = ctx.env('INTERCEPT_VERSION') ?? null
@@ -101,9 +104,9 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   const [state, gap, flows, failed, dayFlows, dayFailed, liveness] = await Promise.all([
     api === undefined ? null : ctx.http.getJson<State>(`${api}/api/state`),
     version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
-    ctx.prom.points('sum(increase(intercept_flows_total[1h]))', 24 * 60, 3600),
+    ctx.prom.points(FLOWS, 24 * 60, 3600),
     ctx.prom.points(FAILED, 24 * 60, 3600),
-    ctx.prom.scalar('sum(increase(intercept_flows_total[24h]))'),
+    ctx.prom.scalar(FLOWS.replace('[1h]', '[24h]')),
     ctx.prom.scalar(FAILED.replaceAll('[1h]', '[24h]')),
     ctx.prom.vector('container_up'),
   ])
