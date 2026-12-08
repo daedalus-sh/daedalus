@@ -161,9 +161,9 @@ export async function prune(
 /** What the tables hold, for the page's footer. */
 export async function sizes() {
   const r = (await db.execute(sql`
-    select relname as table, pg_total_relation_size(c.oid)::bigint as bytes, coalesce(n_live_tup, 0)::bigint as rows
+    select c.relname as "table", pg_total_relation_size(c.oid)::bigint as bytes, coalesce(n_live_tup, 0)::bigint as rows
     from pg_class c left join pg_stat_user_tables s on s.relid = c.oid
-    where relname in ('league_latest', 'league_games', 'league_frames') and relkind = 'r'`)) as unknown as {
+    where c.relname in ('league_latest', 'league_games', 'league_frames') and relkind = 'r'`)) as unknown as {
     table: string
     bytes: number | string
     rows: number | string
