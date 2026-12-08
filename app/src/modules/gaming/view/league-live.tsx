@@ -198,9 +198,17 @@ const EVENT: Record<string, string> = {
 }
 
 function EventsBoard({ live }: { live: LiveSummary }) {
-  const events = [...live.events].reverse().slice(0, 30)
+  const events = [...live.events].reverse().slice(0, 12)
   return (
-    <Board title="What happened" span={6} aside={`${String(live.events.length)} events`}>
+    <Board
+      title="What happened"
+      span={6}
+      aside={
+        live.events.length > 12
+          ? `newest 12 of ${String(live.events.length)}`
+          : `${String(live.events.length)} events`
+      }
+    >
       {events.length === 0 ? (
         <p className={CAPTION}>Nothing yet.</p>
       ) : (
