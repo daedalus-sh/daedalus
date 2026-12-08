@@ -19,7 +19,9 @@ import { ChampIcon, KdaCell, kda, Result } from './league-parts'
 const FORM_GAMES = 20
 
 export function FormBoard({ games }: { games: GameListItem[] }) {
-  const recent = games.filter((g) => g.summary.result !== null).slice(0, FORM_GAMES)
+  const recent = games
+    .filter((g) => g.summary.result === 'win' || g.summary.result === 'loss')
+    .slice(0, FORM_GAMES)
   if (recent.length === 0) return null
   const wins = recent.filter((g) => g.summary.result === 'win').length
   const sum = (f: (g: GameListItem) => number | null) => recent.reduce((t, g) => t + (f(g) ?? 0), 0)

@@ -147,6 +147,7 @@ export async function readGames(limit = 50): Promise<{
   for (const keys of nodes.values()) {
     Object.assign(names, championNames(keys.get(`lcu\u0000${CHAMPIONS}`)?.body))
   }
+  const ids = new Map(Object.entries(names).map(([k, v]) => [v, Number(k)]))
   return {
     games: rows.map((g) => {
       const summary = g.summary as GameSummary
@@ -155,10 +156,11 @@ export async function readGames(limit = 50): Promise<{
         gameId: g.gameId,
         startedAt: g.startedAt?.toISOString() ?? null,
         endedAt: g.endedAt?.toISOString() ?? null,
-        summary:
-          summary.champion === null && id !== null && names[id] !== undefined
-            ? { ...summary, champion: names[id] }
-            : summary,
+        summary: {
+          ...summary,
+          champion: summary.champion ?? (id == null ? null : (names[id] ?? null)),
+          championId: id ?? (summary.champion == null ? null : (ids.get(summary.champion) ?? null)),
+        },
         frames: g.frames,
         has: { detail: g.hasDetail, timeline: g.hasTimeline, eog: g.hasEog },
       }

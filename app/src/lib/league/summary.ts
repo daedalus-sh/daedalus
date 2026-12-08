@@ -200,7 +200,7 @@ export function gameSummary(
   if (src.session !== undefined) {
     const q = o(session.queue)
     put('mode', s(q.gameMode))
-    put('queue', s(q.description) ?? s(q.type))
+    put('queue', queueName(n(q.id)) ?? s(q.description) ?? s(q.type))
   }
 
   const live = src.live === undefined ? null : liveSummary(src.live)

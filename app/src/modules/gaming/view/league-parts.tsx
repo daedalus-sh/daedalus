@@ -101,7 +101,7 @@ export function Result({ result }: { result: 'win' | 'loss' | null | string }) {
 
 /** (K + A) / D, "Perfect" with no deaths. */
 export function kda(k: number | null, d: number | null, a: number | null): string {
-  if (k === null || d === null || a === null) return '—'
+  if (k == null || d == null || a == null) return '—'
   if (d === 0) return 'Perfect'
   return ((k + a) / d).toFixed(2)
 }
