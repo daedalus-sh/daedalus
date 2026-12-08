@@ -5,6 +5,7 @@ import { DhcpView } from './dhcp'
 import { DnsView } from './dns'
 import { GeneralView } from './general'
 import { InboundView } from './inbound'
+import { InterceptView } from './intercept'
 import { OutboundView } from './outbound'
 import { TraefikView } from './proxy'
 
@@ -18,4 +19,5 @@ export const views = defineViews<typeof manifest, Tabs>(manifest, {
   dns: DnsView,
   dhcp: DhcpView,
   outbound: OutboundView,
+  intercept: InterceptView,
 })

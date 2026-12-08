@@ -41,11 +41,12 @@ export async function tabStatuses(
   specs: readonly Pick<ModuleManifest, 'id' | 'tabs'>[],
 ): Promise<Record<string, TabStatus>> {
   const wants = (h: string) => specs.some((s) => s.tabs.some((t) => t.health === h))
-  const [probes, egress, uplink, logs, minecraft] = await Promise.all([
+  const [probes, egress, intercept, uplink, logs, minecraft] = await Promise.all([
     prom.vector(`max_over_time(gatus_results_endpoint_success[${PROBE_WINDOW}])`),
     // Each only when a tab actually asks for it — they are more prometheus
     // queries, and every caller pays for this function.
     wants('vpn-egress') ? vpnEgressHealth(prom) : Promise.resolve(null),
+    wants('intercept') ? interceptHealth(prom) : Promise.resolve(null),
     wants('uplink') ? uplinkHealth(prom) : Promise.resolve(null),
     wants('log-pipeline') ? logPipelineHealth(prom) : Promise.resolve(null),
     wants('minecraft-ping') ? minecraftHealth(prom) : Promise.resolve(null),
@@ -69,17 +70,19 @@ export async function tabStatuses(
           t.id,
           t.health === 'vpn-egress'
             ? egress
-            : t.health === 'uplink'
-              ? uplink
-              : t.health === 'log-pipeline'
-                ? logs
-                : t.health === 'minecraft-ping'
-                  ? minecraft
-                  : t.probes !== undefined
-                    ? all(t.probes)
-                    : t.probe === undefined
-                      ? null
-                      : (health.get(t.probe) ?? null),
+            : t.health === 'intercept'
+              ? intercept
+              : t.health === 'uplink'
+                ? uplink
+                : t.health === 'log-pipeline'
+                  ? logs
+                  : t.health === 'minecraft-ping'
+                    ? minecraft
+                    : t.probes !== undefined
+                      ? all(t.probes)
+                      : t.probe === undefined
+                        ? null
+                        : (health.get(t.probe) ?? null),
         ]),
       ),
     ]),
@@ -137,6 +140,25 @@ async function vpnEgressHealth(prom: Ctx['prom']): Promise<boolean | null> {
 
   if (tunnels === null || containers === null || seen === null) return null
   return tunnels === 1 && containers === 1 && seen >= declared.length
+}
+
+/**
+ * Is the intercept proxy answering.
+ *
+ * Its tenants' outbound HTTP fails closed through it, so "up" is the claim
+ * that matters, and two readings make it: Prometheus scraped the addon (the
+ * process accepted a connection and served its own counters) and the
+ * container is up. Over the probe window, so one slow scrape is not a red dot.
+ * Null when neither series exists — a box without the stack, or a Prometheus
+ * that has not scraped it yet.
+ */
+async function interceptHealth(prom: Ctx['prom']): Promise<boolean | null> {
+  const [scraped, container] = await Promise.all([
+    prom.scalar(`max(max_over_time(up{job="intercept"}[${PROBE_WINDOW}]))`),
+    prom.scalar('max(container_up{name="intercept"})'),
+  ])
+  if (scraped === null && container === null) return null
+  return scraped === 1 && container !== 0
 }
 
 /**

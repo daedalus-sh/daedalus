@@ -1,0 +1,160 @@
+import type { Ctx } from '../../../core/ctx'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+
+/**
+ * Network › Intercept: the box's own man-in-the-middle.
+ *
+ * Containers attached to it (`fleet.intercept.tenants`) send their outbound
+ * HTTP(S) through a mitmproxy whose addon records each request's metadata —
+ * never a header or a body — and, by rule, can answer a request itself instead
+ * of the upstream. Three sources, each knowing what the others cannot:
+ *
+ *   - nix (env): the version, where the addon's API is, and the tenants it
+ *     declared, so the tab still lists them with the proxy down;
+ *   - the addon's `/api/state`: the rules, the CA, and the last requests it
+ *     holds in memory (a restart empties it; the logs keep the history);
+ *   - Prometheus: the counters over 24 hours, which survive a restart, and
+ *     whether each tenant's container is up.
+ */
+
+/** One finished request, as the addon records it. */
+export type InterceptFlow = {
+  t: number
+  tenant: string
+  method: string
+  scheme: string
+  host: string
+  /** Query values whose names look secret are already `[redacted]`. */
+  path: string
+  status: number | null
+  /** `passthrough` (went upstream), `refused`, `error`, `tls-failed`, or a rule's outcome. */
+  outcome: string
+  ms: number | null
+  reqBytes: number
+  respBytes: number
+  error: string | null
+}
+
+export type InterceptRule = { id: string; match: string; action: string; hits?: number }
+
+export type InterceptTenant = {
+  name: string
+  note: string
+  /** Declared by nix. A tenant seen but not declared is a container that found the proxy itself. */
+  declared: boolean
+  up: boolean | null
+  flows: number
+  errors: number
+  lastSeen: number | null
+  avgMs: number | null
+  sent: number
+  received: number
+}
+
+export type InterceptData = {
+  version: string | null
+  gap: VersionGap
+  /** Whether the addon's API answered. False is a proxy down — or starting. */
+  reachable: boolean
+  startedAt: number | null
+  rules: InterceptRule[]
+  tenants: InterceptTenant[]
+  hosts: { host: string; flows: number }[]
+  ca: { subject: string; fingerprint: string; notBefore: number; notAfter: number } | null
+  recent: InterceptFlow[]
+  /** Requests per hour over the last day, and how many of them did not pass cleanly. */
+  hourly: { t: number; flows: number; failed: number }[]
+  day: { flows: number | null; failed: number | null }
+}
+
+type State = {
+  version?: string
+  startedAt?: number
+  rules?: InterceptRule[]
+  tenants?: Record<
+    string,
+    Omit<InterceptTenant, 'name' | 'up'> & { declared: boolean; note: string }
+  >
+  hosts?: { host: string; flows: number }[]
+  ca?: InterceptData['ca']
+  recent?: InterceptFlow[]
+}
+
+const FAILED =
+  '(sum(increase(intercept_flows_total{outcome!="passthrough"}[1h])) or vector(0))' +
+  ' + (sum(increase(intercept_tls_failures_total[1h])) or vector(0))'
+
+export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
+  const version = ctx.env('INTERCEPT_VERSION') ?? null
+  const api = ctx.env('INTERCEPT_API')
+  const declared = parseTenants(ctx.env('INTERCEPT_TENANTS'))
+
+  const [state, gap, flows, failed, dayFlows, dayFailed, liveness] = await Promise.all([
+    api === undefined ? null : ctx.http.getJson<State>(`${api}/api/state`),
+    version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
+    ctx.prom.points('sum(increase(intercept_flows_total[1h]))', 24 * 60, 3600),
+    ctx.prom.points(FAILED, 24 * 60, 3600),
+    ctx.prom.scalar('sum(increase(intercept_flows_total[24h]))'),
+    ctx.prom.scalar(FAILED.replaceAll('[1h]', '[24h]')),
+    ctx.prom.vector('container_up'),
+  ])
+
+  const upOf = (name: string): boolean | null => {
+    const hit = liveness.find((r) => r.metric.name === name)
+    return hit === undefined ? null : hit.value[1] === '1'
+  }
+
+  const seen = state?.tenants ?? {}
+  const names = [...new Set([...Object.keys(declared), ...Object.keys(seen)])].sort()
+  const tenants = names.map((name): InterceptTenant => {
+    const s = seen[name]
+    return {
+      name,
+      note: declared[name] ?? s?.note ?? '',
+      declared: name in declared,
+      up: upOf(name),
+      flows: s?.flows ?? 0,
+      errors: s?.errors ?? 0,
+      lastSeen: s?.lastSeen ?? null,
+      avgMs: s?.avgMs ?? null,
+      sent: s?.sent ?? 0,
+      received: s?.received ?? 0,
+    }
+  })
+
+  const failedAt = new Map(failed.map((p) => [p.t, p.v]))
+  return {
+    version,
+    gap,
+    reachable: state !== null,
+    startedAt: state?.startedAt ?? null,
+    rules: state?.rules ?? [],
+    tenants,
+    hosts: state?.hosts ?? [],
+    ca: state?.ca ?? null,
+    recent: (state?.recent ?? []).slice(0, 150),
+    hourly: flows.map((p) => ({
+      t: p.t,
+      flows: Math.round(p.v),
+      failed: Math.round(failedAt.get(p.t) ?? 0),
+    })),
+    day: {
+      flows: dayFlows === null ? null : Math.round(dayFlows),
+      failed: dayFailed === null ? null : Math.round(dayFailed),
+    },
+  }
+}
+
+/** `{"ryot":"why"}` from nix; anything else reads as no tenants. */
+function parseTenants(raw: string | undefined): Record<string, string> {
+  if (raw === undefined) return {}
+  try {
+    const v: unknown = JSON.parse(raw)
+    if (typeof v !== 'object' || v === null) return {}
+    return Object.fromEntries(
+      Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'),
+    )
+  } catch {
+    return {}
+  }
+}

@@ -499,6 +499,21 @@ export const SCHEMA = {
     about: 'The supergateway fronting yazio-mcp.',
     source: 'stacks/yazio-mcp fleet.dashboard.yazio-mcp.env',
   },
+  INTERCEPT_VERSION: {
+    kind: 'string',
+    about: 'The intercept proxy’s mitmproxy version: the tag of the pinned image.',
+    source: 'stacks/intercept fleet.dashboard.intercept.env',
+  },
+  INTERCEPT_API: {
+    kind: 'url',
+    about: 'The intercept addon’s own API (state and metrics), on the monitoring bridge.',
+    source: 'stacks/intercept fleet.dashboard.intercept.env',
+  },
+  INTERCEPT_TENANTS: {
+    kind: 'string',
+    about: 'JSON: the containers nix routes through the proxy, each with its note.',
+    source: 'stacks/intercept fleet.dashboard.intercept.env',
+  },
   RYOT_VERSION: {
     kind: 'string',
     about: 'Ryot’s version: the tag of the pinned image.',

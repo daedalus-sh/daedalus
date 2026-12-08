@@ -15,6 +15,7 @@ import { manifest } from '../manifest'
 import { type DhcpData, loadDhcp } from './dhcp'
 import { type DnsData, loadDns } from './dns'
 import { type GeneralData, loadGeneral } from './general'
+import { type InterceptData, loadIntercept } from './intercept'
 import { loadOutbound, type OutboundData } from './outbound'
 import { loadProxy, type TraefikData } from './proxy'
 import { type InboundData, loadInbound } from './wireguard'
@@ -26,6 +27,7 @@ export type Tabs = {
   dns: DnsData
   dhcp: DhcpData
   outbound: OutboundData
+  intercept: InterceptData
 }
 export type NetworkData = TabPayload<typeof manifest, Tabs>
 
@@ -36,6 +38,7 @@ export const load = defineLoader<typeof manifest, Tabs>(manifest, {
   dns: loadDns,
   dhcp: loadDhcp,
   outbound: loadOutbound,
+  intercept: loadIntercept,
 })
 
 export type { Protection } from './proxy'

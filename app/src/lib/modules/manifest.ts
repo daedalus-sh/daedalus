@@ -13,7 +13,7 @@ import type { NavIconName } from '../../components/nav-icon'
 // every page, so a manifest may hold data only. Anything a tab needs from
 // the machine lives in its `data/` module and arrives through a `Ctx`.
 
-type TabHealth = 'vpn-egress' | 'uplink' | 'log-pipeline' | 'minecraft-ping'
+type TabHealth = 'vpn-egress' | 'intercept' | 'uplink' | 'log-pipeline' | 'minecraft-ping'
 
 /**
  * A tab whose name and mark are a fact about the box rather than about the

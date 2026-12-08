@@ -12,4 +12,6 @@ export const releases: Record<string, ReleaseSource> = {
   'gluetun-exporter': { repo: 'thecfu/gluetun-exporter', opts: { notesWhenUnknown: true } },
   'gluetun-argus-exporter': { repo: 'thecfu/gluetun-exporter', opts: { notesWhenUnknown: true } },
   myspeed: { repo: 'gnmyt/myspeed' },
+  // The intercept proxy (stacks/intercept): mitmproxy's own image.
+  intercept: { repo: 'mitmproxy/mitmproxy' },
 }

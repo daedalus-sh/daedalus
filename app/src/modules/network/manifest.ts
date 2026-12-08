@@ -91,5 +91,18 @@ export const manifest = {
       boardSpans: [8, 4, 12],
       nix: ['downloads', 'argus'],
     },
+    // The box's own man-in-the-middle: the containers attached to it send
+    // their outbound HTTP(S) through mitmproxy, which can watch each request
+    // and, by rule, answer it instead of the upstream. Beside "Going out"
+    // because it is also a way out, one the house can read. No gatus probe:
+    // nothing is published. Its dot is computed from Prometheus's scrape of
+    // the addon and the container itself.
+    {
+      id: 'intercept',
+      label: 'Intercept',
+      health: 'intercept',
+      boardSpans: [8, 4, 12],
+      nix: 'intercept',
+    },
   ],
 } as const satisfies ModuleManifest
