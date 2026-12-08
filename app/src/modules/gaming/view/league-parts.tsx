@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Chip } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { championIcon, itemIcon, profileIcon } from '../../../lib/league/board'
+import { kda } from '../../../lib/league/form'
 
 // The small pieces every League board draws: a champion's face, an item, a
 // result, a KDA. The pictures come from Riot's public CDNs; one that does
@@ -99,12 +100,7 @@ export function Result({ result }: { result: 'win' | 'loss' | null | string }) {
   return <Chip>—</Chip>
 }
 
-/** (K + A) / D, "Perfect" with no deaths. */
-export function kda(k: number | null, d: number | null, a: number | null): string {
-  if (k == null || d == null || a == null) return '—'
-  if (d === 0) return 'Perfect'
-  return ((k + a) / d).toFixed(2)
-}
+export { kda }
 
 /** "7 / 2 / 9" with its ratio under it. */
 export function KdaCell({ k, d, a }: { k: number | null; d: number | null; a: number | null }) {

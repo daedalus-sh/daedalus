@@ -131,6 +131,7 @@ async function handle(id: string, f: LeagueFrame): Promise<void> {
   st.latest.set(k, { kind: f.kind, key: f.key, seq: f.seq, at: f.at, body: f.body })
 
   const live = f.kind === 'live'
+  if (live) (await import('./track')).observe(id, f.body)
   const now = Date.now()
   if (!live || f.body === null || now - st.liveWrittenAt >= LIVE_WRITE_MS) {
     await r.putLatest({

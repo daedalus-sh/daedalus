@@ -1,3 +1,4 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { identifyMcpToken, type McpIdentity, stampMcpTokenUse } from './tokens'
 
@@ -70,8 +71,18 @@ async function authenticate(request: Request): Promise<Gate> {
   return { ok: true, identity }
 }
 
-/** Handle one MCP request. Exported for the route and for its test. */
-export async function handleMcpRequest(request: Request): Promise<Response> {
+/** Builds the server one request talks to, for the caller the gate let in. */
+export type McpServerBuilder = (identity: McpIdentity) => McpServer | Promise<McpServer>
+
+/**
+ * Handle one MCP request. Exported for the routes and for the test. `build`
+ * chooses the server: the control plane's own by default, League's for
+ * /mcp/league (host/mcp/league.ts) — the door and the token are the same.
+ */
+export async function handleMcpRequest(
+  request: Request,
+  build?: McpServerBuilder,
+): Promise<Response> {
   if (request.method !== 'POST') {
     return new Response(
       JSON.stringify({
@@ -92,8 +103,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   // trip to every tool call, nor fail one.
   void stampMcpTokenUse(gate.identity.id)
 
-  const { buildMcpServer } = await import('./server')
-  const server = buildMcpServer(gate.identity)
+  const server = await (build ?? (await import('./server')).buildMcpServer)(gate.identity)
   const transport = new WebStandardStreamableHTTPServerTransport({
     // Stateless: no session id, no session validation, nothing held between
     // requests.

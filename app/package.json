@@ -26,6 +26,7 @@
     "@auth/core": "0.41.3",
     "@node-rs/argon2": "2.2.1",
     "drizzle-orm": "^0.45.3",
+    "jpeg-js": "0.4.4",
     "postgres": "^3.4.7",
     "srvx": "^0.11.22"
   },

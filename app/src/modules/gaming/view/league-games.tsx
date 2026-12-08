@@ -7,6 +7,7 @@ import { Board, Chip, Measures } from '../../../components/viz'
 import type { GameDetail, GameListItem } from '../../../core/league/read'
 import { cn } from '../../../lib/cn'
 import { compact, duration, num } from '../../../lib/format'
+import { finished, form } from '../../../lib/league/form'
 import { fetchLeagueGameFn } from '../../../server/league'
 import { GameView } from './league-game'
 import { modeName } from './league-live'
@@ -22,18 +23,11 @@ const FORM_GAMES = 20
 const PLAYING_MS = 90 * 60_000
 
 export function FormBoard({ games }: { games: GameListItem[] }) {
-  const recent = games
-    .filter((g) => g.summary.result === 'win' || g.summary.result === 'loss')
-    .slice(0, FORM_GAMES)
+  const recent = finished(games).slice(0, FORM_GAMES)
   if (recent.length === 0) return null
-  const wins = recent.filter((g) => g.summary.result === 'win').length
-  const sum = (f: (g: GameListItem) => number | null) => recent.reduce((t, g) => t + (f(g) ?? 0), 0)
-  const k = sum((g) => g.summary.kills)
-  const d = sum((g) => g.summary.deaths)
-  const a = sum((g) => g.summary.assists)
-  const cs = sum((g) => g.summary.cs)
-  const mins = sum((g) => g.summary.durationSecs) / 60
-  const champs = mostPlayed(recent)
+  const f = form(recent)
+  const { wins, k, d, a } = f
+  const champs = f.champions
   return (
     <Board title="Recent form" span={6} aside={`last ${String(recent.length)} games`}>
       <Measures
@@ -45,7 +39,7 @@ export function FormBoard({ games }: { games: GameListItem[] }) {
           },
           { k: 'Win rate', v: `${num((wins / recent.length) * 100)}%` },
           { k: 'KDA', v: kda(k, d, a) },
-          { k: 'CS a minute', v: mins === 0 ? '—' : num(cs / mins, 1) },
+          { k: 'CS a minute', v: f.csPerMin === null ? '—' : num(f.csPerMin, 1) },
         ]}
       />
       <div className="flex flex-wrap gap-1">
@@ -87,42 +81,6 @@ export function FormBoard({ games }: { games: GameListItem[] }) {
       </table>
     </Board>
   )
-}
-
-function mostPlayed(games: GameListItem[]) {
-  const by = new Map<
-    string,
-    {
-      key: string
-      id: number | null
-      name: string
-      games: number
-      wins: number
-      k: number
-      d: number
-      a: number
-    }
-  >()
-  for (const g of games) {
-    const key = String(g.summary.championId ?? g.summary.champion ?? '?')
-    const c = by.get(key) ?? {
-      key,
-      id: g.summary.championId,
-      name: g.summary.champion ?? '—',
-      games: 0,
-      wins: 0,
-      k: 0,
-      d: 0,
-      a: 0,
-    }
-    c.games++
-    if (g.summary.result === 'win') c.wins++
-    c.k += g.summary.kills ?? 0
-    c.d += g.summary.deaths ?? 0
-    c.a += g.summary.assists ?? 0
-    by.set(key, c)
-  }
-  return [...by.values()].sort((x, y) => y.games - x.games || y.wins - x.wins).slice(0, 4)
 }
 
 export function GamesBoard({ games }: { games: GameListItem[] }) {
