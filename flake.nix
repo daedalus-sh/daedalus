@@ -95,6 +95,7 @@
         "container.nix"
         "controller.nix"
         "daedalus-github.nix"
+        "daedalus-runners.nix"
         "daedalus-nodes.nix"
         "daedalus-snapshots.nix"
         "daedalus-verbs.nix"

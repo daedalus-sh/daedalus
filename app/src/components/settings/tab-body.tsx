@@ -11,13 +11,13 @@ import { useAction } from '../use-action'
 import { Appearance } from './appearance'
 import { Developer } from './developer'
 import { General } from './general'
-import type { GithubAppProps } from './github-app'
 import { Integrations } from './integrations'
 import { Machines } from './machines'
 import { Modules } from './modules'
 import { Network } from './network'
 import { Repository } from './repository'
 import { SignIn } from './sign-in'
+import type { GithubLanding } from './use-github-landing'
 
 // The body of the Settings tab that is showing, drawn from what the route's
 // loader read. Several tabs have one part that streams in behind the page (the
@@ -71,7 +71,7 @@ export function SettingsTabBody({
 }: {
   tab: string
   data: SettingsTabData
-  github: GithubAppProps
+  github: GithubLanding
 }) {
   const { theme, settings, edit, timezones, mcpTokens } = data
   const { run, busy: pending } = useAction()

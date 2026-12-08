@@ -138,7 +138,7 @@ fn plist(label: &str, program: &Path, args: &[&str], log: Option<&Path>, agent: 
 
 /// The uid of whoever owns the console — the logged-in user — for loading
 /// the tray into their session right now rather than at their next login.
-fn console_uid() -> Option<u32> {
+pub(super) fn console_uid() -> Option<u32> {
     std::fs::metadata("/dev/console").ok().map(|m| m.uid())
 }
 

@@ -13,8 +13,9 @@ use serde_json::Value;
 
 use crate::api::wire::{
     ActionOutcome, ApiEvent, Capability, ClaudeSessionSent, CommandOk, DesiredState, NodeClaude,
-    NodeClaudeRoster, NodeDetail, NodeLeft, NodePolicyRequest, NodeProviders, NodeSummary,
-    ProviderInstallSent, ProviderModelSent, ProviderPowerSent, SetDesiredOk,
+    NodeClaudeRoster, NodeDetail, NodeLeft, NodePolicyRequest, NodeProviders, NodeRunners,
+    NodeSummary, ProviderInstallSent, ProviderModelSent, ProviderPowerSent, RunnerSent,
+    SetDesiredOk,
 };
 use crate::claude::{Report, Roster, SessionAction};
 use crate::core::state::now_rfc3339;
@@ -124,6 +125,7 @@ struct Entry {
     claude: Option<(Option<Report>, String)>,
     roster: Option<(Option<Roster>, String)>,
     providers: Option<(Vec<ProviderReport>, String)>,
+    runners: Option<(crate::node::runners::RunnersReport, String)>,
     conn: Option<Conn>,
     last_seen: Option<String>,
     last_seen_at: Option<Instant>,
@@ -140,6 +142,7 @@ impl Entry {
             claude: None,
             roster: None,
             providers: None,
+            runners: None,
             conn: None,
             last_seen: None,
             last_seen_at: None,
@@ -172,6 +175,7 @@ impl Entry {
         self.claude = None;
         self.roster = None;
         self.providers = None;
+        self.runners = None;
     }
 }
 
@@ -842,6 +846,21 @@ impl Registry {
                 },
                 Err(err) => bad("providers document", err),
             },
+            name::RUNNERS => {
+                match serde_json::from_value::<crate::node::runners::RunnersReport>(p) {
+                    Ok(v) => match crate::node::runners::check(&v) {
+                        Ok(()) => entry.runners = Some((v, at)),
+                        Err(why) => {
+                            tracing::warn!(
+                                node = id,
+                                why,
+                                "link: a runners document refused; dropped"
+                            );
+                        }
+                    },
+                    Err(err) => bad("runners document", err),
+                }
+            }
             // Handed to the app as it came; nothing of it is kept here.
             name::LEAGUE => match serde_json::from_value::<crate::link::wire::LeagueFrame>(p) {
                 Ok(frame) => match frame.check() {
@@ -1334,6 +1353,64 @@ impl Registry {
         Ok(ProviderPowerSent {
             delivered: true,
             request: params.request,
+        })
+    }
+
+    /// The machine's runners document as it last pushed it.
+    pub fn runners(&self, id: &str) -> Result<NodeRunners, ApiError> {
+        let reg = self.lock();
+        Self::known(&reg, id)?;
+        let e = reg.nodes.get(id);
+        let r = e.and_then(|e| e.runners.clone());
+        Ok(NodeRunners {
+            id: id.to_string(),
+            connected: e.is_some_and(|e| e.conn.is_some()),
+            received_at: r.as_ref().map(|(_, at)| at.clone()),
+            runners: r.map(|(r, _)| r),
+        })
+    }
+
+    /// One just-in-time GitHub runner on the machine: delivered to a
+    /// connected, approved machine that offers `runners`, acknowledged
+    /// within `ACK_TIMEOUT`, never queued — its config is a credential
+    /// GitHub expects used at once, and nothing here keeps it. The run's
+    /// phases ride the machine's runners document under its name.
+    pub fn runner_start(
+        &self,
+        id: &str,
+        params: crate::node::runners::RunnerStartParams,
+    ) -> Result<RunnerSent, ApiError> {
+        self.deliver(
+            id,
+            Capability::Runners,
+            "a runner",
+            "its agent runs no GitHub runners on its OS",
+            name::RUNNER_START,
+            &params,
+        )?;
+        Ok(RunnerSent {
+            delivered: true,
+            name: params.name,
+        })
+    }
+
+    /// End one of the machine's runners, delivered as `runner_start` is.
+    pub fn runner_stop(
+        &self,
+        id: &str,
+        params: crate::node::runners::RunnerStopParams,
+    ) -> Result<RunnerSent, ApiError> {
+        self.deliver(
+            id,
+            Capability::Runners,
+            "a runner's stop",
+            "its agent runs no GitHub runners on its OS",
+            name::RUNNER_STOP,
+            &params,
+        )?;
+        Ok(RunnerSent {
+            delivered: true,
+            name: params.name,
         })
     }
 

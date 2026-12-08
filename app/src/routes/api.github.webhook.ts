@@ -52,6 +52,14 @@ const SECRET_TTL_MS = 60_000
 
 const DEFAULT_GITHUB_APP_DIR = '/github'
 
+/**
+ * Which of the box's two Apps signed a delivery. Both deliver to this one
+ * path, each with its own secret, and the signature is what tells them
+ * apart: the App that builds (push, installation, repository), and the
+ * runners App (`workflow_job`, core/runners/).
+ */
+type Source = 'builds' | 'runners'
+
 /** A queued push's outcome until the enqueue answers, inside the same transaction. */
 const QUEUEING = 'queueing'
 
@@ -79,8 +87,11 @@ export async function handleGithubWebhook(request: Request, deps: WebhookDeps): 
   const declared = Number(request.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooLarge()
 
-  const secret = await webhookSecret(deps.env, (deps.now ?? Date.now)())
-  if (secret === null) {
+  const now = (deps.now ?? Date.now)()
+  const builds = await webhookSecret(deps.env('GITHUB_APP_DIR') ?? DEFAULT_GITHUB_APP_DIR, now)
+  const runnersDir = deps.env('GITHUB_RUNNERS_APP_DIR') ?? ''
+  const runners = runnersDir === '' ? null : await webhookSecret(runnersDir, now)
+  if (builds === null && runners === null) {
     return Response.json({ error: 'github app not configured' }, { status: 503 })
   }
 
@@ -96,7 +107,14 @@ export async function handleGithubWebhook(request: Request, deps: WebhookDeps): 
   const event = request.headers.get('x-github-event')
   const delivery = loggable(id)
 
-  if (!verifyWebhookSignature(body, request.headers.get('x-hub-signature-256'), secret)) {
+  const signature = request.headers.get('x-hub-signature-256')
+  const source: Source | null =
+    builds !== null && verifyWebhookSignature(body, signature, builds)
+      ? 'builds'
+      : runners !== null && verifyWebhookSignature(body, signature, runners)
+        ? 'runners'
+        : null
+  if (source === null) {
     console.warn(`[github-webhook] bad signature: delivery ${delivery} event ${loggable(event)}`)
     return Response.json({ error: 'bad signature' }, { status: 401 })
   }
@@ -114,7 +132,7 @@ export async function handleGithubWebhook(request: Request, deps: WebhookDeps): 
     )
   }
 
-  const received: Delivery = { id, event, action: readAction(payload), payload }
+  const received: Delivery = { id, event, action: readAction(payload), payload, source }
   try {
     return await handleDelivery(received, deps)
   } catch (e) {
@@ -128,6 +146,7 @@ type Delivery = {
   event: string
   action: string | null
   payload: Record<string, unknown>
+  source: Source
 }
 
 type Reply = {
@@ -194,6 +213,7 @@ async function handleDelivery(delivery: Delivery, deps: WebhookDeps): Promise<Re
 
 /** What a delivery will do, decided from reads before the transaction that records it. */
 async function planDelivery(delivery: Delivery, deps: WebhookDeps): Promise<Plan | Response> {
+  if (delivery.source === 'runners') return planRunners(delivery)
   switch (eventKind(delivery.event)) {
     case 'ping':
       return reply('pong', { status: 'pong' })
@@ -204,6 +224,25 @@ async function planDelivery(delivery: Delivery, deps: WebhookDeps): Promise<Plan
     case 'other':
       return ignored('event')
   }
+}
+
+/**
+ * The runners App's deliveries: a job that asks for a self-hosted runner is
+ * recorded here, before the delivery is (the write only ever moves a job
+ * forward, so a redelivery repeats nothing), and the dispatcher is woken.
+ */
+async function planRunners(delivery: Delivery): Promise<Reply> {
+  if (delivery.event === 'ping') return reply('pong', { status: 'pong' })
+  if (delivery.event !== 'workflow_job') return ignored('event')
+  const { readCommittedSite } = await import('../host/contract/domains/site-doc')
+  const site = await readCommittedSite()
+  const app = site.ok ? (site.value.doc.github?.runnersApp ?? null) : null
+  if (app === null) return ignored('no-app-identity')
+  const { readJob, recordJob } = await import('../core/runners/jobs')
+  const read = readJob(delivery.payload, app.ownerId)
+  if (read.kind === 'ignore') return ignored(read.reason)
+  await recordJob(read.job)
+  return reply(`job:${read.job.status}`, { status: 'noted', job: read.job.id })
 }
 
 async function planPush(delivery: Delivery, deps: WebhookDeps): Promise<Plan | Response> {
@@ -302,16 +341,16 @@ function tooLarge(): Response {
   return Response.json({ error: 'payload too large' }, { status: 413 })
 }
 
-// Only a present secret is cached: the first delivery after the App is created
+// Only a present secret is cached: the first delivery after an App is created
 // must verify without waiting out a remembered absence.
-let cached: { path: string; secret: string; readAt: number } | null = null
+const cache = new Map<string, { secret: string; readAt: number }>()
 
-async function webhookSecret(env: Ctx['env'], now: number): Promise<string | null> {
-  const path = join(env('GITHUB_APP_DIR') ?? DEFAULT_GITHUB_APP_DIR, 'webhook-secret')
-  if (cached !== null && cached.path === path && now - cached.readAt < SECRET_TTL_MS) {
-    return cached.secret
-  }
-  cached = null
+/** The webhook secret in `dir` (one App's render directory); null when there is none. */
+async function webhookSecret(dir: string, now: number): Promise<string | null> {
+  const path = join(dir, 'webhook-secret')
+  const cached = cache.get(path)
+  if (cached !== undefined && now - cached.readAt < SECRET_TTL_MS) return cached.secret
+  cache.delete(path)
   let raw: string
   try {
     raw = await readFile(path, 'utf8')
@@ -321,7 +360,7 @@ async function webhookSecret(env: Ctx['env'], now: number): Promise<string | nul
   // Surrounding whitespace is a copy that kept its newline, never what GitHub
   // signs with; verifying against it would fail every delivery as a 401.
   if (raw.trim() === '' || raw !== raw.trim()) return null
-  cached = { path, secret: raw, readAt: now }
+  cache.set(path, { secret: raw, readAt: now })
   return raw
 }
 

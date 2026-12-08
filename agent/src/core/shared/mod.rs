@@ -89,6 +89,8 @@ pub struct Shared {
     pub claude: Arc<ClaudeHub>,
     pub telemetry: Arc<TelemetryHub>,
     pub providers: Arc<ProvidersHub>,
+    /// The GitHub Actions runners on this machine (node/runners/).
+    pub runners: Arc<crate::node::runners::RunnersHub>,
     /// League of Legends frames waiting for the link (node/league/).
     pub league: Arc<crate::node::league::LeagueHub>,
     /// The newest picture of the League game window, for the link (node/league/screen/).
@@ -118,6 +120,7 @@ impl Shared {
             claude: Arc::default(),
             telemetry: Arc::default(),
             providers: Arc::default(),
+            runners: Arc::default(),
             league: Arc::default(),
             screen: Arc::default(),
             aoe: Arc::default(),

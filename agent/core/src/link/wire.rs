@@ -71,6 +71,16 @@ pub mod name {
     /// controller → node: start or stop a provider, acknowledged; the
     /// outcome rides the next `providers` document.
     pub const PROVIDER_POWER: &str = "provider_power";
+    /// node → controller: the GitHub Actions runners on the machine — what
+    /// it may run, the release it holds, and its runs (node/runners/).
+    pub const RUNNERS: &str = "runners";
+    /// controller → node: run one just-in-time GitHub Actions runner, for
+    /// one job, acknowledged; its phases ride the `runners` documents that
+    /// follow, under the runner's name.
+    pub const RUNNER_START: &str = "runner_start";
+    /// controller → node: end one runner and remove what it left,
+    /// acknowledged; the outcome rides the next `runners` document.
+    pub const RUNNER_STOP: &str = "runner_stop";
     /// controller → node: where the machine stands.
     pub const STATE: &str = "state";
     /// controller → node: its key hands over to a new one — the statement
@@ -205,6 +215,11 @@ pub enum Capability {
     /// box (`nodes.provider_install`, `nodes.provider_power`).
     #[serde(rename = "providers.lifecycle")]
     ProvidersLifecycle,
+    /// A machine runs just-in-time GitHub Actions runners for the box
+    /// (`nodes.runner_start`, `nodes.runner_stop`): offered where the
+    /// agent has them for its OS.
+    #[serde(rename = "runners")]
+    Runners,
     /// The controller listens for machines (`nodes.*`).
     #[serde(rename = "nodes")]
     Nodes,
@@ -631,6 +646,11 @@ pub struct Policy {
     /// kept policy with a bad one still parses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_host: Option<SessionHost>,
+    /// GitHub Actions runners on this machine: whether it may run them, how
+    /// many at once, and the runner release it holds ready. Absent means
+    /// none: a runner executes a repository's code as the machine's user.
+    #[serde(default, skip_serializing_if = "RunnersPolicy::is_off")]
+    pub runners: RunnersPolicy,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -706,8 +726,44 @@ pub struct ProviderPolicy {
     pub allowed_origins: Vec<String>,
 }
 
-/// One release of a provider, as the box resolved it for this machine's
-/// OS: `provider_install`'s release, asset and digest.
+/// The runners half of the policy (node/runners/).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RunnersPolicy {
+    /// The machine may run runners. Off, it refuses `runner_start` and
+    /// keeps no release.
+    pub enabled: bool,
+    /// How many run at once; 0 means one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub parallel: u8,
+    /// The release of GitHub's runner for this machine's OS and processor,
+    /// as the box resolved it: downloaded when it changes and unpacked
+    /// afresh for every run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<ProviderPin>,
+}
+
+impl RunnersPolicy {
+    pub fn is_off(&self) -> bool {
+        !self.enabled && self.pin.is_none() && self.parallel == 0
+    }
+
+    /// How many runners may run at once: 1 to `MAX_PARALLEL_RUNNERS`.
+    pub fn slots(&self) -> usize {
+        usize::from(self.parallel).clamp(1, MAX_PARALLEL_RUNNERS)
+    }
+}
+
+/// The most runners one machine runs at once, whatever its policy says.
+pub const MAX_PARALLEL_RUNNERS: usize = 4;
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// One release of a provider or of GitHub's runner, as the box resolved it
+/// for this machine's OS: the release, its asset and the asset's digest.
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -727,6 +783,7 @@ impl Default for Policy {
             providers: ProvidersPolicy::default(),
             santree: false,
             session_host: None,
+            runners: RunnersPolicy::default(),
         }
     }
 }

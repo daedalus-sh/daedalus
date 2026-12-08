@@ -20,6 +20,9 @@ let
     haveGithubApp
     githubRenderDir
     githubTokenDir
+    haveRunnersApp
+    runnersRenderDir
+    runnerJitDir
     workspaceRoot
     engineRoot
     workspacesDir
@@ -122,6 +125,10 @@ in
             # org): what the off-box list discovers Pages sites with.
             GITHUB_INSTALLATIONS_PATH = "/github-token/installations.json";
             GITHUB_APP_DIR = "/github";
+            # The runners App's webhook secret, and the configs its verb
+            # publishes (daedalus-runners.nix); "no runners App" until mounted.
+            GITHUB_RUNNERS_APP_DIR = "/github-runners";
+            RUNNER_JIT_DIR = "/runner-jit";
 
             # The non-secret half of what the DNS panel needs; the token rides
             # dashboard-keys.nix's env file, the tunnel's ids modules/cloudflared.
@@ -193,6 +200,10 @@ in
         # to a unix socket is a write; tmpfiles makes it before any unit
         # starts, and who may connect is the agent's peer check.
         "${controllerDir}:/controller"
+      ]
+      ++ lib.optionals haveRunnersApp [
+        "${runnersRenderDir}:/github-runners:ro"
+        "${runnerJitDir}:/runner-jit:ro"
       ]
       # The GitHub App's read-only mounts, only once the App exists: a bind
       # of a missing source fails the whole container start.

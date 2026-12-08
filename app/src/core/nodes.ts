@@ -81,6 +81,11 @@ export async function setNodePolicy(
           providers: keepLifecycle((await nodeById(id))?.policy?.providers, p.set.providers),
         }
   const updated = await writePolicy(id, { ...p, set }, by)
+  // A machine just switched on holds no release of GitHub's runner yet.
+  if (p.set.runners === true) {
+    const { refreshRunnerPins } = await import('../host/runners/release')
+    await refreshRunnerPins(ctx).catch(() => undefined)
+  }
   await afterDecision(ctx)
   return updated
 }

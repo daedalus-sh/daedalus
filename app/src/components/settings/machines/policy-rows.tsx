@@ -4,6 +4,7 @@ import type { KeyboardEvent } from 'react'
 import type { MachineShape } from '../../../lib/dashboard/machines'
 import { CHOSEN_KINDS, finishesFor, partsOfKind } from '../../../lib/hardware/catalog'
 import type { NodeRow } from '../../../lib/repo/nodes'
+import { MAX_PARALLEL } from '../../../lib/runners'
 import { NodeCommandButton } from '../../node-command'
 import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
@@ -116,6 +117,51 @@ export function policyClaude(ed: PolicyEditor, n: NodeRow): Row[] {
             refuses the home directory (home-directory trust is never saved), so this must be a
             project directory <Mono>claude</Mono> has been run in once and trusted. Empty lets the
             tray pick the trusted project used most recently.
+          </span>
+        </Stack>
+      ),
+    },
+  ]
+}
+
+/** Whether the machine runs GitHub Actions jobs for the box, and how many at once. */
+export function policyRunners(ed: PolicyEditor, n: NodeRow, os: string): Row[] {
+  // The agent runs GitHub's runner on macOS only (agent/README.md "GitHub runners").
+  if (os !== 'macos') return []
+  const release = n.policy.runnersPin?.version ?? null
+  return [
+    {
+      k: 'GitHub runners',
+      v: (
+        <Stack className="w-full max-w-[34rem]">
+          <span className="inline-flex flex-wrap items-center gap-3">
+            <Switch
+              checked={ed.runners}
+              disabled={ed.busy}
+              onCheckedChange={ed.setRunners}
+              aria-label="GitHub runners"
+            />
+            <span className="text-[0.82rem]">{ed.runners ? 'runs jobs' : 'off'}</span>
+            {ed.runners && (
+              <Picker
+                value={String(ed.runnersParallel)}
+                disabled={ed.busy}
+                onChange={(v) => ed.setRunnersParallel(Number(v))}
+                options={Array.from({ length: MAX_PARALLEL }, (_, i) => ({
+                  value: String(i + 1),
+                  label: i === 0 ? '1 at a time' : `${String(i + 1)} at a time`,
+                }))}
+                aria-label="Runners at once"
+              />
+            )}
+            {ed.runners && release !== null && <Mono>{release}</Mono>}
+          </span>
+          <span className={HINT}>
+            On, a job that asks for <Mono>self-hosted</Mono> in a repository the runners App is
+            installed on runs here, as the user logged in on this Mac, with their files, keychain
+            and Xcode. Use it for your own private repositories only. Each job gets a fresh copy of
+            GitHub's runner, which the box keeps on its newest release. Nobody logged in at the
+            screen means no jobs.
           </span>
         </Stack>
       ),

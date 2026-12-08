@@ -397,24 +397,20 @@ stable — code cites them.
     Actions page reads every repository the box watches — its apps,
     the off-box sites, the engine — as the App where it may and as anyone
     where the repository is public. What it still lacks, in order:
-    - **Runners themselves.** Runners run CI, never fleet images — the
-      box's build path stays the only way an image reaches zot. Ephemeral,
-      on demand, per job: subscribe to `workflow_job`; on `queued` with a
-      matching label, mint a JIT runner config and start one rootless podman
-      container (`--ephemeral`, dedicated uid, resource limits, the
-      builder's owner-match egress fence, no secrets beyond the single-use
-      JIT token); it takes exactly that job and exits. A second, narrow
-      GitHub App (`daedalus-runners`, `administration:write` on opted-in
-      repos only, sealed in the same vault). The Runners tab draws the
-      design blurred today: a runner defined as a row (machine, labels, CPU
-      and memory cap, concurrency), runners now with load, the queue, and
-      the month's minutes taken here instead of hosted; each unblurs as its
-      mechanism lands. Metrics through `fleet.prometheusScrapes`.
-    - **Runners on the other machines, through the agent (item 6).** The
-      PC and the Mac as a declared service the agent supervises, the same
-      per-job lifetime; macOS jobs are the ones worth moving (ten billed
-      minutes per wall minute, and the agent's own release runs there).
-      A `gpu` label for jobs that want the model server.
+    Per-job runners on a Mac run today (agent/README.md "GitHub runners",
+    app `core/runners/`, the host's `runner-github` verb).
+    - **Runners on the box.** Linux jobs in one rootless podman container
+      per job (`--ephemeral`, dedicated uid, resource limits, the builder's
+      owner-match egress fence, no secrets beyond the single-use JIT
+      config). Runners run CI, never fleet images: the box's build path
+      stays the only way an image reaches zot.
+    - **Windows runners**, through the agent like the Mac's. A `gpu` label
+      for jobs that want the model server.
+    - **Its own account on the Mac.** Jobs run as the logged-in account; a
+      dedicated one would fence a job from the operator's files.
+    - **Metrics and mail.** Runner counts and queue age through
+      `fleet.prometheusScrapes`; mail when a job waits with no machine
+      able to take it.
     - **GitHub's own meter.** The billing endpoint needs a user token with
       the `user` scope; a vault entry for one, and the Minutes tab's plan
       board reads the real cycle instead of assuming Free.

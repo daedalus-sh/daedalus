@@ -263,6 +263,16 @@ export const SCHEMA = {
     about: 'The directory holding the App’s webhook secret.',
     source: DAEDALUS,
   },
+  GITHUB_RUNNERS_APP_DIR: {
+    kind: 'path',
+    about: 'The directory holding the runners App’s webhook secret.',
+    source: DAEDALUS,
+  },
+  RUNNER_JIT_DIR: {
+    kind: 'path',
+    about: 'Where the host publishes a runner’s one-job config for the app to hand on.',
+    source: DAEDALUS,
+  },
   BUILD_LOGS_PATH: {
     kind: 'path',
     about: 'The host builder’s redacted logs.',

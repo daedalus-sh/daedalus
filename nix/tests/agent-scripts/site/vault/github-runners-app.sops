@@ -1,0 +1,1 @@
+PLACEHOLDER - not ciphertext. Its presence switches the runners verb on (daedalus-lib.nix haveRunnersApp) so the agent-scripts check builds its script too; nothing decrypts it.

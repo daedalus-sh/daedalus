@@ -40,6 +40,9 @@
 //! - providers: Lemonade's install, process and startup as the OS records
 //!   them, its installer, power and startup switch (`lemonade`,
 //!   node/providers/);
+//! - runners: GitHub's runner unpacked and run as a job in its user's
+//!   session, watched, stopped and cleaned up (`runner`, node/runners/) —
+//!   macOS today; `runner_none.rs` refuses on the others;
 //! - telemetry: the `Collector` and the OS-updates reader (telemetry.rs);
 //! - `svc`: installing, removing and running the service, and starting
 //!   the tray (the verbs in bin/daedalus-agent.rs, the watchdog in lib.rs);
@@ -111,6 +114,12 @@ pub mod lemonade {
     pub use super::imp::lemonade::{
         find, install, log_path, set_startup, start, stop, uninstall, INSTALLERS,
     };
+}
+/// GitHub's runner as a job of the OS in its user's session, and the
+/// account it runs as (node/runners/): the same names on every OS, refusing
+/// where the agent has none yet (`SUPPORTED`).
+pub mod runner {
+    pub use super::imp::runner::{account, clean, launch, log_path, show, stop, SUPPORTED};
 }
 // telemetry
 pub use imp::{read_updates, Collector};

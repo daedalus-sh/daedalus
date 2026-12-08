@@ -23,6 +23,7 @@ import {
   policyAwake,
   policyClaude,
   policyHardware,
+  policyRunners,
   policySantree,
 } from './policy-rows'
 import { type PolicyEditor, usePolicyEditor } from './use-policy-editor'
@@ -79,6 +80,7 @@ export function Policy({
                 ...policyAlert(ed),
                 ...policyClaude(ed, n),
                 ...policySantree(ed, n, os, agentVersion),
+                ...policyRunners(ed, n, os),
                 ...policyHardware(ed, n, shape),
               ]
         }

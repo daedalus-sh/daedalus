@@ -26,6 +26,7 @@ let
     boardsDir
     at
     haveGithubApp
+    haveRunnersApp
     engineRoot
     ;
 
@@ -389,6 +390,10 @@ in
             message = "fleet.modules.daedalus needs ${lib.concatStringsSep ", " missing} switched on (fleet.modules.<id>.enable).";
           }
         )
+        {
+          assertion = haveRunnersApp -> config.fleet.github.runnersApp != null;
+          message = "site/vault/github-runners-app.sops is in the flake, but site.json has no github.runnersApp: retry the Apply from Settings › Integrations › GitHub, which writes both in one commit.";
+        }
         {
           assertion = haveGithubApp -> config.fleet.github.app != null;
           message = "site/vault/github-app.sops is in the flake, but site.json has no github.app. The token minter signs as the App's clientId and finds its installation by ownerId, so the two land together: retry the Apply from Settings › Integrations › GitHub, which writes both in one commit.";

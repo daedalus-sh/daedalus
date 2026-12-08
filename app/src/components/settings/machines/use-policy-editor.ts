@@ -6,6 +6,7 @@ import { NODE_NAME_RE } from '../../../lib/nodes-file'
 import { DEFAULT_PORT, NODE_PROVIDER_KINDS, type ProviderKind } from '../../../lib/providers/kinds'
 import type { ModelPolicy } from '../../../lib/providers/policy'
 import type { NodeRow } from '../../../lib/repo/nodes'
+import { parallelOf } from '../../../lib/runners'
 import { useShown } from '../../../lib/shown'
 import { saveNodePolicyFn } from '../../../server/nodes'
 import { useAction } from '../../use-action'
@@ -176,6 +177,19 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     showAlertLink(v)
     save(only('alertLinkDown', v))
   }
+  const [runners, showRunners] = useShown(n.policy.runners ?? POLICY_DEFAULTS.runners, busy)
+  const setRunners = (v: boolean) => {
+    showRunners(v)
+    save(only('runners', v))
+  }
+  const [runnersParallel, showRunnersParallel] = useShown(
+    parallelOf(n.policy.runnersParallel),
+    busy,
+  )
+  const setRunnersParallel = (v: number) => {
+    showRunnersParallel(v)
+    save(only('runnersParallel', v))
+  }
   // ON asks first (the confirmation); OFF is a save like the others.
   const [askingSantree, setAskingSantree] = useState(
     opts.askSantree === true && n.policy.santree !== true,
@@ -217,6 +231,10 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     setClaude,
     alertLink,
     setAlertLink,
+    runners,
+    setRunners,
+    runnersParallel,
+    setRunnersParallel,
     santree,
     setSantree,
     askingSantree,

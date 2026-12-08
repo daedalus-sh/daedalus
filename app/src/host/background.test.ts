@@ -18,6 +18,10 @@ vi.mock('../core/builds/scheduler', () => ({
   ensureScheduler: note('ensureScheduler'),
   stopScheduler: note('stopScheduler'),
 }))
+vi.mock('../core/runners/dispatch', () => ({
+  ensureRunners: note('ensureRunners'),
+  stopRunners: note('stopRunners'),
+}))
 vi.mock('./gateway-sync', () => ({
   ensureGatewaySync: note('ensureGatewaySync'),
   stopGatewaySync: note('stopGatewaySync'),

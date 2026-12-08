@@ -17,18 +17,25 @@ import {
   ROW_MAIN,
   ROW_SIDE,
 } from '../../../components/tokens'
-import { Board, BoardGrid, Chip, Progress, Pulse, Stat, StatStrip } from '../../../components/viz'
+import { Board, BoardGrid, Pulse, Stat, StatStrip } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num, since } from '../../../lib/format'
 import { LINK_UNKNOWN } from '../../../lib/node-link'
 import type { ActionsData } from '../data'
-import { accessWord, Ext, osWord, SampleRows, WipBoard } from './shared'
+import {
+  QueueBoard,
+  RunHereBoard,
+  RunnerMachinesBoard,
+  RunsBoard,
+  SetupBoard,
+} from './runners-here'
+import { accessWord, Ext, osWord } from './shared'
 
 type Runners = Extract<ActionsData, { tab: 'runners' }>
 
 export function RunnersView({ d }: { d: Runners }) {
   const f = runnersFacts({ d })
-  const { online, unknown, registered, demandTotal, minutesTotal } = f
+  const { online, unknown, going, demandTotal, minutesTotal } = f
 
   return (
     <>
@@ -52,32 +59,33 @@ export function RunnersView({ d }: { d: Runners }) {
           />
         ))}
         <Stat
-          label="Registered with GitHub"
-          value={
-            d.canListRunners ? (
-              num(registered.length)
-            ) : (
-              <span className="text-[0.95rem] text-muted-foreground [font-weight:450]">unread</span>
-            )
-          }
-          sub={d.canListRunners ? undefined : 'needs the runners App'}
+          label="Run here · 30 days"
+          value={num(d.here.month.jobs)}
+          sub={`${num(d.here.month.minutes)} minutes`}
+        />
+        <Stat
+          label="Waiting for a runner"
+          value={num(d.here.queue.length)}
+          sub={`${num(going)} going`}
         />
       </StatStrip>
 
       <BoardGrid>
-        <MachinesThatCouldTakeAJobTable f={f} />
+        <SetupBoard here={d.here} />
+
+        <RunnerMachinesBoard here={d.here} />
+
+        <QueueBoard here={d.here} />
+
+        <RunsBoard here={d.here} />
+
+        <RunHereBoard here={d.here} />
 
         <RegisteredWithGitHubBoard f={f} />
 
-        <QueueBoard />
+        <MachinesThatCouldTakeAJobTable f={f} />
 
-        <ThisMonthHereInsteadOfHostedBoard />
-
-        <DefineARunnerBoard />
-
-        <RunnersNowBoard />
-
-        <HowARunnerHereWouldWorkBoard />
+        <HowARunnerHereWorksBoard />
       </BoardGrid>
     </>
   )
@@ -90,7 +98,8 @@ function runnersFacts({ d }: { d: Runners }) {
   const registered = d.registered.flatMap((r) => r.runners)
   const demandTotal = d.demand.reduce((s, x) => s + x.jobs, 0)
   const minutesTotal = d.demand.reduce((s, x) => s + x.minutes, 0)
-  return { d, online, unknown, registered, demandTotal, minutesTotal }
+  const going = d.here.runs.filter((r) => r.state !== 'ended').length
+  return { d, online, unknown, registered, going, demandTotal, minutesTotal }
 }
 
 type RunnersFacts = NonNullable<ReturnType<typeof runnersFacts>>
@@ -102,7 +111,7 @@ const MACHINE_GRID =
 function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
   const { d } = f
   return (
-    <TableSection title="Machines that could take a job" aside="this box and every approved node">
+    <TableSection title="What the hosted jobs ask for" aside="this box and every approved node">
       <ul className={TABLE} aria-label="Machines that could run a job">
         <li className={cn(MACHINE_GRID, TABLE_HEAD)}>
           <span>Machine</span>
@@ -163,9 +172,8 @@ function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
         ))}
       </ul>
       <p className={FOOT}>
-        A runner is a label set a job asks for. The box would take the Linux jobs in a rootless
-        container; a node would take its own as a service the agent supervises, the way it runs
-        Claude's remote control. Nothing is started from this page yet.
+        A job picks its runner by labels. A Mac switched on in Settings takes the jobs that ask for
+        its labels. Linux and Windows runners are not built yet.
       </p>
     </TableSection>
   )
@@ -177,10 +185,8 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
     <Board
       title="Registered with GitHub"
       icon="panels"
-      span={4}
-      aside={
-        d.canListRunners ? <span className={NOTE}>read</span> : <Chip tone="warn">unreadable</Chip>
-      }
+      span={6}
+      aside={d.canListRunners ? <span className={NOTE}>read</span> : undefined}
     >
       {d.canListRunners ? (
         registered.length === 0 ? (
@@ -203,155 +209,58 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
         )
       ) : (
         <p className="m-0 text-[0.8rem] leading-[1.5]">
-          Listing a repository's runners needs <span className={MONO}>administration: read</span>,
-          and registering one needs <span className={MONO}>administration: write</span> — far wider
-          than the build App's grant. That is why the design gives runners a second, narrow App
-          installed only on the repositories that opt in.
+          The build App may not list a repository's runners: that needs{' '}
+          <span className={MONO}>administration: read</span>. The runners this box starts are listed
+          above, and each removes itself from GitHub after its job.
         </p>
       )}
-      <p className={CAPTION}>
-        {d.canListRunners
-          ? d.registered
-              .slice(0, 4)
-              .map((r) => `${r.repo}: ${accessWord(r.access)}`)
-              .join(' · ')
-          : `Asked on ${String(d.registered.length)} repositories; none answered the App.`}
-      </p>
+      {d.canListRunners && (
+        <p className={CAPTION}>
+          {d.registered
+            .slice(0, 4)
+            .map((r) => `${r.repo}: ${accessWord(r.access)}`)
+            .join(' · ')}
+        </p>
+      )}
     </Board>
   )
 }
 
-function DefineARunnerBoard() {
+function HowARunnerHereWorksBoard() {
   return (
-    <WipBoard
-      title="Define a runner"
-      span={6}
-      waits="needs the runners App (administration: write) — then a runner is a row here, started per job"
-    >
-      <SampleRows
-        rows={[
-          ['Name', 'box-linux'],
-          ['Machine', 'this box · Linux · X64'],
-          ['Labels', 'self-hosted, linux, x64, box'],
-          ['CPU · memory cap', '4 cores · 8 GiB'],
-          ['At most at once', '2'],
-          ['Egress', 'GitHub, npm mirror, the registry'],
-          ['Lifetime', 'one job, then gone'],
-        ]}
-      />
-    </WipBoard>
-  )
-}
-
-function RunnersNowBoard() {
-  return (
-    <WipBoard
-      title="Runners now"
-      span={6}
-      waits="drawn once a runner exists: what each one is doing, and its load"
-    >
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {[
-          ['box-linux · 1', 'plutus · CI · test', 73, 41],
-          ['box-linux · 2', 'idle', 2, 6],
-          ['mac-arm64', 'daedalus · Agent · check (macos)', 88, 62],
-        ].map(([name, job, cpu, mem]) => (
-          <li key={String(name)} className="text-[0.8rem]">
-            <div className="flex items-center gap-2">
-              <span className={ROW_MAIN}>
-                <b className="[font-weight:560]">{name}</b>
-                <span className="ml-1.5 text-muted-foreground">{job}</span>
-              </span>
-              <span className={ROW_SIDE}>
-                cpu {String(cpu)}% · mem {String(mem)}%
-              </span>
-            </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <Progress pct={Number(cpu)} height={4} active={Number(cpu) > 10} />
-              <Progress pct={Number(mem)} height={4} tone="info" />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </WipBoard>
-  )
-}
-
-function QueueBoard() {
-  return (
-    <WipBoard
-      title="Queue"
-      span={4}
-      waits="needs the workflow_job webhook: a queued job with a matching label starts a runner"
-    >
-      <SampleRows
-        rows={[
-          ['argus · e2e · seeded', 'waiting 12 s · self-hosted, linux'],
-          ['santree · Release · sign', 'waiting 40 s · self-hosted, macos, arm64'],
-        ]}
-      />
-      <p className={FOOT}>a cap on runners at once, and what is waiting when it is hit</p>
-    </WipBoard>
-  )
-}
-
-function ThisMonthHereInsteadOfHostedBoard() {
-  return (
-    <WipBoard
-      title="This month, here instead of hosted"
-      span={4}
-      waits="counted once runners take jobs"
-    >
-      <SampleRows
-        rows={[
-          ['Jobs taken here', '38'],
-          ['Minutes not billed', '1,240'],
-          ['Of which macOS', '1,100'],
-          ['Longest job', 'Agent · check (macos) · 14 min'],
-        ]}
-      />
-    </WipBoard>
-  )
-}
-
-function HowARunnerHereWouldWorkBoard() {
-  return (
-    <Board title="How a runner here would work" icon="logs" span={12}>
+    <Board title="How a runner here works" icon="logs" span={12}>
       <ul className="m-0 grid list-none gap-x-6 gap-y-3 p-0 text-[0.8rem] leading-[1.55] text-muted-foreground sm:grid-cols-2 [&_b]:text-foreground">
         <li>
-          <b className="[font-weight:560]">Per job, then gone.</b> A{' '}
-          <span className={MONO}>workflow_job</span> arrives queued with a matching label; the box
-          mints a just-in-time runner config, starts one rootless container with a dedicated uid and
-          the builder's egress fence, and it takes exactly that job and exits. No idle runner, no
-          long-lived registration, nothing shared between jobs.
+          <b className="[font-weight:560]">Per job, then gone.</b> GitHub tells the box when a job
+          that asks for <span className={MONO}>self-hosted</span> is queued. The box registers a
+          one-job runner on that repository and hands it to a machine with matching labels. The
+          runner takes one job and removes itself.
         </li>
         <li>
-          <b className="[font-weight:560]">On the other machines, through the agent.</b> The PC and
-          the Mac run a runner as a declared service the agent supervises, the way it runs Claude's
-          remote control today, with the same per-job lifetime. macOS jobs are the ones worth
-          moving: ten billed minutes for every wall minute.
+          <b className="[font-weight:560]">Through the agent.</b> The machine's agent downloads
+          GitHub's runner, checks its digest, and runs it as the logged-in account, so a job sees
+          the Xcode and Homebrew that account has. The box moves every machine to the newest runner
+          release by itself.
         </li>
         <li>
-          <b className="[font-weight:560]">Runners run CI, never fleet images.</b> An image reaches
-          the registry through daedalus's own build path and nothing else; a runner that could push
-          one would be a second deploy path with none of the checks.
+          <b className="[font-weight:560]">Private repositories only.</b> A job runs with the
+          account's own rights on that machine. Never install the App on a repository that strangers
+          can open pull requests against.
         </li>
         <li>
           <b className="[font-weight:560]">A second, narrow App.</b> Registering a runner needs{' '}
-          <span className={MONO}>administration: write</span> on the repository, so it gets its own
-          App, installed only on the repositories that opt in, sealed in the same vault as the build
-          App's key.
+          <span className={MONO}>administration: write</span>, so runners have their own App,
+          installed only where you choose. Its key stays with root on the box.
         </li>
       </ul>
       <p className={FOOT}>
-        The design is PLAN.md's feature 11.{' '}
         <Ext
           href="https://docs.github.com/en/actions/hosting-your-own-runners"
           className="text-primary"
         >
           GitHub's self-hosted runner docs
         </Ext>{' '}
-        are the reference for the label and JIT-config mechanics.
+        explain labels and just-in-time runners.
       </p>
     </Board>
   )

@@ -163,7 +163,7 @@ src/
                      and status.rs, the status document built from it
   ipc/               doors that know their callers (door.rs), the local socket (local/)
   node/              a machine's side: the link (link.rs), a log-in (enroll.rs) and its tunnel's file (tunnel/),
-                     pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/,
+                     pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
                      santree's door (santree.rs), self-update (update/)
   controller/        the box's side, feature `controller`, Linux only: api/, the machines' links (link/),
                      key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
@@ -538,6 +538,38 @@ pushes the `providers` document up the link. Lemonade is the one kind.
 
 One verb runs at a time; each outcome is a row of the document's
 `actions` under the controller's request id.
+
+## GitHub runners
+
+`src/node/runners/` runs GitHub's own Actions runner for the box, one job
+per run. macOS only (`os::runner`; the other systems refuse and do not offer
+the `runners` capability). Nothing of the runner ships in the agent.
+
+- **The release** is the policy's `runners.pin`: one archive of
+  `github.com/actions/runner/releases/download/<tag>/`, kept in
+  `<data>/runners/cache/` only at the size and SHA-256 the box sent, fetched
+  when the pin moves. GitHub stops giving jobs to a runner release about two
+  months old, so the box moves the pin.
+- **`runner_start`** takes a name and the just-in-time config the box got
+  from GitHub for it. The archive is unpacked afresh into
+  `~/.daedalus-runners/<name>/` and started as a launchd job in the
+  operator's session (`gui/<uid>`), as the operator: a job has their home,
+  their keychain and their Xcode, which is what signing a build needs, and
+  is why only one's own private repositories belong here. The config is a
+  credential for that one runner: it reaches the runner through its
+  environment, read from a 0600 file removed in the same command, and is
+  never in an argument, a plist or a log. Refused with the reason while the
+  policy is off, the release is not held, nobody is logged in at the
+  console, or `parallel` runs are going.
+- **A run ends** when the runner exits (it takes one job and deregisters
+  itself) or on `runner_stop`; its directory is removed either way. The
+  tool cache (`_tool/`) and a week of the runner's own output (`_logs/`)
+  stay. A run survives an agent restart: `<data>/runners/active.json` names
+  what was started.
+- **The `runners` document** carries the switch, the slots, why none can
+  start (`blocked`), the release held, and the running and last eight runs
+  with the runner's own last lines. A job's output is GitHub's and never
+  passes through here.
 
 ## Verbs
 

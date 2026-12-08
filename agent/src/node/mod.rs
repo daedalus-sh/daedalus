@@ -15,6 +15,7 @@ pub mod link;
 pub mod pair;
 pub mod power;
 pub mod providers;
+pub mod runners;
 #[cfg(unix)]
 pub mod santree;
 pub mod settings;

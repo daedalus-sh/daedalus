@@ -1,0 +1,29 @@
+{
+  "id": "0123456789abcdef",
+  "connected": true,
+  "runners": {
+    "enabled": true,
+    "slots": 1,
+    "blocked": null,
+    "user": "santiago",
+    "version": "v2.338.2",
+    "release": "ready",
+    "release_message": "",
+    "runs": [
+      {
+        "name": "daedalus-mac-00112233",
+        "phase": "running",
+        "message": "Running job: build",
+        "exit": null,
+        "version": "v2.338.2",
+        "started_at": "2026-12-08T10:00:00Z",
+        "ended_at": null,
+        "log_tail": [
+          "Listening for Jobs",
+          "Running job: build"
+        ]
+      }
+    ]
+  },
+  "received_at": "2026-12-08T10:00:05Z"
+}

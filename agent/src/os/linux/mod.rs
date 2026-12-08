@@ -22,6 +22,8 @@ pub mod jobs;
 pub mod lemonade;
 mod net;
 mod power;
+#[path = "../runner_none.rs"]
+pub mod runner;
 pub mod systemd;
 mod telemetry;
 #[cfg(feature = "tray")]

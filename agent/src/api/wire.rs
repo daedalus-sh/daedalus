@@ -79,6 +79,9 @@ api_methods! {
     "nodes.provider_model" => NodesProviderModel(NodeProviderModel): ProviderModelSent,
     "nodes.provider_install" => NodesProviderInstall(NodeProviderInstall): ProviderInstallSent,
     "nodes.provider_power" => NodesProviderPower(NodeProviderPower): ProviderPowerSent,
+    "nodes.runners" => NodesRunners(NodeId): NodeRunners,
+    "nodes.runner_start" => NodesRunnerStart(NodeRunnerStart): RunnerSent,
+    "nodes.runner_stop" => NodesRunnerStop(NodeRunnerStop): RunnerSent,
     "nodes.set_desired" => NodesSetDesired(SetDesired): SetDesiredOk,
     "nodes.command" => NodesCommand(NodeCommand): CommandOk,
     "controller.rotate" => ControllerRotate(ControllerRotate): ControllerInfo,
@@ -409,6 +412,66 @@ pub struct NodeProviderPower {
 pub struct ProviderPowerSent {
     pub delivered: bool,
     pub request: String,
+}
+
+/// `nodes.runners`'s answer: the machine's runners document as it last
+/// pushed it (runners/), null until it has, and when it arrived.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, ts(rename = "NodeRunnersOk"))]
+pub struct NodeRunners {
+    pub id: String,
+    /// Whether the machine's link is open now: a machine that left runs on
+    /// whatever it had started, and says how it ended when it is back.
+    pub connected: bool,
+    pub runners: Option<crate::node::runners::RunnersReport>,
+    pub received_at: Option<String>,
+}
+
+/// `nodes.runner_start`'s parameters: the machine, the name the app
+/// registered the runner under with GitHub, and the just-in-time config
+/// GitHub answered with (base64, as it came). The config is a credential
+/// for that one runner; `Debug` does not print it.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "NodeRunnerStartParams"))]
+pub struct NodeRunnerStart {
+    pub id: String,
+    pub name: String,
+    pub jitconfig: String,
+}
+
+impl std::fmt::Debug for NodeRunnerStart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeRunnerStart")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field(
+                "jitconfig",
+                &format_args!("<{} bytes>", self.jitconfig.len()),
+            )
+            .finish()
+    }
+}
+
+/// `nodes.runner_stop`'s parameters: the machine and the runner's name.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "NodeRunnerStopParams"))]
+pub struct NodeRunnerStop {
+    pub id: String,
+    pub name: String,
+}
+
+/// `nodes.runner_start`'s and `nodes.runner_stop`'s answer: the machine
+/// took the verb; its runners document carries the run under `name`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RunnerSent {
+    pub delivered: bool,
+    pub name: String,
 }
 
 /// `nodes.get`'s parameters: the machine, and whether its telemetry and
@@ -1165,6 +1228,47 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             v(&ProviderPowerSent {
                 delivered: true,
                 request: "00112233445566ff".into(),
+            }),
+        ),
+        (
+            "nodes.runners",
+            v(&NodeRunners {
+                id: id.clone(),
+                connected: true,
+                runners: Some(crate::node::runners::RunnersReport {
+                    enabled: true,
+                    slots: 1,
+                    blocked: None,
+                    user: Some("santiago".into()),
+                    version: Some("v2.338.2".into()),
+                    release: crate::node::runners::ReleasePhase::Ready,
+                    release_message: String::new(),
+                    runs: vec![crate::node::runners::RunnerRun {
+                        name: "daedalus-mac-00112233".into(),
+                        phase: crate::node::runners::RunPhase::Running,
+                        message: "Running job: build".into(),
+                        exit: None,
+                        version: "v2.338.2".into(),
+                        started_at: "2026-12-08T10:00:00Z".into(),
+                        ended_at: None,
+                        log_tail: vec!["Listening for Jobs".into(), "Running job: build".into()],
+                    }],
+                }),
+                received_at: Some("2026-12-08T10:00:05Z".into()),
+            }),
+        ),
+        (
+            "nodes.runner_start",
+            v(&RunnerSent {
+                delivered: true,
+                name: "daedalus-mac-00112233".into(),
+            }),
+        ),
+        (
+            "nodes.runner_stop",
+            v(&RunnerSent {
+                delivered: true,
+                name: "daedalus-mac-00112233".into(),
             }),
         ),
         (

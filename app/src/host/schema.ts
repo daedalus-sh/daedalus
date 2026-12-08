@@ -776,6 +776,19 @@ export type NodePolicy = {
    * the agent never hears them.
    */
   hardware?: { case?: string; cooler?: string; psu?: string; finish?: string }
+  /**
+   * The machine runs GitHub Actions runners for the box (core/runners/): a
+   * job of a repository the runners App is installed on runs there as the
+   * machine's logged-in user. Unset is off.
+   */
+  runners?: boolean
+  /** How many run at once; unset is one (lib/runners.ts `parallelOf`). */
+  runnersParallel?: number
+  /**
+   * The release of GitHub's runner for this machine, which the box moves to
+   * the newest by itself (host/runners/release.ts). No page sets it.
+   */
+  runnersPin?: ProviderPin
 }
 
 // ── League of Legends (core/league/) ─────────────────────────────────────────
@@ -916,4 +929,83 @@ export const aoeNames = pgTable(
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.kind, t.id] })],
+)
+
+// ── GitHub Actions runners (core/runners/) ───────────────────────────────────
+//
+// Jobs that ask for a self-hosted runner, as the runners App's `workflow_job`
+// deliveries tell them, and the runners the box started for them on the
+// operator's machines.
+//
+// - runner_jobs: one row per job, by GitHub's id, from `queued` to
+//   `completed`. The queue the dispatcher reads is its `queued` rows; the
+//   rest is the Runners tab's history, kept `JOBS_KEPT_DAYS`.
+// - runners: one row per runner the box registered. A runner takes one job
+//   and is gone, so a row is also one run: where it ran, what GitHub called
+//   it, which job it took (named by that job's `in_progress` delivery) and
+//   how it ended.
+
+export const RUNNER_JOB_STATUSES = ['queued', 'in_progress', 'completed'] as const
+export type RunnerJobStatus = (typeof RUNNER_JOB_STATUSES)[number]
+
+export const runnerJobs = pgTable(
+  'runner_jobs',
+  {
+    /** GitHub's id for the job. */
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    /** The repository's name under the owner, as the host's verb takes it. */
+    repo: text('repo').notNull(),
+    runId: bigint('run_id', { mode: 'number' }).notNull(),
+    name: text('name').notNull(),
+    workflow: text('workflow'),
+    labels: jsonb('labels').$type<string[]>().notNull(),
+    status: text('status').$type<RunnerJobStatus>().notNull(),
+    /** GitHub's word once completed: success, failure, cancelled, skipped. */
+    conclusion: text('conclusion'),
+    /** The runner that took it, ours or not. */
+    runnerName: text('runner_name'),
+    htmlUrl: text('html_url'),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('runner_jobs_status_check', oneOf(t.status, RUNNER_JOB_STATUSES)),
+    index('runner_jobs_status').on(t.status, t.queuedAt),
+  ],
+)
+
+export const RUNNER_STATES = ['starting', 'up', 'ended'] as const
+export type RunnerState = (typeof RUNNER_STATES)[number]
+
+export const runners = pgTable(
+  'runners',
+  {
+    /** As GitHub lists it and the machine runs it (lib/runners.ts `runnerName`). */
+    name: text('name').primaryKey(),
+    nodeId: text('node_id').notNull(),
+    repo: text('repo').notNull(),
+    labels: jsonb('labels').$type<string[]>().notNull(),
+    /** GitHub's id for the registration: what removing it takes. */
+    githubId: bigint('github_id', { mode: 'number' }).notNull(),
+    /**
+     * `starting`: registered, handed to the machine. `up`: the machine says
+     * the runner is running. `ended`: it exited, was stopped, or never
+     * started; `outcome` says which.
+     */
+    state: text('state').$type<RunnerState>().notNull(),
+    /** The job it took, once that job's `in_progress` delivery named it. */
+    jobId: bigint('job_id', { mode: 'number' }),
+    outcome: text('outcome'),
+    /** The runner release it ran. */
+    version: text('version'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('runners_state_check', oneOf(t.state, RUNNER_STATES)),
+    index('runners_state').on(t.state),
+    index('runners_recent').on(t.createdAt),
+  ],
 )

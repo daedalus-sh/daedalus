@@ -7,6 +7,7 @@ import {
   NODE_PROVIDER_KINDS,
   type ProviderKind,
 } from '../providers/kinds'
+import { parallelOf, storedPin } from '../runners'
 
 // What the box asks of a machine, as the machine hears it. The row's policy
 // (host/schema.ts `NodePolicy`) holds more than the agent is told — names,
@@ -22,6 +23,7 @@ export const POLICY_DEFAULTS = {
   awakeHold: true,
   claudeRemoteControl: true,
   santree: false,
+  runners: false,
   /** Not the agent's: the controller's, for Machine Link Down. */
   alertLinkDown: true,
 } as const
@@ -31,6 +33,8 @@ export type EffectivePolicy = {
   claudeRemoteControl: boolean
   claudeWorkdir: string | null
   santree: boolean
+  runners: boolean
+  runnersParallel: number
   providers: Record<ProviderKind, { port: number }>
 }
 
@@ -40,6 +44,8 @@ export function effectivePolicy(p: NodePolicy): EffectivePolicy {
     claudeRemoteControl: p.claudeRemoteControl ?? POLICY_DEFAULTS.claudeRemoteControl,
     claudeWorkdir: p.claudeWorkdir?.trim() || null,
     santree: p.santree ?? POLICY_DEFAULTS.santree,
+    runners: p.runners ?? POLICY_DEFAULTS.runners,
+    runnersParallel: parallelOf(p.runnersParallel),
     // Every kind a node can offer, with the port it would be probed on.
     providers: Object.fromEntries(
       NODE_PROVIDER_KINDS.map((k) => [k, { port: p.providers?.[k]?.port ?? DEFAULT_PORT[k] }]),
@@ -77,6 +83,18 @@ export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
           allowed_origins: lemonadeOrigins({ ...names, port }),
         },
       },
+      // Said only when on: the switch, how many at once, and the release the
+      // box resolved for this machine (host/runners/release.ts). Without a
+      // pin the machine says it holds no release and starts nothing.
+      ...(e.runners
+        ? {
+            runners: {
+              enabled: true,
+              parallel: e.runnersParallel,
+              ...(storedPin(p.runnersPin) === undefined ? {} : { pin: storedPin(p.runnersPin) }),
+            },
+          }
+        : {}),
     },
     offer_lemonade: p.providers?.lemonade?.offer === true,
     alert_link: p.alertLinkDown ?? POLICY_DEFAULTS.alertLinkDown,
@@ -89,7 +107,14 @@ export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
  * so it never alerts.
  */
 export function lightPolicy(p: NodePolicy): NodePolicy {
-  const { providers: _providers, claudeWorkdir: _workdir, ...rest } = p
+  const {
+    providers: _providers,
+    claudeWorkdir: _workdir,
+    runners: _runners,
+    runnersParallel: _parallel,
+    runnersPin: _pin,
+    ...rest
+  } = p
   return {
     ...rest,
     awakeHold: false,

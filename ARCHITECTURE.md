@@ -205,6 +205,7 @@ command, name a path, or choose a unit to start.
 | `workspace-clone {repo, actor}` | `daedalus-workspace-clone@<run>` | clone, or fast-forward an existing clone, over the operator's SSH identity |
 | `secret-set {app, action, key, actor}` + payload | `daedalus-secret-set@<run>` | merge or drop one key in `vault/apps/<app>-env.sops` and commit; the payload is the value sealed by the container |
 | `nodes-dhcp` + payload | `daedalus-nodes-dhcp@<run>` | the approved nodes' `dhcp-host` lines: kept in `/verbs`, handed to pi-hole, FTL reloaded (daedalus-nodes.nix) |
+| `runner-github` + payload | `daedalus-runner-github@<run>` | as the runners App: register one one-job runner on a repository and leave its config where only the container reads it, or remove a registration; the token is narrowed to that repository and revoked in the same run |
 | `build` + payload, detached | `daedalus-build@<run>` | build an app's image and start its deploy; status `/verbs/build-status.json`, followed by the scheduler (BUILDS.md) |
 | `apply` + payload, detached | `daedalus-apply@<run>` | write the managed files, commit, build, switch (or `test` under an engine override), roll back keeping the first error; the Apply loop, below |
 | `register` + payload, detached | `daedalus-register@<run>` | commit apps.json entries that await their first image, and nothing else (every other entry must stay as it is); no rebuild |

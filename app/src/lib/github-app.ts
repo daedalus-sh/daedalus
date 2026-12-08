@@ -7,8 +7,20 @@ import { bool, type Decoder, nullable, num, obj, optional, str } from './contrac
 // Client-safe — no server-only imports; the signature check is in
 // host/github-app-crypto.ts because it needs node:crypto.
 
+/**
+ * The box registers two Apps. `builds` is the one it talks to GitHub with:
+ * pushes, checks, deployments, the pages that read runs and sites. `runners`
+ * exists only to register self-hosted Actions runners, so its grant is narrow
+ * and its install list is the opt-in: it is installed only on the
+ * repositories whose jobs may run on the operator's machines.
+ */
+export const GITHUB_APP_KINDS = ['builds', 'runners'] as const
+export type GithubAppKind = (typeof GITHUB_APP_KINDS)[number]
+
 /** Site-relative path of the sealed App credentials (pem, webhookSecret, clientSecret). */
 export const GITHUB_APP_FILE = 'vault/github-app.sops'
+/** The runners App's, same three keys. */
+export const GITHUB_RUNNERS_APP_FILE = 'vault/github-runners-app.sops'
 
 /**
  * Least privilege. `pull_requests: write` is unused until PR previews, granted
@@ -31,6 +43,49 @@ export const GITHUB_APP_PERMISSIONS = {
 /** `installation*` events are delivered to every App without subscribing. */
 export const GITHUB_APP_EVENTS = ['push', 'repository'] as const
 
+/**
+ * `administration: write` is what GitHub asks for to mint a runner
+ * registration token, and it also lets the App change a repository's
+ * settings: the reason this is a second App with its own install list rather
+ * than a wider grant on the first. `actions: read` reads the queued jobs.
+ */
+export const GITHUB_RUNNERS_APP_PERMISSIONS = {
+  administration: 'write',
+  actions: 'read',
+  metadata: 'read',
+} as const
+
+export const GITHUB_RUNNERS_APP_EVENTS = ['workflow_job'] as const
+
+type GithubAppSpec = {
+  /** Site-relative path of the sealed credentials. */
+  file: typeof GITHUB_APP_FILE | typeof GITHUB_RUNNERS_APP_FILE
+  /** The name an Apply records the vault entry under. */
+  vaultName: string
+  /** Where site.json keeps the App's public ids, under `github`. */
+  siteField: 'app' | 'runnersApp'
+  permissions: Readonly<Record<string, 'read' | 'write'>>
+  events: readonly string[]
+}
+
+/** Everything that differs between the two Apps, in one place. */
+export const GITHUB_APPS: Record<GithubAppKind, GithubAppSpec> = {
+  builds: {
+    file: GITHUB_APP_FILE,
+    vaultName: 'github-app',
+    siteField: 'app',
+    permissions: GITHUB_APP_PERMISSIONS,
+    events: GITHUB_APP_EVENTS,
+  },
+  runners: {
+    file: GITHUB_RUNNERS_APP_FILE,
+    vaultName: 'github-runners-app',
+    siteField: 'runnersApp',
+    permissions: GITHUB_RUNNERS_APP_PERMISSIONS,
+    events: GITHUB_RUNNERS_APP_EVENTS,
+  },
+}
+
 export const CHECK_RUN_NAME = 'daedalus'
 
 /** The one label under the base domain the public webhook router answers on. */
@@ -51,11 +106,19 @@ export type GithubAppManifest = {
   default_events: string[]
 }
 
+/**
+ * Both Apps share the callback and the webhook URL. The runners App's setup
+ * URL carries `app=runners`, so the page GitHub sends the operator back to
+ * after an install knows which App that was.
+ */
 export function buildManifest(input: {
   name: string
   baseDomain: string
   controlPlaneHost: string
+  kind?: GithubAppKind
 }): GithubAppManifest {
+  const kind = input.kind ?? 'builds'
+  const spec = GITHUB_APPS[kind]
   const origin = `https://${input.controlPlaneHost}`
   return {
     name: input.name,
@@ -65,11 +128,11 @@ export function buildManifest(input: {
       active: true,
     },
     redirect_url: `${origin}/settings/github/callback`,
-    setup_url: `${origin}/settings?tab=integrations`,
+    setup_url: `${origin}/settings?tab=integrations${kind === 'runners' ? '&app=runners' : ''}`,
     setup_on_update: true,
     public: false,
-    default_permissions: { ...GITHUB_APP_PERMISSIONS },
-    default_events: [...GITHUB_APP_EVENTS],
+    default_permissions: { ...spec.permissions },
+    default_events: [...spec.events],
   }
 }
 

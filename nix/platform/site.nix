@@ -56,6 +56,26 @@ let
   # site.json as the module sees it.
   siteDoc = builtins.fromJSON (builtins.readFile "${cfg.site.source}/site.json");
 
+  # A GitHub App as site.json records one (`github.app`,
+  # `github.runnersApp`). `or`: absent (or null) until it exists. The fields
+  # are picked by name so a key the engine adds later cannot fail the
+  # submodule's type check before this module learns about it.
+  githubApp =
+    app:
+    if app == null then
+      null
+    else
+      {
+        inherit (app)
+          id
+          slug
+          clientId
+          htmlUrl
+          owner
+          ownerId
+          ;
+      };
+
   # site/nodes.json — the approved nodes, as an Apply writes them
   # (platform/nodes.nix says what is in it and why so little). Optional: a
   # box with no nodes has no file. One schema version so far; a document from a newer control
@@ -411,28 +431,10 @@ in
           clientId = siteDoc.oidc.clientId or "";
           name = siteDoc.oidc.name or "";
         };
-        # `or`: absent (or `"github": null`) until an App exists. The fields are
-        # picked by name so a key the engine adds later cannot fail the
-        # submodule's type check before this module learns about it.
         # Picked by name, like `app`. Absent until someone is trusted.
         github.trustedAccounts = map (a: { inherit (a) login id; }) (siteDoc.github.trustedAccounts or [ ]);
-        github.app =
-          let
-            app = siteDoc.github.app or null;
-          in
-          if app == null then
-            null
-          else
-            {
-              inherit (app)
-                id
-                slug
-                clientId
-                htmlUrl
-                owner
-                ownerId
-                ;
-            };
+        github.app = githubApp (siteDoc.github.app or null);
+        github.runnersApp = githubApp (siteDoc.github.runnersApp or null);
       };
 
       # The box's ONE Cloudflare API token. Its only home is site/vault/, where
@@ -487,6 +489,11 @@ in
         (same "hostname" siteDoc.identity.hostname config.networking.hostName)
         (same "owner" siteDoc.identity.owner cfg.github.owner)
         (same "operator.user" siteDoc.identity.operator.user cfg.operator.user)
+        {
+          assertion =
+            cfg.github.runnersApp == null || cfg.github.runnersApp.ownerId == cfg.github.expectedOwnerId;
+          message = "site.json github.runnersApp.ownerId (${toString cfg.github.runnersApp.ownerId}) is not fleet.github.expectedOwnerId (${toString cfg.github.expectedOwnerId}): the runners App must belong to the account this box trusts.";
+        }
         {
           assertion = cfg.github.app == null || cfg.github.app.ownerId == cfg.github.expectedOwnerId;
           message = "site.json github.app.ownerId (${toString cfg.github.app.ownerId}) is not fleet.github.expectedOwnerId (${toString cfg.github.expectedOwnerId}): the GitHub App must belong to the account this box trusts. If the account really changed, change fleet.github.expectedOwnerId in the host config deliberately.";

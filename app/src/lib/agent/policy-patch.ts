@@ -5,6 +5,7 @@ import { NODE_NAME_RE } from '../nodes-file'
 import { isProviderKind, type ProviderKind } from '../providers/kinds'
 import { checkPin as providerPin } from '../providers/lemonade-release'
 import { modelPolicies } from '../providers/policy'
+import { MAX_PARALLEL } from '../runners'
 import { hasControlChar } from './policy'
 
 // What Settings › Machines may change in a machine's policy, checked: one
@@ -32,6 +33,8 @@ const POLICY_KEYS = [
   'claudeRemoteControl',
   'santree',
   'alertLinkDown',
+  'runners',
+  'runnersParallel',
 ] as const satisfies readonly (keyof NodePolicy)[]
 
 const isPolicyKey = (k: unknown): k is (typeof POLICY_KEYS)[number] =>
@@ -159,7 +162,20 @@ function checkedPolicy(o: Record<string, unknown>): NodePolicy {
     }
     if (Object.keys(hardware).length > 0) policy.hardware = hardware
   }
-  for (const k of ['awakeHold', 'claudeRemoteControl', 'santree', 'alertLinkDown'] as const) {
+  if (o.runnersParallel !== undefined) {
+    const n = o.runnersParallel
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_PARALLEL) {
+      throw new Error(`runnersParallel must be 1 to ${String(MAX_PARALLEL)}`)
+    }
+    policy.runnersParallel = n
+  }
+  for (const k of [
+    'awakeHold',
+    'claudeRemoteControl',
+    'santree',
+    'alertLinkDown',
+    'runners',
+  ] as const) {
     if (o[k] !== undefined) {
       if (typeof o[k] !== 'boolean') throw new Error(`${k} must be true or false`)
       policy[k] = o[k]

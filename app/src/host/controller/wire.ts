@@ -30,6 +30,7 @@ import type {
   NodeSummary,
   ProviderReport,
   RootRunSummary,
+  RunnersReport,
   TelemetryLevel,
 } from './generated'
 
@@ -149,6 +150,7 @@ const capability = oneOf<Capability>({
   'telemetry.minimal': true,
   'providers.residency': true,
   'providers.lifecycle': true,
+  runners: true,
   nodes: true,
   root: true,
   santree: true,
@@ -311,6 +313,40 @@ const rootRunSummary = reads<RootRunSummary>()(
 
 const delivered = obj({ delivered: bool, request: str })
 
+/** A phase the agent may add later reads as `unknown`, as the Rust does. */
+const runPhase = oneOf({
+  preparing: true,
+  running: true,
+  finished: true,
+  failed: true,
+  stopped: true,
+  unknown: true,
+})
+export const runnersReport = reads<RunnersReport>()(
+  obj({
+    enabled: bool,
+    slots: int,
+    blocked: nstr,
+    user: nstr,
+    version: nstr,
+    release: oneOf({ none: true, downloading: true, ready: true, failed: true, unknown: true }),
+    release_message: str,
+    runs: arrayOf(
+      obj({
+        name: str,
+        phase: runPhase,
+        message: str,
+        exit: nint,
+        version: str,
+        started_at: str,
+        ended_at: nstr,
+        log_tail: arrayOf(str),
+      }),
+    ),
+  }),
+)
+const runnerSent = obj({ delivered: bool, name: str })
+
 /**
  * Every method's answer, decoded to its generated type: a record over the
  * generated `Methods`, so a method the agent adds or changes is a compile
@@ -399,6 +435,11 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   'nodes.provider_model': reads<Methods['nodes.provider_model'][1]>()(delivered),
   'nodes.provider_install': reads<Methods['nodes.provider_install'][1]>()(delivered),
   'nodes.provider_power': reads<Methods['nodes.provider_power'][1]>()(delivered),
+  'nodes.runners': reads<Methods['nodes.runners'][1]>()(
+    obj({ id: str, connected: bool, runners: nullable(runnersReport), received_at: nstr }),
+  ),
+  'nodes.runner_start': reads<Methods['nodes.runner_start'][1]>()(runnerSent),
+  'nodes.runner_stop': reads<Methods['nodes.runner_stop'][1]>()(runnerSent),
   'nodes.set_desired': reads<Methods['nodes.set_desired'][1]>()(
     obj({ nodes: int, approved: ids, revoked: ids, pending: ids, policy: ids }),
   ),

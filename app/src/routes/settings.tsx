@@ -17,6 +17,7 @@ import {
   fetchGithubAppStatus,
   fetchIntegrationStatus,
   fetchMcpTokens,
+  fetchRunnersAppStatus,
   fetchTheme,
   fetchTimezones,
   fetchZones,
@@ -90,6 +91,7 @@ export const Route = createFileRoute('/settings')({
     github?: Exclude<GithubCallbackNotice['github'], 'installed'>
     reason?: string
     setup_action?: 'install' | 'update'
+    app?: 'runners'
     node?: string
     santree?: 'on'
   } => ({
@@ -112,6 +114,8 @@ export const Route = createFileRoute('/settings')({
       search.setup_action === 'install' || search.setup_action === 'update'
         ? search.setup_action
         : undefined,
+    // Which App either redirect was about; absent means the first.
+    app: search.app === 'runners' ? 'runners' : undefined,
     // A machine's "santree on the box" (agent settings.rs `confirm_url`): the
     // Machines tab opens that machine's confirmation. A node id and the one
     // word; anything else is dropped.
@@ -133,8 +137,8 @@ export const Route = createFileRoute('/settings')({
   // shows them; so does the machine list, which probes the LAN.
   loader: async ({ deps }) => {
     const general = !isTab(deps.tab) || deps.tab === 'general'
-    const [theme, settings, edit, applyStatus, timezones, githubApp, mcpTokens] = await Promise.all(
-      [
+    const [theme, settings, edit, applyStatus, timezones, githubApp, runnersApp, mcpTokens] =
+      await Promise.all([
         known('settings/theme', fetchTheme),
         known('settings/box', fetchBoxSettings),
         known('settings/edit', fetchSiteEdit),
@@ -145,10 +149,12 @@ export const Route = createFileRoute('/settings')({
         deps.tab === 'integrations'
           ? known('settings/github', fetchGithubAppStatus)
           : Promise.resolve(null),
+        deps.tab === 'integrations'
+          ? known('settings/github-runners', fetchRunnersAppStatus)
+          : Promise.resolve(null),
         // One indexed table read, and only for the tab that lists them.
         deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
-      ],
-    )
+      ])
     return {
       theme,
       settings,
@@ -156,6 +162,7 @@ export const Route = createFileRoute('/settings')({
       applyStatus,
       timezones,
       githubApp,
+      runnersApp,
       mcpTokens,
       // One table read plus a LAN probe of every machine, which can take
       // seconds when one is asleep: streamed, behind a skeleton the first
@@ -177,7 +184,7 @@ export const Route = createFileRoute('/settings')({
 
 function SettingsPage() {
   const data = Route.useLoaderData()
-  const { edit, applyStatus, githubApp } = data
+  const { edit, applyStatus, githubApp, runnersApp } = data
   // The bar's vocabulary is the registry's — a list of named things and the
   // fields that changed — so the site document is one entry named `site`.
   const changed =
@@ -188,7 +195,7 @@ function SettingsPage() {
   const tab: SettingsTab = isTab(search.tab) ? search.tab : 'general'
   // Held here, above the GuardedAwait in the tab body that remounts the tab
   // when the live checks land (components/settings/use-github-landing.ts).
-  const github = useGithubLanding(search, githubApp)
+  const github = useGithubLanding(search, githubApp, runnersApp)
 
   return (
     <>

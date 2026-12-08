@@ -71,6 +71,9 @@
 //! | `nodes.provider_model` | `ProviderModelSent`: one residency verb `{id, kind, action, model, pinned?, replacing?}` delivered and acknowledged | `nodes` |
 //! | `nodes.provider_install` | `ProviderInstallSent`: one install or update `{id, kind, version, url, size, sha256}` delivered and acknowledged; it runs on, its phases in the providers document | `nodes` |
 //! | `nodes.provider_power` | `ProviderPowerSent`: start or stop `{id, kind, wanted}` delivered and acknowledged | `nodes` |
+//! | `nodes.runners`    | `NodeRunners`: its runners document `{id}` — whether a GitHub runner can start there, the release it holds, its runs | `nodes` |
+//! | `nodes.runner_start` | `RunnerSent`: one just-in-time GitHub runner `{id, name, jitconfig}` delivered and acknowledged; it runs one job, its phases in the runners document under `name` | `nodes` |
+//! | `nodes.runner_stop` | `RunnerSent`: end the runner `{id, name}`, delivered and acknowledged | `nodes` |
 //! | `nodes.set_desired`| `SetDesiredOk`: the app's complete approved/revoked set with policies and names `{nodes:[…]}` | `nodes` |
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
@@ -107,6 +110,8 @@
 //!
 //! **Capabilities** come from the role table, the config and what the
 //! controller serves, never from the OS (`capabilities`):
+//! `runners` alone is the OS's too (a machine whose agent runs GitHub's
+//! runner on its OS), because the box places a job by it;
 //! `claude.remote_control` where a session runs and may run Claude — on the
 //! controller only when `[controller] claude_remote_control` says so, and
 //! `claude.sessions` beside it (the roster and the session verbs);
@@ -481,6 +486,26 @@ impl Api {
                     .map_err(|e| ApiError::new(ErrorCode::BadRequest, e))?;
                 to_value(&nodes.provider_power(&c.id, p)?)
             }
+            R::NodesRunners(p) => to_value(&self.nodes()?.runners(checked_id(&p.id)?)?),
+            R::NodesRunnerStart(c) => {
+                let nodes = self.nodes()?;
+                checked_id(&c.id)?;
+                let p = crate::node::runners::RunnerStartParams {
+                    name: c.name,
+                    jitconfig: c.jitconfig,
+                };
+                p.check()
+                    .map_err(|e| ApiError::new(ErrorCode::BadRequest, e))?;
+                to_value(&nodes.runner_start(&c.id, p)?)
+            }
+            R::NodesRunnerStop(c) => {
+                let nodes = self.nodes()?;
+                checked_id(&c.id)?;
+                let p = crate::node::runners::RunnerStopParams { name: c.name };
+                p.check()
+                    .map_err(|e| ApiError::new(ErrorCode::BadRequest, e))?;
+                to_value(&nodes.runner_stop(&c.id, p)?)
+            }
             R::NodesSetDesired(set) => {
                 let nodes = self.nodes()?;
                 to_value(&nodes.set_desired(desired_entries(set)?))
@@ -723,7 +748,8 @@ fn checked_name(id: &str, name: &str) -> Result<(), ApiError> {
 
 /// The app's set, every entry checked before any is applied: the id is its
 /// key's node id, no id is named twice, and no policy names the session
-/// host (the controller fills it, registry.rs `effective`). An approved
+/// host (the controller fills it, registry.rs `effective`), and a pinned
+/// runner release is one of GitHub's (runners/ `check_pin`). An approved
 /// entry without a policy gets `Policy::default()`; a revoked one's policy
 /// is kept unused.
 fn desired_entries(
@@ -766,6 +792,10 @@ fn desired_entries(
                 ));
             }
             policy.claude_workdir = policy.claude_workdir.filter(|w| !w.trim().is_empty());
+            if let Some(pin) = &policy.runners.pin {
+                crate::node::runners::check_pin(pin)
+                    .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("{}: {e}", n.id)))?;
+            }
             Ok(crate::controller::link::DesiredEntry {
                 id: n.id,
                 public_key: key,

@@ -26,6 +26,7 @@ pub mod launchd;
 pub mod lemonade;
 mod net;
 mod power;
+pub mod runner;
 mod telemetry;
 #[cfg(feature = "tray")]
 pub mod tray;

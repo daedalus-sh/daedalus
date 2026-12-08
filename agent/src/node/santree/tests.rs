@@ -181,6 +181,7 @@ fn the_checks_say_why_in_order() {
     );
     let unnamed = Policy {
         session_host: None,
+        runners: Default::default(),
         ..on.clone()
     };
     let e = code_of(true, Some(LinkState::Approved), &unnamed);

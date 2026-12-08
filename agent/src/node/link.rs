@@ -544,6 +544,7 @@ struct Pushed {
     status: Option<(String, Instant)>,
     telemetry: Option<(u64, String, Instant)>,
     providers: Option<(String, Instant)>,
+    runners: Option<(String, Instant)>,
     /// The report's generation and whether it was fresh
     /// (`ClaudeHub::report_generation`).
     claude: Option<((u64, bool), Instant)>,
@@ -628,6 +629,19 @@ impl Pushed {
             {
                 tls.send(&wire::event(name::PROVIDERS, &list))?;
                 self.providers = Some((d, Instant::now()));
+            }
+        }
+
+        // The runners, when the document changes and on the clock.
+        if let Some(report) = shared.runners.get() {
+            let d = crate::node::runners::digest(&report);
+            if self
+                .runners
+                .as_ref()
+                .is_none_or(|(prev, at)| *prev != d || due(at))
+            {
+                tls.send(&wire::event(name::RUNNERS, &report))?;
+                self.runners = Some((d, Instant::now()));
             }
         }
 
@@ -826,6 +840,41 @@ fn take_provider_install(shared: &Arc<Shared>, p: Value) -> Result<Accepted, Api
             });
         return Err(ApiError::new(ErrorCode::Unavailable, e));
     }
+    Ok(Accepted { accepted: true })
+}
+
+/// A runner verb's refusal, as the link answers it.
+fn runner_refused(r: crate::node::runners::Refused) -> ApiError {
+    match r {
+        crate::node::runners::Refused::Unavailable(why) => {
+            ApiError::new(ErrorCode::Unavailable, why)
+        }
+        crate::node::runners::Refused::Busy(why) => ApiError::new(ErrorCode::Busy, why),
+    }
+}
+
+/// Take one just-in-time runner from the controller: checked here and
+/// against the policy, the account and the slots (runners/ `start`), then
+/// unpacked and started on a thread of its own; acknowledged at once. Its
+/// phases ride the `runners` documents that follow. The config in it is a
+/// credential: nothing here logs the parameters.
+fn take_runner_start(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiError> {
+    let bad = |e: String| ApiError::new(ErrorCode::BadRequest, format!("runner_start: {e}"));
+    let params: crate::node::runners::RunnerStartParams =
+        serde_json::from_value(p).map_err(|_| bad("not its parameters".into()))?;
+    params.check().map_err(bad)?;
+    crate::node::runners::start(shared, params).map_err(runner_refused)?;
+    Ok(Accepted { accepted: true })
+}
+
+/// Take a runner's stop from the controller; the runners' loop ends it at
+/// its next look, and the outcome rides the next `runners` document.
+fn take_runner_stop(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiError> {
+    let bad = |e: String| ApiError::new(ErrorCode::BadRequest, format!("runner_stop: {e}"));
+    let params: crate::node::runners::RunnerStopParams =
+        serde_json::from_value(p).map_err(|e| bad(e.to_string()))?;
+    params.check().map_err(bad)?;
+    crate::node::runners::stop(shared, &params).map_err(runner_refused)?;
     Ok(Accepted { accepted: true })
 }
 
@@ -1128,11 +1177,25 @@ fn converse(
                             Err(e) => Response::err(Some(id), e),
                         }
                     }
+                    name::RUNNER_START if state == NodeState::Approved => {
+                        match take_runner_start(shared, p) {
+                            Ok(a) => Response::ok(id, &a),
+                            Err(e) => Response::err(Some(id), e),
+                        }
+                    }
+                    name::RUNNER_STOP if state == NodeState::Approved => {
+                        match take_runner_stop(shared, p) {
+                            Ok(a) => Response::ok(id, &a),
+                            Err(e) => Response::err(Some(id), e),
+                        }
+                    }
                     name::COMMAND
                     | name::CLAUDE_SESSION
                     | name::PROVIDER_MODEL
                     | name::PROVIDER_INSTALL
-                    | name::PROVIDER_POWER => Response::err(
+                    | name::PROVIDER_POWER
+                    | name::RUNNER_START
+                    | name::RUNNER_STOP => Response::err(
                         Some(id),
                         ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
                     ),
@@ -1298,6 +1361,7 @@ mod tests {
             Policy {
                 santree: false,
                 session_host: None,
+                runners: Default::default(),
                 ..granted
             },
             "the rest of the policy stands"

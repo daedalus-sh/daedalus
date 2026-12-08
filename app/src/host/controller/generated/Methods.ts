@@ -23,6 +23,9 @@ import type { NodeProviderInstallParams } from './NodeProviderInstallParams'
 import type { NodeProviderModelParams } from './NodeProviderModelParams'
 import type { NodeProviderPowerParams } from './NodeProviderPowerParams'
 import type { NodeProvidersOk } from './NodeProvidersOk'
+import type { NodeRunnerStartParams } from './NodeRunnerStartParams'
+import type { NodeRunnerStopParams } from './NodeRunnerStopParams'
+import type { NodeRunnersOk } from './NodeRunnersOk'
 import type { NodesList } from './NodesList'
 import type { ProviderInstallSent } from './ProviderInstallSent'
 import type { ProviderModelSent } from './ProviderModelSent'
@@ -34,6 +37,7 @@ import type { RootRunOk } from './RootRunOk'
 import type { RootRunParams } from './RootRunParams'
 import type { RootRunsOk } from './RootRunsOk'
 import type { RootRunsParams } from './RootRunsParams'
+import type { RunnerSent } from './RunnerSent'
 import type { SantreeStatus } from './SantreeStatus'
 import type { SessionQueued } from './SessionQueued'
 import type { SetDesired } from './SetDesired'
@@ -62,6 +66,9 @@ export type Methods = {
   'nodes.provider_model': [NodeProviderModelParams, ProviderModelSent]
   'nodes.provider_install': [NodeProviderInstallParams, ProviderInstallSent]
   'nodes.provider_power': [NodeProviderPowerParams, ProviderPowerSent]
+  'nodes.runners': [NodeIdParams, NodeRunnersOk]
+  'nodes.runner_start': [NodeRunnerStartParams, RunnerSent]
+  'nodes.runner_stop': [NodeRunnerStopParams, RunnerSent]
   'nodes.set_desired': [SetDesired, SetDesiredOk]
   'nodes.command': [NodeCommandParams, CommandOk]
   'controller.rotate': [ControllerRotateParams, ControllerInfo]

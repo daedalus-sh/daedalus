@@ -44,6 +44,15 @@ describe('VAULT_FILES', () => {
     expect(VAULT_FILES).toContain('vault/github-app.sops')
     expect(VAULT_FILES).toContain('vault/cloudflare-api-token.sops')
   })
+
+  it('allowlists the runners App file, sealed with the same three keys', () => {
+    expect(VAULT_FILES).toContain('vault/github-runners-app.sops')
+    const values = { pem: 'k', webhookSecret: 'w', clientSecret: 'c' }
+    expect(jsonVaultValuesError('vault/github-runners-app.sops', values)).toBeNull()
+    expect(
+      jsonVaultValuesError('vault/github-runners-app.sops', { ...values, clientSecret: '' }),
+    ).toMatch(/clientSecret/)
+  })
 })
 
 // A throwaway key shape, not a real key: realistic line lengths are what the

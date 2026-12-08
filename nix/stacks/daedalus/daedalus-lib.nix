@@ -223,6 +223,18 @@ rec {
   # The webhook secret's render dir, and the token minter's output dir. Named
   # after no container: /run/<container> is a unit's RuntimeDirectory, wiped
   # whenever that container stops.
+  # The runners App (daedalus-runners.nix): the same two halves, its own
+  # vault file.
+  runnersAppVault = "${config.fleet.site.source}/vault/github-runners-app.sops";
+  haveRunnersApp = builtins.pathExists runnersAppVault;
+  runnersAppField =
+    f:
+    if config.fleet.github.runnersApp == null then "" else toString config.fleet.github.runnersApp.${f};
+  # Its webhook secret's copy, and where the `runner-github` verb publishes a
+  # runner's config for the app to hand on. Both /run: neither outlives a boot.
+  runnersRenderDir = "/run/daedalus-github-runners";
+  runnerJitDir = "/run/daedalus-runner-jit";
+
   githubRenderDir = "/run/daedalus-github";
   githubTokenDir = "/run/daedalus-github-token";
 

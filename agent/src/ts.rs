@@ -49,6 +49,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ProviderModelSent::export_all(cfg)?;
     ProviderInstallSent::export_all(cfg)?;
     ProviderPowerSent::export_all(cfg)?;
+    NodeRunners::export_all(cfg)?;
+    RunnerSent::export_all(cfg)?;
     SetDesiredOk::export_all(cfg)?;
     CommandOk::export_all(cfg)?;
     ControllerInfo::export_all(cfg)?;
@@ -68,6 +70,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     NodeProviderModel::export_all(cfg)?;
     NodeProviderInstall::export_all(cfg)?;
     NodeProviderPower::export_all(cfg)?;
+    NodeRunnerStart::export_all(cfg)?;
+    NodeRunnerStop::export_all(cfg)?;
     SetDesired::export_all(cfg)?;
     NodeCommand::export_all(cfg)?;
     ControllerRotate::export_all(cfg)?;

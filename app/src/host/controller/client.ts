@@ -42,6 +42,8 @@ const RELAYED: ReadonlySet<keyof Methods> = new Set([
   'nodes.command',
   'nodes.claude_session',
   'nodes.provider_model',
+  'nodes.runner_start',
+  'nodes.runner_stop',
 ])
 /** The first wait after a failed dial; doubled per failure, up to the max. */
 const BACKOFF_MS = 250

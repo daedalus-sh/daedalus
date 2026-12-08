@@ -1,18 +1,18 @@
 import { ExternalLinkIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type {
-  GithubAppState,
   GithubAppStatus,
   GithubCallbackCode,
   GithubCallbackNotice,
 } from '../../core/settings/types'
 import type { SiteGithubApp } from '../../core/site/file'
-import type { Tone } from '../../lib/tone'
+import type { GithubAppKind } from '../../lib/github-app'
 import { Until, When } from '../ago'
 import { useNow } from '../poll'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Chip } from '../viz'
+import { APP_COPY, RUNNERS_INSTALL_NOTE } from './github-app-copy'
 import { CreateApp, PendingApply } from './github-app-steps'
 import { PasteKey } from './github-paste-key'
 import {
@@ -28,48 +28,45 @@ import {
   Unset,
 } from './shared'
 
-// The GitHub half of Settings › Integrations: the box's own GitHub App from
-// creation through installation.
+// The GitHub half of Settings › Integrations: one of the box's own GitHub
+// Apps from creation through installation. Drawn twice, once per kind; the
+// words that differ are ./github-app-copy.ts.
 //
 // One module because it is one state machine — `GithubAppStatus.state` moves
 // none → created → installed, the callback banner explains how the last
 // transition went, and the pending-Apply banner is the state it gets stuck in.
 // Reading any one of those alone tells you very little.
 
-export type GithubAppProps = {
+type GithubAppProps = {
+  kind: GithubAppKind
   app: GithubAppStatus | null
+  /** The callback's verdict, when it was about this App. */
   notice: GithubCallbackNotice | null
   onDismissNotice: () => void
 }
 
-const APP_STATE: Record<GithubAppState, { tone: Tone; label: string }> = {
-  none: { tone: 'muted', label: 'not created' },
-  created: { tone: 'warn', label: 'not installed' },
-  installed: { tone: 'ok', label: 'installed' },
-  'installed-elsewhere': { tone: 'warn', label: 'installed elsewhere' },
-  'pending-apply': { tone: 'warn', label: 'waiting for Apply' },
-}
-
 /**
- * The box's own GitHub App (core/settings/github-app.ts). Creating one is a
+ * One of the box's own GitHub Apps (core/settings/github-app.ts). Creating one is a
  * real form POST to github.com; GitHub sends the browser back to
  * /settings/github/callback, and the server trades the code for the App's
  * credentials, seals them and applies. No secret ever reaches this component
- * except the ones typed into the recovery form, which are cleared on submit.
+ * except the ones typed into the first App's recovery form, which are cleared
+ * on submit.
  */
-export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
+export function GithubApp({ kind, app, notice, onDismissNotice }: GithubAppProps) {
   const identity = app !== null && app.state !== 'none' ? app.identity : undefined
+  const copy = APP_COPY[kind]
   return (
     <Section
-      title="GitHub App"
+      title={copy.title}
       icon="/icon-github.svg"
       mono
-      description="The box’s own App, which is how it talks to GitHub once created and installed."
+      description={copy.description}
       aside={
         app === null ? (
           <Pending className="w-20" />
         ) : (
-          <Chip tone={APP_STATE[app.state].tone}>{APP_STATE[app.state].label}</Chip>
+          <Chip tone={copy.state[app.state].tone}>{copy.state[app.state].label}</Chip>
         )
       }
       body={
@@ -82,7 +79,12 @@ export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
               )}
               {app !== null && app.state === 'none' && <CreateApp app={app} />}
               {app !== null && app.state !== 'none' && app.pending !== undefined && (
-                <PendingApply pending={app.pending} owner={app.owner} appsUrl={app.appsUrl} />
+                <PendingApply
+                  kind={kind}
+                  pending={app.pending}
+                  owner={app.owner}
+                  appsUrl={app.appsUrl}
+                />
               )}
             </Band>
           )}
@@ -93,7 +95,7 @@ export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
       {app !== null && identity !== undefined && (
         <div className="flex flex-wrap items-center gap-2 [&>form]:basis-full">
           <AppActions app={app} identity={identity} />
-          <PasteKey settingsUrl={app.settingsUrl} />
+          {kind === 'builds' && <PasteKey settingsUrl={app.settingsUrl} />}
         </div>
       )}
     </Section>
@@ -105,7 +107,7 @@ export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
  * carries only the code, so no text from a URL ever reaches the page, and a
  * code this table does not know reads as `unknown`.
  */
-const CALLBACK_SENTENCES: Record<GithubCallbackCode, string> = {
+const CALLBACK_SENTENCES: Record<Exclude<GithubCallbackCode, 'already-created'>, string> = {
   'state-expired':
     'The creation expired. GitHub has to send you back within an hour of starting it.',
   'state-mismatch':
@@ -119,15 +121,15 @@ const CALLBACK_SENTENCES: Record<GithubCallbackCode, string> = {
   'seal-failed': 'The App’s credentials could not be encrypted, so nothing was applied.',
   'apply-refused':
     'The Apply was refused. The App’s key and secrets are kept here, encrypted, until it goes through; retry from the banner below.',
-  'already-created':
-    'This box already has a GitHub App, and this creation was not started as a replacement.',
   unknown: 'Something failed on this server while finishing the App.',
 }
 
-const callbackSentence = (code: string | null): string =>
-  code !== null && Object.hasOwn(CALLBACK_SENTENCES, code)
-    ? CALLBACK_SENTENCES[code as GithubCallbackCode]
-    : CALLBACK_SENTENCES.unknown
+const callbackSentence = (kind: GithubAppKind, code: string | null): string =>
+  code === 'already-created'
+    ? APP_COPY[kind].notice.alreadyCreated
+    : code !== null && Object.hasOwn(CALLBACK_SENTENCES, code)
+      ? CALLBACK_SENTENCES[code as keyof typeof CALLBACK_SENTENCES]
+      : CALLBACK_SENTENCES.unknown
 
 function CallbackNotice({
   notice,
@@ -138,29 +140,22 @@ function CallbackNotice({
   app: GithubAppStatus | null
   onDismiss: () => void
 }) {
+  const copy = APP_COPY[notice.kind].notice
   const view =
     notice.github === 'created'
-      ? {
-          variant: 'success' as const,
-          title: 'GitHub App created',
-          body: 'Its private key and secrets are encrypted and the Apply has started. Install the App once the rebuild finishes.',
-        }
+      ? { variant: 'success' as const, ...copy.created }
       : notice.github === 'installed'
-        ? {
-            variant: 'success' as const,
-            title: 'Installed on GitHub',
-            body: 'The box is fetching access now; this can take a minute.',
-          }
+        ? { variant: 'success' as const, ...copy.installed }
         : notice.github === 'pending'
           ? {
               variant: 'warning' as const,
-              title: 'GitHub App created, but not applied',
+              title: copy.pendingTitle,
               body: CALLBACK_SENTENCES['apply-refused'],
             }
           : {
               variant: 'destructive' as const,
-              title: 'The GitHub App was not set up',
-              body: callbackSentence(notice.code),
+              title: copy.failedTitle,
+              body: callbackSentence(notice.kind, notice.code),
             }
   return (
     <Alert variant={view.variant}>
@@ -239,23 +234,28 @@ function appFacts(app: GithubAppStatus, identity: SiteGithubApp): { k: string; v
   return rows
 }
 
-/** What the App's state asks for next: install it, install it on the owner too, or its settings. */
+/**
+ * What the App's state asks for next: install it, install it on the owner too,
+ * or its settings. The runners App stays at `created`, where it keeps both
+ * links: this page cannot see whether it is installed, or where.
+ */
 function AppActions({ app, identity }: { app: GithubAppStatus; identity: SiteGithubApp }) {
   const inst = app.installation
+  const runners = app.kind === 'runners'
   const installed = app.state === 'installed' || app.state === 'installed-elsewhere'
   return (
     <div className="flex flex-col gap-3 empty:hidden has-[p]:basis-full">
       {app.state === 'created' && app.installUrl !== undefined && (
         <div className="flex flex-col gap-2">
           <div>
-            <Button asChild size="sm">
+            <Button asChild size="sm" variant={runners ? 'outline' : 'default'}>
               <a href={app.installUrl} target="_blank" rel="noreferrer">
-                Install on GitHub
+                {runners ? 'Choose repositories on GitHub' : 'Install on GitHub'}
                 <ExternalLinkIcon />
               </a>
             </Button>
           </div>
-          <p className={NOTE_SHOWN}>{installNote(inst)}</p>
+          <p className={NOTE_SHOWN}>{runners ? RUNNERS_INSTALL_NOTE : installNote(inst)}</p>
         </div>
       )}
       {app.state === 'installed-elsewhere' && inst?.account != null && (
@@ -264,7 +264,7 @@ function AppActions({ app, identity }: { app: GithubAppStatus; identity: SiteGit
           {identity.owner}’s repositories. Install the App on {identity.owner} as well.
         </p>
       )}
-      {installed && app.settingsUrl !== undefined && (
+      {(installed || (runners && app.state === 'created')) && app.settingsUrl !== undefined && (
         <div>
           <Button asChild variant="outline" size="sm">
             <a href={app.settingsUrl} target="_blank" rel="noreferrer">

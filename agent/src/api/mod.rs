@@ -50,6 +50,11 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if role.link {
         c.push(Capability::ProvidersResidency);
         c.push(Capability::ProvidersLifecycle);
+        // And GitHub's runners, where the agent has them for this OS: the
+        // one capability an OS decides, since the box places a job by it.
+        if crate::os::runner::SUPPORTED {
+            c.push(Capability::Runners);
+        }
     }
     if serves.nodes && role.node_listener {
         c.push(Capability::Nodes);

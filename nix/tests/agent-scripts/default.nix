@@ -10,7 +10,9 @@
 # a stranger's first box has no GitHub App. ./site is that same site (its files
 # are symlinks into example-host/site/, resolved inside the flake's source)
 # plus a placeholder github-app.sops; the scratch dataset the builder mounts is
-# declared here as a host's storage table would.
+# declared here as a host's storage table would. The runners verb is the same
+# story (`haveRunnersApp`): a placeholder github-runners-app.sops, and the
+# identity site.json would carry for it.
 {
   nixpkgs,
   nixpkgs-unstable,
@@ -35,6 +37,13 @@
           # A string into the flake's source rather than a path: a path would
           # be copied on its own, and the symlinks would dangle.
           fleet.site.source = lib.mkForce "${engine}/nix/tests/agent-scripts/site";
+          fleet.github.runnersApp = lib.mkForce (
+            config.fleet.github.app
+            // {
+              slug = "box-daedalus-runners";
+              htmlUrl = "https://github.com/apps/box-daedalus-runners";
+            }
+          );
           fileSystems.${config.fleet.builder.root} = {
             device = "rpool/daedalus-builds";
             fsType = "zfs";

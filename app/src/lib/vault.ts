@@ -7,10 +7,11 @@
 /**
  * Every vault entry daedalus may seal. apply.sh allowlists what it writes
  * (nix/stacks/daedalus/host/apply.sh MANAGED): the Cloudflare and Vercel
- * tokens and the GitHub App's sealed key.
+ * tokens and each GitHub App's sealed key.
  */
 export const VAULT_FILES = [
   'vault/github-app.sops',
+  'vault/github-runners-app.sops',
   'vault/cloudflare-api-token.sops',
   'vault/vercel-api-token.sops',
 ] as const
@@ -42,6 +43,7 @@ export type VaultPath = VaultFile | VaultAppSecretFile
  */
 export const VAULT_JSON_KEYS = {
   'vault/github-app.sops': ['pem', 'webhookSecret', 'clientSecret'],
+  'vault/github-runners-app.sops': ['pem', 'webhookSecret', 'clientSecret'],
 } as const satisfies Partial<Record<VaultFile, readonly string[]>>
 
 export type VaultJsonFile = keyof typeof VAULT_JSON_KEYS

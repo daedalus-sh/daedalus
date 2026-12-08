@@ -1,4 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
+import type { RunnersReport } from '../../../host/controller/generated'
 import { arrayOf, bool, num, obj, optional, str } from '../../../lib/contract/decode'
 import { listNodes } from '../../../lib/repo/nodes'
 import { collect, type RepoActions } from './collect'
@@ -9,13 +10,11 @@ import { assembleWorkflows } from './workflows'
 // The Runners tab: the machines on this network as the runners they could
 // be, against the images the workflows ask for.
 //
-// Nothing here runs a job yet. What is real: which machines exist (this box
-// and every approved node, with their OS and architecture), what each would
-// answer to as a runner label set, how many jobs a month ask for that OS on
-// GitHub's machines, and whether GitHub already knows any self-hosted runner
-// on these repositories. What is drawn blurred is the design — a runner
-// defined here, started per job, watched for load — and it waits on the
-// second GitHub App that can register runners (PLAN.md, feature 11).
+// Which machines exist (this box and every approved node, with their OS and
+// architecture), how many jobs a month ask for each OS on GitHub's machines,
+// and `here`: the runners the box starts on the machines switched on for it
+// (core/runners/): the queue, the runners going and gone, what each machine
+// says of its own, and what the last pass could not do.
 
 type MachineRunner = {
   id: string
@@ -43,7 +42,55 @@ type RegisteredRunners = {
   runners: { name: string; os: string; status: string; busy: boolean; labels: string[] }[]
 }
 
+/** A machine switched on for runners, as it reports itself. */
+type RunnerMachine = {
+  id: string
+  name: string
+  connected: boolean | null
+  labels: string[]
+  parallel: number
+  /** The machine's own document; null until it has sent one. */
+  report: RunnersReport | null
+}
+
+type QueuedJob = {
+  id: number
+  repo: string
+  name: string
+  workflow: string | null
+  labels: string[]
+  waitingSecs: number
+  url: string | null
+}
+
+type RunnerRun = {
+  name: string
+  machine: string
+  repo: string
+  state: 'starting' | 'up' | 'ended'
+  /** The job it took, once GitHub named it. */
+  job: { name: string; url: string | null; conclusion: string | null } | null
+  outcome: string | null
+  version: string | null
+  startedAgo: number
+  /** Seconds it existed, once ended. */
+  lasted: number | null
+}
+
+export type RunnersHere = {
+  /** The runners App as site.json names it; null when none has been created. */
+  app: { slug: string; installUrl: string } | null
+  /** Whether the host's half is in the running system (the App's Apply has landed). */
+  configured: boolean
+  machines: RunnerMachine[]
+  queue: QueuedJob[]
+  runs: RunnerRun[]
+  month: { jobs: number; minutes: number; longest: { name: string; minutes: number } | null }
+  pass: { at: string | null; notes: string[] }
+}
+
 export type RunnersData = {
+  here: RunnersHere
   machines: MachineRunner[]
   /** GitHub's own list, per repository, with how it was (or was not) read. */
   registered: RegisteredRunners[]
@@ -106,12 +153,120 @@ function demandOf(
   return d
 }
 
+const DAY_MS = 24 * 60 * 60_000
+
+/** The runners the box runs on its machines (core/runners/). */
+async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
+  const [
+    { readCommittedSite },
+    { installUrl },
+    { runnersConfigured },
+    repo,
+    { allNodeRows },
+    { netNameOf },
+    { machineLabels, parallelOf },
+    { lastPass },
+  ] = await Promise.all([
+    import('../../../host/contract/domains/site-doc'),
+    import('../../../lib/github-app'),
+    import('../../../host/runners/github'),
+    import('../../../lib/repo/runners'),
+    import('../../../lib/repo/nodes'),
+    import('../../../lib/nodes-file'),
+    import('../../../lib/runners'),
+    import('../../../core/runners/dispatch'),
+  ])
+  const [site, rows, queued, runs, jobs] = await Promise.all([
+    readCommittedSite(),
+    allNodeRows().catch(() => []),
+    repo.queuedJobs().catch(() => []),
+    repo.recentRunners(30).catch(() => []),
+    repo.jobsSince(new Date(now - 30 * DAY_MS)).catch(() => []),
+  ])
+  const app = site.ok ? (site.value.doc.github?.runnersApp ?? null) : null
+  const on = rows.filter((n) => n.state === 'approved' && n.policy.runners === true)
+  const nameOf = new Map(rows.map((n) => [n.id, n.policy.displayName?.trim() || n.hostname]))
+  const machines = await Promise.all(
+    on.map(async (n): Promise<RunnerMachine> => {
+      const base = {
+        id: n.id,
+        name: nameOf.get(n.id) ?? n.hostname,
+        labels: machineLabels({ os: n.os, arch: n.arch, netName: netNameOf(n) }),
+        parallel: parallelOf(n.policy.runnersParallel),
+      }
+      try {
+        const doc = await ctx.controller.call('nodes.runners', { id: n.id })
+        return { ...base, connected: doc.connected, report: doc.runners }
+      } catch {
+        return { ...base, connected: null, report: null }
+      }
+    }),
+  )
+  const jobById = new Map(jobs.map((j) => [j.id, j]))
+  const ours = new Set(runs.map((r) => r.name))
+  // What ran here: a completed job one of this box's runners took.
+  const taken = jobs.filter(
+    (j) =>
+      j.status === 'completed' &&
+      j.runnerName !== null &&
+      (ours.has(j.runnerName) || j.runnerName.startsWith('dae-')) &&
+      j.startedAt !== null &&
+      j.completedAt !== null,
+  )
+  const minutesOf = (j: (typeof taken)[number]): number =>
+    Math.ceil(Math.max(0, (j.completedAt?.getTime() ?? 0) - (j.startedAt?.getTime() ?? 0)) / 60_000)
+  const longest = taken.reduce<{ name: string; minutes: number } | null>((best, j) => {
+    const minutes = minutesOf(j)
+    return best === null || minutes > best.minutes
+      ? { name: `${j.repo} · ${j.name}`, minutes }
+      : best
+  }, null)
+  return {
+    app: app === null ? null : { slug: app.slug, installUrl: installUrl(app.slug) },
+    configured: runnersConfigured(ctx),
+    machines,
+    queue: queued.map((j) => ({
+      id: j.id,
+      repo: j.repo,
+      name: j.name,
+      workflow: j.workflow,
+      labels: j.labels,
+      waitingSecs: Math.max(0, (now - j.queuedAt.getTime()) / 1000),
+      url: j.htmlUrl,
+    })),
+    runs: runs.map((r) => {
+      const job = r.jobId === null ? undefined : jobById.get(r.jobId)
+      return {
+        name: r.name,
+        machine: nameOf.get(r.nodeId) ?? r.nodeId,
+        repo: r.repo,
+        state: r.state,
+        job:
+          job === undefined
+            ? null
+            : { name: job.name, url: job.htmlUrl, conclusion: job.conclusion },
+        outcome: r.outcome,
+        version: r.version,
+        startedAgo: (now - r.createdAt.getTime()) / 1000,
+        lasted: r.endedAt === null ? null : (r.endedAt.getTime() - r.createdAt.getTime()) / 1000,
+      }
+    }),
+    month: {
+      jobs: taken.length,
+      minutes: taken.reduce((s, j) => s + minutesOf(j), 0),
+      longest,
+    },
+    pass: lastPass(),
+  }
+}
+
 export async function loadRunners(ctx: Ctx): Promise<RunnersData> {
   const now = Date.now()
-  const [repos, nodes, uname] = await Promise.all([
+  const [repos, nodes, uname, here] = await Promise.all([
     collect(ctx, now),
     listNodes(ctx).catch(() => []),
     ctx.prom.vector('node_uname_info'),
+    loadHere(ctx, now),
   ])
   const demand = demandOf(repos, now)
   const files = assembleWorkflows(repos).totals
@@ -180,6 +335,7 @@ export async function loadRunners(ctx: Ctx): Promise<RunnersData> {
   )
 
   return {
+    here,
     machines,
     registered,
     canListRunners: registered.some((r) => r.access === 'app'),

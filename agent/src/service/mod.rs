@@ -201,6 +201,13 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("providers", crate::node::providers::run_loop)
             .context("spawning the providers' reader")?;
     }
+    // GitHub's runners (runners/), on a node whose OS the agent runs them
+    // on.
+    if role.link && crate::os::runner::SUPPORTED {
+        workers
+            .spawn("runners", crate::node::runners::run_loop)
+            .context("spawning the runners' loop")?;
+    }
     // League of Legends (node/league/) and Age of Empires II (node/aoe/),
     // on a node with a link, unless the
     // machine reports nothing at all.
