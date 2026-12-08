@@ -5,6 +5,7 @@
 // brief still stands, it only cannot do the shop's sums.
 
 import { type Catalogue, parseCatalogue } from '../../lib/league/items'
+import type { Worth } from '../../lib/league/summary'
 
 const CDN = 'https://ddragon.leagueoflegends.com'
 const TIMEOUT_MS = 5_000
@@ -70,4 +71,10 @@ export async function catalogue(patch: string | null, locale = 'en_US'): Promise
     console.warn(`league: the item catalogue was not fetched: ${String(err)}`)
     return null
   }
+}
+
+/** What each item costs in full, for lib/league/summary.ts; undefined without the catalogue. */
+export async function worthOf(patch: string | null = null): Promise<Worth | undefined> {
+  const cat = await catalogue(patch)
+  return cat === null ? undefined : (id) => cat.get(id)?.total
 }

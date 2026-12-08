@@ -68,7 +68,14 @@ export type LiveSummary = {
   events: LiveEvent[]
 }
 
-function player(p: J): LivePlayer {
+/**
+ * What an item is worth, by id. The live game reports only the cost of an
+ * item's last combine as its `price` (150 for a 3300 item), so a caller that
+ * has Riot's catalogue (core/league/catalogue.ts) passes its totals.
+ */
+export type Worth = (id: number) => number | undefined
+
+function player(p: J, worth?: Worth): LivePlayer {
   const sc = o(p.scores)
   const items = a(p.items).map((x) => {
     const i = o(x)
@@ -76,7 +83,7 @@ function player(p: J): LivePlayer {
       id: n(i.itemID) ?? 0,
       name: s(i.displayName) ?? '',
       count: n(i.count) ?? 1,
-      price: n(i.price) ?? 0,
+      price: worth?.(n(i.itemID) ?? 0) ?? n(i.price) ?? 0,
       slot: n(i.slot) ?? 0,
     }
   })
@@ -105,13 +112,13 @@ function player(p: J): LivePlayer {
 }
 
 /** The live game, as /liveclientdata/allgamedata says it. */
-export function liveSummary(body: unknown): LiveSummary | null {
+export function liveSummary(body: unknown, worth?: Worth): LiveSummary | null {
   const b = o(body)
   const gd = o(b.gameData)
   const time = n(gd.gameTime)
   if (time === null) return null
   const ap = o(b.activePlayer)
-  const players = a(b.allPlayers).map((p) => player(o(p)))
+  const players = a(b.allPlayers).map((p) => player(o(p), worth))
   const meId = s(ap.riotId) ?? s(ap.summonerName)
   const teams: Record<string, LiveTeam> = {}
   for (const p of players) {

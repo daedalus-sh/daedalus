@@ -61,6 +61,7 @@ async function names(): Promise<Map<string, string>> {
 
 /** Every machine that has pushed League frames, the one playing first. */
 export async function readLive(): Promise<LeagueLive> {
+  const worth = await (await import('./catalogue')).worthOf()
   const [all, named] = await Promise.all([latest(), names()])
   const machines: LeagueMachine[] = []
   for (const [id, frames] of all) {
@@ -93,7 +94,7 @@ export async function readLive(): Promise<LeagueLive> {
               at: c?.at ?? '',
             },
       bodies,
-      live: lf?.body == null ? null : liveSummary(lf.body),
+      live: lf?.body == null ? null : liveSummary(lf.body, worth),
       liveAt: lf?.body == null ? null : lf.at,
       screen: screenMeta(id),
       champions: championNames(get('lcu', CHAMPIONS)?.body),
@@ -212,6 +213,7 @@ export type GameDetail = {
 const MAX_POINTS = 360
 
 export async function readGame(gameId: number): Promise<GameDetail | null> {
+  const worth = await (await import('./catalogue')).worthOf()
   const r = await import('../../lib/repo/league')
   const g = await r.getGame(gameId)
   if (g === undefined) return null
@@ -223,7 +225,7 @@ export async function readGame(gameId: number): Promise<GameDetail | null> {
   let body: unknown = null
   for (const f of frames) {
     body = f.full ? f.body : apply(body, f.body as Diff)
-    const s = body === null ? null : liveSummary(body)
+    const s = body === null ? null : liveSummary(body, worth)
     if (s === null) continue
     const players = Object.values(s.teams).flatMap((t) => t.players)
     const me = players.find((p) => p.riotId === s.me.riotId)
@@ -253,7 +255,7 @@ export async function readGame(gameId: number): Promise<GameDetail | null> {
     startedAt: g.startedAt?.toISOString() ?? null,
     endedAt: g.endedAt?.toISOString() ?? null,
     series,
-    final: g.live === null ? null : liveSummary(g.live),
+    final: g.live === null ? null : liveSummary(g.live, worth),
     board: scoreboard(g.detail, await puuidOf(g.nodeId)),
     keys,
     bodies: {

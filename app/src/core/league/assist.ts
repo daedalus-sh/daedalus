@@ -110,16 +110,10 @@ export async function status() {
   const search = o(m.body('lcu', PHASE_KEYS.search))
   const games = finished((await readGames(50)).games).slice(0, 20)
   const f = form(games, 5)
-  const inGame = m.body('live', LIVE_KEY) !== null
   const shot = screenMeta(m.id)
   const queueing = m.phase === 'Lobby' || m.phase === 'Matchmaking' || m.phase === 'ReadyCheck'
   return {
     state: m.running ? (PHASE[m.phase ?? ''] ?? m.phase ?? 'running') : 'the client is closed',
-    next: inGame
-      ? 'league.live for the game; league.shop before a purchase; league.screen to look'
-      : m.phase === 'ChampSelect'
-        ? 'league.draft for the picks and bans'
-        : 'league.history for past games',
     patch: m.patch,
     account: {
       riotId: `${s(sum.gameName) ?? '?'}#${s(sum.tagLine) ?? ''}`,
@@ -172,14 +166,17 @@ const notInGame = (m: Machine | null) =>
     ? NOT_SEEN
     : {
         state: m.running ? (PHASE[m.phase ?? ''] ?? 'running') : 'the client is closed',
-        hint: 'No game is being played. league.status says what is.',
+        hint: 'No game is being played. league.now says what is.',
       }
 
 /** The game being played, as lib/league/brief.ts tells it. */
 export async function live(args: { since: number | null; window: number | null }) {
   const m = await machine()
   const raw = m?.body('live', LIVE_KEY) ?? null
-  const summary = raw === null ? null : liveSummary(raw)
+  const summary =
+    raw === null
+      ? null
+      : liveSummary(raw, await (await import('./catalogue')).worthOf(m?.patch ?? null))
   if (m === null || summary === null) return notInGame(m)
   const { catalogue } = await import('./catalogue')
   const { changes } = await import('./track')
@@ -199,7 +196,10 @@ export async function live(args: { since: number | null; window: number | null }
 export async function shop(args: { ask: string[] }) {
   const m = await machine()
   const raw = m?.body('live', LIVE_KEY) ?? null
-  const summary = raw === null ? null : liveSummary(raw)
+  const summary =
+    raw === null
+      ? null
+      : liveSummary(raw, await (await import('./catalogue')).worthOf(m?.patch ?? null))
   if (m === null || summary === null) return notInGame(m)
   const { catalogue } = await import('./catalogue')
   const cat = await catalogue(m.patch, m.locale)
@@ -229,7 +229,9 @@ export async function shop(args: { ask: string[] }) {
       : {
           asked: args.ask.map((q) => {
             const it = findItem(english === null ? [cat] : [cat, english], q)
-            return it === null ? { asked: q, found: false } : quote(cat, it, owned, gold)
+            return it === null
+              ? { asked: q, found: false }
+              : quote(cat, cat.get(it.id) ?? it, owned, gold)
           }),
         }),
     against: {

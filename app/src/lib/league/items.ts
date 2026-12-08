@@ -76,15 +76,19 @@ export function openPaths(cat: Catalogue, owned: number[], gold: number, limit =
     for (const x of up) climb(x, depth + 1)
   }
   for (const id of new Set(owned)) climb(id, 0)
-  return [...finals]
-    .filter((id) => !owned.includes(id))
-    .map((id) => {
-      const it = cat.get(id) as Item
-      const left = remaining(cat, id, owned)
-      return { item: it.name, id, total: it.total, left, affordable: left <= gold }
-    })
-    .sort((a, b) => a.left - b.left)
-    .slice(0, limit)
+  return (
+    [...finals]
+      .filter((id) => !owned.includes(id))
+      .map((id) => {
+        const it = cat.get(id) as Item
+        const left = remaining(cat, id, owned)
+        return { item: it.name, id, total: it.total, left, affordable: left <= gold }
+      })
+      // Nothing left to pay is an upgrade the shop does not sell (the boots a feat grants).
+      .filter((p) => p.left > 0)
+      .sort((a, b) => a.left - b.left)
+      .slice(0, limit)
+  )
 }
 
 /** One item for one bag: its price, its parts, what is left to pay. */
