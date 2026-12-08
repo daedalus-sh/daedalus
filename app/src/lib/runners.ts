@@ -141,6 +141,34 @@ export function labelsCover(runner: readonly string[], job: readonly string[]): 
 const LABEL = /^[A-Za-z0-9._-]{1,64}$/
 export const isLabel = (l: string): boolean => LABEL.test(l)
 
+// ── whose code ─────────────────────────────────────────────────────────────
+
+/**
+ * What starts a run only someone with write access to the repository can
+ * cause. A pull request's run is not among them: on a public repository
+ * anyone may open one, and its job would run as the operator.
+ */
+export const TRUSTED_EVENTS = ['push', 'workflow_dispatch', 'schedule', 'release'] as const
+
+/** A workflow run as GitHub's API gives it, the fields that say whose code it is. */
+export type RunFacts = { event: string; repositoryId: number; headRepositoryId: number | null }
+
+/**
+ * Whether a run's jobs may have a runner on the operator's machines: started
+ * by one of `TRUSTED_EVENTS`, from the repository's own code and never a
+ * fork's. The host's verb asks the same of the run before it registers
+ * anything (nix/stacks/daedalus/host/runner-github.sh).
+ */
+export function judgeRun(run: RunFacts): { trusted: boolean; note: string | null } {
+  if (run.headRepositoryId !== run.repositoryId) {
+    return { trusted: false, note: 'its code comes from a fork' }
+  }
+  if (!(TRUSTED_EVENTS as readonly string[]).includes(run.event)) {
+    return { trusted: false, note: `started by ${run.event.slice(0, 40)}, not by a push` }
+  }
+  return { trusted: true, note: null }
+}
+
 // ── names ──────────────────────────────────────────────────────────────────
 
 /**
@@ -175,6 +203,18 @@ export type IdleRunner = { name: string; repo: string; labels: string[] }
 export type QueuedJob = { id: number; repo: string; labels: string[] }
 
 export type Assignment = { jobId: number; repo: string; nodeId: string; labels: string[] }
+
+/**
+ * The repositories no runner may start or wait on now: those with a queued
+ * job that is not known to be trusted. A just-in-time runner takes any queued
+ * job of its repository that its labels cover, so while a pull request's job
+ * waits there, a runner started for a push could take it instead.
+ */
+export function heldRepos(
+  queued: readonly { repo: string; trusted: boolean | null }[],
+): Set<string> {
+  return new Set(queued.filter((j) => j.trusted !== true).map((j) => j.repo))
+}
 
 /**
  * Which runners to start for the queue, oldest job first. A just-in-time

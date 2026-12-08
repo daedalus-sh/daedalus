@@ -13,8 +13,12 @@
 # `administration: write` on the ONE repository asked for, used for one call
 # and revoked before the script ends. It is never published.
 #
-# A public repository is refused: anyone may open a pull request there, and a
-# job runs as the operator on the operator's machine.
+# A runner is registered for one workflow run, and only for a run that someone
+# with write access started (a push, a manual or scheduled run, a release)
+# from the repository's own code. A pull request's run is refused: on a
+# public repository anyone may open one, and its job would run as the
+# operator on the operator's machine. The app asks the same before it calls
+# (lib/runners.ts judgeRun); this is the check it cannot skip.
 #
 # What crosses to the container is what GitHub answers a registration with:
 # the just-in-time config, a credential for one runner that takes one job
@@ -25,7 +29,7 @@
 #
 # The payload, a JSON object:
 #
-#   {"op":"jit","repo":"<name>","name":"<runner>","labels":["self-hosted",…]}
+#   {"op":"jit","repo":"<name>","run":<run id>,"name":"<runner>","labels":["self-hosted",…]}
 #   {"op":"remove","repo":"<name>","runner":<id>}
 #
 # `repo` is a repository of the App's owner, by name: the owner is never the
@@ -79,7 +83,7 @@ mint_admin() {
   *) refuse "GitHub could not be asked: $GH_ERROR" ;;
   esac
   jq -cn --arg repo "$REPO" \
-    '{permissions: {administration: "write", metadata: "read"}, repositories: [$repo]}' >"$GH_TMP/want.json"
+    '{permissions: {administration: "write", actions: "read", metadata: "read"}, repositories: [$repo]}' >"$GH_TMP/want.json"
   if ! gh_mint "$GH_TMP/want.json"; then
     # 422 is GitHub's answer for a repository the installation does not hold.
     if [ "$GH_STATUS" = 422 ]; then
@@ -112,15 +116,26 @@ jit)
     refuse "refusing the runner's labels: 1 to 10 of letters, digits, '.', '_' and '-'"
   fi
 
+  WORKFLOW_RUN="$(jq -r '.run // "" | tostring' <<<"$PAYLOAD")"
+  [[ "$WORKFLOW_RUN" =~ ^[0-9]{1,15}$ ]] || refuse "refusing run '$WORKFLOW_RUN'"
+
   mint_admin
-  # Private repositories only; the token can read the one it was minted for.
-  if ! gh_api GET "/repos/$OWNER/$REPO" "$GH_TMP/token.curlrc"; then
+  # Whose code the run is, as GitHub says it.
+  if ! gh_api GET "/repos/$OWNER/$REPO/actions/runs/$WORKFLOW_RUN" "$GH_TMP/token.curlrc"; then
     drop_token
     refuse "GitHub could not be asked: $GH_ERROR"
   fi
-  if [ "$GH_STATUS" != 200 ] || ! jq -e '.private == true' "$GH_TMP/body" >/dev/null 2>&1; then
+  if [ "$GH_STATUS" != 200 ]; then
     drop_token
-    refuse "$OWNER/$REPO is not a private repository, so no runner is registered on it"
+    refuse "GitHub did not show run $WORKFLOW_RUN of $OWNER/$REPO (HTTP $GH_STATUS)"
+  fi
+  if ! jq -e '
+      (.event | IN("push", "workflow_dispatch", "schedule", "release"))
+      and (.repository.id | type) == "number"
+      and .head_repository.id == .repository.id
+    ' "$GH_TMP/body" >/dev/null 2>&1; then
+    drop_token
+    refuse "run $WORKFLOW_RUN of $OWNER/$REPO was not started by a push from the repository's own code, so it gets no runner"
   fi
   jq -c --arg name "$NAME" \
     '{name: $name, runner_group_id: 1, labels: .labels, work_folder: "_work"}' \

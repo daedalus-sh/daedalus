@@ -43,7 +43,7 @@ in
         script = runnerGithubScript;
         # Four GitHub calls at 15 s each at most.
         timeoutStartSec = 120;
-        # {op, repo, name, labels} or {op, repo, runner}.
+        # {op, repo, run, name, labels} or {op, repo, runner}.
         payloadMax = 2048;
         # A refusal is shown where it was asked and exits 0; what mails is
         # the key being unable to sign.

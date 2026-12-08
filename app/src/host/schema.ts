@@ -778,7 +778,7 @@ export type NodePolicy = {
   hardware?: { case?: string; cooler?: string; psu?: string; finish?: string }
   /**
    * The machine runs GitHub Actions runners for the box (core/runners/): a
-   * job of a private repository the GitHub App is installed on runs there as the
+   * job of a repository the GitHub App is installed on runs there as the
    * machine's logged-in user. Unset is off.
    */
   runners?: boolean
@@ -964,6 +964,13 @@ export const runnerJobs = pgTable(
     conclusion: text('conclusion'),
     /** The runner that took it, ours or not. */
     runnerName: text('runner_name'),
+    /**
+     * Whether its run may have a runner here (lib/runners.ts `judgeRun`):
+     * null until GitHub has been asked what started the run.
+     */
+    trusted: boolean('trusted'),
+    /** Why not, when not. */
+    trustNote: text('trust_note'),
     htmlUrl: text('html_url'),
     queuedAt: timestamp('queued_at', { withTimezone: true }).notNull(),
     startedAt: timestamp('started_at', { withTimezone: true }),

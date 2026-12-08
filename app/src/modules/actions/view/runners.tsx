@@ -242,9 +242,10 @@ function HowARunnerHereWorksBoard() {
           release by itself.
         </li>
         <li>
-          <b className="[font-weight:560]">Private repositories only.</b> A job runs with the
-          account's own rights on that machine, so the box registers no runner on a public
-          repository, where anyone may open a pull request.
+          <b className="[font-weight:560]">Never a pull request.</b> A job runs with the account's
+          own rights on that machine. Only a run started by a push, by hand, on a schedule or by a
+          release gets a runner, and never one whose code comes from a fork. While any other job of
+          a repository waits, no runner starts for that repository.
         </li>
         <li>
           <b className="[font-weight:560]">One token per runner.</b> Registering a runner needs{' '}

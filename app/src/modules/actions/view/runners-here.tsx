@@ -115,7 +115,9 @@ export function QueueBoard({ here }: { here: RunnersHere }) {
                   {j.labels.join(', ')}
                 </span>
               </span>
-              <span className={ROW_SIDE}>{duration(j.waitingSecs)}</span>
+              <span className={cn(ROW_SIDE, j.held !== null && 'text-warning')}>
+                {j.held === null ? duration(j.waitingSecs) : `no runner: ${j.held}`}
+              </span>
             </li>
           ))}
         </ul>

@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 import type { NodeRunnersOk } from '../../host/controller/generated'
 import {
   type Candidate,
+  heldRepos,
   type IdleRunner,
   isLabel,
+  judgeRun,
   labelsCover,
   machineLabels,
   plan,
@@ -22,7 +24,11 @@ import type { Ctx } from '../ctx'
 //   2. stops a runner that has waited `IDLE_MAX_MS` with no job of its
 //      repository left for it — a just-in-time runner waits for ever, and
 //      holds a slot while it does;
-//   3. starts a runner for each queued job that no waiting runner covers
+//   3. asks GitHub what started each new job's run: only a push, a manual
+//      or scheduled run or a release, from the repository's own code, may
+//      have a runner (lib/runners.ts `judgeRun`). While any other job of a
+//      repository waits, no runner starts or waits for that repository;
+//   4. starts a runner for each queued job that no waiting runner covers
 //      and a machine can take (lib/runners.ts `plan`): the host registers it
 //      with GitHub (host/runners/github.ts), the machine runs it.
 //
@@ -119,6 +125,43 @@ export function stopRunners(): void {
   s.handle = null
 }
 
+/** Ask GitHub what started the run of each queued job not yet judged, once per run. */
+async function judgeNew(
+  ctx: Ctx,
+  repo: typeof import('../../lib/repo/runners'),
+  notes: string[],
+): Promise<void> {
+  const fresh = (await repo.queuedJobs()).filter((j) => j.trusted === null)
+  if (fresh.length === 0) return
+  const { ghApp } = await import('../github-app')
+  const seen = new Set<number>()
+  for (const j of fresh) {
+    if (seen.has(j.runId)) continue
+    seen.add(j.runId)
+    const r = await ghApp<{
+      event?: unknown
+      repository?: { id?: unknown }
+      head_repository?: { id?: unknown } | null
+    }>(
+      ctx,
+      `/repos/${encodeURIComponent(ctx.site.owner)}/${encodeURIComponent(j.repo)}/actions/runs/${String(j.runId)}`,
+    )
+    const event = r.body?.event
+    const repositoryId = r.body?.repository?.id
+    if (r.status !== 200 || typeof event !== 'string' || typeof repositoryId !== 'number') {
+      notes.push(`${j.repo} · ${j.name}: GitHub did not say what started its run, so it waits`)
+      continue
+    }
+    const head = r.body?.head_repository?.id
+    const verdict = judgeRun({
+      event,
+      repositoryId,
+      headRepositoryId: typeof head === 'number' ? head : null,
+    })
+    await repo.setTrust(j.runId, verdict.trusted, verdict.note)
+  }
+}
+
 type Machine = {
   id: string
   name: string
@@ -145,7 +188,15 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
     await repo.pruneRunners(new Date(now - HISTORY_MS))
   }
 
+  await judgeNew(ctx, repo, notes)
   const [queuedRows, live] = await Promise.all([repo.queuedJobs(), repo.liveRunners()])
+  const held = heldRepos(queuedRows)
+  for (const j of queuedRows) {
+    if (j.trusted === false) {
+      notes.push(`${j.repo} · ${j.name}: no runner, ${j.trustNote ?? 'its run is not trusted'}`)
+    }
+  }
+  for (const r of held) notes.push(`${r}: no runner starts while that job waits`)
   if (queuedRows.length === 0 && live.length === 0) {
     s.notes = notes
     s.at = new Date(now).toISOString()
@@ -218,7 +269,7 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
   }
 
   const queue: QueuedJob[] = queuedRows
-    .filter((j) => wantsSelfHosted(j.labels) && j.labels.every(isLabel))
+    .filter((j) => !held.has(j.repo) && wantsSelfHosted(j.labels) && j.labels.every(isLabel))
     .map((j) => ({ id: j.id, repo: j.repo, labels: j.labels }))
 
   // ── stop what waits for nothing ──────────────────────────────────────────
@@ -226,7 +277,8 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
   for (const r of still) {
     if (r.jobId !== null) continue
     const wanted = queue.some((j) => j.repo === r.repo && labelsCover(r.labels, j.labels))
-    if (!wanted && now - r.createdAt.getTime() > IDLE_MAX_MS) {
+    // A waiting runner of a held repository would take the job it is held for.
+    if (held.has(r.repo) || (!wanted && now - r.createdAt.getTime() > IDLE_MAX_MS)) {
       try {
         await ctx.controller.call('nodes.runner_stop', { id: r.nodeId, name: r.name })
       } catch (e) {
@@ -258,7 +310,9 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
     const m = machines.get(a.nodeId)
     if (m === undefined) continue
     const name = runnerName(m.name, randomBytes(4).toString('hex'))
-    const reg = await registerRunner(ctx, { repo: a.repo, name, labels: a.labels })
+    const run = queuedRows.find((j) => j.id === a.jobId)?.runId
+    if (run === undefined) continue
+    const reg = await registerRunner(ctx, { repo: a.repo, run, name, labels: a.labels })
     if (!reg.ok) {
       s.held.set(a.repo, now + REFUSED_HOLD_MS)
       notes.push(`${a.repo}: ${reg.reason}`)

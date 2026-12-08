@@ -157,11 +157,11 @@ export function policyRunners(ed: PolicyEditor, n: NodeRow, os: string): Row[] {
             {ed.runners && release !== null && <Mono>{release}</Mono>}
           </span>
           <span className={HINT}>
-            On, a job that asks for <Mono>self-hosted</Mono> in a private repository the GitHub App
-            is installed on runs here, as the user logged in on this Mac, with their files, keychain
-            and Xcode. Use it for your own private repositories only. Each job gets a fresh copy of
-            GitHub's runner, which the box keeps on its newest release. Nobody logged in at the
-            screen means no jobs.
+            On, a job that asks for <Mono>self-hosted</Mono> in a repository the GitHub App is
+            installed on runs here, as the user logged in on this Mac, with their files, keychain
+            and Xcode. A pull request's job never runs here. Each job gets a fresh copy of GitHub's
+            runner, which the box keeps on its newest release. Nobody logged in at the screen means
+            no jobs.
           </span>
         </Stack>
       ),

@@ -61,6 +61,8 @@ type QueuedJob = {
   labels: string[]
   waitingSecs: number
   url: string | null
+  /** Why no runner is started for it, when none is. */
+  held: string | null
 }
 
 type RunnerRun = {
@@ -224,6 +226,7 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
       labels: j.labels,
       waitingSecs: Math.max(0, (now - j.queuedAt.getTime()) / 1000),
       url: j.htmlUrl,
+      held: j.trusted === false ? (j.trustNote ?? 'its run is not trusted') : null,
     })),
     runs: runs.map((r) => {
       const job = r.jobId === null ? undefined : jobById.get(r.jobId)

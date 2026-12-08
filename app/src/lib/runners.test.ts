@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  heldRepos,
+  judgeRun,
   labelsCover,
   machineLabels,
   parallelOf,
@@ -119,5 +121,37 @@ describe('plan', () => {
     expect(plan([job(1, 'santree', ['self-hosted', 'linux']), job(2)], [], [mac])).toEqual([
       { jobId: 2, repo: 'santree', nodeId: 'mac', labels: mac.labels },
     ])
+  })
+})
+
+describe('judgeRun', () => {
+  const run = (event: string, head: number | null = 1) => ({
+    event,
+    repositoryId: 1,
+    headRepositoryId: head,
+  })
+
+  it('trusts what only someone with write access can start', () => {
+    for (const event of ['push', 'workflow_dispatch', 'schedule', 'release']) {
+      expect(judgeRun(run(event)).trusted, event).toBe(true)
+    }
+  })
+
+  it('refuses a pull request, whatever its kind, and any code from a fork', () => {
+    for (const event of ['pull_request', 'pull_request_target', 'issue_comment', 'workflow_run']) {
+      expect(judgeRun(run(event)).trusted, event).toBe(false)
+    }
+    expect(judgeRun(run('push', 2)).trusted).toBe(false)
+    expect(judgeRun(run('push', null)).trusted).toBe(false)
+  })
+
+  it('holds a repository while a job not known to be trusted waits there', () => {
+    expect([
+      ...heldRepos([
+        { repo: 'santree', trusted: true },
+        { repo: 'iris', trusted: null },
+        { repo: 'hermes', trusted: false },
+      ]),
+    ]).toEqual(['iris', 'hermes'])
   })
 })

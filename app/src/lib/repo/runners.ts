@@ -52,6 +52,15 @@ export async function putJob(j: JobDelivery): Promise<void> {
     })
 }
 
+/** Record what GitHub said started a job's run. */
+export async function setTrust(
+  runId: number,
+  trusted: boolean,
+  note: string | null,
+): Promise<void> {
+  await db.update(runnerJobs).set({ trusted, trustNote: note }).where(eq(runnerJobs.runId, runId))
+}
+
 /** The queue, oldest first. */
 export async function queuedJobs(): Promise<RunnerJobRow[]> {
   return db

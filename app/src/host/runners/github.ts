@@ -43,7 +43,8 @@ export type Registered = { githubId: number; jitconfig: string }
 /** Register `name` on `repo` with `labels`. The config in the answer is a credential. */
 export async function registerRunner(
   ctx: Pick<Ctx, 'controller' | 'env'>,
-  input: { repo: string; name: string; labels: string[] },
+  /** `run`: the workflow run the runner is started for, which the host checks. */
+  input: { repo: string; run: number; name: string; labels: string[] },
 ): Promise<Result<Registered>> {
   const dir = ctx.env('RUNNER_JIT_DIR') ?? ''
   if (dir === '') return { ok: false, reason: 'this box has no GitHub App' }

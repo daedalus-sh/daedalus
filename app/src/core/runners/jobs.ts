@@ -1,6 +1,5 @@
 import {
   arrayOf,
-  bool,
   type Decoder,
   decode,
   nullable,
@@ -32,7 +31,7 @@ type WorkflowJobEvent = {
     started_at: string | null
     completed_at: string | null
   }
-  repository: { name: string; private: boolean; owner: { id: number } }
+  repository: { name: string; owner: { id: number } }
 }
 
 const event: Decoder<WorkflowJobEvent> = obj({
@@ -51,7 +50,7 @@ const event: Decoder<WorkflowJobEvent> = obj({
     started_at: optional(nullable(str), null),
     completed_at: optional(nullable(str), null),
   }),
-  repository: obj({ name: str, private: bool, owner: obj({ id: num }) }),
+  repository: obj({ name: str, owner: obj({ id: num }) }),
 })
 
 const when = (s: string | null): Date | null => {
@@ -64,14 +63,14 @@ export type JobReading =
   | { kind: 'job'; job: JobDelivery }
   | {
       kind: 'ignore'
-      reason: 'bad-payload' | 'owner-mismatch' | 'public-repository' | 'not-self-hosted' | 'waiting'
+      reason: 'bad-payload' | 'owner-mismatch' | 'not-self-hosted' | 'waiting'
     }
 
 /**
  * What a delivery says of a job. `ownerId` is the App's owner (site.json): a
  * delivery about another account's repository is not one this box registers
- * runners for, whoever signed it. Nor is a public repository's: anyone may
- * open a pull request there, and a job runs as the operator.
+ * runners for, whoever signed it. Whether the job's run may have a runner is
+ * asked of GitHub by the dispatcher (./dispatch.ts), not read from here.
  */
 export function readJob(payload: unknown, ownerId: number): JobReading {
   let e: WorkflowJobEvent
@@ -81,7 +80,6 @@ export function readJob(payload: unknown, ownerId: number): JobReading {
     return { kind: 'ignore', reason: 'bad-payload' }
   }
   if (e.repository.owner.id !== ownerId) return { kind: 'ignore', reason: 'owner-mismatch' }
-  if (!e.repository.private) return { kind: 'ignore', reason: 'public-repository' }
   const j = e.workflow_job
   if (!wantsSelfHosted(j.labels)) return { kind: 'ignore', reason: 'not-self-hosted' }
   // `waiting` is a job held by an environment's protection rule: it asks for
