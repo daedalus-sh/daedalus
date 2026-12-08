@@ -1,4 +1,4 @@
-v: members.map(who).join(", ") || "—",import { NUM_CELL } from '../../../components/modules/parts'
+import { NUM_CELL } from '../../../components/modules/parts'
 import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '../../../components/table'
 import { CAPTION } from '../../../components/tokens'
 import { Board, Chip, Measures, Progress } from '../../../components/viz'
@@ -123,7 +123,7 @@ export function QueueBoard({ m }: { m: LeagueMachine }) {
   const estimate = n(search.estimatedQueueTime)
   const me = s(o(m.bodies.summoner).puuid)
   const who = (p: J) =>
-    s(p.gameName) ?? s(p.summonerName) ?? (me !== null && s(p.puuid) === me ? "You" : "A friend")
+    s(p.gameName) ?? s(p.summonerName) ?? (me !== null && s(p.puuid) === me ? 'You' : 'A friend')
   return (
     <Board title={queue ?? 'Lobby'} span={12} aside={`${String(members.length)} in the lobby`}>
       <Measures
@@ -135,8 +135,8 @@ export function QueueBoard({ m }: { m: LeagueMachine }) {
           ...(inQueue === null
             ? []
             : [
-                { k: "In queue", v: clock(inQueue) },
-                ...(estimate === null ? [] : [{ k: "Usually", v: clock(estimate) }]),
+                { k: 'In queue', v: clock(inQueue) },
+                ...(estimate === null ? [] : [{ k: 'Usually', v: clock(estimate) }]),
               ]),
         ]}
       />
