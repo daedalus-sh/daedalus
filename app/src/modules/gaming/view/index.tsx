@@ -1,6 +1,7 @@
 import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
+import { AoeView } from './aoe'
 import { FactorioView } from './factorio'
 import { LeagueView } from './league'
 import { MinecraftView } from './minecraft'
@@ -27,4 +28,5 @@ export const views = defineViews<typeof manifest, Tabs>(manifest, {
   factorio: FactorioView,
   minecraft: MinecraftView,
   league: LeagueView,
+  aoe: AoeView,
 })

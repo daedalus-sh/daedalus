@@ -44,11 +44,16 @@ export const fetchLeagueKeyFn = readFn
  */
 export const fetchLeagueScreenFn = readFn
   .validator(
-    asValidator(withMessage(obj({ node: nodeIdField, since: nstr }), 'expected { node, since }')),
+    asValidator(
+      withMessage(
+        obj({ node: nodeIdField, since: nstr, game: oneOf({ game: true, aoe: true }) }),
+        'expected { node, since, game }',
+      ),
+    ),
   )
   .handler(async ({ data }) => {
     const { screenSince } = await import('../core/league/screen')
-    const s = screenSince(data.node, data.since)
+    const s = screenSince(data.node, data.since, data.game)
     return s === null
       ? null
       : {

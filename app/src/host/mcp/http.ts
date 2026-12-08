@@ -77,7 +77,7 @@ export type McpServerBuilder = (identity: McpIdentity) => McpServer | Promise<Mc
 /**
  * Handle one MCP request. Exported for the routes and for the test. `build`
  * chooses the server: the control plane's own by default, League's for
- * /mcp/league (host/mcp/league.ts) — the door and the token are the same.
+ * /mcp/league (host/mcp/league.ts), Age of Empires' for /mcp/aoe (host/mcp/aoe.ts) — the door and the token are the same.
  */
 export async function handleMcpRequest(
   request: Request,

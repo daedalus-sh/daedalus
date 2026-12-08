@@ -93,6 +93,9 @@ pub mod name {
     /// node → controller: one part of the newest picture of the League game
     /// window (`ScreenPart`), handed on to the app as it came.
     pub const SCREEN: &str = "screen";
+    /// node → controller: one reading of an Age of Empires II recording
+    /// (`AoeFrame`), handed on to the app as it came.
+    pub const AOE: &str = "aoe";
 }
 
 /// `policy_request`'s parameters: the settings a machine's own user may ask
@@ -371,6 +374,62 @@ impl LeagueFrame {
         }
         if self.kind == LeagueKind::Unknown {
             return Err("a league frame of a kind this controller does not know".into());
+        }
+        Ok(())
+    }
+}
+
+// ── Age of Empires II ────────────────────────────────────────────────────
+
+/// What one `aoe` frame holds (node/aoe/).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AoeKind {
+    /// The reader itself: where it looks, what it found, what went wrong.
+    Client,
+    /// One game's lobby, from its recording's header: settings, players, map.
+    Game,
+    /// Where the reading of one game stands: its clock, whether it is being
+    /// played, whether it ended.
+    Status,
+    /// A run of one game's operations, in order (`first` is the place of
+    /// the first; each carries its own).
+    Ops,
+    #[serde(other)]
+    Unknown,
+}
+
+/// node → controller (`aoe`): one reading of an Age of Empires II: Definitive
+/// Edition recorded game on the machine, as the game writes it. The
+/// controller keeps none of it: it hands each frame to the app as
+/// `nodes.aoe`. `key` is the game (the lobby's id, with the clock it
+/// starts at when restored from a save); empty for `client`.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AoeFrame {
+    /// Counts up within one run of the agent.
+    pub seq: u64,
+    /// When it was read, RFC 3339.
+    pub at: String,
+    pub kind: AoeKind,
+    pub key: String,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub body: serde_json::Value,
+}
+
+impl AoeFrame {
+    /// A short key of printable ASCII, a short clock; the body is bounded
+    /// by the line it rides.
+    pub fn check(&self) -> Result<(), String> {
+        if self.key.len() > 128 || !self.key.bytes().all(|b| (0x21..0x7f).contains(&b)) {
+            return Err("an aoe key is at most 128 bytes of printable ASCII".into());
+        }
+        if self.at.len() > 64 {
+            return Err("an aoe frame's clock is too long".into());
+        }
+        if self.kind == AoeKind::Unknown {
+            return Err("an aoe frame of a kind this controller does not know".into());
         }
         Ok(())
     }

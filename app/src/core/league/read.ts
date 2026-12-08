@@ -96,7 +96,7 @@ export async function readLive(): Promise<LeagueLive> {
       bodies,
       live: lf?.body == null ? null : liveSummary(lf.body, worth),
       liveAt: lf?.body == null ? null : lf.at,
-      screen: screenMeta(id),
+      screen: screenMeta(id, 'game'),
       champions: championNames(get('lcu', CHAMPIONS)?.body),
       keys: [...frames.values()]
         .map((f) => ({

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Age of Empires II">
+  <!-- Drawn rather than borrowed, as the League and Minecraft icons are: the
+       real crest is Microsoft's, and this only has to read at 18px. A castle
+       keep in the game's parchment gold on its deep red. -->
+  <rect width="32" height="32" rx="7" fill="#5a1512"/>
+  <path d="M8 25V11.5h2.6V9h2.6v2.5h5.6V9h2.6v2.5H24V25h-5.2v-5.2a2.8 2.8 0 0 0-5.6 0V25z" fill="#e3c27a"/>
+  <path d="M8 11.5V8h2.2v1.6h2V8h2.2v3.5zM17.6 11.5V8h2.2v1.6h2V8H24v3.5z" fill="#e3c27a"/>
+  <rect x="15" y="12.8" width="2" height="3.6" rx="1" fill="#5a1512"/>
+</svg>

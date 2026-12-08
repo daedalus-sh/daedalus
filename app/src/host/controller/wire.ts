@@ -476,6 +476,16 @@ const EVENTS: { [E in ApiEvent['e']]: Decoder<Extract<ApiEvent, { e: E }>['p']> 
       body: (v) => v,
     }),
   }),
+  'nodes.aoe': obj({
+    id: nodeId,
+    frame: obj({
+      seq: int,
+      at: str,
+      kind: oneOf({ client: true, game: true, status: true, ops: true, unknown: true }),
+      key: str,
+      body: (v) => v,
+    }),
+  }),
   'nodes.screen': obj({
     id: nodeId,
     part: obj({

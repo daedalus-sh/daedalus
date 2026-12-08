@@ -14,5 +14,7 @@ export const manifest = {
     // Fronts no service of the box: what the machines' agents read from the
     // League client (agent/src/node/league/), kept by core/league/.
     { id: 'league', label: 'League of Legends', boardSpans: [6, 6, 12, 12] },
+    // The same, from the game's recordings (agent/src/node/aoe/), kept by core/aoe/.
+    { id: 'aoe', label: 'Age of Empires', boardSpans: [12, 6, 6, 12] },
   ],
 } as const satisfies ModuleManifest

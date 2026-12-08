@@ -19,14 +19,25 @@ const FRESH_MS = 60_000
 
 type Shot = { at: string; width: number; height: number; src: string }
 
-export function ScreenBoard({ m }: { m: LeagueMachine }) {
+export function ScreenBoard({
+  m,
+  game = 'game',
+  alt = 'The League of Legends game window',
+}: {
+  m: Pick<LeagueMachine, 'id' | 'screen'>
+  /** Which game's picture (core/league/screen.ts). */
+  game?: 'game' | 'aoe'
+  alt?: string
+}) {
   const [shot, setShot] = useState<Shot | null>(null)
   const meta = m.screen
   const wanted = meta !== null && Date.now() - Date.parse(meta.at) < FRESH_MS
   usePoll(
     async () => {
       if (!wanted) return
-      const next = await fetchLeagueScreenFn({ data: { node: m.id, since: shot?.at ?? null } })
+      const next = await fetchLeagueScreenFn({
+        data: { node: m.id, since: shot?.at ?? null, game },
+      })
       if (next !== null) setShot(next)
     },
     2000,
@@ -59,7 +70,7 @@ export function ScreenBoard({ m }: { m: LeagueMachine }) {
         <img
           className="block h-auto w-full rounded-lg bg-black ring-1 ring-hairline"
           src={shot.src}
-          alt="The League of Legends game window"
+          alt={alt}
           width={shot.width}
           height={shot.height}
           style={{ aspectRatio: `${String(shot.width)} / ${String(shot.height)}` }}

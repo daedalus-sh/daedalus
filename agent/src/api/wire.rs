@@ -27,7 +27,7 @@ use crate::core::config::{Mode, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
 use crate::link::wire::{
-    Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
+    AoeFrame, Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
 };
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
@@ -109,6 +109,10 @@ pub enum ApiEvent {
     /// `ScreenPart`), handed on as it came.
     #[serde(rename = "nodes.screen")]
     NodesScreen(NodeScreen),
+    /// One reading of an Age of Empires II recording from a machine
+    /// (node/aoe/), handed on as it came.
+    #[serde(rename = "nodes.aoe")]
+    NodesAoe(NodeAoe),
 }
 
 // ── the methods ───────────────────────────────────────────────────────────
@@ -632,6 +636,16 @@ pub struct NodePolicyRequest {
 pub struct NodeLeague {
     pub id: String,
     pub frame: LeagueFrame,
+}
+
+/// `nodes.aoe`'s payload: machine `id` read `frame` (link/wire.rs
+/// `AoeFrame`). Lost when no subscriber takes it; the machine sends the
+/// game it is reading again whenever its link reconnects.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NodeAoe {
+    pub id: String,
+    pub frame: AoeFrame,
 }
 
 /// `nodes.screen`'s payload: machine `id` sent `part` of a picture.
@@ -1232,6 +1246,19 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 kind: crate::link::wire::LeagueKind::Lcu,
                 key: "/lol-gameflow/v1/gameflow-phase".into(),
                 body: serde_json::json!("InProgress"),
+            },
+        })),
+    ));
+    out.push((
+        "event.nodes.aoe".into(),
+        v(&ApiEvent::NodesAoe(NodeAoe {
+            id: "0123456789abcdef".into(),
+            frame: AoeFrame {
+                seq: 9,
+                at: "2026-12-08T21:04:05Z".into(),
+                kind: crate::link::wire::AoeKind::Status,
+                key: "5e1f0c2a9b7d4e3f8a6c1b2d3e4f5a6b".into(),
+                body: serde_json::json!({"clock": 949692, "live": true}),
             },
         })),
     ));

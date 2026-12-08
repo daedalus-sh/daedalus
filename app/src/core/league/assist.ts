@@ -110,7 +110,7 @@ export async function status() {
   const search = o(m.body('lcu', PHASE_KEYS.search))
   const games = finished((await readGames(50)).games).slice(0, 20)
   const f = form(games, 5)
-  const shot = screenMeta(m.id)
+  const shot = screenMeta(m.id, 'game')
   const queueing = m.phase === 'Lobby' || m.phase === 'Matchmaking' || m.phase === 'ReadyCheck'
   return {
     state: m.running ? (PHASE[m.phase ?? ''] ?? m.phase ?? 'running') : 'the client is closed',
@@ -433,7 +433,7 @@ export async function screen(args: {
   const m = await machine()
   if (m === null) return null
   const { screenSince } = await import('./screen')
-  const shot = screenSince(m.id, null)
+  const shot = screenSince(m.id, null, 'game')
   if (shot === null) return null
   const { cut, regionOf } = await import('./picture')
   const hud = o(o(m.body('lcu', SETTINGS)).HUD)

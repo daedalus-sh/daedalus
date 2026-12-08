@@ -956,6 +956,7 @@ fn converse(
     }
     let mut pushed = Pushed::default();
     let mut league_synced = false;
+    let mut aoe_synced = false;
     let mut heard = Instant::now();
     let mut said = Instant::now();
     // A log-out told to the controller, until it acknowledges.
@@ -1005,6 +1006,17 @@ fn converse(
                 league_synced = true;
             }
             for line in shared.league.drain(crate::node::league::DRAIN) {
+                if let Err(e) = tls.send(&line) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
+            }
+            // Age of Empires frames (aoe/), by the same rule.
+            if !aoe_synced {
+                shared.aoe.request_resync();
+                aoe_synced = true;
+            }
+            for line in shared.aoe.drain(crate::node::aoe::DRAIN) {
                 if let Err(e) = tls.send(&line) {
                     return Ended::Dropped(format!("a write failed: {e}"));
                 }

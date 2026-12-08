@@ -201,12 +201,16 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("providers", crate::node::providers::run_loop)
             .context("spawning the providers' reader")?;
     }
-    // League of Legends (node/league/), on a node with a link, unless the
+    // League of Legends (node/league/) and Age of Empires II (node/aoe/),
+    // on a node with a link, unless the
     // machine reports nothing at all.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {
         workers
             .spawn("league", crate::node::league::run_loop)
             .context("spawning the League reader")?;
+        workers
+            .spawn("aoe", crate::node::aoe::run_loop)
+            .context("spawning the Age of Empires reader")?;
     }
     // The controller's session runs here, in this process (role.rs).
     if role.session_in_service {

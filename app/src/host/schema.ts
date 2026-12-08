@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -849,4 +850,70 @@ export const leagueFrames = pgTable(
     uniqueIndex('league_frames_n').on(t.gameId, t.n),
     index('league_frames_key').on(t.gameId, t.kind, t.key),
   ],
+)
+
+// ── Age of Empires II (core/aoe/) ────────────────────────────────────────────
+//
+// What the machines' agents read from the game's recordings
+// (agent/src/node/aoe/), as the controller hands it over (`nodes.aoe`).
+//
+// - aoe_clients: each machine's reader, as it last described itself (where
+//   it looked, the recordings it found, the game being played).
+// - aoe_games: one row per recorded game: the lobby (settings, players, map),
+//   where the reading stands, and what the list shows.
+// - aoe_ops: the game's operations in the batches the agent sent them, in
+//   order (`first` is the first operation's number). Nothing is thinned: a
+//   recording is rebuilt whole from its rows.
+
+export const aoeClients = pgTable('aoe_clients', {
+  nodeId: text('node_id').primaryKey(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+  body: jsonb('body'),
+})
+
+export const aoeGames = pgTable(
+  'aoe_games',
+  {
+    /** The lobby's id, with the clock it starts at when restored from a save. */
+    key: text('key').primaryKey(),
+    nodeId: text('node_id'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The `game` frame: settings, players, the map (agent/src/node/aoe/rec.rs). */
+    lobby: jsonb('lobby'),
+    /** The `status` frame: live, ended, the clock, how much was read. */
+    status: jsonb('status'),
+    /** What the list shows, derived at ingest (lib/aoe/analysis.ts). */
+    summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
+    ops: integer('ops').notNull().default(0),
+  },
+  (t) => [index('aoe_games_recent').on(t.startedAt)],
+)
+
+export const aoeOps = pgTable(
+  'aoe_ops',
+  {
+    key: text('key')
+      .notNull()
+      .references(() => aoeGames.key, { onDelete: 'cascade' }),
+    first: integer('first').notNull(),
+    count: integer('count').notNull(),
+    ops: jsonb('ops').$type<unknown[]>().notNull(),
+  },
+  (t) => [uniqueIndex('aoe_ops_first').on(t.key, t.first)],
+)
+
+// - aoe_names: the names the player taught for ids neither dataset knows
+//   (core/aoe/catalogue.ts lays them over the fetched ones, so a taught name
+//   wins). Kind is unit, building, tech, civ or map.
+export const aoeNames = pgTable(
+  'aoe_names',
+  {
+    kind: text('kind').notNull(),
+    id: integer('id').notNull(),
+    name: text('name').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.id] })],
 )

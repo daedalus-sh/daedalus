@@ -473,6 +473,14 @@ export function controller(): ControllerClient {
             .catch(() => undefined)
           return
         }
+        // An Age of Empires frame from a machine (core/aoe/ingest.ts): kept in order there.
+        if (event.e === 'nodes.aoe') {
+          const frame = event.p.frame
+          void import('../../core/aoe/ingest')
+            .then((m) => m.ingest(id, frame))
+            .catch(() => undefined)
+          return
+        }
         // A part of a picture of a machine's League game (core/league/screen.ts): memory only.
         if (event.e === 'nodes.screen') {
           const part = event.p.part

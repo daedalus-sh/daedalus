@@ -9,6 +9,8 @@
 pub mod enroll;
 // League of Legends, read on loopback and pushed to the box (league/).
 pub mod league;
+// Age of Empires II recordings, read as the game writes them (aoe/).
+pub mod aoe;
 pub mod link;
 pub mod pair;
 pub mod power;

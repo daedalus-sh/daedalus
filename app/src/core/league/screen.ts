@@ -1,5 +1,6 @@
-// The newest picture of each machine's League game window, in memory only
-// (agent/src/node/league/screen/): the parts of one picture arrive as
+// The newest picture of each machine's game window, in memory only
+// (agent/src/node/league/screen/): League of Legends (`window` "game") or
+// Age of Empires II ("aoe"); a reader asks for its own game's: the parts of one picture arrive as
 // `nodes.screen` events, in order, and are put together here. Nothing is
 // written anywhere — a picture is worth seeing for seconds, and the next one
 // replaces it; a restart starts with none.
@@ -60,15 +61,23 @@ export function takePart(node: string, p: ScreenPart): void {
   }
 }
 
-/** A machine's newest picture, without its bytes. */
-export function screenMeta(node: string): Omit<Screen, 'data'> | null {
+/** Which game a picture shows, by its `window`. */
+export type Game = 'game' | 'aoe'
+
+function latestOf(node: string, game: Game): Screen | null {
   const s = nodes().get(node)?.latest ?? null
+  return s !== null && s.window === game ? s : null
+}
+
+/** A machine's newest picture of `game`, without its bytes. */
+export function screenMeta(node: string, game: Game): Omit<Screen, 'data'> | null {
+  const s = latestOf(node, game)
   if (s === null) return null
   return { at: s.at, width: s.width, height: s.height, window: s.window }
 }
 
-/** A machine's newest picture when it is not the one taken at `since`. */
-export function screenSince(node: string, since: string | null): Screen | null {
-  const s = nodes().get(node)?.latest ?? null
+/** A machine's newest picture of `game` when it is not the one taken at `since`. */
+export function screenSince(node: string, since: string | null, game: Game): Screen | null {
+  const s = latestOf(node, game)
   return s === null || s.at === since ? null : s
 }

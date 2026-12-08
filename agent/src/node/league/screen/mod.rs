@@ -1,8 +1,12 @@
 //! Pictures of the League of Legends game window, every `EVERY` while a
 //! game runs: a cheap stand-in for a stream, shown on Gaming › League.
 //!
+//! The same taker serves Age of Empires II (`window` says which game a
+//! picture shows), and on macOS that game alone (capture_mac.rs).
+//!
 //! **Who takes them.** The service runs in session 0 on Windows, which sees
-//! no desktop, so the tray takes them (`run_taker`, Windows only): it is the
+//! no desktop, and as a daemon outside the user's session on macOS, so the
+//! tray takes them (`run_taker`): it is the
 //! process in the user's session. It finds the game's window by its title
 //! (the game alone, never the client, whose social panel carries chat, and
 //! never the desktop), skips it while minimised, and takes one frame of it
@@ -25,9 +29,46 @@ use crate::link::wire::ScreenPart;
 
 #[cfg(windows)]
 mod capture;
+#[cfg(target_os = "macos")]
+#[path = "capture_mac.rs"]
+mod capture;
+
+/// One picture of a game's window.
+#[cfg(any(windows, target_os = "macos"))]
+pub struct Shot {
+    pub width: u32,
+    pub height: u32,
+    /// Which game: "game" is League of Legends (the first, so the plain
+    /// word), "aoe" Age of Empires II.
+    pub window: &'static str,
+    pub jpeg: Vec<u8>,
+}
+
+/// A JPEG's width and height, from its frame header.
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
+    if jpeg.get(..2)? != [0xff, 0xd8] {
+        return None;
+    }
+    let mut at = 2;
+    loop {
+        let marker = *jpeg.get(at + 1)?;
+        if *jpeg.get(at)? != 0xff {
+            return None;
+        }
+        let len = u16::from_be_bytes([*jpeg.get(at + 2)?, *jpeg.get(at + 3)?]) as usize;
+        // A start of frame (any but the tables that share the range).
+        if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            let h = u16::from_be_bytes([*jpeg.get(at + 5)?, *jpeg.get(at + 6)?]);
+            let w = u16::from_be_bytes([*jpeg.get(at + 7)?, *jpeg.get(at + 8)?]);
+            return Some((u32::from(w), u32::from(h)));
+        }
+        at += 2 + len;
+    }
+}
 
 /// How often a picture is taken while a game runs.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 const EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The service's half: one picture being gathered, the newest whole one.
@@ -119,7 +160,7 @@ pub fn parts_of(
 }
 
 /// The tray's taker (module doc), for the life of the tray.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn run_taker() {
     use crate::ipc::local::LocalRequest;
     let mut id: u64 = 0;
@@ -132,7 +173,7 @@ pub fn run_taker() {
             Err(e) => {
                 let e = format!("{e:#}");
                 if last_error.as_deref() != Some(&e) {
-                    tracing::warn!(error = %e, "league screen: no picture");
+                    tracing::warn!(error = %e, "screen: no picture");
                     last_error = Some(e);
                 }
                 continue;
@@ -141,7 +182,8 @@ pub fn run_taker() {
         last_error = None;
         id += 1;
         let at = crate::time::now_rfc3339();
-        let Some(parts) = parts_of(id, &at, shot.width, shot.height, "game", &shot.jpeg) else {
+        let Some(parts) = parts_of(id, &at, shot.width, shot.height, shot.window, &shot.jpeg)
+        else {
             tracing::warn!(
                 bytes = shot.jpeg.len(),
                 "league screen: a picture too large to send"
@@ -186,6 +228,17 @@ mod tests {
         hub.post(a[0].clone()).unwrap();
         hub.post(b[0].clone()).unwrap();
         assert_eq!(hub.take().unwrap(), b);
+    }
+
+    #[test]
+    fn a_jpeg_says_its_size() {
+        // SOI, an APP0 of 4 bytes, a baseline frame 1440 high and 3440 wide.
+        let jpeg = [
+            0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 11, 8, 0x05, 0xa0, 0x0d, 0x70, 3,
+        ];
+        assert_eq!(jpeg_size(&jpeg), Some((3440, 1440)));
+        assert_eq!(jpeg_size(&[0, 1, 2]), None);
+        assert_eq!(jpeg_size(&jpeg[..10]), None);
     }
 
     #[test]

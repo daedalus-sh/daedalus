@@ -860,6 +860,22 @@ impl Registry {
                 },
                 Err(err) => bad("league frame", err),
             },
+            name::AOE => match serde_json::from_value::<crate::link::wire::AoeFrame>(p) {
+                Ok(frame) => match frame.check() {
+                    Ok(()) => {
+                        self.events.publish(&crate::api::wire::ApiEvent::NodesAoe(
+                            crate::api::wire::NodeAoe {
+                                id: id.to_string(),
+                                frame,
+                            },
+                        ));
+                    }
+                    Err(why) => {
+                        tracing::warn!(node = id, why, "link: an aoe frame refused; dropped");
+                    }
+                },
+                Err(err) => bad("aoe frame", err),
+            },
             // A picture's part, handed on as it came.
             name::SCREEN => match serde_json::from_value::<crate::link::wire::ScreenPart>(p) {
                 Ok(part) => match part.check() {

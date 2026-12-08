@@ -1,6 +1,6 @@
 [package]
 name = "daedalus-agent"
-version = "0.34.0"
+version = "0.35.0"
 edition = "2021"
 # The rustc of the nixpkgs the box builds it with (26.05); rust-toolchain.toml
 # pins the same release for every other build.
@@ -56,6 +56,9 @@ anyhow = "1"
 ed25519-dalek = { version = "2", features = ["std", "rand_core"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
+# Age of Empires II recordings: the header, whose layout moves with every
+# patch (node/aoe/rec.rs). Pure Rust: binrw and flate2 on zlib-rs.
+aoe2rec = "0.11"
 png = "0.18"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
@@ -152,6 +155,10 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 tray-icon = { version = "0.25", optional = true }
 tao = { version = "0.37", optional = true }
+# The game window to take a picture of (node/league/screen/capture_mac.rs):
+# CGWindowListCopyWindowInfo. Both are tao's already.
+core-graphics = "0.25"
+core-foundation = "0.10"
 # Whether the user switched the service off in System Settings › Login
 # Items (`SMAppService.statusForLegacyURL`), and opening that pane: the
 # menu bar app's one read of Background Task Management. objc2 and

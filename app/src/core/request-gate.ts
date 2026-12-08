@@ -45,6 +45,8 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   '/mcp': 'a scoped bearer token, matched against its stored digest before any work',
   '/mcp/league':
     'the same token door as /mcp (host/mcp/http.ts), in front of the read-only League tools',
+  '/mcp/aoe':
+    'the same token door as /mcp (host/mcp/http.ts), in front of the read-only Age of Empires tools',
   '/api/github/webhook':
     'an HMAC over the raw body; GitHub arrives through the hooks router, which sets no proof',
   '/api/agent/enroll': 'a single-use code, redeemed only with the PKCE verifier it was bound to',

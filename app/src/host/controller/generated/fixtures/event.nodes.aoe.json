@@ -1,0 +1,16 @@
+{
+  "e": "nodes.aoe",
+  "p": {
+    "id": "0123456789abcdef",
+    "frame": {
+      "seq": 9,
+      "at": "2026-12-08T21:04:05Z",
+      "kind": "status",
+      "key": "5e1f0c2a9b7d4e3f8a6c1b2d3e4f5a6b",
+      "body": {
+        "clock": 949692,
+        "live": true
+      }
+    }
+  }
+}

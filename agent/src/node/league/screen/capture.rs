@@ -10,6 +10,8 @@
 //! the game's frame rate.
 
 use anyhow::{anyhow, bail, Context, Result};
+
+use super::Shot;
 use windows::core::{factory, w, Interface};
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
@@ -36,16 +38,10 @@ const QUALITY_SMALLER: u8 = 60;
 /// How long to wait for the first frame of a session.
 const FIRST_FRAME: std::time::Duration = std::time::Duration::from_millis(1500);
 
-pub struct Shot {
-    pub width: u32,
-    pub height: u32,
-    pub jpeg: Vec<u8>,
-}
-
 /// A picture of the game's window; None while no game runs, or while its
 /// window is minimised.
 pub fn game_window() -> Result<Option<Shot>> {
-    let Some(hwnd) = find() else {
+    let Some((hwnd, window)) = find() else {
         return Ok(None);
     };
     if unsafe { IsIconic(hwnd) }.as_bool() {
@@ -63,17 +59,26 @@ pub fn game_window() -> Result<Option<Shot>> {
     Ok(Some(Shot {
         width,
         height,
+        window,
         jpeg,
     }))
 }
 
-/// The game's window: by its title, then by its class.
-fn find() -> Option<HWND> {
+/// A game's window and which game it is: League by its title, then by its
+/// class; Age of Empires II by its title.
+fn find() -> Option<(HWND, &'static str)> {
+    let found = |h: windows::core::Result<HWND>| h.ok().filter(|h| !h.is_invalid());
     unsafe {
-        FindWindowW(None, w!("League of Legends (TM) Client"))
-            .ok()
-            .or_else(|| FindWindowW(w!("RiotWindowClass"), None).ok())
-            .filter(|h| !h.is_invalid())
+        found(FindWindowW(None, w!("League of Legends (TM) Client")))
+            .or_else(|| found(FindWindowW(w!("RiotWindowClass"), None)))
+            .map(|h| (h, "game"))
+            .or_else(|| {
+                found(FindWindowW(
+                    None,
+                    w!("Age of Empires II: Definitive Edition"),
+                ))
+                .map(|h| (h, "aoe"))
+            })
     }
 }
 
