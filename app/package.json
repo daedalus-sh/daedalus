@@ -26,7 +26,6 @@
     "@auth/core": "0.41.3",
     "@node-rs/argon2": "2.2.1",
     "drizzle-orm": "^0.45.3",
-    "jpeg-js": "0.4.4",
     "postgres": "^3.4.7",
     "srvx": "^0.11.22"
   },
@@ -46,6 +45,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-kit": "^0.31.11",
+    "jpeg-js": "0.4.4",
     "lucide-react": "^1.38.0",
     "radix-ui": "^1.6.7",
     "react": "^19.2.0",

@@ -451,3 +451,41 @@ export async function screen(args: {
     view: args.region === null ? args.view : 'region',
   }
 }
+
+/**
+ * Everything known right now, in one answer: the one call a reader makes
+ * while the player plays. In a game it is the brief with the shop's sums
+ * folded in; in champion select, the draft; otherwise where things stand.
+ * `picture` adds the game's newest picture to the same answer, so a reader
+ * that wants to look does not pay for a second round trip.
+ */
+export async function now(args: {
+  since: number | null
+  window: number | null
+  ask: string[]
+  picture: 'full' | 'minimap' | 'hud' | 'scores' | null
+}) {
+  const m = await machine()
+  if (m === null) return { data: NOT_SEEN, picture: null }
+  if (m.body('live', LIVE_KEY) !== null) {
+    const [game, sums, picture] = await Promise.all([
+      live({ since: args.since, window: args.window }),
+      shop({ ask: args.ask }),
+      args.picture === null ? null : screen({ view: args.picture, region: null }).catch(() => null),
+    ])
+    // The brief already carries the gold and the bag; the shop adds its sums.
+    const { gold: _gold, bag: _bag, note: _note, state, ...rest } = sums as Record<string, unknown>
+    return {
+      data: {
+        state: 'in game',
+        ...game,
+        shop: state === undefined ? rest : { unavailable: state },
+      },
+      picture,
+    }
+  }
+  if (m.phase === 'ChampSelect') {
+    return { data: { state: 'champion select', draft: await draft() }, picture: null }
+  }
+  return { data: await status(), picture: null }
+}
