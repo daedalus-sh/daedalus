@@ -7,7 +7,7 @@ import { brief, resultOf, review } from '../../lib/aoe/brief'
 import { held } from './ingest'
 
 /** The views of the picture a reader may ask for. */
-export const VIEWS = ['full', 'minimap'] as const
+export const VIEWS = ['full', 'minimap', 'resources'] as const
 export type View = (typeof VIEWS)[number]
 
 /**
@@ -18,6 +18,23 @@ export type View = (typeof VIEWS)[number]
 function minimap(w: number, h: number): [number, number, number, number] {
   const side = 0.24 * h
   return [1 - side / w, 1 - side / h, 1, 1]
+}
+
+/**
+ * The resource bar in the game's default interface: the top-left corner,
+ * wood, food, gold and stone stockpiles, then the population and the idle
+ * villagers. The recording holds only their sum; this is where the split is.
+ * The interface scales with the window's height, so the strip is a height
+ * and a width measured in heights.
+ */
+function resourceBar(w: number, h: number): [number, number, number, number] {
+  return [0, 0, Math.min(1, (0.8 * h) / w), 0.06]
+}
+
+const CUTS: Record<View, ((w: number, h: number) => [number, number, number, number]) | null> = {
+  full: null,
+  minimap,
+  resources: resourceBar,
 }
 
 async function names() {
@@ -42,7 +59,7 @@ export async function screen(args: {
   const shot = screenSince(m.id, null, 'aoe')
   if (shot === null) return null
   const { cut } = await import('../league/picture')
-  const region = args.region ?? (args.view === 'minimap' ? minimap(shot.width, shot.height) : null)
+  const region = args.region ?? CUTS[args.view]?.(shot.width, shot.height) ?? null
   return {
     picture: cut(shot, region),
     ageSecs: Math.round((Date.now() - Date.parse(shot.at)) / 1000),

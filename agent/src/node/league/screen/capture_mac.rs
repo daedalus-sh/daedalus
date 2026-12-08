@@ -3,25 +3,37 @@
 //! The window is found by the name of the application that owns it (which
 //! needs no permission; a window's title would), and the picture is taken by
 //! `screencapture -l <window>`, the system's own tool: that window alone,
-//! without its shadow, whatever is in front of it. Taking it needs the
-//! Screen Recording permission (System Settings › Privacy & Security), which
-//! macOS asks for the first time; until it is given the tool fails and the
-//! taker logs why, once.
+//! without its shadow, whatever is in front of it.
+//!
+//! Taking it needs the Screen Recording permission (System Settings ›
+//! Privacy & Security › Screen & System Audio Recording), and a child tool
+//! never makes macOS ask for it: the app must. So the first time the game's
+//! window is found and the app has no grant, it asks
+//! (CGRequestScreenCaptureAccess), once in its life: macOS shows its prompt
+//! and puts Daedalus Agent in that list, switched off. Until it is switched
+//! on, the tool fails and the taker logs why, once. macOS applies a new
+//! grant when the app starts again ("Quit & Reopen"; launchd restarts it).
+//!
+//! The game owns a dozen windows, most of them strips 30 points high; the
+//! picture is of the largest.
 //!
 //! A Retina window can come out past what a picture's parts carry; `sips`
 //! then makes it smaller in place.
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{bail, Context, Result};
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
+use core_graphics::access::ScreenCaptureAccess;
 use core_graphics::window::{
-    copy_window_info, kCGNullWindowID, kCGWindowLayer, kCGWindowListExcludeDesktopElements,
-    kCGWindowListOptionOnScreenOnly, kCGWindowNumber, kCGWindowOwnerName,
+    copy_window_info, kCGNullWindowID, kCGWindowBounds, kCGWindowLayer,
+    kCGWindowListExcludeDesktopElements, kCGWindowListOptionOnScreenOnly, kCGWindowNumber,
+    kCGWindowOwnerName,
 };
 
 use super::{jpeg_size, Shot};
@@ -34,6 +46,7 @@ pub fn game_window() -> Result<Option<Shot>> {
     let Some(id) = find() else {
         return Ok(None);
     };
+    ask_once();
     let path = std::env::temp_dir().join(format!("daedalus-screen-{}.jpg", std::process::id()));
     let shot = take(id, &path);
     let _ = std::fs::remove_file(&path);
@@ -47,8 +60,13 @@ fn take(id: i64, path: &Path) -> Result<Shot> {
         .output()
         .context("screencapture did not start")?;
     if !out.status.success() || !path.is_file() {
+        let allowed = if ScreenCaptureAccess.preflight() {
+            "Screen Recording is allowed"
+        } else {
+            "Screen Recording is not allowed for Daedalus Agent (System Settings › Privacy & Security › Screen & System Audio Recording)"
+        };
         bail!(
-            "screencapture took no picture (Screen Recording allowed for the agent in System Settings?): {}",
+            "screencapture took no picture; {allowed}: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
@@ -70,13 +88,26 @@ fn take(id: i64, path: &Path) -> Result<Shot> {
     })
 }
 
-/// The game's window: an ordinary window (layer 0) of an application whose
-/// name is the game's.
+/// Asked already in this process (module doc).
+static ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Without the grant, ask macOS for it, once in the app's life.
+fn ask_once() {
+    if ScreenCaptureAccess.preflight() || ASKED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    tracing::info!("screen: asking macOS for the Screen Recording permission");
+    ScreenCaptureAccess.request();
+}
+
+/// The game's window: the largest ordinary window (layer 0) on screen of an
+/// application whose name is the game's.
 fn find() -> Option<i64> {
     let windows = copy_window_info(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID,
     )?;
+    let mut best: Option<(f64, i64)> = None;
     for item in windows.iter() {
         // SAFETY: the list holds dictionaries, as CGWindowListCopyWindowInfo
         // documents; it keeps them alive while `windows` lives.
@@ -84,13 +115,34 @@ fn find() -> Option<i64> {
             unsafe { CFDictionary::wrap_under_get_rule(*item as CFDictionaryRef) };
         let owner = text(&dict, unsafe { kCGWindowOwnerName });
         let layer = number(&dict, unsafe { kCGWindowLayer });
-        if layer == Some(0) && owner.is_some_and(|o| is_the_game(&o)) {
-            if let Some(id) = number(&dict, unsafe { kCGWindowNumber }) {
-                return Some(id);
-            }
+        if layer != Some(0) || !owner.is_some_and(|o| is_the_game(&o)) {
+            continue;
+        }
+        let Some(id) = number(&dict, unsafe { kCGWindowNumber }) else {
+            continue;
+        };
+        let area = area(&dict).unwrap_or(0.0);
+        if best.is_none_or(|(a, _)| area > a) {
+            best = Some((area, id));
         }
     }
-    None
+    best.map(|(_, id)| id)
+}
+
+/// A window's width times height, from its bounds (a dictionary of X, Y,
+/// Width and Height).
+fn area(dict: &CFDictionary<CFString, CFType>) -> Option<f64> {
+    let bounds = value(dict, unsafe { kCGWindowBounds })?.downcast::<CFDictionary>()?;
+    // SAFETY: the bounds dictionary's keys are strings and its values numbers.
+    let bounds: CFDictionary<CFString, CFType> =
+        unsafe { CFDictionary::wrap_under_get_rule(bounds.as_concrete_TypeRef()) };
+    let side = |k: &str| {
+        bounds
+            .find(CFString::new(k))
+            .and_then(|v| v.downcast::<CFNumber>())
+            .and_then(|n| n.to_f64())
+    };
+    Some(side("Width")? * side("Height")?)
 }
 
 fn is_the_game(owner: &str) -> bool {

@@ -17,9 +17,9 @@ aoe.now is the one call. In a game it answers with the clock, \`alerts\` (the fe
 
 Call it again as the game goes, passing the \`cursor\` it returned as \`since\`. The game is slow; every minute or two is plenty.
 
-Read the figures for what they are: "queued" and "placed" are clicks (a unit queued may have been cancelled, a building placed may not stand); \`made\` (villagers and units created, buildings finished, research done) is what the game told the player, so it is real, and it exists for the player alone. \`objects\` (units plus buildings owned) is the closest thing to a score; a large \`resources\` is unspent, not a lead. A recording is a few seconds behind the game.
+Read the figures for what they are: "queued" and "placed" are clicks (a unit queued may have been cancelled, a building placed may not stand); \`made\` (villagers and units created, buildings finished, research done) is what the game told the player, so it is real, and it exists for the player alone. \`objects\` (units plus buildings owned) is the closest thing to a score; a large \`resources\` is unspent, not a lead. \`resources\` is one sum: the recording never splits it into food, wood, gold and stone; the resource bar on screen does (\`picture: resources\`). A recording is a few seconds behind the game.
 
-Advice: lead with the alert or the decision, in a sentence or two. Counter what the enemy is queuing lately (their units by name are in \`queuedLately\`), with the player's civilization and age in mind. Offer, don't order: the player sees the screen and you do not, unless you ask for \`picture\` (full, or minimap), which is heavier and up to 5 seconds old.
+Advice: lead with the alert or the decision, in a sentence or two. Counter what the enemy is queuing lately (their units by name are in \`queuedLately\`), with the player's civilization and age in mind. Offer, don't order: the player sees the screen and you do not, unless you ask for \`picture\` (full, minimap, or resources: the top-left bar with each stockpile, the population and idle villagers), which is heavier and up to 5 seconds old.
 
 In a ranked game the enemies' commands arrive only when it ends (\`held\` says so); then only their two figures are known.
 
@@ -84,7 +84,9 @@ export function buildAoeServer(): McpServer {
         picture: z
           .enum(VIEWS)
           .optional()
-          .describe('Also return the newest picture of the game: full, or the minimap. Heavier.'),
+          .describe(
+            'Also return the newest picture of the game: full, the minimap, or resources (the top-left bar: food, wood, gold, stone, population, idle villagers). Heavier.',
+          ),
       },
       annotations: READ_ONLY,
     },
@@ -107,7 +109,7 @@ export function buildAoeServer(): McpServer {
     {
       title: 'The picture of the game',
       description:
-        'The newest picture of the game window alone, with its age (taken every 5 seconds while the game is on screen). `view`: full (scaled down) or minimap (the bottom-right corner of the default interface). `region` cuts any other rectangle.',
+        'The newest picture of the game window alone, with its age (taken every 5 seconds while the game is on screen). `view`: full (scaled down), minimap (the bottom-right corner of the default interface) or resources (the top-left resource bar: each stockpile, the population, idle villagers). `region` cuts any other rectangle.',
       inputSchema: {
         view: z.enum(VIEWS).optional().describe('Default full.'),
         region: z

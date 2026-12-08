@@ -297,6 +297,9 @@ pub struct Tray {
     ui: Ui,
     logs: PathBuf,
     claude_log: PathBuf,
+    /// Flushes `tray.log` while the tray lives (None where the tray owns no
+    /// session, or the file could not be opened).
+    _log: Option<tracing_appender::non_blocking::WorkerGuard>,
 }
 
 impl Tray {
@@ -306,6 +309,13 @@ impl Tray {
             bail!("no tray in controller mode (config.toml says mode = \"controller\")");
         }
         let logs: PathBuf = paths::user_log_dir();
+        // Where the tray runs the session (macOS, Windows) nothing else logs
+        // for it: its warnings (a picture macOS refused, a session that
+        // failed) go to `tray.log`, beside `claude-rc.log`. On Linux the
+        // session unit has `session.log`.
+        let log = crate::os::TRAY_OWNS_SESSION
+            .then(|| crate::core::logging::init_logging_to(&cfg, &logs, "tray.log", false).ok())
+            .flatten();
         let places = Places::of_user(&cfg);
         let claude_log = places.claude_log.clone();
         // The icon first, then the session, as it always was.
@@ -329,6 +339,7 @@ impl Tray {
             ui,
             logs,
             claude_log,
+            _log: log,
         })
     }
 
