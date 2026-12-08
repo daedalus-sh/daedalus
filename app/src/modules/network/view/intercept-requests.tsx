@@ -32,6 +32,7 @@ type Filter = 'all' | 'problems'
 
 /** What a request's outcome looks like: only what departs from passthrough gets ink. */
 function statusChip(f: InterceptFlow): { label: string; tone: Tone } | null {
+  if (f.outcome === 'mocked') return { label: 'mock', tone: 'info' }
   if (f.outcome === 'tls-failed') return { label: 'TLS', tone: 'bad' }
   if (f.outcome === 'refused') return { label: 'refused', tone: 'warn' }
   if (f.outcome === 'error') return { label: 'error', tone: 'bad' }
@@ -41,7 +42,7 @@ function statusChip(f: InterceptFlow): { label: string; tone: Tone } | null {
   return null
 }
 
-const isProblem = (f: InterceptFlow) => statusChip(f) !== null
+const isProblem = (f: InterceptFlow) => f.outcome !== 'mocked' && statusChip(f) !== null
 
 export function RequestTable({
   recent,
@@ -106,9 +107,9 @@ export function RequestTable({
         What the proxy holds in memory, so a restart empties it; each request is also one line in
         its log, below, which keeps the history. Method, host and path only: query values whose
         names look secret are redacted, and no header or body leaves the proxy this way. The full
-        request and response, headers and bodies, are in mitmweb. A <b>TLS</b> row is a tenant that
-        refused the certificate the proxy made for that host: it does not trust the intercept CA, or
-        it pins.
+        request and response, headers and bodies, are in mitmweb. A <b>mock</b> row was answered or
+        changed by a rule (hover it for which). A <b>TLS</b> row is a tenant that refused the
+        certificate the proxy made for that host: it does not trust the intercept CA, or it pins.
       </p>
     </TableSection>
   )
@@ -126,7 +127,10 @@ function Row({ f, multiTenant }: { f: InterceptFlow; multiTenant: boolean }) {
         {f.tenant}
       </span>
       <span className="flex min-w-0 flex-col justify-center py-0.5">
-        <span className="flex min-w-0 items-baseline gap-2" title={f.error ?? target}>
+        <span
+          className="flex min-w-0 items-baseline gap-2"
+          title={f.error ?? (f.rule ? `${target} · answered by rules/${f.rule}.py` : target)}
+        >
           <span className="shrink-0 font-mono text-[0.7rem] text-muted-foreground">{f.method}</span>
           <span className="min-w-0 truncate font-mono text-[0.76rem] text-foreground">
             {f.host}

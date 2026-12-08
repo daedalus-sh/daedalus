@@ -28,14 +28,17 @@ export type InterceptFlow = {
   /** Query values whose names look secret are already `[redacted]`. */
   path: string
   status: number | null
-  /** `passthrough` (went upstream), `refused`, `error`, `tls-failed`, or a rule's outcome. */
+  /** `passthrough` (went upstream), `mocked` (a rule answered or changed it), `refused`, `error`, `tls-failed`. */
   outcome: string
+  /** The rule that claimed it (`rules/<id>.py`), when one did. */
+  rule?: string | null
   ms: number | null
   reqBytes: number
   respBytes: number
   error: string | null
 }
 
+/** One rules/<id>.py: `match` is its file, `action` its docstring's first line. */
 export type InterceptRule = { id: string; match: string; action: string; hits?: number }
 
 export type InterceptTenant = {

@@ -230,20 +230,27 @@ function RulesBoard({ d }: { d: D }) {
       ) : (
         <ul className={ROWS}>
           {d.rules.map((r) => (
-            <li key={r.id} className={ROW}>
+            <li key={r.id} className={cn(ROW, 'flex-wrap')}>
               <span className={cn(MAIN, MONO)} title={r.match}>
                 {r.id}
               </span>
-              <span className={SIDE}>{r.action}</span>
-              {r.hits !== undefined && <span className={SIDE}>{num(r.hits)}</span>}
+              {r.hits !== undefined && (
+                <span className={SIDE}>
+                  {num(r.hits)} {r.hits === 1 ? 'hit' : 'hits'}
+                </span>
+              )}
+              {r.action !== '' && (
+                <span className="w-full text-[0.72rem] text-muted-foreground">{r.action}</span>
+              )}
             </li>
           ))}
         </ul>
       )}
       <p className={FOOT}>
-        A rule matches a request and answers it in place of the upstream: a canned response, a
-        delay, an error. Rules live in the addon, <code>stacks/intercept/assets/addons</code>, so
-        each one is a commit and a rebuild like any other change to the box.
+        A rule is a mitmproxy script that answers a request in place of the upstream, or changes
+        what the upstream said: a canned response, a delay, an error. One file each, in{' '}
+        <code>stacks/intercept/assets/addons/rules</code>, described by its docstring; each one is a
+        commit and a rebuild like any other change to the box. Hits are since the proxy started.
       </p>
     </Board>
   )
