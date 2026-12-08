@@ -1,14 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import {
-  CAPTION,
-  FOOT,
-  LIST,
-  MONO,
-  NOTE,
-  ROW,
-  ROW_MAIN,
-  ROW_SIDE,
-} from '../../../components/tokens'
+import { CAPTION, FOOT, LIST, MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../../components/tokens'
 import { Board, Chip, Pulse } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { ago, duration, num, since } from '../../../lib/format'
@@ -26,23 +17,12 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
       {label}
     </Link>
   )
-  if (here.app === null) {
+  if (!here.configured) {
     return (
       <Board title="Set up runners" icon="panels" span={12} aside={<Chip tone="warn">no App</Chip>}>
         <p className="m-0 text-[0.8rem] leading-[1.5]">
-          Runners need their own GitHub App. It may register a runner on the repositories you
-          install it on, and nothing else. Create it in{' '}
+          Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
           {settings('Settings › Integrations', 'integrations')}.
-        </p>
-      </Board>
-    )
-  }
-  if (!here.configured) {
-    return (
-      <Board title="Set up runners" icon="panels" span={12} aside={<Chip tone="warn">apply</Chip>}>
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
-          The runners App <span className={MONO}>{here.app.slug}</span> exists, but the running
-          system does not hold its key yet. Apply the pending change.
         </p>
       </Board>
     )
@@ -51,12 +31,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
     return (
       <Board title="Set up runners" icon="panels" span={12} aside={<Chip>no machine</Chip>}>
         <p className="m-0 text-[0.8rem] leading-[1.5]">
-          No machine runs runners. Switch one on in {settings('Settings › Machines', 'machines')},
-          and install the App on the repositories that may use it:{' '}
-          <Ext href={here.app.installUrl} className="text-primary">
-            {here.app.slug}
-          </Ext>
-          .
+          No machine runs runners. Switch one on in {settings('Settings › Machines', 'machines')}.
         </p>
       </Board>
     )
@@ -67,18 +42,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
 export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
   if (here.machines.length === 0) return null
   return (
-    <Board
-      title="Machines that run runners"
-      icon="panels"
-      span={12}
-      aside={
-        here.app === null ? undefined : (
-          <Ext href={here.app.installUrl} className={NOTE}>
-            repositories
-          </Ext>
-        )
-      }
-    >
+    <Board title="Machines that run runners" icon="panels" span={12}>
       <ul className={LIST}>
         {here.machines.map((m) => {
           const r = m.report

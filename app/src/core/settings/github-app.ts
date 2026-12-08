@@ -4,10 +4,9 @@ import { safeEqual } from '../../host/github-app-crypto'
 import { publicInstallation } from '../../host/github-token'
 import {
   buildManifest,
+  GITHUB_APP_EVENTS,
   GITHUB_APP_FILE,
-  GITHUB_APP_KINDS,
-  GITHUB_APPS,
-  type GithubAppKind,
+  GITHUB_APP_PERMISSIONS,
   installUrl,
 } from '../../lib/github-app'
 import { getJsonResult } from '../../lib/http'
@@ -16,7 +15,7 @@ import type { Result } from '../../lib/result'
 import type { Ctx } from '../ctx'
 import { GITHUB_API, GITHUB_API_VERSION, installationState } from '../github-app'
 import { actorOf } from '../session'
-import { renderSiteFile, type SiteDocument, type SiteGithubApp, siteGithubApp } from '../site/file'
+import { renderSiteFile, type SiteDocument, type SiteGithubApp } from '../site/file'
 import { sealJsonForVault } from '../vault'
 import type {
   GithubAppApply,
@@ -28,19 +27,13 @@ import type {
   GithubCallbackCode,
 } from './types'
 
-// Settings › Integrations › GitHub App: the box registers its own GitHub Apps
-// through GitHub's manifest flow. There are two (lib/github-app.ts
-// GITHUB_APPS), and every step below takes the kind: each has its own
-// creation record, pending Apply, vault file and place in site.json, and
-// nothing written for one touches the other's.
+// Settings › Integrations › GitHub App: the box registers its own GitHub App
+// through GitHub's manifest flow.
 //
 //   start    the page POSTs a manifest to github.com with a random state; only
 //            the state's hash is kept, bound to who started and to the owner's
 //            numeric account id, for an hour.
 //   finish   GitHub sends the browser to /settings/github/callback with a code.
-//            One path for both kinds: the creation record whose state hash
-//            matches says which App this is, so a callback can neither consume
-//            nor be satisfied by the other kind's record.
 //            Under the finish lock the creation record is read and compared
 //            (state, actor, expiry) and consumed only on a match; then the
 //            code is exchanged once for the App's credentials, which are sealed
@@ -49,7 +42,6 @@ import type {
 //            plaintext) for "Retry Apply" or "Discard".
 //   paste    recovery: a new private key, with a new webhook and client secret,
 //            because this container can seal secrets but never read them back.
-//            The first App only; the runners App is replaced by creating it again.
 //
 // The private key exists in this process only between the conversion reply
 // and the seal. No result, error or log line below carries it, the webhook
@@ -62,24 +54,7 @@ const APP_NAME_MAX = 34
 const CREATION_TTL_MS = 60 * 60_000
 const OWNER_ATTEMPTS = [3_000, 8_000]
 const CONVERSION_TIMEOUT_MS = 8_000
-
-/** How a sentence names each App. */
-const LABEL: Record<GithubAppKind, string> = { builds: 'GitHub App', runners: 'runners App' }
-const NAME_PREFIX: Record<GithubAppKind, string> = {
-  builds: 'daedalus',
-  runners: 'daedalus-runners',
-}
-
-/** Where each kind keeps its creation record and its pending Apply. */
-async function storeKeys(kind: GithubAppKind): Promise<{ creation: string; pending: string }> {
-  const { SETTING_KEYS } = await import('../../lib/repo/settings')
-  return kind === 'builds'
-    ? { creation: SETTING_KEYS.githubAppCreation, pending: SETTING_KEYS.githubAppPendingApply }
-    : {
-        creation: SETTING_KEYS.githubRunnersAppCreation,
-        pending: SETTING_KEYS.githubRunnersAppPendingApply,
-      }
-}
+const VAULT_NAME = 'github-app'
 
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
 
@@ -154,11 +129,10 @@ function appNameError(name: string): string | null {
   return null
 }
 
-/** `daedalus-<first label of the base domain>`, or `daedalus-runners-<label>`. */
-function defaultAppName(baseDomain: string, kind: GithubAppKind): string {
+/** `daedalus-<first label of the base domain>`. */
+function defaultAppName(baseDomain: string): string {
   const label = (baseDomain.split('.')[0] ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '')
-  const prefix = NAME_PREFIX[kind]
-  const name = label === '' ? prefix : `${prefix}-${label}`
+  const name = label === '' ? 'daedalus' : `daedalus-${label}`
   return name.slice(0, APP_NAME_MAX).replace(/-+$/, '')
 }
 
@@ -212,13 +186,13 @@ const CODE_SHAPE = /^[A-Za-z0-9_-]{1,128}$/
 
 /**
  * Why the App GitHub registered is not the one the manifest asked for, or
- * null: exactly that kind's permissions and events (both are required
+ * null: exactly the manifest's permissions and events (both are required
  * fields of the conversion reply). Values only name permissions and events,
  * never a credential, so the reason is safe to log.
  */
-export function grantError(raw: unknown, kind: GithubAppKind = 'builds'): string | null {
+export function grantError(raw: unknown): string | null {
   if (!isRecord(raw) || !isRecord(raw.permissions)) return 'the reply carries no permissions'
-  const want: Record<string, string> = GITHUB_APPS[kind].permissions
+  const want: Record<string, string> = GITHUB_APP_PERMISSIONS
   const got = Object.entries(raw.permissions)
     .map(([k, v]) => `${k}=${String(v)}`)
     .sort()
@@ -233,7 +207,7 @@ export function grantError(raw: unknown, kind: GithubAppKind = 'builds'): string
     return 'the reply carries no events'
   }
   const gotEvents = [...new Set(events)].sort().join(',')
-  const wantEvents = [...GITHUB_APPS[kind].events].sort().join(',')
+  const wantEvents = [...GITHUB_APP_EVENTS].sort().join(',')
   if (gotEvents !== wantEvents)
     return `events ${gotEvents} differ from the manifest's ${wantEvents}`
   return null
@@ -281,17 +255,16 @@ async function controlPlaneHost(doc: SiteDocument): Promise<string | null> {
 export async function startAppCreation(
   ctx: Ctx,
   actor: string,
-  input: { replace?: boolean; name: string; kind?: GithubAppKind },
+  input: { replace?: boolean; name: string },
 ): Promise<GithubAppStart> {
   const refuse = (reason: string): GithubAppStart => ({ ok: false, reason })
-  const kind = input.kind ?? 'builds'
 
   const name = input.name.trim()
   const badName = appNameError(name)
   if (badName !== null) return refuse(badName)
 
-  const keys = await storeKeys(kind)
-  if ((await ctx.store.read(keys.pending, isPendingApply)) !== undefined) {
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
+  if ((await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)) !== undefined) {
     return refuse('A created App is still waiting for its Apply. Retry or discard that first.')
   }
   const { secretApplyBlocker } = await import('../../host/apply-flow')
@@ -304,9 +277,9 @@ export async function startAppCreation(
       'There is no committed site.json to record the App in. Write it from the Site tab first.',
     )
   }
-  const existing = siteGithubApp(site.value.doc, kind)
+  const existing = site.value.doc.github?.app ?? null
   if (existing !== null && input.replace !== true) {
-    return refuse(`This box already has a ${LABEL[kind]}, ${existing.slug}.`)
+    return refuse(`This box already has a GitHub App, ${existing.slug}.`)
   }
   const host = await controlPlaneHost(site.value.doc)
   if (host === null) {
@@ -326,7 +299,7 @@ export async function startAppCreation(
     expiresAt: Date.now() + CREATION_TTL_MS,
     replace: input.replace === true,
   }
-  await ctx.store.write(keys.creation, record)
+  await ctx.store.write(SETTING_KEYS.githubAppCreation, record)
 
   const path =
     owner.value.type === 'Organization'
@@ -336,7 +309,6 @@ export async function startAppCreation(
     name,
     baseDomain: site.value.doc.identity.baseDomain,
     controlPlaneHost: host,
-    kind,
   })
   return {
     ok: true,
@@ -386,10 +358,7 @@ function readConversion(raw: unknown): Conversion | null {
 }
 
 /** One attempt: the code is single-use, so a retry after a slow reply finds it spent. */
-async function convert(
-  code: string,
-  kind: GithubAppKind,
-): Promise<
+async function convert(code: string): Promise<
   // lib/result.ts's shape plus a `code`, which becomes the callback redirect's.
   | { ok: true; app: Conversion }
   | { ok: false; code: 'conversion-failed' | 'conversion-timeout'; reason: string }
@@ -429,7 +398,7 @@ async function convert(
       reason: 'The conversion reply was missing a field.',
     }
   }
-  const grant = grantError(raw, kind)
+  const grant = grantError(raw)
   if (grant !== null) {
     return {
       ok: false,
@@ -442,14 +411,12 @@ async function convert(
 
 /**
  * Apply the sealed credentials beside the App's ids in site.json, refusing if
- * the committed site.json no longer names the App of this kind this one was
- * created to follow (`priorAppId`, null for none). The other kind's App and
- * the trusted accounts are carried as committed.
+ * the committed site.json no longer names the App this one was created to
+ * follow (`priorAppId`, null for none).
  */
 async function applyApp(
   ctx: Ctx,
   actor: string,
-  kind: GithubAppKind,
   ciphertext: string,
   app: SiteGithubApp,
   priorAppId: number | null,
@@ -460,33 +427,26 @@ async function applyApp(
   if (!site.ok) {
     return { ok: false, reason: 'There is no committed site.json to record the App in.' }
   }
-  const current = siteGithubApp(site.value.doc, kind)?.id ?? null
+  const current = site.value.doc.github?.app?.id ?? null
   if (current !== priorAppId) {
     return {
       ok: false,
       reason:
         current === null
           ? `site.json no longer names the App ${app.slug} was created to replace (id ${String(priorAppId)}). Discard it and start again.`
-          : `site.json now names another ${LABEL[kind]} (id ${String(current)}). Discard ${app.slug} and start again.`,
+          : `site.json now names another GitHub App (id ${String(current)}). Discard ${app.slug} and start again.`,
     }
-  }
-  const committed = site.value.doc.github
-  const carried = {
-    app: committed?.app ?? null,
-    trustedAccounts: committed?.trustedAccounts ?? [],
-    ...(committed?.runnersApp == null ? {} : { runnersApp: committed.runnersApp }),
   }
   const siteJson = renderSiteFile({
     ...site.value.doc,
-    github: kind === 'builds' ? { ...carried, app } : { ...carried, runnersApp: app },
+    github: { trustedAccounts: site.value.doc.github?.trustedAccounts ?? [], app },
   })
-  const spec = GITHUB_APPS[kind]
   try {
     const { runSecretApply } = await import('../../host/apply-flow')
     const outcome = await runSecretApply(
       ctx,
       actor,
-      { file: spec.file, name: spec.vaultName, ciphertext },
+      { file: GITHUB_APP_FILE, name: VAULT_NAME, ciphertext },
       { extraFiles: { 'site.json': siteJson } },
     )
     return outcome.ok ? { ok: true, value: outcome.id } : { ok: false, reason: outcome.reason }
@@ -559,9 +519,6 @@ function releaseFinish(hold: Hold): void {
   hold.release()
 }
 
-/** A finish, with the kind its creation record said; null when no record matched. */
-type Finished = { kind: GithubAppKind | null; result: GithubAppFinish }
-
 const SUPERSEDED: GithubAppFinish = {
   outcome: 'failed',
   code: 'unknown',
@@ -574,15 +531,6 @@ export async function finishAppCreation(
   code: string,
   state: string,
 ): Promise<GithubAppFinish> {
-  return (await finishLocked(ctx, actor, code, state)).result
-}
-
-async function finishLocked(
-  ctx: Ctx,
-  actor: string,
-  code: string,
-  state: string,
-): Promise<Finished> {
   const hold = await acquireFinish()
   try {
     return await finish(
@@ -605,47 +553,27 @@ async function finish(
   code: string,
   state: string,
   owns: () => boolean,
-): Promise<Finished> {
-  // Compared before anything is consumed. A top-level GET carries the
-  // operator's session across sites, so a forged callback reaches this line
-  // as the operator; it must leave the real creations where they are.
-  //
-  // Each kind has its own record, and the state's hash picks one: the kind is
-  // never read from the request, so a callback for one App cannot be pointed
-  // at the other's record.
-  const stateHash = state === '' || state.length > 256 ? null : sha256(state)
-  let started = false
-  let match: { kind: GithubAppKind; record: CreationRecord } | null = null
-  for (const kind of GITHUB_APP_KINDS) {
-    const record = await ctx.store.read((await storeKeys(kind)).creation, isCreation)
-    if (record === undefined) continue
-    started = true
-    if (match === null && stateHash !== null && safeEqual(stateHash, record.stateHash)) {
-      match = { kind, record }
-    }
-  }
-  if (match === null) {
-    return {
-      kind: null,
-      result: {
-        outcome: 'failed',
-        code: 'state-mismatch',
-        reason: started
-          ? 'the state hash does not match a creation record'
-          : 'no creation record: never started, or already used',
-      },
-    }
-  }
-  const { kind, record } = match
-  const keys = await storeKeys(kind)
-  const spec = GITHUB_APPS[kind]
-
-  const done = (result: GithubAppFinish): Finished => ({ kind, result })
+): Promise<GithubAppFinish> {
   // The code is what the page shows (as a fixed sentence); the reason is for
   // the server log only.
-  const failed = (code: FailCode, reason: string): Finished =>
-    done({ outcome: 'failed', code, reason })
+  const failed = (code: FailCode, reason: string): GithubAppFinish => ({
+    outcome: 'failed',
+    code,
+    reason,
+  })
 
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
+
+  // Compared before anything is consumed. A top-level GET carries the
+  // operator's session across sites, so a forged callback reaches this line
+  // as the operator; it must leave the real creation where it is.
+  const record = await ctx.store.read(SETTING_KEYS.githubAppCreation, isCreation)
+  if (record === undefined) {
+    return failed('state-mismatch', 'no creation record: never started, or already used')
+  }
+  if (state === '' || state.length > 256 || !safeEqual(sha256(state), record.stateHash)) {
+    return failed('state-mismatch', 'the state hash does not match the creation record')
+  }
   if (record.actor !== actor) {
     return failed('other-actor', `started by ${record.actor}, answered by ${actor}`)
   }
@@ -655,20 +583,20 @@ async function finish(
 
   // A match, and only a match, consumes it: single-use because this runs
   // under the finish lock, and consumed before the code is exchanged.
-  if (!owns()) return done(SUPERSEDED)
-  await ctx.store.delete(keys.creation)
+  if (!owns()) return SUPERSEDED
+  await ctx.store.delete(SETTING_KEYS.githubAppCreation)
 
   if (!CODE_SHAPE.test(code)) return failed('conversion-failed', 'GitHub sent no usable code')
 
   const site = await readCommittedSite()
-  const existing = site.ok ? siteGithubApp(site.value.doc, kind) : null
+  const existing = site.ok ? (site.value.doc.github?.app ?? null) : null
   if (existing !== null && !record.replace) {
     return failed('already-created', `site.json already names ${existing.slug}`)
   }
   const priorAppId = existing?.id ?? null
 
-  if (!owns()) return done(SUPERSEDED)
-  const converted = await convert(code, kind)
+  if (!owns()) return SUPERSEDED
+  const converted = await convert(code)
   if (!converted.ok) return failed(converted.code, converted.reason)
   const c = converted.app
 
@@ -682,7 +610,7 @@ async function finish(
     return failed('conversion-failed', `the reply for ${c.slug} carried no usable private key`)
   }
 
-  const sealed = await sealJsonForVault(spec.file, {
+  const sealed = await sealJsonForVault(GITHUB_APP_FILE, {
     pem: sealablePem(c.pem),
     webhookSecret: c.webhookSecret,
     clientSecret: c.clientSecret,
@@ -697,14 +625,14 @@ async function finish(
     owner: c.owner,
     ownerId: c.ownerId,
   }
-  if (!owns()) return done(SUPERSEDED)
-  const applied = await applyApp(ctx, actor, kind, sealed.value, app, priorAppId)
+  if (!owns()) return SUPERSEDED
+  const applied = await applyApp(ctx, actor, sealed.value, app, priorAppId)
   if (applied.ok) {
-    await ctx.store.delete(keys.pending)
-    return done({ outcome: 'created', id: applied.value })
+    await ctx.store.delete(SETTING_KEYS.githubAppPendingApply)
+    return { outcome: 'created', id: applied.value }
   }
 
-  if (!owns()) return done(SUPERSEDED)
+  if (!owns()) return SUPERSEDED
   const pending: PendingApply = {
     ciphertext: sealed.value,
     github: app,
@@ -713,33 +641,22 @@ async function finish(
     replace: record.replace,
     priorAppId,
   }
-  await ctx.store.write(keys.pending, pending)
-  return done({ outcome: 'pending', code: 'apply-refused', reason: applied.reason })
+  await ctx.store.write(SETTING_KEYS.githubAppPendingApply, pending)
+  return { outcome: 'pending', code: 'apply-refused', reason: applied.reason }
 }
 
 // ── retry, discard, paste ──────────────────────────────────────────────────
 
-export async function retryPendingApply(
-  ctx: Ctx,
-  actor: string,
-  kind: GithubAppKind = 'builds',
-): Promise<GithubAppApply> {
-  const keys = await storeKeys(kind)
-  const pending = await ctx.store.read(keys.pending, isPendingApply)
+export async function retryPendingApply(ctx: Ctx, actor: string): Promise<GithubAppApply> {
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
+  const pending = await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)
   if (pending === undefined) return { ok: false, reason: 'No created App is waiting for an Apply.' }
 
-  const applied = await applyApp(
-    ctx,
-    actor,
-    kind,
-    pending.ciphertext,
-    pending.github,
-    pending.priorAppId,
-  )
+  const applied = await applyApp(ctx, actor, pending.ciphertext, pending.github, pending.priorAppId)
   if (applied.ok) {
-    await ctx.store.delete(keys.pending)
+    await ctx.store.delete(SETTING_KEYS.githubAppPendingApply)
   } else {
-    await ctx.store.write(keys.pending, {
+    await ctx.store.write(SETTING_KEYS.githubAppPendingApply, {
       ...pending,
       reason: applied.reason,
     })
@@ -752,15 +669,11 @@ export async function retryPendingApply(
  * way for the box to use that App. The App itself stays on GitHub until the
  * operator deletes it there, which the page says.
  */
-export async function discardPendingApply(
-  ctx: Ctx,
-  actor: string,
-  kind: GithubAppKind = 'builds',
-): Promise<GithubAppDiscard> {
-  const keys = await storeKeys(kind)
-  const pending = await ctx.store.read(keys.pending, isPendingApply)
+export async function discardPendingApply(ctx: Ctx, actor: string): Promise<GithubAppDiscard> {
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
+  const pending = await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)
   if (pending === undefined) return { ok: false, reason: 'No created App is waiting for an Apply.' }
-  await ctx.store.delete(keys.pending)
+  await ctx.store.delete(SETTING_KEYS.githubAppPendingApply)
   console.info(
     `[github-app] ${actor} discarded the pending Apply for ${pending.github.slug} (App ${String(pending.github.id)})`,
   )
@@ -768,7 +681,7 @@ export async function discardPendingApply(
 }
 
 /**
- * A new private key for the first App, which site.json already names. The vault file holds
+ * A new private key for the App site.json already names. The vault file holds
  * all three values and this container cannot read the old ones back, so the
  * webhook secret and client secret are replaced in the same Apply.
  */
@@ -782,8 +695,8 @@ export async function pasteAppKey(
   const site = await readCommittedSite()
   const app = site.ok ? (site.value.doc.github?.app ?? null) : null
   if (app === null) return refuse('There is no GitHub App in site.json to give a key to.')
-  const keys = await storeKeys('builds')
-  if ((await ctx.store.read(keys.pending, isPendingApply)) !== undefined) {
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
+  if ((await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)) !== undefined) {
     return refuse('A created App is still waiting for its Apply. Retry or discard that first.')
   }
 
@@ -804,7 +717,7 @@ export async function pasteAppKey(
     const { runSecretApply } = await import('../../host/apply-flow')
     const outcome = await runSecretApply(ctx, actor, {
       file: GITHUB_APP_FILE,
-      name: GITHUB_APPS.builds.vaultName,
+      name: VAULT_NAME,
       ciphertext: sealed.value,
     })
     return outcome.ok ? { ok: true, value: outcome.id } : refuse(outcome.reason)
@@ -815,24 +728,16 @@ export async function pasteAppKey(
 
 // ── status ─────────────────────────────────────────────────────────────────
 
-/**
- * The runners App has no installation here: its key and tokens never leave the
- * host, so nothing is published for this container to read. Its state is
- * `none`, `pending-apply` or `created`.
- */
-export async function githubAppStatus(
-  ctx: Ctx,
-  kind: GithubAppKind = 'builds',
-): Promise<GithubAppStatus> {
-  const keys = await storeKeys(kind)
+export async function githubAppStatus(ctx: Ctx): Promise<GithubAppStatus> {
+  const { SETTING_KEYS } = await import('../../lib/repo/settings')
   const [site, pending, snapshot] = await Promise.all([
     readCommittedSite(),
     // An unreadable store costs the pending banner, not the tab.
-    ctx.store.read(keys.pending, isPendingApply).catch(() => undefined),
-    kind === 'builds' ? installationState(ctx) : null,
+    ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply).catch(() => undefined),
+    installationState(ctx),
   ])
-  const identity = site.ok ? siteGithubApp(site.value.doc, kind) : null
-  const installation = snapshot?.available
+  const identity = site.ok ? (site.value.doc.github?.app ?? null) : null
+  const installation = snapshot.available
     ? { ...publicInstallation(snapshot.data), stale: snapshot.stale }
     : undefined
 
@@ -849,13 +754,9 @@ export async function githubAppStatus(
   }
 
   return {
-    kind,
     state,
     owner: ctx.site.owner,
-    defaultName: defaultAppName(
-      site.ok ? site.value.doc.identity.baseDomain : ctx.site.baseDomain,
-      kind,
-    ),
+    defaultName: defaultAppName(site.ok ? site.value.doc.identity.baseDomain : ctx.site.baseDomain),
     nameMax: APP_NAME_MAX,
     // Where an orphaned App is deleted. A user's list; site.json does not say
     // whether the owner is an organization, whose list lives elsewhere.
@@ -897,20 +798,18 @@ export function shortReason(reason: string): string {
 /**
  * Relative on purpose: never built from the request's own URL or forwarded
  * headers. `reason` is a code from a fixed set, never text: the page maps it
- * to its own sentence, so a crafted link cannot put words on it. `app` is
- * one fixed word, and only says which card shows the notice.
+ * to its own sentence, so a crafted link cannot put words on it.
  */
-export function callbackLocation(result: GithubAppFinish, kind: GithubAppKind = 'builds'): string {
+export function callbackLocation(result: GithubAppFinish): string {
   const base = `/settings?tab=integrations&github=${result.outcome}`
-  const reason = result.outcome === 'created' ? '' : `&reason=${result.code}`
-  return `${base}${reason}${kind === 'runners' ? '&app=runners' : ''}`
+  return result.outcome === 'created' ? base : `${base}&reason=${result.code}`
 }
 
-function callbackResponse(result: GithubAppFinish, kind: GithubAppKind): Response {
+function callbackResponse(result: GithubAppFinish): Response {
   return new Response(null, {
     status: 302,
     headers: {
-      Location: callbackLocation(result, kind),
+      Location: callbackLocation(result),
       'Cache-Control': 'no-store',
       // The URL that reached here carried the code and the state.
       'Referrer-Policy': 'no-referrer',
@@ -930,42 +829,32 @@ export async function githubCallback(ctx: Ctx, request: Request): Promise<Respon
       .filter((s) => s.length >= 8)
       .reduce((acc, s) => acc.replaceAll(s, '[redacted]'), shortReason(text))
 
-  let finished: Finished
+  let result: GithubAppFinish
   if (!gate.ok) {
-    finished = {
-      kind: null,
-      result: {
-        outcome: 'failed',
-        code: 'other-actor',
-        reason: 'the callback carried no identity header',
-      },
+    result = {
+      outcome: 'failed',
+      code: 'other-actor',
+      reason: 'the callback carried no identity header',
     }
   } else {
     try {
-      finished = await finishLocked(ctx, gate.value, code, state)
+      result = await finishAppCreation(ctx, gate.value, code, state)
     } catch (e) {
-      finished = {
-        kind: null,
-        result: {
-          outcome: 'failed',
-          code: 'unknown',
-          reason: e instanceof Error ? `${e.name}: ${e.message}` : 'non-Error thrown',
-        },
+      result = {
+        outcome: 'failed',
+        code: 'unknown',
+        reason: e instanceof Error ? `${e.name}: ${e.message}` : 'non-Error thrown',
       }
     }
   }
 
-  const { result } = finished
-  // A callback that matched no record is answered on the first App's card.
-  const kind = finished.kind ?? 'builds'
   const who = gate.ok ? gate.value : '(no identity)'
-  const which = finished.kind === null ? '' : ` [${finished.kind}]`
   if (result.outcome === 'created') {
-    console.info(`[github-app] callback created${which}; apply ${result.id} requested by ${who}`)
+    console.info(`[github-app] callback created; apply ${result.id} requested by ${who}`)
   } else {
     console.warn(
-      `[github-app] callback ${result.outcome} (${result.code})${which} for ${who}: ${scrub(result.reason)}`,
+      `[github-app] callback ${result.outcome} (${result.code}) for ${who}: ${scrub(result.reason)}`,
     )
   }
-  return callbackResponse(result, kind)
+  return callbackResponse(result)
 }

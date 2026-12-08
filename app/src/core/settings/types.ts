@@ -2,7 +2,6 @@ import type { ApplyStatus } from '../../host/apply'
 import type { RepoFacts } from '../../host/contract/domains/repo'
 import type { GitIdentities } from '../../host/contract/domains/site'
 import type { GithubInstallation } from '../../host/github-token'
-import type { GithubAppKind } from '../../lib/github-app'
 import type { NixosCycle, NixosNotes, Support } from '../../lib/nixos'
 import type { Result } from '../../lib/result'
 import type { SiteGithubApp } from '../site/file'
@@ -208,11 +207,7 @@ export type NixosRelease = {
   note: string | null
 }
 
-/**
- * Where one of the box's GitHub Apps stands (core/settings/github-app.ts).
- * The runners App stops at `created`: its key and tokens never leave the
- * host, so this container cannot see where it is installed.
- */
+/** Where the box's GitHub App stands (core/settings/github-app.ts). */
 export type GithubAppState =
   | 'none'
   | 'created'
@@ -221,7 +216,6 @@ export type GithubAppState =
   | 'pending-apply'
 
 export type GithubAppStatus = {
-  kind: GithubAppKind
   state: GithubAppState
   /** The account the App is created under. */
   owner: string
@@ -275,8 +269,6 @@ export type GithubAppDiscard = Result<{ slug: string; htmlUrl: string }>
  * `github=` query.
  */
 export type GithubCallbackNotice = {
-  /** Which App the redirect was about: `app=runners` in the query, else the first. */
-  kind: GithubAppKind
   github: 'created' | 'pending' | 'failed' | 'installed'
   /** As read from the query, so unchecked: the page maps it, and anything unknown is generic. */
   code: string | null

@@ -1,10 +1,9 @@
-// A GitHub App's two steps that change it: registering one, and the
-// Apply a registration is waiting on. Both Apps use them; `app.kind` says which.
+// The GitHub App's two steps that change it: registering one, and the
+// Apply a registration is waiting on.
 
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { GithubAppStatus } from '../../core/settings/types'
-import type { GithubAppKind } from '../../lib/github-app'
 import {
   discardGithubPendingApplyFn,
   retryGithubApplyFn,
@@ -15,7 +14,6 @@ import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
-import { APP_COPY } from './github-app-copy'
 import { ERROR_NOTE, FIELD_LABEL, NOTE, NOTE_SHOWN } from './shared'
 
 type Launch = { action: string; manifest: string; state: string }
@@ -51,7 +49,7 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
 
   const create = () => {
     if (!canCreate) return
-    run(() => startGithubAppFn({ data: { kind: app.kind, name: trimmed } }), {
+    run(() => startGithubAppFn({ data: { name: trimmed } }), {
       invalidate: false,
       onDone: (r) => {
         setLaunch(r.value)
@@ -62,9 +60,9 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
   return (
     <div className="flex flex-col gap-2">
       <p className={NOTE}>
-        {APP_COPY[app.kind].create(app.owner)} GitHub shows what the App may do and sends you back
-        here once you confirm. Its private key and secrets are exchanged on the server and encrypted
-        before they are applied; this page never holds them.
+        The box registers an App of its own under {app.owner}. GitHub shows what the App may do and
+        sends you back here once you confirm. Its private key and secrets are exchanged on the
+        server and encrypted before they are applied; this page never holds them.
       </p>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -91,7 +89,7 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
           />
         </div>
         <Button type="submit" size="sm" className="h-9" disabled={!canCreate}>
-          {busy || launch !== null ? 'Opening GitHub…' : APP_COPY[app.kind].createButton}
+          {busy || launch !== null ? 'Opening GitHub…' : 'Create GitHub App…'}
         </Button>
       </form>
       <p className={NOTE_SHOWN}>
@@ -113,12 +111,10 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
 }
 
 export function PendingApply({
-  kind,
   pending,
   owner,
   appsUrl,
 }: {
-  kind: GithubAppKind
   pending: NonNullable<GithubAppStatus['pending']>
   owner: string
   appsUrl: string
@@ -128,7 +124,7 @@ export function PendingApply({
   const [discarded, setDiscarded] = useState<string | null>(null)
 
   const discard = () => {
-    run(() => discardGithubPendingApplyFn({ data: { kind } }), {
+    run(() => discardGithubPendingApplyFn(), {
       invalidate: false,
       onDone: (r) => {
         setDiscarded(r.value.slug)
@@ -172,7 +168,7 @@ export function PendingApply({
   }
 
   const retry = () => {
-    run(() => retryGithubApplyFn({ data: { kind } }), {
+    run(() => retryGithubApplyFn(), {
       notice: 'Applying. Install the App once the rebuild finishes.',
     })
   }

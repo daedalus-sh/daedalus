@@ -11,12 +11,7 @@
 # One rootless user owns every container (platform/podman.nix), so this is
 # also the identity behind `podman.user`, the owner of decrypted secrets a
 # container reads, and the `user@<uid>.service` every container unit waits on.
-{
-  config,
-  lib,
-  options,
-  ...
-}:
+{ config, lib, ... }:
 
 let
   cfg = config.fleet.operator;
@@ -139,21 +134,6 @@ in
         The GitHub App as site.json records it (`github.app`), or null when
         none has been created. Present if and only if
         site/vault/github-app.sops is (asserted in stacks/daedalus).
-      '';
-    };
-
-    # The second App: nothing but `administration: write`, which registering
-    # a self-hosted runner on a repository takes, installed only on the
-    # repositories whose jobs may run on the operator's machines
-    # (stacks/daedalus daedalus-runners.nix).
-    runnersApp = lib.mkOption {
-      inherit (options.fleet.github.app) type;
-      default = null;
-      description = ''
-        The runners GitHub App as site.json records it
-        (`github.runnersApp`), or null when none has been created. Present
-        if and only if site/vault/github-runners-app.sops is (asserted in
-        stacks/daedalus).
       '';
     };
 

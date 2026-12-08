@@ -84,12 +84,19 @@ mod tests {
             nodes: true,
             ..Serves::default()
         };
+        // `runners` is the one capability the OS decides, so it is held
+        // apart: the lists below read the same on every OS.
         let capabilities = |cfg: &Config, serves: Serves| -> Vec<String> {
             super::capabilities(cfg, serves)
                 .iter()
                 .map(ToString::to_string)
+                .filter(|c| c != "runners")
                 .collect()
         };
+        assert_eq!(
+            super::capabilities(&cfg(""), Serves::default()).contains(&Capability::Runners),
+            crate::os::runner::SUPPORTED
+        );
         assert_eq!(
             capabilities(&cfg(""), Serves::default()),
             [

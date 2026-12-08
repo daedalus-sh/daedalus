@@ -14,7 +14,7 @@ import {
 import type { Ctx } from '../ctx'
 
 // GitHub Actions runners on the operator's machines: the pass that turns the
-// queue into runners. The runners App's `workflow_job` deliveries fill the
+// queue into runners. The GitHub App's `workflow_job` deliveries fill the
 // queue (routes/api.github.webhook.ts → ./jobs.ts); each pass
 //
 //   1. reads what every machine says of its runners (the controller's

@@ -3,7 +3,7 @@ import type { SiteEdit } from '../../core/site'
 import { mailAddressError } from '../../lib/site-fields'
 import { Ago, When } from '../ago'
 import { Identified, ReplaceToken, Token } from './cloudflare'
-import { GithubApp } from './github-app'
+import { GithubApp, type GithubAppProps } from './github-app'
 import { Installations } from './installations'
 import {
   Band,
@@ -18,7 +18,6 @@ import {
   Value,
 } from './shared'
 import { SiteText, SiteUnwritten } from './site-fields'
-import type { GithubLanding } from './use-github-landing'
 import { Vercel } from './vercel'
 
 // The Integrations tab's frame: four sections of facts, in the order a
@@ -34,14 +33,14 @@ import { Vercel } from './vercel'
 // The two mail addresses are the only editable rows: nix sources them from
 // site.json. The ids and tokens are not — the ids are read from the running
 // configuration, the tokens live in the secret tree. The GitHub App is created
-// from here, and so is the runners App under it, but what either writes goes
-// through its own Apply.
+// from here, but what it writes goes through its own Apply.
 //
 // The machinery behind the two credentials lives beside this file, one module
-// per thing that can be changed: ./cloudflare (the token), ./github-app (an
-// App, from creation to installation; drawn once per kind) and
-// ./github-paste-key (the first App's recovery form). What stays here is the
-// layout.
+// per thing that can be changed: ./cloudflare (the token), ./github-app (the
+// App, from creation to installation) and ./github-paste-key (its recovery
+// form). What stays here is the layout.
+
+export type { GithubAppProps }
 
 export function Integrations({
   settings,
@@ -52,7 +51,7 @@ export function Integrations({
   settings: BoxSettings['integrations']
   status: IntegrationStatus | null
   edit: SiteEdit
-  github: GithubLanding
+  github: GithubAppProps
 }) {
   const cf = settings.cloudflare
   const gh = settings.github
@@ -137,19 +136,7 @@ export function Integrations({
         }
       />
 
-      <GithubApp
-        kind="builds"
-        app={github.app}
-        notice={github.notice?.kind === 'builds' ? github.notice : null}
-        onDismissNotice={github.onDismissNotice}
-      />
-
-      <GithubApp
-        kind="runners"
-        app={github.runnersApp}
-        notice={github.notice?.kind === 'runners' ? github.notice : null}
-        onDismissNotice={github.onDismissNotice}
-      />
+      <GithubApp {...github} />
 
       <Vercel
         configured={settings.vercel.tokenConfigured}

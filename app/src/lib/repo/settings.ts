@@ -55,9 +55,6 @@ export const SETTING_KEYS = {
   githubAppCreation: 'github.app.creation',
   /** A created GitHub App whose Apply was refused, kept for "Retry Apply". */
   githubAppPendingApply: 'github.app.pendingApply',
-  /** The same two records for the runners App (core/settings/github-app.ts). */
-  githubRunnersAppCreation: 'github.runnersApp.creation',
-  githubRunnersAppPendingApply: 'github.runnersApp.pendingApply',
   /**
    * This box's own provider (subgen's whisper): offered to the gateway or
    * not, and its alias (lib/providers/policy.ts BoxProviderPolicy). A

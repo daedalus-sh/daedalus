@@ -44,7 +44,7 @@ export function readAction(payload: Record<string, unknown>): string | null {
   return typeof action === 'string' && EVENT_WORD.test(action) ? action : null
 }
 
-export type WebhookEventKind = 'ping' | 'installation' | 'push' | 'other'
+export type WebhookEventKind = 'ping' | 'installation' | 'push' | 'job' | 'other'
 
 export function eventKind(event: string): WebhookEventKind {
   switch (event) {
@@ -56,6 +56,8 @@ export function eventKind(event: string): WebhookEventKind {
       return 'installation'
     case 'push':
       return 'push'
+    case 'workflow_job':
+      return 'job'
     default:
       return 'other'
   }

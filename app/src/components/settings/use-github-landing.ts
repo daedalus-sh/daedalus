@@ -1,7 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { GithubAppStatus, GithubCallbackNotice } from '../../core/settings/types'
-import type { GithubAppKind } from '../../lib/github-app'
 import { fetchGithubAppStatus, githubInstallLandedFn } from '../../server/settings'
 import { usePoll } from '../poll'
 
@@ -9,8 +8,7 @@ import { usePoll } from '../poll'
 // callback's verdict (`?github=…&reason=…`), or GitHub's own redirect after an
 // install (`?setup_action=…`). Each arrives in the query once; this holds it as
 // a notice, drops the query, and after an install watches the App's status
-// until the host's minter has seen it. `app=runners` beside either says it was
-// about the runners App, which has no minter to watch: its notice is all. The page calls it above the GuardedAwait
+// until the host's minter has seen it. The page calls it above the GuardedAwait
 // that remounts the Integrations tab, so the notice survives that remount.
 
 /** How long the GitHub App section keeps asking after an install, and how often. */
@@ -23,49 +21,35 @@ type GithubLandingSearch = {
   github?: Exclude<GithubCallbackNotice['github'], 'installed'>
   reason?: string
   setup_action?: 'install' | 'update'
-  app?: 'runners'
-}
-
-/** What the Integrations tab draws its two App cards from. */
-export type GithubLanding = {
-  app: GithubAppStatus | null
-  runnersApp: GithubAppStatus | null
-  notice: GithubCallbackNotice | null
-  onDismissNotice: () => void
 }
 
 export function useGithubLanding(
   search: GithubLandingSearch,
   githubApp: GithubAppStatus | null,
-  runnersApp: GithubAppStatus | null,
-): GithubLanding {
+): {
+  app: GithubAppStatus | null
+  notice: GithubCallbackNotice | null
+  onDismissNotice: () => void
+} {
   const router = useRouter()
 
   // Dropping the query is what keeps a reload from repeating the notice.
   const landed = search.setup_action !== undefined
-  const kind: GithubAppKind = search.app === 'runners' ? 'runners' : 'builds'
   const [githubNotice, setGithubNotice] = useState<GithubCallbackNotice | null>(() =>
     search.github !== undefined
-      ? { kind, github: search.github, code: search.reason ?? null }
+      ? { github: search.github, code: search.reason ?? null }
       : landed
-        ? { kind, github: 'installed', code: null }
+        ? { github: 'installed', code: null }
         : null,
   )
   useEffect(() => {
-    if (
-      search.github === undefined &&
-      search.reason === undefined &&
-      search.app === undefined &&
-      !landed
-    ) {
-      return
-    }
+    if (search.github === undefined && search.reason === undefined && !landed) return
     void router.navigate({
       to: '/settings',
       search: { tab: landed ? 'integrations' : search.tab },
       replace: true,
     })
-  }, [search.github, search.reason, search.app, search.tab, landed, router])
+  }, [search.github, search.reason, search.tab, landed, router])
 
   // After an install the host's minter has not looked yet, so the App reads
   // "not installed". Ask it to look now, then re-read the App's status every
@@ -79,14 +63,14 @@ export function useGithubLanding(
   } | null>(null)
   const askedMinter = useRef(false)
   useEffect(() => {
-    if (!landed || kind === 'runners' || askedMinter.current) return
+    if (!landed || askedMinter.current) return
     askedMinter.current = true
     void githubInstallLandedFn()
       .then((r) => {
         if (r.ok) setWatchUntil(Date.now() + INSTALL_WATCH_MS)
       })
       .catch(() => {})
-  }, [landed, kind])
+  }, [landed])
   const loaderApp = useRef(githubApp)
   loaderApp.current = githubApp
   usePoll(
@@ -108,7 +92,6 @@ export function useGithubLanding(
 
   return {
     app: polled !== null && polled.over === githubApp ? polled.status : githubApp,
-    runnersApp,
     notice: githubNotice,
     onDismissNotice: () => {
       setGithubNotice(null)

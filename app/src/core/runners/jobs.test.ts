@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readJob } from './jobs'
 
-const delivery = (over: Record<string, unknown> = {}, owner = 7) => ({
+const delivery = (over: Record<string, unknown> = {}, owner = 7, pub = false) => ({
   action: 'queued',
   workflow_job: {
     id: 11,
@@ -18,7 +18,7 @@ const delivery = (over: Record<string, unknown> = {}, owner = 7) => ({
     completed_at: null,
     ...over,
   },
-  repository: { name: 'santree', owner: { id: owner } },
+  repository: { name: 'santree', private: !pub, owner: { id: owner } },
 })
 
 describe('readJob', () => {
@@ -48,6 +48,10 @@ describe('readJob', () => {
       reason: 'not-self-hosted',
     })
     expect(readJob(delivery({}, 8), 7)).toEqual({ kind: 'ignore', reason: 'owner-mismatch' })
+    expect(readJob(delivery({}, 7, true), 7)).toEqual({
+      kind: 'ignore',
+      reason: 'public-repository',
+    })
     expect(readJob(delivery({ status: 'waiting' }), 7)).toEqual({
       kind: 'ignore',
       reason: 'waiting',

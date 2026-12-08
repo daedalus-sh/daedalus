@@ -8,8 +8,6 @@ import {
   GITHUB_APP_EVENTS,
   GITHUB_APP_FILE,
   GITHUB_APP_PERMISSIONS,
-  GITHUB_APPS,
-  GITHUB_RUNNERS_APP_FILE,
   type GithubPushEvent,
   installUrl,
   type PushContext,
@@ -47,8 +45,9 @@ describe('buildManifest', () => {
         checks: 'write',
         deployments: 'write',
         pull_requests: 'write',
+        administration: 'write',
       },
-      default_events: ['push', 'repository'],
+      default_events: ['push', 'repository', 'workflow_job'],
     })
   })
 
@@ -62,59 +61,15 @@ describe('buildManifest', () => {
   it('hands out copies, never the shared constants', () => {
     const m = buildManifest({ name: 'x', baseDomain: 'd.io', controlPlaneHost: 'c.d.io' })
     m.default_events.push('pull_request')
-    m.default_permissions.administration = 'write'
-    expect(GITHUB_APP_EVENTS).toEqual(['push', 'repository'])
-    expect(Object.keys(GITHUB_APP_PERMISSIONS)).not.toContain('administration')
+    m.default_permissions.secrets = 'write'
+    expect(GITHUB_APP_EVENTS).toEqual(['push', 'repository', 'workflow_job'])
+    expect(Object.keys(GITHUB_APP_PERMISSIONS)).not.toContain('secrets')
   })
 
   it('names its constants', () => {
     expect(GITHUB_APP_FILE).toBe('vault/github-app.sops')
     expect(CHECK_RUN_NAME).toBe('daedalus')
     expect(installUrl('daedalus-s2')).toBe('https://github.com/apps/daedalus-s2/installations/new')
-  })
-})
-
-describe('the runners App', () => {
-  const input = {
-    name: 'daedalus-runners-s2',
-    baseDomain: 'example.com',
-    controlPlaneHost: 'c.example.com',
-  }
-
-  it('asks for exactly what registering a runner takes, and one event', () => {
-    const m = buildManifest({ ...input, kind: 'runners' })
-    expect(m.default_permissions).toEqual({
-      administration: 'write',
-      actions: 'read',
-      metadata: 'read',
-    })
-    expect(m.default_events).toEqual(['workflow_job'])
-    expect(m.public).toBe(false)
-  })
-
-  it('shares the webhook and the callback, and marks its own setup URL', () => {
-    const builds = buildManifest(input)
-    const runners = buildManifest({ ...input, kind: 'runners' })
-    expect(runners.hook_attributes).toEqual(builds.hook_attributes)
-    expect(runners.redirect_url).toBe(builds.redirect_url)
-    expect(runners.setup_url).toBe('https://c.example.com/settings?tab=integrations&app=runners')
-    expect(buildManifest({ ...input, kind: 'builds' })).toEqual(builds)
-  })
-
-  it('has its own vault file, vault name and place in site.json', () => {
-    expect(GITHUB_RUNNERS_APP_FILE).toBe('vault/github-runners-app.sops')
-    expect(GITHUB_APPS.runners).toMatchObject({
-      file: 'vault/github-runners-app.sops',
-      vaultName: 'github-runners-app',
-      siteField: 'runnersApp',
-    })
-    expect(GITHUB_APPS.builds).toMatchObject({
-      file: GITHUB_APP_FILE,
-      vaultName: 'github-app',
-      siteField: 'app',
-      permissions: GITHUB_APP_PERMISSIONS,
-      events: GITHUB_APP_EVENTS,
-    })
   })
 })
 

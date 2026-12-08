@@ -10,19 +10,8 @@ import type {
 } from '../core/settings/types'
 import type { VercelTokenOutcome } from '../core/settings/vercel-token'
 import type { McpTokenRow } from '../host/mcp/tokens'
-import {
-  asValidator,
-  bool,
-  int,
-  is,
-  literal,
-  obj,
-  optional,
-  str,
-  withMessage,
-} from '../lib/contract/decode'
+import { asValidator, bool, int, is, obj, optional, str, withMessage } from '../lib/contract/decode'
 import { strMax } from '../lib/contract/fields'
-import { GITHUB_APP_KINDS } from '../lib/github-app'
 import { isMcpScope } from '../lib/mcp'
 import type { Result } from '../lib/result'
 import { DEFAULT_THEME, isThemeChoice, presetById, type ThemeChoice } from '../lib/theme'
@@ -109,31 +98,19 @@ export const replaceVercelTokenFn = adminFn
   })
 
 /**
- * Settings › Integrations › GitHub App and Runners App
- * (core/settings/github-app.ts). The page gets the manifest and state to POST
- * to github.com, and ids back; an App's key and secrets only ever reach the
- * server, and leave it as ciphertext. Every mutation names which App it is for.
+ * Settings › Integrations › GitHub App (core/settings/github-app.ts). The
+ * page gets the manifest and state to POST to github.com, and ids back; the
+ * App's key and secrets only ever reach the server, and leave it as ciphertext.
  */
 export const fetchGithubAppStatus = readFn.handler(
   async ({ context }): Promise<GithubAppStatus> => {
     const { githubAppStatus } = await import('../core/settings/github-app')
-    return githubAppStatus(await context.ctx(), 'builds')
+    return githubAppStatus(await context.ctx())
   },
 )
-
-export const fetchRunnersAppStatus = readFn.handler(
-  async ({ context }): Promise<GithubAppStatus> => {
-    const { githubAppStatus } = await import('../core/settings/github-app')
-    return githubAppStatus(await context.ctx(), 'runners')
-  },
-)
-
-const appKind = withMessage(literal(...GITHUB_APP_KINDS), 'expected builds or runners')
-const githubAppOfKind = withMessage(obj({ kind: appKind }), 'expected builds or runners')
 
 const githubAppStart = withMessage(
   obj({
-    kind: appKind,
     name: withMessage(strMax(200), 'expected an App name'),
     replace: withMessage(optional(bool, false), 'expected replace to be true or false'),
   }),
@@ -164,26 +141,24 @@ export const pasteAppKeyFn = adminFn
     return pasteAppKey(await context.ctx(), context.actor, data)
   })
 
-export const retryGithubApplyFn = adminFn
-  .validator(asValidator(githubAppOfKind))
-  .handler(async ({ data, context }): Promise<GithubAppApply> => {
-    const { retryPendingApply } = await import('../core/settings/github-app')
-    return retryPendingApply(await context.ctx(), context.actor, data.kind)
-  })
+export const retryGithubApplyFn = adminFn.handler(async ({ context }): Promise<GithubAppApply> => {
+  const { retryPendingApply } = await import('../core/settings/github-app')
+  return retryPendingApply(await context.ctx(), context.actor)
+})
 
 /**
  * Forget a created App's pending Apply. The enabled flag is checked in
  * core/settings/github-app.ts, like every other App mutation.
  */
-export const discardGithubPendingApplyFn = adminFn
-  .validator(asValidator(githubAppOfKind))
-  .handler(async ({ data, context }): Promise<GithubAppDiscard> => {
+export const discardGithubPendingApplyFn = adminFn.handler(
+  async ({ context }): Promise<GithubAppDiscard> => {
     const { discardPendingApply } = await import('../core/settings/github-app')
-    return discardPendingApply(await context.ctx(), context.actor, data.kind)
-  })
+    return discardPendingApply(await context.ctx(), context.actor)
+  },
+)
 
 /**
- * Where GitHub's setup redirect lands after the first App is installed or its
+ * Where GitHub's setup redirect lands after the App is installed or its
  * repositories change. The query's installation_id is never read — anyone can
  * type one into a link — so all this does is ask the host's minter to look
  * now; the minter finds the installation on its own.

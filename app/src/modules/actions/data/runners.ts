@@ -78,9 +78,7 @@ type RunnerRun = {
 }
 
 export type RunnersHere = {
-  /** The runners App as site.json names it; null when none has been created. */
-  app: { slug: string; installUrl: string } | null
-  /** Whether the host's half is in the running system (the App's Apply has landed). */
+  /** Whether the host can register a runner: the GitHub App exists and its verb is in the running system. */
   configured: boolean
   machines: RunnerMachine[]
   queue: QueuedJob[]
@@ -158,8 +156,6 @@ const DAY_MS = 24 * 60 * 60_000
 /** The runners the box runs on its machines (core/runners/). */
 async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
   const [
-    { readCommittedSite },
-    { installUrl },
     { runnersConfigured },
     repo,
     { allNodeRows },
@@ -167,8 +163,6 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
     { machineLabels, parallelOf },
     { lastPass },
   ] = await Promise.all([
-    import('../../../host/contract/domains/site-doc'),
-    import('../../../lib/github-app'),
     import('../../../host/runners/github'),
     import('../../../lib/repo/runners'),
     import('../../../lib/repo/nodes'),
@@ -176,14 +170,12 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
     import('../../../lib/runners'),
     import('../../../core/runners/dispatch'),
   ])
-  const [site, rows, queued, runs, jobs] = await Promise.all([
-    readCommittedSite(),
+  const [rows, queued, runs, jobs] = await Promise.all([
     allNodeRows().catch(() => []),
     repo.queuedJobs().catch(() => []),
     repo.recentRunners(30).catch(() => []),
     repo.jobsSince(new Date(now - 30 * DAY_MS)).catch(() => []),
   ])
-  const app = site.ok ? (site.value.doc.github?.runnersApp ?? null) : null
   const on = rows.filter((n) => n.state === 'approved' && n.policy.runners === true)
   const nameOf = new Map(rows.map((n) => [n.id, n.policy.displayName?.trim() || n.hostname]))
   const machines = await Promise.all(
@@ -222,7 +214,6 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
       : best
   }, null)
   return {
-    app: app === null ? null : { slug: app.slug, installUrl: installUrl(app.slug) },
     configured: runnersConfigured(ctx),
     machines,
     queue: queued.map((j) => ({

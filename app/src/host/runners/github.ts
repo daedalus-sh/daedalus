@@ -6,7 +6,7 @@ import type { Result } from '../../lib/result'
 
 // The app's side of the host's `runner-github` verb
 // (nix/stacks/daedalus/host/runner-github.sh): ask root to register one
-// just-in-time runner on a repository, or to remove one. The runners App's key
+// just-in-time runner on a repository, or to remove one. The App's key
 // and its tokens never enter this container. What comes back from a
 // registration is the runner's one-job config, read from the directory only
 // root writes and handed straight to the machine that will run it
@@ -16,7 +16,7 @@ const VERB = 'runner-github'
 /** The unit's own two minutes, and the helper's minute. */
 const WAIT_MS = 185_000
 
-/** Whether this box has a runners App at all: its verb's output directory is mounted. */
+/** Whether this box can register a runner: the verb's output directory is mounted, which waits for the GitHub App. */
 export function runnersConfigured(ctx: Pick<Ctx, 'env'>): boolean {
   return (ctx.env('RUNNER_JIT_DIR') ?? '') !== ''
 }
@@ -46,7 +46,7 @@ export async function registerRunner(
   input: { repo: string; name: string; labels: string[] },
 ): Promise<Result<Registered>> {
   const dir = ctx.env('RUNNER_JIT_DIR') ?? ''
-  if (dir === '') return { ok: false, reason: 'this box has no runners App' }
+  if (dir === '') return { ok: false, reason: 'this box has no GitHub App' }
   const ran = await run(ctx, { op: 'jit', ...input })
   if (!ran.ok) return ran
   let raw: unknown

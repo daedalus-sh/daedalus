@@ -7,12 +7,14 @@
 #
 # Registering a runner on a repository takes `administration: write` there:
 # the permission that also changes the repository's settings and deletes it.
-# It belongs to a second GitHub App that holds nothing else (the runners App,
-# site.json `github.runnersApp`), installed only on the repositories whose
-# jobs may run on the operator's machines, and its key is read here alone,
-# like the first App's (host/github-token.sh). The token this mints is
-# narrowed to `administration: write` on the ONE repository asked for, used
-# for one call and revoked before the script ends. It is never published.
+# The GitHub App holds it on every repository it is installed on, and its key
+# is read on the host alone (host/github-token.sh). The token every other
+# reader uses is minted without it; the one minted here is narrowed to
+# `administration: write` on the ONE repository asked for, used for one call
+# and revoked before the script ends. It is never published.
+#
+# A public repository is refused: anyone may open a pull request there, and a
+# job runs as the operator on the operator's machine.
 #
 # What crosses to the container is what GitHub answers a registration with:
 # the just-in-time config, a credential for one runner that takes one job
@@ -66,7 +68,7 @@ find "$OUT_DIR" -maxdepth 1 -type f -name '*.json' -mmin +2 -delete 2>/dev/null 
 # $GH_TMP/token.json); otherwise the run is refused or failed here.
 mint_admin() {
   if ! gh_app_auth; then
-    echo "the runners App's key could not sign" >&2
+    echo "the GitHub App's key could not sign" >&2
     exit 1
   fi
   local rc=0
@@ -77,11 +79,11 @@ mint_admin() {
   *) refuse "GitHub could not be asked: $GH_ERROR" ;;
   esac
   jq -cn --arg repo "$REPO" \
-    '{permissions: {administration: "write"}, repositories: [$repo]}' >"$GH_TMP/want.json"
+    '{permissions: {administration: "write", metadata: "read"}, repositories: [$repo]}' >"$GH_TMP/want.json"
   if ! gh_mint "$GH_TMP/want.json"; then
     # 422 is GitHub's answer for a repository the installation does not hold.
     if [ "$GH_STATUS" = 422 ]; then
-      refuse "the runners App is not installed on $OWNER/$REPO, or was not granted administration there"
+      refuse "the GitHub App is not installed on $OWNER/$REPO, or was not granted Administration there (accept the new permission in the App's installation on GitHub)"
     fi
     refuse "GitHub could not be asked: $GH_ERROR"
   fi
@@ -111,6 +113,15 @@ jit)
   fi
 
   mint_admin
+  # Private repositories only; the token can read the one it was minted for.
+  if ! gh_api GET "/repos/$OWNER/$REPO" "$GH_TMP/token.curlrc"; then
+    drop_token
+    refuse "GitHub could not be asked: $GH_ERROR"
+  fi
+  if [ "$GH_STATUS" != 200 ] || ! jq -e '.private == true' "$GH_TMP/body" >/dev/null 2>&1; then
+    drop_token
+    refuse "$OWNER/$REPO is not a private repository, so no runner is registered on it"
+  fi
   jq -c --arg name "$NAME" \
     '{name: $name, runner_group_id: 1, labels: .labels, work_folder: "_work"}' \
     <<<"$PAYLOAD" >"$GH_TMP/jit-request.json"

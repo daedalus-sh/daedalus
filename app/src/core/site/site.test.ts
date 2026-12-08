@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decodeSiteDocument } from '../../host/contract/domains/site-doc'
 import { changesBetween, getField } from './'
-import { renderSiteFile, type SiteDocument, type SiteGithubApp, siteGithubApp } from './file'
+import { renderSiteFile, type SiteDocument, type SiteGithubApp } from './file'
 
 // The renderer and the decoder are two halves of one contract: what one
 // writes the other must read back unchanged, or the Site tab reports a
@@ -285,68 +285,6 @@ describe('the github block', () => {
     const parsed = JSON.parse(renderSiteFile(withApp)) as { github: { app: { id: unknown } } }
     parsed.github.app.id = '123456'
     expect(() => decodeSiteDocument(parsed)).toThrow(/github\.app\.id/)
-  })
-})
-
-describe('github.runnersApp', () => {
-  const RUNNERS: SiteGithubApp = {
-    id: 222_333,
-    slug: 'box-daedalus-runners',
-    clientId: 'Iv23liRUNNERS',
-    htmlUrl: 'https://github.com/apps/box-daedalus-runners',
-    owner: APP.owner,
-    ownerId: APP.ownerId,
-  }
-  const both: SiteDocument = {
-    ...doc,
-    github: { app: APP, trustedAccounts: [{ login: 'a', id: 1 }], runnersApp: RUNNERS },
-  }
-
-  it('round-trips beside the first App and the trusted accounts, losing none', () => {
-    const bytes = renderSiteFile(both)
-    expect(reRender(bytes)).toBe(bytes)
-    expect(decodeSiteDocument(JSON.parse(bytes))).toEqual(both)
-    expect(JSON.parse(bytes).github).toEqual({
-      app: APP,
-      runnersApp: RUNNERS,
-      trustedAccounts: [{ login: 'a', id: 1 }],
-    })
-    expect(siteGithubApp(both, 'builds')).toEqual(APP)
-    expect(siteGithubApp(both, 'runners')).toEqual(RUNNERS)
-  })
-
-  it('is written only once there is one, so a file from before it keeps its bytes', () => {
-    const before = renderSiteFile({ ...doc, github: { app: APP, trustedAccounts: [] } })
-    expect(before).not.toContain('runnersApp')
-    expect(
-      renderSiteFile({ ...doc, github: { app: APP, trustedAccounts: [], runnersApp: null } }),
-    ).toBe(before)
-    expect(reRender(before)).toBe(before)
-    expect(siteGithubApp(decodeSiteDocument(JSON.parse(before)), 'runners')).toBeNull()
-    expect(siteGithubApp(doc, 'runners')).toBeNull()
-  })
-
-  it('stands alone on a box with no first App', () => {
-    const alone = renderSiteFile({
-      ...doc,
-      github: { app: null, trustedAccounts: [], runnersApp: RUNNERS },
-    })
-    expect(JSON.parse(alone).github).toEqual({ app: null, runnersApp: RUNNERS })
-    expect(reRender(alone)).toBe(alone)
-  })
-
-  it('writes only the identifiers, and survives an edit of another field', () => {
-    const reply = { ...RUNNERS, pem: '-----BEGIN RSA PRIVATE KEY-----', webhook_secret: 'hook' }
-    const bytes = renderSiteFile({
-      ...doc,
-      github: { app: APP, trustedAccounts: [{ login: 'a', id: 1 }], runnersApp: reply },
-    })
-    expect(bytes).toBe(renderSiteFile(both))
-    const untrusting: SiteDocument = {
-      ...both,
-      github: { app: APP, trustedAccounts: [], runnersApp: RUNNERS },
-    }
-    expect(changesBetween(both, untrusting)).toEqual(['github.trustedAccounts'])
   })
 })
 

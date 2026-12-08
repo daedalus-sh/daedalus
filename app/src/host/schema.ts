@@ -778,7 +778,7 @@ export type NodePolicy = {
   hardware?: { case?: string; cooler?: string; psu?: string; finish?: string }
   /**
    * The machine runs GitHub Actions runners for the box (core/runners/): a
-   * job of a repository the runners App is installed on runs there as the
+   * job of a private repository the GitHub App is installed on runs there as the
    * machine's logged-in user. Unset is off.
    */
   runners?: boolean
@@ -933,7 +933,7 @@ export const aoeNames = pgTable(
 
 // ── GitHub Actions runners (core/runners/) ───────────────────────────────────
 //
-// Jobs that ask for a self-hosted runner, as the runners App's `workflow_job`
+// Jobs that ask for a self-hosted runner, as the GitHub App's `workflow_job`
 // deliveries tell them, and the runners the box started for them on the
 // operator's machines.
 //

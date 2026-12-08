@@ -25,7 +25,6 @@ let
     workspaceVars
     workspaceRuntimeInputs
     githubAppField
-    runnersAppField
     runnerJitDir
     githubTokenDir
     ;
@@ -383,7 +382,7 @@ let
     ];
   };
 
-  # The runners App's one verb. host/runner-github.sh opens with why.
+  # The runners' one verb, as the GitHub App. host/runner-github.sh opens with why.
   runnerGithubScript = mkAgent {
     name = "daedalus-runner-github";
     runtimeInputs = [
@@ -396,9 +395,9 @@ let
       pkgs.util-linux # setpriv, for lib.sh's operator-side check
     ];
     vars = operatorVars // {
-      PEM = config.sops.secrets."github-runners-app-pem".path;
-      CLIENT_ID = runnersAppField "clientId";
-      OWNER = runnersAppField "owner";
+      PEM = config.sops.secrets."github-app-pem".path;
+      CLIENT_ID = githubAppField "clientId";
+      OWNER = githubAppField "owner";
       # The trusted constant, never site.json's copy.
       OWNER_ID = config.fleet.github.expectedOwnerId;
       OUT_DIR = runnerJitDir;

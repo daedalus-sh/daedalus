@@ -1,25 +1,21 @@
-# daedalus-runners — the runners GitHub App's host half: its credentials, the
-# webhook-secret copy and the one root verb that registers a just-in-time
-# Actions runner on a repository (host/runner-github.sh, which opens with why
-# the key stays on the host). Everything waits for
-# site/vault/github-runners-app.sops to be in the flake. The runners
-# themselves run on the operator's other machines, through the agent
-# (agent/README.md "GitHub runners"); nothing here runs a job. Part of the
-# daedalus stack (daedalus.nix holds the switch, and asserts the App's two
-# halves agree); never imports its siblings.
+# daedalus-runners — the host half of GitHub Actions runners: the one root
+# verb that registers a just-in-time runner on a repository as the GitHub App
+# (host/runner-github.sh, which opens with why the key stays on the host),
+# and the directory it answers in. It waits for the App
+# (daedalus-github.nix holds its credentials). The runners themselves run on
+# the operator's other machines, through the agent (agent/README.md "GitHub
+# runners"); nothing here runs a job. Part of the daedalus stack; never
+# imports its siblings.
 {
   config,
   lib,
   pkgs,
-  mkSecretRender,
   ...
 }:
 
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
-    runnersAppVault
-    haveRunnersApp
-    runnersRenderDir
+    haveGithubApp
     runnerJitDir
     mkRootVerb
     ;
@@ -27,48 +23,9 @@ let
 in
 
 {
-  config = lib.mkIf (config.fleet.modules.daedalus.enable && haveRunnersApp) (
+  config = lib.mkIf (config.fleet.modules.daedalus.enable && haveGithubApp) (
     lib.mkMerge [
       {
-        # One sops JSON file, the first App's shape: `pem`, `webhookSecret`,
-        # `clientSecret` (unused). The key is read where it is decrypted, by
-        # the root verb below.
-        sops.secrets."github-runners-app-pem" = {
-          sopsFile = runnersAppVault;
-          format = "json";
-          key = "pem";
-          owner = "root";
-          mode = "0400";
-        };
-        sops.secrets."github-runners-app-webhook-secret" = {
-          sopsFile = runnersAppVault;
-          format = "json";
-          key = "webhookSecret";
-          owner = "root";
-          mode = "0400";
-          restartUnits = [
-            "daedalus-github-runners-render.service"
-            "podman-app-daedalus.service"
-          ];
-        };
-
-        # The webhook secret's copy, the container's /github-runners: `install`
-        # of the decrypted file, never the heredoc, for the first App's reason
-        # (daedalus-github.nix: an HMAC keyed on "secret\n" rejects everything).
-        systemd.services.daedalus-github-runners-render = mkSecretRender {
-          description = "Copy the runners GitHub App's webhook secret for daedalus to verify deliveries";
-          gates = [ "podman-app-daedalus.service" ];
-          dir = runnersRenderDir;
-          file = "${runnersRenderDir}/source";
-          mode = "0444";
-          prep = ''
-            install -m 0400 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} ${
-              config.sops.secrets."github-runners-app-webhook-secret".path
-            } ${runnersRenderDir}/webhook-secret
-          '';
-          content = "webhook-secret: copied from the sops secret github-runners-app-webhook-secret (site/vault/github-runners-app.sops, key webhookSecret)";
-        };
-
         # Where the verb publishes a runner's config: root's alone to write,
         # so nothing the container controls can be planted at a name; `d` with
         # no age, the script prunes what is older than two minutes itself.

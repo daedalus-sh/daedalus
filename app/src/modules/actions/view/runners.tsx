@@ -209,9 +209,8 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
         )
       ) : (
         <p className="m-0 text-[0.8rem] leading-[1.5]">
-          The build App may not list a repository's runners: that needs{' '}
-          <span className={MONO}>administration: read</span>. The runners this box starts are listed
-          above, and each removes itself from GitHub after its job.
+          The token this page reads GitHub with may not list a repository's runners. The runners
+          this box starts are listed above, and each removes itself from GitHub after its job.
         </p>
       )}
       {d.canListRunners && (
@@ -244,13 +243,13 @@ function HowARunnerHereWorksBoard() {
         </li>
         <li>
           <b className="[font-weight:560]">Private repositories only.</b> A job runs with the
-          account's own rights on that machine. Never install the App on a repository that strangers
-          can open pull requests against.
+          account's own rights on that machine, so the box registers no runner on a public
+          repository, where anyone may open a pull request.
         </li>
         <li>
-          <b className="[font-weight:560]">A second, narrow App.</b> Registering a runner needs{' '}
-          <span className={MONO}>administration: write</span>, so runners have their own App,
-          installed only where you choose. Its key stays with root on the box.
+          <b className="[font-weight:560]">One token per runner.</b> Registering a runner needs{' '}
+          <span className={MONO}>administration: write</span>. Only root on the box mints a token
+          with it, for one repository, and revokes it in the same step.
         </li>
       </ul>
       <p className={FOOT}>

@@ -23,15 +23,6 @@ import { env } from '../../env'
 // settings page edits against. The mount holds only the directory, never the
 // repository root.
 
-const githubApp = obj({
-  id: int,
-  slug: str,
-  clientId: str,
-  htmlUrl: str,
-  owner: str,
-  ownerId: int,
-})
-
 const shape = obj({
   schemaVersion: literal('1'),
   identity: obj({
@@ -117,13 +108,19 @@ const shape = obj({
   // A file from before the App reads as none, and renders without it.
   github: optional(
     obj({
-      app: nullable(githubApp),
+      app: nullable(
+        obj({
+          id: int,
+          slug: str,
+          clientId: str,
+          htmlUrl: str,
+          owner: str,
+          ownerId: int,
+        }),
+      ),
       trustedAccounts: optional(arrayOf(obj({ login: str, id: int })), []),
-      // The runners App. Absent stays absent, like `auth`: a file from before
-      // it re-renders to its own bytes.
-      runnersApp: optional(nullable(githubApp), undefined),
     }),
-    { app: null, trustedAccounts: [], runnersApp: undefined },
+    { app: null, trustedAccounts: [] },
   ),
 })
 
