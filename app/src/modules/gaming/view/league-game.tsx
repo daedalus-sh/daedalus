@@ -62,7 +62,7 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
           <th className={NUM_CELL}>CS</th>
           <th className={NUM_CELL}>Damage</th>
           <th className={NUM_CELL}>Gold</th>
-          <th className="text-left">Items</th>
+          <th className="pl-5 text-left">Items</th>
         </tr>
       </thead>
       <tbody>
@@ -93,7 +93,7 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
             <td className={NUM_CELL}>{num(p.cs)}</td>
             <td className={NUM_CELL}>{compact(p.damage)}</td>
             <td className={NUM_CELL}>{compact(p.gold)}</td>
-            <td>
+            <td className="pl-5">
               <Items ids={p.items} patch={patch} />
             </td>
           </tr>

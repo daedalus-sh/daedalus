@@ -2,7 +2,7 @@ import { Ago } from '../../../components/ago'
 import { NUM_CELL } from '../../../components/modules/parts'
 import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '../../../components/table'
 import { CAPTION, MONO } from '../../../components/tokens'
-import { Board, Chip, Facts, Measures } from '../../../components/viz'
+import { Board, Chip, Measures } from '../../../components/viz'
 import { compact, duration, num } from '../../../lib/format'
 import type { LivePlayer, LiveSummary, LiveTeam } from '../../../lib/league/summary'
 import { ChampIcon, Items, KdaCell } from './league-parts'
@@ -96,7 +96,7 @@ function TeamTable({
           <th className="text-left">{mine ? 'Your team' : 'Enemy team'}</th>
           <th className={NUM_CELL}>K / D / A</th>
           <th className={NUM_CELL}>CS</th>
-          <th className="text-left">Items</th>
+          <th className="pl-5 text-left">Items</th>
           <th className={NUM_CELL}>Value</th>
         </tr>
       </thead>
@@ -110,7 +110,7 @@ function TeamTable({
               <KdaCell k={p.kills} d={p.deaths} a={p.assists} />
             </td>
             <td className={NUM_CELL}>{p.cs}</td>
-            <td>
+            <td className="pl-5">
               <Items ids={slots(p)} patch={patch} />
             </td>
             <td className={NUM_CELL}>{compact(p.itemGold)}</td>
@@ -150,18 +150,30 @@ function PlayerCell({ p, id, me }: { p: LivePlayer; id: number | null; me: boole
 
 /** The active player's champion stats, as the game reports them. */
 function MyStatsBoard({ live }: { live: LiveSummary }) {
-  const rows = Object.entries(live.me.stats)
-    .filter(([, v]) => typeof v === 'number')
-    .map(([k, v]) => ({
-      k: k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
-      v: num(v as number, 2),
-    }))
+  const st = live.me.stats as Record<string, unknown>
+  const v = (k: string) => (typeof st[k] === 'number' ? (st[k] as number) : null)
+  const pair = (a: string, b: string) => (v(a) === null ? null : `${num(v(a))} / ${num(v(b))}`)
+  const items = [
+    { k: 'Health', v: pair('currentHealth', 'maxHealth') },
+    { k: 'Mana or energy', v: v('resourceMax') ? pair('resourceValue', 'resourceMax') : null },
+    { k: 'Attack damage', v: v('attackDamage') === null ? null : num(v('attackDamage')) },
+    { k: 'Ability power', v: v('abilityPower') === null ? null : num(v('abilityPower')) },
+    { k: 'Armor', v: v('armor') === null ? null : num(v('armor')) },
+    { k: 'Magic resist', v: v('magicResist') === null ? null : num(v('magicResist')) },
+    { k: 'Attack speed', v: v('attackSpeed') === null ? null : num(v('attackSpeed'), 2) },
+    { k: 'Move speed', v: v('moveSpeed') === null ? null : num(v('moveSpeed')) },
+    { k: 'Ability haste', v: v('abilityHaste') === null ? null : num(v('abilityHaste')) },
+    {
+      k: 'Crit chance',
+      v: v('critChance') === null ? null : `${num((v('critChance') ?? 0) * 100)}%`,
+    },
+  ].filter((x): x is { k: string; v: string } => x.v !== null)
   return (
     <Board title="Your champion" span={6} aside={`level ${num(live.me.level)}`}>
-      {rows.length === 0 ? (
+      {items.length === 0 ? (
         <p className={CAPTION}>The game reports no stats while spectating.</p>
       ) : (
-        <Facts rows={rows} />
+        <Measures items={items} />
       )}
     </Board>
   )
