@@ -90,6 +90,11 @@ const SECTIONS: DocSection[] = [
         body: "macOS 13 or newer. Download the disk image (Download for Mac on the home page, or daedalus-agent-macos.dmg from the newest release), drag Daedalus Agent into Applications and open it. One administrator prompt says what it installs and for whom.",
       },
       {
+        name: "A Mac, with Homebrew",
+        body: "The same app, from the tap santiagotoscanini/tap. Then open Daedalus Agent from Applications once, as above. It updates itself; brew upgrade --cask --greedy daedalus-agent moves it too.",
+        code: ["brew install --cask santiagotoscanini/tap/daedalus-agent"],
+      },
+      {
         name: "Windows",
         body: "From an administrator PowerShell. It installs the service and the tray, and starts them. Nothing opens in the firewall.",
         code: ["Set-ExecutionPolicy -Scope Process Bypass -Force", "irm https://daedalus.toscanini.me/install.ps1 | iex"],

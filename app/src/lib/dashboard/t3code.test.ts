@@ -236,6 +236,20 @@ describe('the T3 Code status file', () => {
     expect((await readT3Code(ctx())).status?.update).toMatchObject({ current: false, blocked })
   })
 
+  it('reads a newer release that could not be resolved at all: blocked, without values', async () => {
+    const now = Date.now()
+    const blocked = 'pnpm-lock.yaml in 0.1.9 does not match its package.json.'
+    await writeFile(
+      path,
+      JSON.stringify({ ...full(now), update: ready(now, { blocked, values: null }) }),
+    )
+    expect((await readT3Code(ctx())).status?.update).toMatchObject({
+      current: false,
+      blocked,
+      values: null,
+    })
+  })
+
   it('drops an update that does not match, and keeps the rest of the reading', async () => {
     const now = Date.now()
     const bad: unknown[] = [

@@ -384,6 +384,15 @@ install changes only with `--replace-operator`. "Uninstall Daedalus
 Agent…" logs the Mac out and removes the jobs and both copies of the app;
 the data directory stays.
 
+The same app comes from Homebrew, as a cask in the tap
+[santiagotoscanini/tap](https://github.com/santiagotoscanini/homebrew-tap),
+which follows the newest stable `agent-v*` release by itself; open it once
+from Applications afterwards, as above:
+
+```sh
+brew install --cask santiagotoscanini/tap/daedalus-agent
+```
+
 On Linux, or a Mac with nobody at it, from a terminal, as the user whose
 Claude Code should run there:
 

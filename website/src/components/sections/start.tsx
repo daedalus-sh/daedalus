@@ -6,7 +6,8 @@
  * screen the two swap looks, so the filled one is the setup notes and the download says to open the
  * page on a Mac. Step 2's title carries the three systems the app joins, filled and matched by eye
  * rather than by box, the Mac in ink-1 because it is ready and the other two in ink-4 because they
- * are next. No commands anywhere. The close is what daedalus costs (nothing) and what an address
+ * are next. No commands anywhere: Homebrew is a link under the download to the setup notes, which
+ * carry its line. The close is what daedalus costs (nothing) and what an address
  * for the apps does. */
 
 import { Link } from "@tanstack/react-router";
@@ -88,7 +89,12 @@ export function Start() {
               </a>
               {/* where the download cannot run, the page says where it can */}
               <p className="t-caption start-onmac">Open this page on your Mac to download.</p>
-              <p className="t-caption start-req">macOS 13 or newer</p>
+              <p className="t-caption start-req">
+                macOS 13 or newer ·{" "}
+                <Link to="/docs" hash="computers" activeProps={{}} className="start-link">
+                  or with Homebrew
+                </Link>
+              </p>
             </div>
           </li>
           <li>

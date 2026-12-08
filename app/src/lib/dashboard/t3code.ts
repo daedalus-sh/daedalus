@@ -92,9 +92,17 @@ export type T3Update =
       current: false
       version: string
       checkedAt: string | null
-      /** Why it cannot be built yet, in the host's words. Null: ready. */
-      blocked: string | null
+      blocked: null
       values: T3PinValues
+    }
+  | {
+      current: false
+      version: string
+      checkedAt: string | null
+      /** Why it cannot be built yet, in the host's words. */
+      blocked: string
+      /** What was resolved before it stopped; null when the release could not be resolved. */
+      values: T3PinValues | null
     }
 
 export type T3Status = {
@@ -245,14 +253,13 @@ const update: Decoder<T3Update | null> = (v) => {
   if (blocked !== undefined && blocked !== null && typeof blocked !== 'string') return null
   const values = pinValues(o.values)
   // The button names `version`; the values must be that release's.
-  if (values === null || values.version !== version) return null
-  return {
-    current: false,
-    version,
-    checkedAt: at,
-    blocked: typeof blocked === 'string' && blocked !== '' ? blocked : null,
-    values,
+  if (values !== null && values.version !== version) return null
+  if (typeof blocked === 'string' && blocked !== '') {
+    return { current: false, version, checkedAt: at, blocked, values }
   }
+  // Ready to apply only with every value.
+  if (values === null) return null
+  return { current: false, version, checkedAt: at, blocked: null, values }
 }
 
 const document = obj({
