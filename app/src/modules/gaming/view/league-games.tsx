@@ -18,6 +18,9 @@ import { ChampIcon, KdaCell, kda, Result } from './league-parts'
 /** The games the form is read over. */
 const FORM_GAMES = 20
 
+/** A game without a result, started this recently, is taken to be in play. */
+const PLAYING_MS = 90 * 60_000
+
 export function FormBoard({ games }: { games: GameListItem[] }) {
   const recent = games
     .filter((g) => g.summary.result === 'win' || g.summary.result === 'loss')
@@ -161,7 +164,14 @@ export function GamesBoard({ games }: { games: GameListItem[] }) {
               const s = g.summary
               const isOpen = open?.gameId === g.gameId
               const perMin =
-                s.cs !== null && s.durationSecs ? num(s.cs / (s.durationSecs / 60), 1) : null
+                s.cs != null && s.durationSecs ? num(s.cs / (s.durationSecs / 60), 1) : null
+              // No result yet: the game is being played (its numbers are the live
+              // board's, the row's are only the last saved), or it was left.
+              const unfinished = s.result !== 'win' && s.result !== 'loss'
+              const playing =
+                unfinished &&
+                g.startedAt !== null &&
+                Date.now() - Date.parse(g.startedAt) < PLAYING_MS
               return (
                 <Fragment key={g.gameId}>
                   <tr
@@ -188,23 +198,37 @@ export function GamesBoard({ games }: { games: GameListItem[] }) {
                       </span>
                     </td>
                     <td>
-                      <Result result={s.result} />
+                      {unfinished ? (
+                        <Chip tone={playing ? 'accent' : 'muted'}>
+                          {playing ? 'Playing now' : 'Unfinished'}
+                        </Chip>
+                      ) : (
+                        <Result result={s.result} />
+                      )}
                     </td>
-                    <td className={NUM_CELL}>
-                      <KdaCell k={s.kills} d={s.deaths} a={s.assists} />
-                    </td>
-                    <td className={NUM_CELL}>
-                      <span className="flex flex-col items-end leading-tight">
-                        <span>{num(s.cs)}</span>
-                        {perMin !== null && (
-                          <span className="text-[0.7rem] text-muted-foreground">
-                            {perMin} a min
+                    {unfinished ? (
+                      <td colSpan={4} className={`${NUM_CELL} text-muted-foreground`}>
+                        {playing ? 'the scoreboard above is live' : 'no result recorded'}
+                      </td>
+                    ) : (
+                      <>
+                        <td className={NUM_CELL}>
+                          <KdaCell k={s.kills} d={s.deaths} a={s.assists} />
+                        </td>
+                        <td className={NUM_CELL}>
+                          <span className="flex flex-col items-end leading-tight">
+                            <span>{num(s.cs)}</span>
+                            {perMin !== null && (
+                              <span className="text-[0.7rem] text-muted-foreground">
+                                {perMin} a min
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    </td>
-                    <td className={NUM_CELL}>{compact(s.gold)}</td>
-                    <td className={NUM_CELL}>{duration(s.durationSecs)}</td>
+                        </td>
+                        <td className={NUM_CELL}>{compact(s.gold)}</td>
+                        <td className={NUM_CELL}>{duration(s.durationSecs)}</td>
+                      </>
+                    )}
                     <td className="text-right text-muted-foreground">
                       {loading === g.gameId ? '…' : isOpen ? '▾' : '▸'}
                     </td>

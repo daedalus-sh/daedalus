@@ -213,7 +213,7 @@ function EventsBoard({ live }: { live: LiveSummary }) {
                 </td>
                 <td>
                   <span className={CELL_NAME}>{EVENT[e.name] ?? e.name}</span>
-                  <span className={CELL_SUB}>{eventDetail(e.detail)}</span>
+                  <span className={`${CELL_SUB} ml-2`}>{eventDetail(e.detail)}</span>
                 </td>
               </tr>
             ))}
