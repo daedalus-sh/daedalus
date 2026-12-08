@@ -465,6 +465,14 @@ export function controller(): ControllerClient {
       // (core/nodes.ts `applyNodePolicyRequest`).
       onEvent: (event) => {
         const id = event.p.id
+        // A League frame from a machine (core/league/ingest.ts): kept in order there.
+        if (event.e === 'nodes.league') {
+          const frame = event.p.frame
+          void import('../../core/league/ingest')
+            .then((m) => m.ingest(id, frame))
+            .catch(() => undefined)
+          return
+        }
         void Promise.all([import('../../core/nodes'), import('../../core/ctx')])
           .then(async ([m, c]) =>
             event.e === 'nodes.left'

@@ -89,6 +89,8 @@ pub struct Shared {
     pub claude: Arc<ClaudeHub>,
     pub telemetry: Arc<TelemetryHub>,
     pub providers: Arc<ProvidersHub>,
+    /// League of Legends frames waiting for the link (node/league/).
+    pub league: Arc<crate::node::league::LeagueHub>,
     pub link: Arc<LinkHub>,
     pub update: Arc<UpdateState>,
     pub power: Arc<PowerHub>,
@@ -112,6 +114,7 @@ impl Shared {
             claude: Arc::default(),
             telemetry: Arc::default(),
             providers: Arc::default(),
+            league: Arc::default(),
             link: Arc::new(LinkHub::new(stop.clone())),
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),

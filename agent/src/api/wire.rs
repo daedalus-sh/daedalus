@@ -26,7 +26,7 @@ use crate::claude::{Report, Roster, SessionAction, Summary};
 use crate::core::config::{Mode, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
-use crate::link::wire::{Command, Hello, NodeState, Policy, PolicyRequest};
+use crate::link::wire::{Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest};
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
 
@@ -99,6 +99,10 @@ pub enum ApiEvent {
     /// app decides, and its next set carries it.
     #[serde(rename = "nodes.policy_request")]
     NodesPolicyRequest(NodePolicyRequest),
+    /// One League of Legends reading from a machine (node/league/), handed
+    /// on as it came: the controller keeps none of it.
+    #[serde(rename = "nodes.league")]
+    NodesLeague(NodeLeague),
 }
 
 // ── the methods ───────────────────────────────────────────────────────────
@@ -612,6 +616,16 @@ pub struct NodeLeft {
 pub struct NodePolicyRequest {
     pub id: String,
     pub changes: PolicyRequest,
+}
+
+/// `nodes.league`'s payload: machine `id` read `frame` (link/wire.rs
+/// `LeagueFrame`). Lost when no subscriber takes it; the machine pushes
+/// every key again every few minutes.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NodeLeague {
+    pub id: String,
+    pub frame: LeagueFrame,
 }
 
 /// How a verb ended.
@@ -1191,6 +1205,19 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             changes: PolicyRequest {
                 santree: Some(false),
                 ..Default::default()
+            },
+        })),
+    ));
+    out.push((
+        "event.nodes.league".into(),
+        v(&ApiEvent::NodesLeague(NodeLeague {
+            id: "0123456789abcdef".into(),
+            frame: LeagueFrame {
+                seq: 7,
+                at: "2026-12-08T21:04:05Z".into(),
+                kind: crate::link::wire::LeagueKind::Lcu,
+                key: "/lol-gameflow/v1/gameflow-phase".into(),
+                body: serde_json::json!("InProgress"),
             },
         })),
     ));

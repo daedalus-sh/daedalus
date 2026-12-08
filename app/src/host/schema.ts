@@ -776,3 +776,77 @@ export type NodePolicy = {
    */
   hardware?: { case?: string; cooler?: string; psu?: string; finish?: string }
 }
+
+// ── League of Legends (core/league/) ─────────────────────────────────────────
+//
+// What the machines' agents read from the League client and game
+// (agent/src/node/league/), as the controller hands it over (`nodes.league`).
+// Three tables, by how long each thing is worth keeping:
+//
+// - league_latest: the newest body of every key each machine pushed — the
+//   client's state, each LCU endpoint, the live game — one row per key, so a
+//   page shows the whole picture after a restart. Small, overwritten.
+// - league_games: one row per game, its record kept for the last
+//   `GAMES_KEPT` games (core/league/retention.ts): what champion select,
+//   the live game and the end-of-game block said last, and the match
+//   history's full record and timeline.
+// - league_frames: every frame pushed during a game, in order, as a diff
+//   against the one before of the same key (a full body every so often), so
+//   any second of the game can be rebuilt — kept for the last
+//   `FRAME_GAMES` games only.
+
+export const leagueLatest = pgTable(
+  'league_latest',
+  {
+    nodeId: text('node_id').notNull(),
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    body: jsonb('body'),
+  },
+  (t) => [uniqueIndex('league_latest_key').on(t.nodeId, t.kind, t.key)],
+)
+
+export const leagueGames = pgTable(
+  'league_games',
+  {
+    gameId: bigint('game_id', { mode: 'number' }).primaryKey(),
+    nodeId: text('node_id'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** What the list shows, derived at ingest (core/league/summary.ts). */
+    summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
+    champSelect: jsonb('champ_select'),
+    session: jsonb('session'),
+    live: jsonb('live'),
+    eog: jsonb('eog'),
+    detail: jsonb('detail'),
+    timeline: jsonb('timeline'),
+    frames: integer('frames').notNull().default(0),
+  },
+  (t) => [index('league_games_recent').on(t.startedAt)],
+)
+
+export const leagueFrames = pgTable(
+  'league_frames',
+  {
+    gameId: bigint('game_id', { mode: 'number' })
+      .notNull()
+      .references(() => leagueGames.gameId, { onDelete: 'cascade' }),
+    n: integer('n').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    /** Seconds into the game, for `live` frames. */
+    gameTime: real('game_time'),
+    /** `body` is the whole body rather than a diff. */
+    full: boolean('full').notNull(),
+    body: jsonb('body'),
+  },
+  (t) => [
+    uniqueIndex('league_frames_n').on(t.gameId, t.n),
+    index('league_frames_key').on(t.gameId, t.kind, t.key),
+  ],
+)

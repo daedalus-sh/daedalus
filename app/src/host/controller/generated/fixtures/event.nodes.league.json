@@ -1,0 +1,13 @@
+{
+  "e": "nodes.league",
+  "p": {
+    "id": "0123456789abcdef",
+    "frame": {
+      "seq": 7,
+      "at": "2026-12-08T21:04:05Z",
+      "kind": "lcu",
+      "key": "/lol-gameflow/v1/gameflow-phase",
+      "body": "InProgress"
+    }
+  }
+}

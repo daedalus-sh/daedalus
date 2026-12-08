@@ -955,6 +955,7 @@ fn converse(
         apply_policy(shared, p);
     }
     let mut pushed = Pushed::default();
+    let mut league_synced = false;
     let mut heard = Instant::now();
     let mut said = Instant::now();
     // A log-out told to the controller, until it acknowledges.
@@ -996,6 +997,18 @@ fn converse(
         if state == NodeState::Approved {
             if let Err(e) = pushed.run(tls, shared, cadence) {
                 return Ended::Dropped(format!("a write failed: {e}"));
+            }
+            // League frames as they come (league/); the whole picture again
+            // the first time on each connection.
+            if !league_synced {
+                shared.league.request_resync();
+                league_synced = true;
+            }
+            for line in shared.league.drain(crate::node::league::DRAIN) {
+                if let Err(e) = tls.send(&line) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
             }
         }
         if said.elapsed() >= cadence.heartbeat {

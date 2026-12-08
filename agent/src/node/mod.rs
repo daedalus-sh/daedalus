@@ -7,6 +7,8 @@
 // Logging in to the box for a tunnel of this machine's own (tunnel/).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;
+// League of Legends, read on loopback and pushed to the box (league/).
+pub mod league;
 pub mod link;
 pub mod pair;
 pub mod power;

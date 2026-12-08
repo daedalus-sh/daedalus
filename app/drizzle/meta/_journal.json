@@ -225,6 +225,13 @@
       "when": 1794511074459,
       "tag": "0031_phone_nodes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796711500799,
+      "tag": "0032_league",
+      "breakpoints": true
     }
   ]
 }

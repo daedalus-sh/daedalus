@@ -466,6 +466,16 @@ const EVENTS: { [E in ApiEvent['e']]: Decoder<Extract<ApiEvent, { e: E }>['p']> 
       santree: absent(bool),
     }),
   }),
+  'nodes.league': obj({
+    id: nodeId,
+    frame: obj({
+      seq: int,
+      at: str,
+      kind: oneOf({ client: true, lcu: true, live: true, unknown: true }),
+      key: str,
+      body: (v) => v,
+    }),
+  }),
 }
 
 /** An event as the agent pushed it, decoded; a protocol error for one this app does not know. */

@@ -842,6 +842,24 @@ impl Registry {
                 },
                 Err(err) => bad("providers document", err),
             },
+            // Handed to the app as it came; nothing of it is kept here.
+            name::LEAGUE => match serde_json::from_value::<crate::link::wire::LeagueFrame>(p) {
+                Ok(frame) => match frame.check() {
+                    Ok(()) => {
+                        self.events
+                            .publish(&crate::api::wire::ApiEvent::NodesLeague(
+                                crate::api::wire::NodeLeague {
+                                    id: id.to_string(),
+                                    frame,
+                                },
+                            ));
+                    }
+                    Err(why) => {
+                        tracing::warn!(node = id, why, "link: a league frame refused; dropped");
+                    }
+                },
+                Err(err) => bad("league frame", err),
+            },
             _ => {}
         }
     }

@@ -87,6 +87,9 @@ pub mod name {
     /// (`nodes.policy_request`). The change is real only when the box's
     /// next `policy` carries it.
     pub const POLICY_REQUEST: &str = "policy_request";
+    /// node → controller: one reading of League of Legends (`LeagueFrame`),
+    /// handed on to the app as it came and kept by nobody here.
+    pub const LEAGUE: &str = "league";
 }
 
 /// `policy_request`'s parameters: the settings a machine's own user may ask
@@ -307,6 +310,67 @@ pub struct Hello {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub kind: Option<NodeKind>,
+}
+
+// ── League of Legends ────────────────────────────────────────────────────
+
+/// What one `league` frame read (node/league/).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LeagueKind {
+    /// The client itself: whether it runs, its phase, how it was reached.
+    Client,
+    /// One endpoint of the client's own API (the LCU), by its path.
+    Lcu,
+    /// The game's Live Client Data API (`127.0.0.1:2999`), by its path.
+    Live,
+    #[serde(other)]
+    Unknown,
+}
+
+/// node → controller (`league`): one reading of the League of Legends client
+/// or game on the machine, pushed when it changed and again every few
+/// minutes whatever it says. The controller keeps none of it: it hands each
+/// frame to the app as `nodes.league`, and the app stores what it wants.
+/// `body` is the endpoint's JSON as it answered, or null when there is
+/// nothing there now (the client closed, no lobby, the game ended).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LeagueFrame {
+    /// Counts up within one run of the agent.
+    pub seq: u64,
+    /// When it was read, RFC 3339.
+    pub at: String,
+    pub kind: LeagueKind,
+    /// The path read (`/lol-gameflow/v1/session`, `/liveclientdata/allgamedata`);
+    /// empty for `client`.
+    pub key: String,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub body: serde_json::Value,
+}
+
+/// The longest key a frame may name.
+pub const MAX_LEAGUE_KEY: usize = 512;
+
+impl LeagueFrame {
+    /// A key of printable ASCII within its bound, a short clock; the body is
+    /// bounded by the line it rides.
+    pub fn check(&self) -> Result<(), String> {
+        if self.key.len() > MAX_LEAGUE_KEY {
+            return Err(format!("a league key is at most {MAX_LEAGUE_KEY} bytes"));
+        }
+        if !self.key.bytes().all(|b| (0x21..0x7f).contains(&b)) {
+            return Err("a league key is printable ASCII without spaces".into());
+        }
+        if self.at.len() > 64 {
+            return Err("a league frame's clock is too long".into());
+        }
+        if self.kind == LeagueKind::Unknown {
+            return Err("a league frame of a kind this controller does not know".into());
+        }
+        Ok(())
+    }
 }
 
 /// The longest `hello` line the controller reads before a key is admitted.

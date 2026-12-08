@@ -2,6 +2,7 @@ import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
 import { FactorioView } from './factorio'
+import { LeagueView } from './league'
 import { MinecraftView } from './minecraft'
 
 // The Gaming page. Two servers, and the shape held.
@@ -25,4 +26,5 @@ import { MinecraftView } from './minecraft'
 export const views = defineViews<typeof manifest, Tabs>(manifest, {
   factorio: FactorioView,
   minecraft: MinecraftView,
+  league: LeagueView,
 })

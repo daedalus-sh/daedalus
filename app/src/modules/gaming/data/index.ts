@@ -18,6 +18,7 @@
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
 import { manifest } from '../manifest'
 import { type FactorioData, loadFactorio } from './factorio'
+import { type LeagueData, loadLeague } from './league'
 import { loadMinecraft, type MinecraftData } from './minecraft'
 
 /**
@@ -25,10 +26,11 @@ import { loadMinecraft, type MinecraftData } from './minecraft'
  * rather than one shape with optional fields, so the Minecraft view cannot
  * read a Factorio number that is not there.
  */
-export type Tabs = { factorio: FactorioData; minecraft: MinecraftData }
+export type Tabs = { factorio: FactorioData; minecraft: MinecraftData; league: LeagueData }
 export type GamingData = TabPayload<typeof manifest, Tabs>
 
 export const load = defineLoader<typeof manifest, Tabs>(manifest, {
   factorio: loadFactorio,
   minecraft: loadMinecraft,
+  league: loadLeague,
 })
