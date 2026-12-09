@@ -11,8 +11,11 @@ import type { Ctx } from '../../core/ctx'
 //
 // ONE prometheus query, and deliberately the same one the dots use — gatus
 // probes every published webApp's `healthPath`, which is exactly the set "is
-// anything down" means here (a machine's model server is an alert of its own,
-// "Model Server Down", read from the controller). Nothing is
+// anything down" means here. The `machines` probe group is left out: a
+// provider window on another machine (platform/nodes.nix) stops answering
+// whenever that machine is turned off, which is not something broken. A
+// machine that should be on is "Machine Link Down", and its model server is
+// "Model Server Down", both alerts read from the controller. Nothing is
 // dialled directly: a health check that itself fans out to sixty services is a
 // health check that times out.
 //
@@ -41,7 +44,7 @@ export type HealthData = {
 
 export async function loadHealth(ctx: Pick<Ctx, 'prom'>): Promise<HealthData> {
   const results = await ctx.prom.vector(
-    `max_over_time(gatus_results_endpoint_success[${PROBE_WINDOW}])`,
+    `max_over_time(gatus_results_endpoint_success{group!="machines"}[${PROBE_WINDOW}])`,
   )
 
   // The `name` label, not `key`: `key` is `<group>_<name>`, so reading it means

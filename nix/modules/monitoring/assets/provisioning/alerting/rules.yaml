@@ -1352,7 +1352,13 @@ groups:
               # the WAN blips (nightly dynamic-IP reset), which is not
               # actionable. Excluded so those blips don't page. Its speed
               # metrics still graph on the Network dashboard.
-              expr: up{job!~"myspeed|home-assistant"}  # HA-MUTED
+              #
+              # `machine=""`: a target that lives on another machine carries a
+              # `machine` label and is down whenever that machine is off, which
+              # is its owner turning it off. "Machine Link Down" (behind the
+              # machine's own "Alert when disconnected" switch) and "Model
+              # Server Down" cover it.
+              expr: up{job!~"myspeed|home-assistant", machine=""}  # HA-MUTED
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200
