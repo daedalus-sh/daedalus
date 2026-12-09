@@ -73,6 +73,10 @@ type RunnerRun = {
   /** The job it took, once GitHub named it. */
   job: { name: string; url: string | null; conclusion: string | null } | null
   outcome: string | null
+  /** What the machine says of it while it goes: the step, and what its processes use. */
+  step: string | null
+  cpuPercent: number | null
+  memoryBytes: number | null
   version: string | null
   startedAgo: number
   /** Seconds it existed, once ended. */
@@ -197,6 +201,10 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
     }),
   )
   const jobById = new Map(jobs.map((j) => [j.id, j]))
+  // What each machine says of the runs going on it now.
+  const liveOf = new Map(
+    machines.flatMap((m) => (m.report?.runs ?? []).map((x) => [x.name, x] as const)),
+  )
   const ours = new Set(runs.map((r) => r.name))
   // What ran here: a completed job one of this box's runners took.
   const taken = jobs.filter(
@@ -240,6 +248,9 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
             ? null
             : { name: job.name, url: job.htmlUrl, conclusion: job.conclusion },
         outcome: r.outcome,
+        step: r.state === 'ended' ? null : (liveOf.get(r.name)?.step ?? null),
+        cpuPercent: r.state === 'ended' ? null : (liveOf.get(r.name)?.cpu_percent ?? null),
+        memoryBytes: r.state === 'ended' ? null : (liveOf.get(r.name)?.memory_bytes ?? null),
         version: r.version,
         startedAgo: (now - r.createdAt.getTime()) / 1000,
         lasted: r.endedAt === null ? null : (r.endedAt.getTime() - r.createdAt.getTime()) / 1000,

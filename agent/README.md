@@ -568,8 +568,16 @@ the `runners` capability). Nothing of the runner ships in the agent.
   what was started.
 - **The `runners` document** carries the switch, the slots, why none can
   start (`blocked`), the release held, and the running and last eight runs
-  with the runner's own last lines. A job's output is GitHub's and never
-  passes through here.
+  with the runner's own last lines. A run going also says its repository
+  (the box names it in `runner_start`), the job it took (the runner prints
+  `Running job:`), the step it is on (the end of the worker's log in
+  `_diag/`), and what its process tree uses: processor as a percentage of
+  one core and resident memory, measured every ten seconds. A job's output
+  is GitHub's and never passes through here.
+- **The menu bar** shows the same under **Runners** on a Mac: whether one
+  can start, then two rows per run going (repository and job; step, time,
+  processor and memory) and the last one that ended. It reads the status
+  document's `runners`.
 
 ## Verbs
 

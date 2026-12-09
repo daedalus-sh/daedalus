@@ -103,6 +103,7 @@ fn the_start_parameters_are_exact_and_never_print_the_config() {
     for bad in ["", "not base64!", &"A".repeat(MAX_JITCONFIG + 1)] {
         let p = RunnerStartParams {
             name: "a".into(),
+            repo: String::new(),
             jitconfig: bad.to_string(),
         };
         assert!(p.check().is_err());
@@ -114,23 +115,23 @@ fn the_start_parameters_are_exact_and_never_print_the_config() {
 fn a_slot_is_claimed_once_per_name_and_freed_when_the_run_ends() {
     let hub = RunnersHub::default();
     assert!(matches!(
-        hub.claim("one", &account(), 1),
+        hub.claim("one", "me/app", &account(), 1),
         Err(Refused::Unavailable(m)) if m.contains("pinned no runner release")
     ));
     ready(&hub);
     assert_eq!(
-        hub.claim("one", &account(), 1),
+        hub.claim("one", "me/app", &account(), 1),
         Ok(PathBuf::from("/cache/actions-runner.tar.gz"))
     );
     assert!(matches!(
-        hub.claim("one", &account(), 2),
+        hub.claim("one", "me/app", &account(), 2),
         Err(Refused::Unavailable(m)) if m.contains("already running")
     ));
     assert!(matches!(
-        hub.claim("two", &account(), 1),
+        hub.claim("two", "me/app", &account(), 1),
         Err(Refused::Busy(_))
     ));
-    assert!(hub.claim("two", &account(), 2).is_ok());
+    assert!(hub.claim("two", "me/app", &account(), 2).is_ok());
 
     hub.started("one");
     assert!(hub.ask_stop("one"));
@@ -150,7 +151,7 @@ fn only_the_last_runs_that_ended_are_kept() {
     ready(&hub);
     for i in 0..MAX_RUNS + 3 {
         let name = format!("run-{i}");
-        hub.claim(&name, &account(), 1).unwrap();
+        hub.claim(&name, "me/app", &account(), 1).unwrap();
         hub.end(
             &name,
             RunPhase::Finished,
@@ -247,12 +248,13 @@ fn the_document_is_bounded_and_its_wire_is_pinned() {
             started_at: "2026-12-08T10:00:00Z".into(),
             ended_at: None,
             log_tail: vec!["Listening for Jobs".into()],
+            ..Default::default()
         }],
     };
     assert_eq!(check(&report), Ok(()));
     assert_eq!(
         serde_json::to_string(&report).unwrap(),
-        r#"{"enabled":true,"slots":1,"blocked":null,"user":"santiago","version":"v2.338.2","release":"ready","release_message":"","runs":[{"name":"daedalus-mac-1","phase":"running","message":"Listening for Jobs","exit":null,"version":"v2.338.2","started_at":"2026-12-08T10:00:00Z","ended_at":null,"log_tail":["Listening for Jobs"]}]}"#
+        r#"{"enabled":true,"slots":1,"blocked":null,"user":"santiago","version":"v2.338.2","release":"ready","release_message":"","runs":[{"name":"daedalus-mac-1","repo":"","job":null,"step":null,"cpu_percent":null,"memory_bytes":null,"phase":"running","message":"Listening for Jobs","exit":null,"version":"v2.338.2","started_at":"2026-12-08T10:00:00Z","ended_at":null,"log_tail":["Listening for Jobs"]}]}"#
     );
     // A newer machine's words are read, not refused.
     let newer: RunnersReport = serde_json::from_str(
@@ -292,4 +294,35 @@ fn the_policy_is_absent_until_the_box_names_runners() {
         .slots(),
         crate::link::wire::MAX_PARALLEL_RUNNERS
     );
+}
+
+#[test]
+fn a_run_says_its_job_its_step_and_what_it_uses() {
+    let lines: Vec<String> = [
+        "√ Connected to GitHub",
+        "2026-12-09 03:05:07Z: Listening for Jobs",
+        "2026-12-09 03:05:09Z: Running job: Our Mac",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(job_of(&lines).as_deref(), Some("Our Mac"));
+    assert_eq!(job_of(&lines[..2]), None);
+
+    let worker = "[2026-12-09 03:05:10Z INFO StepsRunner] Processing step: DisplayName='Machine'\n\
+                  [2026-12-09 03:05:11Z INFO StepsRunner] Processing step: DisplayName='Say 'hi''\n\
+                  [2026-12-09 03:05:12Z INFO ProcessInvokerWrapper] Starting process";
+    assert_eq!(step_of(worker).as_deref(), Some("Say 'hi'"));
+    assert_eq!(step_of("nothing of the kind"), None);
+
+    // Two cores busy for ten seconds; a total that fell is nothing used.
+    assert_eq!(cpu_percent(1_000, 21_000, Duration::from_secs(10)), 200);
+    assert_eq!(cpu_percent(21_000, 1_000, Duration::from_secs(10)), 0);
+
+    assert!(check_repo("santree-ai/santree").is_ok());
+    assert!(check_repo("").is_ok());
+    assert!(check_repo("a b").is_err());
+    let old: RunnerStartParams =
+        serde_json::from_str(r#"{"name":"a","jitconfig":"eyJh"}"#).unwrap();
+    assert_eq!(old.repo, "");
 }

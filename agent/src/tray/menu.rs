@@ -61,13 +61,14 @@ pub(super) fn decode(png: &[u8]) -> Result<Icon> {
 /// Outside a bundle (a development build) AppKit finds none, and the rows
 /// have no icon.
 #[cfg(any(test, target_os = "macos"))]
-pub const ICONS: [&str; 11] = [
+pub const ICONS: [&str; 12] = [
     "check",
     "layout-dashboard",
     "settings",
     "network",
     "sparkles",
     "trees",
+    "play",
     "refresh-cw",
     "life-buoy",
     "user",
@@ -202,6 +203,14 @@ pub(super) struct Ui {
     pub(super) santree_open: MenuItem,
     #[cfg(unix)]
     pub(super) santree_refused: MenuItem,
+    /// GitHub's runners (a Mac): the rows `runners_rows` gives, of which the
+    /// first `runner_shown` are in the submenu now.
+    #[cfg(target_os = "macos")]
+    pub(super) runners_menu: Submenu,
+    #[cfg(target_os = "macos")]
+    pub(super) runner_lines: Vec<MenuItem>,
+    #[cfg(target_os = "macos")]
+    pub(super) runner_shown: usize,
     pub(super) updates: Submenu,
     pub(super) check_now: MenuItem,
     pub(super) open_status: MenuItem,
@@ -308,6 +317,11 @@ impl Ui {
             .append_items(&[&santree_host, &santree_open, &santree_refused])
             .context("building the menu")?;
 
+        #[cfg(target_os = "macos")]
+        let runners_menu = Submenu::new("Runners", true);
+        #[cfg(target_os = "macos")]
+        let runner_lines: Vec<MenuItem> = (0..RUNNER_LINES).map(|_| line("…")).collect();
+
         let updates = Submenu::new("Updates: …", true);
         let check_now = MenuItem::new("Check for updates now", true, None);
         updates.append(&check_now).context("building the menu")?;
@@ -342,6 +356,8 @@ impl Ui {
         rows.extend([&s3 as &dyn IsMenuItem, &connection, &claude]);
         #[cfg(unix)]
         rows.push(&santree_menu);
+        #[cfg(target_os = "macos")]
+        rows.push(&runners_menu);
         rows.extend([&updates as &dyn IsMenuItem, &troubleshoot, &s4, &account]);
         #[cfg(target_os = "macos")]
         rows.push(&uninstall);
@@ -356,6 +372,7 @@ impl Ui {
             connection.set_native_icon(Some(glyph("network")));
             claude.set_native_icon(Some(glyph("sparkles")));
             santree_menu.set_native_icon(Some(glyph("trees")));
+            runners_menu.set_native_icon(Some(glyph("play")));
             updates.set_native_icon(Some(glyph("refresh-cw")));
             troubleshoot.set_native_icon(Some(glyph("life-buoy")));
             account.set_native_icon(Some(glyph("user")));
@@ -414,6 +431,12 @@ impl Ui {
             santree_open,
             #[cfg(unix)]
             santree_refused,
+            #[cfg(target_os = "macos")]
+            runners_menu,
+            #[cfg(target_os = "macos")]
+            runner_lines,
+            #[cfg(target_os = "macos")]
+            runner_shown: 0,
             updates,
             check_now,
             open_status,
@@ -613,6 +636,40 @@ impl Ui {
             self.santree_host.set_text(&s.host);
             self.santree_open.set_text(&s.open);
             self.santree_refused.set_text(&s.refused);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+            let r = runners_rows(page, now);
+            self.runners_menu.set_text(&r.title);
+            for (item, text) in self.runner_lines.iter().zip(&r.lines) {
+                item.set_text(text);
+            }
+            // Rows join and leave at the end, so the ones in the menu keep
+            // their place while it is open.
+            let want = r.lines.len().min(self.runner_lines.len());
+            while self.runner_shown < want {
+                if self
+                    .runners_menu
+                    .append(&self.runner_lines[self.runner_shown])
+                    .is_err()
+                {
+                    break;
+                }
+                self.runner_shown += 1;
+            }
+            while self.runner_shown > want {
+                if self
+                    .runners_menu
+                    .remove(&self.runner_lines[self.runner_shown - 1])
+                    .is_err()
+                {
+                    break;
+                }
+                self.runner_shown -= 1;
+            }
         }
         self.updates.set_text(match page {
             Some(p) => update_line(p),

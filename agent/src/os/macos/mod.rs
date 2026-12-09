@@ -266,6 +266,19 @@ fn args_of(pid: u32) -> Vec<String> {
     }
 }
 
+/// A process's CPU time in milliseconds and its resident memory in bytes,
+/// without its command line.
+pub fn process_cost(pid: u32) -> Option<(u64, u64)> {
+    let t = pidinfo::<libc::proc_taskinfo>(pid, libc::PROC_PIDTASKINFO)?;
+    let (numer, denom) = timebase();
+    let mach = t.pti_total_user.saturating_add(t.pti_total_system);
+    let nanos = u128::from(mach) * u128::from(numer) / u128::from(denom);
+    Some((
+        u64::try_from(nanos / 1_000_000).unwrap_or(u64::MAX),
+        t.pti_resident_size,
+    ))
+}
+
 /// A process from libproc: CPU time, resident memory and command line. Its
 /// start is not compared: the CLI records `ps -o lstart` here, not a count
 /// (jobs/proc.rs `ProcStats`).

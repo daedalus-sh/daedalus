@@ -76,6 +76,7 @@
           "operator": null
         },
         "santree": null,
+        "runners": null,
         "controller": {
           "address": "box.lan:7788",
           "found_via": "config",

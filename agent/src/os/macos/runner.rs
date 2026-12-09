@@ -99,6 +99,47 @@ pub fn log_path(a: &Account, name: &str) -> PathBuf {
     base(a).join("_logs").join(format!("{name}.log"))
 }
 
+/// The newest log of the runner's worker, the process that runs the job's
+/// steps: `<run>/_diag/Worker_<stamp>.log`, the stamp sorting by time.
+pub fn worker_log(a: &Account, name: &str) -> Option<PathBuf> {
+    let dir = run_dir(a, name).join("_diag");
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("Worker_") && n.ends_with(".log"))
+        })
+        .max()
+}
+
+/// What `pid` and everything under it use now: total processor time in
+/// milliseconds and resident memory in bytes.
+pub fn cost(pid: u32) -> Option<(u64, u64)> {
+    let table = super::process_table();
+    table.get(&pid)?;
+    let mut children: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    for (p, parent) in &table {
+        children.entry(*parent).or_default().push(*p);
+    }
+    let (mut cpu_ms, mut rss) = (0u64, 0u64);
+    let mut seen = std::collections::HashSet::new();
+    let mut todo = vec![pid];
+    while let Some(p) = todo.pop() {
+        if !seen.insert(p) {
+            continue;
+        }
+        if let Some((c, r)) = super::process_cost(p) {
+            cpu_ms = cpu_ms.saturating_add(c);
+            rss = rss.saturating_add(r);
+        }
+        todo.extend(children.get(&p).into_iter().flatten().copied());
+    }
+    Some((cpu_ms, rss))
+}
+
 fn job_name(name: &str) -> String {
     format!("runner-{name}")
 }

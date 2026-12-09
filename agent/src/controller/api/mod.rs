@@ -72,7 +72,7 @@
 //! | `nodes.provider_install` | `ProviderInstallSent`: one install or update `{id, kind, version, url, size, sha256}` delivered and acknowledged; it runs on, its phases in the providers document | `nodes` |
 //! | `nodes.provider_power` | `ProviderPowerSent`: start or stop `{id, kind, wanted}` delivered and acknowledged | `nodes` |
 //! | `nodes.runners`    | `NodeRunners`: its runners document `{id}` — whether a GitHub runner can start there, the release it holds, its runs | `nodes` |
-//! | `nodes.runner_start` | `RunnerSent`: one just-in-time GitHub runner `{id, name, jitconfig}` delivered and acknowledged; it runs one job, its phases in the runners document under `name` | `nodes` |
+//! | `nodes.runner_start` | `RunnerSent`: one just-in-time GitHub runner `{id, name, repo, jitconfig}` delivered and acknowledged; it runs one job, its phases in the runners document under `name` | `nodes` |
 //! | `nodes.runner_stop` | `RunnerSent`: end the runner `{id, name}`, delivered and acknowledged | `nodes` |
 //! | `nodes.set_desired`| `SetDesiredOk`: the app's complete approved/revoked set with policies and names `{nodes:[…]}` | `nodes` |
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
@@ -492,6 +492,7 @@ impl Api {
                 checked_id(&c.id)?;
                 let p = crate::node::runners::RunnerStartParams {
                     name: c.name,
+                    repo: c.repo,
                     jitconfig: c.jitconfig,
                 };
                 p.check()

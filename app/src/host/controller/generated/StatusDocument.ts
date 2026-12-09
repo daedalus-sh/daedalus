@@ -4,6 +4,7 @@ import type { MachineSettings } from "./MachineSettings";
 import type { Policy } from "./Policy";
 import type { Probation } from "./Probation";
 import type { RolledBack } from "./RolledBack";
+import type { RunnersReport } from "./RunnersReport";
 import type { SantreeDoor } from "./SantreeDoor";
 import type { StatusTray } from "./StatusTray";
 import type { Summary } from "./Summary";
@@ -44,6 +45,11 @@ settings: MachineSettings,
  * the controller).
  */
 santree: SantreeDoor | null, 
+/**
+ * The GitHub runners here (node/runners/), as the box reads them: what
+ * the menu shows of a job. Null before the runners' first look.
+ */
+runners: RunnersReport | null, 
 /**
  * The connection to the controller (link/): its address, both
  * fingerprints, and what went wrong. Null on the controller itself.

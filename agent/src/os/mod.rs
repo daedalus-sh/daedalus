@@ -119,7 +119,9 @@ pub mod lemonade {
 /// account it runs as (node/runners/): the same names on every OS, refusing
 /// where the agent has none yet (`SUPPORTED`).
 pub mod runner {
-    pub use super::imp::runner::{account, clean, launch, log_path, show, stop, SUPPORTED};
+    pub use super::imp::runner::{
+        account, clean, cost, launch, log_path, show, stop, worker_log, SUPPORTED,
+    };
 }
 // telemetry
 pub use imp::{read_updates, Collector};

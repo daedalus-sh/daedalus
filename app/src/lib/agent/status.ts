@@ -16,6 +16,7 @@ import type {
   Network,
   Policy,
   Report,
+  RunnersReport,
   SantreeDoor,
   Session,
   StatusDocument,
@@ -38,6 +39,7 @@ import {
   num,
   obj,
   oneOf,
+  optional,
   reads,
   str,
   triple,
@@ -233,6 +235,45 @@ const santreeDoor = reads<SantreeDoor>()(
   }),
 )
 
+/** A phase the agent may add later reads as `unknown`, as the Rust does. */
+const runPhase = oneOf({
+  preparing: true,
+  running: true,
+  finished: true,
+  failed: true,
+  stopped: true,
+  unknown: true,
+})
+export const runnersReport = reads<RunnersReport>()(
+  obj({
+    enabled: bool,
+    slots: int,
+    blocked: nstr,
+    user: nstr,
+    version: nstr,
+    release: oneOf({ none: true, downloading: true, ready: true, failed: true, unknown: true }),
+    release_message: str,
+    runs: arrayOf(
+      obj({
+        name: str,
+        // An agent older than 0.37 writes none of these five.
+        repo: optional(str, ''),
+        job: optional(nstr, null),
+        step: optional(nstr, null),
+        cpu_percent: optional(nint, null),
+        memory_bytes: optional(nint, null),
+        phase: runPhase,
+        message: str,
+        exit: nint,
+        version: str,
+        started_at: str,
+        ended_at: nstr,
+        log_tail: arrayOf(str),
+      }),
+    ),
+  }),
+)
+
 /** The status document (shared.rs `StatusDocument`). */
 export const statusDocument = reads<StatusDocument>()(
   obj({
@@ -260,6 +301,7 @@ export const statusDocument = reads<StatusDocument>()(
     claude_restart_requested: bool,
     settings: machineSettings,
     santree: nullable(santreeDoor),
+    runners: optional(nullable(runnersReport), null),
     controller: nullable(link),
     last_update_check: nstr,
     last_update_result: nstr,

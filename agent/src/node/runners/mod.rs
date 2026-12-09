@@ -56,9 +56,9 @@ use crate::util::{LockExt, Shutdown};
 mod model;
 
 pub use model::{
-    check, check_name, check_pin, clip, pin_digest, pin_file, ReleasePhase, RunPhase, RunnerRun,
-    RunnerStartParams, RunnerStopParams, RunnersReport, MAX_ARCHIVE, MAX_JITCONFIG, MAX_LOG_LINE,
-    MAX_LOG_LINES, MAX_NAME, MAX_RUNS, MAX_TEXT, RUNNER_RELEASES,
+    check, check_name, check_pin, check_repo, clip, pin_digest, pin_file, ReleasePhase, RunPhase,
+    RunnerRun, RunnerStartParams, RunnerStopParams, RunnersReport, MAX_ARCHIVE, MAX_JITCONFIG,
+    MAX_LOG_LINE, MAX_LOG_LINES, MAX_NAME, MAX_REPO, MAX_RUNS, MAX_TEXT, RUNNER_RELEASES,
 };
 
 /// How often the loop looks at its runs and the policy.
@@ -67,6 +67,9 @@ const POLL: Duration = Duration::from_secs(2);
 const RETRY: Duration = Duration::from_secs(300);
 /// The most of a run's log read for its tail.
 const TAIL_BYTES: u64 = 64 * 1024;
+/// How often a run's processes are measured: each measure moves the
+/// document, which the link then sends.
+const COST_EVERY: Duration = Duration::from_secs(10);
 
 /// The account a run executes as (`os::runner::account`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +107,8 @@ struct Hub {
     ended: Vec<RunnerRun>,
     /// Runs the box asked to end.
     stops: Vec<String>,
+    /// Each run's last measure: its processes' total processor time, and when.
+    costs: std::collections::HashMap<String, (u64, Instant)>,
     release: Release,
     /// The runs changed since `active.json` was written.
     dirty: bool,
@@ -131,7 +136,13 @@ impl RunnersHub {
 
     /// Take a slot for `name`: the release must be ready, the name free and
     /// a slot open. Answers with the archive to unpack.
-    fn claim(&self, name: &str, account: &Account, slots: usize) -> Result<PathBuf, Refused> {
+    fn claim(
+        &self,
+        name: &str,
+        repo: &str,
+        account: &Account,
+        slots: usize,
+    ) -> Result<PathBuf, Refused> {
         let mut h = self.0.lock_ok();
         let (Some(archive), Some(pin)) = (h.release.archive.clone(), h.release.pin.clone()) else {
             return Err(Refused::Unavailable(match h.release.phase {
@@ -156,6 +167,7 @@ impl RunnersHub {
         h.active.push(Active {
             run: RunnerRun {
                 name: name.to_string(),
+                repo: repo.to_string(),
                 phase: RunPhase::Preparing,
                 message: "unpacking the runner".into(),
                 version: pin.version,
@@ -195,6 +207,9 @@ impl RunnersHub {
         run.phase = phase;
         run.message = clip(message, MAX_TEXT);
         run.exit = exit;
+        run.step = None;
+        run.cpu_percent = None;
+        run.memory_bytes = None;
         run.ended_at = Some(now_rfc3339());
         if !tail.is_empty() {
             run.log_tail = tail;
@@ -203,6 +218,7 @@ impl RunnersHub {
         let over = h.ended.len().saturating_sub(MAX_RUNS);
         h.ended.drain(..over);
         h.stops.retain(|s| s != name);
+        h.costs.remove(name);
         h.dirty = true;
     }
 
@@ -234,7 +250,7 @@ pub fn start(shared: &Arc<Shared>, params: RunnerStartParams) -> Result<(), Refu
     let account = os::account().map_err(Refused::Unavailable)?;
     let archive = shared
         .runners
-        .claim(&params.name, &account, policy.slots())?;
+        .claim(&params.name, &params.repo, &account, policy.slots())?;
     tracing::info!(runner = %params.name, user = %account.name, "the controller asked for a runner");
     let shared2 = Arc::clone(shared);
     let name = params.name.clone();
@@ -357,9 +373,14 @@ fn fetch(pin: &ProviderPin) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The last lines of a run's log, each cut to its bound. The log is the
-/// user's file: never followed through a link.
+/// The last lines of a run's log, each cut to its bound.
 fn log_tail(path: &Path) -> Vec<String> {
+    tail_lines(&read_tail(path))
+}
+
+/// The end of a file a run wrote. It is the user's file: never followed
+/// through a link.
+fn read_tail(path: &Path) -> String {
     use std::io::{Read, Seek, SeekFrom};
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true);
@@ -369,19 +390,50 @@ fn log_tail(path: &Path) -> Vec<String> {
         opts.custom_flags(libc::O_NOFOLLOW);
     }
     let Ok(mut f) = opts.open(path) else {
-        return Vec::new();
+        return String::new();
     };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if f.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES)))
         .is_err()
     {
-        return Vec::new();
+        return String::new();
     }
     let mut bytes = Vec::new();
     if f.take(TAIL_BYTES).read_to_end(&mut bytes).is_err() {
-        return Vec::new();
+        return String::new();
     }
-    tail_lines(&String::from_utf8_lossy(&bytes))
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// The job a runner took, from what it printed (`Running job: <name>`).
+pub fn job_of(lines: &[String]) -> Option<String> {
+    const MARK: &str = "Running job: ";
+    lines.iter().rev().find_map(|l| {
+        let at = l.find(MARK)?;
+        let name = l[at + MARK.len()..].trim();
+        (!name.is_empty()).then(|| clip(name, MAX_TEXT))
+    })
+}
+
+/// The step a job is on, from the end of the runner's worker log
+/// (`Processing step: DisplayName='<name>'`).
+pub fn step_of(text: &str) -> Option<String> {
+    const MARK: &str = "Processing step: DisplayName='";
+    text.lines().rev().find_map(|l| {
+        let at = l.find(MARK)?;
+        let rest = &l[at + MARK.len()..];
+        let name = rest[..rest.rfind('\'')?].trim();
+        (!name.is_empty()).then(|| clip(name, MAX_TEXT))
+    })
+}
+
+/// Processor use as a percentage of one core, from two measures of total
+/// processor time. Processes that ended between them take their time with
+/// them, so a total may fall: that reads as nothing used.
+pub fn cpu_percent(before_ms: u64, now_ms: u64, elapsed: Duration) -> u32 {
+    let wall = elapsed.as_millis().max(1);
+    let used = u128::from(now_ms.saturating_sub(before_ms));
+    u32::try_from(used * 100 / wall).unwrap_or(u32::MAX)
 }
 
 /// The last `MAX_LOG_LINES` lines of `text` that say something.
@@ -540,9 +592,23 @@ fn watch(shared: &Arc<Shared>) {
             continue;
         }
         match os::show(&a.account, name) {
-            Ok(JobState::Running { .. }) => {
+            Ok(JobState::Running { pid, .. }) => {
                 let tail = log_tail(&log);
+                let job = job_of(&tail);
+                let step = job.as_ref().and_then(|_| {
+                    os::worker_log(&a.account, name).and_then(|p| step_of(&read_tail(&p)))
+                });
+                let due = shared
+                    .runners
+                    .0
+                    .lock_ok()
+                    .costs
+                    .get(name)
+                    .is_none_or(|(_, at)| at.elapsed() >= COST_EVERY);
+                let cost = (due).then(|| pid.and_then(os::cost)).flatten();
                 let mut h = shared.runners.0.lock_ok();
+                let before = cost
+                    .and_then(|(cpu_ms, _)| h.costs.insert(name.clone(), (cpu_ms, Instant::now())));
                 if let Some(run) = h
                     .active
                     .iter_mut()
@@ -553,6 +619,13 @@ fn watch(shared: &Arc<Shared>) {
                         run.message = clip(last, MAX_TEXT);
                     }
                     run.log_tail = tail;
+                    run.job = job;
+                    run.step = step;
+                    if let Some((cpu_ms, rss)) = cost {
+                        run.memory_bytes = Some(rss);
+                        run.cpu_percent =
+                            before.map(|(was, at)| cpu_percent(was, cpu_ms, at.elapsed()));
+                    }
                 }
             }
             Ok(JobState::Exited(status)) => {

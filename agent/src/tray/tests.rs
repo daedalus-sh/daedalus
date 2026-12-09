@@ -543,3 +543,62 @@ fn every_menu_glyph_ships_at_18_and_36_px() {
         }
     }
 }
+
+#[test]
+fn the_runners_menu_says_what_each_job_is_doing() {
+    use crate::node::runners::{RunPhase, RunnerRun, RunnersReport};
+    let mut p = StatusDocument::default();
+    assert_eq!(runners_rows(Some(&p), 0).title, "Runners: unknown");
+    p.runners = Some(RunnersReport::default());
+    assert_eq!(runners_rows(Some(&p), 0).title, "Runners · off");
+
+    let start = "2026-12-09T03:05:00Z";
+    let now = crate::time::epoch_ms(start).unwrap() + 185_000;
+    p.runners = Some(RunnersReport {
+        enabled: true,
+        slots: 1,
+        user: Some("santiago".into()),
+        version: Some("v2.338.2".into()),
+        runs: vec![
+            RunnerRun {
+                name: "dae-mac-0".into(),
+                repo: "santree-ai/santree".into(),
+                job: Some("Backend test".into()),
+                phase: RunPhase::Finished,
+                ended_at: Some("2026-12-09T02:41:10Z".into()),
+                ..Default::default()
+            },
+            RunnerRun {
+                name: "dae-mac-1".into(),
+                repo: "santree-ai/santree".into(),
+                job: Some("Our Mac".into()),
+                step: Some("Tools".into()),
+                cpu_percent: Some(240),
+                memory_bytes: Some(1_200_000_000),
+                phase: RunPhase::Running,
+                started_at: start.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    assert_eq!(
+        runners_rows(Some(&p), now),
+        RunnersRows {
+            title: "Runners · 1 running".into(),
+            lines: vec![
+                "Runner v2.338.2 · as santiago · 1 at once".into(),
+                "santree-ai/santree · Our Mac".into(),
+                "    Tools · 3m 05s · 240% CPU · 1.2 GB".into(),
+                "Last: santree-ai/santree · Backend test · finished 02:41".into(),
+            ],
+        }
+    );
+
+    let r = p.runners.as_mut().unwrap();
+    r.runs.truncate(1);
+    r.blocked = Some("santiago is not logged in at this Mac".into());
+    let rows = runners_rows(Some(&p), now);
+    assert_eq!(rows.title, "Runners · not ready");
+    assert_eq!(rows.lines[0], "santiago is not logged in at this Mac");
+}

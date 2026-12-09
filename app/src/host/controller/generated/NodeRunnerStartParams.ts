@@ -2,8 +2,9 @@
 
 /**
  * `nodes.runner_start`'s parameters: the machine, the name the app
- * registered the runner under with GitHub, and the just-in-time config
+ * registered the runner under with GitHub, the repository it registered it
+ * on (`account/name`, for the machine to show), and the just-in-time config
  * GitHub answered with (base64, as it came). The config is a credential
  * for that one runner; `Debug` does not print it.
  */
-export type NodeRunnerStartParams = { id: string, name: string, jitconfig: string, };
+export type NodeRunnerStartParams = { id: string, name: string, repo: string, jitconfig: string, };

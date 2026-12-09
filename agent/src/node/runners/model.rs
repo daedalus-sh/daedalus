@@ -20,6 +20,22 @@ pub const MAX_LOG_LINE: usize = 512;
 pub const MAX_TEXT: usize = 256;
 /// A runner's name.
 pub const MAX_NAME: usize = 64;
+/// A repository, `account/name`.
+pub const MAX_REPO: usize = 140;
+
+/// The repository a runner is registered on, as the box names it for the
+/// menu and the page: `account/name`, or empty when the box did not say.
+pub fn check_repo(repo: &str) -> Result<(), String> {
+    let ok = repo.len() <= MAX_REPO
+        && repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'));
+    if ok {
+        Ok(())
+    } else {
+        Err("a runner's repository is at most 140 letters, digits, `.`, `_`, `-` and `/`".into())
+    }
+}
 
 /// A runner's name, as GitHub lists it and as the job, its directory and its
 /// log are called here: a letter or digit, then letters, digits, `.`, `_`
@@ -89,14 +105,17 @@ pub fn pin_digest(pin: &ProviderPin) -> Option<[u8; 32]> {
     hex::decode(&pin.sha256).ok()?.try_into().ok()
 }
 
-/// `runner_start`'s parameters: the name the box registered with GitHub and
-/// the just-in-time config GitHub answered with. The config is a credential
+/// `runner_start`'s parameters: the name the box registered with GitHub, the
+/// repository it registered it on (shown, never acted on) and the
+/// just-in-time config GitHub answered with. The config is a credential
 /// for one runner: it is never logged, never kept past the start, and
 /// `Debug` does not print it. Exact.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunnerStartParams {
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repo: String,
     pub jitconfig: String,
 }
 
@@ -104,6 +123,7 @@ impl std::fmt::Debug for RunnerStartParams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RunnerStartParams")
             .field("name", &self.name)
+            .field("repo", &self.repo)
             .field(
                 "jitconfig",
                 &format_args!("<{} bytes>", self.jitconfig.len()),
@@ -115,6 +135,7 @@ impl std::fmt::Debug for RunnerStartParams {
 impl RunnerStartParams {
     pub fn check(&self) -> Result<(), String> {
         check_name(&self.name)?;
+        check_repo(&self.repo)?;
         let j = &self.jitconfig;
         if j.is_empty()
             || j.len() > MAX_JITCONFIG
@@ -175,6 +196,18 @@ impl RunPhase {
 #[serde(default)]
 pub struct RunnerRun {
     pub name: String,
+    /// The repository it is registered on, `account/name`; empty when the
+    /// box did not say.
+    pub repo: String,
+    /// The job it took, by the name the workflow gives it; None while it
+    /// waits for one.
+    pub job: Option<String>,
+    /// The step the job is on.
+    pub step: Option<String>,
+    /// What the runner and everything it started use now: processor time
+    /// as a percentage of one core, and resident memory.
+    pub cpu_percent: Option<u32>,
+    pub memory_bytes: Option<u64>,
     pub phase: RunPhase,
     /// What it is doing, or how it ended.
     pub message: String,
@@ -253,6 +286,13 @@ pub fn check(r: &RunnersReport) -> Result<(), String> {
     text("release_message", &r.release_message, MAX_TEXT)?;
     for run in &r.runs {
         check_name(&run.name)?;
+        check_repo(&run.repo)?;
+        if let Some(j) = &run.job {
+            text("a run's job", j, MAX_TEXT)?;
+        }
+        if let Some(s) = &run.step {
+            text("a run's step", s, MAX_TEXT)?;
+        }
         text("a run's message", &run.message, MAX_TEXT)?;
         text("a run's version", &run.version, 64)?;
         text("a run's clock", &run.started_at, 64)?;

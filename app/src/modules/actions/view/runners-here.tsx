@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { CAPTION, FOOT, LIST, MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../../components/tokens'
 import { Board, Chip, Pulse } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
-import { ago, duration, num, since } from '../../../lib/format'
+import { ago, bytes, duration, num, since } from '../../../lib/format'
 import { LINK_UNKNOWN } from '../../../lib/node-link'
 import type { RunnersHere } from '../data/runners'
 import { Ext, SampleRows } from './shared'
@@ -157,7 +157,14 @@ export function RunsBoard({ here }: { here: RunnersHere }) {
                   ? `${r.job?.conclusion ?? r.outcome ?? 'ended'} · ${duration(r.lasted)} · ${since(r.startedAgo)}`
                   : r.job === null
                     ? `waiting for a job · ${duration(r.startedAgo)}`
-                    : `running · ${duration(r.startedAgo)}`}
+                    : [
+                        r.step ?? 'running',
+                        duration(r.startedAgo),
+                        r.cpuPercent === null ? null : `${num(r.cpuPercent)}% CPU`,
+                        r.memoryBytes === null ? null : bytes(r.memoryBytes),
+                      ]
+                        .filter((x) => x !== null)
+                        .join(' · ')}
               </span>
             </li>
           ))}

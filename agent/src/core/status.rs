@@ -85,6 +85,9 @@ pub struct StatusDocument {
     /// santree's door (santree.rs); null where there is none (Windows,
     /// the controller).
     pub santree: Option<SantreeDoor>,
+    /// The GitHub runners here (node/runners/), as the box reads them: what
+    /// the menu shows of a job. Null before the runners' first look.
+    pub runners: Option<crate::node::runners::RunnersReport>,
     /// The connection to the controller (link/): its address, both
     /// fingerprints, and what went wrong. Null on the controller itself.
     pub controller: Option<LinkStatus>,
@@ -122,6 +125,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         claude_restart_requested: claude.restart_requested,
         settings,
         santree: santree_door(shared),
+        runners: shared.runners.get(),
         controller: shared.link.status(),
         state: shared.state.get(),
     }

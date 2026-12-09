@@ -4,7 +4,26 @@ import type { RunPhase } from "./RunPhase";
 /**
  * One run of one runner.
  */
-export type RunnerRun = { name: string, phase: RunPhase, 
+export type RunnerRun = { name: string, 
+/**
+ * The repository it is registered on, `account/name`; empty when the
+ * box did not say.
+ */
+repo: string, 
+/**
+ * The job it took, by the name the workflow gives it; None while it
+ * waits for one.
+ */
+job: string | null, 
+/**
+ * The step the job is on.
+ */
+step: string | null, 
+/**
+ * What the runner and everything it started use now: processor time
+ * as a percentage of one core, and resident memory.
+ */
+cpu_percent: number | null, memory_bytes: number | null, phase: RunPhase, 
 /**
  * What it is doing, or how it ended.
  */

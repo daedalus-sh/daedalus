@@ -1,5 +1,8 @@
 import { roster } from '../../lib/agent/roster'
-import { report, statusDocument, summary, telemetry } from '../../lib/agent/status'
+import { report, runnersReport, statusDocument, summary, telemetry } from '../../lib/agent/status'
+
+export { runnersReport }
+
 import {
   absent,
   arrayOf,
@@ -30,7 +33,6 @@ import type {
   NodeSummary,
   ProviderReport,
   RootRunSummary,
-  RunnersReport,
   TelemetryLevel,
 } from './generated'
 
@@ -313,38 +315,6 @@ const rootRunSummary = reads<RootRunSummary>()(
 
 const delivered = obj({ delivered: bool, request: str })
 
-/** A phase the agent may add later reads as `unknown`, as the Rust does. */
-const runPhase = oneOf({
-  preparing: true,
-  running: true,
-  finished: true,
-  failed: true,
-  stopped: true,
-  unknown: true,
-})
-export const runnersReport = reads<RunnersReport>()(
-  obj({
-    enabled: bool,
-    slots: int,
-    blocked: nstr,
-    user: nstr,
-    version: nstr,
-    release: oneOf({ none: true, downloading: true, ready: true, failed: true, unknown: true }),
-    release_message: str,
-    runs: arrayOf(
-      obj({
-        name: str,
-        phase: runPhase,
-        message: str,
-        exit: nint,
-        version: str,
-        started_at: str,
-        ended_at: nstr,
-        log_tail: arrayOf(str),
-      }),
-    ),
-  }),
-)
 const runnerSent = obj({ delivered: bool, name: str })
 
 /**

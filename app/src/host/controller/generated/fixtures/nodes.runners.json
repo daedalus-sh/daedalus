@@ -12,6 +12,11 @@
     "runs": [
       {
         "name": "daedalus-mac-00112233",
+        "repo": "",
+        "job": null,
+        "step": null,
+        "cpu_percent": null,
+        "memory_bytes": null,
         "phase": "running",
         "message": "Running job: build",
         "exit": null,

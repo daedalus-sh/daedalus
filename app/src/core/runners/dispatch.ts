@@ -344,6 +344,7 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
       await ctx.controller.call('nodes.runner_start', {
         id: a.nodeId,
         name,
+        repo: a.repo,
         jitconfig: reg.value.jitconfig,
       })
     } catch (e) {

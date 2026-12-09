@@ -31,3 +31,11 @@ pub fn clean(_: &Account, _: &str) {}
 pub fn log_path(_: &Account, _: &str) -> PathBuf {
     PathBuf::new()
 }
+
+pub fn worker_log(_: &Account, _: &str) -> Option<PathBuf> {
+    None
+}
+
+pub fn cost(_: u32) -> Option<(u64, u64)> {
+    None
+}

@@ -467,6 +467,114 @@ pub struct SantreeRows {
     pub refused: String,
 }
 
+#[cfg(any(test, target_os = "macos"))]
+/// The Runners submenu: its title and its rows, top to bottom.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunnersRows {
+    pub title: String,
+    pub lines: Vec<String>,
+}
+
+#[cfg(any(test, target_os = "macos"))]
+/// The most rows the Runners submenu shows: the machine's line, two for
+/// each run going, and the last one that ended.
+pub const RUNNER_LINES: usize = 2 + 2 * crate::link::wire::MAX_PARALLEL_RUNNERS;
+
+#[cfg(any(test, target_os = "macos"))]
+/// A length of time as the menu says it: `45s`, `3m 05s`, `1h 12m`.
+pub(super) fn took(secs: u64) -> String {
+    match secs {
+        s if s < 60 => format!("{s}s"),
+        s if s < 3600 => format!("{}m {:02}s", s / 60, s % 60),
+        s => format!("{}h {:02}m", s / 3600, s % 3600 / 60),
+    }
+}
+
+#[cfg(any(test, target_os = "macos"))]
+/// GitHub's runners on this machine: whether one can start, and for each
+/// one going its repository, its job, the step it is on, how long it has
+/// run and what its processes use. `now_ms` is the clock, in milliseconds
+/// since the epoch.
+pub fn runners_rows(p: Option<&StatusDocument>, now_ms: u64) -> RunnersRows {
+    use crate::node::runners::RunPhase;
+    let Some(r) = p.and_then(|p| p.runners.as_ref()) else {
+        return RunnersRows {
+            title: "Runners: unknown".into(),
+            lines: vec!["The service has not said yet".into()],
+        };
+    };
+    if !r.enabled {
+        return RunnersRows {
+            title: "Runners · off".into(),
+            lines: vec!["Off for this machine. The box switches it on.".into()],
+        };
+    }
+    let going: Vec<_> = r.runs.iter().filter(|x| !x.phase.ended()).collect();
+    let title = match (&r.blocked, going.len()) {
+        (_, n) if n > 0 => format!("Runners · {n} running"),
+        (Some(_), _) => "Runners · not ready".into(),
+        (None, _) => "Runners · ready".into(),
+    };
+    let mut lines = vec![match &r.blocked {
+        Some(why) => brief(why, 70),
+        None => format!(
+            "Runner {} · as {} · {} at once",
+            r.version.as_deref().unwrap_or("?"),
+            r.user.as_deref().unwrap_or("?"),
+            r.slots
+        ),
+    }];
+    let whose = |x: &crate::node::runners::RunnerRun| {
+        if x.repo.is_empty() {
+            x.name.clone()
+        } else {
+            x.repo.clone()
+        }
+    };
+    for x in &going {
+        lines.push(brief(
+            &format!(
+                "{} · {}",
+                whose(x),
+                x.job.as_deref().unwrap_or("waiting for a job")
+            ),
+            70,
+        ));
+        let mut parts = vec![match (&x.step, x.phase) {
+            (Some(step), _) => brief(step, 40),
+            (None, RunPhase::Preparing) => "unpacking the runner".into(),
+            (None, _) if x.job.is_some() => "running".into(),
+            (None, _) => "listening".into(),
+        }];
+        if let Some(start) = crate::time::epoch_ms(&x.started_at) {
+            parts.push(took(now_ms.saturating_sub(start) / 1000));
+        }
+        if let Some(cpu) = x.cpu_percent {
+            parts.push(format!("{cpu}% CPU"));
+        }
+        if let Some(mem) = x.memory_bytes {
+            parts.push(bytes(mem));
+        }
+        lines.push(format!("    {}", parts.join(" · ")));
+    }
+    if let Some(x) = r.runs.iter().rev().find(|x| x.phase.ended()) {
+        let how = match x.phase {
+            RunPhase::Finished => "finished",
+            RunPhase::Stopped => "stopped",
+            _ => "failed",
+        };
+        let job = x
+            .job
+            .as_deref()
+            .map(|j| format!(" · {j}"))
+            .unwrap_or_default();
+        let at = x.ended_at.as_deref().map(clock).unwrap_or("");
+        lines.push(brief(&format!("Last: {}{job} · {how} {at}", whose(x)), 70));
+    }
+    lines.truncate(RUNNER_LINES);
+    RunnersRows { title, lines }
+}
+
 #[cfg(any(test, unix))]
 pub fn santree_rows(p: Option<&StatusDocument>) -> SantreeRows {
     let door = p.and_then(|p| p.santree.clone()).unwrap_or_default();

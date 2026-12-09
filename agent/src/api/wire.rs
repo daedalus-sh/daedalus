@@ -429,7 +429,8 @@ pub struct NodeRunners {
 }
 
 /// `nodes.runner_start`'s parameters: the machine, the name the app
-/// registered the runner under with GitHub, and the just-in-time config
+/// registered the runner under with GitHub, the repository it registered it
+/// on (`account/name`, for the machine to show), and the just-in-time config
 /// GitHub answered with (base64, as it came). The config is a credential
 /// for that one runner; `Debug` does not print it.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -439,6 +440,7 @@ pub struct NodeRunners {
 pub struct NodeRunnerStart {
     pub id: String,
     pub name: String,
+    pub repo: String,
     pub jitconfig: String,
 }
 
@@ -447,6 +449,7 @@ impl std::fmt::Debug for NodeRunnerStart {
         f.debug_struct("NodeRunnerStart")
             .field("id", &self.id)
             .field("name", &self.name)
+            .field("repo", &self.repo)
             .field(
                 "jitconfig",
                 &format_args!("<{} bytes>", self.jitconfig.len()),
@@ -1252,6 +1255,7 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                         started_at: "2026-12-08T10:00:00Z".into(),
                         ended_at: None,
                         log_tail: vec!["Listening for Jobs".into(), "Running job: build".into()],
+                        ..Default::default()
                     }],
                 }),
                 received_at: Some("2026-12-08T10:00:05Z".into()),
