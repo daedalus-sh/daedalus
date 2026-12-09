@@ -154,7 +154,7 @@ export function RunsBoard({ here }: { here: RunnersHere }) {
               </span>
               <span className={ROW_SIDE} title={r.name}>
                 {r.state === 'ended'
-                  ? `${r.job?.conclusion ?? r.outcome ?? 'ended'} · ${duration(r.lasted)} · ${since(r.startedAgo)} ago`
+                  ? `${r.job?.conclusion ?? r.outcome ?? 'ended'} · ${duration(r.lasted)} · ${since(r.startedAgo)}`
                   : r.job === null
                     ? `waiting for a job · ${duration(r.startedAgo)}`
                     : `running · ${duration(r.startedAgo)}`}
