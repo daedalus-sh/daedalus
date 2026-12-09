@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-agent"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "anyhow",
  "aoe2rec",

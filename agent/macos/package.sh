@@ -156,7 +156,18 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ -f "/Volumes/$name/.DS_Store" ] || { echo "Finder wrote no layout (.DS_Store)" >&2; exit 1; }
 sync
-hdiutil detach "/Volumes/$name" > /dev/null
+# Finder or Spotlight can still hold the volume for a few seconds after the
+# layout is written; a busy volume is asked again, never forced, so the
+# image always holds what was flushed.
+detached=false
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if hdiutil detach "/Volumes/$name" > /dev/null; then
+    detached=true
+    break
+  fi
+  sleep 5
+done
+$detached || { echo "the image at /Volumes/$name stayed busy" >&2; exit 1; }
 hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg" > /dev/null
 
 if [ "$identity" != "-" ]; then
