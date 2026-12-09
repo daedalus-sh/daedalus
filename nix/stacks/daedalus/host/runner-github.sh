@@ -32,9 +32,12 @@
 #   {"op":"jit","repo":"<name>","run":<run id>,"name":"<runner>","labels":["self-hosted",…]}
 #   {"op":"remove","repo":"<name>","runner":<id>}
 #
-# `repo` is a repository of the App's owner, by name: the owner is never the
-# request's to say. Every value is held to its shape here, so none can become
-# a path, an option or JSON of its own.
+# `repo` is `<account>/<name>`. The account is the App's owner or one the
+# operator trusts (site.json `github.trustedAccounts`, here as
+# $TRUSTED_ACCOUNTS, `<login>:<id>` each): any other is refused, and the
+# installation is found by the id this box holds for that name, never by
+# anything the request says. Every value is held to its shape here, so none
+# can become a path, an option or JSON of its own.
 #
 # `jit` publishes $OUT_DIR/<run id>.json (0400, the operator's; the directory
 # is root's alone to write, tmpfiles): {version, name, repo, runnerId,
@@ -52,16 +55,45 @@ RUN="$(run_id)" || exit 1
 PAYLOAD="$(run_payload)" || exit 1
 
 OP="$(jq -r '.op // "" | strings' <<<"$PAYLOAD")"
-REPO="$(jq -r '.repo // "" | strings' <<<"$PAYLOAD")"
+FULL="$(jq -r '.repo // "" | strings' <<<"$PAYLOAD")"
 
 case "$RUN" in
 *[!A-Za-z0-9_-]* | "") refuse "refusing run id '$RUN'" ;;
 esac
+case "$FULL" in
+*/*/* | */ | /*) refuse "refusing repository '$FULL'" ;;
+*/*) ;;
+*) refuse "refusing repository '$FULL': it names no account" ;;
+esac
+ACCOUNT="${FULL%%/*}"
+REPO="${FULL#*/}"
+case "$ACCOUNT" in
+*[!A-Za-z0-9-]* | "" | -*) refuse "refusing account name '$ACCOUNT'" ;;
+esac
+[ "${#ACCOUNT}" -le 39 ] || refuse "refusing an account name of ${#ACCOUNT} characters"
 # A repository name: GitHub's alphabet, never starting with `.` or `-`.
 case "$REPO" in
 *[!A-Za-z0-9._-]* | "" | -* | .*) refuse "refusing repository name '$REPO'" ;;
 esac
 [ "${#REPO}" -le 100 ] || refuse "refusing a repository name of ${#REPO} characters"
+
+# Whose installation: the owner's, or a trusted account's. GitHub's names
+# do not tell case apart.
+ACCOUNT_ID=""
+if [ "${ACCOUNT,,}" = "${OWNER,,}" ]; then
+  ACCOUNT_ID="$OWNER_ID"
+  ACCOUNT="$OWNER"
+else
+  for t in "${TRUSTED_ACCOUNTS[@]}"; do
+    login="${t%%:*}"
+    if [ "${login,,}" = "${ACCOUNT,,}" ]; then
+      ACCOUNT_ID="${t##*:}"
+      ACCOUNT="$login"
+      break
+    fi
+  done
+fi
+[[ "$ACCOUNT_ID" =~ ^[0-9]+$ ]] || refuse "$ACCOUNT is not the App's owner nor an account this box trusts"
 
 gh_init
 
@@ -76,7 +108,7 @@ mint_admin() {
     exit 1
   fi
   local rc=0
-  gh_installation || rc=$?
+  gh_installation "$ACCOUNT_ID" "$ACCOUNT" || rc=$?
   case "$rc" in
   0) ;;
   2) refuse "$GH_REASON" ;;
@@ -87,7 +119,7 @@ mint_admin() {
   if ! gh_mint "$GH_TMP/want.json"; then
     # 422 is GitHub's answer for a repository the installation does not hold.
     if [ "$GH_STATUS" = 422 ]; then
-      refuse "the GitHub App is not installed on $OWNER/$REPO, or was not granted Administration there (accept the new permission in the App's installation on GitHub)"
+      refuse "the GitHub App is not installed on $ACCOUNT/$REPO, or was not granted Administration there (accept the new permission in the App's installation on GitHub)"
     fi
     refuse "GitHub could not be asked: $GH_ERROR"
   fi
@@ -121,13 +153,13 @@ jit)
 
   mint_admin
   # Whose code the run is, as GitHub says it.
-  if ! gh_api GET "/repos/$OWNER/$REPO/actions/runs/$WORKFLOW_RUN" "$GH_TMP/token.curlrc"; then
+  if ! gh_api GET "/repos/$ACCOUNT/$REPO/actions/runs/$WORKFLOW_RUN" "$GH_TMP/token.curlrc"; then
     drop_token
     refuse "GitHub could not be asked: $GH_ERROR"
   fi
   if [ "$GH_STATUS" != 200 ]; then
     drop_token
-    refuse "GitHub did not show run $WORKFLOW_RUN of $OWNER/$REPO (HTTP $GH_STATUS)"
+    refuse "GitHub did not show run $WORKFLOW_RUN of $ACCOUNT/$REPO (HTTP $GH_STATUS)"
   fi
   if ! jq -e '
       (.event | IN("push", "workflow_dispatch", "schedule", "release"))
@@ -135,12 +167,12 @@ jit)
       and .head_repository.id == .repository.id
     ' "$GH_TMP/body" >/dev/null 2>&1; then
     drop_token
-    refuse "run $WORKFLOW_RUN of $OWNER/$REPO was not started by a push from the repository's own code, so it gets no runner"
+    refuse "run $WORKFLOW_RUN of $ACCOUNT/$REPO was not started by a push from the repository's own code, so it gets no runner"
   fi
   jq -c --arg name "$NAME" \
     '{name: $name, runner_group_id: 1, labels: .labels, work_folder: "_work"}' \
     <<<"$PAYLOAD" >"$GH_TMP/jit-request.json"
-  if ! gh_api POST "/repos/$OWNER/$REPO/actions/runners/generate-jitconfig" \
+  if ! gh_api POST "/repos/$ACCOUNT/$REPO/actions/runners/generate-jitconfig" \
     "$GH_TMP/token.curlrc" "$GH_TMP/jit-request.json"; then
     drop_token
     refuse "GitHub could not be asked: $GH_ERROR"
@@ -148,7 +180,7 @@ jit)
   if [ "$GH_STATUS" != 201 ]; then
     MESSAGE="$(gh_message)"
     drop_token
-    refuse "GitHub refused to register $NAME on $OWNER/$REPO: $MESSAGE"
+    refuse "GitHub refused to register $NAME on $ACCOUNT/$REPO: $MESSAGE"
   fi
   # The config goes from GitHub's answer to the published file through jq's
   # stdin and stdout alone: never an argument, never a log line.
@@ -162,13 +194,13 @@ jit)
   jq -c --arg name "$NAME" --arg repo "$REPO" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{version: 1, name: $name, repo: $repo, runnerId: .runner.id, jitconfig: .encoded_jit_config, at: $at}' \
     "$GH_TMP/jit.json" | write_json_atomic "$OUT_DIR/$RUN.json" 0400
-  verb_done "registered $NAME on $OWNER/$REPO"
+  verb_done "registered $NAME on $ACCOUNT/$REPO"
   ;;
 remove)
   RUNNER="$(jq -r '.runner // "" | tostring' <<<"$PAYLOAD")"
   [[ "$RUNNER" =~ ^[0-9]{1,15}$ ]] || refuse "refusing runner id '$RUNNER'"
   mint_admin
-  if ! gh_api DELETE "/repos/$OWNER/$REPO/actions/runners/$RUNNER" "$GH_TMP/token.curlrc"; then
+  if ! gh_api DELETE "/repos/$ACCOUNT/$REPO/actions/runners/$RUNNER" "$GH_TMP/token.curlrc"; then
     drop_token
     refuse "GitHub could not be asked: $GH_ERROR"
   fi
@@ -176,10 +208,10 @@ remove)
   MESSAGE="$(gh_message)"
   drop_token
   case "$STATUS" in
-  204) verb_done "removed runner $RUNNER from $OWNER/$REPO" ;;
+  204) verb_done "removed runner $RUNNER from $ACCOUNT/$REPO" ;;
   # Already gone: a runner that took its job removes itself.
-  404) verb_done "runner $RUNNER is not registered on $OWNER/$REPO" ;;
-  *) refuse "GitHub refused to remove runner $RUNNER from $OWNER/$REPO: $MESSAGE" ;;
+  404) verb_done "runner $RUNNER is not registered on $ACCOUNT/$REPO" ;;
+  *) refuse "GitHub refused to remove runner $RUNNER from $ACCOUNT/$REPO: $MESSAGE" ;;
   esac
   ;;
 *)

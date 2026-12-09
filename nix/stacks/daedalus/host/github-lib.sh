@@ -144,8 +144,9 @@ gh_message() {
   printf 'HTTP %s%s' "$GH_STATUS" "${m:+: $m}" | gh_redact
 }
 
-# Find the App's installation on the account OWNER_ID names — by id, because
-# a login can be renamed and a new account can take the old name.
+# Find the App's installation on an account: the one OWNER_ID names, or the
+# account with id $1, called $2 in messages. By id, because a login can be
+# renamed and a new account can take the old name.
 #
 #   0  found; the installation object is in $GH_TMP/installation.json
 #   2  not installed there, or suspended; GH_REASON says which, naming the
@@ -157,7 +158,7 @@ gh_message() {
 # accounts at most.
 gh_installation() {
   set +x
-  local others
+  local others account="${1:-$OWNER_ID}" name="${2:-$OWNER}"
   GH_REASON=""
   gh_api GET "/app/installations?per_page=100" "$GH_TMP/app.curlrc" || return 1
   if [ "$GH_STATUS" != 200 ]; then
@@ -168,14 +169,14 @@ gh_installation() {
     GH_ERROR="listing the App's installations: GitHub answered 200 with something that is not a list"
     return 1
   fi
-  if ! jq -e --argjson owner "$OWNER_ID" 'first(.[] | select(.account.id == $owner))' \
+  if ! jq -e --argjson owner "$account" 'first(.[] | select(.account.id == $owner))' \
     "$GH_TMP/body" >"$GH_TMP/installation.json" 2>/dev/null; then
     others="$(jq -r '[.[].account.login] | join(", ")' "$GH_TMP/body" 2>/dev/null || true)"
-    GH_REASON="the App is not installed on $OWNER${others:+ (it is installed on: $others)}"
+    GH_REASON="the App is not installed on $name${others:+ (it is installed on: $others)}"
     return 2
   fi
   if jq -e '.suspended_at != null' "$GH_TMP/installation.json" >/dev/null 2>&1; then
-    GH_REASON="the App's installation on $OWNER is suspended"
+    GH_REASON="the App's installation on $name is suspended"
     return 2
   fi
 }

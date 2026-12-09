@@ -67,19 +67,22 @@ export type JobReading =
     }
 
 /**
- * What a delivery says of a job. `ownerId` is the App's owner (site.json): a
- * delivery about another account's repository is not one this box registers
- * runners for, whoever signed it. Whether the job's run may have a runner is
- * asked of GitHub by the dispatcher (./dispatch.ts), not read from here.
+ * What a delivery says of a job. `accounts` is whose repositories this box
+ * registers runners for, GitHub's id to the name the box holds for it: the
+ * App's owner and the accounts the operator trusts (site.json). A delivery
+ * about any other account's repository is ignored, whoever signed it.
+ * Whether the job's run may have a runner is asked of GitHub by the
+ * dispatcher (./dispatch.ts), not read from here.
  */
-export function readJob(payload: unknown, ownerId: number): JobReading {
+export function readJob(payload: unknown, accounts: ReadonlyMap<number, string>): JobReading {
   let e: WorkflowJobEvent
   try {
     e = decode(event, payload)
   } catch {
     return { kind: 'ignore', reason: 'bad-payload' }
   }
-  if (e.repository.owner.id !== ownerId) return { kind: 'ignore', reason: 'owner-mismatch' }
+  const account = accounts.get(e.repository.owner.id)
+  if (account === undefined) return { kind: 'ignore', reason: 'owner-mismatch' }
   const j = e.workflow_job
   if (!wantsSelfHosted(j.labels)) return { kind: 'ignore', reason: 'not-self-hosted' }
   // `waiting` is a job held by an environment's protection rule: it asks for
@@ -94,7 +97,7 @@ export function readJob(payload: unknown, ownerId: number): JobReading {
     kind: 'job',
     job: {
       id: j.id,
-      repo: e.repository.name,
+      repo: `${account}/${e.repository.name}`,
       runId: j.run_id,
       name: j.name.slice(0, 200),
       workflow: j.workflow_name?.slice(0, 200) ?? null,

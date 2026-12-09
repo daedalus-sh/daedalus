@@ -133,18 +133,32 @@ async function judgeNew(
 ): Promise<void> {
   const fresh = (await repo.queuedJobs()).filter((j) => j.trusted === null)
   if (fresh.length === 0) return
-  const { ghApp } = await import('../github-app')
+  const { ghApp, otherInstallations } = await import('../github-app')
+  const others = (await otherInstallations(ctx)).data
   const seen = new Set<number>()
   for (const j of fresh) {
     if (seen.has(j.runId)) continue
     seen.add(j.runId)
+    const [account = '', name = ''] = j.repo.split('/')
+    // The owner's installation, or the read-only one of a trusted account.
+    const as =
+      account.toLowerCase() === ctx.site.owner.toLowerCase()
+        ? null
+        : (others.find((i) => i.account?.login.toLowerCase() === account.toLowerCase())
+            ?.installationId ?? undefined)
+    if (as === undefined) {
+      notes.push(`${j.repo} · ${j.name}: the GitHub App has no token for ${account}, so it waits`)
+      continue
+    }
     const r = await ghApp<{
       event?: unknown
       repository?: { id?: unknown }
       head_repository?: { id?: unknown } | null
     }>(
       ctx,
-      `/repos/${encodeURIComponent(ctx.site.owner)}/${encodeURIComponent(j.repo)}/actions/runs/${String(j.runId)}`,
+      `/repos/${encodeURIComponent(account)}/${encodeURIComponent(name)}/actions/runs/${String(j.runId)}`,
+      {},
+      as,
     )
     const event = r.body?.event
     const repositoryId = r.body?.repository?.id

@@ -400,6 +400,9 @@ let
       OWNER = githubAppField "owner";
       # The trusted constant, never site.json's copy.
       OWNER_ID = config.fleet.github.expectedOwnerId;
+      # The accounts besides the owner whose repositories may have a runner:
+      # site.json's `github.trustedAccounts`, as `<login>:<id>`.
+      TRUSTED_ACCOUNTS = map (a: "${a.login}:${toString a.id}") config.fleet.github.trustedAccounts;
       OUT_DIR = runnerJitDir;
     };
     files = [

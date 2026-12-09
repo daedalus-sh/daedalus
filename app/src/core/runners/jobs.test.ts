@@ -21,14 +21,24 @@ const delivery = (over: Record<string, unknown> = {}, owner = 7) => ({
   repository: { name: 'santree', owner: { id: owner } },
 })
 
+const accounts = new Map([
+  [7, 'me'],
+  [9, 'an-org'],
+])
+
 describe('readJob', () => {
+  it('names a trusted account’s repository by the name the box holds', () => {
+    const r = readJob(delivery({}, 9), accounts)
+    expect(r.kind === 'job' && r.job.repo).toBe('an-org/santree')
+  })
+
   it('reads a queued job that asks for a self-hosted runner', () => {
-    const r = readJob(delivery(), 7)
+    const r = readJob(delivery(), accounts)
     expect(r.kind).toBe('job')
     if (r.kind !== 'job') return
     expect(r.job).toMatchObject({
       id: 11,
-      repo: 'santree',
+      repo: 'me/santree',
       runId: 22,
       status: 'queued',
       labels: ['self-hosted', 'macOS', 'ARM64'],
@@ -38,25 +48,31 @@ describe('readJob', () => {
   })
 
   it('carries the runner that took it', () => {
-    const r = readJob(delivery({ status: 'in_progress', runner_name: 'dae-mbp-0a1b2c3d' }), 7)
+    const r = readJob(
+      delivery({ status: 'in_progress', runner_name: 'dae-mbp-0a1b2c3d' }),
+      accounts,
+    )
     expect(r.kind === 'job' && r.job.runnerName).toBe('dae-mbp-0a1b2c3d')
   })
 
   it('ignores GitHub’s own runners, another owner, a held job and a bad payload', () => {
-    expect(readJob(delivery({ labels: ['macos-15'] }), 7)).toEqual({
+    expect(readJob(delivery({ labels: ['macos-15'] }), accounts)).toEqual({
       kind: 'ignore',
       reason: 'not-self-hosted',
     })
-    expect(readJob(delivery({}, 8), 7)).toEqual({ kind: 'ignore', reason: 'owner-mismatch' })
-    expect(readJob(delivery({ status: 'waiting' }), 7)).toEqual({
+    expect(readJob(delivery({}, 8), accounts)).toEqual({ kind: 'ignore', reason: 'owner-mismatch' })
+    expect(readJob(delivery({ status: 'waiting' }), accounts)).toEqual({
       kind: 'ignore',
       reason: 'waiting',
     })
-    expect(readJob({ action: 'queued' }, 7)).toEqual({ kind: 'ignore', reason: 'bad-payload' })
+    expect(readJob({ action: 'queued' }, accounts)).toEqual({
+      kind: 'ignore',
+      reason: 'bad-payload',
+    })
   })
 
   it('keeps only a link to github.com', () => {
-    const r = readJob(delivery({ html_url: 'https://example.com/x' }), 7)
+    const r = readJob(delivery({ html_url: 'https://example.com/x' }), accounts)
     expect(r.kind === 'job' && r.job.htmlUrl).toBe(null)
   })
 })

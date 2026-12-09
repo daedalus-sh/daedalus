@@ -218,7 +218,12 @@ async function planJob(delivery: Delivery, deps: WebhookDeps): Promise<Reply> {
   const identity = await appIdentity(deps)
   if (identity === null) return ignored('no-app-identity')
   const { readJob, recordJob } = await import('../core/runners/jobs')
-  const read = readJob(delivery.payload, identity.ownerId)
+  const { readCommittedSite } = await import('../host/contract/domains/site-doc')
+  const site = await readCommittedSite()
+  const trusted = site.ok ? (site.value.doc.github?.trustedAccounts ?? []) : []
+  const accounts = new Map<number, string>(trusted.map((a) => [a.id, a.login]))
+  accounts.set(identity.ownerId, identity.owner)
+  const read = readJob(delivery.payload, accounts)
   if (read.kind === 'ignore') return ignored(read.reason)
   await recordJob(read.job)
   return reply(`job:${read.job.status}`, { status: 'noted', job: read.job.id })
