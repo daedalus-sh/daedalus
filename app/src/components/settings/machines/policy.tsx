@@ -80,7 +80,7 @@ export function Policy({
                 ...policyAlert(ed),
                 ...policyClaude(ed, n),
                 ...policySantree(ed, n, os, agentVersion),
-                ...policyRunners(ed, n, os),
+                ...policyRunners(ed, n),
                 ...policyHardware(ed, n, shape),
               ]
         }

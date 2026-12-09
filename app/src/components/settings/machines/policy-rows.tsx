@@ -125,9 +125,9 @@ export function policyClaude(ed: PolicyEditor, n: NodeRow): Row[] {
 }
 
 /** Whether the machine runs GitHub Actions jobs for the box, and how many at once. */
-export function policyRunners(ed: PolicyEditor, n: NodeRow, os: string): Row[] {
+export function policyRunners(ed: PolicyEditor, n: NodeRow): Row[] {
   // The agent runs GitHub's runner on macOS only (agent/README.md "GitHub runners").
-  if (os !== 'macos') return []
+  if (n.os !== 'macos') return []
   const release = n.policy.runnersPin?.version ?? null
   return [
     {
