@@ -186,6 +186,14 @@ the old entry and boot the new one with `bootctl set-oneshot`.
 `fleet.upgradeGuard.bootFallback.enable` adds the stage-1 half on a systemd
 initrd (a hung or failed initrd force-reboots; `panic=30`).
 
+`fleet.upgradeGuard.nightlyReboot.enable` takes that reboot every night
+(`at`, default 04:00) without a person: `fleet-nightly-reboot` runs the
+preflight, arms the selfcheck itself and reboots onto whatever is installed
+for the next boot. A boot that passes commits the default entry and says
+nothing; one that fails is rebooted away from and mailed. A degraded pool, a
+full ESP, a running rebuild or a missing sops identity fail the unit instead
+of rebooting; a host check (someone is playing) puts it off a night.
+
 ### Moving the engine
 
 From the control plane: **System › Updates › Engine** fast-forwards the

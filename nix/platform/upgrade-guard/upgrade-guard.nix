@@ -28,6 +28,10 @@
 #     armed-only check after it (the header of selfcheck.sh has the flow).
 #     Both run checks.sh; a host adds its own (fleet.upgradeGuard.checks).
 #
+#   fleet-nightly-reboot (nightly-reboot.sh), behind
+#     `fleet.upgradeGuard.nightlyReboot.enable` — the same reboot, armed and
+#     taken by a timer once a night.
+#
 # The host brings: `fleet.upgradeGuard.criticalContainers` / `minContainers`
 # if it wants the selfcheck to insist on them, and `bootFallback.enable`.
 
@@ -189,6 +193,26 @@ let
       + builtins.readFile ./checks.sh
       + builtins.readFile ./selfcheck.sh;
   };
+
+  nightlyReboot = pkgs.writeShellApplication {
+    name = "fleet-nightly-reboot";
+    runtimeInputs = [
+      preflight
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.jq
+      pkgs.util-linux
+      pkgs.systemd
+    ];
+    text = ''
+      STATE_DIR=${lib.escapeShellArg cfg.stateDir}
+      LOCKFILE=${lib.escapeShellArg config.fleet.rebuildLock}
+      PROFILE=/nix/var/nix/profiles/system
+      BLOCKING_CHECKS=${lib.escapeShellArg (lib.concatStringsSep " " cfg.nightlyReboot.blockingChecks)}
+      HOST_CHECKS=${lib.escapeShellArg (lib.concatStringsSep " " (lib.attrNames cfg.checks))}
+    ''
+    + builtins.readFile ./nightly-reboot.sh;
+  };
 in
 {
   options.fleet.upgradeGuard = {
@@ -252,6 +276,39 @@ in
       default = "/var/lib/upgrade-guard";
       readOnly = true;
       description = "Where the arming marker (`armed`) and the last result live. Root's.";
+    };
+
+    nightlyReboot = {
+      enable = lib.mkEnableOption ''
+        the nightly reboot: once a night the box reboots by itself onto the
+        generation installed for the next boot, so a reboot-level change (a
+        kernel) never waits for a person. Armed like a hand-made upgrade boot:
+        a boot that fails its checks is rebooted away from and mailed, one
+        that passes says nothing'';
+
+      at = lib.mkOption {
+        type = lib.types.str;
+        default = "04:00";
+        example = "04:10";
+        description = "When, as a systemd calendar time in the box's time zone.";
+      };
+
+      blockingChecks = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "zpool-health"
+          "pools-imported"
+          "esp-space"
+          "rebuild-idle"
+          "sops-identity"
+        ];
+        description = ''
+          The preflight checks whose failure keeps the box from rebooting that
+          night, and fails the unit. The host's own (`checks`) always count,
+          and only put the reboot off. Every other check is one a reboot may
+          fix, so it does not decide.
+        '';
+      };
     };
 
     bootFallback.enable = lib.mkEnableOption ''
@@ -321,6 +378,26 @@ in
     }
 
     { system.switch.inhibitors = inhibitors; }
+
+    (lib.mkIf cfg.nightlyReboot.enable {
+      environment.systemPackages = [ nightlyReboot ];
+
+      systemd.services.fleet-nightly-reboot = {
+        description = "Reboot onto the generation installed for the next boot";
+        restartIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe nightlyReboot;
+        };
+      };
+
+      # Not Persistent: a night the box was off for needs no second reboot
+      # when it comes back.
+      systemd.timers.fleet-nightly-reboot = {
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "*-*-* ${cfg.nightlyReboot.at}";
+      };
+    })
 
     (lib.mkIf cfg.bootFallback.enable {
       assertions = [

@@ -1,7 +1,8 @@
 # upgrade-selfcheck — the first boot of a reboot-level upgrade, checked, with
 # a way back. INERT unless "$STATE_DIR/armed" exists.
 #
-# The arming (the runbook; nothing here writes it): the new generation is
+# The arming (by hand, from the runbook, or by fleet-nightly-reboot, which
+# adds a second line `unattended`): the new generation is
 # installed with `nixos-rebuild boot`, the bootloader's persistent default is
 # pinned to the OLD entry (`bootctl set-default`), the new one is booted ONCE
 # (`bootctl set-oneshot`), and "$STATE_DIR/armed" holds the new toplevel's
@@ -14,6 +15,8 @@
 #     Deadline: mail what failed, disarm, and reboot — which lands on the
 #     persistent default, the old generation. It refuses to reboot if the
 #     default IS this entry, because that would only boot this again.
+#     Armed `unattended`, a pass commits the default (`bootctl set-default
+#     ""`) and mails nobody; a failure is handled the same.
 #
 #   upgrade-selfcheck --dry-run [--mail]   run the checks once, print the
 #                                          report (and mail it); never reboots,
@@ -98,6 +101,10 @@ if [ ! -f "$ARMED" ]; then
 fi
 
 target="$(head -n 1 "$ARMED" | tr -d '[:space:]')"
+# A second line `unattended` is fleet-nightly-reboot's arming: a boot that
+# passes commits the default itself and mails nobody.
+unattended=""
+[ "$(sed -n 2p "$ARMED" | tr -d '[:space:]')" != unattended ] || unattended=yes
 booted="$(readlink -f /run/booted-system)"
 disarm() {
   mv -f "$ARMED" "$STATE_DIR/disarmed-$(date +%Y%m%dT%H%M%S)" 2>/dev/null || rm -f "$ARMED"
@@ -124,6 +131,18 @@ echo "upgrade-selfcheck: armed for $target; checking until $(date -d "@$deadline
 
 while :; do
   run_all
+  if [ "$(blocking_fails)" -eq 0 ] && [ -n "$unattended" ]; then
+    bootctl set-default "" >/dev/null 2>&1 || echo "upgrade-selfcheck: could not commit the default entry" >&2
+    {
+      echo "The unattended boot passed its checks; the default entry is the one that booted."
+      echo
+      printf '%s' "$REPORT"
+      echo
+      boot_facts
+    } | tee "$STATE_DIR/last-result"
+    disarm
+    exit 0
+  fi
   if [ "$(blocking_fails)" -eq 0 ]; then
     body="$(
       echo "The upgrade boot passed its checks. The persistent default is still the OLD entry"
