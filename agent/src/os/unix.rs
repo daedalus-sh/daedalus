@@ -909,9 +909,15 @@ mod tests {
         drop(first);
         let until = std::time::Instant::now() + Duration::from_secs(5);
         loop {
+            // While the slot is still taken the door answers busy and closes,
+            // so the line written here can meet a closed socket (EPIPE) and
+            // the read a reset: both mean "not yet", like the busy line.
             let mut again = std::os::unix::net::UnixStream::connect(&path).unwrap();
-            writeln!(again, "back").unwrap();
-            if read_one(&again) == "back\n" {
+            let mut got = String::new();
+            if writeln!(again, "back").is_ok()
+                && BufReader::new(&again).read_line(&mut got).is_ok()
+                && got == "back\n"
+            {
                 break;
             }
             assert!(
