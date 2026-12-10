@@ -14,7 +14,7 @@
 # mise is the third artifact of that release. `prepare` resolves versions by
 # running mise ON THE HOST, and railpack gets it by downloading
 # github.com/jdx/mise's release tarball with no checksum into a writable cache
-# (v0.45.0 core/mise/install.go). Its `ensureInstalled` only stats
+# (v0.46.1 core/mise/install.go). Its `ensureInstalled` only stats
 # `<InstallDir>/mise-<Version>` — InstallDir is /tmp/railpack/mise
 # (core/mise/mise.go), Version is core/mise/version.txt — and downloads when
 # the file is absent. So the build agent binds `miseBinary` read-only at
@@ -50,9 +50,9 @@
 }:
 
 let
-  version = "0.45.0";
-  # railpack v0.45.0's core/mise/version.txt — moves with `version`.
-  miseVersion = "2026.11.12";
+  version = "0.46.1";
+  # railpack v0.46.1's core/mise/version.txt — moves with `version`.
+  miseVersion = "2026.12.3";
 
   railpack = pkgs.stdenvNoCC.mkDerivation {
     pname = "railpack";
@@ -60,8 +60,8 @@ let
 
     src = pkgs.fetchurl {
       url = "https://github.com/railwayapp/railpack/releases/download/v${version}/railpack-v${version}-x86_64-unknown-linux-musl.tar.gz";
-      # = GitHub's asset digest sha256:532518acd96b20b2589c91f64e55864a2db1920731b92baa78db3f23e5055fa2
-      hash = "sha256-UyUYrNlrILJYnJH2TlWGSi2xkgcxuSuqeNs/I+UFX6I=";
+      # = GitHub's asset digest sha256:3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60
+      hash = "sha256-NDDlqRj1O4pVqjqe5/gmXBQ4lH7MWHvHSROXzx03KmA=";
     };
 
     # The tarball has no top-level directory: LICENSE, README.md, railpack.
@@ -98,8 +98,8 @@ let
 
     src = pkgs.fetchurl {
       url = "https://github.com/jdx/mise/releases/download/v${miseVersion}/mise-v${miseVersion}-linux-x64-musl.tar.gz";
-      # = GitHub's asset digest sha256:0f95d528ad0b8c54f7022be2ff22a36be149123ff9b27bdaa216d349a9f59c17
-      hash = "sha256-TBXZAn0R6FwDwQNBzFbXDY7zHwPbb4JzfXEXrsMO2wU=";
+      # = GitHub's asset digest sha256:17e3120b67781b93da3d49c0dc62e287f2576e338b32f5d1c3095c9de7d2ba1e
+      hash = "sha256-F+MSC2d4G5PaPUnA3GLih/JXbjOLMvXRwwlcnefSuh4=";
     };
 
     # Unpacks to mise/ — the same `mise/bin/mise` member railpack extracts.
@@ -110,7 +110,7 @@ let
 
     # No `--version` install check: mise looks for updates over the network
     # when asked, and the sandbox has none. Checked by hand at pin time
-    # ("2026.11.12 linux-x64 (2026-11-21)"); railpack never re-checks a present
+    # ("2026.12.3 linux-x64 (2026-12-04)"); railpack never re-checks a present
     # binary.
     installPhase = ''
       runHook preInstall
@@ -133,7 +133,7 @@ in
     fleet.builder = {
       inherit railpack;
       # Same release as `version` above — bumped together, never apart.
-      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:3620d603951c274718afae19c23b6fb86cfa1b2a48b0b5e107b8c8e8d6a2ef01";
+      railpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v${version}@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef";
       miseBinary = "${mise}/bin/mise";
       misePath = "/tmp/railpack/mise/mise-${miseVersion}";
     };
