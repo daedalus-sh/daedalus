@@ -6,7 +6,8 @@
 #
 # Units self-register via `fleet.monitoredJobs.<unit>.slug`
 # (registry declared in platform/mail) from the module that owns
-# them. Pings are best-effort: the
+# them. Pings are best-effort (a result ping that cannot be delivered is
+# retried for ten minutes, so a job that ran during boot does not go red): the
 # curl runs with the systemd "-+" prefix (root + no sandbox, matching the
 # unit's existing zfs-allow hooks) so it can read the 0400 ping-key secret
 # and reach the network even from the sandboxed syncoid user, and it always
@@ -25,28 +26,34 @@ let
   baseUrl = "https://hc.${config.fleet.baseDomain}/ping";
   keyPath = config.sops.secrets."hc-ping-key".path;
 
-  # hc-ping <slug> [start|fail]. Always exits 0.
-  hcPing = pkgs.writeShellScript "hc-ping" ''
-    set -u
-    slug="$1"
-    suffix="''${2:-}"
-    key="$(${pkgs.coreutils}/bin/cat ${keyPath} 2>/dev/null)" || exit 0
-    [ -n "$key" ] || exit 0
-    url="${baseUrl}/$key/$slug''${suffix:+/$suffix}?create=1"
-    ${pkgs.curl}/bin/curl -fsS -m 10 --retry 2 -o /dev/null "$url" || true
-    exit 0
-  '';
+  # hc-ping <slug> [start|fail]. A result ping that cannot be delivered is
+  # retried for ten minutes by a transient unit (hc-ping.sh).
+  hcPing = lib.getExe (
+    pkgs.writeShellApplication {
+      name = "hc-ping";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.curl
+        pkgs.systemd
+      ];
+      text = ''
+        BASE_URL=${lib.escapeShellArg baseUrl}
+        KEY_PATH=${lib.escapeShellArg keyPath}
+        ${builtins.readFile ./hc-ping.sh}
+      '';
+    }
+  );
 
   # ExecStopPost: map systemd $SERVICE_RESULT to a success/fail ping.
-  hcPingResult = pkgs.writeShellScript "hc-ping-result" ''
-    set -u
-    if [ "''${SERVICE_RESULT:-}" = "success" ]; then
-      ${hcPing} "$1"
-    else
-      ${hcPing} "$1" fail
-    fi
-    exit 0
-  '';
+  hcPingResult = lib.getExe (
+    pkgs.writeShellApplication {
+      name = "hc-ping-result";
+      text = ''
+        HC_PING=${lib.escapeShellArg hcPing}
+        ${builtins.readFile ./hc-ping-result.sh}
+      '';
+    }
+  );
 in
 {
   options.fleet.hcPing.keySopsFile = lib.mkOption {
