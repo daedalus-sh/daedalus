@@ -86,6 +86,7 @@ pub fn run() -> Result<()> {
     if !claim_single_instance() {
         return Ok(());
     }
+    refresh_dragged_copy();
     // AppKit wants the event loop on the main thread and the tray made
     // once it runs; as an accessory the process has no Dock icon, and it
     // becomes a regular app only while the dashboard is open
@@ -206,6 +207,25 @@ fn smoke() -> ! {
 }
 
 // ── the first open ────────────────────────────────────────────────────────
+
+/// The copy in /Applications brought up to this version, on a thread of
+/// its own (bundle.rs `refresh_dragged`): only by the menu bar app launchd
+/// runs from the canonical bundle, which every update replaces, so the
+/// next open from Spotlight or Finder is one that can ask for the
+/// dashboard.
+fn refresh_dragged_copy() {
+    let Some(running) = bundle::running_app() else {
+        return;
+    };
+    if std::fs::canonicalize(bundle::canonical()).ok().as_deref() != Some(running.as_path()) {
+        return;
+    }
+    std::thread::spawn(move || match bundle::refresh_dragged(&running) {
+        Ok(true) => tracing::info!(app = bundle::APPLICATIONS_COPY, "copy brought up to date"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %format!("{e:#}"), "the copy in /Applications stays old"),
+    });
+}
 
 /// The bundle this runs from, when it was opened by hand rather than by its
 /// launchd job; None for the job, and for a development build outside any

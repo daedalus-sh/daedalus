@@ -657,7 +657,7 @@ macOS:
 /Library/Application Support/daedalus-agent/run/{agent,santree}.sock
 /Library/LaunchDaemons/me.toscanini.daedalus-agent.plist         the service's job
 /Library/LaunchAgents/me.toscanini.daedalus-agent-tray.plist     the menu bar app's job
-/Applications/Daedalus Agent.app                                 the user's copy: opening it starts the menu bar app, or installs
+/Applications/Daedalus Agent.app                                 the user's copy: opening it shows the dashboard, or installs; the menu bar app keeps it at the installed version
 ~/Library/Logs/daedalus-agent/                                   the menu bar app's and Claude's logs
 ~/Library/Application Support/daedalus-agent/{jobs/,claude-recovery.json}
 ```

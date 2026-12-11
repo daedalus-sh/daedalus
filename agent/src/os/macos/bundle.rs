@@ -168,6 +168,58 @@ pub fn stage_copy(src: &Path, slot: &Slot) -> Result<PathBuf> {
     Ok(dst)
 }
 
+/// Whether the copy in /Applications should be replaced by the running
+/// bundle: it is ours, and older.
+fn dragged_is_stale(dragged: &Info, running: &Info) -> bool {
+    dragged.id == BUNDLE_ID && running.id == BUNDLE_ID && dragged.version < running.version
+}
+
+/// The copy in /Applications brought up to the running bundle's version.
+/// The updater replaces only the canonical bundle, so the copy a user
+/// dragged (or Homebrew put) there stays at the version first installed,
+/// and Spotlight and Finder open that one: an opener too old to ask the
+/// menu bar app for its dashboard. Run by the menu bar app, as its user,
+/// never by root: /Applications is the user's to write, not the daemon's.
+/// A link or anything that is not our bundle is left alone. Returns
+/// whether it replaced the copy.
+pub fn refresh_dragged(running: &Path) -> Result<bool> {
+    let dragged = Path::new(APPLICATIONS_COPY);
+    let Ok(meta) = std::fs::symlink_metadata(dragged) else {
+        return Ok(false);
+    };
+    if !meta.is_dir() {
+        return Ok(false);
+    }
+    let (Ok(old), mine) = (info(dragged), info(running)?) else {
+        return Ok(false);
+    };
+    if !dragged_is_stale(&old, &mine) {
+        return Ok(false);
+    }
+    let parent = dragged.parent().context("/Applications")?;
+    let pid = std::process::id();
+    let fresh = parent.join(format!(".{APP_NAME}.new-{pid}"));
+    let aside = parent.join(format!(".{APP_NAME}.old-{pid}"));
+    for p in [&fresh, &aside] {
+        if std::fs::symlink_metadata(p).is_ok() {
+            std::fs::remove_dir_all(p).with_context(|| format!("removing {}", p.display()))?;
+        }
+    }
+    run("/usr/bin/ditto", &[running.as_os_str(), fresh.as_os_str()])
+        .with_context(|| format!("copying {}", running.display()))?;
+    if let Err(e) = std::fs::rename(dragged, &aside) {
+        let _ = std::fs::remove_dir_all(&fresh);
+        return Err(e).with_context(|| format!("moving {} aside", dragged.display()));
+    }
+    if let Err(e) = std::fs::rename(&fresh, dragged) {
+        let _ = std::fs::rename(&aside, dragged);
+        let _ = std::fs::remove_dir_all(&fresh);
+        return Err(e).with_context(|| format!("placing {}", dragged.display()));
+    }
+    let _ = std::fs::remove_dir_all(&aside);
+    Ok(true)
+}
+
 /// The downloaded archive unpacked into the slot's stage: it must hold
 /// `APP_NAME` and nothing else. Returns where.
 pub fn stage_archive(zip: &Path, slot: &Slot) -> Result<PathBuf> {
@@ -296,6 +348,22 @@ pub fn check(app: &Path, want: &semver::Version, signed: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_older_copy_of_ours_is_replaced() {
+        let at = |id: &str, v: &str| Info {
+            id: id.to_string(),
+            version: semver::Version::parse(v).unwrap(),
+        };
+        let running = at(BUNDLE_ID, "0.38.2");
+        assert!(dragged_is_stale(&at(BUNDLE_ID, "0.34.0"), &running));
+        assert!(!dragged_is_stale(&at(BUNDLE_ID, "0.38.2"), &running));
+        assert!(!dragged_is_stale(&at(BUNDLE_ID, "0.39.0"), &running));
+        assert!(!dragged_is_stale(
+            &at("com.example.other", "0.1.0"),
+            &running
+        ));
+    }
 
     #[test]
     fn the_running_bundle_is_found_from_its_executable() {
