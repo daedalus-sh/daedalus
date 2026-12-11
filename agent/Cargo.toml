@@ -1,6 +1,6 @@
 [package]
 name = "daedalus-agent"
-version = "0.37.1"
+version = "0.38.0"
 edition = "2021"
 # The rustc of the nixpkgs the box builds it with (26.05); rust-toolchain.toml
 # pins the same release for every other build.
@@ -45,7 +45,7 @@ default = ["tray"]
 controller = []
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
-tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation"]
+tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
 
 [dependencies]
 # PKCE's verifier and challenge (enroll.rs); the League pictures' parts (node/league/screen/).
@@ -101,6 +101,10 @@ native-tls = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = { version = "0.25", optional = true }
+# The dashboard window (tray/window/): WebView2 in a Win32 window of the
+# tray's own, handed to wry by its handle.
+wry = { version = "0.58.2", optional = true, default-features = false }
+raw-window-handle = { version = "0.6", optional = true }
 jpeg-encoder = "0.6"
 windows-service = "0.8"
 windows = { version = "0.61", features = [
@@ -111,6 +115,8 @@ windows = { version = "0.61", features = [
   "Graphics_DirectX_Direct3D11",
   "Win32_Foundation",
   "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
@@ -141,6 +147,8 @@ windows = { version = "0.61", features = [
   "Win32_System_WinRT",
   "Win32_System_WinRT_Direct3D11",
   "Win32_System_WinRT_Graphics_Capture",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
@@ -150,11 +158,13 @@ windows = { version = "0.61", features = [
 libc = "0.2"
 
 # The menu bar app: tray-icon draws the item, tao runs the main-thread event
-# loop AppKit requires (no window is ever opened; the process is an
-# accessory, so no Dock icon).
+# loop AppKit requires and the dashboard's window (tray/window/), wry the
+# WKWebView in it. An accessory process (no Dock icon) while that window is
+# closed.
 [target.'cfg(target_os = "macos")'.dependencies]
 tray-icon = { version = "0.25", optional = true }
 tao = { version = "0.37", optional = true }
+wry = { version = "0.58.2", optional = true, default-features = false }
 # The game window to take a picture of (node/league/screen/capture_mac.rs):
 # CGWindowListCopyWindowInfo. Both are tao's already.
 core-graphics = "0.25"

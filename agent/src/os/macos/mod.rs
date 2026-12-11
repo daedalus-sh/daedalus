@@ -30,6 +30,8 @@ pub mod runner;
 mod telemetry;
 #[cfg(feature = "tray")]
 pub mod tray;
+#[cfg(feature = "tray")]
+pub mod window;
 
 pub use super::unix::{
     claude_holder, connect_local, contain, create_private, ensure_private, file_owner,

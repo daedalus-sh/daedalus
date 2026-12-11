@@ -329,7 +329,7 @@ is open: a header with a status dot (green connected; amber connecting,
 waiting for approval, an update restarting, the hold or Claude not
 running, a setting that did not take; red the service silent,
 disconnected, the box's key changed, revoked; grey logged out), the
-version, Open Daedalus and this machine's page, the three switches, then
+version, Dashboard… (macOS, Windows), Open Daedalus and this machine's page, the three switches, then
 Connection ▸, Claude ▸, santree ▸, Updates ▸, Troubleshoot ▸, and Log in…
 / Pair with the box…, Uninstall… (a Mac) and Quit. A Mac's rows carry
 Lucide glyphs (ISC, `assets/LICENSE-lucide`; `macos/icons/`); Windows draws
@@ -349,6 +349,28 @@ the session itself, in the user's desktop session with the user's Claude
 login; on Linux the session is a user unit of its own and the tray only
 shows it (GTK 3 and `libayatana-appindicator3`, x86_64 desktops; without
 them it says so and exits).
+
+## The dashboard
+
+The menu bar app has a window on macOS and Windows (`src/tray/window/`):
+everything the agent does, in one place. Open it from Dashboard… in the
+menu, by opening Daedalus Agent.app while it runs (macOS), or from
+Daedalus Agent in the Start menu (Windows: the tray with `--window`,
+made by the service). Closing it hides it; the app runs on.
+
+It shows the connection and the tunnel, the link's traffic in and out by
+message kind, Claude and its sessions, the runners, the games being read,
+the providers, this machine's telemetry, both processes' CPU and memory,
+and the two logs as they are written. It changes everything the menu
+does, and the app's own preferences (`src/tray/prefs.rs`, the user's,
+never sent to the box): the menu bar icon shown or hidden, and the theme.
+With the icon hidden the window is the way back in.
+
+The page is three files compiled into the tray (`assets/`), in the OS's
+own web view through wry (WKWebView, WebView2), served on a scheme of its
+own and nothing else: no navigation away, no network. A feed thread reads
+the service's `dashboard` method once a second while the window is open.
+`src/tray/window/dev/` previews the page in a browser on a mock feed.
 
 ## Install
 

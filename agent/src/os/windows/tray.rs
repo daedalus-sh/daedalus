@@ -6,19 +6,22 @@ use std::time::Duration;
 
 use anyhow::Result;
 
+use super::window::View;
+use crate::tray::window::Dash;
 use crate::tray::{Flow, Tray};
+use crate::util::LockExt;
 
 /// Refuse to be the second tray. The mutex lives as long as the process.
 ///
-/// Tried for up to ten seconds: after an update the OLD tray spawns us and
+/// Tried `tries` times, a quarter second apart (forty: ten seconds): after an update the OLD tray spawns us and
 /// then leaves — a moment during which its mutex is still held (Claude runs
 /// on in its own jobs; the new tray re-attaches to them). A
 /// single check would quit the new tray on that overlap.
-fn claim_single_instance() -> bool {
+fn claim_single_instance(tries: usize) -> bool {
     use windows::core::w;
     use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
-    for _ in 0..40 {
+    for i in 0..tries {
         // SAFETY: plain Win32 calls; on success the handle is intentionally
         // leaked so the mutex outlives this function and is released when
         // the process ends. A losing attempt closes its handle so the
@@ -32,7 +35,9 @@ fn claim_single_instance() -> bool {
                 let _ = CloseHandle(h);
             }
         }
-        std::thread::sleep(Duration::from_millis(250));
+        if i + 1 < tries {
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
     false
 }
@@ -84,16 +89,55 @@ fn wait_for_input(timeout: Duration) {
     }
 }
 
+/// `--window`: the dashboard asked for (the Start menu entry). A tray
+/// already running is asked to open it (doorbell.rs) and this start leaves;
+/// otherwise this tray opens it once it runs. Without it a second start
+/// waits out the old tray's leaving, as after an update.
+const WINDOW_ARG: &str = "--window";
+
 pub fn run() -> Result<()> {
-    if !claim_single_instance() {
+    let window = std::env::args().any(|a| a == WINDOW_ARG);
+    if window && !claim_single_instance(1) {
+        crate::tray::doorbell::ring(crate::tray::doorbell::Ring::Show);
         return Ok(());
     }
+    if !window && !claim_single_instance(40) {
+        return Ok(());
+    }
+    // Sharp at every scale: the dashboard's page, and the menu.
+    // SAFETY: a process-wide setting made before any window exists; it
+    // fails harmlessly when a manifest set it already.
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        );
+    }
     let mut t = Tray::start()?;
+    let built = View::build(&t.prefs().lock_ok());
+    let mut dash = match built {
+        Ok((view, asks)) => Some(Dash::new(view, asks, t.prefs())),
+        Err(e) => {
+            // Without the window the icon is the only way in: it shows,
+            // whatever the preference says.
+            tracing::warn!(error = %format!("{e:#}"), "no dashboard");
+            t.set_icon_visible(true);
+            None
+        }
+    };
+    if window {
+        if let Some(d) = dash.as_mut() {
+            d.show();
+        }
+    }
     loop {
         if !pump() {
             return Ok(());
         }
-        if t.menu() == Flow::Quit || t.tick() == Flow::Quit {
+        let mut quit = t.menu() == Flow::Quit;
+        if let Some(d) = dash.as_mut() {
+            quit |= d.tick(&mut t) == Flow::Quit;
+        }
+        if quit || t.tick() == Flow::Quit {
             return Ok(());
         }
         wait_for_input(Duration::from_millis(250));

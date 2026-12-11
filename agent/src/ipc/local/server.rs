@@ -69,6 +69,7 @@ pub(super) fn handle(
     use LocalRequest as R;
     match req {
         R::Status => value(&crate::core::status::document(shared)),
+        R::Dashboard(p) => value(&crate::core::dashboard::document(shared, &p)),
         R::Claude => value(&shared.claude.report()),
         R::ClaudeReport(r) => value(&shared.claude.take_report(*r, &shared.settings.policy())),
         R::ClaudeRoster(r) => {

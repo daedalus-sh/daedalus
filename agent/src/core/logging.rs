@@ -41,6 +41,7 @@ pub fn init_logging_to(
         .with(filter)
         .with(to_file)
         .with(to_terminal)
+        .with(crate::core::logring::RingLayer)
         .init();
     Ok(guard)
 }

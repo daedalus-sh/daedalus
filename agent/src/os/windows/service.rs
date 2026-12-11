@@ -75,6 +75,13 @@ fn serve_under_scm() -> Result<()> {
     };
 
     report(ServiceState::Running, 0);
+    // The Start menu entry: made at install, and here for a machine an
+    // update brought to a version that has one.
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::thread::Builder::new()
+            .name("start-menu".into())
+            .spawn(move || start_menu_ensure(&exe.with_file_name(TRAY_EXE)));
+    }
     let outcome = crate::service::agent_main(stop, false);
     report(ServiceState::Stopped, if outcome.is_ok() { 0 } else { 1 });
     outcome
@@ -224,6 +231,7 @@ pub fn install(cfg: &Config) -> Result<()> {
     let tray = exe.with_file_name(TRAY_EXE);
     if tray.exists() {
         tray_register(&tray)?;
+        start_menu_ensure(&tray);
         tray_start(&tray);
         println!("tray registered for every logon and started");
     } else {
@@ -261,6 +269,7 @@ pub fn uninstall() -> Result<()> {
     service.delete().context("deleting the service")?;
     println!("service {SERVICE_NAME} removed");
     tray_unregister();
+    start_menu_remove();
     // Claude runs detached from the tray (jobs.rs), so it outlives both: its
     // Remote Control and the sessions' holders are ended by their records.
     super::jobs::stop_every_users_jobs();
@@ -479,4 +488,51 @@ pub fn as_console_user(cmdline: &str) -> Result<ConsoleChild> {
             process: pi.hProcess,
         })
     }
+}
+
+// ── the Start menu ─────────────────────────────────────────────────────────
+//
+// "Daedalus Agent" in every user's Start menu: the tray with `--window`,
+// which opens the dashboard (tray/window/), or asks the running tray to.
+// With the tray icon hidden it is the way back in.
+
+fn start_menu_entry() -> std::path::PathBuf {
+    std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| r"C:\ProgramData".into())
+        .join(r"Microsoft\Windows\Start Menu\Programs")
+        .join(format!("{DISPLAY_NAME}.lnk"))
+}
+
+/// The entry made when it is not there, by Windows PowerShell's shell
+/// object; the paths ride the environment, so nothing in them is
+/// PowerShell. A failure is logged and leaves the tray as it was.
+fn start_menu_ensure(tray: &std::path::Path) {
+    let lnk = start_menu_entry();
+    if lnk.exists() || !tray.exists() {
+        return;
+    }
+    let Some(ps) = super::system_tool(r"WindowsPowerShell\v1.0\powershell.exe") else {
+        return;
+    };
+    let mut cmd = std::process::Command::new(ps);
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:DAEDALUS_LNK); \
+         $s.TargetPath = $env:DAEDALUS_TRAY; $s.Arguments = '--window'; \
+         $s.IconLocation = $env:DAEDALUS_TRAY + ',0'; \
+         $s.Description = 'What this machine is doing for Daedalus'; $s.Save()",
+    ])
+    .env("DAEDALUS_LNK", &lnk)
+    .env("DAEDALUS_TRAY", tray);
+    super::hide_console(&mut cmd);
+    if let Err(e) = crate::exec::stdout_or(cmd, Duration::from_secs(30), crate::exec::Text::Lossy) {
+        tracing::warn!(error = %e, "the Start menu entry was not made");
+    }
+}
+
+fn start_menu_remove() {
+    let _ = std::fs::remove_file(start_menu_entry());
 }

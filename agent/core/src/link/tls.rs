@@ -369,11 +369,20 @@ pub enum Recv {
     Closed,
 }
 
+/// What a connection tells about its lines as they pass: the node counts
+/// its traffic by kind for the machine's own window (node/link.rs). Called
+/// with each whole line, without its newline.
+pub trait Meter: Send + Sync {
+    fn sent(&self, line: &[u8]);
+    fn received(&self, line: &[u8]);
+}
+
 /// One connection (module doc).
 pub struct Tls {
     conn: rustls::Connection,
     sock: Sock,
     lines: LineBuf,
+    meter: Option<Arc<dyn Meter>>,
 }
 
 fn is_timeout(e: &io::Error) -> bool {
@@ -464,6 +473,7 @@ impl Tls {
             conn,
             sock,
             lines: LineBuf::new(MAX_LINE),
+            meter: None,
         })
     }
 
@@ -478,6 +488,18 @@ impl Tls {
     /// less than `MAX_LINE`, controller/link/).
     pub fn set_max_line(&mut self, n: usize) {
         self.lines.set_max(n.min(MAX_LINE));
+    }
+
+    /// Count every line from here on (`Meter`).
+    pub fn set_meter(&mut self, meter: Arc<dyn Meter>) {
+        self.meter = Some(meter);
+    }
+
+    fn got(&self, line: Vec<u8>) -> Recv {
+        if let Some(m) = &self.meter {
+            m.received(&line);
+        }
+        Recv::Line(line)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -504,7 +526,11 @@ impl Tls {
         }
         self.conn.writer().write_all(line.as_bytes())?;
         self.conn.writer().write_all(b"\n")?;
-        self.flush()
+        self.flush()?;
+        if let Some(m) = &self.meter {
+            m.sent(line.as_bytes());
+        }
+        Ok(())
     }
 
     /// The next line, or `Idle` once one read of the network brought no
@@ -516,7 +542,7 @@ impl Tls {
         let mut chunk = [0u8; 16 * 1024];
         loop {
             if let Some(line) = self.lines.take()? {
-                return Ok(Recv::Line(line));
+                return Ok(self.got(line));
             }
             match self.conn.reader().read(&mut chunk) {
                 Ok(0) => return Ok(Recv::Closed),
@@ -556,7 +582,7 @@ impl Tls {
                 }
             }
             return Ok(match self.lines.take()? {
-                Some(line) => Recv::Line(line),
+                Some(line) => self.got(line),
                 None if ended => Recv::Closed,
                 None => Recv::Idle,
             });

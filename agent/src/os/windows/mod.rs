@@ -33,6 +33,8 @@ pub mod service;
 mod telemetry;
 #[cfg(feature = "tray")]
 pub mod tray;
+#[cfg(feature = "tray")]
+pub mod window;
 
 pub use acl::{create_private, ensure_private, file_owner, protect_data_dir};
 pub use dns::srv_lookup;

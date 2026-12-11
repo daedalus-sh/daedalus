@@ -19,6 +19,7 @@
 //! ● Daedalus Agent is connected          the header: a status dot and one line (click: Open Daedalus)
 //!   Daedalus Agent 0.25.0                what runs here
 //! ───
+//!   Dashboard…                           the app's window (window/; macOS and Windows)
 //!   Open Daedalus                        the app
 //!   This Mac in Daedalus…   ⌘,           Settings › Machines, at this machine
 //! ───
@@ -97,9 +98,15 @@ use crate::node::settings::Key;
 use crate::os::tray::{open, relaunch_self};
 use crate::session::{Backing, Places, Poll, Session, Tick, Watcher};
 
+#[cfg(any(target_os = "macos", windows))]
+pub mod doorbell;
 pub mod elevate;
 mod menu;
 mod model;
+#[cfg(any(target_os = "macos", windows))]
+pub mod prefs;
+#[cfg(any(target_os = "macos", windows))]
+pub mod window;
 
 use menu::*;
 use model::*;
@@ -280,6 +287,15 @@ fn app_url() -> Option<String> {
     config::load_for_user().ok().and_then(|c| c.app_url)
 }
 
+/// What the tray asks of the dashboard (window/), which takes it at its
+/// next tick.
+#[cfg(any(target_os = "macos", windows))]
+pub enum Want {
+    Show,
+    /// At its Settings.
+    Settings,
+}
+
 /// What a tick or a menu click decided.
 #[derive(PartialEq, Eq)]
 pub enum Flow {
@@ -300,6 +316,14 @@ pub struct Tray {
     /// Flushes `tray.log` while the tray lives (None where the tray owns no
     /// session, or the file could not be opened).
     _log: Option<tracing_appender::non_blocking::WorkerGuard>,
+    /// The app's own preferences (prefs.rs), shared with the dashboard.
+    #[cfg(any(target_os = "macos", windows))]
+    prefs: std::sync::Arc<std::sync::Mutex<prefs::Prefs>>,
+    #[cfg(any(target_os = "macos", windows))]
+    wants: Vec<Want>,
+    /// Clicks on menus the tray did not build (the app menu, a Mac).
+    #[cfg(target_os = "macos")]
+    unclaimed: Vec<tray_icon::menu::MenuId>,
 }
 
 impl Tray {
@@ -320,6 +344,12 @@ impl Tray {
         let claude_log = places.claude_log.clone();
         // The icon first, then the session, as it always was.
         let ui = Ui::build()?;
+        #[cfg(any(target_os = "macos", windows))]
+        let prefs = prefs::load();
+        #[cfg(any(target_os = "macos", windows))]
+        if !prefs.menu_bar_icon {
+            let _ = ui.tray.set_visible(false);
+        }
         let backing = if crate::os::TRAY_OWNS_SESSION {
             Box::new(Session::new(places)?) as Box<dyn Backing>
         } else {
@@ -340,6 +370,12 @@ impl Tray {
             logs,
             claude_log,
             _log: log,
+            #[cfg(any(target_os = "macos", windows))]
+            prefs: std::sync::Arc::new(std::sync::Mutex::new(prefs)),
+            #[cfg(any(target_os = "macos", windows))]
+            wants: Vec::new(),
+            #[cfg(target_os = "macos")]
+            unclaimed: Vec::new(),
         })
     }
 
@@ -348,6 +384,71 @@ impl Tray {
         if let Some(app) = app_url() {
             open(&format!("{}{path}", app.trim_end_matches('/')));
         }
+    }
+
+    /// Settings › Machines in the app, at this machine when it is known.
+    fn open_this_machine(&self) {
+        let node = self.ui.settings.as_ref().and_then(|s| s.node.clone());
+        Self::open_app(&match node {
+            Some(n) => format!("/settings?tab=machines&node={n}"),
+            None => "/settings?tab=machines".into(),
+        });
+    }
+
+    /// What the menu asked of the dashboard since the last look.
+    #[cfg(any(target_os = "macos", windows))]
+    pub fn take_wants(&mut self) -> Vec<Want> {
+        std::mem::take(&mut self.wants)
+    }
+
+    /// Clicks on menus the tray did not build since the last look.
+    #[cfg(target_os = "macos")]
+    pub fn take_unclaimed(&mut self) -> Vec<tray_icon::menu::MenuId> {
+        std::mem::take(&mut self.unclaimed)
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    pub fn prefs(&self) -> std::sync::Arc<std::sync::Mutex<prefs::Prefs>> {
+        self.prefs.clone()
+    }
+
+    /// The item shown in the menu bar (the taskbar's corner), or hidden.
+    #[cfg(any(target_os = "macos", windows))]
+    pub fn set_icon_visible(&mut self, visible: bool) {
+        if let Err(e) = self.ui.tray.set_visible(visible) {
+            tracing::warn!(error = %e, visible, "the item was not shown or hidden");
+        }
+    }
+
+    /// One ask of the dashboard's page, answered as the same click in the
+    /// menu is. Quit means the app leaves.
+    #[cfg(any(target_os = "macos", windows))]
+    pub fn window_action(&mut self, a: window::Action) -> Flow {
+        use window::Action as A;
+        match a {
+            A::SettingsSet { key, value } => self.session.ask(Ask::Set(key, value)),
+            A::CheckUpdates => self.session.ask(Ask::CheckUpdates),
+            A::RestartClaude => self.session.ask(Ask::RestartClaude),
+            A::UpdateClaude => self.session.ask(Ask::UpdateClaude),
+            A::ShowStatus => self.session.ask(Ask::ShowStatus(self.logs.clone())),
+            A::OpenLogs => open(&self.logs.to_string_lossy()),
+            A::OpenClaudeLog => open(&self.claude_log.to_string_lossy()),
+            // A path in the app, never another address.
+            A::OpenApp { path } if path.is_empty() || path.starts_with('/') => {
+                Self::open_app(&path);
+            }
+            A::OpenMachine => self.open_this_machine(),
+            A::OpenUrl { url } if url.starts_with("https://") => open(&url),
+            A::Copy { text } if !text.is_empty() => crate::os::tray::copy(&text),
+            A::LogIn | A::Pair => crate::os::tray::join(),
+            #[cfg(target_os = "macos")]
+            A::LogOut => crate::os::tray::log_out(),
+            #[cfg(target_os = "macos")]
+            A::Uninstall => crate::os::tray::uninstall(),
+            A::Quit => return Flow::Quit,
+            _ => {}
+        }
+        Flow::Continue
     }
 
     /// A switch was clicked: the other value is asked for (`next_value`),
@@ -387,6 +488,11 @@ impl Tray {
                     continue;
                 }
             }
+            #[cfg(any(target_os = "macos", windows))]
+            if *id == ui.dashboard.id() {
+                self.wants.push(Want::Show);
+                continue;
+            }
             if *id == ui.header.id() {
                 #[cfg(target_os = "macos")]
                 if ui.header_now.as_ref().is_some_and(|h| h.login_items) {
@@ -397,11 +503,7 @@ impl Tray {
             } else if *id == ui.open_app.id() {
                 Self::open_app("");
             } else if *id == ui.this_machine.id() {
-                let node = ui.settings.as_ref().and_then(|s| s.node.clone());
-                Self::open_app(&match node {
-                    Some(n) => format!("/settings?tab=machines&node={n}"),
-                    None => "/settings?tab=machines".into(),
-                });
+                self.open_this_machine();
             } else if *id == ui.awake.id() {
                 self.ask(Key::AwakeHold);
             } else if *id == ui.claude_rc.id() {
@@ -427,6 +529,9 @@ impl Tray {
                 self.session.ask(Ask::ShowStatus(self.logs.clone()));
             } else if *id == ui.open_logs.id() {
                 open(&self.logs.to_string_lossy());
+            } else {
+                #[cfg(target_os = "macos")]
+                self.unclaimed.push(id.clone());
             }
         }
         Flow::Continue

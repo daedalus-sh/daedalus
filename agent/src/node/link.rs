@@ -495,6 +495,10 @@ pub fn connect_once(
         Ok(o) => o,
         Err(e) => return e,
     };
+    // Every line from here on is counted for the window (traffic.rs); the
+    // hello and its answer are not.
+    tls.set_meter(shared.traffic.clone());
+    shared.traffic.connected();
     let controller_fp = format_fingerprint(&digest(&controller_key));
     shared.link.set_status(|l| {
         l.fingerprint = client.fingerprint().to_string();

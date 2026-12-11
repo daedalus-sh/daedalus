@@ -147,6 +147,10 @@ pub mod mac {
     pub use super::imp::launchd::{install_with, uninstall_app, Options};
 }
 
+/// The dashboard's window (tray/window/), where the OS has one.
+#[cfg(all(feature = "tray", any(windows, target_os = "macos")))]
+pub use imp::window;
+
 /// The tray's platform side: the loop that drives `tray::Tray`, opening a
 /// URL or folder, joining the box — pairing (the key asked for, then `pair`
 /// elevated), or on a Mac logging in and out, uninstalling, and Login

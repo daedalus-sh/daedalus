@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Daedalus Agent (preview)</title>
+    <link rel="stylesheet" href="../assets/app.css" />
+    <script>
+      // Stands in for the web view's bridge: asks go to the console.
+      window.ipc = {
+        postMessage(m) {
+          console.log("ipc", m);
+          (window.__asks ||= []).push(JSON.parse(m));
+        },
+      };
+    </script>
+  </head>
+  <body>
+    <script src="../assets/app.js"></script>
+    <script src="mock.js"></script>
+  </body>
+</html>

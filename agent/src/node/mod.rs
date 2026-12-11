@@ -13,6 +13,8 @@ pub mod league;
 pub mod aoe;
 pub mod link;
 pub mod pair;
+// What each game reader looks at now, for the window (playing.rs).
+pub mod playing;
 pub mod power;
 pub mod providers;
 pub mod runners;

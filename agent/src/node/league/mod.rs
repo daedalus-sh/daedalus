@@ -141,6 +141,8 @@ fn after_game(phase: &str) -> bool {
 /// (node/link.rs drains it).
 #[derive(Default)]
 pub struct LeagueHub {
+    /// What the reader looks at now (playing.rs).
+    pub playing: crate::node::playing::PlayingCell,
     queue: Mutex<VecDeque<String>>,
     dropped: AtomicU64,
     resync: AtomicBool,
@@ -476,6 +478,14 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             r.all_gone(&hub, &[LeagueKind::Lcu, LeagueKind::Live]);
         }
         r.client(&hub, client.as_ref(), resync);
+        hub.playing.set(
+            client.is_some(),
+            r.phase.clone(),
+            None,
+            // The reader's errors are mostly a key the client does not
+            // serve right now (a 404 between games): not the window's news.
+            None,
+        );
         if stop.wait(TICK) {
             return;
         }

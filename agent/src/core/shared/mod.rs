@@ -13,6 +13,7 @@ mod claude;
 mod link;
 mod machine;
 mod settings;
+mod traffic;
 mod update;
 
 use std::sync::Arc;
@@ -29,6 +30,7 @@ pub use claude::{ClaudeHub, MAX_QUEUED_SESSIONS};
 pub use link::{LeaveAnswer, LinkHub};
 pub use machine::{PowerHub, ProvidersHub, SantreeCounters, SantreeOpen, TelemetryHub};
 pub use settings::SettingsBook;
+pub use traffic::{Count, KindCount, TrafficHub, TrafficView};
 pub use update::UpdateState;
 
 /// This machine's key, as the settings and santree name it.
@@ -101,6 +103,8 @@ pub struct Shared {
     pub update: Arc<UpdateState>,
     pub power: Arc<PowerHub>,
     pub santree: Arc<SantreeCounters>,
+    /// The link's lines, counted by kind (traffic.rs).
+    pub traffic: Arc<TrafficHub>,
 }
 
 impl Shared {
@@ -128,6 +132,7 @@ impl Shared {
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),
             santree: Arc::default(),
+            traffic: Arc::default(),
             stop,
         }
     }

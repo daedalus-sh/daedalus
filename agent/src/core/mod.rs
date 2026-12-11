@@ -4,10 +4,13 @@
 //! hold (shared/) with the status document built from it.
 
 pub mod config;
+pub mod dashboard;
 pub mod facts;
 pub mod logging;
+pub mod logring;
 pub mod paths;
 pub mod role;
 pub mod shared;
 pub mod state;
 pub mod status;
+pub mod usage;

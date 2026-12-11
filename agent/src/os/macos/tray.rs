@@ -7,12 +7,14 @@
 //! **The first open.** The same executable is Daedalus Agent.app's main
 //! one, so opening the app from Finder runs it outside launchd
 //! (`XPC_SERVICE_NAME` is not the job's label). Then it is an opener, not
-//! the menu bar app: with this version or a newer one installed, it starts
-//! the menu bar app in this login (the installed one, from its own place)
-//! and leaves; otherwise one administrator prompt — saying what it
+//! the menu bar app: with this version or a newer one installed, it asks
+//! the running menu bar app to open its dashboard (tray/doorbell.rs), or
+//! starts it in this login (the installed one, from its own place) and asks
+//! once it listens, and leaves; otherwise one administrator prompt — saying what it
 //! installs and for whom — runs this bundle's `install --installer-uid
 //! <this user>`, which puts the bundle in its place and starts both jobs.
-//! Under `DAEDALUS_AGENT_SMOKE` it builds the menu and leaves (CI).
+//! Under `DAEDALUS_AGENT_SMOKE` it builds the menu and the dashboard's
+//! window, and leaves (CI).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,14 +22,16 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use tao::event::{Event, StartCause};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop};
-use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, EventLoopWindowTargetExtMacOS};
 
+use super::window::{AppMenu, View};
 use crate::core::paths;
 use crate::ipc::local::LocalRequest;
 use crate::node::enroll::{Begin, Loopback, Outcome, LOG_IN_TIMEOUT};
 use crate::os::mac::bundle;
+use crate::tray::window::Dash;
 use crate::tray::{write_failure, Flow, Tray};
 use crate::util::LockExt;
 
@@ -83,14 +87,33 @@ pub fn run() -> Result<()> {
         return Ok(());
     }
     // AppKit wants the event loop on the main thread and the tray made
-    // once it runs; as an accessory the process has no Dock icon.
+    // once it runs; as an accessory the process has no Dock icon, and it
+    // becomes a regular app only while the dashboard is open
+    // (os/macos/window.rs).
     let mut event_loop = EventLoop::new();
     event_loop.set_activation_policy(ActivationPolicy::Accessory);
     let mut tray: Option<Tray> = None;
-    event_loop.run(move |event, _, control_flow| {
-        if let Event::NewEvents(StartCause::Init) = event {
-            match Tray::start() {
-                Ok(t) => tray = Some(t),
+    let mut dash: Option<Dash> = None;
+    let mut app_menu: Option<AppMenu> = None;
+    let mut regular = false;
+    event_loop.run(move |event, target, control_flow| {
+        match &event {
+            Event::NewEvents(StartCause::Init) => match Tray::start() {
+                Ok(mut t) => {
+                    match View::build(target, &t.prefs().lock_ok()) {
+                        Ok((view, asks)) => dash = Some(Dash::new(view, asks, t.prefs())),
+                        Err(e) => {
+                            // Without the window the item is the only way
+                            // in: it shows, whatever the preference says.
+                            tracing::warn!(error = %format!("{e:#}"), "no dashboard");
+                            t.set_icon_visible(true);
+                        }
+                    }
+                    app_menu = AppMenu::install()
+                        .inspect_err(|e| tracing::warn!(error = %format!("{e:#}"), "no app menu"))
+                        .ok();
+                    tray = Some(t);
+                }
                 Err(e) => {
                     // `run` never returns, so the reason is written where
                     // the bin would have written it.
@@ -98,14 +121,43 @@ pub fn run() -> Result<()> {
                     *control_flow = ControlFlow::Exit;
                     return;
                 }
+            },
+            // The app opened again from Finder or the Dock while it runs.
+            Event::Reopen { .. } => {
+                if let Some(d) = dash.as_mut() {
+                    d.show();
+                }
             }
+            Event::WindowEvent {
+                window_id,
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                if let Some(d) = dash.as_mut().filter(|d| d.view().id() == *window_id) {
+                    d.hide();
+                }
+            }
+            _ => {}
         }
         let Some(t) = tray.as_mut() else {
             *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(250));
             return;
         };
-        let menu = t.menu();
-        if menu == Flow::Quit {
+        let mut quit = t.menu() == Flow::Quit;
+        for id in t.take_unclaimed() {
+            let Some(m) = app_menu.as_ref() else { break };
+            if m.is_quit(&id) {
+                quit = true;
+            } else if m.is_settings(&id) {
+                if let Some(d) = dash.as_mut() {
+                    d.navigate("settings");
+                }
+            }
+        }
+        if let Some(d) = dash.as_mut() {
+            quit |= d.tick(t) == Flow::Quit;
+        }
+        if quit {
             bootout();
             *control_flow = ControlFlow::Exit;
             return;
@@ -115,17 +167,34 @@ pub fn run() -> Result<()> {
             *control_flow = ControlFlow::Exit;
             return;
         }
+        let open = dash.as_ref().is_some_and(Dash::visible);
+        if open != regular {
+            regular = open;
+            target.set_activation_policy_at_runtime(if open {
+                ActivationPolicy::Regular
+            } else {
+                ActivationPolicy::Accessory
+            });
+            if let Some(d) = dash.as_mut().filter(|_| open) {
+                // In front now that it is an app with a Dock icon.
+                d.show();
+            }
+        }
         *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(250));
     });
 }
 
-/// The menu built once, in the event loop AppKit wants it in; nothing else.
+/// The menu and the dashboard's window built once, in the event loop
+/// AppKit wants them in; nothing else.
 fn smoke() -> ! {
     let mut event_loop = EventLoop::new();
     event_loop.set_activation_policy(ActivationPolicy::Accessory);
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, target, control_flow| {
         if let Event::NewEvents(StartCause::Init) = event {
-            *control_flow = match crate::tray::smoke() {
+            let built = crate::tray::smoke().and_then(|()| {
+                View::build(target, &crate::tray::prefs::Prefs::default()).map(drop)
+            });
+            *control_flow = match built {
                 Ok(()) => ControlFlow::Exit,
                 Err(e) => {
                     write_failure(&e);
@@ -164,11 +233,18 @@ fn first_open(app: &Path) {
     // SAFETY: no arguments.
     let uid = unsafe { libc::getuid() };
     if bundle::installed().is_some_and(|v| v >= mine) {
+        // The running menu bar app opens its dashboard; one that does not
+        // run is started, and asked once it listens.
+        if crate::tray::doorbell::ring(crate::tray::doorbell::Ring::Show) {
+            return;
+        }
         if let Err(e) = super::launchd::start_tray(uid) {
             tell(
                 &format!("Daedalus Agent is installed, but its menu bar item did not start: {e:#}"),
                 false,
             );
+        } else {
+            ring_when_up();
         }
         return;
     }
@@ -183,6 +259,17 @@ fn first_open(app: &Path) {
     match elevated(&bundle::service_exe(app), &args, &install_prompt(&user)) {
         Elevated::Done(_) | Elevated::Cancelled => {}
         Elevated::Failed(e) => tell(&format!("Daedalus Agent was not installed: {e}"), false),
+    }
+}
+
+/// Ring the menu bar app just started, once it listens: it opens the
+/// dashboard. Up to ten seconds; past that the item is there to click.
+fn ring_when_up() {
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(250));
+        if crate::tray::doorbell::ring(crate::tray::doorbell::Ring::Show) {
+            return;
+        }
     }
 }
 

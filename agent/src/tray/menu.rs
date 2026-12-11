@@ -61,8 +61,9 @@ pub(super) fn decode(png: &[u8]) -> Result<Icon> {
 /// Outside a bundle (a development build) AppKit finds none, and the rows
 /// have no icon.
 #[cfg(any(test, target_os = "macos"))]
-pub const ICONS: [&str; 12] = [
+pub const ICONS: [&str; 13] = [
     "check",
+    "app-window",
     "layout-dashboard",
     "settings",
     "network",
@@ -161,6 +162,9 @@ pub(super) struct Ui {
     pub(super) look: Look,
     pub(super) header: IconMenuItem,
     pub(super) header_now: Option<Header>,
+    /// The dashboard (window/), where the OS has one.
+    #[cfg(any(target_os = "macos", windows))]
+    pub(super) dashboard: IconMenuItem,
     #[cfg(target_os = "macos")]
     pub(super) grey: tray_icon::menu::Icon,
     pub(super) open_app: IconMenuItem,
@@ -244,6 +248,8 @@ impl Ui {
         let line = |text: &str| MenuItem::new(text, false, None);
         let header = item("…", true);
         let about = line(&format!("{DISPLAY_NAME} {VERSION}"));
+        #[cfg(any(target_os = "macos", windows))]
+        let dashboard = item("Dashboard…", true);
         let open_app = item("Open Daedalus", true);
         #[cfg(target_os = "macos")]
         let this_machine = IconMenuItem::new(
@@ -347,7 +353,10 @@ impl Ui {
 
         let sep = PredefinedMenuItem::separator;
         let (s1, s2, s3, s4, s5) = (sep(), sep(), sep(), sep(), sep());
-        let mut rows: Vec<&dyn IsMenuItem> = vec![&header, &about, &s1, &open_app, &this_machine];
+        let mut rows: Vec<&dyn IsMenuItem> = vec![&header, &about, &s1];
+        #[cfg(any(target_os = "macos", windows))]
+        rows.push(&dashboard);
+        rows.extend([&open_app as &dyn IsMenuItem, &this_machine]);
         rows.extend([&s2 as &dyn IsMenuItem, &awake, &claude_rc]);
         #[cfg(unix)]
         rows.push(&santree);
@@ -367,6 +376,7 @@ impl Ui {
 
         #[cfg(target_os = "macos")]
         {
+            dashboard.set_native_icon(Some(glyph("app-window")));
             open_app.set_native_icon(Some(glyph("layout-dashboard")));
             this_machine.set_native_icon(Some(glyph("settings")));
             connection.set_native_icon(Some(glyph("network")));
@@ -393,6 +403,8 @@ impl Ui {
             look: Look::Off,
             header,
             header_now: None,
+            #[cfg(any(target_os = "macos", windows))]
+            dashboard,
             #[cfg(target_os = "macos")]
             grey: grey_dot()?,
             open_app,

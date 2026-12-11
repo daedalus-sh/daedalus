@@ -70,6 +70,8 @@ pub const DRAIN: usize = 32;
 /// (node/link.rs drains it).
 #[derive(Default)]
 pub struct AoeHub {
+    /// What the reader looks at now (playing.rs).
+    pub playing: crate::node::playing::PlayingCell,
     queue: Mutex<VecDeque<String>>,
     dropped: AtomicU64,
     resync: AtomicBool,
@@ -519,6 +521,24 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     loop {
         let resync = hub.take_resync();
         r.tick(&hub, resync);
+        let (running, phase, detail) = match &r.game {
+            Some(g) => (
+                !g.ended,
+                Some(
+                    if g.ended {
+                        "ended"
+                    } else if g.live {
+                        "playing"
+                    } else {
+                        "reading"
+                    }
+                    .to_string(),
+                ),
+                g.path.file_name().map(|n| n.to_string_lossy().into_owned()),
+            ),
+            None => (false, None, None),
+        };
+        hub.playing.set(running, phase, detail, r.error.clone());
         if stop.wait(TICK) {
             return;
         }
