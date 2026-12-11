@@ -6,8 +6,13 @@
 //! a reply carries neither and is a `reply`. The counts run from the
 //! service's start, across connections; the window turns two reads into a
 //! rate.
+//!
+//! It also keeps the last ten minutes in five-second buckets (`history`),
+//! so the window draws the whole picture the moment it opens, and draws
+//! traffic that comes in bursts (a telemetry sample, a picture) as the rate
+//! it is rather than as one spike a second.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -45,6 +50,25 @@ pub struct KindCount {
     pub count: Count,
 }
 
+/// Bytes that passed in one bucket of `BUCKET_SECS`, from `start` (unix
+/// seconds).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Bucket {
+    pub start: u64,
+    pub sent: u64,
+    pub received: u64,
+    /// Of `sent`, what the games sent (league, aoe, screen).
+    pub games: u64,
+}
+
+/// The length of a bucket, and how many are kept: ten minutes.
+pub const BUCKET_SECS: u64 = 5;
+const BUCKETS: usize = 120;
+
+/// The kinds a game sends (node/league, node/aoe).
+const GAME_KINDS: [&str; 3] = ["league", "aoe", "screen"];
+
 /// The traffic as the window reads it.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -55,6 +79,10 @@ pub struct TrafficView {
     pub connections: u64,
     /// Every kind seen, most bytes first.
     pub kinds: Vec<KindCount>,
+    /// The last ten minutes, oldest first, every bucket up to now present
+    /// (a quiet one is zero). The last is still filling.
+    pub history: Vec<Bucket>,
+    pub bucket_secs: u64,
 }
 
 #[derive(Default)]
@@ -62,6 +90,7 @@ struct Book {
     sent: Count,
     received: Count,
     kinds: BTreeMap<(&'static str, String), Count>,
+    history: VecDeque<Bucket>,
 }
 
 /// The counts (module doc).
@@ -81,9 +110,23 @@ impl TrafficHub {
     }
 
     fn count(&self, dir: &'static str, line: &[u8]) {
+        self.count_at(dir, line, unix_now());
+    }
+
+    fn count_at(&self, dir: &'static str, line: &[u8], now: u64) {
         let at = now_rfc3339();
         let kind = kind_of(line);
         let mut b = self.book.lock_ok();
+        let n = line.len() as u64 + 1;
+        let bucket = bucket_at(&mut b.history, now);
+        if dir == "out" {
+            bucket.sent += n;
+            if GAME_KINDS.contains(&kind.as_str()) {
+                bucket.games += n;
+            }
+        } else {
+            bucket.received += n;
+        }
         if dir == "out" {
             b.sent.add(line.len(), &at);
         } else {
@@ -96,7 +139,13 @@ impl TrafficHub {
     }
 
     pub fn view(&self) -> TrafficView {
-        let b = self.book.lock_ok();
+        self.view_at(unix_now())
+    }
+
+    fn view_at(&self, now: u64) -> TrafficView {
+        let mut b = self.book.lock_ok();
+        bucket_at(&mut b.history, now);
+        let history = b.history.iter().cloned().collect();
         let mut kinds: Vec<KindCount> = b
             .kinds
             .iter()
@@ -112,6 +161,8 @@ impl TrafficHub {
             received: b.received.clone(),
             connections: self.connections.load(Ordering::Relaxed),
             kinds,
+            history,
+            bucket_secs: BUCKET_SECS,
         }
     }
 }
@@ -123,6 +174,40 @@ impl crate::link::tls::Meter for TrafficHub {
     fn received(&self, line: &[u8]) {
         self.count("in", line);
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// The bucket `now` falls in, made with every quiet one before it since the
+/// last; at most `BUCKETS` kept. After a long quiet, the whole ten minutes
+/// again, quiet. A clock set back starts the history again.
+fn bucket_at(h: &mut VecDeque<Bucket>, now: u64) -> &mut Bucket {
+    let start = now - now % BUCKET_SECS;
+    if h.back().is_some_and(|b| b.start > start) {
+        h.clear();
+    }
+    let mut next = h.back().map_or(start, |b| b.start + BUCKET_SECS);
+    if start.saturating_sub(next) > BUCKET_SECS * BUCKETS as u64 {
+        h.clear();
+        // Ten quiet minutes and more: the window still covers ten.
+        next = start.saturating_sub(BUCKET_SECS * (BUCKETS as u64 - 1));
+    }
+    while next <= start {
+        h.push_back(Bucket {
+            start: next,
+            ..Bucket::default()
+        });
+        next += BUCKET_SECS;
+    }
+    while h.len() > BUCKETS {
+        h.pop_front();
+    }
+    h.back_mut().expect("a bucket was just made")
 }
 
 /// The first `"e":"…"` or `"m":"…"` near the start of a line, else `reply`.
@@ -179,5 +264,30 @@ mod tests {
         assert_eq!(v.kinds[0].kind, "telemetry");
         assert_eq!(v.kinds[0].dir, "out");
         assert!(v.kinds.iter().any(|k| k.kind == "policy" && k.dir == "in"));
+    }
+
+    #[test]
+    fn the_history_buckets_by_five_seconds_fills_quiet_ones_and_keeps_ten_minutes() {
+        let t = TrafficHub::default();
+        t.count_at("out", br#"{"e":"league","p":{}}"#, 1_000);
+        t.count_at("out", br#"{"e":"hb"}"#, 1_004);
+        t.count_at("in", br#"{"e":"policy"}"#, 1_012);
+        let v = t.view_at(1_021);
+        let starts: Vec<u64> = v.history.iter().map(|b| b.start).collect();
+        assert_eq!(starts, [1_000, 1_005, 1_010, 1_015, 1_020]);
+        assert_eq!(v.history[0].sent, 22 + 11);
+        assert_eq!(v.history[0].games, 22);
+        assert_eq!(v.history[2].received, 15);
+        assert_eq!(
+            v.history[1],
+            Bucket {
+                start: 1_005,
+                ..Bucket::default()
+            }
+        );
+        let v = t.view_at(1_000 + 20 * 60);
+        assert_eq!(v.history.len(), 120);
+        assert!(v.history.iter().all(|b| b.sent == 0 && b.received == 0));
+        assert_eq!(v.history.last().map(|b| b.start), Some(2_200));
     }
 }

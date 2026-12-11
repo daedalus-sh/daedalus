@@ -16,6 +16,7 @@
   let tick = 0;
   let seq = 0;
   let traySeq = 0;
+  const hist = [];
   const counters = { sent: 48_210_331, received: 3_902_118, sentLines: 18_220, recvLines: 6_120 };
   const kinds = {
     "telemetry:out": [4100, 31_220_118],
@@ -183,6 +184,28 @@
         kinds[k][0] += 1;
         kinds[k][1] += Math.round((isGame ? 0.45 : 0.08) * (k.endsWith(":in") ? inRate * 3 : outRate) * (0.6 + Math.random() * 0.8));
       }
+    // The service's five-second buckets (core/shared/traffic.rs): ten
+    // minutes made up at the first read, then this second's bytes added.
+    const nowS = Math.floor(Date.now() / 1000);
+    const start = nowS - (nowS % 5);
+    if (!hist.length) {
+      for (let i = 119; i >= 1; i--) {
+        const t = start - i * 5;
+        const k = 120 - i;
+        const game = !quiet && k > 70;
+        const base = up ? 18_000 + Math.sin(k / 9) * 6_000 + Math.sin(k / 2.3) * 2_500 + (game ? 22_000 + Math.sin(k / 3) * 6_000 : 0) : 0;
+        const shot = up && game && k % 6 === 0 ? 70_000 : 0;
+        hist.push({ start: t, sent: Math.round((base + shot) * 5), received: Math.round((up ? 3_000 + Math.sin(k / 5) * 1_200 : 0) * 5), games: Math.round((game ? 22_000 + shot : 0) * 5) });
+      }
+    }
+    if (hist[hist.length - 1]?.start !== start) {
+      hist.push({ start, sent: 0, received: 0, games: 0 });
+      while (hist.length > 120) hist.shift();
+    }
+    const cur = hist[hist.length - 1];
+    cur.sent += Math.round(outRate);
+    cur.received += Math.round(inRate);
+    cur.games += quiet ? 0 : Math.round(outRate * 0.5);
     const ctrl = controller();
     const traffic = state === "unpaired"
       ? null
@@ -190,6 +213,8 @@
           sent: { lines: counters.sentLines, bytes: counters.sent, last_at: iso(Date.now()) },
           received: { lines: counters.recvLines, bytes: counters.received, last_at: iso(Date.now() - 400) },
           connections: 3,
+          history: hist.map((b) => ({ ...b })),
+          bucket_secs: 5,
           kinds: Object.entries(kinds)
             .map(([k, [lines, bytes]]) => ({ kind: k.split(":")[0], dir: k.split(":")[1], lines, bytes, last_at: ago(/^(policy)/.test(k) ? 600 : 1) }))
             .sort((a, b) => b.bytes - a.bytes),

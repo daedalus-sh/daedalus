@@ -157,6 +157,8 @@
     platform: /Mac/.test(navigator.platform || navigator.userAgent) ? "macos" : "windows",
     section: "overview",
     hist: { out: [], in: [], ifOut: [], ifIn: [], cpu: [], games: [] },
+    charts: {},
+    hover: null,
     prev: null,
     rates: { out: null, in: null, kinds: {}, cpuSvc: null, cpuTray: null, games: 0 },
     pending: {},
@@ -313,6 +315,15 @@
     r.games = Object.entries(r.kinds)
       .filter(([k]) => GAME_KINDS.includes(k.split(":")[0]))
       .reduce((a, [, v]) => a + v, 0);
+    // The headline rates: the last ten complete seconds of the service's
+    // buckets, steadier than one second's difference.
+    const hb = (tr?.history || []).slice(-3, -1);
+    if (hb.length) {
+      const per = (tr.bucket_secs || 5) * hb.length;
+      r.out = hb.reduce((a, b) => a + b.sent, 0) / per;
+      r.in = hb.reduce((a, b) => a + b.received, 0) / per;
+      r.games = hb.reduce((a, b) => a + b.games, 0) / per;
+    }
 
     const h = S.hist;
     S.prev = { t: now, tr: tr ? JSON.parse(JSON.stringify({ sent: tr.sent, received: tr.received, kinds: tr.kinds })) : null, svc, tray };
@@ -346,50 +357,166 @@
   }
 
   // ── charts ───────────────────────────────────────────────────────────────
+  // A line chart over time: one or two series on one axis, a smooth line
+  // each (the first with a faint area under it), three gridlines labelled
+  // on the left, the time along the bottom, and a crosshair with every
+  // series' value under the pointer (paintHover). The page re-renders each
+  // second; the hover layer is drawn again after every render, so it holds.
   function niceMax(v) {
     if (!(v > 0)) return 1;
     const e = Math.pow(10, Math.floor(Math.log10(v)));
     for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * e) return m * e;
     return 10 * e;
   }
-  function pathOf(values, max, w, h) {
-    const n = values.length;
+  /** A monotone cubic through the points (Fritsch-Carlson): no overshoot below zero or above a peak. */
+  function smoothPath(pts) {
+    const n = pts.length;
     if (n < 2) return "";
-    const step = w / (POINTS - 1);
-    const x0 = w - (n - 1) * step;
-    return values
-      .map((v, i) => `${i ? "L" : "M"}${(x0 + i * step).toFixed(1)},${(h - (Math.min(v, max) / max) * h).toFixed(1)}`)
-      .join("");
+    const f = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+    if (n === 2) return `M${f(pts[0])}L${f(pts[1])}`;
+    const dx = [], dy = [], m = [];
+    for (let i = 0; i < n - 1; i++) {
+      dx.push(pts[i + 1][0] - pts[i][0]);
+      dy.push((pts[i + 1][1] - pts[i][1]) / dx[i]);
+    }
+    m.push(dy[0]);
+    for (let i = 1; i < n - 1; i++) m.push(dy[i - 1] * dy[i] <= 0 ? 0 : (dy[i - 1] + dy[i]) / 2);
+    m.push(dy[n - 2]);
+    for (let i = 0; i < n - 1; i++) {
+      if (dy[i] === 0) {
+        m[i] = m[i + 1] = 0;
+        continue;
+      }
+      const a = m[i] / dy[i], b = m[i + 1] / dy[i], s = a * a + b * b;
+      if (s > 9) {
+        const t = 3 / Math.sqrt(s);
+        m[i] = t * a * dy[i];
+        m[i + 1] = t * b * dy[i];
+      }
+    }
+    let d = `M${f(pts[0])}`;
+    for (let i = 0; i < n - 1; i++) {
+      const h = dx[i] / 3;
+      d += `C${f([pts[i][0] + h, pts[i][1] + m[i] * h])} ${f([pts[i + 1][0] - h, pts[i + 1][1] - m[i + 1] * h])} ${f(pts[i + 1])}`;
+    }
+    return d;
   }
-  /** series: [{values, color, fill?}], fmt for the scale. */
-  function chart(series, fmt, opts = {}) {
+  const tickTime = (secs) => new Date(secs * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const span = (secs) => (secs >= 60 ? `${Math.round(secs / 60)} min ago` : `${Math.round(secs)} s ago`);
+  /**
+   * id: unique on the page; times: unix seconds, one per point; series:
+   * [{label, color, values}] (the first gets the area); fmt: a value's words.
+   */
+  function lineChart(id, times, series, fmt, opts = {}) {
     const W = 1000;
     const H = 100;
-    const top = Math.max(0, ...series.flatMap((s) => s.values));
-    const max = opts.max ?? niceMax(top * 1.1);
-    const have = series.some((s) => s.values.length > 1);
-    let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">`;
-    for (const g of [0, 0.5, 1]) svg += `<line class="grid-line" x1="0" x2="${W}" y1="${g * H}" y2="${g * H}"/>`;
-    for (const s of series) {
-      const d = pathOf(s.values, max, W, H);
-      if (!d) continue;
-      if (s.fill) {
-        const first = d.slice(1).split("L")[0].split(",")[0];
-        svg += `<path class="area" fill="var(--series-fill)" d="${d}L${W},${H}L${first},${H}Z"/>`;
-      }
-      svg += `<path class="line" stroke="${s.color}" d="${d}"/>`;
+    const n = times.length;
+    const have = n > 1 && series.some((s) => s.values.length === n);
+    const top = have ? Math.max(0, ...series.flatMap((s) => s.values)) : 0;
+    const max = niceMax(top * 1.08);
+    S.charts[id] = { times, series, fmt, max };
+    const x = (i) => (n > 1 ? (i / (n - 1)) * W : 0);
+    const y = (v) => H - (Math.min(v, max) / max) * H;
+    let svg = `<svg class="lc-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>`;
+    series.forEach((s, k) => {
+      svg += `<linearGradient id="g-${id}-${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity="0.22"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+    });
+    svg += "</defs>";
+    for (const g of [0, 0.5, 1]) svg += `<line class="lc-grid${g === 1 ? " base" : ""}" x1="0" x2="${W}" y1="${g * H}" y2="${g * H}"/>`;
+    if (have && top > 0) {
+      series.forEach((s, k) => {
+        const d = smoothPath(s.values.map((v, i) => [x(i), y(v)]));
+        if (!d) return;
+        if (k === 0) svg += `<path d="${d}L${W},${H}L0,${H}Z" fill="url(#g-${id}-${k})"/>`;
+        svg += `<path class="lc-line" stroke="${s.color}" d="${d}"/>`;
+      });
     }
     svg += "</svg>";
-    const flat = have && top === 0;
-    const scale = have && !flat ? `<div class="chart-scale">${esc(fmt(max))}</div>` : "";
-    const why = !have ? opts.empty || "Collecting the first readings" : flat ? opts.flat || "Nothing in the last 2 minutes" : "";
-    const empty = why ? `<div class="chart-empty">${esc(why)}</div>` : "";
-    return `<div class="chart${opts.short ? " short" : ""}${opts.tall ? " tall" : ""}">${svg}${scale}${empty}</div>`;
+    const yl = have && top > 0 ? [max, max / 2].map((v, i) => `<span class="lc-y" style="top:${i * 50}%">${esc(fmt(v))}</span>`).join("") : "";
+    const why = !have ? opts.empty || "Collecting the first readings" : top === 0 ? opts.flat || "Nothing in this time" : "";
+    const now = times[n - 1];
+    const xl = have
+      ? `<div class="lc-x"><span>${esc(span(now - times[0]))}</span><span>${esc(span((now - times[0]) / 2))}</span><span>Now</span></div>`
+      : "";
+    return `<div class="lc${opts.short ? " short" : ""}" data-chart="${esc(id)}"><div class="lc-plot">${svg}${yl}${why ? `<div class="chart-empty">${esc(why)}</div>` : ""}<div class="lc-hover"></div></div>${xl}</div>`;
+  }
+  /** The crosshair and the readout under the pointer, on the chart it is over. */
+  function paintHover() {
+    for (const el of document.querySelectorAll(".lc-hover")) {
+      const id = el.closest(".lc")?.dataset.chart;
+      const c = S.charts[id];
+      const h = S.hover;
+      if (!c || !h || h.id !== id || c.times.length < 2 || !c.series.some((s) => s.values.some((v) => v > 0))) {
+        if (el.childElementCount) el.replaceChildren();
+        continue;
+      }
+      const n = c.times.length;
+      const i = Math.max(0, Math.min(n - 1, Math.round(h.frac * (n - 1))));
+      const left = (i / (n - 1)) * 100;
+      const line = document.createElement("div");
+      line.className = "lc-cross";
+      line.style.left = `${left}%`;
+      const parts = [line];
+      for (const s of c.series) {
+        const v = s.values[i] ?? 0;
+        const d = document.createElement("div");
+        d.className = "lc-dot";
+        d.style.left = `${left}%`;
+        d.style.top = `${100 - (Math.min(v, c.max) / c.max) * 100}%`;
+        d.style.background = s.color;
+        parts.push(d);
+      }
+      const tip = document.createElement("div");
+      tip.className = "lc-tip";
+      const when = document.createElement("div");
+      when.className = "lc-tip-when";
+      when.textContent = tickTime(c.times[i]);
+      tip.append(when);
+      for (const s of c.series) {
+        const row = document.createElement("div");
+        row.className = "lc-tip-row";
+        const key = document.createElement("span");
+        key.className = "lc-key";
+        key.style.background = s.color;
+        const val = document.createElement("b");
+        val.textContent = c.fmt(s.values[i] ?? 0);
+        const name = document.createElement("span");
+        name.textContent = s.label;
+        row.append(key, val, name);
+        tip.append(row);
+      }
+      if (left > 60) tip.style.right = `${100 - left}%`;
+      else tip.style.left = `${left}%`;
+      tip.classList.toggle("flip", left > 60);
+      parts.push(tip);
+      el.replaceChildren(...parts);
+    }
   }
   const legend = (items) =>
     `<div class="legend">${items
-      .map(([label, color, value]) => `<span><span class="sw" style="background:${color}"></span>${esc(label)} <b class="sel" style="font-weight:550;color:var(--fg)">${esc(value)}</b></span>`)
+      .map(([label, color, value]) => `<span><span class="lc-key" style="background:${color}"></span>${esc(label)} <b class="sel" style="font-weight:550;color:var(--fg)">${esc(value)}</b></span>`)
       .join("")}</div>`;
+
+  /** The link's traffic over the last ten minutes, from the service's own buckets (core/shared/traffic.rs). */
+  function trafficSeries() {
+    const tr = D()?.traffic;
+    const per = tr?.bucket_secs || 5;
+    // The last bucket is still filling: it would read as a drop.
+    const hist = (tr?.history || []).slice(0, -1);
+    return {
+      times: hist.map((b) => b.start + per),
+      out: hist.map((b) => b.sent / per),
+      in: hist.map((b) => b.received / per),
+      games: hist.map((b) => b.games / per),
+    };
+  }
+  /** The page's own once-a-second readings, as five-second means: two minutes. */
+  function localSeries(values) {
+    const now = Date.now() / 1000;
+    const out = [];
+    for (let i = values.length % 5; i + 5 <= values.length; i += 5) out.push(values.slice(i, i + 5).reduce((a, v) => a + v, 0) / 5);
+    return { times: out.map((_, i) => now - (out.length - 1 - i) * 5), values: out };
+  }
 
   // ── building blocks ──────────────────────────────────────────────────────
   const dot = (tone, cls = "") => `<span class="dot tone-${tone} ${cls}"></span>`;
@@ -548,15 +675,8 @@
         "span-8",
         board(
           "Link traffic",
-          chart(
-            [
-              { values: S.hist.out, color: "var(--series-out)", fill: true },
-              { values: S.hist.in, color: "var(--series-in)" },
-            ],
-            rate,
-            { empty: d?.traffic ? "Collecting the first readings" : "Nothing flows until the link is up", tall: true },
-          ) + `<div style="margin-top:10px">${legend([["Sent", "var(--series-out)", rate(r.out)], ["Received", "var(--series-in)", rate(r.in)]])}</div>`,
-          "Last 2 minutes",
+          ((t) => lineChart("ov-traffic", t.times, [{ label: "Sent", color: "var(--series-out)", values: t.out }, { label: "Received", color: "var(--series-in)", values: t.in }], rate, { empty: d?.traffic ? "Collecting the first readings" : "Nothing flows until the link is up", flat: "Nothing on the link in the last 10 minutes" }))(trafficSeries()) + `<div style="margin-top:10px">${legend([["Sent", "var(--series-out)", rate(r.out)], ["Received", "var(--series-in)", rate(r.in)]])}</div>`,
+          "Last 10 minutes",
         ),
       ),
     );
@@ -632,18 +752,11 @@
         "span-12",
         board(
           "Link traffic",
-          `<div style="height:150px">${chart(
-            [
-              { values: S.hist.out, color: "var(--series-out)", fill: true },
-              { values: S.hist.in, color: "var(--series-in)" },
-            ],
-            rate,
-            { empty: tr ? "Collecting the first readings" : "Nothing flows until the link is up" },
-          ).replace('class="chart"', 'class="chart" style="height:150px"')}</div><div style="margin-top:10px">${legend([
+          `${((t) => lineChart("net-traffic", t.times, [{ label: "Sent", color: "var(--series-out)", values: t.out }, { label: "Received", color: "var(--series-in)", values: t.in }], rate, { empty: tr ? "Collecting the first readings" : "Nothing flows until the link is up", flat: "Nothing on the link in the last 10 minutes" }))(trafficSeries())}<div style="margin-top:10px">${legend([
             ["Sent", "var(--series-out)", rate(r.out)],
             ["Received", "var(--series-in)", rate(r.in)],
           ])}</div>`,
-          "Everything on the link to the box, last 2 minutes",
+          "Everything on the link to the box, last 10 minutes",
         ),
       ),
     );
@@ -715,14 +828,7 @@
         board(
           "Interfaces",
           ifs.length
-            ? chart(
-                [
-                  { values: S.hist.ifOut, color: "var(--series-out)", fill: true },
-                  { values: S.hist.ifIn, color: "var(--series-in)" },
-                ],
-                rate,
-                { short: true },
-              ).replace('class="chart short"', 'class="chart short" style="margin:4px 14px 10px"') +
+            ? `<div style="padding:6px 14px 12px">${((o, i) => lineChart("ifs", o.times, [{ label: "Sending", color: "var(--series-out)", values: o.values }, { label: "Receiving", color: "var(--series-in)", values: i.values }], rate, { short: true }))(localSeries(S.hist.ifOut), localSeries(S.hist.ifIn))}</div>` +
                 `<table><thead><tr><th>Interface</th><th class="num">Receiving</th><th class="num">Sending</th><th class="num">Received</th><th class="num">Sent</th></tr></thead><tbody>${ifs
                   .slice()
                   .sort((a, b) => (b.rx_bps || 0) + (b.tx_bps || 0) - (a.rx_bps || 0) - (a.tx_bps || 0))
@@ -913,7 +1019,7 @@
         "span-12",
         board(
           "Streaming to the box",
-          `<div style="padding:4px 14px 10px">${chart([{ values: S.hist.games, color: "var(--series-out)", fill: true }], rate, { flat: "Nothing streamed in the last 2 minutes" })}</div>` +
+          `<div style="padding:4px 14px 10px">${((t) => lineChart("games", t.times, [{ label: "To the box", color: "var(--series-out)", values: t.games }], rate, { flat: "Nothing streamed in the last 10 minutes" }))(trafficSeries())}</div>` +
             (kinds.length
               ? `<table><thead><tr><th>Stream</th><th class="num">Rate</th><th class="num">Messages</th><th class="num">Bytes</th><th class="num">Last</th></tr></thead><tbody>${kinds
                   .map(
@@ -1389,6 +1495,7 @@
       });
     }
     S.blocks = blocks;
+    paintHover();
   }
 
   // ── activity ─────────────────────────────────────────────────────────────
@@ -1622,6 +1729,29 @@
     },
     true,
   );
+  // The crosshair follows the pointer over a chart; off every chart it goes.
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      const plot = e.target instanceof Element ? e.target.closest(".lc-plot") : null;
+      const id = plot?.closest(".lc")?.dataset.chart;
+      if (!plot || !id) {
+        if (S.hover) {
+          S.hover = null;
+          paintHover();
+        }
+        return;
+      }
+      const r = plot.getBoundingClientRect();
+      S.hover = { id, frac: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) };
+      paintHover();
+    },
+    { passive: true },
+  );
+  document.documentElement.addEventListener("pointerleave", () => {
+    S.hover = null;
+    paintHover();
+  });
   document.addEventListener("wheel", () => (S.userScrolled = true), { passive: true, capture: true });
 
   document.addEventListener("keydown", (e) => {

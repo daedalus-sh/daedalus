@@ -26,8 +26,8 @@
   --warn: oklch(0.6507 0.1295 79.85);
   --bad: oklch(0.5794 0.1776 23.72);
   --info: oklch(0.552 0.1269 258.52);
-  --series-out: oklch(0.45 0.004 270);
-  --series-in: oklch(0.7 0.004 270);
+  --series-out: #257de0;
+  --series-in: #f47230;
   --series-fill: color-mix(in oklch, var(--fg) 6%, transparent);
   --btn-primary: oklch(0.1448 0 0);
   --btn-primary-fg: oklch(0.985 0 0);
@@ -59,8 +59,8 @@
     --warn: oklch(0.7507 0.1295 79.85);
     --bad: oklch(0.6294 0.1776 23.72);
     --info: oklch(0.642 0.1269 258.52);
-    --series-out: oklch(0.82 0.004 270);
-    --series-in: oklch(0.56 0.006 270);
+    --series-out: #338ced;
+    --series-in: #e76624;
     --series-fill: color-mix(in oklch, var(--fg) 7%, transparent);
     --btn-primary: oklch(0.94 0.002 270);
     --btn-primary-fg: oklch(0.1448 0 0);
@@ -91,8 +91,8 @@
   --warn: oklch(0.7507 0.1295 79.85);
   --bad: oklch(0.6294 0.1776 23.72);
   --info: oklch(0.642 0.1269 258.52);
-  --series-out: oklch(0.82 0.004 270);
-  --series-in: oklch(0.56 0.006 270);
+  --series-out: #338ced;
+  --series-in: #e76624;
   --series-fill: color-mix(in oklch, var(--fg) 7%, transparent);
   --btn-primary: oklch(0.94 0.002 270);
   --btn-primary-fg: oklch(0.1448 0 0);
@@ -711,17 +711,25 @@ td .second {
   height: 6px;
 }
 
-/* charts */
-.chart {
+/* charts: a line chart over time (app.js lineChart) */
+.lc {
+  --lc-h: 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lc.short {
+  --lc-h: 72px;
+}
+
+.lc-plot {
   position: relative;
-  height: 112px;
+  height: var(--lc-h);
+  cursor: crosshair;
 }
 
-.chart.short {
-  height: 54px;
-}
-
-.chart svg {
+.lc-svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -729,29 +737,121 @@ td .second {
   overflow: visible;
 }
 
-.chart .line {
+.lc-line {
   fill: none;
-  stroke-width: 1.5;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
-.chart .area {
-  stroke: none;
-}
-
-.chart .grid-line {
+.lc-grid {
   stroke: var(--hairline);
   stroke-width: 1;
+  stroke-dasharray: 2 4;
   vector-effect: non-scaling-stroke;
 }
 
-.chart-scale {
+.lc-grid.base {
+  stroke: var(--hairline-strong);
+  stroke-dasharray: none;
+}
+
+.lc-y {
   position: absolute;
-  right: 0;
-  top: -2px;
+  left: 0;
+  transform: translateY(3px);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  padding-right: 6px;
+  background: var(--board);
+  pointer-events: none;
+}
+
+.lc.short .lc-y {
+  display: none;
+}
+
+.lc-x {
+  display: flex;
+  justify-content: space-between;
   font-size: 11px;
   color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-hover {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lc-cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--hairline-strong);
+  transform: translateX(-0.5px);
+}
+
+.lc-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px var(--board);
+}
+
+.lc-tip {
+  position: absolute;
+  top: 4px;
+  margin: 0 10px;
+  min-width: 132px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--float);
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  display: grid;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.lc-tip-when {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.lc-tip-row b {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.lc-tip-row .lc-key {
+  margin-right: 0;
 }
 
 .chart-empty {
@@ -769,15 +869,6 @@ td .second {
   font-size: 12px;
   color: var(--muted);
   align-items: center;
-}
-
-.legend .sw {
-  display: inline-block;
-  width: 10px;
-  height: 2px;
-  border-radius: 1px;
-  margin-right: 6px;
-  vertical-align: 3px;
 }
 
 /* buttons */
@@ -1381,10 +1472,6 @@ td svg.i {
 
 .nav-item .badge.dotted:empty {
   display: inline;
-}
-
-.chart.tall {
-  height: 176px;
 }
 
 /* Stats wrap cleanly at any width: cells share the row, hairlines between. */
