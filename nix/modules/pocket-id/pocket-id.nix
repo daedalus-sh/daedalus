@@ -30,8 +30,11 @@
 # the tunnel too — the assertion below says so when it is not. APP_URL pins
 # absolute URLs to https regardless of the plain-HTTP tunnel entrypoint.
 #
-# The entrypoint drops to in-container UID 1000 → host 100999
-# (hostUid 1000), which owns /app/data. Listens on 1411 (v2 port).
+# Since v3 the image is distroless and runs as UID 65532 (host
+# hostUid 65532), which must own /app/data: it no longer chowns anything
+# itself and refuses to start on a dir it cannot write. /app/cache (GeoLite,
+# default pictures) stays in the container layer — rebuilt each start, no
+# backup wanted. Listens on 1411.
 #
 # The host brings:
 #   fleet.modules.pocket-id.enable          the switch (default off, as every catalog module)
@@ -57,7 +60,7 @@ let
   cfg = config.fleet.modules.pocket-id;
 
   # What this stack hands the control plane (fleet.dashboard, platform/
-  # export.nix): the read-only API key daedalus's IdP page reads with, copied
+  # export.nix): the API key daedalus's IdP and Profile pages use, copied
   # out of the host's env file by a render THIS stack owns — the control plane
   # never greps another stack's secret. Not /run/app-daedalus: that is the
   # container unit's RuntimeDirectory, wiped when the container stops.
@@ -85,8 +88,9 @@ in
       description = ''
         sops-encrypted dotenv carrying ENCRYPTION_KEY (the at-rest key of the
         OIDC signing keys — fixed once set) and, for a host that runs the
-        control plane, STATIC_API_KEY (a read-only API key its identity page
-        reads with). Host data: the engine carries no box's ciphertext. Only
+        control plane, STATIC_API_KEY (the key its identity and profile
+        pages use; it holds every admin permission, so treat it as root).
+        Host data: the engine carries no box's ciphertext. Only
         read while the module is on.
       '';
     };
@@ -134,7 +138,7 @@ in
 
         # For the control plane's IdP page. The version it shows is the image tag
         # from /export/images.json (Pocket ID has no /api/version). STATIC_API_KEY is
-        # the read-only key minted for daedalus; it stays in THIS stack's
+        # the full-admin key minted for daedalus; it stays in THIS stack's
         # env.sops (nothing in the secret tree exists twice) and reaches the
         # app as DASH_POCKETID_KEY through the render below, `grep -m1` so a
         # missing key renders empty and the panel says "no data" instead of
@@ -145,7 +149,7 @@ in
         systemd.services.pocket-id-daedalus-key =
           lib.mkIf config.fleet.modules.daedalus.enable
             (mkSecretRender {
-              description = "Render Pocket ID's read-only API key for daedalus";
+              description = "Render Pocket ID's API key for daedalus";
               gates = [ "podman-app-daedalus.service" ];
               dir = dashboardDir;
               file = "${dashboardDir}/env";
@@ -254,7 +258,7 @@ in
         fleet.statePaths = {
           "${config.fleet.stateRoot}/pocket-id" = { };
           "${config.fleet.stateRoot}/pocket-id/data" = {
-            uid = 1000;
+            uid = 65532;
             mode = "0700";
           };
         };
@@ -280,11 +284,9 @@ in
             # above should be what says so, not an attribute error here.
             TRUST_PROXY = config.fleet.bridgeSubnets.traefik or "";
             # Session length (24h, so every app SSO inside that window is
-            # silent) is DB state — `sessionDuration` in the pocket_id
-            # database, set through the admin UI. Pocket ID reads the
-            # UI-configurable keys from the environment only when
-            # UI_CONFIG_DISABLED=true, which we do not set, so declaring
-            # SESSION_DURATION here would be inert.
+            # silent) is still DB state, set through the admin UI. Since v3 an
+            # env var for a UI setting always wins and locks the field, so it
+            # could be declared here (SESSION_DURATION) — not done yet.
           };
 
         };

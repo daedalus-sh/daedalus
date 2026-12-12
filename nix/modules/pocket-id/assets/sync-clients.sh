@@ -71,7 +71,7 @@ api() {
 
 # Group name -> id, fetched once. Pocket ID restricts by group ID, and
 # an unknown name would otherwise silently drop the restriction.
-api GET '/api/user-groups?pagination%5Blimit%5D=100'
+api GET '/api/admin/user-groups?pagination%5Blimit%5D=100'
 [ "$API_CODE" = "200" ] || { echo "listing user groups failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
 groups_json=$(cat "$RESP")
 
@@ -80,20 +80,20 @@ jq -c '.[]' "$MANIFEST" | while read -r client; do
   id=$(printf '%s' "$client" | jq -r '.id')
   has_logo=false
 
-  # GET-then-create/update: POST /api/oidc/clients is NOT idempotent —
+  # GET-then-create/update: POST /api/admin/clients is NOT idempotent —
   # a second call with the same id answers 400 "Client ID already in
   # use". PUT is a FULL replace, so the manifest body always carries
   # every field (an omitted callbackURLs would blank the list).
-  api GET "/api/oidc/clients/$id"
+  api GET "/api/admin/clients/$id"
   case "$API_CODE" in
     404)
-      api POST '/api/oidc/clients' "$(printf '%s' "$client" | jq -c '.body + {id: .id}')"
+      api POST '/api/admin/clients' "$(printf '%s' "$client" | jq -c '.body + {id: .id}')"
       [ "$API_CODE" = "201" ] || { echo "$key: create failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
       echo "$key: created OIDC client '$id'"
       ;;
     200)
       has_logo=$(jq -r '.hasLogo' < "$RESP")
-      api PUT "/api/oidc/clients/$id" "$(printf '%s' "$client" | jq -c '.body')"
+      api PUT "/api/admin/clients/$id" "$(printf '%s' "$client" | jq -c '.body')"
       [ "$API_CODE" = "200" ] || { echo "$key: update failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
       ;;
     *)
@@ -137,11 +137,11 @@ jq -c '.[]' "$MANIFEST" | while read -r client; do
   secret=$(grep "^$secret_key=" "$SECRETS" | head -1 | cut -d= -f2-)
   [ -n "$secret" ] || { echo "$key: $secret_key missing from $SECRETS" >&2; exit 1; }
 
-  api GET "/api/oidc/clients/$id/secrets"
+  api GET "/api/admin/clients/$id/secrets"
   [ "$API_CODE" = "200" ] || { echo "$key: listing secrets failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
   stale=$(jq -r '.[].id' < "$RESP")
 
-  api POST "/api/oidc/clients/$id/secrets" "$(jq -cn --arg s "$secret" '{secret: $s}')"
+  api POST "/api/admin/clients/$id/secrets" "$(jq -cn --arg s "$secret" '{secret: $s}')"
   [ "$API_CODE" = "201" ] || { echo "$key: setting secret failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
 
   # Herestring, not a pipe: the loop has to stay in THIS shell so its
@@ -149,11 +149,11 @@ jq -c '.[]' "$MANIFEST" | while read -r client; do
   # outer loop is reading from stdin.
   while read -r stale_id; do
     [ -n "$stale_id" ] || continue
-    api DELETE "/api/oidc/clients/$id/secrets/$stale_id"
+    api DELETE "/api/admin/clients/$id/secrets/$stale_id"
     [ "$API_CODE" = "204" ] || { echo "$key: pruning superseded secret $stale_id failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
   done <<< "$stale"
 
-  # Allowed groups AFTER the client write: PUT /api/oidc/clients/<id>
+  # Allowed groups AFTER the client write: PUT /api/admin/clients/<id>
   # is a full replace and answers with an empty allowedUserGroups, so
   # the membership has to be (re-)applied on the far side of it.
   ids=$(printf '%s' "$client" | jq -c --argjson g "$groups_json" \
@@ -162,7 +162,7 @@ jq -c '.[]' "$MANIFEST" | while read -r client; do
   got=$(printf '%s' "$ids" | jq -r '.userGroupIds | length')
   [ "$want" = "$got" ] || { echo "$key: unknown Pocket ID group in $(printf '%s' "$client" | jq -c '.groups')" >&2; exit 1; }
   if [ "$want" -gt 0 ]; then
-    api PUT "/api/oidc/clients/$id/allowed-user-groups" "$ids"
+    api PUT "/api/admin/clients/$id/allowed-user-groups" "$ids"
     [ "$API_CODE" = "200" ] || { echo "$key: setting allowed groups failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
   fi
 
@@ -178,7 +178,7 @@ jq -c '.[]' "$MANIFEST" | while read -r client; do
       "$CURL_IN" -sS --max-time 20 -w '\n%{http_code}' -X POST \
       -H "X-API-KEY: $PID_API_KEY" \
       -F "file=@-;filename=logo.${logo##*.};type=$type" \
-      "http://localhost:1411/api/oidc/clients/$id/logo" < "$logo")
+      "http://localhost:1411/api/admin/clients/$id/logo" < "$logo")
     code=${out##*$'\n'}
     [ "$code" = "204" ] || { echo "$key: logo upload failed (HTTP $code): ${out%$'\n'*}" >&2; exit 1; }
     echo "$key: uploaded logo"
@@ -193,7 +193,7 @@ done
 # Each declared client gets user-delegated access and nothing else — no
 # client-only tokens, no custom permissions. Like the clients, nothing is
 # pruned: an API or a grant dropped here stays until deleted by hand.
-api GET '/api/apis?pagination%5Blimit%5D=100'
+api GET '/api/admin/apis?pagination%5Blimit%5D=100'
 [ "$API_CODE" = "200" ] || { echo "listing APIs failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
 apis_json=$(cat "$RESP")
 
@@ -203,18 +203,18 @@ jq -c '.[]' "$APIS" | while read -r declared; do
   api_id=$(printf '%s' "$apis_json" | jq -r --arg r "$resource" '[.data[] | select(.resource == $r) | .id][0] // empty')
 
   if [ -z "$api_id" ]; then
-    api POST '/api/apis' "$(printf '%s' "$declared" | jq -c '{name, resource}')"
+    api POST '/api/admin/apis' "$(printf '%s' "$declared" | jq -c '{name, resource}')"
     [ "$API_CODE" = "201" ] || { echo "API $key: create failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
     api_id=$(jq -r '.id' < "$RESP")
     echo "API $key: created for $resource"
   else
-    api PUT "/api/apis/$api_id" "$(printf '%s' "$declared" | jq -c '{name}')"
+    api PUT "/api/admin/apis/$api_id" "$(printf '%s' "$declared" | jq -c '{name}')"
     [ "$API_CODE" = "200" ] || { echo "API $key: update failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
   fi
 
   while read -r client; do
     [ -n "$client" ] || continue
-    api PUT "/api/apis/$api_id/clients/$client" \
+    api PUT "/api/admin/apis/$api_id/clients/$client" \
       '{"userDelegatedAccess":true,"clientAccess":false,"userDelegatedPermissionIds":[],"clientPermissionIds":[]}'
     [ "$API_CODE" = "200" ] || { echo "API $key: granting client $client failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
   done <<< "$(printf '%s' "$declared" | jq -r '.clients[]')"

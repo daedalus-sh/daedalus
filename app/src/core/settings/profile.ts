@@ -25,7 +25,7 @@ import type { Account, Profile, ProfilePatch, ProfileRead } from './types'
 // email edit). Nothing here takes an account id from the client, so a request
 // can only ever reach the account it signed in as.
 //
-// One trap shapes the write. PUT /api/users/:id is the ADMIN update, and for
+// One trap shapes the write. PUT /api/admin/users/:id is the ADMIN update, and for
 // an admin editing another account Pocket ID applies `isAdmin`, `disabled` and
 // `emailVerified` straight from the body — its self-edit guard only covers
 // PUT /api/users/me, which an API key cannot use. So every save re-sends those
@@ -142,8 +142,9 @@ async function pocket(ctx: Ctx, path: string, init: RequestInit = {}): Promise<C
 
 function errorOf(bytes: ArrayBuffer, status: number): string {
   try {
-    const body = JSON.parse(new TextDecoder().decode(bytes)) as { error?: unknown }
-    if (typeof body.error === 'string' && body.error !== '') return `Pocket ID: ${body.error}`
+    // Problem details (application/problem+json): the message is `detail`.
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as { detail?: unknown }
+    if (typeof body.detail === 'string' && body.detail !== '') return `Pocket ID: ${body.detail}`
   } catch {
     // not JSON; fall through to the status
   }
@@ -174,7 +175,7 @@ const NO_ACCOUNT: Found = {
 /** The account, asked of Pocket ID now. What every write reads before writing. */
 async function lookUp(ctx: Ctx, who: Who): Promise<Found> {
   if (who.sub === null) return NO_IDENTITY
-  const r = await pocket(ctx, `/api/users/${encodeURIComponent(who.sub)}`)
+  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(who.sub)}`)
   if (r.ok) return { ok: true, value: json<PocketUser>(r.value.bytes) }
   return r.reason.status === 404 ? NO_ACCOUNT : r
 }
@@ -287,7 +288,7 @@ export async function updateProfile(ctx: Ctx, who: Who, patch: ProfilePatch): Pr
     disabled: u.disabled,
     emailVerified: u.emailVerified,
   }
-  const r = await pocket(ctx, `/api/users/${encodeURIComponent(u.id)}`, {
+  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(u.id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -318,7 +319,7 @@ export async function uploadPicture(
     new Blob([bytes], { type: picture.contentType }),
     picture.contentType === 'image/png' ? 'picture.png' : 'picture.jpg',
   )
-  const r = await pocket(ctx, `/api/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
+  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
     method: 'PUT',
     body: form,
   })
@@ -330,7 +331,7 @@ export async function uploadPicture(
 export async function resetPicture(ctx: Ctx, who: Who): Promise<void> {
   const found = await findUser(ctx, who)
   if (!found.ok) throw refusal(found.reason)
-  const r = await pocket(ctx, `/api/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
+  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
     method: 'DELETE',
   })
   if (!r.ok) throw refusal(r.reason)

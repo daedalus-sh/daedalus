@@ -30,7 +30,7 @@ describe('the Pocket ID reader', () => {
   it('dials the host and sends the key its ctx carries', async () => {
     const { ctx, calls } = fakeCtx(() => ({ data: [{ id: 'a', name: 'A' }] }))
     expect(await idpClients(ctx)).toEqual([{ id: 'a', name: 'A' }])
-    expect(calls[0]?.url.startsWith('https://pocket-id.example/api/oidc/clients')).toBe(true)
+    expect(calls[0]?.url.startsWith('https://pocket-id.example/api/admin/clients')).toBe(true)
     expect(calls[0]?.init?.headers).toEqual({ 'X-API-KEY': 'k-123' })
   })
 

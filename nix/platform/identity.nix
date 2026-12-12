@@ -120,7 +120,7 @@
             description = lib.mkOption {
               type = lib.types.str;
               default = "";
-              description = "Subtitle on the Pocket ID My Apps page.";
+              description = "What the client is for: the admins-only note on it in Pocket ID.";
             };
             launchURL = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

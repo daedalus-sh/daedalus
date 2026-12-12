@@ -45,7 +45,7 @@ export async function idpClients(ctx: IdentityCtx): Promise<PocketClient[]> {
   const body = await ctx.http.getJson<{ data?: PocketClient[] }>(
     // 100, Pocket ID's page cap: one page holds a home box's clients, and a
     // second would be a round trip to discover there was nothing on it.
-    `${base(ctx)}/api/oidc/clients?pagination[limit]=100`,
+    `${base(ctx)}/api/admin/clients?pagination[limit]=100`,
     auth(ctx),
   )
   return body?.data ?? []
@@ -109,7 +109,7 @@ export async function idpAuditLog(
       data?: AuditEvent[]
       pagination?: { totalPages?: number }
     }>(
-      `${base(ctx)}/api/audit-logs/all?pagination[limit]=100&pagination[page]=${String(page)}` +
+      `${base(ctx)}/api/admin/audit-logs?pagination[limit]=100&pagination[page]=${String(page)}` +
         `&sort[column]=createdAt&sort[direction]=desc`,
       auth(ctx),
     )
@@ -138,7 +138,7 @@ export type PocketGroup = { name?: string; friendlyName?: string; userCount?: nu
 /** Every account, the static-API-key principal included — see `STATIC_KEY_USER_ID`. */
 export async function idpUsers(ctx: IdentityCtx): Promise<PocketUser[]> {
   const body = await ctx.http.getJson<{ data?: PocketUser[] }>(
-    `${base(ctx)}/api/users?pagination[limit]=100`,
+    `${base(ctx)}/api/admin/users?pagination[limit]=100`,
     auth(ctx),
   )
   return body?.data ?? []
@@ -146,7 +146,7 @@ export async function idpUsers(ctx: IdentityCtx): Promise<PocketUser[]> {
 
 export async function idpGroups(ctx: IdentityCtx): Promise<PocketGroup[]> {
   const body = await ctx.http.getJson<{ data?: PocketGroup[] }>(
-    `${base(ctx)}/api/user-groups?pagination[limit]=100`,
+    `${base(ctx)}/api/admin/user-groups?pagination[limit]=100`,
     auth(ctx),
   )
   return body?.data ?? []
@@ -155,7 +155,7 @@ export async function idpGroups(ctx: IdentityCtx): Promise<PocketGroup[]> {
 /** The instance's own settings, as the key/value rows its admin page edits. */
 export async function idpSettings(ctx: IdentityCtx): Promise<Map<string, string>> {
   const rows = await ctx.http.getJson<{ key?: string; value?: string }[]>(
-    `${base(ctx)}/api/application-configuration`,
+    `${base(ctx)}/api/admin/application-configuration`,
     auth(ctx),
   )
   const out = new Map<string, string>()

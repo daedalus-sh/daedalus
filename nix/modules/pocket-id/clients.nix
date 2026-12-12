@@ -3,8 +3,8 @@
 # Both halves of a client credential originate on this box: the client ID
 # is a plain nix string (the attr name), and the secret is generated here
 # the first time a client is declared. Pocket ID accepts a
-# caller-supplied `id` on `POST /api/oidc/clients` and a caller-supplied
-# `secret` on `POST /api/oidc/clients/{id}/secrets` — the singular
+# caller-supplied `id` on `POST /api/admin/clients` and a caller-supplied
+# `secret` on `POST /api/admin/clients/{id}/secrets` — the singular
 # `/secret` it was until v2.13.0 — so nothing has to be minted by the
 # server and pasted back. A fresh `pocket_id` database re-converges on
 # the next boot instead of needing every client recreated by hand.
@@ -147,7 +147,9 @@ let
           if c.logo != null && lib.hasSuffix ".svg" (toString c.logo) then "image/svg+xml" else "image/png";
         body = {
           name = c.displayName;
-          inherit (c) description;
+          # v3 turned the client description into admin-only `notes`; a PUT
+          # is a full replace, so sending the old name would blank them.
+          notes = c.description;
           inherit (c) callbackURLs;
           inherit (c) logoutCallbackURLs;
           # Every client here is CONFIDENTIAL, and that is a claim about the
