@@ -292,6 +292,33 @@ in
         };
       }
 
+      # Off-LAN, the admin API stays shut. Every admin endpoint lives under
+      # /api/admin/ — the static-key API, and since v3 an admin MCP server
+      # (/api/admin/mcp) that has no switch — and upstream's hardening advice
+      # is one proxy rule. Only the tunnel router gets it: the LAN keeps the
+      # admin UI, and the client sync goes in over localhost anyway. Same shape
+      # as wg-easy's deny router: a source no client has, `noop@internal`
+      # behind it, a priority above the app's own `Host(...)` router.
+      (lib.mkIf cfg.exposeRemotely {
+        fleet.traefikRawRules."pocket-id-admin-deny.yml" =
+          let
+            w = config.fleet.webApps.pocket-id;
+            hosts = lib.concatMapStringsSep " || " (h: "Host(`${h}`)") ([ w.hostname ] ++ w.aliases);
+          in
+          builtins.toJSON {
+            http = {
+              middlewares.pocket-id-admin-deny.ipAllowList.sourceRange = [ "255.255.255.255/32" ];
+              routers.pocket-id-admin-deny-cf-rtr = {
+                entryPoints = [ "cfweb" ];
+                rule = "(${hosts}) && PathRegexp(`(?i)^/+api/+admin(/|$)`)";
+                priority = 10000;
+                middlewares = [ "pocket-id-admin-deny@file" ];
+                service = "noop@internal";
+              };
+            };
+          };
+      })
+
       # The generated gate for every fleet.sso.discoveryConsumers entry.
       # `after` gets the IdP's own ExecStartPost readiness gate; the
       # ExecStartPre then proves the full path the consumer actually uses
