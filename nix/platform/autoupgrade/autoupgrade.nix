@@ -69,6 +69,17 @@ in
   # to take is advisory by nature — but every automated path takes it (this
   # job, and daedalus's apply, updaters and power verbs), and those are the
   # ones that fire unattended.
+  options.fleet.autoupgrade.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Run the weekly upgrade. Off removes the timer, the unit and its
+      dead-man ping, for a stretch when nothing may move under the box but
+      what someone chose (a program of changes landing one at a time).
+      Turn it back on when that stretch ends.
+    '';
+  };
+
   options.fleet.autoupgrade.inputs = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
@@ -97,35 +108,37 @@ in
     '';
   };
 
-  # Dead-man's-switch ping (platform/hc-ping): weekly.
-  config.fleet.monitoredJobs.flake-autoupgrade.slug = "flake-autoupgrade";
+  config = lib.mkIf config.fleet.autoupgrade.enable {
+    # Dead-man's-switch ping (platform/hc-ping): weekly.
+    fleet.monitoredJobs.flake-autoupgrade.slug = "flake-autoupgrade";
 
-  config.systemd.services.flake-autoupgrade = {
-    description = "Update flake.lock, commit, stage next-boot generation, push";
-    # Persistent=true replays a missed window right at boot, where the
-    # flake update needs GitHub over DNS that resolves through the
-    # local pi-hole — gate on both (same accepted platform->stacks
-    # layering inversion as ddclient).
-    after = [
-      "network-online.target"
-      "pihole-ready.service"
-    ];
-    wants = [
-      "network-online.target"
-      "pihole-ready.service"
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = lib.getExe upgradeScript;
+    systemd.services.flake-autoupgrade = {
+      description = "Update flake.lock, commit, stage next-boot generation, push";
+      # Persistent=true replays a missed window right at boot, where the
+      # flake update needs GitHub over DNS that resolves through the
+      # local pi-hole — gate on both (same accepted platform->stacks
+      # layering inversion as ddclient).
+      after = [
+        "network-online.target"
+        "pihole-ready.service"
+      ];
+      wants = [
+        "network-online.target"
+        "pihole-ready.service"
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe upgradeScript;
+      };
     };
-  };
 
-  config.systemd.timers.flake-autoupgrade = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnCalendar = "weekly";
-      Persistent = true; # catch up if the box was off
-      RandomizedDelaySec = "45min";
+    systemd.timers.flake-autoupgrade = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "weekly";
+        Persistent = true; # catch up if the box was off
+        RandomizedDelaySec = "45min";
+      };
     };
   };
 }
