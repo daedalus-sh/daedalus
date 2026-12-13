@@ -64,6 +64,25 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # The census asks the resolver the house uses for one name of its own
+    # and one on the internet (platform/census).
+    fleet.census.checks.dns-answers = {
+      description = "Home DNS answers a name of its own with the LAN address, and a name outside";
+      command =
+        config.fleet.census.mkCheck "dns-answers"
+          [
+            pkgs.dnsutils
+            pkgs.gnugrep
+            pkgs.coreutils
+          ]
+          {
+            LAN_IP = config.fleet.lanIp;
+            LOCAL_NAME = config.fleet.wanHost;
+            OUTSIDE_NAME = "nixos.org";
+          }
+          ./assets/census-dns.sh;
+    };
+
     # Native NixOS service, not a container — traefik dials it through
     # pasta's host gateway alias instead of via traefik-net.
     fleet.webApps.pihole = {

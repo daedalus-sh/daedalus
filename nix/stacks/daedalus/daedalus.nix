@@ -319,6 +319,29 @@ in
     # core/auth.ts): the app shares bridges, so being dialled proves nothing.
     fleet.webApps.daedalus.proxyProof = true;
 
+    # The census asks the control plane whether it answers, and whether a
+    # build or an Apply has run for longer than any finishes in
+    # (platform/census).
+    fleet.census.checks.control-plane = {
+      description = "The control plane answers its health route and its MCP door; no build or Apply is stuck";
+      command =
+        config.fleet.census.mkCheck "control-plane"
+          [
+            pkgs.curl
+            pkgs.jq
+            pkgs.gawk
+            pkgs.coreutils
+            config.systemd.package
+          ]
+          {
+            HOST = config.fleet.webApps.daedalus.hostname;
+            LAN_IP = config.fleet.lanIp;
+            BUILD_MAX_MIN = "120";
+            APPLY_MAX_MIN = "60";
+          }
+          ./assets/census-control-plane.sh;
+    };
+
     # The app reads traefik's API container-direct (the network pages), and
     # that API is served to named source ranges only — it prints every
     # middleware, proof secrets included (modules/traefik apiReaders). So the

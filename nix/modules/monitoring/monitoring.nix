@@ -438,6 +438,46 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # The census asks Prometheus what it knows: firing alerts, targets down,
+    # failed probes, machines whose link is down (platform/census).
+    fleet.census.checks =
+      let
+        prometheusCheck =
+          mode:
+          config.fleet.census.mkCheck "prometheus-${mode}"
+            [
+              pkgs.podman
+              pkgs.jq
+              pkgs.util-linux
+              pkgs.coreutils
+            ]
+            {
+              MODE = mode;
+              CONTAINER = "prometheus";
+              USER_NAME = config.fleet.operator.user;
+              USER_RUNTIME = config.fleet.operator.runtimeDir;
+            }
+            ./assets/census-prometheus.sh;
+      in
+      {
+        alerts-firing = {
+          description = "No alert fires";
+          command = prometheusCheck "alerts";
+        };
+        targets-up = {
+          description = "Every scrape target is up";
+          command = prometheusCheck "targets";
+        };
+        probes-passing = {
+          description = "Every probe's last result passed";
+          command = prometheusCheck "probes";
+        };
+        machines-linked = {
+          description = "Every machine's agent is linked to the box";
+          command = prometheusCheck "machines";
+        };
+      };
+
     # grafana admin credentials: the host's sops-encrypted dotenv, decrypted
     # to /run/secrets/grafana-env at activation.
     sops.secrets."grafana-env" = mkDotenvSecret cfg.envSopsFile;

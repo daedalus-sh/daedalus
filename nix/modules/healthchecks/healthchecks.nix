@@ -29,6 +29,7 @@
 {
   config,
   lib,
+  pkgs,
   mkRootlessContainer,
   mkDotenvSecret,
   mkSecretRender,
@@ -63,6 +64,27 @@
     lib.mkIf cfg.enable {
       # The read-only API key the control plane reads the checks with.
       fleet.dashboard.healthchecks.serviceKeys = [ "HEALTHCHECKS_API_KEY" ];
+
+      # The census asks, with that same key, whether any dead-man check is
+      # down (platform/census). Only when the key file exists: it is the
+      # control plane's service-keys file.
+      fleet.census.checks.deadman-pings = lib.mkIf (config.sops.secrets ? "daedalus-service-keys") {
+        description = "No dead-man check is down: every job that pings has pinged in time";
+        command =
+          config.fleet.census.mkCheck "deadman-pings"
+            [
+              pkgs.curl
+              pkgs.jq
+              pkgs.gnugrep
+              pkgs.coreutils
+            ]
+            {
+              KEY_FILE = config.sops.secrets."daedalus-service-keys".path;
+              HOST = config.fleet.webApps.healthchecks.hostname;
+              LAN_IP = config.fleet.lanIp;
+            }
+            ./assets/census-deadman.sh;
+      };
 
       # Its only bridge is iso-healthchecks (from webApps.isolated below): it
       # trusts X-Forwarded-Email, so it shares a bridge with nothing that could

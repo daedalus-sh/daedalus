@@ -62,6 +62,7 @@
         "apps-options.nix"
         "autoupgrade/autoupgrade.nix"
         "backup.nix"
+        "census/census.nix"
         "claude-code/claude-code.nix"
         "claude/claude.nix"
         "config-bundle.nix"
