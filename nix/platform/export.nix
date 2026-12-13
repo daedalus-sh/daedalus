@@ -659,11 +659,11 @@ in
 
       # Which stacks this box runs: `fleet.modules.<id>.enable`, one boolean
       # per switch. The control plane's rail is derived from it — each tab
-      # names the nix modules it fronts, and a tab whose modules are all off
-      # is not offered (app/src/core/ctx.ts reads this,
-      # app/src/lib/modules/active.ts decides). A flat id → bool map on purpose: the engine treats an id
-      # this file does not mention as enabled, so a module the box has never
-      # heard of cannot empty the rail.
+      # names the nix modules it fronts (app/src/core/ctx.ts reads this,
+      # app/src/lib/modules/active.ts decides): a tab with one module on is
+      # shown, one whose modules are all off is shown marked off, and one
+      # whose ids this map does not mention at all (absent) is not offered.
+      # A flat id → bool map on purpose.
       modules = {
         schemaVersion = 1;
         data = lib.mapAttrs (_: m: m.enable) cfg.modules;

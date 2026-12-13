@@ -798,9 +798,12 @@ tools' parsers (`src/telemetry/parse/`), the DNS SRV codec, the units
 the machine itself (the service, the power request, the tray, `install`,
 launchd and the ConPTY) is compile-checked for each target, not run.
 
-Nothing tests the target outside `src/os/`: one module per OS exporting the
-same names, selected once in `src/os/mod.rs`. Commands whose output is
-captured under a deadline go through `src/exec.rs`.
+What differs per OS lives mostly in `src/os/`: one module per OS exporting
+the same names, selected once in `src/os/mod.rs`. Not all of it: a few
+hundred `cfg` tests on the target sit outside it, the tray (`src/tray/`)
+most of all, then the session host, the binary's entry point and the League
+source. Commands whose output is captured under a deadline go through
+`src/exec.rs`.
 
 ### The app's wire types
 

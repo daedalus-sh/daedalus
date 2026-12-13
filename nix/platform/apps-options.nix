@@ -191,8 +191,8 @@ in
             # outbound exits the VPN (fail-closed), and traefik reaches the UI via
             # the host port the netns owner publishes
             # (`host.containers.internal:<egress.hostPort>`). Mutually exclusive
-            # with `postgres.enable` and `prometheus.enable` (a netns'd app
-            # isn't scrapable from monitoring-net) — enforced via assertions.
+            # with `prometheus.enable` (a netns'd app isn't scrapable from
+            # monitoring-net) — enforced via an assertion.
             egress = {
               container = lib.mkOption {
                 type = lib.types.nullOr lib.types.str;

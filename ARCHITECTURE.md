@@ -296,7 +296,7 @@ flowchart TB
   subgraph edge["server only — the doors"]
     Srv["src/server/**  createServerFn via fn.ts<br/>readFn, adminFn, publicFn<br/>registry, builds, settings, site, modules, updates, ..."]
     Api["src/routes/api.*.ts<br/>/api/healthz, /api/github/webhook, /api/agent/enroll<br/>and the image servers (icons, shots)"]
-    Mcp["src/routes/mcp.ts → src/host/mcp/**<br/>/mcp — Streamable HTTP, 16 tools, 2 resources<br/>a scoped token, not a session"]
+    Mcp["src/routes/mcp.ts → src/host/mcp/**<br/>/mcp — Streamable HTTP, read and write tools, the docs resources<br/>a scoped token, not a session"]
   end
 
   subgraph core["src/core/ — server-only decisions"]
