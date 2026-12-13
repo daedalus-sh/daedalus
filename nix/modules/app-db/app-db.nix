@@ -499,6 +499,15 @@ in
       # the already-active bootstrap stays put, and tenants then race
       # pg's start. Declaring the edge on the consumer itself keeps it
       # in every transaction.
+      #
+      # Requires, not Wants: a stop or restart of pg (by hand, by a
+      # rebuild, or systemd's own after a crash) then stops every tenant
+      # first, in one transaction, while pg still answers, and starts them
+      # again once pg is ready. With Wants a rebuild queued the two stops
+      # as separate jobs and pg could go down first: pocket-id could not
+      # unregister its instance, and the next one refused to start for
+      # about 90 s ("already one instance of Pocket ID running"); others
+      # (healthchecks) died on the bounce.
       (lib.listToAttrs (
         lib.concatMap (
           name:
@@ -506,7 +515,7 @@ in
             c:
             lib.nameValuePair "podman-${c}" {
               after = [ "podman-pg.service" ];
-              wants = [ "podman-pg.service" ];
+              requires = [ "podman-pg.service" ];
             }
           ) cfg.${name}.consumers
         ) activeApps
