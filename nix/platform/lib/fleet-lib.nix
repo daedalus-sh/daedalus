@@ -59,14 +59,16 @@ rec {
   # keep a container down; a bare `podman stop` is a death like any other.
   #
   # SuccessExitStatus: the stop's SIGTERM ends most containers with 143, or
-  # 137 when podman's timeout kills them; without it every deliberate stop
-  # leaves a `failed` unit behind.
+  # 137 when podman's timeout kills them, and many Node and Python apps with 1
+  # (measured on the reference host); without it every deliberate stop
+  # leaves a `failed` unit behind. A death with one of these is restarted
+  # all the same (Restart=always).
   #
   # RestartSec 15 s with podman.nix's start limit (20 in 10 minutes) is the
   # headroom a first boot needs while pg's tenants wait for it.
   containerServiceConfig = {
     Restart = lib.mkForce "always";
     RestartSec = "15s";
-    SuccessExitStatus = "137 143";
+    SuccessExitStatus = "1 137 143";
   };
 }
