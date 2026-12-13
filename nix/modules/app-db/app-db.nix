@@ -386,8 +386,11 @@ in
         (builtins.readFile ./assets/traefik-tcp.yml);
     fleet.dnsHosts = [ "${config.fleet.lanIp} postgres.${config.fleet.baseDomain}" ];
 
-    # The plain-TCP host port (see `ports` on the pg container).
-    networking.firewall.allowedTCPPorts = [ 5433 ];
+    # The plain-TCP host port (see `ports` on the pg container) is NOT opened
+    # in the firewall: its clients are on this box and arrive over the
+    # loopback path, which the firewall does not govern. Opening it would
+    # let any device on the LAN send a password to it in the clear; devices
+    # use the TLS door on :5432 through traefik.
 
     fleet.statePaths = {
       "${hostRoot}" = { };
