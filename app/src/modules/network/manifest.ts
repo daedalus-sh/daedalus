@@ -39,7 +39,7 @@ export const manifest = {
       label: 'Coming in',
       probe: 'wg-easy',
       boardSpans: [8, 4, 12],
-      nix: ['wg', 'cloudflared'],
+      nix: ['wg-easy', 'cloudflared'],
     },
     // What happens to a request once it has arrived. Pocket ID shared this
     // tab and is its own category now: the routing table still borrows the
@@ -89,7 +89,7 @@ export const manifest = {
       label: 'Going out',
       health: 'vpn-egress',
       boardSpans: [8, 4, 12],
-      nix: ['downloads', 'argus'],
+      nix: ['downloads', 'argus-vpn'],
     },
     // The box's own man-in-the-middle: the containers attached to it send
     // their outbound HTTP(S) through mitmproxy, which can watch each request
