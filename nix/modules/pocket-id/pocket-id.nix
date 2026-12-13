@@ -160,28 +160,19 @@ in
               optional = [ "KEY" ];
             });
 
-        # Readiness gate, mirroring podman-pg's: "podman-pocket-id finished"
-        # only means `podman run -d` returned — the IdP answers HTTP a moment
-        # later. ExecStartPost holds the unit (and everything ordered after
-        # it) until the app's own healthcheck passes, so first-attempt
-        # discovery can't race a cold boot.
-        systemd.services.podman-pocket-id.serviceConfig.ExecStartPost =
-          # 120s: generous because a mass restart (a podman.nix change touches
-          # every unit) starts the whole fleet at once and the IdP competes
-          # for CPU with ~50 containers.
-          #
-          # Don't raise it for schema migrations: a migrating version jump
-          # (v2.14.0 → v2.16.0) answered in two seconds, and a longer gate is
-          # worse in the real failure — a pocket-id that cannot start at all
-          # then holds the switch for ten minutes per attempt instead of two.
-          pkgs.writeShellScript "wait-pocket-id-ready" ''
-            for _ in $(seq 1 120); do
-              ${pkgs.podman}/bin/podman exec pocket-id /app/pocket-id healthcheck && exit 0
-              sleep 1
-            done
-            echo "pocket-id did not become ready within 120s" >&2
-            exit 1
-          '';
+        # Readiness gate, mirroring podman-pg's (assets/wait-ready.sh): the
+        # unit is started as soon as the container runs, and the IdP answers
+        # HTTP a moment later.
+        systemd.services.podman-pocket-id.serviceConfig.ExecStartPost = lib.getExe (
+          pkgs.writeShellApplication {
+            name = "wait-pocket-id-ready";
+            runtimeInputs = [
+              pkgs.podman
+              pkgs.coreutils
+            ];
+            text = builtins.readFile ./assets/wait-ready.sh;
+          }
+        );
 
         # An update to the IdP takes the whole box's login with it, and —
         # unlike every other container here — it cannot simply be put back:

@@ -475,25 +475,21 @@ in
         ) activeApps
       ))
 
-      # pg readiness gate: "podman-pg finished" only means `podman run
-      # -d` returned; postgres accepts connections ~1s later, and
-      # tenants that dial fatally at startup (pocket-id, gatus) crash
-      # into --rm oblivion inside that window. ExecStartPost holds the
-      # unit — and everything ordered after it — until the server
-      # actually answers.
+      # pg readiness gate (assets/wait-ready.sh): the unit is started as
+      # soon as the container runs, and tenants that dial fatally at
+      # startup (pocket-id, gatus) would crash inside the second before
+      # postgres answers.
       {
-        podman-pg.serviceConfig.ExecStartPost = pkgs.writeShellScript "wait-pg-ready" ''
-          for _ in $(seq 1 60); do
-            # -U postgres: podman exec defaults to the container root user,
-            # so a bare pg_isready probes as role "root" and logs a FATAL
-            # "role \"root\" does not exist" each poll until pg is up. The
-            # superuser role exists from first boot, so probe as it.
-            ${pkgs.podman}/bin/podman exec pg pg_isready -q -U postgres && exit 0
-            sleep 1
-          done
-          echo "pg did not become ready within 60s" >&2
-          exit 1
-        '';
+        podman-pg.serviceConfig.ExecStartPost = lib.getExe (
+          pkgs.writeShellApplication {
+            name = "wait-pg-ready";
+            runtimeInputs = [
+              pkgs.podman
+              pkgs.coreutils
+            ];
+            text = builtins.readFile ./assets/wait-ready.sh;
+          }
+        );
       }
 
       # Direct pg edge on every consumer. At boot the bootstrap chain
