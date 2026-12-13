@@ -157,6 +157,47 @@ let
       };
     };
 
+  # The folder traefik reads its rules from (`/rules` inside). A fixed
+  # path, filled by traefik-rules-sync from the built set below on every
+  # activation, so the container's mount flag never changes with a route
+  # and a route change is picked up live by the file provider's watch
+  # instead of restarting the proxy for the whole house. On /run: a boot
+  # starts it empty and the sync fills it before traefik starts.
+  rulesLiveDir = "/run/traefik-rules";
+
+  rulesSync = pkgs.writeShellApplication {
+    name = "traefik-rules-sync";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+    ];
+    text = ''
+      SRC=${traefikRulesDir}
+      DEST=${rulesLiveDir}
+
+      ${builtins.readFile ./assets/rules-sync.sh}
+    '';
+  };
+
+  rulesSyncUnits = {
+    traefik-rules-sync = {
+      description = "Copy traefik's built rule files into the folder it watches";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "podman-traefik.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = lib.getExe rulesSync;
+      };
+    };
+    # Wants, not Requires: a Requires would carry every restart of the sync
+    # (each route change) on to traefik, which is what this replaces.
+    podman-traefik = {
+      wants = [ "traefik-rules-sync.service" ];
+      after = [ "traefik-rules-sync.service" ];
+    };
+  };
+
   # Use runCommand+cp (not symlinkJoin) so $out contains real files.
   # /rules bind mount doesn't include /nix/store; symlinks would dangle
   # and the inotify watcher errors out.
@@ -312,35 +353,38 @@ in
     # The one unit behind the proof (the let-block's header): minted at its
     # start, per boot; both sides are PartOf it. Runs as the operator — the
     # env files are read by rootless podman — and needs nothing else.
-    systemd.services = lib.mkIf (proofApps != { }) (
-      {
-        ${proofUnit} = {
-          description = "Mint the forward-auth proof of each proxyProof app for traefik and the app";
-          before = proofConsumers;
-          wantedBy = proofConsumers;
-          reloadIfChanged = true;
-          path = [ pkgs.coreutils ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            User = cfg.operator.user;
-            Group = cfg.operator.group;
-            UMask = "0077";
-            RuntimeDirectory = baseNameOf proofDir;
-            RuntimeDirectoryMode = "0700";
-            # A stop never takes the files from under a running consumer.
-            RuntimeDirectoryPreserve = "yes";
-            ExecStart = "${proofScript} rotate";
-            ExecReload = "${proofScript} keep";
+    systemd.services = lib.mkMerge [
+      rulesSyncUnits
+      (lib.mkIf (proofApps != { }) (
+        {
+          ${proofUnit} = {
+            description = "Mint the forward-auth proof of each proxyProof app for traefik and the app";
+            before = proofConsumers;
+            wantedBy = proofConsumers;
+            reloadIfChanged = true;
+            path = [ pkgs.coreutils ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              User = cfg.operator.user;
+              Group = cfg.operator.group;
+              UMask = "0077";
+              RuntimeDirectory = baseNameOf proofDir;
+              RuntimeDirectoryMode = "0700";
+              # A stop never takes the files from under a running consumer.
+              RuntimeDirectoryPreserve = "yes";
+              ExecStart = "${proofScript} rotate";
+              ExecReload = "${proofScript} keep";
+            };
           };
-        };
-      }
-      // lib.genAttrs (map (lib.removeSuffix ".service") proofConsumers) (_: {
-        after = [ "${proofUnit}.service" ];
-        wants = [ "${proofUnit}.service" ];
-        partOf = [ "${proofUnit}.service" ];
-      })
-    );
+        }
+        // lib.genAttrs (map (lib.removeSuffix ".service") proofConsumers) (_: {
+          after = [ "${proofUnit}.service" ];
+          wants = [ "${proofUnit}.service" ];
+          partOf = [ "${proofUnit}.service" ];
+        })
+      ))
+    ];
 
     # Baseline security headers, applied as the websecure entrypoint's
     # default middleware (covers every router on it — generated and
@@ -535,7 +579,7 @@ in
         # Dashboard/metrics on :8080 reached via traefik-net only (no host port).
 
         volumes = [
-          "${traefikRulesDir}:/rules:ro"
+          "${rulesLiveDir}:/rules:ro"
           "${oidcPlugin}:/plugins-local/src/github.com/sevensolutions/traefik-oidc-auth:ro"
           "${config.fleet.stateRoot}/traefik/acme.json:/acme.json"
           # No /var/log/traefik mount: both app + access logs go to stdout
