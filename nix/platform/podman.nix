@@ -13,7 +13,7 @@
 #     config mkMerge, where a module arg would recurse.
 #   - Runtime options: fleet.bridgeMemberships (the single source of
 #     bridge membership), fleet.bridgeSubnets, fleet.internalBridges,
-#     fleet.statePaths — plus the machinery they drive: the Type=oneshot
+#     fleet.statePaths — plus the machinery they drive: the restart
 #     unit override per container, bridge-creation oneshots,
 #     state-paths.service, and the 1:1 registry assertion.
 #
@@ -249,7 +249,7 @@ in
         `--network=nextcloud-net:alias=redis`).
 
         This is the single source of bridge membership: each entry
-        produces the Type=oneshot systemd unit override, injects the
+        produces the systemd unit override (restart policy, start limit), injects the
         `--network=<bridge>-net` flags into the container's
         extraOptions (do NOT also write them by hand), orders the unit
         after every listed bridge, and queues each bridge for creation

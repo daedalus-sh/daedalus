@@ -284,9 +284,9 @@ function RunningBoard({ d, failing }: { d: Host; failing: boolean }) {
 const FAILED_UNITS_NOTE = (
   <>
     The count is prometheus&rsquo;s and the named list the host snapshot&rsquo;s, which the count
-    can lead by up to ten minutes. Empty is a weaker claim than it sounds on this box: every
-    container unit is a green <span className={MONO}>Type=oneshot</span> whose container can die
-    without the unit noticing, so &ldquo;no failed units&rdquo; and &ldquo;every container
+    can lead by up to ten minutes. Empty is a weaker claim than it sounds: systemd restarts a
+    container that dies, so its unit only fails once the restarts run out, and a container can
+    be up and still not answer. &ldquo;No failed units&rdquo; and &ldquo;every container
     alive&rdquo; are different questions. The second is the Containers row and its list of who is
     not answering.
   </>

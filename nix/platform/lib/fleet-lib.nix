@@ -43,34 +43,30 @@ rec {
         digest = builtins.elemAt m 2;
       };
 
-  # The [Service] half of every oci-container unit the platform generates
-  # (podman.nix, mkContainerOverride), and of the VM test that proves it
-  # (nix/tests/oneshot-vm). oci-containers ships Type=notify +
-  # NotifyAccess=all + Delegate=true (the last new in 26.05) and
-  # `--sdnotify=conmon`; our units are oneshot + RemainAfterExit instead
-  # (a green unit means `podman run -d` returned, nothing more).
+  # What the engine lays over every oci-container unit (podman.nix,
+  # mkContainerOverride, and the VM test that proves it,
+  # nix/tests/container-unit-vm). The unit itself is the one oci-containers
+  # ships: Type=notify, NotifyAccess=all, Delegate=true and
+  # `--sdnotify=conmon`, so conmon is the main process and systemd sees the
+  # container die. The container stays in a libpod scope of the operator's
+  # user manager, where the per-container exporter reads it.
   #
-  # Delegate and NotifyAccess must be forced with Type, or the start job
-  # never ends: with Delegate=true rootless podman sees it owns the
-  # unit's cgroup and stays in it instead of moving into a
-  # podman-<pid>.scope of the user manager, so conmon lives in the system
-  # unit; its sd_notify MAINPID=<conmon> is then accepted (NotifyAccess=all
-  # admits any process of the cgroup), a oneshot's start job waits for its
-  # main process to exit, conmon lives as long as the container, and
-  # TimeoutStartSec=0 removes the limit. Every unit ordered After= one
-  # waits with it: the first 26.05 boot of the reference host sat with
-  # every container unit `activating`. Delegate=false restores the layout
-  # every release before 26.05 ran (conmon in a user-manager scope);
-  # NotifyAccess=none means systemd passes no NOTIFY_SOCKET at all, so
-  # podman behaves as `podman run` in a shell and no MAINPID can be
-  # adopted wherever conmon ends up. Either one alone ends the hang
-  # (measured, nix/tests/oneshot-vm); both, so neither is load-bearing.
+  # Restart=always, not upstream's on-failure: a container is a service and
+  # none on the box is meant to exit, so one that ends with 0 comes back too,
+  # and so does one SIGKILLed (137, an OOM kill among them), which
+  # SuccessExitStatus below would otherwise make a clean exit. A stop by
+  # systemd is never restarted, so `systemctl stop podman-<name>` is how to
+  # keep a container down; a bare `podman stop` is a death like any other.
+  #
+  # SuccessExitStatus: the stop's SIGTERM ends most containers with 143, or
+  # 137 when podman's timeout kills them; without it every deliberate stop
+  # leaves a `failed` unit behind.
+  #
+  # RestartSec 15 s with podman.nix's start limit (20 in 10 minutes) is the
+  # headroom a first boot needs while pg's tenants wait for it.
   containerServiceConfig = {
-    Type = lib.mkForce "oneshot";
-    RemainAfterExit = true;
-    Delegate = lib.mkForce false;
-    NotifyAccess = lib.mkForce "none";
-    Restart = lib.mkForce "on-failure";
+    Restart = lib.mkForce "always";
     RestartSec = "15s";
+    SuccessExitStatus = "137 143";
   };
 }

@@ -55,9 +55,8 @@ let
   # ── Container liveness metric ─────────────────────────
   # No PACKAGED cgroup exporter (cadvisor-style) can see rootless-podman
   # containers — cadvisor walks the system cgroup tree and never descends into
-  # user@1000.service — and a dead container's systemd unit
-  # stays `active (exited)` (Type=oneshot). This closes the gap: a 1-min
-  # timer writes
+  # user@1000.service — and node-exporter runs without its systemd
+  # collector. This closes the gap: a 1-min timer writes
   # `container_up{name=...} 0|1` for EVERY declared oci-container into
   # node-exporter's textfile-collector dir. The set is derived from the
   # config at eval time (attrNames below), never hand-maintained, so a
@@ -122,16 +121,18 @@ let
         if printf '%s\n' "$running" | grep -qxF "$name"; then up=1; else up=0; fi
         echo "container_up{name=\"$name\"} $up"
       done
-      # platform/container-revive counts each restart it gives a container
-      # that died behind its unit; 0 for the ones it never touched, so the
-      # first restart is an increase and not a series appearing.
-      echo "# HELP container_revives_total Times the box restarted this container after it died, since boot."
-      echo "# TYPE container_revives_total counter"
-      for name in ${lib.concatStringsSep " " containerNames}; do
-        n=$(cat "${config.fleet.containerRevive.stateDir}/total/$name" 2>/dev/null || echo 0)
-        case "$n" in "" | *[!0-9]*) n=0 ;; esac
-        echo "container_revives_total{name=\"$name\"} $n"
-      done
+      # systemd restarts a container that dies (platform/lib/fleet-lib.nix,
+      # containerServiceConfig). NRestarts counts those restarts and starts
+      # again from 0 when the unit is started by hand or by a rebuild, which
+      # increase() reads as a counter reset. One systemctl call for the fleet.
+      echo "# HELP container_restarts_total Times systemd restarted this container after it died, since its unit was last started."
+      echo "# TYPE container_restarts_total counter"
+      systemctl show -p Id,NRestarts ${
+        lib.concatMapStringsSep " " (n: "podman-${n}.service") containerNames
+      } | awk -F= '
+        $1 == "Id" { name = $2; sub(/^podman-/, "", name); sub(/\.service$/, "", name) }
+        $1 == "NRestarts" && name != "" { printf "container_restarts_total{name=\"%s\"} %d\n", name, $2; name = "" }
+      '
       echo "# HELP systemd_failed_units Count of systemd system units in failed state."
       echo "# TYPE systemd_failed_units gauge"
       echo "systemd_failed_units $failed"

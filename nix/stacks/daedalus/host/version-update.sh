@@ -225,7 +225,7 @@ if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
 fi
 
 # --- verify ---------------------------------------------------------------
-# A green unit proves nothing here (Type=oneshot + --rm). The stack's verifier
+# A green unit proves only that a container started. The stack's verifier
 # asks the service itself; without one, the container must at least be running.
 write_status running verifying ""
 verify_env=()

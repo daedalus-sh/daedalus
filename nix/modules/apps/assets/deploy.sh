@@ -228,9 +228,9 @@ if [ "$EXPOSED" != "1" ]; then
   exit 0
 fi
 
-# The container unit is Type=oneshot (see platform/podman.nix): `podman run -d`
-# returns in milliseconds, so systemd calls the restart a success even for a
-# container that dies on startup. Asking traefik is the only honest signal.
+# The unit is active as soon as the container has started (platform/lib/
+# fleet-lib.nix), and systemd restarts a container that dies on startup, so
+# neither says the new image serves. Asking traefik is the honest signal.
 # --resolve rather than DNS, so a pi-hole hiccup can't read as a dead app.
 # -k because this root unit has no CA bundle in its env; --resolve already
 # pins the connection to our own traefik, so verification adds nothing here.

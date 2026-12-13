@@ -66,7 +66,6 @@
         "claude-code/claude-code.nix"
         "claude/claude.nix"
         "config-bundle.nix"
-        "container-revive.nix"
         "ddclient/ddclient.nix"
         "export.nix"
         "git/git.nix"
@@ -169,12 +168,12 @@
       formatter.${system} = treefmtEval.config.build.wrapper;
 
       # A VM test, run by hand (never a check: no VM builds in CI) — the
-      # container unit shape under this nixpkgs (nix/tests/oneshot-vm).
+      # container unit shape under this nixpkgs (nix/tests/container-unit-vm).
       #
       # The two Rust binaries the box runs, as the modules build them
       # (nix/pkgs/): the controller and root helper, and the session host.
       packages.${system} = {
-        vmtest-oneshot = import ./nix/tests/oneshot-vm { inherit pkgs; };
+        vmtest-container-unit = import ./nix/tests/container-unit-vm { inherit pkgs; };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };

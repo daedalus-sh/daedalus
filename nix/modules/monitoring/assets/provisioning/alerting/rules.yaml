@@ -11,9 +11,9 @@
 # HOME ASSISTANT IS MUTED. Home Assistant is a work in progress and
 # its devices/integrations fail routinely while being worked on, so
 # every alert path that can name it is switched off: its own rule is
-# paused, and the three generic rules that carry a home-assistant
-# label (Container Disappeared, Web App Probe Failing, Scrape Target
-# Down) exclude it. `grep -n HA-MUTED` here plus the email=false on
+# paused, and the four generic rules that carry a home-assistant
+# label (Container Disappeared, Container Keeps Crashing, Web App Probe
+# Failing, Scrape Target Down) exclude it. `grep -n HA-MUTED` here plus the email=false on
 # fleet.monitoredJobs.ha-dbus-relay in platform/bluetooth is the
 # complete set — undo those to put HA back under monitoring.
 #
@@ -96,10 +96,11 @@ groups:
       # per-container liveness signal.
       # container_up{name="X"} is 1 when the declared container is running,
       # 0 when stopped/missing; fire on 0.
-      # Six minutes, not one: platform/container-revive restarts a container
-      # that died behind its unit within about two, and a crash the box healed
-      # is not a page. What reaches this rule is a container it could not
-      # bring back (three tries, then it stops) or one it does not restart.
+      # Five minutes, not one: systemd restarts a container that dies within
+      # about fifteen seconds (platform/lib/fleet-lib.nix), and a crash the box
+      # healed is not a page. What reaches this rule is a container that cannot
+      # start (its unit retries, then fails at its start limit) or one whose
+      # unit was stopped.
       - uid: container-disappeared-1
         title: Container Disappeared
         condition: C
@@ -138,17 +139,17 @@ groups:
               type: threshold
         noDataState: OK
         execErrState: Error
-        for: 6m
+        for: 5m
         annotations:
-          description: Container {{ $labels.name }} is down (container_up = 0) and was not brought back. `journalctl -u container-revive` says what was tried.
+          description: Container {{ $labels.name }} is down (container_up = 0) and did not come back. `systemctl status podman-{{ $labels.name }}` and its journal say why.
           summary: A declared container is down and stayed down
         labels:
           severity: warning
         isPaused: false
-      # The other half of the revive: a container that comes back every time
-      # and keeps dying never trips the rule above. One capped episode is
-      # three restarts, so more than three in a day is a second episode.
-      # increase() extrapolates, hence 3.5 and not 3.
+      # The other half: a container that systemd brings back every time and
+      # that keeps dying never trips the rule above. More than three deaths in
+      # a day is a pattern, not a blip. increase() extrapolates, hence 3.5 and
+      # not 3.
       - uid: container-keeps-crashing-1
         title: Container Keeps Crashing
         condition: C
@@ -159,7 +160,7 @@ groups:
               to: 0
             datasourceUid: prometheus-default
             model:
-              expr: max by (name) (increase(container_revives_total[24h]))
+              expr: max by (name) (increase(container_restarts_total{name!="home-assistant"}[24h]))  # HA-MUTED
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200

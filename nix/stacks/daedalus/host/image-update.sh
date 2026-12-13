@@ -591,10 +591,10 @@ if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
 fi
 
 # --- verify ---------------------------------------------------------------
-# The unit going green proves nothing — `Type=oneshot` + `--rm` leaves an
-# active unit over a container that died seconds in, which is the single most
-# repeated failure mode on this box. So ask the container what image it is
-# actually running, and treat a mismatch as a failed update.
+# The unit going green proves only that a container started: one that dies
+# seconds in is restarted by systemd, over and over, on the new image. So ask
+# the container what image it is actually running, and treat a mismatch as a
+# failed update.
 #
 # A short grace first: the switch returns when systemd is done starting units,
 # which is before a container that pulls, migrates or waits on a dependency is
