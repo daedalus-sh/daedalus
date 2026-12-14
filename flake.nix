@@ -59,6 +59,7 @@
       };
 
       platformModules = [
+        "apply/apply.nix"
         "apps-options.nix"
         "autoupgrade/autoupgrade.nix"
         "backup.nix"

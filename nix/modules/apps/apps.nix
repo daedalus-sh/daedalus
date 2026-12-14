@@ -543,6 +543,7 @@ let
       # the first.
       fleet.appDatabases = lib.optionalAttrs postgresEnabled {
         "${name}" = {
+          extensions = config.fleet.modules.apps.postgresExtensions.${name} or [ ];
           reach = if egressEnabled then "hostPort" else "bridge";
         };
       };

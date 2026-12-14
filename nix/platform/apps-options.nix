@@ -37,6 +37,12 @@ in
     description = "The apps platform: the self-built apps declared in site/apps.json, deployed from the box's own registry.";
   };
 
+  options.fleet.modules.apps.postgresExtensions = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+    default = { };
+    description = "Extensions to bootstrap per app when its registry entry enables Postgres. Absent apps create no database.";
+  };
+
   options.fleet.litellmBaseUrl = lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
