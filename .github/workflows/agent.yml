@@ -74,7 +74,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    # macOS on the operator's Mac for the repo's own pushes; a pull request
+    # (outside code) keeps a hosted runner.
+    runs-on: ${{ matrix.os == 'macos-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","macOS","ARM64"]') || matrix.os }}
     defaults:
       run:
         working-directory: agent
@@ -226,7 +228,10 @@ jobs:
   build-macos:
     name: Build (macos)
     needs: guard
-    runs-on: macos-latest
+    # The operator's own Mac, a self-hosted runner the box hands this job to
+    # (agent README, "GitHub runners"): hosted macOS runners are often
+    # unavailable. Tags only, so no outside code reaches it.
+    runs-on: [self-hosted, macOS, ARM64]
     # The Apple signing secrets live in this environment, restricted to
     # agent-v* tags, so no other workflow in the repo can reach them.
     environment: release
@@ -283,7 +288,12 @@ jobs:
           # prompt nothing on a runner can answer.
           security set-key-partition-list \
             -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
-          security list-keychain -d user -s "$keychain" login.keychain-db
+          # Put in FRONT of the user's search list, never in its place: on a
+          # self-hosted Mac that list is the person's own, and the cleanup
+          # step below puts it back as it was.
+          security list-keychains -d user | tr -d '"' | awk '{$1=$1; print}' >"$RUNNER_TEMP/keychains.orig"
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(cat "$RUNNER_TEMP/keychains.orig")
           if ! security find-identity -v -p codesigning "$keychain" \
               | grep -qF "$APPLE_SIGNING_IDENTITY"; then
             echo "::error::the imported certificate does not provide the expected signing identity"
@@ -366,6 +376,18 @@ jobs:
           name: agent-dist-macos
           path: agent/dist/
           if-no-files-found: error
+      # This job runs on the operator's own Mac (a self-hosted runner), so
+      # nothing it put there may stay: the search list goes back as it was,
+      # the signing keychain and the key files are deleted, pass or fail.
+      - name: Clean up the signing keychain
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/keychains.orig" ]; then
+            # shellcheck disable=SC2046
+            security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.orig")
+          fi
+          security delete-keychain "$RUNNER_TEMP/agent-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/asc-api-key.p8" "$RUNNER_TEMP/keychains.orig"
 
   # The service as one static musl binary per architecture: rustls for TLS,
   # no OpenSSL, no glibc, so it runs on any systemd distribution. Built
