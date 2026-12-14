@@ -133,7 +133,7 @@ jobs:
           cargo test --locked ${{ runner.os == 'Linux' && '--features controller' || '' }} -- $SKIP
       # The Mac's app as a release packages it (agent/macos/package.sh),
       # signed ad hoc: the bundle and its icon, the zip, the disk image's
-      # window laid out by Finder — then what a Mac runs of it.
+      # window laid out from the stored layout (no Finder) — then what a Mac runs of it.
       - name: Package the app (macOS)
         if: runner.os == 'macOS'
         timeout-minutes: 15
@@ -164,7 +164,7 @@ jobs:
           ditto -x -k "$pkg/daedalus-agent-universal-apple-darwin.app.zip" "$x"
           [ "$(ls "$x")" = "Daedalus Agent.app" ]
           # The disk image: the app, the Applications link, the window's art
-          # and the layout Finder wrote.
+          # and the stored layout (dmg-layout.DS_Store).
           mnt="$(mktemp -d)"
           hdiutil attach -readonly -nobrowse -mountpoint "$mnt" "$pkg/daedalus-agent-macos.dmg" > /dev/null
           test -d "$mnt/Daedalus Agent.app"

@@ -24,7 +24,7 @@
 #
 # The window: dmg-background.png (its source is dmg-background.html) at 660 x
 # 400 points, the app at (165, 190) and the Applications link at (495, 190),
-# laid out by Finder over AppleScript on a writable image, then compressed.
+# the layout a stored .DS_Store (dmg-layout.DS_Store), no Finder needed.
 set -eu
 
 [ $# -eq 3 ] || { echo "usage: $0 VERSION BIN_DIR OUT_DIR" >&2; exit 2; }
@@ -118,57 +118,15 @@ ln -s /Applications "$src/Applications"
 sips -s dpiWidth 144 -s dpiHeight 144 "$here/dmg-background.png" \
   --out "$src/.background/background.png" > /dev/null
 
-rw="$work/rw.dmg"
-size_mb=$(( $(du -sm "$src" | cut -f1) + 20 ))
-hdiutil create -volname "$name" -srcfolder "$src" -fs HFS+ -format UDRW \
-  -size "${size_mb}m" -ov "$rw" > /dev/null
-hdiutil attach -readwrite -noverify -noautoopen "$rw" > /dev/null
-[ -d "/Volumes/$name" ] || { echo "the image did not mount at /Volumes/$name" >&2; exit 1; }
-osascript <<EOF
-with timeout of 120 seconds
-  tell application "Finder"
-    tell disk "$name"
-      open
-      set current view of container window to icon view
-      set toolbar visible of container window to false
-      set statusbar visible of container window to false
-      set the bounds of container window to {200, 120, 860, 520}
-      set opts to the icon view options of container window
-      set arrangement of opts to not arranged
-      set icon size of opts to 128
-      set text size of opts to 13
-      set background picture of opts to file ".background:background.png"
-      set position of item "$name.app" of container window to {165, 190}
-      set position of item "Applications" of container window to {495, 190}
-      close
-      open
-      update without registering applications
-      delay 2
-      close
-    end tell
-  end tell
-end timeout
-EOF
-# Finder writes the layout (.DS_Store) when it gets to it.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  [ -f "/Volumes/$name/.DS_Store" ] && break
-  sleep 1
-done
-[ -f "/Volumes/$name/.DS_Store" ] || { echo "Finder wrote no layout (.DS_Store)" >&2; exit 1; }
-sync
-# Finder or Spotlight can still hold the volume for a few seconds after the
-# layout is written; a busy volume is asked again, never forced, so the
-# image always holds what was flushed.
-detached=false
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  if hdiutil detach "/Volumes/$name" > /dev/null; then
-    detached=true
-    break
-  fi
-  sleep 5
-done
-$detached || { echo "the image at /Volumes/$name stayed busy" >&2; exit 1; }
-hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg" > /dev/null
+# The window comes from dmg-layout.DS_Store, the layout Finder wrote for
+# agent 0.38.2 (window 660 x 400 at {200, 120}, icon view, no toolbar, icons
+# 128, the app at (165, 190), Applications at (495, 190), the background
+# picture). No Finder and no mounted volume, so a self-hosted Mac builds it
+# without Automation rights. To change the window: lay it out by hand on a
+# mounted copy, then copy its .DS_Store back over this file.
+cp "$here/dmg-layout.DS_Store" "$src/.DS_Store"
+hdiutil create -volname "$name" -srcfolder "$src" -fs HFS+ -format UDZO \
+  -imagekey zlib-level=9 -ov "$dmg" > /dev/null
 
 if [ "$identity" != "-" ]; then
   codesign --force --timestamp --sign "$identity" "$dmg"
