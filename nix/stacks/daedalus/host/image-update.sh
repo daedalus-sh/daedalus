@@ -2,26 +2,8 @@
 # `image-update` verb (daedalus-verbs.nix), one run at a time, the request its
 # run file's payload (host/lib.sh take_request).
 #
-# The export routes managed pins to site/images.lock.json. The legacy
-# path still edits Nix literals until the last pins have migrated.
-#
-# ── what makes the edit safe ──────────────────────────────────────────────
-#
-# The legacy Nix path. A pin is `<repo>:<tag>@sha256:<digest>`, and of those three
-# parts the digest is the only one that is ALWAYS a literal in the source:
-# two pins on this box (immich's) interpolate a shared
-# version variable into the tag, so the rendered tag appears nowhere in the
-# file. A digest is also globally unique and 64 hex characters long, which
-# makes `grep -F` on it an exact, unambiguous locator with no escaping
-# question and no chance of matching prose.
-#
-# So each legacy edit is anchored on the digest: find the one file holding it,
-# replace it, and only then — with the new digest already written and
-# therefore unique — touch the tag beside it. A tag move that finds no literal
-# falls through to the version-variable case, which is looked up by the
-# PRIMARY's old tag (`immichVersion = "v3.1.0"`). Neither matching is a
-# failure, not a guess: the script stops before `git add`, so a pin it does
-# not understand costs nothing.
+# Only site/images.lock.json is writable. The writer checks each source,
+# shared pin and previous reference before publishing the batch.
 #
 # ── what it deliberately does not decide ──────────────────────────────────
 #
@@ -35,10 +17,9 @@
 # ── a base is a pin too ───────────────────────────────────────────────────
 #
 # An image built on the box (mkLocalImage) has no pin of its own; its BASE
-# does, as a `fleet.manualPins` entry, and one whose literal is in this
-# checkout arrives in PINS as `local` and updatable, keyed by the pin's id.
-# Everything up to the switch is the same — resolve, pull the new base, find
-# the digest, rewrite, commit, build — and the build re-runs the image's own
+# does, as a `fleet.manualPins` entry, and one managed in the site lock arrives in PINS as `local` and updatable, keyed by the pin's id.
+# Everything up to the switch is the same — resolve, pull the new base, update
+# the lock, commit, build — and the build re-runs the image's own
 # build unit, because the base ref is folded into its tag. Only verify
 # differs: see there. An engine pin, or a version that is not an image, is in
 # PINS only to be refused with the file a bump edits.
@@ -164,7 +145,7 @@ while read -r c t; do
   # The pin registry is rendered by nix from the running config, so a name
   # absent from it has no pin at all — a local build names its BASE's pin id,
   # not the container, and an app on the registry loop is not updated by
-  # editing a pin. This is also the allowlist: nothing reaches skopeo or sed
+  # editing a pin. This is also the allowlist: nothing reaches skopeo
   # that nix did not name.
   pin="$(jq -c --arg c "$c" '.[$c] // empty' "$PINS")"
   [ -n "$pin" ] || fail validating "'$c' has no digest-pinned image in this configuration"
@@ -185,9 +166,7 @@ while read -r c t; do
     fi
   fi
 
-  # A tag is a registry reference that becomes part of a `docker://` URL and a
-  # nix string literal. Constrain it to what a tag may actually contain rather
-  # than trusting the picker to have offered only real ones.
+  # Only accept well-formed registry tags.
   [ -n "$t" ] || t="$(jq -r '.tag' <<<"$pin")"
   [[ "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] ||
     fail validating "'$t' is not a well-formed image tag"
@@ -198,11 +177,6 @@ done < <(jq -r '.[] | [.container, .toTag] | @tsv' <<<"$TARGETS")
 # to itself plus its lockstep: a member follows by substituting the primary's
 # old tag for the new one inside its OWN tag, which is what carries
 # `v3.1.0-openvino` along with `v3.1.0`.
-#
-# `primaryFromTag`/`primaryToTag` ride along on every move because the write
-# step needs them and, in a batch, they are no longer one pair for the whole
-# run — the version-variable case looks up `immichVersion = "v3.1.0"` by the
-# tag of the group that member belongs to, and a batch has several groups.
 write_status running resolving ""
 
 # Space-separated `member:owner` pairs. A batch makes overlap reachable: queue
@@ -241,6 +215,8 @@ while read -r c to_tag; do
     mpin="$(jq -c --arg c "$m" '.[$c] // empty' "$PINS")"
     [ -n "$mpin" ] || fail resolving "lockstep member '$m' has no digest pin"
 
+    jq -e '.updatable and .pinnedIn.repo == "config" and .pinnedIn.path == "site/images.lock.json"' <<<"$mpin" >/dev/null ||
+      fail resolving "'$m' is not an updatable site image pin"
     m_repo="$(jq -r '.repo' <<<"$mpin")"
     m_tag="$(jq -r '.tag' <<<"$mpin")"
     m_digest="$(jq -r '.digest' <<<"$mpin")"
@@ -279,9 +255,8 @@ while read -r c to_tag; do
       --arg c "$m" --arg repo "$m_repo" \
       --arg ft "$m_tag" --arg fd "$m_digest" \
       --arg tt "$m_new_tag" --arg td "$m_new_digest" \
-      --arg pf "$from_tag" --arg pt "$to_tag" \
       --argjson ch "$changed" \
-      '. + [{container:$c, repo:$repo, fromTag:$ft, fromDigest:$fd, toTag:$tt, toDigest:$td, primaryFromTag:$pf, primaryToTag:$pt, changed:$ch}]' \
+      '. + [{container:$c, repo:$repo, fromTag:$ft, fromDigest:$fd, toTag:$tt, toDigest:$td, changed:$ch}]' \
       <<<"$MOVES")"
   done
 done < <(jq -r '.[] | [.container, .toTag] | @tsv' <<<"$TARGETS")
@@ -328,8 +303,7 @@ write_image_pins
 # image bump and then push it.
 write_status running committing ""
 
-# shellcheck disable=SC2086 # TOUCHED is a space-separated path list by design.
-git_op "$FLAKE" add -- $TOUCHED
+git_op "$FLAKE" add -- site/images.lock.json
 
 # A tag move names both tags; a channel re-pin names the digests instead,
 # because "latest → latest" is a true sentence that carries no information —
@@ -344,15 +318,13 @@ SUMMARY="$(jq -r '
   ] | join(", ")' <<<"$MOVES")"
 BODY="$(jq -r '.[] | select(.changed) | "\(.container)\n  \(.repo):\(.fromTag)@\(.fromDigest)\n  → \(.repo):\(.toTag)@\(.toDigest)"' <<<"$MOVES")"
 
-# shellcheck disable=SC2086
-if git_op "$FLAKE" diff --cached --quiet -- $TOUCHED; then
+if git_op "$FLAKE" diff --cached --quiet -- site/images.lock.json; then
   write_status "done" "no-change" ""
   exit 0
 fi
 
-# shellcheck disable=SC2086
 git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-  commit -q -m "images: $SUMMARY" -m "$BODY" -m "Applied from daedalus by $ACTOR." -- $TOUCHED ||
+  commit -q -m "images: $SUMMARY" -m "$BODY" -m "Applied from daedalus by $ACTOR." -- site/images.lock.json ||
   fail committing "git commit failed"
 
 COMMIT_SHA="$(git_op "$FLAKE" rev-parse --short HEAD)"

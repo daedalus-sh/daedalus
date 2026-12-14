@@ -331,10 +331,8 @@ in
 
       # Image updates: the root helper's `image-update`, the request its
       # payload. The sibling of the Apply: it takes the shared rebuild lock,
-      # commits to the flake, and switches the system. What is different is
-      # that it EDITS nix source to get there; host/image-update.sh opens with
-      # why the digest is the only anchor that makes that safe to do
-      # unattended.
+      # commits to the flake, and switches the system. Only the site image
+      # lock is edited, after validating every requested move.
       #
       # mkRootVerb's `restartIfChanged = false` is load-bearing here twice
       # over: this unit changes its own definition every time it succeeds —

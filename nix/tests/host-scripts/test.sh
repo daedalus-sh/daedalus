@@ -313,13 +313,20 @@ check "an empty request fails in validating, under the run's id" \
   echo "image = \"example.org/app:one@$old\";" > "$FLAKE/image.nix"
   echo '{"demo":{}}' > "$PINS"
   MOVES="$(jq -cn --arg old "$old" --arg new "$new" '[{container:"demo",repo:"example.org/app",fromTag:"one",toTag:"two",fromDigest:$old,toDigest:$new,changed:true}]')"
-  write_image_pins
-  grep -qF "example.org/app:two@$new" "$FLAKE/image.nix"
+  if (write_image_pins) 2>/dev/null; then exit 1; fi
+  grep -qF "example.org/app:one@$old" "$FLAKE/image.nix"
   lock="$FLAKE/site/images.lock.json"
   echo '{"demo":{"pinnedIn":{"repo":"config","path":"site/images.lock.json"}}}' > "$PINS"
+  if (write_image_pins) 2>/dev/null; then exit 1; fi
   jq -n --arg old "$old" '{managedBy:"daedalus",version:1,images:{demo:{repository:"example.org/app",tag:"one",digest:$old}}}' > "$lock"
   git -C "$FLAKE" add image.nix site/images.lock.json
   git -C "$FLAKE" commit -qm initial
+  for source in '{"repo":"engine","path":"site/images.lock.json"}' '{"repo":"config","path":"image.nix"}'; do
+    jq --argjson source "$source" '.other.pinnedIn = $source' "$PINS" > "$PINS.new"
+    mv "$PINS.new" "$PINS"
+    if (MOVES="$(jq -c '. + [.[0] | .container = "other"]' <<<"$MOVES")"; write_image_pins) 2>/dev/null; then exit 1; fi
+    git -C "$FLAKE" diff --quiet
+  done
   jq '.alias = .demo | .alias.pinnedIn.pinId = "demo"' "$PINS" > "$PINS.new"
   mv "$PINS.new" "$PINS"
   MOVES="$(jq -c '. + [.[0] | .container = "alias" | .toTag = "other"]' <<<"$MOVES")"
@@ -327,7 +334,6 @@ check "an empty request fails in validating, under the run's id" \
   git -C "$FLAKE" diff --quiet
   MOVES="$(jq -c '.[1].toTag = "two"' <<<"$MOVES")"
   write_image_pins
-  test "$TOUCHED" = " site/images.lock.json"
   test "$(head -1 "$lock")" = '{"managedBy":"daedalus","version":1,'
   jq -e --arg new "$new" '.images.demo | .tag == "two" and .digest == $new' "$lock" >/dev/null
   git -C "$FLAKE" diff --quiet -- image.nix
@@ -336,7 +342,7 @@ check "an empty request fails in validating, under the run's id" \
   if (write_image_pins) 2>/dev/null; then exit 1; fi
   git -C "$FLAKE" diff --quiet
 )
-echo "ok   - Nix and lock pin moves, dirty and stale lock refusal"
+echo "ok   - lock-only updates, shared pins, mixed, dirty and stale batch refusal"
 # ── 9. a version update reads its request from the run file ───────────────
 echo "# version-update: the request is the run file's payload"
 V="$T/version"

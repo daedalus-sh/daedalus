@@ -345,7 +345,7 @@ in
         Set pins in site/images.lock.json under images, keyed by container
         or base ID. Each entry contains repository, tag and digest. The
         update verb edits the matching entry as one atomic file write.
-        Legacy Nix definitions remain supported during migration.
+        Pins defined only in Nix must be updated manually.
       '';
       example = lib.literalExpression ''
         {
@@ -403,11 +403,8 @@ in
     # The gluetun family's two image pins. Declared here because
     # platform/lib/gluetun-lib.nix is a by-path library, not a module, and
     # cannot declare options; DEFINED by the host-side stack that owns the
-    # first tunnel. They are options rather than literals in the library for
-    # one reason: the control plane's image-update agent rewrites a digest IN
-    # PLACE in the `.nix` file that contains it, and it cannot write into a
-    # read-only flake input — a pin the Updates page moves has to live in the
-    # configuration repo.
+    # first tunnel. The host can bind these to
+    # shared entries in its image lock.
     gluetun = {
       image = lib.mkOption {
         type = lib.types.str;

@@ -115,7 +115,7 @@ let
     in
     pin
     // {
-      updatable = if p == null then true else p.updatable;
+      updatable = locked name "${pin.image}@${pin.digest}" && (p == null || p.updatable);
       lockstep = if p == null then [ ] else p.lockstep;
       ceremony = if p == null then null else p.ceremony;
       majorCeremony = if p == null then null else p.majorCeremony;
@@ -195,7 +195,7 @@ let
       image = if p.repo == null then null else "${p.repo}:${p.tag}";
       pinnedIn = where;
       updatable =
-        p.repo != null && p.label != null && where.repo == "config" && (policy == null || policy.updatable);
+        p.repo != null && p.label != null && locked id p.image && (policy == null || policy.updatable);
       lockstep = [ ];
       ceremony = if policy == null then null else policy.ceremony;
       majorCeremony = if policy == null then null else policy.majorCeremony;
@@ -226,12 +226,8 @@ in
                 Containers that MUST move in the same commit as this one,
                 because they are two halves of one release.
 
-                Two shapes, both real here. Immich's server and
-                machine-learning read the same `immichVersion` and a version
-                skew between them is unsupported upstream. The gluetun
-                pair is the other shape — one literal image string reached by
-                two containers, so moving either moves both whether or not
-                anyone declared it.
+                Use this for separate pins with related tags. Shared images
+                can also expose several rows for a single lock entry.
 
                 The agent resolves each member's own new tag by substituting
                 the primary's old tag for the new one INSIDE the member's tag,
