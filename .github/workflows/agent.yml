@@ -90,6 +90,12 @@ jobs:
       # job here does.
       - name: Toolchain
         run: rustup toolchain install
+      # A self-hosted Mac may have rustup without cargo on the PATH
+      # (Homebrew's rustup links only `rustup`): put the toolchain's own bin
+      # first.
+      - name: Toolchain on the PATH (macOS)
+        if: runner.os == 'macOS'
+        run: dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
       # rust-toolchain.toml and rust-version name the same release, so every
       # build here is the MSRV build.
       - name: The toolchain is rust-version
@@ -246,6 +252,7 @@ jobs:
         run: |
           rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
       # One universal app rather than two per-arch downloads: Intel Macs
       # are still out there, and the updater's asset table names one file.
       - name: Build both architectures
