@@ -179,6 +179,7 @@
       };
 
       checks.${system} = {
+        image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;

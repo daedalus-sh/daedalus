@@ -2,13 +2,12 @@
 # `image-update` verb (daedalus-verbs.nix), one run at a time, the request its
 # run file's payload (host/lib.sh take_request).
 #
-# The one verb that EDITS the flake. Apply copies bytes daedalus rendered
-# (host/apply.sh); this one rewrites nix source in place, so almost all of the care here is about making that rewrite
-# something a machine is allowed to do unattended.
+# The export routes managed pins to site/images.lock.json. The legacy
+# path still edits Nix literals until the last pins have migrated.
 #
 # ── what makes the edit safe ──────────────────────────────────────────────
 #
-# The digest. A pin is `<repo>:<tag>@sha256:<digest>`, and of those three
+# The legacy Nix path. A pin is `<repo>:<tag>@sha256:<digest>`, and of those three
 # parts the digest is the only one that is ALWAYS a literal in the source:
 # two pins on this box (immich's) interpolate a shared
 # version variable into the tag, so the rendered tag appears nowhere in the
@@ -16,7 +15,7 @@
 # makes `grep -F` on it an exact, unambiguous locator with no escaping
 # question and no chance of matching prose.
 #
-# So every edit is anchored on the digest: find the one file holding it,
+# So each legacy edit is anchored on the digest: find the one file holding it,
 # replace it, and only then — with the new digest already written and
 # therefore unique — touch the tag beside it. A tag move that finds no literal
 # falls through to the version-variable case, which is looked up by the
@@ -129,19 +128,6 @@ TARGETS="$(jq -c '
 
 TARGET_NAMES="$(jq -c '[.[].container]' <<<"$TARGETS")"
 ACTOR="$(jq -r '.actor // "daedalus"' <<<"$REQ_JSON")"
-
-# The flake's reads and edits, as the operator. The tree is theirs and
-# writable by them, so root does neither by name (host/lib.sh): a link
-# swapped in for a .nix file between the grep that found it and the sed that
-# edits it would otherwise have root copying the link's target into a commit
-# that then gets pushed. Same binaries, same flags — the operator owns every
-# file here, so `sed -i`'s temp-and-rename behaves exactly as it did as root.
-flake_grep() {
-  as_operator grep "$@"
-}
-flake_sed() {
-  as_operator sed "$@"
-}
 
 # Absolute paths, because the privilege-dropped child does not inherit
 # writeShellApplication's PATH — the trap every sibling script documents.
@@ -331,76 +317,8 @@ fi
 # --- write ----------------------------------------------------------------
 write_status running writing ""
 
-# sed pattern escaping. Digests are hex and safe; tags admit `.`, which would
-# otherwise match any character. Cheap to do properly, and this is the one
-# place in the host verbs where a regex touches source code.
-esc() { printf '%s' "$1" | sed -e 's/[][\.*^$|]/\\&/g'; }
+write_image_pins
 
-TOUCHED=""
-
-while read -r m repo from_tag from_digest to_tag to_digest primary_from primary_to; do
-  [ -n "$m" ] || continue
-
-  files="$(flake_grep -rlF --include='*.nix' -- "$from_digest" "$FLAKE" || true)"
-
-  if [ -z "$files" ]; then
-    # Already gone. The legitimate case is a shared literal: gluetun and
-    # gluetun-argus reach ONE image string, so the first member's edit moved
-    # the second's pin too. Confirm that is what happened rather than
-    # assuming it.
-    if flake_grep -rqF --include='*.nix' -- "$to_digest" "$FLAKE"; then
-      continue
-    fi
-    fail writing "no .nix file holds '$m'’s pinned digest $from_digest"
-  fi
-
-  if [ "$(printf '%s\n' "$files" | wc -l)" -ne 1 ]; then
-    fail writing "'$m'’s digest $from_digest appears in more than one file: $(printf '%s' "$files" | tr '\n' ' ')"
-  fi
-
-  # Digest first, so the tag edit below can anchor on a string that is now
-  # unique in the file.
-  flake_sed -i "s|$(esc "$from_digest")|$to_digest|g" "$files"
-
-  if [ "$to_tag" != "$from_tag" ]; then
-    if flake_grep -qF -- ":$from_tag@$to_digest" "$files"; then
-      # The literal case: `repo:6.3.0-ls312@sha256:…`.
-      flake_sed -i "s|:$(esc "$from_tag")@$(esc "$to_digest")|:$to_tag@$to_digest|g" "$files"
-    elif flake_grep -qE "= \"$(esc "$primary_from")\";" "$files"; then
-      # The interpolated case: the tag is `${immichVersion}` and the version
-      # lives in a `let`. Matched on the PRIMARY of this move's own group,
-      # because that is what the variable holds — a member's `-openvino`
-      # suffix is in the image string, not in the variable. Per-move rather
-      # than one pair for the run: a batch carries several groups, each with
-      # its own primary.
-      flake_sed -i "s|= \"$(esc "$primary_from")\";|= \"$primary_to\";|" "$files"
-    elif flake_grep -qE "= \"$(esc "$primary_to")\";" "$files"; then
-      # A lockstep sibling arriving after the primary already moved the shared
-      # variable. immich's ML image reaches the SAME
-      # `let` binding as its server, so by the time it is processed the tag it was
-      # looking for is gone and the one they want is in its place — which is
-      # success, not the failure it looks like. Their own digests still had to
-      # be rewritten individually, and that happened above.
-      :
-    else
-      fail writing "'$m' moves to tag '$to_tag' but neither a literal tag nor a version variable holding '$primary_from' was found in $files"
-    fi
-  fi
-
-  case " $TOUCHED " in
-  *" $files "*) ;;
-  *) TOUCHED="$TOUCHED $files" ;;
-  esac
-done < <(jq -r '.[] | select(.changed) | [.container, .repo, .fromTag, .fromDigest, .toTag, .toDigest, .primaryFromTag, .primaryToTag] | @tsv' <<<"$MOVES")
-
-# Prove the rewrite landed before committing it. A sed that matched nothing
-# exits 0, so this is the only thing standing between a silent no-op and a
-# commit titled "update image" that changes nothing.
-while read -r to_digest; do
-  [ -n "$to_digest" ] || continue
-  flake_grep -rqF --include='*.nix' -- "$to_digest" "$FLAKE" ||
-    fail writing "after editing, $to_digest is not in the flake — the rewrite did not land"
-done < <(jq -r '.[] | select(.changed) | .toDigest' <<<"$MOVES")
 
 # --- commit ---------------------------------------------------------------
 # The flake only sees git-tracked files, so `git add` is not bookkeeping.

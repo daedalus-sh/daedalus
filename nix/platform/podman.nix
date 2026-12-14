@@ -342,15 +342,10 @@ in
         id (mkLocalImage's `pins`: the image name, or `<name>-<arg>`) — so
         that base's Updates row can say it is pinned here and move it.
 
-        Pins are host data because the control plane's image-update agent
-        rewrites a digest literal in place in the host's configuration
-        checkout and cannot write into a flake input. Keyed by container —
-        not by module — because that is the key the whole update machinery
-        already uses (`fleet.imagePins`, `fleet.imageUpdates`, the update
-        request), and because a module with five containers then needs no
-        five option declarations. Keep them in ONE file of the host's
-        (`host/images.nix`): the agent requires a digest to appear in exactly
-        one `.nix` file, which a single home guarantees.
+        Set pins in site/images.lock.json under images, keyed by container
+        or base ID. Each entry contains repository, tag and digest. The
+        update verb edits the matching entry as one atomic file write.
+        Legacy Nix definitions remain supported during migration.
       '';
       example = lib.literalExpression ''
         {

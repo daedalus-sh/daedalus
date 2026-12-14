@@ -290,7 +290,7 @@ I="$T/image"
 mkdir -p "$I/creds" "$I/verbs"
 echo '{}' >"$I/pins.json"
 agent "$T/image.sh" "VERBS_DIR=$I/verbs FLAKE=$T/none SITE_DIR=$T/none PINS=$I/pins.json" \
-  lib.sh image-update.sh
+  lib.sh image-lock.sh image-update.sh
 jq -n '{id: "a1b2c3d4e5f60718", verb: "image-update", selectors: {}, payload: ({targets: [], actor: "t"} | tojson)}' \
   >"$I/creds/request"
 rc=0
@@ -298,6 +298,39 @@ CREDENTIALS_DIRECTORY="$I/creds" bash "$T/image.sh" >/dev/null 2>&1 || rc=$?
 check "an empty request fails in validating, under the run's id" \
   '[ "$rc" -eq 1 ] && jq -e ".id == \"a1b2c3d4e5f60718\" and .state == \"failed\" and .phase == \"validating\" and (.error | test(\"no container\"))" "$I/verbs/image-update-status.json" >/dev/null'
 
+
+# Exercise the actual edit phase without resolving tags or activating a host.
+(
+  source "$HOST/lib.sh"
+  source "$HOST/image-lock.sh"
+  fail() { echo "$2" >&2; exit 1; }
+  FLAKE="$I/checkout"
+  PINS="$I/export"
+  git init -q "$FLAKE"
+  mkdir -p "$FLAKE/site"
+  old="sha256:$(printf 'a%.0s' {1..64})"
+  new="sha256:$(printf 'b%.0s' {1..64})"
+  echo "image = \"example.org/app:one@$old\";" > "$FLAKE/image.nix"
+  echo '{"demo":{}}' > "$PINS"
+  MOVES="$(jq -cn --arg old "$old" --arg new "$new" '[{container:"demo",repo:"example.org/app",fromTag:"one",toTag:"two",fromDigest:$old,toDigest:$new,changed:true}]')"
+  write_image_pins
+  grep -qF "example.org/app:two@$new" "$FLAKE/image.nix"
+  lock="$FLAKE/site/images.lock.json"
+  echo '{"demo":{"pinnedIn":{"repo":"config","path":"site/images.lock.json"}}}' > "$PINS"
+  jq -n --arg old "$old" '{managedBy:"daedalus",version:1,images:{demo:{repository:"example.org/app",tag:"one",digest:$old}}}' > "$lock"
+  git -C "$FLAKE" add image.nix site/images.lock.json
+  git -C "$FLAKE" commit -qm initial
+  write_image_pins
+  test "$TOUCHED" = " site/images.lock.json"
+  test "$(head -1 "$lock")" = '{"managedBy":"daedalus","version":1,'
+  jq -e --arg new "$new" '.images.demo | .tag == "two" and .digest == $new' "$lock" >/dev/null
+  git -C "$FLAKE" diff --quiet -- image.nix
+  if (write_image_pins) 2>/dev/null; then exit 1; fi
+  git -C "$FLAKE" commit -qam updated
+  if (write_image_pins) 2>/dev/null; then exit 1; fi
+  git -C "$FLAKE" diff --quiet
+)
+echo "ok   - Nix and lock pin moves, dirty and stale lock refusal"
 # ── 9. a version update reads its request from the run file ───────────────
 echo "# version-update: the request is the run file's payload"
 V="$T/version"

@@ -10,6 +10,7 @@ pkgs.runCommand "host-scripts"
       pkgs.gawk
       pkgs.git
       pkgs.gnugrep
+      pkgs.gnused
       pkgs.jq
       pkgs.util-linux
     ];

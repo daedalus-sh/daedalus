@@ -84,12 +84,8 @@ let
   # Local builds (mkLocalImage) and the registry-loop apps carry no digest and
   # fall out of the match; a local build's BASE is a `fleet.manualPins` entry.
   #
-  # `digest` is the load-bearing field. It is the one part of a pin that is
-  # ALWAYS a literal in the .nix source — two containers on one release may
-  # interpolate a shared version variable into the tag, so the
-  # rendered `tag` appears nowhere in the file. The update agent anchors every
-  # edit on the digest for exactly that reason; see
-  # stacks/daedalus/host/image-update.sh.
+  # Managed pins carry their owner file. Legacy Nix pins can interpolate
+  # the tag, so the updater still locates those by their literal digest.
   imagePins = lib.filterAttrs (_: v: v != null) (
     lib.mapAttrs (_: c: parsePin c.image) config.virtualisation.oci-containers.containers
   );
@@ -97,6 +93,12 @@ let
   # The pin plus what the fleet knows about moving it. Kept separate from
   # `imagePins` because the freshness probe wants only the ref to ask about,
   # while the dashboard needs the policy to decide whether to draw a button.
+  lockLocation = {
+    repo = "config";
+    path = "site/images.lock.json";
+  };
+  locked = id: ref: builtins.hasAttr id cfg.site.lockedImages && cfg.site.lockedImages.${id} == ref;
+
   imagePinsWithPolicy = lib.mapAttrs (
     name: pin:
     let
@@ -109,6 +111,7 @@ let
       ceremony = if p == null then null else p.ceremony;
       majorCeremony = if p == null then null else p.majorCeremony;
     }
+    // lib.optionalAttrs (locked name "${pin.image}@${pin.digest}") { pinnedIn = lockLocation; }
   ) imagePins;
 
   # ── the hand-moved pins (fleet.manualPins) ──────────────────────────────
@@ -164,7 +167,7 @@ let
   manualPins = lib.mapAttrs (
     id: p:
     let
-      where = pinnedIn id p;
+      where = if locked id p.image then lockLocation else pinnedIn id p;
       policy = cfg.imageUpdates.${id} or null;
     in
     {

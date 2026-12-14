@@ -65,6 +65,8 @@ let
     if builtins.pathExists nodesFile then builtins.fromJSON (builtins.readFile nodesFile) else null;
   nodesSchemaVersions = [ 1 ];
 
+  imageLock = "${cfg.site.source}/images.lock.json";
+
   storageFile = "${cfg.site.source}/storage.json";
   storage = import ./lib/storage-lib.nix { inherit lib; } (builtins.readFile storageFile);
 
@@ -204,6 +206,7 @@ in
             && (
               builtins.pathExists modulesFile
               || builtins.pathExists storageFile
+              || builtins.pathExists imageLock
               || builtins.pathExists cfg.site.moduleVault
             )
           then
@@ -215,12 +218,24 @@ in
                   map (name: toString (cfg.site.source + "/${name}")) [
                     "modules.json"
                     "storage.json"
+                    "images.lock.json"
                     "vault/modules"
                   ]
                 ));
             }
           else
             cfg.site.source;
+      };
+
+      lockedImages = lib.mkOption {
+        internal = true;
+        readOnly = true;
+        type = lib.types.attrsOf lib.types.str;
+        default =
+          if builtins.pathExists imageLock then
+            import ./lib/image-lock.nix { inherit lib; } (builtins.readFile imageLock)
+          else
+            { };
       };
 
       moduleVault = lib.mkOption {
@@ -373,6 +388,7 @@ in
   };
 
   config = lib.mkMerge [
+    { fleet.images = cfg.site.lockedImages; }
     (lib.mkIf (builtins.pathExists storageFile) {
       fleet = {
         inherit (storage) data;
