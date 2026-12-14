@@ -94,11 +94,11 @@ Defined directly in the host's configuration:
 - `fleet.github.expectedOwnerId` — that account's numeric id; the one copy the control plane cannot rewrite.
 - `fleet.data` — `attrsOf str`, name → absolute path of each bulk-data root outside `stateRoot` (`{ }` is a valid answer if no enabled stack reads a name).
 - `fleet.mail.smtpHost` — the SMTP relay.
-- `fleet.mail.passwordSopsFile` — sops ciphertext (binary) of the relay password.
-- `fleet.git.sshKeySopsFile` — sops ciphertext (binary) of the SSH key the box pushes to its forge with.
+- `site/vault/modules/mail/smtp-app-password.sops` — sops ciphertext (binary) of the relay password.
+- `site/vault/modules/git/github-key.sops` — sops ciphertext (binary) of the SSH key the box pushes to its forge with.
 - `fleet.gluetun.image`, `fleet.gluetun.exporterImage` — digest-pinned images for `mkGluetunInstance`; forced only when a host builds a tunnel (see §4).
 - `fleet.images.<container>` — the digest-pinned image of every container of every catalog module the host switches on, and every base of an image one builds, keyed by its pin id (§4, §7). `pinnedImage` throws naming the missing key.
-- `fleet.modules.<id>.*SopsFile`, `fleet.modules.gatus.allowedSubjects` — a catalog module's own required inputs, forced only while its switch is on.
+- `site/vault/modules/<id>/`, `fleet.modules.gatus.allowedSubjects` — a catalog module's own required inputs, forced only while its switch is on.
 - `fleet.site.source` — has a `null` default, but null fails evaluation on purpose: the host sets `./site`.
 
 Defined FROM the host's `site/site.json` by `platform/site.nix` (the
@@ -116,11 +116,11 @@ the key fails eval):
 - `site/apps.json` must exist (`fleet.registry.file`); `site/nodes.json` is optional and becomes `fleet.nodes` (`platform/nodes.nix`: the approved machines by id, name and what each offers; never a MAC or an address — the control plane binds MAC to name at runtime through the `nodes-dhcp` root verb and the resolver's `dhcp-hostsdir`).
 
 Optional, null/empty by default, host-defined when wanted:
-`fleet.claude.mcpSopsFile`, `fleet.claude.mcpServers`, `fleet.hcPing.keySopsFile`,
+`site/vault/modules/claude/mcp.json.sops`, `fleet.claude.mcpServers`, `site/vault/modules/hc-ping/ping-key.sops`,
 `fleet.zfs.datasets` (empty switches platform/zfs.nix off), `fleet.zfs.arcMaxBytes`,
 `fleet.backup.replications`, `fleet.ddns.enable` (platform/ddclient),
 `fleet.autoupgrade.inputs`, `fleet.upgradeGuard.*` (checks, criticalContainers,
-minContainers, bootFallback.enable), `fleet.daedalus.serviceKeysSopsFile`,
+minContainers, bootFallback.enable), `site/vault/modules/daedalus/service-keys.sops`,
 `fleet.reservedLabels`, `fleet.litellmBaseUrl`.
 
 Re-derive the list rather than trusting it:
@@ -131,10 +131,8 @@ grep -rn 'mkOption' nix --include=*.nix      # then read each block for `default
 
 Host data arrives three ways, in this order of preference: a `site.json`
 key (anything an operator should edit from the UI), a `fleet.*` option the
-host's configuration defines (hardware, storage, identity), a **path the
-host hands in** (`*SopsFile` — the engine carries no box's ciphertext, and
-a secret's basename is part of its store path, so don't rename what a
-host passes).
+host defines (hardware, storage, identity), or a module bundle in
+`site/vault/modules/<id>/`. Preserve the basename when moving ciphertext.
 
 ## 3. By-path libraries live in `nix/platform/lib/`
 
@@ -353,11 +351,8 @@ no option: the registries merge, so a host may define
 `lib.mkIf config.fleet.modules.<id>.enable`.
 
 **Secrets.** A stack's operator-managed ciphertext is host data, like the
-platform's: it stays in the host under `host/sops/<id>/` and reaches the
-module through `fleet.modules.<id>.<what>SopsFile` (`path`, no default —
-forced only when the switch is on, so a host that leaves the module off
-owes nothing; `nullOr path` with a null default when the module works
-without it, and then every read of it is conditional). The module calls
+platform files. Read it via `config.fleet.site.moduleVault + "/<id>/env.sops"`
+inside the enabled branch. Test optional files with `builtins.pathExists`. The module calls
 `mkDotenvSecret` on a dotenv, or declares the `sops.secrets` entry itself
 for a binary file. KEEP THE BASENAME on the move (`env.sops`,
 `credentials.json.sops`): it is part of the store path sops-nix builds

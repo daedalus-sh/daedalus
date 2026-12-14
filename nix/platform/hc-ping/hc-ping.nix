@@ -56,20 +56,10 @@ let
   );
 in
 {
-  options.fleet.hcPing.keySopsFile = lib.mkOption {
-    type = lib.types.nullOr lib.types.path;
-    default = null;
-    example = lib.literalExpression "./sops/ping-key.sops";
-    description = ''
-      The sops-encrypted (binary format) ping key of the healthchecks project
-      the dead-man pings report to. The host's file, handed in. Null: no unit
-      is given ping hooks — `fleet.monitoredJobs` slugs are simply unused.
-    '';
-  };
 
-  config = lib.mkIf (config.fleet.hcPing.keySopsFile != null) {
+  config = lib.mkIf (builtins.pathExists (config.fleet.site.moduleVault + "/hc-ping/ping-key.sops")) {
     sops.secrets."hc-ping-key" = {
-      sopsFile = config.fleet.hcPing.keySopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/hc-ping/ping-key.sops";
       format = "binary";
       key = "";
       # Root-only: the "-+" prefixed pings run as root. Low-sensitivity token.

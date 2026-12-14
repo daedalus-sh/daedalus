@@ -490,11 +490,10 @@ in
           fleet.images.${name} = "${upstream}:<tag>@sha256:<digest>";
       '');
 
-    # Standard operator-managed dotenv secret: an age-encrypted file (a
-    # host stack's own `env.sops`, or the `*SopsFile` a host hands a catalog
-    # module), decrypted to /run/secrets/<name> owned by the operator so
+    # Standard encrypted dotenv from site/vault/modules/<id>/, decrypted
+    # to /run/secrets/<name> and owned by the operator so
     # rootless podman reads it pre-userns-remap.
-    #   sops.secrets."foo-env" = mkDotenvSecret ./env.sops;
+    #   sops.secrets."foo-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/foo/env.sops");
     _module.args.mkDotenvSecret = sopsFile: {
       inherit sopsFile;
       format = "dotenv";

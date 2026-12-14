@@ -201,7 +201,11 @@ in
         default =
           if
             builtins.isPath cfg.site.source
-            && (builtins.pathExists modulesFile || builtins.pathExists storageFile)
+            && (
+              builtins.pathExists modulesFile
+              || builtins.pathExists storageFile
+              || builtins.pathExists cfg.site.moduleVault
+            )
           then
             builtins.path {
               path = cfg.site.source;
@@ -211,11 +215,20 @@ in
                   map (name: toString (cfg.site.source + "/${name}")) [
                     "modules.json"
                     "storage.json"
+                    "vault/modules"
                   ]
                 ));
             }
           else
             cfg.site.source;
+      };
+
+      moduleVault = lib.mkOption {
+        internal = true;
+        readOnly = true;
+        type = lib.types.path;
+        default = cfg.site.source + "/vault/modules";
+        description = "Module ciphertext grouped by module id. Each consumer selects its own file.";
       };
 
       source = lib.mkOption {

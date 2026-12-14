@@ -484,7 +484,7 @@ in
               example = [ "GROCY_API_KEY" ];
               description = ''
                 Keys of the host's service-keys file
-                (`fleet.daedalus.serviceKeysSopsFile`) the control plane
+                (`site/vault/modules/daedalus/service-keys.sops`) the control plane
                 reads this stack with: read-only credentials minted in the
                 stack's own UI, each rendered into the container as
                 `DASH_<key>`. A key the file lacks renders empty, and its

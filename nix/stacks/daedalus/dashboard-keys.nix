@@ -20,7 +20,8 @@
 }:
 
 let
-  storeFile = config.fleet.daedalus.serviceKeysSopsFile;
+  storePath = config.fleet.site.moduleVault + "/daedalus/service-keys.sops";
+  storeFile = if builtins.pathExists storePath then storePath else null;
 
   # The Vercel token the off-box list reads with: set from Settings ›
   # Integrations, which seals it into site/vault/. Until that first Apply
@@ -38,18 +39,6 @@ let
   );
 in
 {
-  options.fleet.daedalus.serviceKeysSopsFile = lib.mkOption {
-    type = lib.types.nullOr lib.types.path;
-    default = null;
-    example = lib.literalExpression "./sops/service-keys.sops";
-    description = ''
-      The sops-encrypted dotenv of per-service read-only API keys the control
-      plane reads other services' numbers with (the keys each stack names in
-      `fleet.dashboard.<id>.serviceKeys`, rendered as `DASH_<n>`). The host's
-      file, handed in: every key in it was minted by a service on that box.
-      Null renders none.
-    '';
-  };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
     sops.secrets."daedalus-service-keys" = lib.mkIf (storeFile != null) (mkDotenvSecret storeFile);

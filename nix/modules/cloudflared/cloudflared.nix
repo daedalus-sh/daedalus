@@ -27,7 +27,7 @@
 #
 # The host brings:
 #   fleet.modules.cloudflared.enable               the switch (default off, as every catalog module)
-#   fleet.modules.cloudflared.credentialsSopsFile  the tunnel credentials, encrypted
+#   site/vault/modules/cloudflared/credentials.json.sops  the tunnel credentials, encrypted
 #   fleet.images.cloudflared                        the digest-pinned image
 # The account, tunnel and zone ids come from site.json (platform/site.nix),
 # the API token from site/vault; the routes from every stack's
@@ -116,16 +116,6 @@ in
       description = "The Cloudflare tunnel — the only way public HTTP reaches the box.";
     };
 
-    credentialsSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/cloudflared/credentials.json.sops";
-      description = ''
-        The tunnel's credentials file — `{AccountTag, TunnelID, TunnelSecret}`,
-        which Cloudflare shows only when the tunnel is created — as sops
-        ciphertext (binary format). Host data: the engine carries no box's
-        ciphertext. Only read while the module is on.
-      '';
-    };
   };
 
   config = lib.mkIf config.fleet.modules.cloudflared.enable {
@@ -145,7 +135,7 @@ in
 
     # Tunnel credentials (see the header).
     sops.secrets."cloudflared-credentials" = {
-      sopsFile = cfg.modules.cloudflared.credentialsSopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/cloudflared/credentials.json.sops";
       format = "binary";
       owner = cfg.operator.user;
     };

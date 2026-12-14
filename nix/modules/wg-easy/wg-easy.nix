@@ -113,7 +113,7 @@
 #
 # The host brings:
 #   fleet.modules.wg-easy.enable       the switch (default off, as every catalog module)
-#   fleet.modules.wg-easy.envSopsFile  INIT_USERNAME, INIT_PASSWORD (first-init admin,
+#   site/vault/modules/wg-easy/env.sops  INIT_USERNAME, INIT_PASSWORD (first-init admin,
 #                                      and the control plane's API account)
 #   fleet.images.wg-easy               the digest-pinned image
 # The tunnel's public address is `fleet.wanHost`; the port (51820/udp) must be
@@ -158,18 +158,6 @@ in
       description = "wg-easy — WireGuard server and admin UI.";
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/wg-easy/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying INIT_USERNAME and INIT_PASSWORD, the
-        local admin a fresh database is initialised with — and the account
-        the control plane calls the API as, so the password must stay the
-        one that admin has (the header). Host data: the engine carries no box's ciphertext.
-        Only read while the module is on.
-      '';
-    };
-
     tunnelHostPorts = lib.mkOption {
       type = lib.types.listOf (
         lib.types.submodule {
@@ -204,8 +192,8 @@ in
 
   config = lib.mkIf cfg.enable {
     # INIT_USERNAME + INIT_PASSWORD, decrypted to /run/secrets/wg-easy-env
-    # at activation from the host's `envSopsFile`.
-    sops.secrets."wg-easy-env" = mkDotenvSecret cfg.envSopsFile;
+    # at activation from the host's `site/vault/modules/wg-easy/env.sops`.
+    sops.secrets."wg-easy-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/wg-easy/env.sops");
 
     # Pocket ID client — id `wg-easy`, secret generated on the box, rendered
     # into the container as the OAUTH_OIDC_* pair. PKCE stays on (default):

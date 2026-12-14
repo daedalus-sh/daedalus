@@ -42,7 +42,7 @@
 # The host brings:
 #   fleet.modules.gatus.enable            the switch (default off, as every catalog module)
 #   fleet.modules.gatus.allowedSubjects   who may open the dashboard: IdP subject ids (required)
-#   fleet.modules.gatus.envSopsFile       credentials the probes' healthHeaders expand (optional)
+#   site/vault/modules/gatus/env.sops       credentials the probes' healthHeaders expand (optional)
 #   fleet.images.gatus                    the digest-pinned image
 
 {
@@ -58,7 +58,7 @@
 let
   cfg = config.fleet.modules.gatus;
 
-  haveEnv = cfg.envSopsFile != null;
+  haveEnv = builtins.pathExists (config.fleet.site.moduleVault + "/gatus/env.sops");
 
   # One probe per published web app, derived from the merged webApps
   # set. oidc-gated apps declare `healthPath` (bypassed from the auth
@@ -136,18 +136,6 @@ in
       '';
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
-      example = lib.literalExpression "./host/sops/gatus/env.sops";
-      description = ''
-        sops-encrypted dotenv of credentials that probes need: a
-        `fleet.webApps.<n>.healthHeaders` value may name a variable, expanded
-        by gatus from its environment, and this file is where such a VAR
-        lives (an API key a health endpoint demands, say). Null when no
-        probe needs one.
-      '';
-    };
   };
 
   config = lib.mkIf config.fleet.modules.gatus.enable {
@@ -162,7 +150,9 @@ in
     # probe layer down behind a green oneshot unit.
     fleet.sso.discoveryConsumers = [ "gatus" ];
 
-    sops.secrets."gatus-env" = lib.mkIf haveEnv (mkDotenvSecret cfg.envSopsFile);
+    sops.secrets."gatus-env" = lib.mkIf haveEnv (
+      mkDotenvSecret (config.fleet.site.moduleVault + "/gatus/env.sops")
+    );
 
     # Pocket ID client — id `gatus`, secret generated on the box,
     # rendered into the container as the
@@ -202,7 +192,7 @@ in
         GATUS_CONFIG_PATH = "/config/config.yaml";
       };
 
-      # The probe credentials (envSopsFile), when the host has any; the OIDC
+      # The probe credentials (site/vault/modules/gatus/env.sops), when the host has any; the OIDC
       # client pair arrives from the identity provider's render (consumers).
       environmentFiles = lib.optional haveEnv config.sops.secrets."gatus-env".path ++ [
         config.fleet.appDatabases.gatus.envFile

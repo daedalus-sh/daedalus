@@ -30,7 +30,7 @@
 #
 # The host brings:
 #   fleet.modules.monitoring.enable        the switch (default off, as every catalog module)
-#   fleet.modules.monitoring.envSopsFile   Grafana's break-glass admin login
+#   site/vault/modules/monitoring/env.sops   Grafana's break-glass admin login
 #   fleet.images.{prometheus,grafana,node-exporter}   the digest-pinned images
 #   fleet.grafanaDashboardsByFolder.System.*          its own dashboards — the ones that
 #                                          know its pools and layout (the engine ships the
@@ -425,17 +425,6 @@ in
       '';
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/monitoring/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying GF_SECURITY_ADMIN_USER and
-        GF_SECURITY_ADMIN_PASSWORD — Grafana's break-glass login, which
-        sits behind the SSO gate and is what the control plane
-        authenticates to Grafana's API with. Host data: the engine carries
-        no box's ciphertext. Only read while the module is on.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -481,7 +470,9 @@ in
 
     # grafana admin credentials: the host's sops-encrypted dotenv, decrypted
     # to /run/secrets/grafana-env at activation.
-    sops.secrets."grafana-env" = mkDotenvSecret cfg.envSopsFile;
+    sops.secrets."grafana-env" = mkDotenvSecret (
+      config.fleet.site.moduleVault + "/monitoring/env.sops"
+    );
 
     # Where the control plane's Grafana links and embeds point
     # (fleet.dashboard; read at run time and handed to the client bundle too).

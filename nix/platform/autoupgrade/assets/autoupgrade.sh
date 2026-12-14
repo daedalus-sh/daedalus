@@ -3,7 +3,7 @@
 #
 # Required env (exported by the wrapper):
 #   REBUILD_LOCK     — flock path serialising every rebuild (fleet.rebuildLock)
-#   GITHUB_SSH_KEY   — decrypted deploy key (platform/git, fleet.git.sshKeySopsFile)
+#   GITHUB_SSH_KEY   — decrypted deploy key (platform/git, site/vault/modules/git/github-key.sops)
 #   FLAKE            — the configuration checkout (fleet.config.repo)
 #   HOSTNAME         — the nixosConfigurations attribute to build (networking.hostName)
 #   UPGRADE_INPUTS   — which inputs to move, space-separated; empty = all

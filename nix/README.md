@@ -10,7 +10,7 @@ drives.
 | `platform/` | The base every stack rides on, with no enable switches: the rootless-podman runtime and its helpers (`mkRootlessContainer`, `mkDotenvSecret`, `mkSecretRender`, `mkLocalImage`, `pinnedImage`), the publish layer (`fleet.webApps` → reverse-proxy routes, LAN DNS, tunnel routes, health probes; the observability registries), the single-sign-on interface (`identity.nix`: `fleet.sso.*`, `fleet.ssoClients`), the apps registry (`apps-options.nix`: `fleet.apps`), the site constants read from the host's `site/` directory, sops wiring, ZFS and replication mechanisms, mail, git identity, dead-man pings, the nodes (`nodes.nix`: `fleet.nodes`, `fleet.lanDomain`), the weekly lock upgrade, and the export domains the app reads its facts from. |
 | `platform/lib/` | Plain libraries imported **by path**, never as modules: `gluetun-lib.nix` (`mkGluetunInstance`), `fleet-lib.nix`, `registry-lib.nix`, `operator-secrets-lib.nix`, `hardening-lib.nix` (the shared systemd sandbox), and the bodies of `mkLocalImage` and `mkSecretRender` (`local-image-lib.nix`, `secret-render-lib.nix`), which `podman.nix` binds. |
 | `stacks/daedalus/` | The control plane's own module behind `fleet.modules.daedalus.enable`: `daedalus.nix` (the switch, the entry, the image), `container.nix` (its env and mounts), `dashboard-keys.nix`, the controller (`controller.nix`, `root-helper.nix`, `claude-logs.nix`), the image builder (`builder.nix`, `build-agent.nix`, `railpack.nix`), the engine's own updater (`engine-update.nix`), the mover for versions a stack pins as plain strings (`version-update.nix`, fed by `fleet.versionPins`), `self.json`, and the root verbs' scripts (`host/*.sh` — among them apply, build, the image, engine and version updates, secret writes, the nodes' DHCP lines, snapshots, workspaces, power). |
-| `modules/<id>/` | The catalog: stacks that have migrated here, each behind `fleet.modules.<id>.enable`, **off by default**. A module brings the mechanism; the host brings the image pin (`fleet.images.<container>`), the secrets (`fleet.modules.<id>.*SopsFile`) and the policy (who may log in, under what name, reachable off-LAN or not). |
+| `modules/<id>/` | The catalog: stacks that have migrated here, each behind `fleet.modules.<id>.enable`, **off by default**. A module brings the mechanism; the host brings the image pin (`fleet.images.<container>`), the secrets (`site/vault/modules/<id>/`) and the policy (who may log in, under what name, reachable off-LAN or not). |
 | `tests/` | `example-host/` evaluates the example host (below) as a whole system; `all-modules/` the same host with every leaf switched on; `daedalus-minimal/` with the catalog off but for what the control plane needs. All run in `nix flake check`; nothing is built — `tests/README.md` has the table. |
 
 The root `flake.nix` exports:
@@ -43,28 +43,33 @@ evaluation with the option's name.
 
 ## The catalog
 
+Encrypted inputs below are relative to `site/vault/modules/<id>/`. When
+upgrading an existing host, move bundles there with their basenames
+intact and remove the corresponding Nix file options in the same change.
+See the [template](../example-host/site/vault/modules/README.md) for platform filenames.
+
 | Module | What it is | What the host brings beside the switch |
 |---|---|---|
 | `apps` | The apps platform: every `fleet.apps` entry becomes a container, a route, a database, a deploy loop, scheduled tasks — the control plane's own entry included. | `site/apps.json`; per-app operator secrets in `site/vault/apps/`. The switch is declared in `platform/apps-options.nix`. |
 | `app-db` | The shared Postgres cluster (with pgvector), one role and database per tenant, its exporter, a read-only role for the operator's MCP client. | `fleet.images.app-db-exporter` |
-| `cloudflared` | The Cloudflare tunnel — public ingress — and the reconciler that keeps the zone's CNAMEs matching the routes. | `credentialsSopsFile`, `fleet.images.cloudflared` |
-| `factorio` | The headless Factorio server behind OpenFactorioServerManager; the game port is forwarded by the router. | `version` (required), `envSopsFile`, `fleet.images.factorio` |
+| `cloudflared` | The Cloudflare tunnel — public ingress — and the reconciler that keeps the zone's CNAMEs matching the routes. | `credentials.json.sops`, `fleet.images.cloudflared` |
+| `factorio` | The headless Factorio server behind OpenFactorioServerManager; the game port is forwarded by the router. | `version` (required), `env.sops`, `fleet.images.factorio` |
 | `garage` | Garage, the shared S3 object store: one private bucket and access key per tenant (`fleet.appBuckets`; an app asks with `objectStorage.enable`), a LAN-only S3 route, per-bucket usage metrics; optionally `console`, the garage-ui web console behind its own OIDC client. | `fleet.images.garage`; `console.enable`, `console.authGroups`, `fleet.images.garage-ui` |
-| `gatus` | Outside-in uptime and TLS-expiry probing of every published hostname. | `allowedSubjects` (required), `envSopsFile` (optional), `fleet.images.gatus` |
-| `healthchecks` | Dead-man's-switch monitoring of the scheduled jobs. | `envSopsFile`, `fleet.images.healthchecks` |
+| `gatus` | Outside-in uptime and TLS-expiry probing of every published hostname. | `allowedSubjects` (required), `env.sops` (optional), `fleet.images.gatus` |
+| `healthchecks` | Dead-man's-switch monitoring of the scheduled jobs. | `env.sops`, `fleet.images.healthchecks` |
 | `logging` | Loki and the alloy shipper. Other stacks contribute `fleet.logStacks`, `fleet.logDrops`, `fleet.logFiles`. | `fleet.images.{loki,alloy}` |
-| `monitoring` | Prometheus, Grafana, node-exporter, the per-container liveness sweep, the generic dashboards. | `envSopsFile`, `fleet.images.{prometheus,grafana,node-exporter}`; its own dashboards through `fleet.grafanaDashboardsByFolder` |
-| `pihole` | LAN DNS and DHCP (native), every published hostname's local record. | `dhcpHostsSopsFile` (optional); the search domain is `fleet.lanDomain` |
-| `pocket-id` | The identity provider and the convergence of every declared client. | `envSopsFile`, `exposeRemotely`, `fleet.images.pocket-id`; `fleet.sso.logoDir` for the host's own stacks' logos |
-| `registry` | zot, the box's own OCI registry: builds push, deploys pull. | `envSopsFile`, `retireRepositories`, `fleet.images.zot` |
+| `monitoring` | Prometheus, Grafana, node-exporter, the per-container liveness sweep, the generic dashboards. | `env.sops`, `fleet.images.{prometheus,grafana,node-exporter}`; its own dashboards through `fleet.grafanaDashboardsByFolder` |
+| `pihole` | LAN DNS and DHCP (native), every published hostname's local record. | `dhcp-hosts.sops` (optional); the search domain is `fleet.lanDomain` |
+| `pocket-id` | The identity provider and the convergence of every declared client. | `env.sops`, `exposeRemotely`, `fleet.images.pocket-id`; `fleet.sso.logoDir` for the host's own stacks' logos |
+| `registry` | zot, the box's own OCI registry: builds push, deploys pull. | `env.sops`, `retireRepositories`, `fleet.images.zot` |
 | `grocy` | Household ERP: groceries, chores, recipes. | `authGroups`, `exposeRemotely`, `fleet.images.grocy` |
 | `intel-gpu-exporter` | Prometheus exporter for an Intel iGPU. | `fleet.images.intel-gpu-exporter` |
 | `metube` | yt-dlp web UI. | `downloadsDir` (required), `authGroups`, `fleet.images.metube` |
 | `myspeed` | Internet speed tracker. | `authGroups`, `fleet.images.myspeed` |
 | `stirling-pdf` | A PDF toolbox — the first leaf, and the template for one. | `authGroups`, `fleet.images.stirling-pdf` |
-| `traefik` | The reverse proxy: every published hostname, the forward-auth middlewares, the wildcard certificate. | `envSopsFile`, `fleet.images.traefik` |
+| `traefik` | The reverse proxy: every published hostname, the forward-auth middlewares, the wildcard certificate. | `env.sops`, `fleet.images.traefik` |
 | `verdaccio` | A private npm mirror; the box's app builds and the control plane's image install through it. | `fleet.images.{verdaccio-openid,verdaccio-openid-builder}` — the two bases its image is built on |
-| `wg-easy` | A WireGuard server and its admin UI; the tunnel port is forwarded by the router, and a peer reaches the forwarded ports and `tunnelHostPorts` at the LAN address. | `envSopsFile`, `fleet.images.wg-easy`; `tunnelHostPorts` (optional) |
+| `wg-easy` | A WireGuard server and its admin UI; the tunnel port is forwarded by the router, and a peer reaches the forwarded ports and `tunnelHostPorts` at the LAN address. | `env.sops`, `fleet.images.wg-easy`; `tunnelHostPorts` (optional) |
 
 The spine — everything above but the leaves (factorio, garage, grocy,
 intel-gpu-exporter, metube, myspeed, stirling-pdf, verdaccio, wg-easy) — is
@@ -77,7 +82,7 @@ in to. `nix/tests/all-modules` switches on the other leaves.
 `nix flake init -t github:daedalus-sh/daedalus#config` writes the
 host below into an empty directory; replace every documentation value in
 it (each file says which), replace `hardware-configuration.nix` with
-`nixos-generate-config`'s, create the secrets (`host/sops/README.md`),
+`nixos-generate-config`'s, create the secrets (`site/vault/modules/README.md`),
 resolve the image pins, and switch. What it is, in short:
 
 ```nix
@@ -105,7 +110,7 @@ configuration.nix           hardware, the operator's account, fleet.site.source 
 host/identity.nix           fleet.operator.*, fleet.config.repo, fleet.github.*, fleet.mail.smtpHost
 host/modules.nix            fleet.modules.<id>.enable + each module's policy
 host/images.nix             fleet.images.<container>, one file, full literals
-host/secrets.nix            the *SopsFile options the platform and the control plane read
+site/vault/modules/        encrypted module and platform inputs
 host/storage.nix            fleet.data (+ fleet.zfs.datasets, fleet.backup.replications)
 site/                       site.json, apps.json, nodes.json, vault/ — what the control plane writes
 ```
@@ -125,11 +130,11 @@ error naming it. The template defines every one.
 | `fleet.github.expectedOwnerId` | That account's numeric id — the one copy the control plane cannot rewrite. |
 | `fleet.site.source` | `./site`. No default. |
 | `fleet.data` | Name → path of each bulk-data root. `{ }` is a valid answer. |
-| `fleet.mail.smtpHost`, `fleet.mail.passwordSopsFile` | The SMTP relay and its encrypted password. |
-| `fleet.git.sshKeySopsFile` | Encrypted SSH key the box pushes to its forge with. |
+| `fleet.mail.smtpHost`, `site/vault/modules/mail/smtp-app-password.sops` | The SMTP relay and its encrypted password. |
+| `site/vault/modules/git/github-key.sops` | Encrypted SSH key the box pushes to its forge with. |
 | `fleet.gluetun.image`, `.exporterImage` | Only if you build a VPN tunnel with `mkGluetunInstance`: the digest-pinned images. |
 | `fleet.images.<container>` | For every catalog module you switch on: the digest-pinned image of each of its containers. Forgetting one fails evaluation naming the key and the upstream repository. |
-| `fleet.modules.<id>.*SopsFile`, `fleet.modules.gatus.allowedSubjects` | A module's own required inputs, read only while it is on (the catalog table). |
+| `site/vault/modules/<id>/`, `fleet.modules.gatus.allowedSubjects` | A module's own required inputs, read only while it is on (the catalog table). |
 
 And from `site/site.json`, which `platform/site.nix` turns into options
 (edit these from the control plane's Settings once it runs):
@@ -155,13 +160,13 @@ read into `fleet.nodes`; optional, a box without machines has none) and
 `site/vault/cloudflare-api-token.sops` (the one API token; the engine
 renders it for every consumer).
 
-Optional, null or empty by default: `fleet.hcPing.keySopsFile`,
-`fleet.claude.mcpSopsFile`, `fleet.claude.mcpServers`, `fleet.zfs.datasets` (empty: no ZFS mechanism
+Optional, null or empty by default: `site/vault/modules/hc-ping/ping-key.sops`,
+`site/vault/modules/claude/mcp.json.sops`, `fleet.claude.mcpServers`, `fleet.zfs.datasets` (empty: no ZFS mechanism
 at all), `fleet.zfs.arcMaxBytes`, `fleet.ddns.enable` (ddclient for
 `fleet.wanHost`), `fleet.backup.replications`, `fleet.autoupgrade.inputs`,
 `fleet.daedalus.routerProduct`, `fleet.daedalus.routerAdminUrl` (default
 `https://<gateway>/`), `fleet.builder.npmMirrorHost`, `fleet.daedalus.source`,
-`fleet.daedalus.image`, `fleet.upgradeGuard.*`, `fleet.daedalus.serviceKeysSopsFile`
+`fleet.daedalus.image`, `fleet.upgradeGuard.*`, `site/vault/modules/daedalus/service-keys.sops`
 (the encrypted dotenv of read-only API keys the stacks name in
 `fleet.dashboard.<id>.serviceKeys`), `fleet.reservedLabels` (labels under
 the domain no app may take: the engine reserves `hooks`; add any you publish

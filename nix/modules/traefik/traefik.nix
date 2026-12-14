@@ -20,7 +20,7 @@
 #
 # The host brings:
 #   fleet.modules.traefik.enable        the switch (default off, as every catalog module)
-#   fleet.modules.traefik.envSopsFile   POCKET_OIDC_COOKIE_SECRET (+ hand-made client creds)
+#   site/vault/modules/traefik/env.sops   POCKET_OIDC_COOKIE_SECRET (+ hand-made client creds)
 #   fleet.images.traefik                the digest-pinned image
 #   fleet.webApps.traefik-dashboard.*   policy for the dashboard (groups, label) — optional
 # The forward-auth plugin (`oidcPlugin` below) is vendored by tag and bumped
@@ -251,17 +251,6 @@ in
       '';
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/traefik/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying POCKET_OIDC_COOKIE_SECRET, the
-        forward-auth session cookie's key (any 32+ random bytes), plus the
-        POCKET_OIDC_<NAME>_CLIENT_{ID,SECRET} pairs of any client created by
-        hand at the identity provider. Host data: the engine carries no
-        box's ciphertext. Only read while the module is on.
-      '';
-    };
   };
 
   config = lib.mkIf config.fleet.modules.traefik.enable {
@@ -288,7 +277,7 @@ in
     # it has exactly one home, site/vault/cloudflare-api-token.sops, rendered
     # by the platform (site.nix) and handed to the container as a second env file
     # below.
-    sops.secrets."traefik-env" = mkDotenvSecret config.fleet.modules.traefik.envSopsFile;
+    sops.secrets."traefik-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/traefik/env.sops");
 
     # lego reads the token from its env at container start, so a rotation
     # restarts traefik (the template is declared in platform/site.nix).

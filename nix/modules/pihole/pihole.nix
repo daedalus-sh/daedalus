@@ -17,7 +17,7 @@
 #
 # The host brings:
 #   fleet.modules.pihole.enable              the switch (default off, as every catalog module)
-#   fleet.modules.pihole.dhcpHostsSopsFile   the static DHCP reservations, encrypted (optional)
+#   site/vault/modules/pihole/dhcp-hosts.sops   the static DHCP reservations, encrypted (optional)
 # The scope, the upstreams and the interface come from site.json
 # (platform/site.nix); the records come from every stack's `fleet.webApps`;
 # the LAN's own search domain is `fleet.lanDomain` (platform/nodes.nix).
@@ -38,7 +38,7 @@ let
   # Hostname half of each entry — used for the per-name `local=` lines below.
   localOnlyHostnames = map (e: lib.elemAt (lib.splitString " " e) 1) hostEntries;
 
-  haveReservations = cfg.dhcpHostsSopsFile != null;
+  haveReservations = builtins.pathExists (config.fleet.site.moduleVault + "/pihole/dhcp-hosts.sops");
 in
 {
   options.fleet.modules.pihole = {
@@ -48,19 +48,6 @@ in
       description = "Pi-hole 6 — LAN DNS and DHCP (native NixOS service).";
     };
 
-    dhcpHostsSopsFile = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
-      example = lib.literalExpression "./host/sops/pihole/dhcp-hosts.sops";
-      description = ''
-        The household's static DHCP reservations — dnsmasq `dhcp-hostsfile`
-        lines, `MAC,IP,hostname` — as sops ciphertext (binary format). A
-        device inventory does not belong in cleartext in any git history,
-        private or not, so the module never sees it decrypted: sops-nix
-        hands the file to FTL at activation, and a change is a rotation
-        (edit, rebuild). Null: no reservations, and no file.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -150,7 +137,7 @@ in
     # re-renders that copy too; the container reads new bytes on its next
     # request.
     sops.secrets."pihole-dhcp-hosts" = lib.mkIf haveReservations {
-      sopsFile = cfg.dhcpHostsSopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/pihole/dhcp-hosts.sops";
       format = "binary";
       owner = "pihole";
       restartUnits = [
@@ -248,7 +235,7 @@ in
             end
             leaseTime
             ;
-          # Static reservations are the host's `dhcpHostsSopsFile` (see its
+          # Static reservations are the host's `site/vault/modules/pihole/dhcp-hosts.sops` (see its
           # description for why encrypted), fed to dnsmasq via the
           # dhcp-hostsfile= directive below. The box's own line rides along —
           # dnsmasq populates `<hostname>.<lanDomain> → <lanIp>` from it, no

@@ -9,7 +9,6 @@
 #   host/identity.nix            who operates the box and where its config lives
 #   host/modules.nix             which catalog modules are on, and their policy
 #   host/images.nix              the digest pin of every container those run
-#   host/secrets.nix             the encrypted files engine modules read
 #   host/storage.nix             bulk-data roots, and the ZFS table if any
 #   site/                        site.json, apps.json, nodes.json, vault/ — the
 #                                control plane's own directory; edited from its UI
@@ -20,7 +19,6 @@
     ./host/identity.nix
     ./host/images.nix
     ./host/modules.nix
-    ./host/secrets.nix
     ./host/storage.nix
   ];
 

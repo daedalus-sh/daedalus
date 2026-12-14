@@ -6,7 +6,7 @@ host's `/etc/nixos`: the engine as a flake input, plus every definition a host b
 **Copied here by `nix flake init -t github:daedalus-sh/daedalus#config`?**
 This is now your repo. Every value is a documentation value (example.org, alice,
 RFC 5737 addresses, all-zero pins, placeholder `*.sops`): replace each one — the
-files say which — create the secrets (`host/sops/README.md`), swap in your own
+files say which — create the secrets (`site/vault/modules/README.md`), swap in your own
 `hardware-configuration.nix`, and switch.
 
 In the engine repo it is the test host, never read by a running box: `nix flake

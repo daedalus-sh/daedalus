@@ -1,6 +1,6 @@
 # Every catalog module the example host does not switch on, switched on with
 # placeholder inputs. Documentation values only; a pin of all zeros evaluates
-# and pulls nothing; the `*.sops` files under sops/ are placeholders too
+# and pulls nothing; the `*.sops` files under example-host/site/vault/modules/ are placeholders too
 # (sops-nix takes a path at evaluation and reads it only when it builds).
 { config, ... }:
 {
@@ -15,7 +15,6 @@
       factorio = {
         enable = true;
         version = "0.0.0";
-        envSopsFile = ./sops/factorio/env.sops;
       };
       # The object store: no tenant here, so the store alone evaluates.
       garage = {
@@ -32,7 +31,6 @@
       verdaccio.enable = true;
       wg-easy = {
         enable = true;
-        envSopsFile = ./sops/wg-easy/env.sops;
       };
     };
     images = {

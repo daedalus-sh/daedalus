@@ -14,7 +14,7 @@
 # into its container. Add a leaf (`stirling-pdf` is one) the same way.
 #
 # The image pin of every container these run is in host/images.nix; their
-# operator secrets are host/sops/<id>/…, named here.
+# operator secrets are site/vault/modules/<id>/… by convention.
 _: {
   fleet.modules = {
     # The apps platform: every self-built app in site/apps.json, the control
@@ -28,7 +28,6 @@ _: {
     # credentials are the secret Cloudflare shows once, at tunnel creation.
     cloudflared = {
       enable = true;
-      credentialsSopsFile = ./sops/cloudflared/credentials.json.sops;
     };
 
     # Outside-in uptime probing of every published hostname. The dashboard
@@ -42,7 +41,6 @@ _: {
     # Dead-man's-switch monitoring of the scheduled jobs.
     healthchecks = {
       enable = true;
-      envSopsFile = ./sops/healthchecks/env.sops;
     };
 
     # Centralized logs: Loki and the alloy shipper.
@@ -51,25 +49,22 @@ _: {
     # Prometheus, Grafana and node-exporter.
     monitoring = {
       enable = true;
-      envSopsFile = ./sops/monitoring/env.sops;
     };
 
     # LAN DNS and DHCP. The static reservations (the household's device
-    # inventory) are optional and encrypted: `dhcpHostsSopsFile`.
+    # inventory) are optional and encrypted: `site/vault/modules/pihole/dhcp-hosts.sops`.
     pihole.enable = true;
 
     # The identity provider. `exposeRemotely = true` the day a gated app is
     # published off-LAN — its login redirects here (asserted).
     pocket-id = {
       enable = true;
-      envSopsFile = ./sops/pocket-id/env.sops;
     };
 
     # The box's own OCI registry: every app image is built into it and pulled
     # from it.
     registry = {
       enable = true;
-      envSopsFile = ./sops/registry/env.sops;
     };
 
     # A leaf of the catalog, as an example of one: switch, policy, and a pin
@@ -79,7 +74,6 @@ _: {
     # The reverse proxy every published hostname goes through.
     traefik = {
       enable = true;
-      envSopsFile = ./sops/traefik/env.sops;
     };
   };
 }

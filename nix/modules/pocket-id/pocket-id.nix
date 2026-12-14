@@ -38,7 +38,7 @@
 #
 # The host brings:
 #   fleet.modules.pocket-id.enable          the switch (default off, as every catalog module)
-#   fleet.modules.pocket-id.envSopsFile     ENCRYPTION_KEY (+ STATIC_API_KEY for the control plane)
+#   site/vault/modules/pocket-id/env.sops     ENCRYPTION_KEY (+ STATIC_API_KEY for the control plane)
 #   fleet.modules.pocket-id.exposeRemotely  reachable through the tunnel (default false)
 #   fleet.images.pocket-id                  the digest-pinned image
 #   fleet.sso.logoDir                       logos for the clients of the host's own stacks (optional)
@@ -82,19 +82,6 @@ in
       description = "Pocket ID — the box-wide OIDC identity provider, and its declared clients.";
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/pocket-id/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying ENCRYPTION_KEY (the at-rest key of the
-        OIDC signing keys — fixed once set) and, for a host that runs the
-        control plane, STATIC_API_KEY (the key its identity and profile
-        pages use; it holds every admin permission, so treat it as root).
-        Host data: the engine carries no box's ciphertext. Only
-        read while the module is on.
-      '';
-    };
-
     exposeRemotely = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -134,7 +121,9 @@ in
 
         # ENCRYPTION_KEY: the host's sops-encrypted dotenv, decrypted to
         # /run/secrets/pocket-id-env at activation.
-        sops.secrets."pocket-id-env" = mkDotenvSecret cfg.envSopsFile;
+        sops.secrets."pocket-id-env" = mkDotenvSecret (
+          config.fleet.site.moduleVault + "/pocket-id/env.sops"
+        );
 
         # For the control plane's IdP page. The version it shows is the image tag
         # from /export/images.json (Pocket ID has no /api/version). STATIC_API_KEY is

@@ -21,7 +21,7 @@
 #
 # The host brings:
 #   fleet.modules.healthchecks.enable       the switch (default off, as every catalog module)
-#   fleet.modules.healthchecks.envSopsFile  SECRET_KEY (Django's signing key)
+#   site/vault/modules/healthchecks/env.sops  SECRET_KEY (Django's signing key)
 #   fleet.images.healthchecks               the digest-pinned image
 # The operator's account is the one the proxy asserts by e-mail
 # (fleet.operator.email), auto-logged-in through REMOTE_USER_HEADER.
@@ -45,16 +45,6 @@
       description = "Healthchecks — dead-man's-switch monitoring of the box's scheduled jobs.";
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/healthchecks/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying SECRET_KEY, Django's signing key —
-        fixed once set, since sessions and signed tokens hang off it. Host
-        data: the engine carries no box's ciphertext. Only read while the
-        module is on.
-      '';
-    };
   };
 
   config =
@@ -127,7 +117,9 @@
         description = "Cron / job dead-man's-switch";
       };
 
-      sops.secrets."healthchecks-env" = mkDotenvSecret cfg.envSopsFile;
+      sops.secrets."healthchecks-env" = mkDotenvSecret (
+        config.fleet.site.moduleVault + "/healthchecks/env.sops"
+      );
 
       # EMAIL_HOST_PASSWORD is the shared relay password from
       # platform/mail/mail.nix — rendered from that single sops source, not

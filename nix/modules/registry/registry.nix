@@ -88,7 +88,7 @@
 #
 # The host brings:
 #   fleet.modules.registry.enable       the switch (default off, as every catalog module)
-#   fleet.modules.registry.envSopsFile  REGISTRY_PROM_PASSWORD
+#   site/vault/modules/registry/env.sops  REGISTRY_PROM_PASSWORD
 #   fleet.images.zot                    the digest-pinned image (the full variant: ui,
 #                                       search, metrics, scrub — `-minimal` has none)
 # Requires the apps platform (asserted): the registry exists to feed it.
@@ -164,15 +164,6 @@ in
       '';
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/registry/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying REGISTRY_PROM_PASSWORD (the htpasswd
-        password the metrics scrape authenticates with). Host data: the engine carries
-        no box's ciphertext. Only read while the module is on.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -183,7 +174,7 @@ in
       }
     ];
 
-    sops.secrets."registry-env" = mkDotenvSecret cfg.envSopsFile;
+    sops.secrets."registry-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/registry/env.sops");
 
     # traefik only, for the webApps serviceName route: everything that
     # pushes (the host's build agent) or pulls (the deploy oneshots, podman)

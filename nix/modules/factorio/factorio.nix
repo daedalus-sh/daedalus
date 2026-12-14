@@ -25,7 +25,7 @@
 #   fleet.modules.factorio.enable       the switch (default off, as every catalog module)
 #   fleet.modules.factorio.version      the headless server version (required), written
 #                                       `version = "<v>";` on a line of its own so daedalus can move it
-#   fleet.modules.factorio.envSopsFile  ADMIN_USER, ADMIN_PASS, RCON_PASS, COOKIE_ENCRYPTION_KEY
+#   site/vault/modules/factorio/env.sops  ADMIN_USER, ADMIN_PASS, RCON_PASS, COOKIE_ENCRYPTION_KEY
 #   fleet.images.factorio               the digest-pinned OFSM image
 
 {
@@ -91,16 +91,6 @@ in
       '';
     };
 
-    envSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./host/sops/factorio/env.sops";
-      description = ''
-        sops-encrypted dotenv carrying OFSM's ADMIN_USER and ADMIN_PASS (its
-        own login — the admin UI is not behind the identity gate),
-        RCON_PASS and COOKIE_ENCRYPTION_KEY. Host data: the engine carries
-        no box's ciphertext. Only read while the module is on.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -136,8 +126,8 @@ in
     };
 
     # ofsm admin credentials, decrypted to /run/secrets/factorio-env at
-    # activation. Edit the host's file (`envSopsFile`) with `sops`.
-    sops.secrets."factorio-env" = mkDotenvSecret cfg.envSopsFile;
+    # activation. Edit the host's file (`site/vault/modules/factorio/env.sops`) with `sops`.
+    sops.secrets."factorio-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/factorio/env.sops");
 
     fleet.bridgeMemberships.factorio = [ "traefik" ];
 

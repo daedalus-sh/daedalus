@@ -29,7 +29,7 @@
 # the operator's home, is the interactive credential and is not managed here.
 #
 # The private key is sops-managed (the host hands the ciphertext in as
-# `fleet.git.sshKeySopsFile`; it decrypts to
+# `site/vault/modules/git/github-key.sops`; it decrypts to
 # /run/secrets/github-ssh-key at activation, operator-owned 0400); the
 # flake-autoupgrade push consumes the same secret. Rotation: generate a
 # new keypair, `sops -e` the private half over that file,
@@ -41,20 +41,10 @@
 { config, lib, ... }:
 
 {
-  options.fleet.git.sshKeySopsFile = lib.mkOption {
-    type = lib.types.path;
-    example = lib.literalExpression "./sops/github-key.sops";
-    description = ''
-      The sops-encrypted (binary format) private half of the SSH key the box
-      authenticates to GitHub with. The host's file: an engine carries no
-      box's credentials. No default — the weekly upgrade's push and the
-      `Host github.com` block both read the decrypted key.
-    '';
-  };
 
   config = {
     sops.secrets."github-ssh-key" = {
-      sopsFile = config.fleet.git.sshKeySopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/git/github-key.sops";
       format = "binary";
       owner = config.fleet.operator.user;
       mode = "0400";

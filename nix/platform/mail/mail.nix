@@ -2,7 +2,7 @@
 #
 # msmtp is the system `sendmail`, relaying through `fleet.mail.smtpHost`
 # (STARTTLS on `smtpPort`) as the relay account (`fleet.mail.sender`). The
-# password is the single sops secret `fleet.mail.passwordSopsFile` (the host's
+# password is the single sops secret `site/vault/modules/mail/smtp-app-password.sops` (the host's
 # file, handed in), read by
 # root (msmtp, invoked by smartd/ZED/systemd) and — bind-mounted — by the
 # grafana container (which runs --user=0:0 → the operator). A container that
@@ -77,15 +77,6 @@ in
       default = 587;
       description = "SMTP submission port (STARTTLS).";
     };
-    passwordSopsFile = lib.mkOption {
-      type = lib.types.path;
-      example = lib.literalExpression "./sops/smtp-app-password.sops";
-      description = ''
-        The sops-encrypted (binary format) password of the relay account.
-        The host's file, handed in. No default — msmtp and every stack that
-        sends its own mail read the decrypted secret.
-      '';
-    };
   };
 
   # The single scheduled-job monitoring registry. Declared here (the
@@ -124,7 +115,7 @@ in
 
   config = {
     sops.secrets."mail-relay-password" = {
-      sopsFile = config.fleet.mail.passwordSopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/mail/smtp-app-password.sops";
       format = "binary";
       owner = config.fleet.operator.user;
       mode = "0400";

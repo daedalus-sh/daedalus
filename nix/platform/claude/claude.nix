@@ -6,7 +6,7 @@
 # it is never tracked in the clear. It is RENDERED at activation
 # (claude-mcp-json.service, assets/mcp-json.sh) from two halves:
 #
-#   - the operator's encrypted file (`fleet.claude.mcpSopsFile`), decrypted
+#   - the operator's encrypted file (`site/vault/modules/claude/mcp.json.sops`), decrypted
 #     by sops-nix to /run/secrets/claude-mcp-json — the HOST's file: an
 #     engine has no `.claude/` of the box's to reach into;
 #   - the servers stacks declare (`fleet.claude.mcpServers`): an HTTP
@@ -23,7 +23,7 @@
 # its own file does not move the unit: `systemctl restart claude-mcp-json`
 # after one. Claude Code reads the file when a session starts.
 #
-# Unset `mcpSopsFile`: this module does nothing.
+# Unset `site/vault/modules/claude/mcp.json.sops`: this module does nothing.
 {
   config,
   lib,
@@ -55,17 +55,6 @@ let
 in
 {
   options.fleet.claude = {
-    mcpSopsFile = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
-      example = lib.literalExpression "./.claude/mcp.json.sops";
-      description = ''
-        The sops-encrypted (binary format) source of the checkout's
-        `.mcp.json`, rendered at activation to `''${fleet.config.repo}/.mcp.json`
-        for the operator together with `mcpServers`. Null: no `.mcp.json` is
-        materialized.
-      '';
-    };
 
     mcpServers = lib.mkOption {
       default = { };
@@ -106,9 +95,9 @@ in
     };
   };
 
-  config = lib.mkIf (cfg.mcpSopsFile != null) {
+  config = lib.mkIf (builtins.pathExists (config.fleet.site.moduleVault + "/claude/mcp.json.sops")) {
     sops.secrets."claude-mcp-json" = {
-      sopsFile = cfg.mcpSopsFile;
+      sopsFile = config.fleet.site.moduleVault + "/claude/mcp.json.sops";
       format = "binary";
       owner = config.fleet.operator.user;
       mode = "0400";
@@ -120,7 +109,7 @@ in
       after = writers;
       wants = writers;
       restartTriggers = [
-        cfg.mcpSopsFile
+        (config.fleet.site.moduleVault + "/claude/mcp.json.sops")
         servers
       ];
       serviceConfig = {

@@ -6,7 +6,7 @@
 # (you reboot manually) and never touches the running system. Every
 # upgrade is a git commit — inspectable, revertible.
 #
-# The GitHub SSH identity is owned by platform/git (fleet.git.sshKeySopsFile →
+# The GitHub SSH identity is owned by platform/git (site/vault/modules/git/github-key.sops →
 # /run/secrets/github-ssh-key); the push below consumes it via the
 # sops option reference.
 
