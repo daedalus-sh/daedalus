@@ -65,6 +65,9 @@ let
     if builtins.pathExists nodesFile then builtins.fromJSON (builtins.readFile nodesFile) else null;
   nodesSchemaVersions = [ 1 ];
 
+  storageFile = "${cfg.site.source}/storage.json";
+  storage = import ./lib/storage-lib.nix { inherit lib; } (builtins.readFile storageFile);
+
   modulesFile = "${cfg.site.source}/modules.json";
   policy =
     if builtins.pathExists modulesFile then
@@ -196,10 +199,20 @@ in
         readOnly = true;
         type = lib.types.path;
         default =
-          if builtins.isPath cfg.site.source && builtins.pathExists modulesFile then
+          if
+            builtins.isPath cfg.site.source
+            && (builtins.pathExists modulesFile || builtins.pathExists storageFile)
+          then
             builtins.path {
               path = cfg.site.source;
-              filter = path: _: path != toString (cfg.site.source + "/modules.json");
+              filter =
+                path: _:
+                !(builtins.elem path (
+                  map (name: toString (cfg.site.source + "/${name}")) [
+                    "modules.json"
+                    "storage.json"
+                  ]
+                ));
             }
           else
             cfg.site.source;
@@ -347,6 +360,13 @@ in
   };
 
   config = lib.mkMerge [
+    (lib.mkIf (builtins.pathExists storageFile) {
+      fleet = {
+        inherit (storage) data;
+        zfs = { inherit (storage.zfs) datasets arcMaxBytes; };
+        backup.replications = storage.backup.replications;
+      };
+    })
     {
       fleet.modules = policy.modules;
       inherit (policy) warnings;

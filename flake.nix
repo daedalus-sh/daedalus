@@ -179,6 +179,7 @@
       };
 
       checks.${system} = {
+        storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
 
