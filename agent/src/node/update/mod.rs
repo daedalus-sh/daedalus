@@ -29,7 +29,28 @@
 //! Whether a newer release is installed or only reported is config.toml's
 //! `updates` (`Config::self_update_off`).
 //!
-//! The box cannot pin an agent version; the newest release is the pin.
+//! **The box's pin** (`Policy::agent_pin`, sent with the machine's policy).
+//! Absent, the newest signed release is installed, as above. Present, the
+//! updater installs that release and no other (feed.rs `Want::Pinned`):
+//!
+//! | the pin is…                          | the updater                                     |
+//! |--------------------------------------|-------------------------------------------------|
+//! | absent                               | installs the newest release newer than this one |
+//! | this agent's version                 | installs nothing, newer releases included       |
+//! | newer                                | installs exactly it, never one past it          |
+//! | older                                | installs it: the box's way back (below)         |
+//! | not signed, not published, not found | installs nothing, and says why                  |
+//! | rolled back from on this machine     | installs nothing, and says why                  |
+//! | not `<semver>`, or below `PIN_FLOOR` | installs nothing, and says why                  |
+//!
+//! An older pin is installed only as any release is: its manifest signed with
+//! a key compiled in, and on probation, with the running binaries kept to go
+//! back to. Nothing older than `PIN_FLOOR` is: an agent before it does not
+//! read the pin, and would update itself straight back to the newest.
+//! config.toml's `updates = "report"` still wins over a pin: the machine's
+//! word is the last. A moved pin asks for a check at once (node/link.rs
+//! `apply_policy`); `update` on the command line follows the pin the
+//! service last kept.
 
 // How a release is put in place: the binaries beside this one on Windows and
 // Linux (files.rs); on macOS the app bundle, whole, in its fixed slot
@@ -90,6 +111,29 @@ pub use crate::os::{ASSETS, OPTIONAL_ASSETS};
 
 pub(super) const TAG_PREFIX: &str = "agent-v";
 
+/// The oldest release a pin may name: the first that reads `agent_pin`.
+/// One before it ignores the pin and installs the newest again, so a pin
+/// below it would swing a machine back and forth.
+pub const PIN_FLOOR: semver::Version = semver::Version::new(0, 39, 0);
+
+/// The release the box's pin asks for (module doc), or why it is refused.
+pub fn want_of(pin: Option<&str>) -> Result<Want, String> {
+    let Some(pin) = pin else {
+        return Ok(Want::Newest);
+    };
+    let v = semver::Version::parse(pin.trim())
+        .map_err(|_| format!("{pin:?} is not a version (`<major>.<minor>.<patch>`)"))?;
+    if !v.pre.is_empty() || !v.build.is_empty() {
+        return Err(format!("{pin} is not a release's version"));
+    }
+    if v < PIN_FLOOR {
+        return Err(format!(
+            "{v} is older than {PIN_FLOOR}, the first release that keeps a pin: it would update itself straight back"
+        ));
+    }
+    Ok(Want::Pinned(v))
+}
+
 pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
     let interval = cfg.update_interval();
     let mut wait = Duration::from_secs(30);
@@ -101,29 +145,54 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
 
         let now = now_rfc3339();
         let refused = shared.state.get().rolled_back.map(|r| r.version);
-        match check(refused.as_deref()) {
-            Err(e) => {
-                tracing::warn!(error = format!("{e:#}"), "update check failed");
+        // The box's pin, as the policy the machine holds names it (module
+        // doc); one that cannot be followed installs nothing.
+        let pin = shared.settings.policy().agent_pin;
+        let want = match want_of(pin.as_deref()) {
+            Ok(w) => w,
+            Err(why) => {
+                tracing::warn!(why, "the box's agent pin is refused");
+                shared.update.set_available(None);
                 shared.state.edit(|s| {
                     s.last_update_check = Some(now.clone());
-                    s.last_update_result = Some(format!("check failed: {e:#}"));
+                    s.last_update_result = Some(format!(
+                        "the box's pin is refused: {why}; nothing installed"
+                    ));
+                });
+                continue;
+            }
+        };
+        match check(refused.as_deref(), &want) {
+            Err(e) => {
+                tracing::warn!(error = format!("{e:#}"), "update check failed");
+                shared.update.set_available(None);
+                shared.state.edit(|s| {
+                    s.last_update_check = Some(now.clone());
+                    s.last_update_result = Some(match &want {
+                        Want::Newest => format!("check failed: {e:#}"),
+                        Want::Pinned(_) => format!("{e:#}; nothing installed"),
+                    });
                 });
             }
             Ok(None) => {
                 shared.update.set_available(None);
                 shared.state.edit(|s| {
                     s.last_update_check = Some(now.clone());
-                    s.last_update_result = Some(match &refused {
-                        Some(v) => {
+                    s.last_update_result = Some(match (&want, &refused) {
+                        (Want::Pinned(v), _) => format!("at {v}, the release the box pins"),
+                        (Want::Newest, Some(v)) => {
                             format!("up to date; {v} was rolled back, waiting for a newer release")
                         }
-                        None => "up to date".into(),
+                        (Want::Newest, None) => "up to date".into(),
                     });
                 });
             }
             Ok(Some(rel)) => {
-                let label = rel.version.to_string();
-                shared.update.set_available(Some(label.clone()));
+                let label = match &want {
+                    Want::Newest => rel.version.to_string(),
+                    Want::Pinned(_) => format!("{} (pinned by the box)", rel.version),
+                };
+                shared.update.set_available(Some(rel.version.to_string()));
                 if let Some(why) = cfg.self_update_off() {
                     shared.state.edit(|s| {
                         s.last_update_check = Some(now.clone());

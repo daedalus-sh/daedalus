@@ -1277,9 +1277,18 @@ pub fn drop_santree(shared: &Shared) {
 }
 
 /// The box's decision: into the shared state, and — when it moved — kept on
-/// disk, so the next start begins from it (config.rs `last_policy`).
+/// disk, so the next start begins from it (config.rs `last_policy`). A
+/// moved `agent_pin` asks the updater to look now (node/update/).
 fn apply_policy(shared: &Shared, p: Policy) {
+    let pin_moved = shared.settings.policy().agent_pin != p.agent_pin;
     let changed = shared.settings.set_policy(p.clone());
+    if pin_moved {
+        tracing::info!(
+            pin = p.agent_pin.as_deref().unwrap_or("none"),
+            "the box's agent pin moved; checking the release feed"
+        );
+        shared.update.request_check();
+    }
     if changed || !crate::core::paths::policy_path().exists() {
         crate::core::paths::save_policy(&p);
     }

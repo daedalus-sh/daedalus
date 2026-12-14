@@ -27,6 +27,15 @@ pub const PRODUCT: &str = "daedalus-agent";
 /// The longest manifest or signature read.
 const MAX_MANIFEST: u64 = 64 * 1024;
 
+/// The release the updater looks for: the newest one newer than this agent,
+/// or exactly the one the box pins (`Policy::agent_pin`, mod.rs `want_of`) —
+/// older, newer, never another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Want {
+    Newest,
+    Pinned(semver::Version),
+}
+
 /// A release as its signed manifest states it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -133,11 +142,13 @@ pub(super) fn candidates(
 }
 
 /// The product, the tag GitHub listed the manifest under, its version that
-/// tag's and newer than `running`, not `refused`.
+/// tag's and the one wanted — newer than `running`, or the pin, which is
+/// never `running` itself — not `refused`.
 fn checked_version(
     m: &Manifest,
     r: &ApiRelease,
     running: &semver::Version,
+    want: &Want,
     refused: Option<&semver::Version>,
 ) -> Result<semver::Version> {
     if m.product != PRODUCT {
@@ -150,8 +161,15 @@ fn checked_version(
     if format!("{TAG_PREFIX}{}", m.version) != m.tag || !version.build.is_empty() {
         bail!("version {} is not its tag {}'s", m.version, m.tag);
     }
-    if version <= *running {
-        bail!("{version} is not newer than this agent ({running})");
+    match want {
+        Want::Newest if version <= *running => {
+            bail!("{version} is not newer than this agent ({running})")
+        }
+        Want::Pinned(pin) if version != *pin => {
+            bail!("{version} is not the release the box pins ({pin})")
+        }
+        Want::Pinned(_) if version == *running => bail!("{version} is this agent already"),
+        _ => {}
     }
     if refused == Some(&version) {
         bail!("this machine rolled back from {version}");
@@ -161,17 +179,18 @@ fn checked_version(
 
 /// A manifest whose signature held, checked against the release it came
 /// in and this machine: the product, the tag GitHub listed it under, its
-/// version that tag's and newer than `running`, not `refused` — then this
+/// version that tag's and the one wanted (`checked_version`) — then this
 /// target's assets (required, and the optional ones `installed` has),
 /// each with the URL GitHub gives for its name.
 pub(super) fn assets_of(
     m: &Manifest,
     r: &ApiRelease,
     running: &semver::Version,
+    want: &Want,
     refused: Option<&semver::Version>,
     installed: impl Fn(&str) -> bool,
 ) -> Result<(semver::Version, Vec<Asset>)> {
-    let version = checked_version(m, r, running, refused)?;
+    let version = checked_version(m, r, running, want, refused)?;
     let url_of = |name: &str| {
         r.assets
             .iter()
@@ -211,14 +230,48 @@ pub(super) fn assets_of(
     Ok((version, out))
 }
 
-/// Ask the feed. `Ok(None)` is "nothing newer"; an error is the feed not
-/// answering, which the caller reports and retries later. The newest
-/// release this machine can install is offered.
+/// Ask the feed for the release `want` names. `Ok(None)` is "nothing to
+/// install": nothing newer, or the pinned release is this agent already; an
+/// error is the feed not answering, or — for a pin — the pinned release not
+/// installable, which the caller reports and retries later.
+///
+/// The newest: GitHub's last releases, and the newest this machine can
+/// install is offered; a release whose manifest is missing, unsigned or
+/// wrong is skipped, and the next older one is looked at. A pin: that one
+/// tag and no other — older than this agent too, the box's way back — and
+/// when it cannot be installed nothing is, never a release in its place.
 /// `refused` is a version this machine rolled back from
-/// (`State::rolled_back`), which is never offered again; a newer one is.
-/// A release whose manifest is missing, unsigned or wrong is skipped, and
-/// the next older one is looked at.
-pub fn check(refused: Option<&str>) -> Result<Option<Release>> {
+/// (`State::rolled_back`), which is never offered again, pinned or not.
+pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
+    let keys = verifying_keys()?;
+    let running = running_version();
+    let refused = refused.and_then(|v| semver::Version::parse(v).ok());
+    let dir = install_dir().ok();
+    let installed = |local: &str| dir.as_ref().is_some_and(|d| d.join(local).exists());
+    if let Want::Pinned(pin) = want {
+        if *pin == running {
+            return Ok(None);
+        }
+        if refused.as_ref() == Some(pin) {
+            bail!("the box pins {pin}, which this machine rolled back from");
+        }
+        let url = format!(
+            "https://api.github.com/repos/{}/releases/tags/{TAG_PREFIX}{pin}",
+            crate::core::config::DEFAULT_REPO
+        );
+        let r: ApiRelease =
+            serde_json::from_slice(&fetch_capped(&url, 1 << 20).with_context(|| {
+                format!("asking GitHub for {TAG_PREFIX}{pin}, the pinned release")
+            })?)
+            .context("reading the pinned release")?;
+        let (version, assets) = fetched(&r, &keys, &running, want, refused.as_ref(), installed)
+            .with_context(|| format!("{TAG_PREFIX}{pin}, the pinned release"))?;
+        return Ok(Some(Release {
+            tag: r.tag_name.clone(),
+            version,
+            assets,
+        }));
+    }
     let url = format!(
         "https://api.github.com/repos/{}/releases?per_page=20",
         crate::core::config::DEFAULT_REPO
@@ -226,27 +279,8 @@ pub fn check(refused: Option<&str>) -> Result<Option<Release>> {
     let releases: Vec<ApiRelease> =
         serde_json::from_slice(&fetch_capped(&url, 4 << 20).context("asking GitHub for releases")?)
             .context("reading the release list")?;
-    let keys = verifying_keys()?;
-    let running = running_version();
-    let refused = refused.and_then(|v| semver::Version::parse(v).ok());
-    let dir = install_dir().ok();
-    let installed = |local: &str| dir.as_ref().is_some_and(|d| d.join(local).exists());
     for (_, r) in candidates(releases, &running, refused.as_ref()) {
-        let checked = (|| -> Result<(semver::Version, Vec<Asset>)> {
-            let url_of = |name: &str| {
-                r.assets
-                    .iter()
-                    .find(|a| a.name == name)
-                    .map(|a| a.browser_download_url.clone())
-                    .with_context(|| format!("no {name}"))
-            };
-            let manifest = fetch_capped(&url_of(MANIFEST)?, MAX_MANIFEST)?;
-            let sig = fetch_capped(&url_of(MANIFEST_SIG)?, MAX_MANIFEST)?;
-            verify_manifest(&manifest, &sig, &keys)?;
-            let m: Manifest = serde_json::from_slice(&manifest).context("the manifest")?;
-            assets_of(&m, &r, &running, refused.as_ref(), installed)
-        })();
-        match checked {
+        match fetched(&r, &keys, &running, want, refused.as_ref(), installed) {
             Ok((version, assets)) => {
                 return Ok(Some(Release {
                     tag: r.tag_name.clone(),
@@ -262,6 +296,51 @@ pub fn check(refused: Option<&str>) -> Result<Option<Release>> {
         }
     }
     Ok(None)
+}
+
+/// One release GitHub listed, its manifest and signature downloaded and
+/// handed to `verified`.
+fn fetched(
+    r: &ApiRelease,
+    keys: &[ed25519_dalek::VerifyingKey],
+    running: &semver::Version,
+    want: &Want,
+    refused: Option<&semver::Version>,
+    installed: impl Fn(&str) -> bool,
+) -> Result<(semver::Version, Vec<Asset>)> {
+    let url_of = |name: &str| {
+        r.assets
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.browser_download_url.clone())
+            .with_context(|| format!("no {name}"))
+    };
+    let manifest = fetch_capped(&url_of(MANIFEST)?, MAX_MANIFEST)?;
+    let sig = fetch_capped(&url_of(MANIFEST_SIG)?, MAX_MANIFEST)?;
+    verified(r, &manifest, &sig, keys, running, want, refused, installed)
+}
+
+/// A release GitHub listed, taken only on its manifest: published (neither
+/// a draft nor a prerelease), the manifest signed with a key compiled in
+/// (signature.rs), then checked against the release and this machine
+/// (`assets_of`). Nothing unsigned is ever installed, pinned or not.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn verified(
+    r: &ApiRelease,
+    manifest: &[u8],
+    sig: &[u8],
+    keys: &[ed25519_dalek::VerifyingKey],
+    running: &semver::Version,
+    want: &Want,
+    refused: Option<&semver::Version>,
+    installed: impl Fn(&str) -> bool,
+) -> Result<(semver::Version, Vec<Asset>)> {
+    if r.draft || r.prerelease {
+        bail!("{} is not a published release", r.tag_name);
+    }
+    verify_manifest(manifest, sig, keys)?;
+    let m: Manifest = serde_json::from_slice(manifest).context("the manifest")?;
+    assets_of(&m, r, running, want, refused, installed)
 }
 
 /// A small download, whole, refused past `cap` bytes.

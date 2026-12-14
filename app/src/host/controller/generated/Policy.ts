@@ -48,4 +48,13 @@ session_host?: SessionHost | null,
  * many at once, and the runner release it holds ready. Absent means
  * none: a runner executes a repository's code as the machine's user.
  */
-runners?: RunnersPolicy, };
+runners?: RunnersPolicy, 
+/**
+ * The agent release the box wants this machine to run, `<semver>`
+ * without the tag's `agent-v` (`0.39.0`). Absent means the newest signed
+ * release, as before; present, the machine's updater installs that
+ * release and no other, older or newer, and only one whose manifest is
+ * signed with a release key it trusts (node/update/). The machine's own
+ * `updates = "report"` still wins: then it is only reported.
+ */
+agent_pin?: string | null, };

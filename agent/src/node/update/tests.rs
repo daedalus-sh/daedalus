@@ -152,7 +152,7 @@ fn listed(m: &Manifest) -> ApiRelease {
 fn the_manifest_decides_the_version_the_target_and_the_files() {
     let running = semver::Version::parse("0.20.0").unwrap();
     let pick = |m: &Manifest, r: &ApiRelease, installed: bool| {
-        assets_of(m, r, &running, None, |_| installed)
+        assets_of(m, r, &running, &Want::Newest, None, |_| installed)
     };
     let m = manifest("0.21.0", true, b"bin");
     // Everything there, the optional ones installed: all of them, sized
@@ -187,7 +187,15 @@ fn the_manifest_decides_the_version_the_target_and_the_files() {
     let old = manifest("0.20.0", false, b"bin");
     assert!(pick(&old, &listed(&old), false).is_err());
     let refused = semver::Version::parse("0.21.0").unwrap();
-    assert!(assets_of(&m, &listed(&m), &running, Some(&refused), |_| false).is_err());
+    assert!(assets_of(
+        &m,
+        &listed(&m),
+        &running,
+        &Want::Newest,
+        Some(&refused),
+        |_| false
+    )
+    .is_err());
     // Another product's manifest.
     let theirs = Manifest {
         product: "santree".into(),
@@ -264,7 +272,7 @@ fn a_manifest_with_a_bundle_or_an_unknown_role_parses() {
 #[test]
 fn windows_and_linux_never_see_a_bundle() {
     let running = semver::Version::parse("0.23.0").unwrap();
-    let offer = |m: &Manifest| assets_of(m, &listed(m), &running, None, |_| true);
+    let offer = |m: &Manifest| assets_of(m, &listed(m), &running, &Want::Newest, None, |_| true);
     // A Mac-only release is skipped.
     assert!(offer(&bundled("0.24.0", false)).is_err());
     // A release with this target's binaries is installed whatever else it
@@ -486,7 +494,7 @@ fn a_probation_run_proves_itself_by_its_page_and_a_report_when_someone_is_there(
 #[test]
 fn a_mac_updates_to_the_bundle_and_ignores_the_disk_image() {
     let running = semver::Version::parse("0.23.1").unwrap();
-    let offer = |m: &Manifest| assets_of(m, &listed(m), &running, None, |_| true);
+    let offer = |m: &Manifest| assets_of(m, &listed(m), &running, &Want::Newest, None, |_| true);
     let b = bundled("0.24.0", false);
     let (v, got) = offer(&b).unwrap();
     assert_eq!(v.to_string(), "0.24.0");
@@ -625,4 +633,110 @@ fn an_install_records_its_probation_first_and_undoes_it_on_disk() {
     )
     .unwrap_err();
     assert!(e.to_string().contains("nothing was replaced"), "{e}");
+}
+
+/// The card's proof for the box's pin: absent, equal, newer, older,
+/// unsigned — and what a pin may not name.
+#[test]
+fn the_pin_absent_is_the_newest_and_a_pin_names_one_release() {
+    assert_eq!(want_of(None), Ok(Want::Newest));
+    let v = |s: &str| semver::Version::parse(s).unwrap();
+    assert_eq!(want_of(Some("0.40.1")), Ok(Want::Pinned(v("0.40.1"))));
+    assert_eq!(want_of(Some(" 0.39.0 ")), Ok(Want::Pinned(v("0.39.0"))));
+    // Below the first release that keeps a pin: it would swing back.
+    let below = want_of(Some("0.38.2")).unwrap_err();
+    assert!(below.contains("0.39.0"), "{below}");
+    // Not a release's version.
+    for bad in [
+        "agent-v0.40.0",
+        "v0.40.0",
+        "0.40",
+        "latest",
+        "",
+        "0.40.0-rc.1",
+        "0.40.0+g1",
+    ] {
+        assert!(want_of(Some(bad)).is_err(), "{bad}");
+    }
+    // The floor is never above the release that carries it.
+    assert!(PIN_FLOOR <= running_version());
+}
+
+#[test]
+fn a_pin_installs_exactly_its_release_older_or_newer() {
+    let running = semver::Version::parse("0.40.0").unwrap();
+    let pinned = |s: &str| Want::Pinned(semver::Version::parse(s).unwrap());
+    let offer = |m: &Manifest, want: &Want| {
+        assets_of(m, &listed(m), &running, want, None, |_| false).map(|(v, _)| v.to_string())
+    };
+    let newer = manifest("0.41.0", false, b"bin");
+    let newest = manifest("0.42.0", false, b"bin");
+    let older = manifest("0.39.0", false, b"bin");
+    let same = manifest("0.40.0", false, b"bin");
+    // Absent: the newest newer, never an older one.
+    assert_eq!(offer(&newest, &Want::Newest).unwrap(), "0.42.0");
+    assert!(offer(&older, &Want::Newest).is_err());
+    // Newer: exactly it; one past it is refused.
+    assert_eq!(offer(&newer, &pinned("0.41.0")).unwrap(), "0.41.0");
+    assert!(offer(&newest, &pinned("0.41.0")).is_err());
+    // Older: the box's way back.
+    assert_eq!(offer(&older, &pinned("0.39.0")).unwrap(), "0.39.0");
+    assert!(offer(&newer, &pinned("0.39.0")).is_err());
+    // Equal: nothing, whatever is newer.
+    assert!(offer(&same, &pinned("0.40.0")).is_err());
+    assert!(offer(&newest, &pinned("0.40.0")).is_err());
+    // Rolled back from: refused, pinned or not.
+    let refused = semver::Version::parse("0.39.0").unwrap();
+    assert!(assets_of(
+        &older,
+        &listed(&older),
+        &running,
+        &pinned("0.39.0"),
+        Some(&refused),
+        |_| false
+    )
+    .is_err());
+}
+
+#[test]
+fn a_pinned_release_is_taken_only_signed_and_published() {
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let stranger = SigningKey::from_bytes(&[9; 32]);
+    let keys = [key.verifying_key()];
+    let running = semver::Version::parse("0.40.0").unwrap();
+    let want = Want::Pinned(semver::Version::parse("0.39.0").unwrap());
+    let m = manifest("0.39.0", false, b"bin");
+    let body = serde_json::to_vec(&serde_json::json!({
+        "product": m.product,
+        "version": m.version,
+        "tag": m.tag,
+        "assets": m.assets.iter().map(|a| serde_json::json!({
+            "target": a.target, "role": a.role, "name": a.name,
+            "sha256": a.sha256, "size": a.size,
+        })).collect::<Vec<_>>(),
+    }))
+    .unwrap();
+    let take = |r: &ApiRelease, sig: &[u8]| {
+        verified(r, &body, sig, &keys, &running, &want, None, |_| false).map(|(v, _)| v)
+    };
+    // Signed with a listed key: taken.
+    assert_eq!(
+        take(&listed(&m), &signed(&key, &body)).unwrap().to_string(),
+        "0.39.0"
+    );
+    // Unsigned, signed by a key not compiled in, or over other bytes.
+    assert!(take(&listed(&m), &[0u8; 64]).is_err());
+    assert!(take(&listed(&m), &signed(&stranger, &body)).is_err());
+    assert!(take(&listed(&m), &signed(&key, b"{}")).is_err());
+    // A draft or a prerelease under the pinned tag: not published.
+    let draft = ApiRelease {
+        draft: true,
+        ..listed(&m)
+    };
+    assert!(take(&draft, &signed(&key, &body)).is_err());
+    let pre = ApiRelease {
+        prerelease: true,
+        ..listed(&m)
+    };
+    assert!(take(&pre, &signed(&key, &body)).is_err());
 }

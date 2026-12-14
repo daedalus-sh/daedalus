@@ -33,9 +33,9 @@ beside it where there is a desktop. It
   sessions with its three verbs, and brings back the sessions a restart of
   the server ended (see "Claude outside the agent");
 - **shows itself in the tray** (see "The menu");
-- **updates itself** to the newest signed `agent-v*` release, and goes back
-  to the previous binaries when a new one does not prove itself (see "How
-  an update happens").
+- **updates itself** to the newest signed `agent-v*` release — or to the
+  one the box pins — and goes back to the previous binaries when a new one
+  does not prove itself (see "How an update happens").
 
 How the agent fits the rest of daedalus — the controller as the app's one
 door to the machines and to root, the trust boundaries — is
@@ -741,6 +741,19 @@ next start — the `.old` binaries back, the failed ones `.bad`,
 is. While a version is on probation nothing newer goes over it, and
 `update --apply` refuses while the service runs (its instance lock is
 held), holding the lock itself while it installs.
+
+**The box's pin.** The machine's policy may carry `agent_pin`, a version
+(`0.39.0`). Absent, the newest release is installed as above. Present, the
+updater asks GitHub for that one tag and installs it and nothing else: no
+newer release while the pin is the running version, exactly the pin when
+it is newer, and the pin when it is older — the box's way back. An older
+pin is installed only as any release is: signed, published, on probation.
+A pin that is unsigned, missing, rolled back from on this machine, not a
+version, or older than `PIN_FLOOR` (0.39.0, the first release that reads
+a pin: an older one would update itself straight back) installs nothing,
+and `last_update_result` says why. `updates = "report"` still wins: the
+machine's word is the last. A moved pin asks for a check at once, and
+`update` on the command line follows the pin the service last kept.
 
 ## Versions
 

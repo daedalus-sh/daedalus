@@ -317,10 +317,22 @@ fn update_cmd(args: &[String]) -> Result<()> {
     };
     let store = daedalus_agent::core::state::StateStore::load();
     let refused = store.get().rolled_back.map(|r| r.version);
-    match update::check(refused.as_deref())? {
-        None => println!("no newer release than {VERSION}"),
+    // The box's pin, as the service last kept the policy (node/update/).
+    let pin = daedalus_agent::core::paths::last_policy().and_then(|p| p.agent_pin);
+    let want = update::want_of(pin.as_deref())
+        .map_err(|why| anyhow::anyhow!("the box's pin is refused: {why}; nothing to install"))?;
+    match update::check(refused.as_deref(), &want)? {
+        None => match &want {
+            update::Want::Newest => println!("no newer release than {VERSION}"),
+            update::Want::Pinned(v) => println!("at {v}, the release the box pins"),
+        },
         Some(rel) => {
-            println!("newer release: {} ({})", rel.version, rel.tag);
+            match &want {
+                update::Want::Newest => println!("newer release: {} ({})", rel.version, rel.tag),
+                update::Want::Pinned(_) => {
+                    println!("the release the box pins: {} ({})", rel.version, rel.tag)
+                }
+            }
             if apply {
                 update::install(&rel, &store, &daedalus_agent::core::state::now_rfc3339())?;
                 println!(
