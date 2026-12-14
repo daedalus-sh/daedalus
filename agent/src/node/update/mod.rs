@@ -94,10 +94,12 @@ use crate::core::state::{now_rfc3339, StateStore};
 /// environment); a second, kept offline, is the one to move to when the
 /// first is lost or leaks: a release signed with it that drops the first.
 /// Every installed agent trusts only what is listed here, so a key is
-/// added in a release signed with one it already trusts. PLAN.md holds the
-/// spare key still owed.
-pub const RELEASE_PUBLIC_KEYS: &[&str] =
-    &["27dc531d10284f3de682907886cbef2f1c380b7cd8fecd91f93691ce6f1aa62f"];
+/// added in a release signed with one it already trusts. The second, the
+/// spare, was added in 0.39.0; its private half is the operator's, offline.
+pub const RELEASE_PUBLIC_KEYS: &[&str] = &[
+    "27dc531d10284f3de682907886cbef2f1c380b7cd8fecd91f93691ce6f1aa62f",
+    "98e9cce707cf27a394038fac3f7408517fe46c476c969c28681e60bb47fb7af1",
+];
 
 /// What a release carries for this target, and what each asset becomes on
 /// disk: the service binary and the tray, named by Rust target in the

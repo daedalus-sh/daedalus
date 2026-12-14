@@ -471,16 +471,7 @@ stable — code cites them.
 
 Hand edits the UI cannot make for itself:
 
-1. **The spare release key.** The agent trusts a list of release keys
-   (`RELEASE_PUBLIC_KEYS`, `agent/src/node/update/mod.rs`) and lists one. Make the
-   spare OFFLINE, never on the box or a runner:
-   `openssl genpkey -algorithm ed25519 -out spare.pem`; keep `spare.pem`
-   in the password manager only; its public half, as hex, is
-   `openssl pkey -in spare.pem -pubout -outform DER | tail -c 32 | xxd -p -c 64`.
-   Add that hex as the list's second entry in a release signed with the
-   current key; from then on a release signed with the spare that drops
-   the first is the way out of a lost or leaked current key.
-2. **The first `v*` tag** (Phase 10b, open decision 2) — one
+1. **The first `v*` tag** (Phase 10b, open decision 2) — one
    act, when the operator chooses.
 
 ## Engine polish
