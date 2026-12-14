@@ -227,6 +227,12 @@ in
             cfg.site.source;
       };
 
+      imagePinAliases = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = { };
+        description = "Update row ID to the single lock entry that owns a shared build base or image.";
+      };
+
       lockedImages = lib.mkOption {
         internal = true;
         readOnly = true;
@@ -388,7 +394,16 @@ in
   };
 
   config = lib.mkMerge [
-    { fleet.images = cfg.site.lockedImages; }
+    {
+      fleet.images =
+        cfg.site.lockedImages
+        // lib.mapAttrs (_: owner: cfg.site.lockedImages.${owner}) cfg.site.imagePinAliases;
+      assertions = lib.mapAttrsToList (id: owner: {
+        assertion =
+          !(builtins.hasAttr id cfg.site.lockedImages) && builtins.hasAttr owner cfg.site.lockedImages;
+        message = "Image alias ${id} must point directly to a distinct lock entry (${owner})";
+      }) cfg.site.imagePinAliases;
+    }
     (lib.mkIf (builtins.pathExists storageFile) {
       fleet = {
         inherit (storage) data;

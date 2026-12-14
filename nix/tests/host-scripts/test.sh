@@ -320,6 +320,12 @@ check "an empty request fails in validating, under the run's id" \
   jq -n --arg old "$old" '{managedBy:"daedalus",version:1,images:{demo:{repository:"example.org/app",tag:"one",digest:$old}}}' > "$lock"
   git -C "$FLAKE" add image.nix site/images.lock.json
   git -C "$FLAKE" commit -qm initial
+  jq '.alias = .demo | .alias.pinnedIn.pinId = "demo"' "$PINS" > "$PINS.new"
+  mv "$PINS.new" "$PINS"
+  MOVES="$(jq -c '. + [.[0] | .container = "alias" | .toTag = "other"]' <<<"$MOVES")"
+  if (write_image_pins) 2>/dev/null; then exit 1; fi
+  git -C "$FLAKE" diff --quiet
+  MOVES="$(jq -c '.[1].toTag = "two"' <<<"$MOVES")"
   write_image_pins
   test "$TOUCHED" = " site/images.lock.json"
   test "$(head -1 "$lock")" = '{"managedBy":"daedalus","version":1,'

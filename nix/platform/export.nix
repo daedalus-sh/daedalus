@@ -93,11 +93,20 @@ let
   # The pin plus what the fleet knows about moving it. Kept separate from
   # `imagePins` because the freshness probe wants only the ref to ask about,
   # while the dashboard needs the policy to decide whether to draw a button.
-  lockLocation = {
-    repo = "config";
-    path = "site/images.lock.json";
-  };
-  locked = id: ref: builtins.hasAttr id cfg.site.lockedImages && cfg.site.lockedImages.${id} == ref;
+  ownerOf = id: cfg.site.imagePinAliases.${id} or id;
+  lockLocation =
+    id:
+    {
+      repo = "config";
+      path = "site/images.lock.json";
+    }
+    // lib.optionalAttrs (ownerOf id != id) { pinId = ownerOf id; };
+  locked =
+    id: ref:
+    let
+      owner = ownerOf id;
+    in
+    builtins.hasAttr owner cfg.site.lockedImages && cfg.site.lockedImages.${owner} == ref;
 
   imagePinsWithPolicy = lib.mapAttrs (
     name: pin:
@@ -111,7 +120,7 @@ let
       ceremony = if p == null then null else p.ceremony;
       majorCeremony = if p == null then null else p.majorCeremony;
     }
-    // lib.optionalAttrs (locked name "${pin.image}@${pin.digest}") { pinnedIn = lockLocation; }
+    // lib.optionalAttrs (locked name "${pin.image}@${pin.digest}") { pinnedIn = lockLocation name; }
   ) imagePins;
 
   # ── the hand-moved pins (fleet.manualPins) ──────────────────────────────
@@ -167,7 +176,7 @@ let
   manualPins = lib.mapAttrs (
     id: p:
     let
-      where = if locked id p.image then lockLocation else pinnedIn id p;
+      where = if locked id p.image then lockLocation id else pinnedIn id p;
       policy = cfg.imageUpdates.${id} or null;
     in
     {

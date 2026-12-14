@@ -24,6 +24,14 @@ write_image_pins() {
     fail writing "cannot partition image pins"
 
   if [ "$locked" != '[]' ]; then
+    # Multiple update rows can share one lock entry. Write it once and
+    # refuse inconsistent requests before editing any source.
+    locked="$(jq -c --slurpfile pins "$PINS" '
+      map(.container = ($pins[0][.container].pinnedIn.pinId // .container))
+      | group_by(.container) | map(
+          if (unique_by([.repo,.fromTag,.fromDigest,.toTag,.toDigest]) | length) == 1
+          then .[0] else error("conflicting moves for " + .[0].container) end)' <<<"$locked")" ||
+      fail writing "conflicting moves for a shared pin"
     if ! git_op "$FLAKE" ls-files --error-unmatch -- "$lock_rel" >/dev/null ||
       ! git_op "$FLAKE" diff --quiet -- "$lock_rel" ||
       ! git_op "$FLAKE" diff --cached --quiet HEAD -- "$lock_rel"; then
