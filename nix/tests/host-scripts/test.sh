@@ -339,6 +339,10 @@ check "an empty request fails in validating, under the run's id" \
   git -C "$FLAKE" diff --quiet -- image.nix
   if (write_image_pins) 2>/dev/null; then exit 1; fi
   git -C "$FLAKE" commit -qam updated
+  # A manual commit landed after the preview. Refusal must preserve it.
+  jq '.images.demo.tag = "manual"' "$lock" > "$lock.next"
+  mv "$lock.next" "$lock"
+  git -C "$FLAKE" commit -qam manual
   if (write_image_pins) 2>/dev/null; then exit 1; fi
   git -C "$FLAKE" diff --quiet
 )

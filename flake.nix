@@ -165,6 +165,11 @@
       # import a library at module-import time, where `_module.args` cannot
       # reach.
       lib.path = root;
+      lib.mkHost = import ./nix/lib/mk-host.nix {
+        engine = self;
+        inherit nixpkgs nixpkgs-unstable sops-nix;
+      };
+      lib.hostFormatting = treefmtEval.config.build.check;
 
       formatter.${system} = treefmtEval.config.build.wrapper;
 
@@ -180,6 +185,20 @@
       };
 
       checks.${system} = {
+        host-helper =
+          let
+            host = self.lib.mkHost {
+              hostName = "box";
+              hardware = ./example-host/hardware-configuration.nix;
+              site = ./example-host/site;
+              modules = ./nix/tests/mk-host/modules;
+              custom = ./nix/tests/mk-host/custom;
+              extraModules = [ ./example-host/configuration.nix ];
+            };
+          in
+          assert host.config.environment.variables.HOST_FIXTURE == "loaded";
+          assert host.config.environment.variables.HOST_PRIORITY == "owner";
+          builtins.seq host.config.system.build.toplevel.drvPath (pkgs.writeText "host-helper" "ok");
         image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
