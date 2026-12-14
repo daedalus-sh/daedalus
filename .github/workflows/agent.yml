@@ -121,8 +121,16 @@ jobs:
       - name: Clippy with the controller (Linux)
         if: runner.os == 'Linux'
         run: cargo clippy --locked --features controller --all-targets -- -D warnings
+      # Three tests read the machine they run on (the saved policy, the
+      # Claude login, the running service), so on a self-hosted Mac they
+      # meet the operator's live agent: skipped there until they are
+      # isolated (PLAN.md, "Engine polish").
       - name: Test
-        run: cargo test --locked ${{ runner.os == 'Linux' && '--features controller' || '' }}
+        env:
+          SKIP: ${{ runner.environment == 'self-hosted' && '--skip core::config::tests::the_controller_table_is_the_boxs_policy_and_a_node_ignores_it --skip claude::profile::tests::profile_readers_tolerate_absence_and_copy_by_name --skip tray::tests::the_backing_runs_off_the_ui_thread' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          cargo test --locked ${{ runner.os == 'Linux' && '--features controller' || '' }} -- $SKIP
       # The Mac's app as a release packages it (agent/macos/package.sh),
       # signed ad hoc: the bundle and its icon, the zip, the disk image's
       # window laid out by Finder — then what a Mac runs of it.
