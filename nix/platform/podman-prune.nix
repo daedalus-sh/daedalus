@@ -18,7 +18,7 @@
 # local image that runs no long-lived container (built for ad-hoc runs) —
 # each then a cold pull or a cold build through the mirror at the next start.
 # Kept here, whatever their age: every image a declared container runs
-# (oci-containers), every pinned base (fleet.images, fleet.manualPins) and
+# (oci-containers), always-kept pins and active build bases and
 # every mkLocalImage tag (its build unit's LOCAL_IMAGE). Anything else older
 # than 7 days goes, unless a container uses it (`podman rmi` refuses those)
 # or another image is built on it.
@@ -34,7 +34,7 @@ let
   inherit (config.fleet) operator;
   kept = lib.unique (
     lib.mapAttrsToList (_: c: c.image) config.virtualisation.oci-containers.containers
-    ++ lib.attrValues config.fleet.images
+    ++ map (id: config.fleet.images.${id}) config.fleet.imageRetention.alwaysKeep
     ++ lib.mapAttrsToList (_: p: p.image) config.fleet.manualPins
     ++ lib.concatMap (s: lib.optional (s.environment ? LOCAL_IMAGE) s.environment.LOCAL_IMAGE) (
       lib.attrValues config.systemd.services
@@ -70,11 +70,22 @@ let
   '';
 in
 {
+  options.fleet.imageRetention.alwaysKeep = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = lib.attrNames config.fleet.images;
+    defaultText = lib.literalExpression "builtins.attrNames config.fleet.images";
+    description = ''
+      Pin IDs to retain even when their services are disabled. Defaults to
+      all fleet.images entries. Enabled containers, active build bases and
+      local build outputs are always kept independently of this list.
+    '';
+  };
+
   # OnFailure mail (platform/mail). No dead-man ping: a skipped prune only
   # means disk creeps until the next run — not worth paging over.
-  fleet.monitoredJobs.podman-image-prune = { };
+  config.fleet.monitoredJobs.podman-image-prune = { };
 
-  systemd.services.podman-image-prune = {
+  config.systemd.services.podman-image-prune = {
     description = "Prune unreferenced images from ${operator.user}'s rootless podman store";
     serviceConfig.Type = "oneshot";
     # Runs as root and drops to the operator via setpriv (no PAM session,
@@ -87,7 +98,7 @@ in
     '';
   };
 
-  systemd.timers.podman-image-prune = {
+  config.systemd.timers.podman-image-prune = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "weekly";
