@@ -59,12 +59,12 @@ export async function authorize(): Promise<Authorization> {
   const session = await sessionOf(getRequest())
   const actor: Actor =
     session === null ? { ok: false, reason: NO_ACTOR_REASON } : { ok: true, value: session.email }
-  return decide(actor, session?.groups ?? [], () => localIdentity())
+  return decide(actor, session?.groups ?? [], () => localIdentity(undefined, getRequest()))
 }
 
 /** Whether a request carries either session: the request gate's question. */
 export async function signedIn(request: Request): Promise<boolean> {
-  return (await sessionOf(request)) !== null || (await localIdentity()) !== null
+  return (await sessionOf(request)) !== null || (await localIdentity(undefined, request)) !== null
 }
 
 /**

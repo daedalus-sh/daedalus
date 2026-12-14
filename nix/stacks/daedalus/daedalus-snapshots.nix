@@ -200,18 +200,29 @@ in
     # play; a run landing in the myspeed blackout costs error rows for a day,
     # which the reader renders as "registry did not answer".
     #
-    # OnBootSec because /run is tmpfs: without it a reboot erases the file and
-    # Persistent=true only covers a missed CALENDAR trigger, so the verdicts
-    # would stay blank for up to a day after every boot. The random delay
-    # applies to the boot trigger too, so it stays short: at 4h a rebooted
-    # box showed "no verdict" on every row for hours.
+    # The random delay stays short: at 4h a rebooted box showed "no verdict"
+    # on every row for hours.
     systemd.timers.daedalus-image-freshness = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "daily";
         RandomizedDelaySec = "30min";
-        OnBootSec = "15min";
         Persistent = true;
+      };
+    };
+
+    # A run after every boot, in a timer of its own, because /run is tmpfs: a
+    # reboot erases the verdicts, and Persistent=true only covers a missed
+    # CALENDAR trigger. OnBootSec used to sit in the timer above, and on
+    # 2026-12-14 it did not fire after a reboot (systemd listed the boot
+    # trigger as spent beside the persistent calendar one), so Updates showed
+    # nothing behind until the next day. A timer with nothing but OnBootSec
+    # has no such state to get wrong.
+    systemd.timers.daedalus-image-freshness-boot = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "15min";
+        Unit = "daedalus-image-freshness.service";
       };
     };
 

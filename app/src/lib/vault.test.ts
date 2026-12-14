@@ -30,6 +30,15 @@ describe('ciphertextError', () => {
     expect(ciphertextError(sopsFile({ note: VALUE }), VALUE)).toMatch(/value itself/)
   })
 
+  it('accepts a one-letter value, which any ciphertext may contain by chance', () => {
+    expect(ciphertextError(sopsFile(), 'x')).toBeNull()
+    expect(ciphertextError(sopsFile(), 'a')).toBeNull()
+  })
+
+  it('refuses a short value carried whole', () => {
+    expect(ciphertextError(sopsFile({ note: 'hunter2' }), 'hunter2')).toMatch(/value itself/)
+  })
+
   it('refuses a file with no recipient or no MAC', () => {
     expect(ciphertextError(sopsFile({ sops: { age: [], mac: 'ENC[x]' } }), VALUE)).toMatch(
       /recipient/,

@@ -153,12 +153,19 @@ async function dirBytes(dir: string): Promise<number | null> {
   }
 }
 
+/**
+ * The name `shot` gives a run: its start time, then its label. Only such a
+ * directory is a run; anything else under runs/ (a folder named by hand) is
+ * neither listed here nor served by api.shot-run.
+ */
+export const RUN_ID = /^[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]+$/
+
 /** The newest run directory — run ids sort chronologically by construction. */
 async function latestRun(runsDir: string): Promise<ShotterData['latest']> {
   let ids: string[]
   try {
     ids = (await readdir(runsDir, { withFileTypes: true }))
-      .filter((e) => e.isDirectory())
+      .filter((e) => e.isDirectory() && RUN_ID.test(e.name))
       .map((e) => e.name)
       .sort()
   } catch {

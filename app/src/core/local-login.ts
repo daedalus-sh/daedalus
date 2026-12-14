@@ -115,8 +115,12 @@ export type LocalLoginStore = {
     delete(key: string): Promise<void>
   }
   session: {
-    /** The username the request's cookie names, or null. Never sets a cookie. */
-    read(): Promise<string | null>
+    /**
+     * The username the request's cookie names, or null. Never sets a cookie.
+     * Given the request, the cookie and the scheme are read from it rather
+     * than from the ambient h3 event (see cookieOf).
+     */
+    read(request?: Request): Promise<string | null>
     write(username: string): Promise<void>
     clear(): Promise<void>
   }
@@ -159,6 +163,34 @@ const sealConfig = (password: string, secure: boolean): SealConfig => ({
 })
 
 /** The real store, over the request this server function is running inside. */
+/**
+ * Cookie `name` from the request's own header. The request gate runs as
+ * request middleware, and reading the session there through the ambient h3
+ * event is what let a browser signed in locally loop /login → / → /apps →
+ * /login: the gate saw no session where /login's loader saw one. The IdP
+ * session was always read from the request (core/session.ts); this one now is
+ * too.
+ */
+function cookieOf(request: Request, name: string): string | undefined {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const eq = part.indexOf('=')
+    if (eq < 0 || part.slice(0, eq).trim() !== name) continue
+    const raw = part.slice(eq + 1).trim()
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
+  return undefined
+}
+
+/** The scheme the browser used: the proxy's x-forwarded-proto, else the URL's. */
+function requestIsSecure(request: Request): boolean {
+  const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  return (forwarded ?? new URL(request.url).protocol.replace(':', '')) === 'https'
+}
+
 export function defaultStore(): LocalLoginStore {
   const settings = { read: readSetting, write: writeSetting, delete: deleteSetting }
   const secure = () => getRequestProtocol({ xForwardedProto: true }) === 'https'
@@ -175,13 +207,15 @@ export function defaultStore(): LocalLoginStore {
     },
     settings,
     session: {
-      read: async () => {
-        const sealed = getCookie(SESSION_NAME)
+      read: async (request) => {
+        const sealed =
+          request === undefined ? getCookie(SESSION_NAME) : cookieOf(request, SESSION_NAME)
         if (sealed === undefined || sealed === '') return null
         const secret = await sessionSecret(settings, false)
         if (secret === null) return null
         try {
-          const s = await unsealSession(sealConfig(secret, secure()), sealed)
+          const isSecure = request === undefined ? secure() : requestIsSecure(request)
+          const s = await unsealSession(sealConfig(secret, isSecure), sealed)
           const user = (s.data as SessionData | undefined)?.user
           return typeof user === 'string' && user !== '' ? user : null
         } catch {
@@ -236,9 +270,10 @@ export type LocalIdentity = { actor: string; username: string }
  */
 export async function localIdentity(
   store: LocalLoginStore = defaultStore(),
+  request?: Request,
 ): Promise<LocalIdentity | null> {
   if (!(await store.enabled())) return null
-  const username = await store.session.read()
+  const username = await store.session.read(request)
   if (username === null) return null
   const row = await store.admins.find(username)
   if (row === null) return null

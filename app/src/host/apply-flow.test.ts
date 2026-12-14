@@ -34,6 +34,12 @@ vi.mock('../lib/apps/manifest-map', () => ({
   toRegistryExport: () => ({ schemaVersion: 3, apps: {} }),
 }))
 vi.mock('./nix-manifest', () => ({ manifestEntries: async () => [] }))
+vi.mock('./contract/domains/apps', () => ({
+  nixApps: async () => ({
+    available: false,
+    data: { nixManaged: {}, operatorSecretApps: [], operatorSecretHashes: {} },
+  }),
+}))
 // The machines ride every Apply as nodes.json; none here, so the render is
 // the empty document and "changed" is whether the temp site dir holds it.
 vi.mock('../lib/repo/nodes', () => ({ nodesForFile: async () => [] }))

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createFileRoute } from '@tanstack/react-router'
 import { env } from '../host/env'
+import { RUN_ID } from '../lib/dashboard/shotter'
 
 // Serves one screenshot out of a shotter run directory, for the thumbnails
 // on the Claude page. Proxied through here rather than pointed at directly
@@ -11,7 +12,6 @@ import { env } from '../host/env'
 // The two patterns are the whole traversal defence: no separator can appear,
 // so `join` below cannot leave the run directory, and anything the runner
 // would not have named this way is a miss rather than a probe result.
-const RUN_ID = /^[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]+$/
 const SHOT_FILE = /^[A-Za-z0-9._-]+\.png$/
 
 export const Route = createFileRoute('/api/shot-run/$run/$file')({

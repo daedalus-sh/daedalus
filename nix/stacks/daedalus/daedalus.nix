@@ -60,12 +60,16 @@ let
   #
   # The site directory is handed in rather than derived from the library's
   # location — same argument as the other consumer, spelled out in the library.
-  operatorSecretApps = lib.attrNames (
-    import ../../platform/lib/operator-secrets-lib.nix {
-      inherit lib;
-      site = config.fleet.site.source;
-    }
-  );
+  operatorSecretFiles = import ../../platform/lib/operator-secrets-lib.nix {
+    inherit lib;
+    site = config.fleet.site.source;
+  };
+  operatorSecretApps = lib.attrNames operatorSecretFiles;
+  # The sha256 of each file as this generation was built from it. A secret
+  # written from the page is a commit, not running state; the Apply preview
+  # hashes the committed file and lists the app as changed until a rebuild
+  # catches up (app/src/host/apply-flow.ts, secretChanges).
+  operatorSecretHashes = lib.mapAttrs (_: builtins.hashFile "sha256") operatorSecretFiles;
 
   # daedalus's own registry entry — ./self.json, the same entry schema as one
   # apps.json value, mapped through the same platform/lib/registry-lib.nix the
@@ -465,7 +469,7 @@ in
         inherit (config.fleet.apps.daedalus) image;
         deploy.enable = config.fleet.apps.daedalus.deploy.enable;
       };
-      inherit operatorSecretApps;
+      inherit operatorSecretApps operatorSecretHashes;
     };
 
     # An image built on the box is built before the container starts

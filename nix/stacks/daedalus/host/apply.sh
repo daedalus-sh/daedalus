@@ -212,7 +212,22 @@ site_stage "${WRITTEN[@]}" || fail committing "git add failed"
 
 WRITTEN_PATHS=()
 for w in "${WRITTEN[@]}"; do WRITTEN_PATHS+=("$SITE_DIR/$w"); done
-if [ -n "$(site_toplevel)" ] && git_op "$SITE_DIR" diff --quiet HEAD -- "${WRITTEN_PATHS[@]}" 2>/dev/null; then
+
+# An app secret written from the page is committed at once by secret-set.sh,
+# so nothing this Apply writes moves, and yet the running generation does not
+# carry it: true when site/vault/apps differs between the revision the running
+# system was built from and HEAD. An unknown revision counts as pending, since
+# a rebuild with nothing to do costs only time.
+secrets_pending() {
+  local rev
+  rev="$(/run/current-system/sw/bin/nixos-version --configuration-revision 2>/dev/null || true)"
+  rev="${rev%-dirty}"
+  [ -n "$rev" ] || return 0
+  ! git_op "$SITE_DIR" diff --quiet "$rev" HEAD -- "$SITE_DIR/vault/apps" 2>/dev/null
+}
+
+if [ -n "$(site_toplevel)" ] && git_op "$SITE_DIR" diff --quiet HEAD -- "${WRITTEN_PATHS[@]}" 2>/dev/null &&
+  ! secrets_pending; then
   write_status "done" "no-change" ""
   exit 0
 fi

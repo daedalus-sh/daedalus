@@ -76,6 +76,9 @@ export function jsonVaultValuesError(file: VaultJsonFile, values: unknown): stri
   return null
 }
 
+/** Below this length a value can turn up inside ciphertext by chance (see ciphertextError). */
+const LEAK_SEARCH_MIN = 16
+
 type SopsMeta = { age?: unknown; mac?: unknown }
 
 function metadataError(sops: SopsMeta | undefined): string | null {
@@ -91,14 +94,26 @@ function metadataError(sops: SopsMeta | undefined): string | null {
  * captured its usage text as the "ciphertext" — so the output is checked for
  * the shape of a real one: an encrypted `data`, at least one age recipient, a
  * MAC. And it must not contain the value, whatever else it is.
+ *
+ * A value shorter than LEAK_SEARCH_MIN is looked for only as a whole string
+ * of the document: a one-letter secret sits inside any ciphertext by chance,
+ * and a substring search refused every such value. A longer one is searched
+ * for anywhere, in the raw output and in every parsed string.
  */
 export function ciphertextError(out: string, plaintext: string): string | null {
-  if (plaintext !== '' && out.includes(plaintext)) return 'the output contains the value itself'
+  const anywhere = plaintext.length >= LEAK_SEARCH_MIN
+  if (anywhere && out.includes(plaintext)) return 'the output contains the value itself'
   let doc: unknown
   try {
     doc = JSON.parse(out)
   } catch {
     return 'sops did not produce a sops file'
+  }
+  if (
+    plaintext !== '' &&
+    stringsIn(doc).some((s) => s === plaintext || (anywhere && s.includes(plaintext)))
+  ) {
+    return 'the output contains the value itself'
   }
   const d = doc as { data?: unknown; sops?: SopsMeta } | null
   if (d === null || typeof d !== 'object') return 'sops did not produce a sops file'
