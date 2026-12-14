@@ -75,6 +75,12 @@
     },
     "santree": null,
     "runners": null,
+    "allow": {
+      "entries": null,
+      "unknown": [],
+      "policy_refused": [],
+      "commands_refused": []
+    },
     "controller": {
       "address": "box.lan:7788",
       "found_via": "config",

@@ -89,6 +89,7 @@ const errorCode = oneOf<ErrorCode>({
   not_found: true,
   santree_off: true,
   host_key_changed: true,
+  refused: true,
   unknown: true,
 })
 

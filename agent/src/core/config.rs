@@ -57,6 +57,11 @@
 //! them. `updates` decides whether a
 //! newer release is installed: `self` installs it, `report` only says on
 //! the status page that one is available.
+//! `allow` names what this machine accepts from the box — Claude sessions,
+//! remote control, runners, model hosting, santree, the game readers,
+//! screenshots — and is the machine's bound on the box's policy and
+//! commands; its entries, and how a refusal shows, are allow.rs's. Absent,
+//! everything is allowed.
 //! How Claude remote control runs is not a knob: always as a job of the OS
 //! that outlives the agent (jobs/). `install` writes the first five keys, and the controller's two when it
 //! is given them.
@@ -169,6 +174,10 @@ pub struct Config {
     /// environment's `DAEDALUS_AGENT_DATA_DIR` wins over it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
+    /// What this machine accepts from the box (allow.rs), as written: the
+    /// entries' names. Absent means everything; read with `Config::allow`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Vec<String>>,
     /// The controller's own policy and its local API; ignored on a node.
     #[serde(skip_serializing_if = "is_default")]
     pub controller: ControllerConfig,
@@ -394,6 +403,7 @@ impl Default for Config {
             mode: Mode::default(),
             telemetry: TelemetryLevel::default(),
             updates: UpdateMode::default(),
+            allow: None,
             data_dir: None,
             controller: ControllerConfig::default(),
         }
@@ -466,6 +476,11 @@ impl Config {
             Mode::Controller => self.controller.metrics_listen,
             Mode::Node => None,
         }
+    }
+
+    /// `allow`, read (allow.rs).
+    pub fn allow(&self) -> crate::core::allow::Allow {
+        crate::core::allow::Allow::of(self.allow.as_deref())
     }
 
     pub fn update_interval(&self) -> Duration {
@@ -751,6 +766,31 @@ mod tests {
     /// What `install` writes without `--controller` or `--pin`, byte for byte.
     const WRITTEN_BY_INSTALL: &str =
         "update_check_secs = 600\nlog_level = \"info\"\nsearch_domains = []\nupdates = \"self\"\n";
+
+    /// `allow`: absent is everything (and `install` never writes it), a list
+    /// is that list, and a name this agent does not know stops nothing.
+    #[test]
+    fn allow_is_absent_by_default_and_read_as_a_list() {
+        use crate::core::allow::Entry;
+        let none: Config = toml::from_str(WRITTEN_BY_INSTALL).unwrap();
+        assert_eq!(none.allow, None);
+        assert!(Entry::ALL.iter().all(|e| none.allow().permits(*e)));
+        let some: Config =
+            toml::from_str("allow = [\"runners\", \"league\", \"later_feature\"]").unwrap();
+        let a = some.allow();
+        assert_eq!(a.entries(), Some(vec![Entry::Runners, Entry::League]));
+        assert_eq!(a.unknown(), ["later_feature"]);
+        assert!(!a.permits(Entry::Screenshots));
+        let empty: Config = toml::from_str("allow = []").unwrap();
+        assert!(Entry::ALL.iter().all(|e| !empty.allow().permits(*e)));
+        // Not a list of names: an error, as any key with the wrong value.
+        assert!(toml::from_str::<Config>("allow = \"runners\"").is_err());
+        // A pairing edits its own keys and leaves `allow` as it was.
+        let text = "allow = [\"santree\"]\n";
+        let edited = set_top_level_keys(text, &[("controller_pin", "x")]).unwrap();
+        let back: Config = toml::from_str(&edited).unwrap();
+        assert_eq!(back.allow, Some(vec!["santree".to_string()]));
+    }
 
     #[test]
     fn install_writes_the_defaults_and_they_parse_back() {

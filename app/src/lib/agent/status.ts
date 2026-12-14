@@ -1,5 +1,7 @@
 import type {
   Accessory,
+  AllowEntry,
+  AllowView,
   App,
   Battery,
   Browser,
@@ -224,6 +226,7 @@ const errorCode = oneOf({
   not_found: true,
   santree_off: true,
   host_key_changed: true,
+  refused: true,
   unknown: true,
 })
 
@@ -274,6 +277,32 @@ export const runnersReport = reads<RunnersReport>()(
   }),
 )
 
+/** What the machine accepts from the box (agent core/allow.rs): absent from an agent before 0.39, which accepted everything. */
+const allowEntry = oneOf<AllowEntry>({
+  claude_sessions: true,
+  remote_control: true,
+  runners: true,
+  providers: true,
+  santree: true,
+  league: true,
+  aoe: true,
+  screenshots: true,
+})
+const allowView = reads<AllowView>()(
+  obj({
+    entries: nullable(arrayOf(allowEntry)),
+    unknown: arrayOf(str),
+    policy_refused: arrayOf(allowEntry),
+    commands_refused: arrayOf(obj({ entry: allowEntry, what: str, at: str, count: int })),
+  }),
+)
+const everythingAllowed: AllowView = {
+  entries: null,
+  unknown: [],
+  policy_refused: [],
+  commands_refused: [],
+}
+
 /** The status document (shared.rs `StatusDocument`). */
 export const statusDocument = reads<StatusDocument>()(
   obj({
@@ -302,6 +331,7 @@ export const statusDocument = reads<StatusDocument>()(
     settings: machineSettings,
     santree: nullable(santreeDoor),
     runners: optional(nullable(runnersReport), null),
+    allow: optional(allowView, everythingAllowed),
     controller: nullable(link),
     last_update_check: nstr,
     last_update_result: nstr,

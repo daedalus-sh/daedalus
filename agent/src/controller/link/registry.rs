@@ -110,7 +110,7 @@ struct Conn {
     /// The address it came from, as the limits count it (`ip_bucket`).
     bucket: IpAddr,
     /// Commands sent and not yet acknowledged, by request id.
-    acks: HashMap<u64, SyncSender<Result<(), String>>>,
+    acks: HashMap<u64, SyncSender<Result<(), ApiError>>>,
 }
 
 /// A machine, as observed.
@@ -395,6 +395,17 @@ fn light_hello(h: &Hello) -> bool {
 }
 
 /// What a verb for a light node answers: it takes none.
+/// A machine's error answer, for the app: `unavailable` with its words —
+/// unless the machine's own `allow` refused it (core/allow.rs), whose
+/// `refused` code is kept so the app can say "refused by the machine".
+fn refused_by(id: &str, e: ApiError) -> ApiError {
+    let code = match e.code {
+        ErrorCode::Refused => ErrorCode::Refused,
+        _ => ErrorCode::Unavailable,
+    };
+    ApiError::new(code, format!("machine {id} refused it: {}", e.msg))
+}
+
 fn light_takes_none(id: &str) -> ApiError {
     ApiError::new(
         ErrorCode::Unsupported,
@@ -918,7 +929,7 @@ impl Registry {
     }
 
     /// The machine answered request `req` on connection `conn_id`.
-    pub(super) fn ack(&self, id: &str, conn_id: u64, req: u64, result: Result<(), String>) {
+    pub(super) fn ack(&self, id: &str, conn_id: u64, req: u64, result: Result<(), ApiError>) {
         let mut reg = self.lock();
         let Some(conn) = reg
             .nodes
@@ -1130,10 +1141,7 @@ impl Registry {
                 delivered: true,
                 queued: false,
             }),
-            Ok(Err(msg)) => Err(ApiError::new(
-                ErrorCode::Unavailable,
-                format!("machine {id} refused it: {msg}"),
-            )),
+            Ok(Err(e)) => Err(refused_by(id, e)),
             // The connection ended before an answer: keep it for the next.
             Err(RecvTimeoutError::Disconnected) => {
                 let mut reg = self.lock();
@@ -1470,10 +1478,7 @@ impl Registry {
         drop(reg);
         match rx.recv_timeout(self.limits.ack_timeout) {
             Ok(Ok(())) => Ok(()),
-            Ok(Err(msg)) => Err(ApiError::new(
-                ErrorCode::Unavailable,
-                format!("machine {id} refused it: {msg}"),
-            )),
+            Ok(Err(e)) => Err(refused_by(id, e)),
             Err(RecvTimeoutError::Disconnected) => Err(ApiError::new(
                 ErrorCode::Unavailable,
                 format!("machine {id} left before acknowledging it"),

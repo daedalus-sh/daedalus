@@ -2626,3 +2626,91 @@ fn a_light_node_is_sent_no_policy_and_only_its_telemetry_is_kept() {
         "{line}"
     );
 }
+
+/// A machine whose config.toml has `allow`: what the box's policy asks of it
+/// beyond the list reads as off on the machine, a command it needs is
+/// answered `refused` (and the controller keeps that code for the app),
+/// and both reach the box in the machine's status document. What `allow`
+/// names, and what is no entry (the update check), still goes through.
+#[test]
+fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
+    use crate::core::allow::{Allow, Entry};
+    let ctl = controller(fast());
+    let nid = id(41);
+    let policy = crate::link::wire::Policy {
+        runners: crate::link::wire::RunnersPolicy {
+            enabled: true,
+            ..Default::default()
+        },
+        ..claude_policy()
+    };
+    approve(&ctl.registry, &nid, policy.clone());
+    let shared = node_shared();
+    // Everything but remote control, the runners and Claude's sessions.
+    let list: Vec<String> = Entry::ALL
+        .iter()
+        .filter(|e| {
+            !matches!(
+                e,
+                Entry::RemoteControl | Entry::Runners | Entry::ClaudeSessions
+            )
+        })
+        .map(|e| e.name().to_string())
+        .collect();
+    shared.settings.set_allow(Allow::of(Some(&list)));
+    let node = spawn_node(
+        target(&ctl, pin_of(&ctl.id)),
+        nid.clone(),
+        Arc::clone(&shared),
+        "allow",
+    );
+    wait_for("the policy", 5, || shared.settings.raw_policy() == policy);
+    let taken = shared.settings.policy();
+    assert!(!taken.claude_remote_control && !taken.runners.enabled);
+    assert_eq!(taken.claude_workdir.as_deref(), Some("/work"));
+
+    // Refused: the code survives the controller.
+    let e = ctl
+        .registry
+        .command(&nid.node_id(), Command::ClaudeRestart)
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Refused, "{}", e.msg);
+    assert!(e.msg.contains("remote_control"), "{}", e.msg);
+    assert!(!shared.claude.instruction_waiting());
+    let e = ctl
+        .registry
+        .claude_session(
+            &nid.node_id(),
+            crate::claude::SessionAction::Resume,
+            "abdda3a9-0cb2-43f1-b13e-37f25a755fce",
+        )
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Refused, "{}", e.msg);
+    // No entry at all: through.
+    assert!(ctl
+        .registry
+        .command(&nid.node_id(), Command::CheckUpdate)
+        .is_ok());
+
+    // The box's copy of the status page says what was refused.
+    wait_for("the refusals on the box", 5, || {
+        summary(&ctl, &nid)
+            .and_then(|s| s.status)
+            .is_some_and(|d| d.allow.commands_refused.len() == 2)
+    });
+    let doc = summary(&ctl, &nid).unwrap().status.unwrap();
+    assert_eq!(
+        doc.allow.policy_refused,
+        [Entry::RemoteControl, Entry::Runners]
+    );
+    assert_eq!(doc.allow.entries.as_ref().map(Vec::len), Some(5));
+    let what: Vec<&str> = doc
+        .allow
+        .commands_refused
+        .iter()
+        .map(|r| r.what.as_str())
+        .collect();
+    assert_eq!(what, ["claude_restart", "claude_session"]);
+    assert!(!doc.policy.claude_remote_control);
+    node.stop();
+}

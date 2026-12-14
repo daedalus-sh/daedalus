@@ -3,6 +3,7 @@
 //! machine's facts, the log, and the shared state the service's threads
 //! hold (shared/) with the status document built from it.
 
+pub mod allow;
 pub mod config;
 pub mod dashboard;
 pub mod facts;

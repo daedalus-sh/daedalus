@@ -101,6 +101,10 @@ pub(super) fn handle(
         )),
         R::SettingsSet(p) => settings_set(shared, peer, p, &crate::core::paths::config_path()),
         R::ScreenPost(p) => {
+            // Not taken where `allow` refuses screenshots (core/allow.rs).
+            shared
+                .settings
+                .check_allowed(crate::core::allow::Entry::Screenshots, "screen.post")?;
             shared.screen.post(*p).map_err(bad)?;
             Ok(Value::Null)
         }

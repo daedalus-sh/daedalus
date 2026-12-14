@@ -72,6 +72,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::core::allow::Entry;
 use crate::core::config::Config;
 use crate::core::shared::Shared;
 use crate::core::state::now_rfc3339;
@@ -959,6 +960,37 @@ fn take_provider_power(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiEr
     Ok(Accepted { accepted: true })
 }
 
+/// The `allow` entry a request from the box needs (core/allow.rs), and the
+/// name its refusal is noted under: a link method, or `command`'s
+/// instruction. None for what needs none — the update check, a runner's
+/// stop (it only ends one), anything else.
+pub(crate) fn entry_for(m: &str, p: &Value) -> Option<(Entry, String)> {
+    let entry = match m {
+        name::CLAUDE_SESSION => Entry::ClaudeSessions,
+        name::PROVIDER_MODEL | name::PROVIDER_INSTALL | name::PROVIDER_POWER => Entry::Providers,
+        name::RUNNER_START => Entry::Runners,
+        name::COMMAND => {
+            let c = serde_json::from_value::<CommandParams>(p.clone())
+                .ok()?
+                .command;
+            return match c {
+                Command::CheckUpdate => None,
+                Command::ClaudeUpdate => Some((Entry::ClaudeSessions, "claude_update".into())),
+                Command::ClaudeRestart => Some((Entry::RemoteControl, "claude_restart".into())),
+            };
+        }
+        _ => return None,
+    };
+    Some((entry, m.to_string()))
+}
+
+/// The refusal to answer a request from the box with, when this machine's
+/// `allow` does not name what it needs; noted for the status page.
+fn refused_here(shared: &Shared, m: &str, p: &Value) -> Option<ApiError> {
+    let (entry, what) = entry_for(m, p)?;
+    shared.settings.check_allowed(entry, &what).err()
+}
+
 /// Apply one command from the controller; the answer's body or an error.
 fn take_command(shared: &Shared, p: Value, claude_update: bool) -> Result<Accepted, ApiError> {
     let params: CommandParams = serde_json::from_value(p)
@@ -1134,82 +1166,89 @@ fn converse(
             },
             Ok(Incoming::Request(Request { id, m, p })) => {
                 let mut rotated = None;
-                let answer = match m.as_str() {
-                    // Whatever the machine's standing: the key it trusts
-                    // hands over to another (module doc).
-                    name::ROTATE => match take_rotate(&peer.0, p).and_then(|new| {
-                        (peer.1)(&new).map(|()| new).map_err(|e| {
-                            ApiError::new(ErrorCode::Internal, format!("re-pinning: {e}"))
-                        })
-                    }) {
-                        Ok(new) => {
-                            rotated = Some((digest(&peer.0), digest(&new)));
-                            Response::ok(id, &Accepted { accepted: true })
+                let answer = if let Some(e) = (state == NodeState::Approved)
+                    .then(|| refused_here(shared, &m, &p))
+                    .flatten()
+                {
+                    Response::err(Some(id), e)
+                } else {
+                    match m.as_str() {
+                        // Whatever the machine's standing: the key it trusts
+                        // hands over to another (module doc).
+                        name::ROTATE => match take_rotate(&peer.0, p).and_then(|new| {
+                            (peer.1)(&new).map(|()| new).map_err(|e| {
+                                ApiError::new(ErrorCode::Internal, format!("re-pinning: {e}"))
+                            })
+                        }) {
+                            Ok(new) => {
+                                rotated = Some((digest(&peer.0), digest(&new)));
+                                Response::ok(id, &Accepted { accepted: true })
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e.msg, "link: refused a controller key rotation");
+                                Response::err(Some(id), e)
+                            }
+                        },
+                        name::COMMAND if state == NodeState::Approved => {
+                            match take_command(shared, p, claude_update) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                        Err(e) => {
-                            tracing::warn!(error = %e.msg, "link: refused a controller key rotation");
-                            Response::err(Some(id), e)
+                        name::CLAUDE_SESSION if state == NodeState::Approved => {
+                            match take_claude_session(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    },
-                    name::COMMAND if state == NodeState::Approved => {
-                        match take_command(shared, p, claude_update) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
+                        name::PROVIDER_MODEL if state == NodeState::Approved => {
+                            match take_provider_model(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    }
-                    name::CLAUDE_SESSION if state == NodeState::Approved => {
-                        match take_claude_session(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
+                        name::PROVIDER_INSTALL if state == NodeState::Approved => {
+                            match take_provider_install(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    }
-                    name::PROVIDER_MODEL if state == NodeState::Approved => {
-                        match take_provider_model(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
+                        name::PROVIDER_POWER if state == NodeState::Approved => {
+                            match take_provider_power(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    }
-                    name::PROVIDER_INSTALL if state == NodeState::Approved => {
-                        match take_provider_install(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
+                        name::RUNNER_START if state == NodeState::Approved => {
+                            match take_runner_start(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    }
-                    name::PROVIDER_POWER if state == NodeState::Approved => {
-                        match take_provider_power(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
+                        name::RUNNER_STOP if state == NodeState::Approved => {
+                            match take_runner_stop(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
                         }
-                    }
-                    name::RUNNER_START if state == NodeState::Approved => {
-                        match take_runner_start(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
-                        }
-                    }
-                    name::RUNNER_STOP if state == NodeState::Approved => {
-                        match take_runner_stop(shared, p) {
-                            Ok(a) => Response::ok(id, &a),
-                            Err(e) => Response::err(Some(id), e),
-                        }
-                    }
-                    name::COMMAND
-                    | name::CLAUDE_SESSION
-                    | name::PROVIDER_MODEL
-                    | name::PROVIDER_INSTALL
-                    | name::PROVIDER_POWER
-                    | name::RUNNER_START
-                    | name::RUNNER_STOP => Response::err(
-                        Some(id),
-                        ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
-                    ),
-                    _ => Response::err(
-                        Some(id),
-                        ApiError::new(
-                            ErrorCode::UnknownMethod,
-                            format!("no method `{m}` on a machine"),
+                        name::COMMAND
+                        | name::CLAUDE_SESSION
+                        | name::PROVIDER_MODEL
+                        | name::PROVIDER_INSTALL
+                        | name::PROVIDER_POWER
+                        | name::RUNNER_START
+                        | name::RUNNER_STOP => Response::err(
+                            Some(id),
+                            ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
                         ),
-                    ),
+                        _ => Response::err(
+                            Some(id),
+                            ApiError::new(
+                                ErrorCode::UnknownMethod,
+                                format!("no method `{m}` on a machine"),
+                            ),
+                        ),
+                    }
                 };
                 let line = serde_json::to_string(&answer).unwrap_or_default();
                 if let Err(e) = tls.send(&line) {
@@ -1266,7 +1305,7 @@ fn converse(
 /// dialling a host that will turn it away — or the other box's). The rest
 /// of the policy stands as it was.
 pub fn drop_santree(shared: &Shared) {
-    let mut p = shared.settings.policy();
+    let mut p = shared.settings.raw_policy();
     if !p.santree && p.session_host.is_none() {
         return;
     }
@@ -1277,10 +1316,11 @@ pub fn drop_santree(shared: &Shared) {
 }
 
 /// The box's decision: into the shared state, and — when it moved — kept on
-/// disk, so the next start begins from it (config.rs `last_policy`). A
-/// moved `agent_pin` asks the updater to look now (node/update/).
+/// disk, so the next start begins from it (config.rs `last_policy`).
+/// Kept as the box sent it: `allow` masks it again at every start. A moved
+/// `agent_pin` asks the updater to look now (node/update/).
 fn apply_policy(shared: &Shared, p: Policy) {
-    let pin_moved = shared.settings.policy().agent_pin != p.agent_pin;
+    let pin_moved = shared.settings.raw_policy().agent_pin != p.agent_pin;
     let changed = shared.settings.set_policy(p.clone());
     if pin_moved {
         tracing::info!(

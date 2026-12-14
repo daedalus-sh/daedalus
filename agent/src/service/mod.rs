@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+use crate::core::allow::Entry;
 use crate::core::{config, facts, logging, paths, state};
 use crate::ipc::local;
 use crate::node::update;
@@ -113,6 +114,13 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
         cfg.initial_policy(),
         stop.clone(),
     );
+    // What this machine accepts from the box (core/allow.rs): the policy is
+    // taken under it from the first read.
+    base.settings.set_allow(cfg.allow());
+    let allow = cfg.allow();
+    if let Some(entries) = allow.entries() {
+        tracing::info!(?entries, unknown = ?allow.unknown(), "allow: config.toml bounds what the box may ask of this machine");
+    }
     // The controller's own key — what every machine pins — and, where
     // `[controller] listen` names an address, the registry of machines and
     // the session host: built before the shared state is, so every reader
@@ -196,7 +204,9 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     }
     // The providers' reader (providers/), wherever there is a link to push
     // what it finds up: on every node, whatever the telemetry level.
-    if role.link {
+    // Not where `allow` refuses model hosting: then the providers are not
+    // read, and the box is told of none (core/allow.rs).
+    if role.link && allow.permits(Entry::Providers) {
         workers
             .spawn("providers", crate::node::providers::run_loop)
             .context("spawning the providers' reader")?;
@@ -209,15 +219,19 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .context("spawning the runners' loop")?;
     }
     // League of Legends (node/league/) and Age of Empires II (node/aoe/),
-    // on a node with a link, unless the
-    // machine reports nothing at all.
+    // on a node with a link, unless the machine reports nothing at all,
+    // each unless `allow` refuses it.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {
-        workers
-            .spawn("league", crate::node::league::run_loop)
-            .context("spawning the League reader")?;
-        workers
-            .spawn("aoe", crate::node::aoe::run_loop)
-            .context("spawning the Age of Empires reader")?;
+        if allow.permits(Entry::League) {
+            workers
+                .spawn("league", crate::node::league::run_loop)
+                .context("spawning the League reader")?;
+        }
+        if allow.permits(Entry::Aoe) {
+            workers
+                .spawn("aoe", crate::node::aoe::run_loop)
+                .context("spawning the Age of Empires reader")?;
+        }
     }
     // The controller's session runs here, in this process (role.rs).
     if role.session_in_service {

@@ -486,6 +486,7 @@ const REFUSALS: ReadonlySet<string> = new Set([
   'forbidden',
   'revoked',
   'santree_off',
+  'refused',
   'too_large',
 ])
 

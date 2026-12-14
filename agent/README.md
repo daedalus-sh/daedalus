@@ -27,7 +27,13 @@ beside it where there is a desktop. It
   Settings › Machines — keep awake, Claude remote control and where,
   providers (port, pinned release, power, startup), santree — and its
   commands (check for updates, update Claude Code, restart Claude). The
-  last policy is kept in `policy.json`, so a restart starts from it;
+  last policy is kept in `policy.json`, so a restart starts from it. What
+  the box may ask is bounded by the machine's own `allow` (see "What the
+  machine accepts");
+- **reads League of Legends and Age of Empires II** while they are played,
+  and takes a picture of the game's window every five seconds, for the
+  box's Gaming pages and their MCP tools — each unless `allow` leaves it
+  out, and none with `telemetry = "off"`;
 - **runs Claude Code's remote control** the way the box runs its own, as a
   job of the OS that outlives the agent, keeps the roster of Claude
   sessions with its three verbs, and brings back the sessions a restart of
@@ -699,11 +705,46 @@ updates = "self"          # self | report: install a newer release, or only say 
 # controller_address = "…" # host:port; absent: DNS
 # controller_pin = "…"     # the controller key's fingerprint; absent: unpaired
 # app_url = "…"            # the app a Mac last logged in to
+# allow = […]              # what the box may ask of this machine; absent: everything
 ```
 
 `minimal` telemetry is the machine and how it is doing — never the drives,
 services, browsers, applications or pending updates; `off` reads nothing.
 The providers are read at every level.
+
+### What the machine accepts
+
+`allow` is the machine's bound on the box: the features it names are the
+only ones the box may turn on here or drive. Absent, everything is
+allowed, as before it existed; `allow = []` refuses all of them. It is
+read when the service starts (restart it after an edit) and nothing on
+the link writes it. `src/core/allow.rs` is the reference.
+
+```toml
+allow = ["claude_sessions", "remote_control", "runners", "providers",
+         "santree", "league", "aoe", "screenshots"]
+```
+
+| entry             | what the box may do here |
+|-------------------|--------------------------|
+| `claude_sessions` | the verbs on Claude sessions, and update Claude Code |
+| `remote_control`  | turn Claude remote control on, and restart it |
+| `runners`         | turn GitHub Actions runners on, and start one |
+| `providers`       | model hosting: the providers' policy, their residency, install and power verbs; the providers are not read at all without it |
+| `santree`         | turn santree on |
+| `league`          | run the League of Legends reader |
+| `aoe`             | run the Age of Empires II reader |
+| `screenshots`     | take and send pictures of a game's window |
+
+Keeping awake, telemetry (its own key), the update check and a controller
+key rotation are not entries. A policy is masked before anything reads it,
+so a refused feature reads as off; a command is answered with the error
+code `refused`, which the controller hands on to the app as it is. The
+status document's `allow` carries the list, the names the agent did not
+know (a typo refuses what it meant, and stops nothing), what the box's
+policy asks that was refused, and each refused command with its time and
+count — the box's copy of it is what its page reads. An entry a later
+release adds is refused where the list does not name it.
 
 ## How an update happens
 

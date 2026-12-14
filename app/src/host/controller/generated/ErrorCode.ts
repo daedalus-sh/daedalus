@@ -3,4 +3,4 @@
 /**
  * The error codes, all of them.
  */
-export type ErrorCode = "bad_request" | "version" | "unknown_method" | "unsupported" | "unavailable" | "busy" | "too_large" | "forbidden" | "revoked" | "internal" | "not_found" | "santree_off" | "host_key_changed" | "unknown";
+export type ErrorCode = "bad_request" | "version" | "unknown_method" | "unsupported" | "unavailable" | "busy" | "too_large" | "forbidden" | "revoked" | "internal" | "not_found" | "santree_off" | "host_key_changed" | "refused" | "unknown";

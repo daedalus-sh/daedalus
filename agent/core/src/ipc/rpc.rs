@@ -232,6 +232,9 @@ pub enum ErrorCode {
     /// The santree socket: the session host proved another key than the
     /// one the box named for it.
     HostKeyChanged,
+    /// The link: this machine's own config.toml does not allow what the
+    /// box asked for (`allow`, core/allow.rs in the agent).
+    Refused,
     /// A code this agent does not know — a newer peer's, read on the link,
     /// whose two ends are released apart.
     #[serde(other)]

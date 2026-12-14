@@ -358,8 +358,12 @@ impl Tray {
         let session = Worker::start(backing)?;
         // Pictures of a game's window (node/league/screen/): the tray is the
         // process in the user's session, which the service is not.
+        // Not where config.toml's `allow` refuses screenshots (core/allow.rs);
+        // the service refuses a picture then too.
         #[cfg(any(windows, target_os = "macos"))]
-        if cfg.telemetry != config::TelemetryLevel::Off {
+        if cfg.telemetry != config::TelemetryLevel::Off
+            && cfg.allow().permits(crate::core::allow::Entry::Screenshots)
+        {
             let _ = std::thread::Builder::new()
                 .name("game-screen".into())
                 .spawn(crate::node::league::screen::run_taker);

@@ -88,6 +88,10 @@ pub struct StatusDocument {
     /// The GitHub runners here (node/runners/), as the box reads them: what
     /// the menu shows of a job. Null before the runners' first look.
     pub runners: Option<crate::node::runners::RunnersReport>,
+    /// What this machine accepts from the box (core/allow.rs): config.toml's
+    /// `allow`, what the box's policy asks that it refused, and the commands
+    /// it refused — what the box's page shows as "refused by the machine".
+    pub allow: crate::core::allow::View,
     /// The connection to the controller (link/): its address, both
     /// fingerprints, and what went wrong. Null on the controller itself.
     pub controller: Option<LinkStatus>,
@@ -126,6 +130,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         settings,
         santree: santree_door(shared),
         runners: shared.runners.get(),
+        allow: shared.settings.allow_view(),
         controller: shared.link.status(),
         state: shared.state.get(),
     }

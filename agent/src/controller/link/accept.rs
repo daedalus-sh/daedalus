@@ -380,7 +380,7 @@ fn converse(
                                 }
                             }
                         }
-                        registry.ack(id, conn_id, req, result.map(|_| ()).map_err(|e| e.msg));
+                        registry.ack(id, conn_id, req, result.map(|_| ()));
                     }
                     Ok(Incoming::Request(Request { id: rid, m, .. }))
                         if m == name::LEAVE && registry.is_approved(id) =>
