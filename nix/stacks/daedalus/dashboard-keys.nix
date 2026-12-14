@@ -26,7 +26,7 @@ let
   # Integrations, which seals it into site/vault/. Until that first Apply
   # there is no file, nothing is declared, and the Apps page says Vercel is
   # not connected.
-  vercelVault = "${config.fleet.site.source}/vault/vercel-api-token.sops";
+  vercelVault = "${config.fleet.site.runtimeSource}/vault/vercel-api-token.sops";
   haveVercel = builtins.pathExists vercelVault;
 
   # <n> in the store → DASH_<n> in the container's environment: every key a

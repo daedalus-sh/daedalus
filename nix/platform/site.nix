@@ -65,6 +65,19 @@ let
     if builtins.pathExists nodesFile then builtins.fromJSON (builtins.readFile nodesFile) else null;
   nodesSchemaVersions = [ 1 ];
 
+  modulesFile = "${cfg.site.source}/modules.json";
+  policy =
+    if builtins.pathExists modulesFile then
+      import ./lib/modules-lib.nix { inherit lib; } {
+        source = builtins.readFile modulesFile;
+        declarations = options.fleet.modules;
+      }
+    else
+      {
+        modules = { };
+        warnings = [ ];
+      };
+
   # site.json `modules.enabled` — the switches the control plane flips.
   #
   # An object, id → bool, holding ONLY the modules the operator moved from
@@ -72,7 +85,7 @@ let
   # module the document does not name keeps whatever the host's own files
   # say, so an old document changes nothing. A named id becomes a definition
   # of `fleet.modules.<id>.enable` at priority 60 — stronger than the plain
-  # definition in a host's `host/modules.nix` or a stack's `default = true`,
+  # definition in `modules.json`, host Nix or a stack default,
   # weaker than a `mkForce` a host writes on purpose. Two things are refused
   # at eval rather than crashing it: an id no imported module declares (a
   # document from a box that runs a stack this one lacks), and a structural
@@ -173,6 +186,23 @@ in
           A path for HOST AGENTS only. The module side reads `fleet.site.source`,
           which is the same directory as nix sees it — a store path.
         '';
+      };
+
+      # Registry snapshots and vault consumers embed the directory store path.
+      # Keep evaluation-only policy out of that path so moving a switch to
+      # JSON cannot invalidate every secret manifest or snapshot unit.
+      runtimeSource = lib.mkOption {
+        internal = true;
+        readOnly = true;
+        type = lib.types.path;
+        default =
+          if builtins.isPath cfg.site.source && builtins.pathExists modulesFile then
+            builtins.path {
+              path = cfg.site.source;
+              filter = path: _: path != toString (cfg.site.source + "/modules.json");
+            }
+          else
+            cfg.site.source;
       };
 
       source = lib.mkOption {
@@ -318,6 +348,14 @@ in
 
   config = lib.mkMerge [
     {
+      fleet.modules = policy.modules;
+      inherit (policy) warnings;
+      assertions = lib.mapAttrsToList (id: _: {
+        assertion = !(builtins.elem id cfg.structuralModules) || cfg.modules.${id}.enable;
+        message = "site/modules.json modules.${id}.enabled cannot disable a structural module";
+      }) policy.modules;
+    }
+    {
       # The engine's spine, structural on every host.
       fleet.structuralModules = [
         "app-db"
@@ -350,7 +388,7 @@ in
         webApps = lib.mapAttrs (_: webOverride) siteWeb;
 
         # The app registry, beside site.json.
-        registry.file = "${cfg.site.source}/apps.json";
+        registry.file = "${cfg.site.runtimeSource}/apps.json";
 
         # Fields picked by name, for the reason `nodes` gives below.
         site.players = lib.mapAttrs (
@@ -445,7 +483,7 @@ in
       # Scopes it needs: Zone:Read + DNS:Edit (all zones) and Account "Cloudflare
       # One Connector: cloudflared" Read (daedalus's tunnel panels).
       sops.secrets."cloudflare-api-token" = {
-        sopsFile = "${cfg.site.source}/vault/cloudflare-api-token.sops";
+        sopsFile = "${cfg.site.runtimeSource}/vault/cloudflare-api-token.sops";
         format = "binary";
       };
       sops.templates."cloudflare-api-token.env" = {

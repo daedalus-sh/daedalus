@@ -179,6 +179,7 @@
       };
 
       checks.${system} = {
+        module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
 
         # example-host/ — a stranger's smallest host — EVALUATED as written:
