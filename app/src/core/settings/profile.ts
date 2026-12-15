@@ -319,10 +319,14 @@ export async function uploadPicture(
     new Blob([bytes], { type: picture.contentType }),
     picture.contentType === 'image/png' ? 'picture.png' : 'picture.jpg',
   )
-  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
-    method: 'PUT',
-    body: form,
-  })
+  const r = await pocket(
+    ctx,
+    `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`,
+    {
+      method: 'PUT',
+      body: form,
+    },
+  )
   if (!r.ok) throw refusal(r.reason)
   pictureChanged(found.value.id)
 }
@@ -331,9 +335,13 @@ export async function uploadPicture(
 export async function resetPicture(ctx: Ctx, who: Who): Promise<void> {
   const found = await findUser(ctx, who)
   if (!found.ok) throw refusal(found.reason)
-  const r = await pocket(ctx, `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`, {
-    method: 'DELETE',
-  })
+  const r = await pocket(
+    ctx,
+    `/api/admin/users/${encodeURIComponent(found.value.id)}/profile-picture`,
+    {
+      method: 'DELETE',
+    },
+  )
   if (!r.ok) throw refusal(r.reason)
   pictureChanged(found.value.id)
 }

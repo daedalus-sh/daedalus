@@ -10,6 +10,7 @@ import {
   recordOf,
   str,
 } from '../../../lib/contract/decode'
+import { vpnEgress } from '../../../lib/contract/vpn-egress'
 import { env } from '../../env'
 import { readSnapshot } from '../snapshot'
 
@@ -18,7 +19,7 @@ import { readSnapshot } from '../snapshot'
 // live collision check, the reserved labels (fleet.reservedLabels), direct
 // ingress, and the VPN egress map
 // (fleet.vpnEgress, with each tunnel's tenants added by
-// nix/stacks/daedalus/daedalus.nix from their own netns flags).
+// nix/stacks/daedalus/daedalus.nix from declared namespace ownership).
 
 const ns = optional(nullable(str), null)
 
@@ -39,18 +40,7 @@ export type PublishingFacts = {
   /** Labels under the domain no app may take (fleet.reservedLabels), each with why. */
   reservedLabels: Record<string, string>
   directIngress: { name: string; port: number; proto: string; note: string }[]
-  vpnEgress: {
-    container: string
-    exporter: string
-    job: string
-    controlPort: number
-    subject: string
-    provider: string
-    keyExpiry: string
-    runbook: string
-    portForwarding: boolean
-    tenants: string[]
-  }[]
+  vpnEgress: ReturnType<typeof vpnEgress>[]
 }
 
 const shape = obj({
@@ -72,23 +62,7 @@ const shape = obj({
     arrayOf(obj({ name: str, port: num, proto: str, note: optional(str, '') })),
     [],
   ),
-  vpnEgress: optional(
-    arrayOf(
-      obj({
-        container: str,
-        exporter: str,
-        job: str,
-        controlPort: num,
-        subject: optional(str, ''),
-        provider: optional(str, ''),
-        keyExpiry: optional(str, ''),
-        runbook: optional(str, ''),
-        portForwarding: optional(bool, false),
-        tenants: optional(arrayOf(str), []),
-      }),
-    ),
-    [],
-  ),
+  vpnEgress: optional(arrayOf(vpnEgress), []),
 })
 
 const EMPTY: PublishingFacts = {

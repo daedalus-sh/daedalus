@@ -1,5 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
+import { controlOrigin } from '../../../lib/contract/vpn-egress'
 import {
   type CommitGap,
   commitsSince,
@@ -133,7 +134,7 @@ async function loadTunnel(
   d: VpnEgress,
   upOf: (name: string) => boolean | null,
 ): Promise<Tunnel> {
-  const control = `${ctx.hosts.hc}:${String(d.controlPort)}`
+  const control = controlOrigin(d, ctx.hosts.hc)
   const job = JSON.stringify(d.job)
 
   const [ip, port, up, uptime7d, daily] = await Promise.all([
