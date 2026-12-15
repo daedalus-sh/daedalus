@@ -21,12 +21,17 @@ for index, role in enumerate(("proxy", "dashboard", "monitor"), start=2):
     pod(f"network create --internal --subnet 10.1.{index}.0/24 {role}-net")
     pod(f"run -d --name {role} --network {role}-net --ip 10.1.{index}.4 sample")
 pod("run -d --name reference sample")
+pod("network create --internal --subnet 10.1.5.0/24 storage-net")
+pod(
+    "run -d --name storage --network storage-net --ip 10.1.5.3 sample sh -c 'mkdir /www && cd /www && echo storage > ok && httpd -f -p 5432'"
+)
 direct = "exec reference wget -q -T 3 -O - http://198.51.100.1:8080/"
 assert pod(direct) != "10.66.0.2"
 machine.succeed("wg set vpn listen-port 51821")
 pod(
     "run -d --name exit --network a-local-net:ip=10.1.1.2 "
     "--network proxy-net:ip=10.1.2.2 --network dashboard-net:ip=10.1.3.2 "
+    "--network storage-net:ip=10.1.5.2 --add-host pg:10.1.5.3 "
     "--network monitor-net:ip=10.1.4.2 --add-host localpeer:10.1.1.3 "
     f"-v {auth}:/gluetun/auth/config.toml:ro "
     "-p 3100:3000 -p 18000:8000 -p 18001:8001 "
@@ -34,7 +39,7 @@ pod(
     "-v /home/alice/wg0.conf:/gluetun/wireguard/wg0.conf:ro "
     "-e VPN_SERVICE_PROVIDER=custom -e VPN_TYPE=wireguard "
     "-e FIREWALL_INPUT_PORTS=3000,8000,8001 "
-    "-e FIREWALL_OUTBOUND_SUBNETS=10.1.1.3/32,169.254.1.2/32 "
+    "-e FIREWALL_OUTBOUND_SUBNETS=10.1.5.3/32,10.1.1.3/32,169.254.1.2/32 "
     "-e DNS_UPSTREAM_RESOLVER_TYPE=plain -e DNS_UPSTREAM_PLAIN_ADDRESSES=192.0.2.53:53 "
     "-e BLOCK_MALICIOUS=off -e DNS_BLOCK_MALICIOUS=off -e PUBLICIP_ENABLED=off -e VERSION_INFORMATION=off "
     "-e HEALTH_TARGET_ADDRESSES=198.51.100.1:8080 "
@@ -57,6 +62,7 @@ def admitted() -> None:
 
 def paths(label: str) -> None:
     assert pod("exec client wget -q -T 4 -O - http://198.51.100.1:8080/") == "10.66.0.2"
+    assert pod("exec client wget -q -T 4 -O - http://pg:5432/ok") == "storage"
     assert pod("exec client wget -q -T 4 -O - http://localpeer:8080/ok") == "ok"
     blocked("exec client wget -q -T 2 -O - http://localpeer:8081/ok")
     assert (

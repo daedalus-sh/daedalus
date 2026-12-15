@@ -25,6 +25,7 @@ let
       a-local-net = "10.1.1.2";
       proxy-net = "10.1.2.2";
       dashboard-net = "10.1.3.2";
+      storage-net = "10.1.5.2";
       monitor-net = "10.1.4.2";
     };
     inbound = [
@@ -42,6 +43,10 @@ let
       }
     ];
     outbound = [
+      {
+        address = "10.1.5.3";
+        port = 5432;
+      }
       {
         address = "10.1.1.3";
         port = 8080;
