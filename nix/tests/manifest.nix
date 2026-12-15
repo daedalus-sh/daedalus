@@ -16,6 +16,7 @@ let
   reject = changes: fails (reader.read pdf.id (builtins.toJSON (pdf // changes)));
 in
 assert import ./package.nix { inherit lib; };
+assert import ./vpn-provider.nix { inherit pkgs; };
 assert import ./gateway.nix { inherit lib; };
 assert import ./catalog.nix { inherit lib; };
 assert import ./slot-lifecycle.nix { inherit lib; };
