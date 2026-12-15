@@ -13,22 +13,27 @@ def pod(args: str) -> str:
 pod("load -i " + sample)
 pod("load -i " + gluetun)
 pod("load -i " + exporter)
-pod("network create --subnet 10.1.1.0/24 local-net")
+pod("network create --subnet 10.1.1.0/24 a-local-net")
 pod(
-    "run -d --name peer --network local-net --ip 10.1.1.3 sample sh -c 'mkdir /www && cd /www && echo ok > ok && httpd -p 8081 && httpd -f -p 8080'"
+    "run -d --name peer --network a-local-net --ip 10.1.1.3 sample sh -c 'mkdir /www && cd /www && echo ok > ok && httpd -p 8081 && httpd -f -p 8080'"
 )
-pod("run -d --name proxy --network local-net --ip 10.1.1.4 sample")
-direct = "exec proxy wget -q -T 3 -O - http://198.51.100.1:8080/"
+for index, role in enumerate(("proxy", "dashboard", "monitor"), start=2):
+    pod(f"network create --internal --subnet 10.1.{index}.0/24 {role}-net")
+    pod(f"run -d --name {role} --network {role}-net --ip 10.1.{index}.4 sample")
+pod("run -d --name reference sample")
+direct = "exec reference wget -q -T 3 -O - http://198.51.100.1:8080/"
 assert pod(direct) != "10.66.0.2"
 machine.succeed("wg set vpn listen-port 51821")
 pod(
-    "run -d --name exit --network local-net --ip 10.1.1.2 --add-host localpeer:10.1.1.3 "
+    "run -d --name exit --network a-local-net:ip=10.1.1.2 "
+    "--network proxy-net:ip=10.1.2.2 --network dashboard-net:ip=10.1.3.2 "
+    "--network monitor-net:ip=10.1.4.2 --add-host localpeer:10.1.1.3 "
     f"-v {auth}:/gluetun/auth/config.toml:ro "
     "-p 3100:3000 -p 18000:8000 -p 18001:8001 "
     "--cap-add NET_ADMIN --device /dev/net/tun "
     "-v /home/alice/wg0.conf:/gluetun/wireguard/wg0.conf:ro "
     "-e VPN_SERVICE_PROVIDER=custom -e VPN_TYPE=wireguard "
-    "-e FIREWALL_INPUT_PORTS=3000 "
+    "-e FIREWALL_INPUT_PORTS=3000,8000,8001 "
     "-e FIREWALL_OUTBOUND_SUBNETS=10.1.1.3/32,169.254.1.2/32 "
     "-e DNS_UPSTREAM_RESOLVER_TYPE=plain -e DNS_UPSTREAM_PLAIN_ADDRESSES=192.0.2.53:53 "
     "-e BLOCK_MALICIOUS=off -e DNS_BLOCK_MALICIOUS=off -e PUBLICIP_ENABLED=off -e VERSION_INFORMATION=off "
@@ -51,12 +56,13 @@ def admitted() -> None:
         cmd("exec exit wget -t 1 -q -T 2 -O - http://127.0.0.1:9999/"),
         timeout=timedelta(seconds=90),
     )
-    assert (
-        pod(
-            "inspect --format '{{(index .NetworkSettings.Networks \"local-net\").IPAddress}}' exit"
-        )
-        == "10.1.1.2"
-    )
+    networks = json.loads(pod('inspect --format "{{json .NetworkSettings.Networks}}" exit'))
+    assert {name: net["IPAddress"] for name, net in networks.items()} == {
+        "a-local-net": "10.1.1.2",
+        "proxy-net": "10.1.2.2",
+        "dashboard-net": "10.1.3.2",
+        "monitor-net": "10.1.4.2",
+    }
     key = pod('inspect --format "{{.NetworkSettings.SandboxKey}}" exit')
     pod(f"unshare {enter} --net={key} {nft} -f {rules}")
     pod(f"unshare {enter} --net={key} {nft} list table inet exit_local")
@@ -73,7 +79,11 @@ def paths(label: str) -> None:
     machine.succeed(
         f"grep -F 'query[A] {label}.fixture.example.org from 10.66.0.2' /run/mock/queries"
     )
-    assert pod("exec proxy wget -q -T 3 -O - http://10.1.1.2:3000/ok") == "hello"
+    assert pod("exec proxy wget -q -T 3 -O - http://10.1.2.2:3000/ok") == "hello"
+    assert json.loads(pod("exec dashboard wget -q -T 3 -O - http://exit:8000/v1/vpn/status"))["status"] == "running"
+    blocked("exec proxy wget -q -T 2 -O - http://10.1.2.2:8000/v1/vpn/status")
+    blocked("exec dashboard wget -q -T 2 -O - http://10.1.3.2:3000/ok")
+    blocked("exec monitor wget -q -T 2 -O - http://10.1.4.2:3000/ok")
     # Old paths must remain usable while the bridge is introduced.
     for port in (5433, 3900):
         assert (
@@ -107,12 +117,13 @@ def paths(label: str) -> None:
         ),
         timeout=timedelta(seconds=30),
     )
+    assert "gluetun_vpn_status 1" in pod("exec monitor wget -q -T 3 -O - http://exit:8001/metrics")
     machine.succeed(
         "curl -fsS --max-time 3 http://127.0.0.1:18001/metrics | grep -Fx 'gluetun_vpn_status 1'"
     )
 
 
-assert pod("exec proxy wget -q -T 2 -O - http://10.1.1.3:8081/ok") == "ok"
+assert pod("exec peer wget -q -T 2 -O - http://10.1.1.3:8081/ok") == "ok"
 machine.sleep(timedelta(seconds=3))
 blocked("exec exit wget -t 1 -q -T 2 -O - http://198.51.100.1:8080/")
 machine.succeed("wg set vpn listen-port 51820")

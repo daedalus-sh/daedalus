@@ -20,21 +20,26 @@ let
     hash = "sha256-F/LX8hBZU0THV2eBsmGyKa6Hn7vjrd8TdUaZiZtyYUM=";
   };
   # Gluetun permits addresses. Narrow bridge access to the actual ports
-  # before admitting any tenant. This fixture has one IPv4-only bridge.
+  # before admitting any tenant. This fixture has a dedicated IPv4 bridge per peer.
   rules = pkgs.writeText "exit-local.nft" ''
     table inet exit_local {
       chain input {
         type filter hook input priority -5; policy accept;
+        # Rootless port forwarding dials the owner's own address over lo.
+        iifname lo accept
         ct state established,related accept
-        iifname "eth0" ip saddr 10.1.1.4 tcp dport 3000 accept
-        iifname "eth0" ip saddr 10.1.1.1 tcp dport { 3000, 8000, 8001 } accept
-        iifname "eth0" ip saddr 10.1.1.0/24 drop
+        ip saddr 10.1.2.4 tcp dport 3000 accept
+        ip saddr 10.1.3.4 tcp dport 8000 accept
+        ip saddr 10.1.4.4 tcp dport 8001 accept
+        ip saddr 10.1.1.1 tcp dport { 3000, 8000, 8001 } accept
+        ip saddr 10.1.0.0/16 drop
       }
       chain output {
         type filter hook output priority -5; policy accept;
+        oifname lo accept
         ct state established,related accept
-        oifname "eth0" ip daddr 10.1.1.3 tcp dport 8080 accept
-        oifname "eth0" ip daddr 10.1.1.0/24 reject
+        ip daddr 10.1.1.3 tcp dport 8080 accept
+        ip daddr 10.1.0.0/16 reject
       }
     }
   '';
