@@ -504,7 +504,7 @@ in
               default = [ ];
               description = ''
                 Bridges the control plane's container joins to reach this
-                stack (`fleet.bridgeMemberships` names: `monitoring`, not
+                stack (`fleet.networkRuns.<id>.attachments` names: `monitoring`, not
                 `monitoring-net`). Two stacks on one bridge both name it; it
                 is joined once.
               '';

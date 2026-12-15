@@ -217,6 +217,7 @@ let
       extraOptions =
         secOpts
         ++ (args.beforeJoin or [ ])
+        ++ lib.optional (net.host args) "--network=host"
         ++ lib.optional (owner != null) (net.flag owner)
         ++ (cleanArgs.extraOptions or [ ]);
     }
@@ -230,6 +231,16 @@ in
     type = lib.types.attrsOf (
       lib.types.submodule {
         options = {
+          networkVariant = lib.mkOption {
+            type = lib.types.enum [
+              "ordinary"
+              "hostDiscovery"
+              "hostMetrics"
+              "preserveClientAddress"
+            ];
+            default = "ordinary";
+            description = "Declare the reason for host networking or a dedicated pasta namespace.";
+          };
           namespaceKind = lib.mkOption {
             type = lib.types.nullOr (
               lib.types.enum [
@@ -324,41 +335,6 @@ in
       default = lib.mapAttrs (net.attach resolved.groups config.virtualisation.oci-containers.containers) plan.records;
       description = "Effective namespace, publications, VPN exit, ordered attachments and local peers used by the runtime.";
     };
-    bridgeMemberships = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-      default = { };
-      description = ''
-        Map: container name -> list of bridge memberships. `[ ]` means
-        default pasta networking. Elements are bridge short names
-        ("traefik" -> the traefik-net bridge), optionally with a podman
-        network-option suffix ("nextcloud:alias=redis" ->
-        `--network=nextcloud-net:alias=redis`).
-
-        Compatibility input to fleet.networkRuns.<id>.attachments. Each entry
-        produces the systemd unit override (restart policy, start limit), injects the
-        `--network=<bridge>-net` flags into the container's
-        extraOptions (do NOT also write them by hand), orders the unit
-        after every listed bridge, and queues each bridge for creation
-        by a generated podman-network-<bridge>-net.service. Lists merge
-        across modules, so another stack can append a membership to a
-        container it doesn't own (app-db does this to put traefik on
-        pg-wire-net).
-
-        Host networking and tenants with `join` take an
-        `[ ]` entry here. A key without a matching oci-container fails
-        eval (the injected extraOptions define the container, whose
-        mandatory `image` is then missing).
-
-        Per-stack modules add their own containers here.
-      '';
-      example = lib.literalExpression ''
-        {
-          wealthfolio = [ ];
-          nextcloud-app = [ "nextcloud" "app-db" "traefik" ];
-        }
-      '';
-    };
-
     statePaths = lib.mkOption {
       type = lib.types.attrsOf (
         lib.types.submodule (_: {
@@ -506,9 +482,6 @@ in
   };
 
   config = {
-    # Existing modules can still contribute bridge lists. Merge them once
-    # before ordering, so priority never grants an additional attachment.
-    fleet.networkRuns = lib.mapAttrs (_: attachments: { inherit attachments; }) cfg.bridgeMemberships;
     # The range hostUid maps into. Explicit, so a host whose operator is not
     # the first auto-allocated normal user still gets the same mapping.
     users.users.${cfg.operator.user} = {
@@ -748,8 +721,7 @@ in
 
     # Bridge membership → --network flags, injected from the registry.
     # List options merge, so these compose with each stack's own
-    # extraOptions (which keep only non-bridge flags: host/netns
-    # sharing, devices, caps).
+    # extraOptions. The decorator supplies host and join flags.
     virtualisation.oci-containers.containers = lib.mapAttrs (_: nets: {
       extraOptions = map networkFlag nets;
     }) (lib.filterAttrs (_: nets: nets != [ ]) memberships);
@@ -761,6 +733,7 @@ in
     assertions =
       builtins.seq cfg.allocations resolved.assertions
       ++ plan.assertions
+      ++ net.validateModes memberships config.virtualisation.oci-containers.containers
       ++ net.validateExits resolved.groups config.virtualisation.oci-containers.containers cfg.vpnEgress
       ++ [
         (

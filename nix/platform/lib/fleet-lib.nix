@@ -8,7 +8,7 @@
 { lib }:
 
 rec {
-  # A bridgeMemberships element is "<bridge>" or "<bridge>:<suffix>"
+  # An attachments element is "<bridge>" or "<bridge>:<suffix>"
   # ("nextcloud:alias=redis"); the part before the first ":" names the
   # bridge, anything after it passes through to podman's --network
   # option syntax.

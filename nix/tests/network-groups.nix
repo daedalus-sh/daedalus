@@ -52,8 +52,41 @@ let
   };
   inherit ((net.resolve declared)) groups;
   record = id: net.attach groups declared id { };
+  mode =
+    attachments: attrs:
+    lib.all (x: x.assertion) (net.validateModes { job = attachments; } { job = plain // attrs; });
+  hostJob = {
+    networkVariant = "hostDiscovery";
+    extraOptions = [ "--network=host" ];
+  };
   validExits = entries: lib.all (x: x.assertion) (net.validateExits groups declared entries);
 in
+assert mode [ ] hostJob;
+assert !(mode [ "shared" ] hostJob);
+assert !(mode [ ] (hostJob // { ports = [ "8080:80" ]; }));
+assert mode [ "app:alias=server" ] { extraOptions = [ "--network=app-net:alias=server" ]; };
+assert
+  !(mode [ "shared" ] {
+    networkVariant = "preserveClientAddress";
+    extraOptions = [ "--network=shared-net" ];
+  });
+assert !(mode [ ] { extraOptions = [ "--net=host" ]; });
+assert
+  !(mode [ ] {
+    extraOptions = [
+      "--network"
+      "none"
+    ];
+  });
+assert !(mode [ ] { networks = [ "host" ]; });
+assert
+  !(mode [ "a" ] {
+    extraOptions = [
+      "--network=a-net"
+      "--network=b-net"
+    ];
+  });
+assert !(mode [ "intercept" ] member);
 assert validExits exits;
 assert !(validExits { });
 assert !(validExits (exits // { duplicate = exits.test; }));

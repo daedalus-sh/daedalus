@@ -624,7 +624,7 @@ in
                   "http://''${serviceName}:''${port}"`.
 
                   Requires the upstream container on `traefik-net`
-                  (`fleet.bridgeMemberships.<x>` lists "traefik";
+                  (`fleet.networkRuns.<x>.attachments` lists "traefik";
                   multi-bridge stacks list it after their primary).
 
                   For stacks that can't ride `traefik-net` (gluetun-shared

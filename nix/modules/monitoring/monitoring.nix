@@ -585,7 +585,7 @@ in
         "traefik"
       ];
     };
-    fleet.bridgeMemberships.node-exporter = [ ]; # host net
+    fleet.networkRuns.node-exporter.attachments = [ ]; # host net
 
     fleet.logStacks.monitoring = [
       "prometheus"
@@ -814,9 +814,7 @@ in
         "${textfileDir}:/var/lib/node-exporter/textfile:ro"
       ];
 
-      extraOptions = [
-        "--network=host"
-      ];
+      networkVariant = "hostMetrics";
     };
 
   };

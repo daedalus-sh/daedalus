@@ -6,7 +6,7 @@
 #   - loki:  log DB. Filesystem store under
 #            <stateRoot>/logging/loki/data, 30-day retention
 #            (matches prometheus). Reachable ONLY over monitoring-net —
-#            no traefik route by design (see the bridgeMemberships
+#            no traefik route by design (see the networkRuns
 #            comment below); grafana is the query UI.
 #
 #   - alloy: log collector. Reads the host's systemd journal — the main
