@@ -181,7 +181,10 @@ in
     systemd.tmpfiles.rules = [ "d ${stateDir} 0700 ${op.user} ${op.group} -" ];
     # LAN only, and through the tunnel: the controller's own pattern
     # (controller.nix).
-    networking.firewall.interfaces.${config.fleet.lanInterface}.allowedTCPPorts = [ cfg.port ];
+    fleet.inboundSockets.session-host = {
+      inherit (cfg) port;
+      lanOnly = true;
+    };
 
     # The app names this port in a logged-in Mac's tunnel firewall.
     fleet.dashboard.session-host.env.SESSION_HOST_PORT = toString cfg.port;

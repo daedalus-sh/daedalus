@@ -80,6 +80,7 @@
         "podman-prune.nix"
         "podman.nix"
         "publishing-options.nix"
+        "inbound.nix"
         "publishing.nix"
         "site.nix"
         "smartd.nix"
@@ -203,6 +204,7 @@
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
         network-allocations = import ./nix/tests/allocations.nix { inherit pkgs; };
+        inbound-sockets = import ./nix/tests/inbound.nix { inherit pkgs nixpkgs system; };
         tunnel-ingress = import ./nix/tests/tunnel-ingress.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;

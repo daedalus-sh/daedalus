@@ -507,10 +507,8 @@ in
     };
 
     # Opens TCP 80/443 — LAN HTTPS ingress.
-    networking.firewall.allowedTCPPorts = [
-      80
-      443
-    ];
+    fleet.inboundSockets.traefik-http.port = cfg.allocations.hostPort "traefik.http" "tcp" 80;
+    fleet.inboundSockets.traefik-https.port = cfg.allocations.hostPort "traefik.https" "tcp" 443;
 
     # Let rootless pasta bind 80/443 (no CAP_NET_BIND_SERVICE for
     # rootless). Trade-off: any unprivileged process can now bind ≥80.
@@ -521,8 +519,10 @@ in
     # declared (postgres SNI routing). Belt-and-suspenders: the box only
     # has one NIC, but restricting per-interface keeps any future second
     # interface (wireguard, etc.) off-limits by default.
-    networking.firewall.interfaces.${config.fleet.lanInterface}.allowedTCPPorts =
-      lib.optional pgwireEnabled 5432;
+    fleet.inboundSockets.traefik-pg = lib.mkIf pgwireEnabled {
+      port = cfg.allocations.hostPort "traefik.pg" "tcp" 5432;
+      lanOnly = true;
+    };
 
     fleet.prometheusScrapes = [
       {

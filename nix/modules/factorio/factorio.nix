@@ -141,11 +141,11 @@ in
 
     # Only the game port faces the world; UI is LAN-only via Traefik.
     # (No RCON host port — ofsm drives RCON internally.)
-    networking.firewall.allowedUDPPorts = [ 34197 ];
 
     # The router forwards this port — see fleet.directIngress.
     fleet.directIngress.factorio = {
-      port = 34197;
+      openFirewall = true;
+      port = config.fleet.allocations.hostPort "factorio" "udp" 34197;
       note = "The Factorio protocol is UDP and the game client dials the address directly, so this cannot ride the tunnel.";
     };
 

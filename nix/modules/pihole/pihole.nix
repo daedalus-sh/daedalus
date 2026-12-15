@@ -185,10 +185,21 @@ in
           content = "$DHCP_HOSTS";
         });
 
+    fleet.inboundSockets = {
+      dns-tcp.port = 53;
+      dns-udp = {
+        port = 53;
+        proto = "udp";
+      };
+      dhcp = {
+        port = 67;
+        proto = "udp";
+      };
+    };
     services.pihole-ftl = {
       enable = true;
-      openFirewallDNS = true; # 53 TCP + UDP
-      openFirewallDHCP = true; # 67 UDP
+      openFirewallDNS = false; # 53 TCP + UDP
+      openFirewallDHCP = false; # 67 UDP
       # 8080 (admin web UI) is NOT opened to the LAN. traefik reaches
       # pihole-FTL's UI via host.containers.internal, which is
       # the LAN address to itself (host-to-self, routed over `lo` and accepted

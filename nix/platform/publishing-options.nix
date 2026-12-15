@@ -300,6 +300,11 @@ in
       type = lib.types.attrsOf (
         lib.types.submodule {
           options = {
+            openFirewall = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = "Grant port reach in the host firewall for this forward.";
+            };
             port = lib.mkOption {
               type = lib.types.port;
               description = "The port the router forwards to this box.";
@@ -335,8 +340,8 @@ in
         declared beside the service that needs it because that is the
         only place a reader would think to look, and because a service
         removed from the box should take its forwarding note with it.
-        Opening the firewall is still the owning stack's job — this does
-        not do it, it says why it was done.
+        Set openFirewall to derive the matching host socket grant. Existing
+        annotations remain informational by default.
       '';
       example = lib.literalExpression ''
         { wireguard = { port = 51820; note = "a WireGuard socket ignores unauthenticated packets"; }; }

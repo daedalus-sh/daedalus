@@ -108,7 +108,10 @@ in
     # LAN only: never `allowedTCPPorts`, which would open it on every
     # interface. The tunnel's peers arrive through wg-easy's DNAT instead,
     # which reaches the host over loopback.
-    networking.firewall.interfaces.${config.fleet.lanInterface}.allowedTCPPorts = [ port ];
+    fleet.inboundSockets.controller = {
+      inherit port;
+      lanOnly = true;
+    };
     fleet.modules.wg-easy.tunnelHostPorts = [ { inherit port; } ];
 
     fleet.dnsSrv = [

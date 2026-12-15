@@ -302,11 +302,10 @@ in
     # The router forwards this port to the box — see fleet.directIngress. The
     # tunnel carries HTTP only, and WireGuard is UDP.
     fleet.directIngress.wireguard = {
-      port = 51820;
+      openFirewall = true;
+      port = config.fleet.allocations.hostPort "wg-easy" "udp" 51820;
       note = "A WireGuard socket does not answer an unauthenticated packet at all, which is the entire reason a forwarded port is acceptable here.";
     };
-
-    networking.firewall.allowedUDPPorts = [ 51820 ];
 
     # ── host ports, at the LAN address, over the tunnel ───────────────────
     #
@@ -354,7 +353,9 @@ in
           )
         );
         ports = lib.filter (
-          i: !(i.port == 51820 && i.proto == "udp") && !lib.any (publishes i) bridgePublished
+          i:
+          !(i.port == config.fleet.directIngress.wireguard.port && i.proto == "udp")
+          && !lib.any (publishes i) bridgePublished
         ) wanted;
         rule =
           i:
