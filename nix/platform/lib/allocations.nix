@@ -219,6 +219,56 @@ let
         ];
       };
       rows = validate (doc.object "allocations" (doc.field "allocations"));
+      date =
+        value:
+        let
+          parts =
+            if builtins.isString value then
+              builtins.match "([1-9][0-9]{3})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value
+            else
+              null;
+          year = lib.toInt (builtins.head parts);
+          month = builtins.elemAt parts 1;
+          day = builtins.elemAt parts 2;
+          leap = lib.mod year 4 == 0 && (lib.mod year 100 != 0 || lib.mod year 400 == 0);
+          last =
+            if month == "02" then
+              (if leap then "29" else "28")
+            else if
+              builtins.elem month [
+                "04"
+                "06"
+                "09"
+                "11"
+              ]
+            then
+              "30"
+            else
+              "31";
+        in
+        parts != null && day <= last;
+      exits = lib.mapAttrs (
+        name: raw:
+        let
+          path = "exits.${name}";
+          row = doc.keys path [ "vault" "keyExpiry" "reminderDates" ] raw;
+          slug = x: builtins.isString x && builtins.match "[a-z][a-z0-9-]{0,52}" x != null;
+        in
+        if !slug name || !slug (row.vault or null) || lib.hasSuffix "-exporter" name then
+          doc.fail path "expected an owner and vault module ID"
+        else if
+          !(
+            date (row.keyExpiry or null)
+            && builtins.isList (row.reminderDates or null)
+            && row.reminderDates != [ ]
+            && lib.all (d: date d && d < row.keyExpiry) row.reminderDates
+          )
+        then
+          doc.fail path "expected expiry and earlier reminder dates"
+        else
+          row
+      ) (doc.object "exits" (doc.field "exits"));
+      vaults = map (row: row.vault) (lib.attrValues exits);
       select =
         kind: field:
         lib.mapAttrs (_: r: r.row.${field}) (
@@ -227,53 +277,58 @@ let
           ) rows
         );
     in
-    if doc.field "exits" != { } || doc.field "overrides" != { } then
-      fail "root" "exits and overrides not supported yet"
+    if doc.field "overrides" != { } then
+      fail "root" "overrides not supported yet"
+    else if lib.length (lib.unique vaults) != lib.length vaults then
+      doc.fail "exits" "each exit requires its own vault module"
     else
-      builtins.seq rows rec {
-        subnets = select "subnet" "subnet";
-        peer =
-          bridge: id:
-          let
-            key = "${bridge}.${id}";
-            value = rows.${key} or (fail key "missing peer");
-          in
-          if value.row.bridge or null != bridge then
-            fail key "incorrect bridge"
-          else
-            (select "peer" "address").${key} or (fail key "inactive peer");
-        gateway24 =
-          id:
-          let
-            cidr = subnets.${id};
-          in
-          if lib.hasSuffix ".0/24" cidr then
-            lib.removeSuffix "0/24" cidr + "1"
-          else
-            fail id "this gateway requires an IPv4 /24";
-        tcp = id: hostPort id "tcp" null;
-        hostPort =
-          id: protocol: _default:
-          let
-            binding = bindings.${id} or (fail id "missing active host port");
-          in
-          if binding.protocol != protocol || binding.address != "0.0.0.0" then
-            fail id "wrong listener or protocol"
-          else
-            binding.port;
-        subnet = id: _default: subnets.${id} or (fail id "missing active subnet");
-        bindings =
-          lib.mapAttrs
-            (_: r: {
-              inherit (r) port protocol;
-              address = r.row.address or "0.0.0.0";
-            })
-            (
-              lib.filterAttrs (
-                _: r: !r.retired && r.node == "controller" && r.namespace == "host" && r.kind == "port"
-              ) rows
-            );
-      };
+      builtins.deepSeq exits (
+        builtins.seq rows rec {
+          inherit exits;
+          subnets = select "subnet" "subnet";
+          peer =
+            bridge: id:
+            let
+              key = "${bridge}.${id}";
+              value = rows.${key} or (fail key "missing peer");
+            in
+            if value.row.bridge or null != bridge then
+              fail key "incorrect bridge"
+            else
+              (select "peer" "address").${key} or (fail key "inactive peer");
+          gateway24 =
+            id:
+            let
+              cidr = subnets.${id};
+            in
+            if lib.hasSuffix ".0/24" cidr then
+              lib.removeSuffix "0/24" cidr + "1"
+            else
+              fail id "this gateway requires an IPv4 /24";
+          tcp = id: hostPort id "tcp" null;
+          hostPort =
+            id: protocol: _default:
+            let
+              binding = bindings.${id} or (fail id "missing active host port");
+            in
+            if binding.protocol != protocol || binding.address != "0.0.0.0" then
+              fail id "wrong listener or protocol"
+            else
+              binding.port;
+          subnet = id: _default: subnets.${id} or (fail id "missing active subnet");
+          bindings =
+            lib.mapAttrs
+              (_: r: {
+                inherit (r) port protocol;
+                address = r.row.address or "0.0.0.0";
+              })
+              (
+                lib.filterAttrs (
+                  _: r: !r.retired && r.node == "controller" && r.namespace == "host" && r.kind == "port"
+                ) rows
+              );
+        }
+      );
 in
 {
   inherit

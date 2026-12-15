@@ -75,6 +75,25 @@ rec {
       }
     );
 
+  # Keep code, auth policy and legacy state locations in trusted profiles.
+  # The site names a vault module, never a path or an environment fragment.
+  mkSiteExit =
+    name: profile:
+    let
+      ledger = config.fleet.allocations;
+      row = ledger.exits.${name} or (throw "missing site VPN exit ${name}");
+    in
+    mkGluetunInstance (
+      profile
+      // {
+        inherit name;
+        inherit (row) keyExpiry reminderDates;
+        wgConfSops = config.fleet.site.moduleVault + "/${row.vault}/wg0.conf.sops";
+        controlPort = ledger.tcp "${name}.control";
+        exporterPort = ledger.tcp "${name}.exporter";
+      }
+    );
+
   # Everything a gluetun instance needs, as one config fragment: the
   # sops-encrypted WireGuard key + its expiry-reminder timer, the
   # kernel modules, statePaths (wireguard/ 0700, auth/ for the tracked

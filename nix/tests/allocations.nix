@@ -66,18 +66,82 @@ let
       address = "2001:db8:0:1::3";
     };
   };
-  doc =
-    allocations:
+  doc = withExits { };
+  withExits =
+    exits: allocations:
     read (
       builtins.toJSON {
         inherit allocations;
         managedBy = "daedalus";
         version = 1;
-        exits = { };
+        inherit exits;
         overrides = { };
       }
     );
+  sample = {
+    vault = "third";
+    keyExpiry = "2028-02-29";
+    reminderDates = [ "2028-02-22" ];
+  };
+  site =
+    withExits
+      {
+        first = sample // {
+          vault = "first";
+        };
+        second = sample // {
+          vault = "second";
+        };
+        third = sample;
+      }
+      {
+        "third.control".port = 8100;
+        "third.exporter".port = 8101;
+      };
+  inherit
+    (import ../platform/lib/gluetun-lib.nix {
+      inherit pkgs;
+      inherit (pkgs) lib;
+      mkRootlessContainer = x: x;
+      config.fleet = {
+        allocations = site;
+        site.moduleVault = "/fixture";
+      };
+    })
+    mkSiteExit
+    ;
+  instance = mkSiteExit "third" {
+    authConfig = "/fixture/policy";
+    stateRoot = "/state/third";
+    subject = "Third";
+    runbookPath = "/fixture/runbook";
+    ports = [ ];
+  };
+  containers = instance.virtualisation.oci-containers.containers;
+  invalidExit = changes: rejects (withExits { third = sample // changes; } { });
 in
+assert
+  containers.third.ports == [
+    "8100:8000"
+    "8101:8001"
+  ];
+assert containers.third-exporter.join == "third";
+assert !(containers.third.environment ? FIREWALL_OUTBOUND_SUBNETS);
+assert instance.sops.secrets.third-wg0.sopsFile == "/fixture/third/wg0.conf.sops";
+assert instance.fleet.vpnEgress.third.keyExpiry == sample.keyExpiry;
+assert
+  instance.systemd.timers.third-wg-expiry-reminder.timerConfig.OnCalendar == sample.reminderDates;
+assert rejects (
+  withExits {
+    a = sample;
+    b = sample;
+  } { }
+);
+assert rejects (withExits { "a-exporter" = sample; } { });
+assert invalidExit { vault = "../test"; };
+assert invalidExit { environment = { }; };
+assert invalidExit { reminderDates = [ sample.keyExpiry ]; };
+assert invalidExit { keyExpiry = "2027-02-29"; };
 assert rejects (
   read ''{"managedBy":"daedalus","version":1,"allocations":{},"allocations":{},"exits":{},"overrides":{}}''
 );
