@@ -20,9 +20,11 @@ Browser → Rust Controller serving React ↔ enrolled Nodes
               target-specific deployment
 ```
 
-- **Two installable programs.** Controller hosts a site. Node contributes
-  a machine. Viewing the site needs only a browser. NixOS remains the
-  reference host. The next controller target is a signed-in, awake Mac.
+- **One Daedalus installation per platform.** Join a site as a Node, or
+  create a site on a host that supports the Controller role. A host can
+  also contribute resources by choice. A browser needs no installation.
+  NixOS is the reference host. The next Controller target is a signed-in,
+  awake Mac. Node support can expand independently.
 - **The site is data.** Daedalus writes JSON under `site/`, the engine
   builds the system from it, and hand-written NixOS lives in one folder.
 - **One format, four kinds.** Everything the box runs is a module. A person
@@ -47,12 +49,12 @@ box's agent.
 - **A command line too.** Every action is also a command on the box,
   generated from the same declarations as the app's calls.
 - **The box is stated, not detected.** `init` makes a machine the box. The
-  agent's installer makes a machine a contributor.
+  Join option enables the Node role on a contributor.
 
 | To get | It needs |
 |---|---|
-| The box, managed at home | A PC with NixOS, and the app on one device |
-| The app from outside the house | One forwarded UDP port |
+| The box, managed at home | A NixOS host and a browser |
+| Remote management | Private connectivity such as an existing VPN |
 | A domain with certificates | A domain and a Cloudflare token |
 | Apps open to anyone | A Cloudflare tunnel |
 | A port the tunnel cannot carry | A forwarded port and dynamic DNS |
@@ -138,6 +140,21 @@ later.
 - **Native companions.** Keep machine controls local and preserve the
   existing phone API, tunnel and background reporting.
 
+### One private network
+
+The goal is one private network of machines. Each contributes capabilities,
+runs its assigned work and communicates with authorized peers. The owner
+chooses one eligible machine to coordinate changes. Gateway, compute,
+ingress and storage placement remain independent.
+
+Start on a private LAN. Preserve existing WireGuard access. Allow a direct
+service connection only for its approved consumer and operation. Keep
+administration off that path. Test with the Controller asleep and a
+separate gateway awake. Existing services can continue within their grants.
+New grants and site changes wait. No automatic election or public relay
+dependency. Moving the Controller is future work. It must preserve site
+identity and prevent the former writer from resuming.
+
 ### Reaching the box, and leaving it
 
 - **Inbound.** Every hostname and port has a reach: `home`, `public`, or a
@@ -158,7 +175,8 @@ later.
 
 ## The phases
 
-Phase 0 is under way. Nothing later has started.
+Phase 4 is deployed on the reference host. Integrated checks remain open.
+Phase 5 is paused for the design review in 4B.
 
 | # | Phase | What it gives |
 |---|---|---|
@@ -167,12 +185,16 @@ Phase 0 is under way. Nothing later has started.
 | 2 | Lean site | A host's own nix shrinks to `flake.nix` and a folder of real exceptions. Everything else is JSON under `site/` |
 | 3 | Networking | One record per container. Exits on bridges. Reach, sign-in, exits and intercept are site data |
 | 4 | Modules | One format for everything the box runs, with its kind, its role and its needs. Outbound VPN, intercept and the AI gateway become engine providers |
+| 4B | Site and peer contracts | One owner-selected Controller, independent machine roles and private service paths |
 | 5 | Web controller | Static React build, private Rust API, browser parity and cutover |
 | 6 | Rust takes over | Migrate operations and phone compatibility, then retire Node.js |
 | 6M | Mac Controller | Prove a standalone site using a model on a Windows Node |
 | 6P | Optional portability trials | Test generic Linux, then WSL 2 independently of release |
+| 6N | Optional remote connections | Compare private routes and an embedded transport before selecting one |
+| 6T | Future Controller transfer | Rehearse a planned handoff with the previous writer stopped |
 | 7 | Onboarding | `init`, and a fresh install proven in a VM, from nothing to a signed-in owner |
 | 8 | Release | Nothing of any one host in the engine, versions a host can follow, the first tag |
+| 9 | Landing | Explain supported roles with a verified end-to-end example |
 
 Two lines of work run side by side: the nix line (phases 2 to 4) and the
 Rust, UI and app line (phases 5 and 6). They meet where a page's calls are
@@ -246,7 +268,7 @@ Noted since the hold began:
 | Feature | Area | When |
 |---|---|---|
 | A switch on the box for each machine's game readers | 6.4 | In the area |
-| The tray's own page folds into the main UI as "This machine" | The app's shell | After 1.0 |
+| Share visual components where useful while retaining offline Node controls | Native companion | After 1.0 |
 
 A held feature that is small is built as its own change after its area
 lands, never inside the port: a port is compared with Node, and a new
