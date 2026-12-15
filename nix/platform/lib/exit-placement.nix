@@ -57,6 +57,7 @@ let
               source
               exit
               ;
+            restartByExit = lib.genAttrs eligible (owner: lib.optional (owner != exit) id);
             appOverride = if assigned then byApp.${app} else null;
             runOverride = byRun.${id} or null;
           }

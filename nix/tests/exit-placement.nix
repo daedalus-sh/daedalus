@@ -40,6 +40,17 @@ assert
     "b"
   ];
 assert change.restart == [ "b" ];
+assert
+  change.old.a.restartByExit == {
+    north = [ ];
+    south = [ "a" ];
+  };
+assert
+  change.new.b.restartByExit == {
+    north = [ "b" ];
+    south = [ ];
+  };
+assert change.new.fixed.restartByExit == { south = [ ]; };
 assert change.old.a.source == "module";
 assert change.new.a.source == "run" && change.new.a.appOverride == "south";
 assert change.new.b.source == "app" && change.new.b.default == "north";

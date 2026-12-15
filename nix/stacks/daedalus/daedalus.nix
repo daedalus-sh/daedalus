@@ -453,6 +453,15 @@ in
 
     # Publish the same tenant list from the typed network groups.
     fleet.export.domains.publishing.data.vpnEgress = vpnEgress;
+    # A tenant-only move and a change to the owner itself have different
+    # restart scopes. Keep fixed tenants visible without offering a move.
+    fleet.export.domains.publishing.data.exitPlacement = {
+      version = 1;
+      runs = config.fleet.exitPlacement;
+      restartByOwner = builtins.listToAttrs (
+        map (v: lib.nameValuePair v.container ([ v.container ] ++ v.tenants)) vpnEgress
+      );
+    };
     # And the labels no app may take, for the app to refuse at the edit what
     # the assertions above refuse at the build.
     fleet.export.domains.publishing.data.reservedLabels = lib.mapAttrs (
