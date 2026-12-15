@@ -24,7 +24,7 @@ bucket (global alias `<name>`), the access key (`app-<name>`, id `GK…`), the
 grant, and the env file `<machineState>/garage/<name>/env` (0600):
 
 ```
-S3_ENDPOINT=http://garage:3900      # http://host.containers.internal:3900 in a VPN netns
+S3_ENDPOINT=http://garage:3900      # also used over a VPN owner's private bucket link
 S3_REGION=garage
 S3_BUCKET=<name>
 S3_ACCESS_KEY_ID=GK…
@@ -73,8 +73,8 @@ refresh the last-modified time) / remove (batched). What an app keeps — conten
 -addressed blobs, a profile archive, screenshots by id — is a store of its own
 built on top of it. The client inside is configured for this box: path-style,
 region from the env, checksums only when required, keep-alive, a 1 s connect
-timeout with four attempts (the VPN-netns path stalls a new connection's SYN a
-fifth to a half of the time; a fresh attempt cures it).
+timeout with four attempts. These defaults predate private exit links.
+An app on a VPN requires its owner to supply the bucket link.
 
 What Garage does differently from AWS, all verified in its source at v2.5:
 

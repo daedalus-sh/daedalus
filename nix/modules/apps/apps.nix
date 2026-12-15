@@ -363,6 +363,12 @@ let
     {
       assertions = [
         {
+          assertion =
+            egressEnabled && objectStorageEnabled
+            -> (config.fleet.vpnEgress.${app.egress.container}.bucketLink or false);
+          message = "fleet.apps.${name}: the selected exit must supply a private bucket link.";
+        }
+        {
           assertion = objectStorageEnabled -> config.fleet.modules.garage.enable;
           message = "fleet.apps.${name}: `objectStorage.enable` needs the object store — enable fleet.modules.garage.";
         }
@@ -564,13 +570,7 @@ let
       # Same delegation for the bucket (modules/garage): the key's presence
       # makes the bucket, the access key and the env file.
       fleet.appBuckets = lib.optionalAttrs objectStorageEnabled {
-        "${name}" = {
-          reach =
-            if egressEnabled && !(config.fleet.vpnEgress.${app.egress.container}.bucketLink or false) then
-              "hostPort"
-            else
-              "bridge";
-        };
+        "${name}" = { };
       };
     };
 
@@ -786,9 +786,7 @@ let
               in
               "${db.dbHost}:${toString db.dbPort}"
             )
-            ++ lib.optional (
-              egressEnabled && objectStorageEnabled && config.fleet.appBuckets.${name}.reach == "bridge"
-            ) config.fleet.appBuckets.${name}.endpoint;
+            ++ lib.optional (egressEnabled && objectStorageEnabled) config.fleet.appBuckets.${name}.endpoint;
           after = [
             "app-${name}-secrets-bootstrap.service"
           ]

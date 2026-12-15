@@ -43,12 +43,8 @@
 #     over the RPC port, which binds the container's loopback only. /health
 #     is open by design; /metrics requires the metrics token.
 #   - The admin (3903) and RPC (3901) ports are published nowhere; the one
-#     admin path routed is `/health`, on the S3 hostname, for the probe. The S3 port
-#     is published on the host only when a tenant sits inside a VPN netns
-#     (`reach = "hostPort"`), which has no bridge to dial — on every address,
-#     because a rootless publish bound to 127.0.0.1 is unreachable through
-#     `host.containers.internal`, and with no firewall opening, so the LAN
-#     still cannot reach it.
+#     admin path routed is `/health` on the S3 hostname. Exit clients
+#     use their owner's private link to garage:3900.
 #
 # Settings the module fixes (assets/garage.toml explains each): SQLite
 # metadata with fsync, block fsync, Garage's own metadata snapshot every 6h,
@@ -99,11 +95,6 @@ let
 
   envBase = "${config.fleet.machineState}/garage";
   clusterEnv = "${envBase}/cluster/env";
-
-  # A tenant in a VPN netns dials the S3 port published on the host.
-  anyHostPort =
-    config.fleet.modules.garage.retainHostPort
-    || lib.any (b: b.reach == "hostPort") (lib.attrValues buckets);
 
   monitoring = config.fleet.modules.monitoring.enable;
 
@@ -187,18 +178,12 @@ in
     description = "Garage, the shared S3 object store: one private bucket and access key per tenant.";
   };
 
-  options.fleet.modules.garage.retainHostPort = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    description = "Keep the current publication during a verified move of the last host-port client.";
-  };
-
   options.fleet.appBuckets = lib.mkOption {
     # An entry's presence IS the request; per-tenant fields live in the
     # submodule, mirroring fleet.appDatabases.
     type = lib.types.attrsOf (
       lib.types.submodule (
-        { name, config, ... }:
+        { name, ... }:
         {
           options.consumers = lib.mkOption {
             type = lib.types.listOf lib.types.str;
@@ -212,32 +197,11 @@ in
               platform (container `app-<name>`).
             '';
           };
-          options.reach = lib.mkOption {
-            type = lib.types.enum [
-              "bridge"
-              "hostPort"
-            ];
-            default = "bridge";
-            description = ''
-              How this tenant dials the store, which is what the generated
-              S3_ENDPOINT says. "bridge": `garage:${toString s3Port}` over
-              garage-net, which the tenant joins. "hostPort":
-              `host.containers.internal:${toString s3Port}`, the port
-              published on the host (firewall-closed) — for a tenant inside another
-              container's network namespace (a VPN egress), which has no
-              bridge; the netns owner must allow egress to the pasta host
-              alias (`mkGluetunInstance`'s `hostEgress`).
-            '';
-          };
           options.endpoint = lib.mkOption {
             type = lib.types.str;
             readOnly = true;
-            default =
-              if config.reach == "bridge" then
-                "http://garage:${toString s3Port}"
-              else
-                "http://host.containers.internal:${toString s3Port}";
-            description = "The S3 endpoint this tenant dials. Derived from `reach`.";
+            default = "http://garage:${toString s3Port}";
+            description = "The private S3 endpoint.";
           };
           options.envFile = lib.mkOption {
             type = lib.types.str;
@@ -445,11 +409,6 @@ in
             "${metaDir}:/var/lib/garage/meta"
             "${dataDir}:/var/lib/garage/data"
           ];
-          # Every address: a 127.0.0.1 publish is unreachable through
-          # host.containers.internal. No firewall opening, so not the LAN.
-          ports = lib.optional anyHostPort "${
-            toString (config.fleet.allocations.hostPort "garage" "tcp" 3900)
-          }:${toString s3Port}";
           extraOptions = [
             # A static binary that writes only under its two mounts and binds
             # unprivileged ports: no capability, no writable root.
