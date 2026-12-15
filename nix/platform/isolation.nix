@@ -61,27 +61,50 @@ let
   # once it runs (ExecStartPost): the namespace goes when its last container
   # stops, and one created by the start itself only exists after it.
   # (`or`: an unpinned bridge is the assertion's to report, by name.)
-  isoPin = n: cfg.bridgeSubnets.${isoBridge n} or "unpinned";
+  # An isolated client may consume a VPN service over a dedicated
+  # internal link. Guard both subnets, including the client-facing end.
+  # Every such bridge must have exactly the declared two participants.
+  links = cfg.privateExitLinks;
+  forClient = id: lib.attrNames (lib.filterAttrs (_: link: link.reader == id) links);
+  guarded = lib.concatLists (
+    lib.mapAttrsToList (
+      n: w:
+      map (bridge: {
+        app = n;
+        inherit bridge;
+        subnet = cfg.bridgeSubnets.${bridge} or "unpinned";
+      }) ([ (isoBridge n) ] ++ forClient w.serviceName)
+    ) isolatedApps
+  );
+  members =
+    bridge:
+    lib.attrNames (
+      lib.filterAttrs (_: run: builtins.elem bridge (map bridgeOf run.attachments)) cfg.networkPlan
+    );
   isoRules = pkgs.writeText "fleet-iso.rules" ''
     *filter
     :FLEET_ISO - [0:0]
     ${
       lib.concatMapStrings (
-        n:
-        let
-          s = isoPin n;
-        in
+        { bridge, subnet, ... }:
         ''
-          -A FLEET_ISO -d ${s} ! -s ${s} -m conntrack --ctstate NEW -m conntrack ! --ctstate DNAT -m comment --comment "fleet isolated: ${isoBridge n}-net" -j DROP
+          -A FLEET_ISO -d ${subnet} ! -s ${subnet} -m conntrack --ctstate NEW -m conntrack ! --ctstate DNAT -m comment --comment "fleet isolated: ${bridge}-net" -j DROP
         ''
-      ) (lib.attrNames isolatedApps)
+      ) guarded
     }COMMIT
   '';
 
   # The guard: isolation-guard.sh checks the pins, then enters the namespace
   # once to run isolation-load.sh (the chain and its jump).
   isoPins = pkgs.writeText "fleet-iso.pins" (
-    lib.concatMapStrings (n: "${n} ${isoBridge n}-net ${isoPin n}\n") (lib.attrNames isolatedApps)
+    lib.concatMapStrings (
+      {
+        app,
+        bridge,
+        subnet,
+      }:
+      "${app} ${bridge}-net ${subnet}\n"
+    ) guarded
   );
   isoLoad = pkgs.writeShellApplication {
     name = "fleet-iso-load";
@@ -109,9 +132,37 @@ let
   };
 in
 {
+  options.fleet.privateExitLinks = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          reader = lib.mkOption { type = lib.types.str; };
+          owner = lib.mkOption { type = lib.types.str; };
+        };
+      }
+    );
+    default = { };
+    description = "Pairwise internal bridges contributed by exit-links.";
+  };
   config = {
     assertions =
-      (lib.mapAttrsToList (n: _: {
+      lib.mapAttrsToList (bridge: link: {
+        assertion =
+          cfg.bridgeSubnets ? ${bridge}
+          && builtins.elem bridge cfg.internalBridges
+          && (cfg.networkGroups.${link.owner}.kind or null) == "vpn"
+          && cfg.vpnEgress.${link.owner}.bridged
+          &&
+            members bridge == lib.sort builtins.lessThan [
+              link.reader
+              link.owner
+            ]
+          && lib.any (p: p.run == link.owner && p.address != null && p.address.bridge == bridge) (
+            lib.attrValues cfg.networkPlan.${link.reader}.peers
+          );
+        message = "Private VPN link ${bridge} requires an exclusive pinned internal reader/owner pair with a named service.";
+      }) links
+      ++ (lib.mapAttrsToList (n: _: {
         assertion = cfg.bridgeSubnets ? ${isoBridge n};
         message = ''
           fleet.webApps.${n}: an `isolated` app's private bridge must be pinned —
@@ -134,7 +185,7 @@ in
       ++ (lib.mapAttrsToList (
         n: w:
         let
-          others = lib.subtractLists [ (isoBridge n) ] (
+          others = lib.subtractLists ([ (isoBridge n) ] ++ forClient w.serviceName) (
             map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ])
           );
         in

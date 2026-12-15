@@ -103,10 +103,17 @@ in
       assertion =
         builtins.elem g.service tenants
         && builtins.elem g.port cfg.exitTenants.${g.service}.tcpListeners
-        && (builtins.elem g.bridge cfg.internalBridges || g.bridge == "iso-${g.id}")
+        && builtins.elem g.bridge cfg.internalBridges
         && builtins.elem "${g.bridge}:ip=${g.address}" cfg.networkPlan.${g.id}.attachments;
       message = "VPN ${name}: invalid private reader ${g.id} for ${g.service}";
     }) grants;
+  fleet.privateExitLinks = lib.mapAttrs' (
+    id: r:
+    lib.nameValuePair r.bridge {
+      reader = id;
+      owner = name;
+    }
+  ) extra;
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns = lib.mkMerge (
     [
