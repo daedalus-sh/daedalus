@@ -212,3 +212,83 @@ fn normalized_manifest_and_diagnostics() {
         "root.unknown"
     );
 }
+
+// Check object keys before Value collapses duplicates. Decoding the key also
+// catches spellings which differ only by JSON escapes.
+struct Unique;
+impl<'de> serde::Deserialize<'de> for Unique {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        d.deserialize_any(Unique)
+    }
+}
+impl<'de> serde::de::Visitor<'de> for Unique {
+    type Value = Self;
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("JSON with unique keys")
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(
+        self,
+        mut map: A,
+    ) -> std::result::Result<Self, A::Error> {
+        let mut seen = std::collections::HashSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !seen.insert(key.clone()) {
+                return Err(serde::de::Error::custom(format!("duplicate key {key}")));
+            }
+            map.next_value::<Self>()?;
+        }
+        Ok(self)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+        self,
+        mut seq: A,
+    ) -> std::result::Result<Self, A::Error> {
+        while seq.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+    fn visit_str<E>(self, _: &str) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_i64<E>(self, _: i64) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_u64<E>(self, _: u64) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_f64<E>(self, _: f64) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_unit<E>(self) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_bool<E>(self, _: bool) -> std::result::Result<Self, E> {
+        Ok(self)
+    }
+}
+fn parse(folder: &str, source: &str) -> Result<Value> {
+    serde_json::from_str::<Unique>(source)?;
+    read(folder, serde_json::from_str(source)?)
+}
+
+#[test]
+fn catalog_and_core_match_the_portable_reader() -> Result<()> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nix");
+    for group in ["modules", "stacks"] {
+        for dir in std::fs::read_dir(root.join(group))? {
+            let dir = dir?;
+            if dir.file_type()?.is_dir() {
+                let file = dir.path().join("module.json");
+                parse(
+                    &dir.file_name().to_string_lossy(),
+                    &std::fs::read_to_string(file)?,
+                )?;
+            }
+        }
+    }
+    let duplicate = r#"{"needs":[{"name":1,"\u006eame":2}]}"#;
+    assert!(parse("test", duplicate)
+        .unwrap_err()
+        .to_string()
+        .contains("duplicate key name"));
+    Ok(())
+}

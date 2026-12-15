@@ -36,6 +36,8 @@ let
           if offered == null || !offered.allowed then "assign an allowed ${n.capability} offer" else null
         else if provider == null then
           "enable or select ${n.role or n.module}"
+        else if n ? module && provider.id != n.module then
+          "instance ${target} implements ${provider.id}, expected ${n.module}"
         else if n ? role && !(provider.provides ? ${n.role}) then
           "choose a provider for ${n.role}"
         else if n ? service && !(provider.services ? ${n.service}) then

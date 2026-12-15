@@ -132,6 +132,16 @@ let
 in
 assert fails {
   definitions = [
+    (make "client" { needs.data = need "storage"; })
+    (make "unrelated" { })
+  ];
+  selected = [
+    (select "client")
+    ((select "storage") // { module = "unrelated"; })
+  ];
+};
+assert fails {
+  definitions = [
     a
     a
   ];
