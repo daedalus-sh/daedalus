@@ -367,6 +367,11 @@ in
                 type = lib.types.str;
                 description = "Prometheus job_name, which is how every series here is keyed.";
               };
+              bridged = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Use dedicated proxy, dashboard and metrics links during VPN endpoint migration.";
+              };
               controlPort = lib.mkOption {
                 type = lib.types.port;
                 description = ''

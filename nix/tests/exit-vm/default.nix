@@ -19,30 +19,47 @@ let
     finalImageTag = "test";
     hash = "sha256-F/LX8hBZU0THV2eBsmGyKa6Hn7vjrd8TdUaZiZtyYUM=";
   };
-  # Gluetun permits addresses. Narrow bridge access to the actual ports
-  # before admitting any tenant. This fixture has a dedicated IPv4 bridge per peer.
-  rules = pkgs.writeText "exit-local.nft" ''
-    table inet exit_local {
-      chain input {
-        type filter hook input priority -5; policy accept;
-        # Rootless port forwarding dials the owner's own address over lo.
-        iifname lo accept
-        ct state established,related accept
-        ip saddr 10.1.2.4 tcp dport 3000 accept
-        ip saddr 10.1.3.4 tcp dport 8000 accept
-        ip saddr 10.1.4.4 tcp dport 8001 accept
-        ip saddr 10.1.1.1 tcp dport { 3000, 8000, 8001 } accept
-        ip saddr 10.1.0.0/16 drop
+  policy = import ../../platform/lib/exit-policy.nix { inherit pkgs; } {
+    name = "exit";
+    networks = {
+      a-local-net = "10.1.1.2";
+      proxy-net = "10.1.2.2";
+      dashboard-net = "10.1.3.2";
+      monitor-net = "10.1.4.2";
+    };
+    inbound = [
+      {
+        address = "10.1.2.4";
+        port = 3000;
       }
-      chain output {
-        type filter hook output priority -5; policy accept;
-        oifname lo accept
-        ct state established,related accept
-        ip daddr 10.1.1.3 tcp dport 8080 accept
-        ip daddr 10.1.0.0/16 reject
+      {
+        address = "10.1.3.4";
+        port = 8000;
       }
-    }
-  '';
+      {
+        address = "10.1.4.4";
+        port = 8001;
+      }
+    ];
+    outbound = [
+      {
+        address = "10.1.1.3";
+        port = 8080;
+      }
+      {
+        address = "169.254.1.2";
+        port = 5433;
+      }
+      {
+        address = "169.254.1.2";
+        port = 3900;
+      }
+    ];
+    tenants = [
+      "client"
+      "metrics"
+    ];
+  };
   sample = pkgs.dockerTools.buildImage {
     name = "sample";
     tag = "latest";
@@ -132,9 +149,7 @@ pkgs.testers.runNixOSTest {
     };
   };
   testScript = ''
-    rules = "${rules}"
-    enter = "${pkgs.util-linux}/bin/nsenter"
-    nft = "${pkgs.nftables}/bin/nft"
+    loader = "${pkgs.lib.getExe policy.load}"
     exporter = "${exporter}"
     auth = "${auth}"
     gluetun = "${gluetun}"

@@ -136,6 +136,52 @@ let
           '';
         }
     );
+  lifecycle =
+    {
+      name,
+      tenants,
+      load,
+    }:
+    let
+      # BindsTo queues stops on owner loss. Podman cannot replace the old
+      # owner until its last dependant has completed ExecStopPost.
+      drain = pkgs.writeShellApplication {
+        name = "wait-for-namespace-tenants";
+        runtimeInputs = [
+          pkgs.podman
+          pkgs.coreutils
+        ];
+        text = ''
+          deadline=$((SECONDS + 120))
+          set -- ${lib.escapeShellArgs tenants}
+          for tenant do
+            while podman container exists "$tenant"; do
+              if (( SECONDS >= deadline )); then
+                echo "Timed out waiting for $tenant to leave the old namespace" >&2
+                exit 2
+              fi
+              sleep 1
+            done
+          done
+        '';
+      };
+      unit = "podman-${name}.service";
+    in
+    {
+      # OCI defaults accept status 1 during cleanup. On this owner, a
+      # failed ExecStartPost must fail the entire start transaction.
+      ownerService.serviceConfig.SuccessExitStatus = lib.mkForce "";
+      ownerService.serviceConfig.ExecStartPre = lib.mkBefore [ (lib.getExe drain) ];
+      ownerService.serviceConfig.ExecStartPost = [ (lib.getExe load) ];
+      tenantService = {
+        after = [ unit ];
+        # Requeue the tenant on automatic recovery as well as an explicit
+        # restart. BindsTo alone stops it when the owner disappears.
+        wantedBy = [ unit ];
+        bindsTo = [ unit ];
+        partOf = [ unit ];
+      };
+    };
   mkOwner =
     {
       name,
@@ -190,29 +236,6 @@ let
           [[ $(identity) == "$before" ]]
         '';
       };
-      # BindsTo queues stops on owner loss. Podman cannot replace the old
-      # owner until its last dependant has completed ExecStopPost.
-      drain = pkgs.writeShellApplication {
-        name = "wait-for-namespace-tenants";
-        runtimeInputs = [
-          pkgs.podman
-          pkgs.coreutils
-        ];
-        text = ''
-          deadline=$((SECONDS + 120))
-          set -- ${lib.escapeShellArgs tenants}
-          for tenant do
-            while podman container exists "$tenant"; do
-              if (( SECONDS >= deadline )); then
-                echo "Timed out waiting for $tenant to leave the old namespace" >&2
-                exit 2
-              fi
-              sleep 1
-            done
-          done
-        '';
-      };
-      unit = "podman-${name}.service";
     in
     {
       container = {
@@ -223,22 +246,16 @@ let
           "--read-only"
         ];
       };
-      # OCI defaults accept status 1 during cleanup. On this owner, a
-      # failed ExecStartPost must fail the entire start transaction.
-      ownerService.serviceConfig.SuccessExitStatus = lib.mkForce "";
-      ownerService.serviceConfig.ExecStartPre = lib.mkBefore [ (lib.getExe drain) ];
-      ownerService.serviceConfig.ExecStartPost = [ (lib.getExe load) ];
-      tenantService = {
-        after = [ unit ];
-        # Requeue the tenant on automatic recovery as well as an explicit
-        # restart. BindsTo alone stops it when the owner disappears.
-        wantedBy = [ unit ];
-        bindsTo = [ unit ];
-        partOf = [ unit ];
-      };
       inherit load rules;
-    };
+    }
+    // lifecycle { inherit name tenants load; };
 in
 {
-  inherit privateRanges compile mkOwner;
+  inherit
+    privateRanges
+    compile
+    mkOwner
+    peerRule
+    lifecycle
+    ;
 }

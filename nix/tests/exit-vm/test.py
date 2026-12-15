@@ -52,20 +52,7 @@ def blocked(args: str) -> None:
 
 
 def admitted() -> None:
-    machine.wait_until_succeeds(
-        cmd("exec exit wget -t 1 -q -T 2 -O - http://127.0.0.1:9999/"),
-        timeout=timedelta(seconds=90),
-    )
-    networks = json.loads(pod('inspect --format "{{json .NetworkSettings.Networks}}" exit'))
-    assert {name: net["IPAddress"] for name, net in networks.items()} == {
-        "a-local-net": "10.1.1.2",
-        "proxy-net": "10.1.2.2",
-        "dashboard-net": "10.1.3.2",
-        "monitor-net": "10.1.4.2",
-    }
-    key = pod('inspect --format "{{.NetworkSettings.SandboxKey}}" exit')
-    pod(f"unshare {enter} --net={key} {nft} -f {rules}")
-    pod(f"unshare {enter} --net={key} {nft} list table inet exit_local")
+    machine.succeed("su - alice -c " + shlex.quote(loader))
 
 
 def paths(label: str) -> None:

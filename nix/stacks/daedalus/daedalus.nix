@@ -34,7 +34,19 @@ let
   # the tunnel is for, where the renewal runbook lives — and this is the one
   # place those cross the boundary.
   vpnEgress = lib.mapAttrsToList (
-    _: v: v // { inherit (config.fleet.networkPlan.${v.container}.owns) tenants; }
+    _: v:
+    removeAttrs v [ "bridged" ]
+    // {
+      inherit (config.fleet.networkPlan.${v.container}.owns) tenants;
+    }
+    // lib.optionalAttrs v.bridged {
+      controlEndpoint = {
+        version = 2;
+        transport = "bridge";
+        host = v.container;
+        port = 8000;
+      };
+    }
   ) config.fleet.vpnEgress;
 
   # Apps with a tracked site/vault/apps/<name>-env.sops. A FACT, read from the

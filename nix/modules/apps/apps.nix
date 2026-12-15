@@ -637,7 +637,13 @@ let
         // (lib.optionalAttrs (app.auth.healthPath != null) { inherit (app.auth) healthPath; })
         // (
           if egressEnabled then
-            { serviceUrl = "http://host.containers.internal:${toString app.egress.hostPort}"; }
+            {
+              serviceUrl =
+                if config.fleet.vpnEgress.${app.egress.container}.bridged or false then
+                  "http://${config.fleet.allocations.peer "${app.egress.container}-proxy" "exit"}:3000"
+                else
+                  "http://host.containers.internal:${toString app.egress.hostPort}";
+            }
           else
             {
               serviceName = cName;
