@@ -11,8 +11,7 @@
 #     The gluetun family is a by-path library (platform/lib/gluetun-lib.nix)
 #     for the same reason: its consumers force it inside a top-level
 #     config mkMerge, where a module arg would recurse.
-#   - Runtime options: fleet.bridgeMemberships (the single source of
-#     bridge membership), fleet.bridgeSubnets, fleet.internalBridges,
+#   - Runtime options: fleet.networkRuns (compiled to fleet.networkPlan), fleet.bridgeSubnets, fleet.internalBridges,
 #     fleet.statePaths — plus the machinery they drive: the restart
 #     unit override per container, bridge-creation oneshots,
 #     state-paths.service, and the 1:1 registry assertion.
@@ -30,6 +29,9 @@
 
 let
   cfg = config.fleet;
+  runs = import ./lib/network-runs.nix { inherit lib; };
+  plan = runs.resolve cfg.networkRuns;
+  memberships = lib.mapAttrs (_: r: r.attachments) cfg.networkPlan;
   net = import ./lib/network-groups.nix { inherit lib; };
   resolved = net.resolve config.virtualisation.oci-containers.containers;
 
@@ -180,9 +182,7 @@ let
       }${lib.optionalString (lib.elem net cfg.internalBridges) " --internal"} ${net}-net";
     };
 
-  distinctBridges = lib.unique (
-    map bridgeOf (lib.concatLists (lib.attrValues cfg.bridgeMemberships))
-  );
+  distinctBridges = lib.unique (map bridgeOf (lib.concatLists (lib.attrValues memberships)));
 
   # Body of _module.args.mkRootlessContainer — bound in the let so
   # in-file helpers can compose with it.
@@ -313,6 +313,17 @@ in
       '';
     };
 
+    networkRuns = lib.mkOption {
+      inherit (runs) type;
+      default = { };
+      description = "Network declarations keyed by local OCI run ID.";
+    };
+    networkPlan = lib.mkOption {
+      readOnly = true;
+      type = lib.types.lazyAttrsOf lib.types.raw;
+      default = plan.records;
+      description = "Effective ordered attachments and resolved local peers used by the runtime.";
+    };
     bridgeMemberships = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
       default = { };
@@ -323,7 +334,7 @@ in
         network-option suffix ("nextcloud:alias=redis" ->
         `--network=nextcloud-net:alias=redis`).
 
-        This is the single source of bridge membership: each entry
+        Compatibility input to fleet.networkRuns.<id>.attachments. Each entry
         produces the systemd unit override (restart policy, start limit), injects the
         `--network=<bridge>-net` flags into the container's
         extraOptions (do NOT also write them by hand), orders the unit
@@ -495,6 +506,9 @@ in
   };
 
   config = {
+    # Existing modules can still contribute bridge lists. Merge them once
+    # before ordering, so priority never grants an additional attachment.
+    fleet.networkRuns = lib.mapAttrs (_: attachments: { inherit attachments; }) cfg.bridgeMemberships;
     # The range hostUid maps into. Explicit, so a host whose operator is not
     # the first auto-allocated normal user still gets the same mapping.
     users.users.${cfg.operator.user} = {
@@ -579,7 +593,7 @@ in
     systemd.services =
       (lib.mapAttrs' (
         name: nets: lib.nameValuePair "podman-${name}" (mkContainerOverride name nets)
-      ) cfg.bridgeMemberships)
+      ) memberships)
       // (lib.listToAttrs (
         map (net: lib.nameValuePair "podman-network-${net}-net" (mkBridgeUnit net)) distinctBridges
       ))
@@ -630,7 +644,7 @@ in
             "linger-users.service"
             cfg.operator.userService
           ];
-          before = map (name: "podman-${name}.service") (lib.attrNames cfg.bridgeMemberships);
+          before = map (name: "podman-${name}.service") (lib.attrNames memberships);
           path = [ "/run/wrappers" ];
           serviceConfig = {
             Type = "oneshot";
@@ -738,30 +752,33 @@ in
     # sharing, devices, caps).
     virtualisation.oci-containers.containers = lib.mapAttrs (_: nets: {
       extraOptions = map networkFlag nets;
-    }) (lib.filterAttrs (_: nets: nets != [ ]) cfg.bridgeMemberships);
+    }) (lib.filterAttrs (_: nets: nets != [ ]) memberships);
 
     # The registry and the container set must stay 1:1 — a stale
     # registry key with `[ ]` would otherwise emit an inert ghost
     # unit, and an unregistered container would silently miss the
     # oneshot override, mount ordering, and state-paths edge.
-    assertions = builtins.seq cfg.allocations resolved.assertions ++ [
-      (
-        let
-          registered = lib.attrNames cfg.bridgeMemberships;
-          declared = lib.attrNames config.virtualisation.oci-containers.containers;
-          ghostKeys = lib.subtractLists declared registered;
-          unregistered = lib.subtractLists registered declared;
-        in
-        {
-          assertion = ghostKeys == [ ] && unregistered == [ ];
-          message = ''
-            fleet.bridgeMemberships and oci-containers must stay 1:1.
-            Registered without a container: [${toString ghostKeys}].
-            Container without a registry entry: [${toString unregistered}]
-            — add `fleet.bridgeMemberships.<name>` (`[ ]` = pasta).
-          '';
-        }
-      )
-    ];
+    assertions =
+      builtins.seq cfg.allocations resolved.assertions
+      ++ plan.assertions
+      ++ [
+        (
+          let
+            registered = lib.attrNames memberships;
+            declared = lib.attrNames config.virtualisation.oci-containers.containers;
+            ghostKeys = lib.subtractLists declared registered;
+            unregistered = lib.subtractLists registered declared;
+          in
+          {
+            assertion = ghostKeys == [ ] && unregistered == [ ];
+            message = ''
+              fleet.networkRuns and oci-containers must stay 1:1.
+              Registered without a container: [${toString ghostKeys}].
+              Container without a registry entry: [${toString unregistered}]
+              — add `fleet.networkRuns.<name>.attachments` (`[ ]` = pasta).
+            '';
+          }
+        )
+      ];
   };
 }

@@ -39,7 +39,7 @@
   };
 
   config = lib.mkIf config.fleet.modules.intel-gpu-exporter.enable {
-    fleet.bridgeMemberships.intel-gpu-exporter = [ "monitoring" ];
+    fleet.networkRuns.intel-gpu-exporter.attachments = [ "monitoring" ];
 
     boot.kernel.sysctl."kernel.perf_event_paranoid" = lib.mkDefault 0;
 

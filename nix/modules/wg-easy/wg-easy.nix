@@ -216,7 +216,7 @@ in
     };
 
     # `traefik` first and eth0: the tunnel's egress (the header).
-    fleet.bridgeMemberships.wg-easy = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
+    fleet.networkRuns.wg-easy.attachments = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
     fleet.bridgeMemberships.app-daedalus = lib.mkIf controlPlane [ "wg-easy-api" ];
     fleet.internalBridges = lib.optional controlPlane "wg-easy-api";
 
@@ -335,7 +335,7 @@ in
       let
         bridgePublished = lib.concatLists (
           lib.mapAttrsToList (
-            n: c: if (config.fleet.bridgeMemberships.${n} or [ ]) != [ ] then c.ports else [ ]
+            n: c: if (config.fleet.networkPlan.${n}.attachments or [ ]) != [ ] then c.ports else [ ]
           ) config.virtualisation.oci-containers.containers
         );
         # `[ip:]host:container[/proto]`, tcp when the proto is left out.

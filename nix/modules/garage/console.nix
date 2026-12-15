@@ -115,7 +115,7 @@ in
   };
 
   config = lib.mkIf on {
-    fleet.bridgeMemberships.garage-ui = [ "garage" ];
+    fleet.networkRuns.garage-ui.attachments = [ "garage" ];
     fleet.logStacks.garage = [ "garage-ui" ];
 
     fleet.webApps.garage = {

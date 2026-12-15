@@ -143,7 +143,7 @@ in
       owner = cfg.operator.user;
     };
 
-    fleet.bridgeMemberships.cloudflared = [ "traefik" ];
+    fleet.networkRuns.cloudflared.attachments = [ "traefik" ];
 
     fleet.prometheusScrapes = [
       {

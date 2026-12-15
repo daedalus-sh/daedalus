@@ -122,7 +122,7 @@ in
       ++ (lib.mapAttrsToList (n: w: {
         assertion =
           (w.isolated && w.serviceName != null)
-          -> !(lib.elem "traefik" (map bridgeOf (cfg.bridgeMemberships.${w.serviceName} or [ ])));
+          -> !(lib.elem "traefik" (map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ])));
         message = ''
           fleet.webApps.${n}: `isolated` is defeated by also listing
           "traefik" in bridgeMemberships.${toString w.serviceName} — the
@@ -133,7 +133,7 @@ in
         n: w:
         let
           others = lib.subtractLists [ (isoBridge n) ] (
-            map bridgeOf (cfg.bridgeMemberships.${w.serviceName} or [ ])
+            map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ])
           );
         in
         {

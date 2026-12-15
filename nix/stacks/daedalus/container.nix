@@ -60,7 +60,20 @@ in
     # joined once. Merges with what modules/apps contributes for this container
     # (app-db, the iso bridge). Bridges are two-way, which is why the app
     # trusts no request without traefik's proxy proof (daedalus.nix).
-    fleet.bridgeMemberships."app-daedalus" = lib.unique (lib.concatMap (d: d.bridges) dashboard);
+    # Preserve route priority across the registry / dashboard module boundary.
+    fleet.networkRuns.app-daedalus = {
+      attachments = lib.unique (lib.concatMap (d: d.bridges) dashboard);
+      priority = lib.unique (
+        [
+          "wg-easy-api"
+          "traefik"
+          "app-db"
+          "garage"
+        ]
+        ++ lib.concatMap (d: d.bridges) dashboard
+        ++ [ "iso-daedalus" ]
+      );
+    };
 
     fleet.apps.daedalus = {
       # The per-service read keys (dashboard-keys.nix), then the env file each

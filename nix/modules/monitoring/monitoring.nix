@@ -574,18 +574,18 @@ in
     # accounts, anything added by hand.
     fleet.appDatabases.grafana.consumers = [ "grafana" ];
 
-    fleet.bridgeMemberships = {
-      prometheus = [
+    fleet.networkRuns = {
+      prometheus.attachments = [
         "monitoring"
         "traefik"
       ];
-      grafana = [
+      grafana.attachments = [
         "monitoring"
         "app-db"
         "traefik"
       ];
-      node-exporter = [ ]; # host net — see comment on container below
     };
+    fleet.bridgeMemberships.node-exporter = [ ]; # host net
 
     fleet.logStacks.monitoring = [
       "prometheus"

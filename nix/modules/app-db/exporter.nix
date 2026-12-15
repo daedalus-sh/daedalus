@@ -45,7 +45,7 @@ in
 {
   config = lib.mkIf (config.fleet.modules.app-db.enable && enabled) {
     # app-db-net to dial pg; monitoring-net so prometheus scrapes it.
-    fleet.bridgeMemberships."app-db-exporter" = [
+    fleet.networkRuns."app-db-exporter".attachments = [
       "app-db"
       "monitoring"
     ];

@@ -89,7 +89,7 @@ in
     # npmjs and the engine names no stack it does not ship.
     fleet.builder.npmMirrorHost = config.fleet.webApps.verdaccio.hostname;
 
-    fleet.bridgeMemberships.verdaccio = [ "traefik" ];
+    fleet.networkRuns.verdaccio.attachments = [ "traefik" ];
 
     # verdaccio-openid fetches the IdP discovery document at plugin load
     # and does not retry on failure, leaving OIDC npm login broken until a

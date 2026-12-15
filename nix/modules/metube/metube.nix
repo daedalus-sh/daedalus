@@ -61,7 +61,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    fleet.bridgeMemberships.metube = [ "traefik" ];
+    fleet.networkRuns.metube.attachments = [ "traefik" ];
     fleet.webApps.metube = {
       serviceName = "metube";
       port = 8081;

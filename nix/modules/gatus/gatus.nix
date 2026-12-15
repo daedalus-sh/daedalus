@@ -139,7 +139,7 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.gatus.enable {
-    fleet.bridgeMemberships.gatus = [
+    fleet.networkRuns.gatus.attachments = [
       "traefik"
       "app-db"
     ];

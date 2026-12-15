@@ -56,7 +56,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    fleet.bridgeMemberships.myspeed = [ "traefik" ];
+    fleet.networkRuns.myspeed.attachments = [ "traefik" ];
 
     fleet.statePaths."${config.fleet.stateRoot}/myspeed/data" = { };
 

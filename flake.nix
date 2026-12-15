@@ -204,6 +204,7 @@
         image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
+        network-runs = import ./nix/tests/network-runs.nix { inherit pkgs; };
         network-allocations = import ./nix/tests/allocations.nix { inherit pkgs; };
         inbound-sockets = import ./nix/tests/inbound.nix { inherit pkgs nixpkgs system; };
         namespace-fence = import ./nix/tests/fence.nix { inherit pkgs; };

@@ -216,7 +216,7 @@ in
           '';
         };
 
-        fleet.bridgeMemberships.pocket-id = [
+        fleet.networkRuns.pocket-id.attachments = [
           "traefik"
           "app-db"
         ];

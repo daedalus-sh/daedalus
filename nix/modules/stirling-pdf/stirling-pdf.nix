@@ -45,7 +45,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    fleet.bridgeMemberships.stirling-pdf = [ "traefik" ];
+    fleet.networkRuns.stirling-pdf.attachments = [ "traefik" ];
 
     fleet.statePaths = {
       "${config.fleet.stateRoot}/stirling-pdf/custom-files".uid = 1000;

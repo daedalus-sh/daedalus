@@ -179,7 +179,7 @@ in
     # traefik only, for the webApps serviceName route: everything that
     # pushes (the host's build agent) or pulls (the deploy oneshots, podman)
     # reaches zot through traefik.
-    fleet.bridgeMemberships.zot = [ "traefik" ];
+    fleet.networkRuns.zot.attachments = [ "traefik" ];
 
     fleet.statePaths.${dataDir} = { };
 

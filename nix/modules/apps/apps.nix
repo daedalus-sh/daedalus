@@ -593,7 +593,7 @@ let
       # one whose membership comes from webApps.isolated; listing "traefik"
       # here as well would re-open the shared path (assertion in
       # platform/isolation.nix).
-      fleet.bridgeMemberships."${cName}" =
+      fleet.networkRuns."${cName}".attachments =
         lib.optional (exposed && !egressEnabled && !isolatedAuth) "traefik"
         ++ lib.optional (postgresEnabled && !egressEnabled) "app-db"
         ++ lib.optional (objectStorageEnabled && !egressEnabled) "garage";
@@ -1025,7 +1025,7 @@ in
         fleet = [
           "appBuckets"
           "appDatabases"
-          "bridgeMemberships"
+          "networkRuns"
           "monitoredJobs"
           "ssoClients"
           "webApps"
@@ -1074,9 +1074,9 @@ in
           "fleet"
           "monitoredJobs"
         ];
-        bridgeMemberships = attrsOpt [
+        networkRuns = attrsOpt [
           "fleet"
-          "bridgeMemberships"
+          "networkRuns"
         ];
         ssoClients = attrsOpt [
           "fleet"

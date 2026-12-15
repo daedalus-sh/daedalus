@@ -129,7 +129,7 @@ in
     # activation. Edit the host's file (`site/vault/modules/factorio/env.sops`) with `sops`.
     sops.secrets."factorio-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/factorio/env.sops");
 
-    fleet.bridgeMemberships.factorio = [ "traefik" ];
+    fleet.networkRuns.factorio.attachments = [ "traefik" ];
 
     fleet.webApps.factorio-admin = {
       # The conventional label; a host that wants another defines

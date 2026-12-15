@@ -272,7 +272,7 @@ in
 
     # garage-net carries the store and its tenants; traefik joins it for the
     # LAN route, prometheus reaches the admin port over monitoring-net.
-    fleet.bridgeMemberships.garage = [ "garage" ] ++ lib.optional monitoring "monitoring";
+    fleet.networkRuns.garage.attachments = [ "garage" ] ++ lib.optional monitoring "monitoring";
     fleet.bridgeMemberships.traefik = [ "garage" ];
 
     fleet.logStacks.garage = [ "garage" ];

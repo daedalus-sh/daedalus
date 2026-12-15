@@ -552,9 +552,9 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.logging.enable {
-    fleet.bridgeMemberships = {
-      loki = [ "monitoring" ];
-      alloy = [ "monitoring" ];
+    fleet.networkRuns = {
+      loki.attachments = [ "monitoring" ];
+      alloy.attachments = [ "monitoring" ];
     };
 
     # The control plane's log panels query Loki container-direct.
