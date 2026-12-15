@@ -2,17 +2,9 @@
 #
 # Per-stack modules declare `fleet.traefikRoutes` (or `fleet.webApps`
 # which materializes into the same option); this file turns each entry
-# into one YAML file in a /nix/store-backed dir bind-mounted at /rules,
-# loaded by traefik's file provider.
-#
-# Bridge: `traefik-net` is the shared bridge every HTTP-only stack joins
-# so traefik can reach upstreams by container DNS (aardvark-dns) instead
-# of host-port publishing. Stacks set
-# `fleet.webApps.<name>.serviceName = "<container>"` to opt in; the
-# rule then dials `http://<container>:<in-port>`. Stacks that
-# structurally can't join the bridge (a gluetun netns tenant, pi-hole
-# as a native service) set `serviceUrl` to an explicit
-# `host.containers.internal` URL instead.
+# into a YAML file synced into the live rules directory. Prefer private
+# links for containers, including services sharing a VPN namespace.
+# Native host services can use an explicit host.containers.internal URL.
 #
 # Opens host TCP 80/443 (LAN HTTPS ingress). The cfweb entrypoint
 # (:8888, plain HTTP for cloudflared) and the dashboard (:8080) are
@@ -136,6 +128,10 @@ let
       entry = route.entrypoint;
       needsTls = entry == "websecure";
       internal = route.service != null;
+      hostPath =
+        !internal
+        && builtins.match "https?://host[.]containers[.]internal(:[0-9]+)?(/.*)?" route.serviceUrl != null;
+      transport = "${name}-host-path";
     in
     yamlFormat.generate "${name}.yml" {
       http = {
@@ -153,7 +149,15 @@ let
         };
       }
       // lib.optionalAttrs (!internal) {
-        services.${routeService name route}.loadBalancer.servers = [ { url = route.serviceUrl; } ];
+        services.${routeService name route}.loadBalancer = {
+          servers = [ { url = route.serviceUrl; } ];
+        }
+        // lib.optionalAttrs hostPath { serversTransport = transport; };
+      }
+      // lib.optionalAttrs hostPath {
+        # Only bound connection setup. A lost reply can follow a completed
+        # operation, and the route may also carry streams and upgrades.
+        serversTransports.${transport}.forwardingTimeouts.dialTimeout = "1500ms";
       };
     };
 
