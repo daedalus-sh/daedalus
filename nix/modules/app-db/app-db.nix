@@ -224,45 +224,20 @@ in
               tenants set their own container name(s).
             '';
           };
-          options.reach = lib.mkOption {
-            type = lib.types.enum [
-              "bridge"
-              "hostPort"
-            ];
-            default = "bridge";
-            description = ''
-              How this tenant dials the cluster, which is what the
-              generated DATABASE_URL says.
-
-              "bridge" — `pg:5432` by container DNS over app-db-net.
-              The default, and the only one that stays on a private
-              bridge.
-
-              "hostPort" — `host.containers.internal:5433`, the
-              plain-TCP host port. For tenants that share another
-              container's network namespace (the gluetun-netns *arrs,
-              and any `fleet.apps` entry using `egress`): a netns has
-              no bridge interface, so `pg` does not resolve there.
-              The netns owner must also allow egress to the pasta host
-              alias, or gluetun's kill switch drops the connection —
-              `mkGluetunInstance`'s `hostEgress` does that.
-            '';
-          };
           # Derived, so no tenant restates the host or the port: a second
           # copy of a fact the cluster already knows is a copy that can
           # disagree with it.
           options.dbHost = lib.mkOption {
             type = lib.types.str;
             readOnly = true;
-            default =
-              if config.fleet.appDatabases.${name}.reach == "bridge" then "pg" else "host.containers.internal";
-            description = "Host this tenant reaches the cluster on. Derived from `reach`.";
+            default = "pg";
+            description = "Private database hostname.";
           };
           options.dbPort = lib.mkOption {
             type = lib.types.port;
             readOnly = true;
-            default = if config.fleet.appDatabases.${name}.reach == "bridge" then 5432 else 5433;
-            description = "Port this tenant reaches the cluster on. Derived from `reach`.";
+            default = 5432;
+            description = "Private database port.";
           };
           options.envFile = lib.mkOption {
             type = lib.types.str;
@@ -532,15 +507,6 @@ in
         PGDATA = "/var/lib/postgresql/data";
       };
       volumes = [ "${dataDir}:/var/lib/postgresql/data" ];
-      ports = [
-        # Plain-TCP access for tenants that can't ride a bridge
-        # (`reach = "hostPort"`): the netns tenants dial
-        # `host.containers.internal:5433` (their Npgsql client can't do
-        # the direct-TLS handshake the
-        # traefik :5432 TCP/SNI route requires — that route stays the
-        # TLS front door for DBeaver-style clients).
-        "${toString (config.fleet.allocations.hostPort "pg" "tcp" 5433)}:5432"
-      ];
       cmd = [
         "postgres"
         "-c"

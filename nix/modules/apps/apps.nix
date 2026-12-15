@@ -353,6 +353,7 @@ let
       name,
       app,
       egressEnabled,
+      postgresEnabled,
       objectStorageEnabled,
       proxyAuth,
       nativeAuth,
@@ -362,6 +363,12 @@ let
     }:
     {
       assertions = [
+        {
+          assertion =
+            egressEnabled && postgresEnabled
+            -> (config.fleet.vpnEgress.${app.egress.container}.databaseLink or false);
+          message = "fleet.apps.${name}: the selected exit must supply a private database link.";
+        }
         {
           assertion =
             egressEnabled && objectStorageEnabled
@@ -542,10 +549,8 @@ let
   appData =
     {
       name,
-      app,
       postgresEnabled,
       objectStorageEnabled,
-      egressEnabled,
       ...
     }:
     {
@@ -559,11 +564,6 @@ let
       fleet.appDatabases = lib.optionalAttrs postgresEnabled {
         "${name}" = {
           extensions = config.fleet.modules.apps.postgresExtensions.${name} or [ ];
-          reach =
-            if egressEnabled && !(config.fleet.vpnEgress.${app.egress.container}.databaseLink or false) then
-              "hostPort"
-            else
-              "bridge";
         };
       };
 

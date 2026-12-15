@@ -58,17 +58,17 @@ Beyond `fleet.appDatabases.<name>` itself, the submodule offers:
 `consumers` (container names ordered after the bootstrap; default
 `[ "app-<name>" ]`), `extraDatabases` (additional DBs owned by the same
 role), `extensions` (`CREATE EXTENSION` in the app's databases — the
-cluster image ships pgvector), `reach` (`bridge` by container DNS, or
-`hostPort` for a tenant inside another container's network namespace)
-and read-only `envFile` / `dbHost` / `dbPort` (derived — reference them,
+cluster image ships pgvector) and read-only `envFile` / `dbHost` / `dbPort` (derived — reference them,
 never hardcode).
 
 ## How the app connects
 
 Container env carries `DATABASE_URL`. Most ORMs (Drizzle, Prisma,
 postgres-js, sqlx, …) accept it directly. The hostname `pg` resolves
-via aardvark-dns on the shared `app-db-net` bridge; the only host port
-is the plain-TCP `5433` for `reach = "hostPort"` tenants.
+on the shared `app-db-net` bridge. A VPN owner supplies the same
+name over a private database link. Exit applications requesting a
+database require that link. Host clients use the verified TLS endpoint
+on port 5432.
 
 Migrations run **inside** the already-created database. The bootstrap
 guarantees the DB exists before the app container starts.
