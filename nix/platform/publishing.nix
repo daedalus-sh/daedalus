@@ -4,7 +4,7 @@
 # assertions that keep those combinations coherent. The routed half of
 # `isolated` is platform/isolation.nix.
 #
-# The container-runtime side (bridgeMemberships, statePaths, the systemd
+# The container-runtime side (networkRuns, statePaths, the systemd
 # machinery, every `mk*` helper) lives in platform/podman.nix.
 
 {
@@ -20,7 +20,16 @@ let
   # exactly-one assertion below enforces the shape); named-service
   # apps (`traefikService`) have no URL.
   resolveUrl =
-    w: if w.serviceName != null then "http://${w.serviceName}:${toString w.port}" else w.serviceUrl;
+    n: w:
+    if w.isolated && w.serviceName != null && w.port != null then
+      let
+        address = cfg.networkPlan.traefik.peers."http-${n}".address;
+      in
+      "http://${address.host}:${toString address.port}"
+    else if w.serviceName != null then
+      "http://${w.serviceName}:${toString w.port}"
+    else
+      w.serviceUrl;
 in
 {
   config = {
@@ -71,7 +80,10 @@ in
               ++ w.extraMiddlewares;
           }
           // (
-            if w.traefikService != null then { service = w.traefikService; } else { serviceUrl = resolveUrl w; }
+            if w.traefikService != null then
+              { service = w.traefikService; }
+            else
+              { serviceUrl = resolveUrl n w; }
           );
       in
       (lib.mapAttrs baseRoute cfg.webApps)

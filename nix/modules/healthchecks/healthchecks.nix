@@ -82,7 +82,7 @@
       # bridge, where `pg` resolves as it would on app-db-net. pg is a server
       # that dials nobody; the ~17 app-db tenants that used to be one hop from
       # a forged login are not.
-      fleet.bridgeMemberships.pg = [ "iso-healthchecks" ];
+      fleet.networkRuns.pg.attachments = lib.mkBefore [ "iso-healthchecks" ];
 
       fleet.statePaths."${config.fleet.stateRoot}/healthchecks/data".uid = 999;
 

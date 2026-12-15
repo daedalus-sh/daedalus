@@ -19,9 +19,11 @@ let
   # Private ingress bridges for `webApps.<n>.isolated` (bridge short
   # name per app; traefik joins each as an extra membership).
   # serviceName != null guard: a null name would crash the
-  # bridgeMemberships materialization below before the friendly
+  # networkRuns materialization below before the friendly
   # "`isolated` needs `serviceName`" assertion could fire.
-  isolatedApps = lib.filterAttrs (_: w: w.isolated && w.serviceName != null) cfg.webApps;
+  isolatedApps = lib.filterAttrs (
+    _: w: w.isolated && w.serviceName != null && w.port != null
+  ) cfg.webApps;
   isoBridge = n: "iso-${n}";
 
   # The routed half of `isolated`. Every bridge lives in ONE rootless network
@@ -125,7 +127,7 @@ in
           -> !(lib.elem "traefik" (map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ])));
         message = ''
           fleet.webApps.${n}: `isolated` is defeated by also listing
-          "traefik" in bridgeMemberships.${toString w.serviceName} — the
+          "traefik" in networkRuns.${toString w.serviceName}.attachments — the
           shared bridge reopens the direct path isolation exists to close.
         '';
       }) cfg.webApps)
@@ -143,7 +145,7 @@ in
             sits on ${lib.concatStringsSep ", " others} — every peer on a
             shared bridge can dial it and forge the identity header. Join the
             backends it needs to iso-${n}-net instead (e.g.
-            `fleet.bridgeMemberships.pg = [ "iso-${n}" ]`), or make the app
+            `fleet.networkRuns.pg.attachments = [ "iso-${n}" ]`), or make the app
             verify `proxyProof`.
           '';
         }
@@ -152,20 +154,34 @@ in
     # Isolated apps: the upstream lives on its private bridge and
     # traefik joins it as an extra membership (lists merge with the
     # traefik stack's own entry).
-    fleet.bridgeMemberships =
-      (lib.mapAttrs' (n: w: lib.nameValuePair w.serviceName [ (isoBridge n) ]) isolatedApps)
-      // lib.optionalAttrs (isolatedApps != { }) {
-        traefik = lib.mapAttrsToList (n: _: isoBridge n) isolatedApps;
-      };
-
-    # The routed half of isolation (isoGuard above), before every start and
-    # once the container runs.
-    systemd.services = lib.mapAttrs' (
-      n: w:
-      lib.nameValuePair "podman-${w.serviceName}" {
-        serviceConfig.ExecStartPre = [ "${lib.getExe isoGuard} ${n}" ];
-        serviceConfig.ExecStartPost = [ "${lib.getExe isoGuard} ${n}" ];
+    fleet.networkRuns = lib.mkMerge (
+      lib.mapAttrsToList (n: w: {
+        ${w.serviceName} = {
+          attachments = [ (isoBridge n) ];
+          endpoints."http-${n}" = {
+            bridge = isoBridge n;
+            protocol = "tcp";
+            inherit (w) port;
+          };
+        };
+        traefik.peers."http-${n}" = {
+          run = w.serviceName;
+          endpoint = "http-${n}";
+        };
+      }) isolatedApps
+      ++ lib.optional (isolatedApps != { }) {
+        traefik.attachments = lib.mkAfter (map isoBridge (lib.attrNames isolatedApps));
       }
-    ) isolatedApps;
+    );
+
+    # Keep every guard if a run offers multiple isolated endpoints.
+    systemd.services = lib.mkMerge (
+      lib.mapAttrsToList (n: w: {
+        "podman-${w.serviceName}".serviceConfig = {
+          ExecStartPre = [ "${lib.getExe isoGuard} ${n}" ];
+          ExecStartPost = [ "${lib.getExe isoGuard} ${n}" ];
+        };
+      }) isolatedApps
+    );
   };
 }

@@ -355,12 +355,12 @@ in
     # carrying the TCP/SNI postgres wire — traefik and pg are its only
     # members, keeping the cluster unreachable from the other web
     # containers (traefik's membership is appended to its list here;
-    # bridgeMemberships lists merge across modules).
-    fleet.bridgeMemberships."pg" = [
+    # attachment lists merge across modules).
+    fleet.networkRuns."pg".attachments = [
       "app-db"
       "pg-wire"
     ];
-    fleet.bridgeMemberships.traefik = [ "pg-wire" ];
+    fleet.networkRuns.traefik.attachments = lib.mkOrder 1200 [ "pg-wire" ];
 
     fleet.logStacks.app-db = [
       "pg"

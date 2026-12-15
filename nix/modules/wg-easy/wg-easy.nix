@@ -217,7 +217,7 @@ in
 
     # `traefik` first and eth0: the tunnel's egress (the header).
     fleet.networkRuns.wg-easy.attachments = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
-    fleet.bridgeMemberships.app-daedalus = lib.mkIf controlPlane [ "wg-easy-api" ];
+    fleet.networkRuns.app-daedalus.attachments = lib.mkIf controlPlane [ "wg-easy-api" ];
     fleet.internalBridges = lib.optional controlPlane "wg-easy-api";
 
     # What the control plane reads (the header): where the API is, the file

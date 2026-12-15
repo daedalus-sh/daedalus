@@ -285,7 +285,7 @@ in
 
     # traefik-net is the shared ingress bridge; app-db appends pg-wire
     # membership to this list when the postgres TCP route is active.
-    fleet.bridgeMemberships.traefik = [ "traefik" ];
+    fleet.networkRuns.traefik.attachments = [ "traefik" ];
     # Pinned so TRUSTED_PROXIES-style consumers can reference it (see
     # bridgeSubnets in platform/podman.nix).
     fleet.bridgeSubnets.traefik = config.fleet.allocations.subnet "traefik" "10.89.7.0/24";
