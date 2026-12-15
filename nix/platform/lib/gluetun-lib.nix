@@ -131,10 +131,8 @@ rec {
       exporterPort,
       # In-netns web UIs published on this gluetun, each
       # { name, port, healthPath, authBypassRule?, healthHeaders? }.
-      # Emits the fleet.webApps entry per UI: serviceUrl dials the
-      # host-published port (host.containers.internal — the netns owner
-      # can't join traefik-net without mixing VPN-exit and bridge
-      # traffic) and auth = "oidc" gates the browser path; the bypass
+      # Use the private proxy link when present. Keep legacy host
+      # publications while other consumers migrate. The bypass
       # rule lets machine callers (API keys, RPC paths) through, since
       # they can't do an OIDC redirect. The instance still lists each
       # UI's port in `ports` — order there is load-bearing (it fixes
@@ -207,7 +205,8 @@ rec {
         };
       };
 
-      # `[ ]` = pasta, no bridge — which still earns the mandatory
+      # The default is pasta. Private exit links add ordered attachments.
+      # Even an empty list earns the mandatory
       # Type=oneshot systemd override from platform/podman.nix. The
       # exporter shares the owner's netns and needs the same.
       fleet.networkRuns.${name}.attachments = [ ];
@@ -243,7 +242,15 @@ rec {
           lib.nameValuePair u.name (
             {
               inherit (u) healthPath;
-              serviceUrl = "http://host.containers.internal:${toString u.port}";
+              serviceUrl =
+                let
+                  host =
+                    if config.fleet.vpnEgress.${name}.bridged then
+                      config.fleet.allocations.peer "${name}-proxy" "exit"
+                    else
+                      "host.containers.internal";
+                in
+                "http://${host}:${toString u.port}";
               auth = "oidc";
             }
             // lib.optionalAttrs (u ? authBypassRule) { inherit (u) authBypassRule; }
