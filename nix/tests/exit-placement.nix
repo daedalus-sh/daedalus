@@ -27,6 +27,20 @@ let
   change = preview { } one;
   rejects = x: !(builtins.tryEval x).success;
   invalid = x: rejects (resolve x);
+  listeners =
+    ports:
+    planner {
+      inherit exits;
+      runs = {
+        a = worker // {
+          tcpListeners = ports;
+        };
+        b = worker // {
+          exit = "south";
+          tcpListeners = [ 3000 ];
+        };
+      };
+    };
   partial = planner {
     inherit exits;
     runs = runs // {
@@ -51,6 +65,19 @@ assert
     south = [ ];
   };
 assert change.new.fixed.restartByExit == { south = [ ]; };
+assert ((listeners [ 3000 ]).resolve { }).a.exit == "north";
+assert rejects ((listeners [ 3000 ]).preview { } all);
+assert rejects ((listeners [ 3000 ]).resolve { runs.a.exit = "south"; });
+assert rejects ((listeners [ 8000 ]).resolve { });
+assert rejects ((listeners [ 8001 ]).resolve { });
+assert rejects (
+  (listeners [
+    4000
+    4000
+  ]).resolve
+    { }
+);
+assert ((listeners [ 4000 ]).preview { } all).restart == [ "a" ];
 assert change.old.a.source == "module";
 assert change.new.a.source == "run" && change.new.a.appOverride == "south";
 assert change.new.b.source == "app" && change.new.b.default == "north";

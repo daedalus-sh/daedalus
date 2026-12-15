@@ -86,6 +86,7 @@ in
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
   fleet.vpnEgress.${name} = {
+    inherit proxyPorts;
     bridged = true;
     runtimeDrain = true;
     databaseLink = database;

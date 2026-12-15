@@ -296,6 +296,11 @@ in
                 default = null;
               };
               exit = lib.mkOption { type = lib.types.str; };
+              tcpListeners = lib.mkOption {
+                type = lib.types.listOf lib.types.port;
+                default = [ ];
+                description = "TCP ports bound inside the selected VPN namespace, independent of host publications.";
+              };
               eligible = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
                 default = [ config.exit ];

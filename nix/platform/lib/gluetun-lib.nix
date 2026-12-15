@@ -36,7 +36,7 @@ rec {
 
   # One exporter shape for every instance: polls the netns owner's
   # control API (localhost:8000 inside the shared netns) and serves
-  # metrics on :8001, host-published by the owner.
+  # metrics on :8001. Bridged readers use dedicated private links.
   mkGluetunExporter =
     netnsOwner:
     mkRootlessContainer {
@@ -115,14 +115,15 @@ rec {
       scrapeJob ? name, # prometheus job_name for the exporter
       controlPort,
       exporterPort,
+      # During a rolling reader migration an existing host can keep both
+      # management ports until its last consumer understands private links.
+      publishManagement ? !(config.fleet.vpnEgress.${name}.bridged or false),
       # In-netns web UIs published on this gluetun, each
       # { name, port, healthPath, authBypassRule?, healthHeaders? }.
       # Use the private proxy link when present. Keep legacy host
       # publications while other consumers migrate. The bypass
       # rule lets machine callers (API keys, RPC paths) through, since
-      # they can't do an OIDC redirect. The instance still lists each
-      # UI's port in `ports` — order there is load-bearing (it fixes
-      # the container's ExecStart).
+      # they can't do an OIDC redirect. Only host readers need `ports`.
       webUis ? [ ],
     }:
     let
@@ -139,8 +140,8 @@ rec {
         container = name;
         exporter = exporterName;
         job = scrapeJob;
+        controlPort = if publishManagement then controlPort else null;
         inherit
-          controlPort
           subject
           provider
           keyExpiry
@@ -264,10 +265,12 @@ rec {
       virtualisation.oci-containers.containers.${name} = mkRootlessContainer {
         namespaceKind = "vpn";
         image = gluetunImage;
-        ports = ports ++ [
-          "${toString controlPort}:8000"
-          "${toString exporterPort}:8001"
-        ];
+        ports =
+          ports
+          ++ lib.optionals publishManagement [
+            "${toString controlPort}:8000"
+            "${toString exporterPort}:8001"
+          ];
 
         volumes = [
           "${stateRoot}/gluetun:/gluetun"

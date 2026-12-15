@@ -194,9 +194,8 @@ in
             # VPN egress via a gluetun (or other netns-owning) container. See
             # `mkGluetunInstance`. When set, the app borrows that container's
             # network namespace for ALL traffic instead of joining traefik-net:
-            # outbound exits the VPN (fail-closed), and traefik reaches the UI via
-            # the host port the netns owner publishes
-            # (`host.containers.internal:<egress.hostPort>`). Mutually exclusive
+            # outbound exits the VPN and traefik reaches the UI over a private
+            # proxy link or the legacy host publication. Mutually exclusive
             # with `prometheus.enable` (a netns'd app isn't scrapable from
             # monitoring-net) — enforced via an assertion.
             egress = {
@@ -214,9 +213,8 @@ in
                 type = lib.types.nullOr lib.types.port;
                 default = null;
                 description = ''
-                  Host port the netns owner publishes for this app's :3000,
-                  which traefik dials via host.containers.internal. Required
-                  when `egress.container` is set.
+                  Legacy reservation for the app's :3000. Required on unbridged
+                  exits. A reserved port alone never publishes the app.
                 '';
                 example = 3100;
               };

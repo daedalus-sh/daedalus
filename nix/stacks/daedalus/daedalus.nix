@@ -40,7 +40,10 @@ let
       "databaseLink"
       "bucketLink"
       "runtimeDrain"
+      "proxyPorts"
+      "controlPort"
     ]
+    // lib.optionalAttrs (v.controlPort != null) { inherit (v) controlPort; }
     // {
       inherit (config.fleet.networkPlan.${v.container}.owns) tenants;
     }

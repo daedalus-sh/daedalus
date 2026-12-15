@@ -59,6 +59,28 @@ let
     networkVariant = "hostDiscovery";
     extraOptions = [ "--network=host" ];
   };
+  privateExit =
+    ports: attrs:
+    lib.all (x: x.assertion) (
+      net.validateExits groups
+        (
+          sample
+          // {
+            exit = sample.exit // {
+              inherit ports;
+            };
+          }
+        )
+        {
+          test =
+            exits.test
+            // {
+              bridged = true;
+              controlPort = null;
+            }
+            // attrs;
+        }
+    );
   validExits = entries: lib.all (x: x.assertion) (net.validateExits groups declared entries);
 in
 assert mode [ ] hostJob;
@@ -87,6 +109,23 @@ assert
     ];
   });
 assert !(mode [ "intercept" ] member);
+assert privateExit [ ] { proxyPorts = [ 3000 ]; };
+assert privateExit [ "9500:3000/tcp" ] { };
+assert !(privateExit [ ] { bridged = false; });
+assert
+  !(privateExit [ ] {
+    proxyPorts = [
+      3000
+      3000
+    ];
+  });
+assert !(privateExit [ ] { proxyPorts = [ 8000 ]; });
+assert lib.all (p: !(privateExit [ p ] { })) [
+  "9100:8000"
+  "9101:8001/tcp"
+  "9000-9002:7999-8001"
+  "8000"
+];
 assert validExits exits;
 assert !(validExits { });
 assert !(validExits (exits // { duplicate = exits.test; }));

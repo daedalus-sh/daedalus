@@ -213,7 +213,7 @@ let
 
       # VPN egress: borrow a gluetun container's netns for ALL traffic
       # instead of joining traefik-net (a gluetun instance the host runs). The
-      # incompatibilities (postgres, prometheus, missing hostPort) are
+      # requirements for private storage, metrics and ingress are
       # enforced via `assertions` below.
       egressEnabled = app.egress.container != null;
 
@@ -381,7 +381,7 @@ let
         }
         {
           assertion =
-            egressEnabled
+            egressEnabled && app.egress.hostPort != null
             -> app.egress.hostPort == config.fleet.allocations.hostPort "app-${name}" "tcp" app.egress.hostPort;
           message = "fleet.apps.${name}: egress.hostPort must match the network reservation for app-${name}.";
         }
@@ -392,8 +392,21 @@ let
           message = "fleet.apps.${name}: egress must select a registered VPN owner.";
         }
         {
-          assertion = !(egressEnabled && app.egress.hostPort == null);
-          message = "fleet.apps.${name}: `egress.container` is set but `egress.hostPort` is null — set the host port the netns owner publishes for this app.";
+          assertion =
+            egressEnabled
+            -> (
+              if config.fleet.vpnEgress.${app.egress.container}.bridged or false then
+                !exposed || builtins.elem 3000 config.fleet.vpnEgress.${app.egress.container}.proxyPorts
+              else
+                app.egress.hostPort != null
+                && (
+                  !exposed
+                  || builtins.elem "${toString app.egress.hostPort}:3000" (
+                    config.fleet.networkPlan.${app.egress.container}.publishedPorts or [ ]
+                  )
+                )
+            );
+          message = "fleet.apps.${name}: the selected exit must route the app listener via a private proxy link or matching legacy publication.";
         }
         {
           assertion = !(egressEnabled && app.prometheus.enable);
@@ -1099,12 +1112,13 @@ in
       ];
 
       fleet = {
-        # Published ports remain bound to their configured owner.
+        # Each managed web app listens on 3000 in the selected namespace.
         exitTenants = lib.mapAttrs' (
           name: app:
           lib.nameValuePair "app-${name}" {
             app = name;
             exit = app.egress.container;
+            tcpListeners = [ 3000 ];
           }
         ) (lib.filterAttrs (_: app: app.egress.container != null) cfg);
         appBuckets = attrsOpt [

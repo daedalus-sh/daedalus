@@ -133,6 +133,8 @@ assert
     "8100:8000"
     "8101:8001"
   ];
+assert (fixture true).virtualisation.oci-containers.containers.third.ports == [ ];
+assert (fixture true).fleet.vpnEgress.third.controlPort == null;
 assert target false == { targets = [ "host.containers.internal:8101" ]; };
 assert
   target true == {

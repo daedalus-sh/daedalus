@@ -62,9 +62,35 @@ let
             runOverride = byRun.${id} or null;
           }
       ) runs;
+      # Resolve first so preview and activation reject the same collisions.
+      claims = lib.concatLists (
+        lib.mapAttrsToList (
+          id: run:
+          map (port: {
+            inherit id port;
+            key = "${plan.${id}.exit}/tcp/${toString port}";
+          }) (run.tcpListeners or [ ])
+        ) runs
+      );
+      checks = lib.mapAttrsToList (
+        key: matches:
+        let
+          ids = map (m: m.id) matches;
+        in
+        if
+          lib.length ids != 1
+          || builtins.elem (builtins.head matches).port [
+            8000
+            8001
+          ]
+        then
+          fail "conflicting or reserved listener ${key} for ${toString ids}"
+        else
+          true
+      ) (lib.groupBy (m: m.key) claims);
     in
     # Validate even shadowed overrides and siblings outside the requested projection.
-    builtins.deepSeq [ byApp byRun plan ] plan;
+    builtins.deepSeq [ byApp byRun plan checks ] plan;
 in
 {
   inherit resolve;

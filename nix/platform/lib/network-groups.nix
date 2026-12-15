@@ -96,12 +96,51 @@ in
         message = "VPN owner IDs [${toString owners}] must match the exit registry [${toString registered}] exactly";
       }
     ]
-    ++ lib.mapAttrsToList (id: v: {
-      assertion =
-        builtins.elem v.exporter (groups.${v.container}.tenants or [ ])
-        && builtins.elem "${toString v.controlPort}:8000" (containers.${v.container}.ports or [ ]);
-      message = "VPN exit ${id}: exporter ${v.exporter} and control port must belong to ${v.container}";
-    }) exits;
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        id: v:
+        let
+          ports = containers.${v.container}.ports or [ ];
+          private = v.controlPort == null;
+          # On private exits allow only explicit one-to-one host:listener
+          # compatibility bindings. Reject ranges and implicit dynamic ports.
+          parse = p: builtins.match "([1-9][0-9]{0,4}):([1-9][0-9]{0,4})(/tcp)?" p;
+          bindings = map parse ports;
+          listeners = (v.proxyPorts or [ ]) ++ [
+            8000
+            8001
+          ];
+        in
+        [
+          {
+            assertion = builtins.elem v.exporter (groups.${v.container}.tenants or [ ]);
+            message = "VPN exit ${id}: exporter ${v.exporter} must belong to ${v.container}";
+          }
+          {
+            assertion =
+              if private then
+                (v.bridged or false)
+                && lib.all (
+                  pair:
+                  pair != null
+                  && lib.toInt (builtins.head pair) <= 65535
+                  && lib.toInt (builtins.elemAt pair 1) <= 65535
+                  && !builtins.elem (builtins.elemAt pair 1) [
+                    "8000"
+                    "8001"
+                  ]
+                ) bindings
+              else
+                builtins.elem "${toString v.controlPort}:8000" ports;
+            message = "VPN exit ${id}: control transport and owner publications disagree";
+          }
+          {
+            assertion = lib.length listeners == lib.length (lib.unique listeners);
+            message = "VPN exit ${id}: repeated proxy listener or conflict with control or metrics";
+          }
+        ]
+      ) exits
+    );
 
   resolve =
     containers:
