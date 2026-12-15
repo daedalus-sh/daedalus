@@ -321,8 +321,8 @@ in
     networkPlan = lib.mkOption {
       readOnly = true;
       type = lib.types.lazyAttrsOf lib.types.raw;
-      default = plan.records;
-      description = "Effective ordered attachments and resolved local peers used by the runtime.";
+      default = lib.mapAttrs (net.attach resolved.groups config.virtualisation.oci-containers.containers) plan.records;
+      description = "Effective namespace, publications, VPN exit, ordered attachments and local peers used by the runtime.";
     };
     bridgeMemberships = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
@@ -761,6 +761,7 @@ in
     assertions =
       builtins.seq cfg.allocations resolved.assertions
       ++ plan.assertions
+      ++ net.validateExits resolved.groups config.virtualisation.oci-containers.containers cfg.vpnEgress
       ++ [
         (
           let

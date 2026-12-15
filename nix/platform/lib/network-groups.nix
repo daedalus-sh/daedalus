@@ -16,6 +16,56 @@ in
 {
   inherit flag;
 
+  # Resolve by stable owner ID, never by a published port. Keep owner
+  # publications separate from the tenant's selected outbound path.
+  attach =
+    groups: containers: id: record:
+    let
+      c = containers.${id};
+      owner = if c.join == null then id else c.join;
+      group = groups.${owner} or null;
+    in
+    record
+    // {
+      namespace =
+        if c.join == null then
+          { kind = "own"; }
+        else
+          {
+            kind = "group";
+            inherit owner;
+          };
+      owns = groups.${id} or null;
+      outbound =
+        if group != null && group.kind == "vpn" then
+          {
+            kind = "exit";
+            exit = owner;
+          }
+        else
+          null; # No direct-access inference from bridge membership.
+      publishedPorts = c.ports;
+    };
+
+  validateExits =
+    groups: containers: exits:
+    let
+      owners = builtins.attrNames (lib.filterAttrs (_: g: g.kind == "vpn") groups);
+      registered = lib.sort builtins.lessThan (map (v: v.container) (lib.attrValues exits));
+    in
+    [
+      {
+        assertion = owners == registered;
+        message = "VPN owner IDs [${toString owners}] must match the exit registry [${toString registered}] exactly";
+      }
+    ]
+    ++ lib.mapAttrsToList (id: v: {
+      assertion =
+        builtins.elem v.exporter (groups.${v.container}.tenants or [ ])
+        && builtins.elem "${toString v.controlPort}:8000" (containers.${v.container}.ports or [ ]);
+      message = "VPN exit ${id}: exporter ${v.exporter} and control port must belong to ${v.container}";
+    }) exits;
+
   resolve =
     containers:
     let

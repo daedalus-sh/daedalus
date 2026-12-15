@@ -191,8 +191,8 @@ rec {
       # `[ ]` = pasta, no bridge — which still earns the mandatory
       # Type=oneshot systemd override from platform/podman.nix. The
       # exporter shares the owner's netns and needs the same.
-      fleet.bridgeMemberships.${name} = [ ];
-      fleet.bridgeMemberships.${exporterName} = [ ];
+      fleet.networkRuns.${name}.attachments = [ ];
+      fleet.networkRuns.${exporterName}.attachments = [ ];
 
       # Host-loaded kernel modules gluetun needs (rootless can't load
       # them). Instances merge to the same set. gluetun writes its firewall

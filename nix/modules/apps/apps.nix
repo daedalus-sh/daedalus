@@ -373,6 +373,12 @@ let
           message = "fleet.apps.${name}: egress.hostPort must match the network reservation for app-${name}.";
         }
         {
+          assertion =
+            egressEnabled
+            -> (config.fleet.networkPlan."app-${name}".outbound.exit or null) == app.egress.container;
+          message = "fleet.apps.${name}: egress must select a registered VPN owner.";
+        }
+        {
           assertion = !(egressEnabled && app.egress.hostPort == null);
           message = "fleet.apps.${name}: `egress.container` is set but `egress.hostPort` is null — set the host port the netns owner publishes for this app.";
         }

@@ -38,7 +38,40 @@ let
     worker = join "exit";
     separate = plain;
   };
+  exits = {
+    test = {
+      container = "exit";
+      exporter = "worker";
+      controlPort = 9000;
+    };
+  };
+  declared = sample // {
+    exit = sample.exit // {
+      ports = [ "9000:8000" ];
+    };
+  };
+  inherit ((net.resolve declared)) groups;
+  record = id: net.attach groups declared id { };
+  validExits = entries: lib.all (x: x.assertion) (net.validateExits groups declared entries);
 in
+assert validExits exits;
+assert !(validExits { });
+assert !(validExits (exits // { duplicate = exits.test; }));
+assert
+  !(validExits {
+    test = exits.test // {
+      exporter = "first";
+    };
+  });
+assert
+  !(validExits {
+    test = exits.test // {
+      controlPort = 9001;
+    };
+  });
+assert (record "worker").outbound.exit == "exit";
+assert (record "exit").owns.tenants == [ "worker" ];
+assert (record "first").outbound == null;
 assert valid { };
 assert valid sample;
 assert

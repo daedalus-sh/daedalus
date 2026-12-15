@@ -34,7 +34,7 @@ let
   # the tunnel is for, where the renewal runbook lives — and this is the one
   # place those cross the boundary.
   vpnEgress = lib.mapAttrsToList (
-    _: v: v // { inherit (config.fleet.networkGroups.${v.container}) tenants; }
+    _: v: v // { inherit (config.fleet.networkPlan.${v.container}.owns) tenants; }
   ) config.fleet.vpnEgress;
 
   # Apps with a tracked site/vault/apps/<name>-env.sops. A FACT, read from the
