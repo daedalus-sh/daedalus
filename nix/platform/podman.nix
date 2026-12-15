@@ -231,6 +231,19 @@ let
 
 in
 {
+  imports = [
+    ./workload-policy.nix
+    (import ./lib/bridge-audit.nix {
+      inherit
+        lib
+        pkgs
+        config
+        distinctBridges
+        memberships
+        bridgeOf
+        ;
+    })
+  ];
   options.virtualisation.oci-containers.containers = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {
@@ -314,13 +327,23 @@ in
       description = "Effective VPN tenant assignments after app and per-run overrides.";
       type = lib.types.raw;
       readOnly = true;
-      default = placement.resolve (removeAttrs (cfg.allocations.overrides or { }) [ "http" ]);
+      default = placement.resolve (
+        removeAttrs (cfg.allocations.overrides or { }) [
+          "http"
+          "proxies"
+        ]
+      );
     };
     previewExitPlacement = lib.mkOption {
       description = "Compare current exit choices with a proposed replacement overrides object.";
       type = lib.types.raw;
       readOnly = true;
-      default = placement.preview (removeAttrs (cfg.allocations.overrides or { }) [ "http" ]);
+      default = placement.preview (
+        removeAttrs (cfg.allocations.overrides or { }) [
+          "http"
+          "proxies"
+        ]
+      );
     };
     networkGroups = lib.mkOption {
       readOnly = true;
@@ -374,7 +397,19 @@ in
     networkPlan = lib.mkOption {
       readOnly = true;
       type = lib.types.lazyAttrsOf lib.types.raw;
-      default = lib.mapAttrs (net.attach resolved.groups config.virtualisation.oci-containers.containers) plan.records;
+      default = lib.mapAttrs (
+        id: record:
+        let
+          run = net.attach resolved.groups config.virtualisation.oci-containers.containers id record;
+        in
+        run
+        // lib.optionalAttrs (cfg.allocations ? overrides.proxies.${id}) {
+          forwardProxy = cfg.allocations.overrides.proxies.${id};
+        }
+        // lib.optionalAttrs (cfg.workloadPolicies ? ${id}) {
+          outbound = { inherit (cfg.workloadPolicies.${id}) kind destinations; };
+        }
+      ) plan.records;
       description = "Effective namespace, publications, VPN exit, ordered attachments and local peers used by the runtime.";
     };
     statePaths = lib.mkOption {

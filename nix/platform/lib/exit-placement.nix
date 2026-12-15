@@ -57,7 +57,14 @@ let
               source
               exit
               ;
-            restartByExit = lib.genAttrs eligible (owner: lib.optional (owner != exit) id);
+            # Simultaneous swaps are validated against the entire proposed
+            # plan. Single-run suggestions must account for occupied ports.
+            restartByExit = lib.genAttrs (lib.filter (
+              owner:
+              lib.all (port: lib.all (m: m.id == id) (occupied."${owner}/tcp/${toString port}" or [ ])) (
+                run.tcpListeners or [ ]
+              )
+            ) eligible) (owner: lib.optional (owner != exit) id);
             appOverride = if assigned then byApp.${app} else null;
             runOverride = byRun.${id} or null;
           }
@@ -72,6 +79,7 @@ let
           }) (run.tcpListeners or [ ])
         ) runs
       );
+      occupied = lib.groupBy (m: m.key) claims;
       checks = lib.mapAttrsToList (
         key: matches:
         let
@@ -87,7 +95,7 @@ let
           fail "conflicting or reserved listener ${key} for ${toString ids}"
         else
           true
-      ) (lib.groupBy (m: m.key) claims);
+      ) occupied;
     in
     # Validate even shadowed overrides and siblings outside the requested projection.
     builtins.deepSeq [ byApp byRun plan checks ] plan;
@@ -101,5 +109,11 @@ in
       new = resolve after;
       restart = lib.filter (id: old.${id}.exit != new.${id}.exit) (builtins.attrNames runs);
     in
-    builtins.deepSeq [ old new ] { inherit old new restart; };
+    builtins.deepSeq [ old new ] {
+      inherit old new restart;
+      moves = lib.genAttrs restart (id: {
+        from = old.${id}.exit;
+        to = new.${id}.exit;
+      });
+    };
 }

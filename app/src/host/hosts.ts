@@ -18,13 +18,26 @@ export type Hosts = {
    * `host.containers.internal` and never the LAN IP, which under pasta refers
    * back to the container itself.
    */
+  service: (id: string) => string
   hc: string
 }
 
 export async function makeHosts(): Promise<Hosts> {
-  const { webApps } = await publishingFacts()
+  const { webApps, services } = await publishingFacts()
   return {
     base: (app: string) => `https://${webApps[app]?.hostname ?? app}`,
+    service(id) {
+      const target = services?.[id]
+      if (
+        !target ||
+        !/^[a-z0-9][a-z0-9-]*$/.test(target.host) ||
+        !Number.isInteger(target.port) ||
+        target.port < 1 ||
+        target.port > 65535
+      )
+        throw new Error(`Missing or invalid service dependency: ${id}`)
+      return `http://${target.host}:${target.port}`
+    },
     hc: 'http://host.containers.internal',
   }
 }

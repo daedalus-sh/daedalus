@@ -14,7 +14,11 @@ type Call = { url: string; init: RequestInit | undefined }
 function fakeCtx(reply: (url: string) => unknown): { ctx: IdentityCtx; calls: Call[] } {
   const calls: Call[] = []
   const ctx: IdentityCtx = {
-    hosts: { base: (app) => `https://${app}.example`, hc: 'http://host' },
+    hosts: {
+      base: (app) => `https://${app}.example`,
+      service: (id) => `http://${id}`,
+      hc: 'http://host',
+    },
     secret: (name) => (name === 'POCKETID_KEY' ? 'k-123' : ''),
     http: {
       getJson: (async (url: string, init?: RequestInit) => {

@@ -27,6 +27,8 @@ for step in install mv; do
   '; then exit 1; else test "$?" = 9; fi
   test ! -e "$DEST/retired.yml"
   test ! -e "$DEST/b.yml"
+  test ! -e "$DEST/.a.yml.tmp"
+  test ! -e "$DEST/.b.yml.tmp"
   cmp "$SRC/keep.yml" "$DEST/keep.yml"
   if [[ $step == install ]]; then
     grep -qx private "$DEST/a.yml"
@@ -41,6 +43,14 @@ test ! -s repeat
 if SRC="$PWD/missing" bash -eu "$SYNC"; then exit 1; fi
 diff -r "$SRC" "$DEST"
 
+touch "$DEST/extra.toml"
+if bash -eu "$SYNC"; then exit 1; fi
+rm "$DEST/extra.toml"
+mv "$DEST/a.yml" "$DEST/old"
+ln -s old "$DEST/a.yml"
+if bash -eu "$SYNC"; then exit 1; fi
+rm "$DEST/a.yml"
+mv "$DEST/old" "$DEST/a.yml"
 # Reject broken sets at build time, before any files are published.
 mkdir rules
 printf '%s\n' 'http: {middlewares: {}}' >rules/plain.yml

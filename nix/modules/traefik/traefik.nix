@@ -192,6 +192,8 @@ let
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = lib.getExe rulesSync;
+        Restart = "on-failure";
+        RestartSec = "3s";
       };
     };
     # Wants, not Requires: a Requires would carry every restart of the sync

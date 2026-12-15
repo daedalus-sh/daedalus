@@ -1,6 +1,6 @@
 import type { Ctx } from '../../core/ctx'
 import { netNameOf } from '../../lib/nodes-file'
-import { DEFAULT_PORT, type ProviderKind, providerUiHost } from '../../lib/providers/kinds'
+import { type ProviderKind, providerUiHost } from '../../lib/providers/kinds'
 import { BOX_PROVIDERS_KEY, isBoxProviderPolicy } from '../../lib/providers/policy'
 import { listNodes, type NodeRow, providersOf } from '../../lib/repo/nodes'
 import { networkFacts } from '../contract/domains/network'
@@ -56,8 +56,7 @@ export type FleetProvider = {
 
 /**
  * The box as a provider: subgen, when the tv stack runs it. It is a gluetun
- * netns tenant published on a host port, so it is reached through the host
- * gateway alias (`ctx.hosts.hc`), never the LAN address.
+ * tenant. The dashboard and gateway resolve the same owner on their own links.
  *
  * Its `offered` is the box's own policy — the setting Settings › Machines
  * writes — read here rather than patched in by the sync, so the AI page and
@@ -72,7 +71,7 @@ async function boxProviders(ctx: Ctx): Promise<FleetProvider[]> {
       machineName: 'this box',
       os: 'linux',
       kind: 'subgen',
-      base: `${ctx.hosts.hc}:${String(DEFAULT_PORT.subgen)}`,
+      base: ctx.hosts.service('subgen'),
       offered: policy?.subgen?.offer === true,
       ui: null,
     },

@@ -40,6 +40,7 @@ export type PublishingFacts = {
   /** Labels under the domain no app may take (fleet.reservedLabels), each with why. */
   reservedLabels: Record<string, string>
   directIngress: { name: string; port: number; proto: string; note: string }[]
+  services?: Record<string, { host: string; port: number }>
   vpnEgress: ReturnType<typeof vpnEgress>[]
 }
 
@@ -62,6 +63,7 @@ const shape = obj({
     arrayOf(obj({ name: str, port: num, proto: str, note: optional(str, '') })),
     [],
   ),
+  services: optional(recordOf(obj({ host: str, port: num })), {}),
   vpnEgress: optional(arrayOf(vpnEgress), []),
 })
 

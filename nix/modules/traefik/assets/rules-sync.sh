@@ -14,6 +14,19 @@ chmod 0755 "$DEST"
 
 # Never withdraw anything if the built rules directory is unavailable.
 test -d "$SRC"
+# Never follow a stale link or leave an unmanaged route format active.
+shopt -s nullglob dotglob
+for f in "$DEST"/*.yaml "$DEST"/*.toml; do
+  echo "unexpected route file: $f" >&2
+  exit 1
+done
+for f in "$DEST"/*.yml "$DEST"/.*.yml.tmp; do
+  [[ -f "$f" && ! -L "$f" ]] || exit 1
+done
+cleanup_rules() {
+  for tmp in "$DEST"/.*.yml.tmp; do rm -f -- "$tmp"; done
+}
+trap cleanup_rules EXIT
 # Remove stale routes even when a later copy fails or DNS is still cached.
 for f in "$DEST"/*.yml; do
   [ -e "$f" ] || continue
@@ -39,4 +52,12 @@ done
 for name in "${staged[@]}"; do
   mv -f "$DEST/.$name.tmp" "$DEST/$name"
   echo "updated $name"
+done
+
+# A successful rename alone does not prove the live directory converged.
+for f in "$SRC"/*.yml; do
+  cmp -s "$f" "$DEST/${f##*/}" || exit 1
+done
+for f in "$DEST"/*.yml; do
+  [[ -f "$SRC/${f##*/}" ]] || exit 1
 done

@@ -66,6 +66,12 @@ assert
   };
 assert change.new.fixed.restartByExit == { south = [ ]; };
 assert ((listeners [ 3000 ]).resolve { }).a.exit == "north";
+assert ((listeners [ 3000 ]).resolve { }).a.restartByExit == { north = [ ]; };
+assert
+  (preview { } all).moves.a == {
+    from = "north";
+    to = "south";
+  };
 assert rejects ((listeners [ 3000 ]).preview { } all);
 assert rejects ((listeners [ 3000 ]).resolve { runs.a.exit = "south"; });
 assert rejects ((listeners [ 8000 ]).resolve { });

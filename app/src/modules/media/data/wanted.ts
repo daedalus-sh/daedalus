@@ -213,14 +213,12 @@ export type ArrData = {
 
 const ARRS = {
   sonarr: {
-    port: 8989,
     keyName: 'SONARR_API_KEY',
     repo: 'Sonarr/Sonarr',
     /** The collection endpoint, which is also what "library" counts. */
     items: 'series',
   },
   radarr: {
-    port: 7878,
     keyName: 'RADARR_API_KEY',
     repo: 'Radarr/Radarr',
     items: 'movie',
@@ -232,9 +230,7 @@ const CALENDAR_DAYS = 14
 
 export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrData> {
   const cfg = ARRS[app]
-  // gluetun owns the netns, so only gluetun publishes ports — the *arrs are
-  // reachable at the host port and nowhere else.
-  const base = `${ctx.hosts.hc}:${String(cfg.port)}/api/v3`
+  const base = `${ctx.hosts.service(app)}/api/v3`
   const k = `apikey=${ctx.secret(cfg.keyName)}`
   const now = Date.now()
   const day = 86_400_000
@@ -430,7 +426,7 @@ export type BazarrData = {
 
 export async function loadBazarr(ctx: Ctx): Promise<BazarrData> {
   const h = { headers: { 'X-API-KEY': ctx.secret('BAZARR_API_KEY') } }
-  const base = `${ctx.hosts.hc}:6767/api`
+  const base = `${ctx.hosts.service('bazarr')}/api`
 
   const [status, eps, movies, providers, subgen] = await Promise.all([
     getJson<{
@@ -442,7 +438,7 @@ export async function loadBazarr(ctx: Ctx): Promise<BazarrData> {
       `${base}/providers`,
       h,
     ),
-    getJson<{ version?: string }>(`${ctx.hosts.hc}:9000/status`),
+    getJson<{ version?: string }>(`${ctx.hosts.service('subgen')}/status`),
   ])
 
   const version = status?.data?.bazarr_version ?? null

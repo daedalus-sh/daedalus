@@ -7,6 +7,7 @@
 {
   name,
   proxyPorts ? [ ],
+  readers ? { },
   database ? false,
   bucket ? false,
 }:
@@ -41,21 +42,33 @@ let
     (reader "control" 8000)
     (reader "metrics" 8001)
   ];
+  extra = lib.filterAttrs (_: r: r.bridge != bridge "control") readers;
+  grants = lib.concatLists (
+    lib.mapAttrsToList (
+      id: r:
+      lib.mapAttrsToList (service: port: {
+        inherit id service port;
+        inherit (r) bridge;
+        endpoint = "${id}-${service}";
+        address = ledger.peer r.bridge "reader";
+      }) r.services
+    ) readers
+  );
   provider = role: ledger.peer (bridge role) role;
   outbound = map (s: {
     address = provider s.role;
     inherit (s) port;
   }) storage;
-  networks = lib.listToAttrs (
-    map (role: lib.nameValuePair "${bridge role}-net" (address role)) roles
-  );
+  networks =
+    lib.listToAttrs (map (role: lib.nameValuePair "${bridge role}-net" (address role)) roles)
+    // lib.mapAttrs' (_: r: lib.nameValuePair "${r.bridge}-net" (ledger.peer r.bridge "exit")) extra;
   inherit (cfg.networkGroups.${name}) tenants;
   policy = import ./exit-policy.nix { inherit pkgs; } {
     runtimeDrain = cfg.vpnEgress.${name}.runtimeDrain;
+    inbound = inbound ++ map (g: { inherit (g) address port; }) grants;
     inherit
       name
       networks
-      inbound
       outbound
       tenants
       ;
@@ -85,9 +98,35 @@ in
         builtins.elem (bridge role) cfg.internalBridges
         && builtins.elem "${bridge role}:ip=${provider role}" (cfg.networkPlan.${role}.attachments or [ ]);
       message = "VPN ${name} requires a private link to ${role}";
-    }) storage;
+    }) storage
+    ++ map (g: {
+      assertion =
+        builtins.elem g.service tenants
+        && builtins.elem g.port cfg.exitTenants.${g.service}.tcpListeners
+        && (builtins.elem g.bridge cfg.internalBridges || g.bridge == "iso-${g.id}")
+        && builtins.elem "${g.bridge}:ip=${g.address}" cfg.networkPlan.${g.id}.attachments;
+      message = "VPN ${name}: invalid private reader ${g.id} for ${g.service}";
+    }) grants;
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
-  fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
+  fleet.networkRuns = lib.mkMerge (
+    [
+      {
+        ${name}.attachments =
+          map (role: "${bridge role}:ip=${address role}") roles
+          ++ map (r: "${r.bridge}:ip=${ledger.peer r.bridge "exit"}") (lib.attrValues extra);
+      }
+    ]
+    ++ map (g: {
+      ${name}.endpoints.${g.endpoint} = {
+        inherit (g) bridge port;
+        protocol = "tcp";
+      };
+      ${g.id}.peers.${g.service} = {
+        run = name;
+        inherit (g) endpoint;
+      };
+    }) grants
+  );
   fleet.vpnEgress.${name} = {
     inherit proxyPorts;
     bridged = true;
@@ -98,7 +137,9 @@ in
   virtualisation.oci-containers.containers.${name} = {
     extraOptions = map (s: "--add-host=${s.role}:${provider s.role}") storage;
     environment = {
-      FIREWALL_INPUT_PORTS = lib.concatMapStringsSep "," (p: toString p.port) inbound;
+      FIREWALL_INPUT_PORTS = lib.concatStringsSep "," (
+        lib.unique (map (p: toString p.port) (inbound ++ grants))
+      );
     }
     // lib.optionalAttrs (outbound != [ ]) {
       FIREWALL_OUTBOUND_SUBNETS = lib.concatStringsSep "," (

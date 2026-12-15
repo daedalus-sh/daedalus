@@ -456,6 +456,16 @@ in
 
     # Publish the same tenant list from the typed network groups.
     fleet.export.domains.publishing.data.vpnEgress = vpnEgress;
+    fleet.export.domains.publishing.data.services =
+      lib.mapAttrs
+        (_: peer: {
+          inherit (peer.address) host port;
+        })
+        (
+          lib.filterAttrs (_: peer: peer.address != null && peer.address.protocol == "tcp") (
+            config.fleet.networkPlan.app-daedalus.peers or { }
+          )
+        );
     # A tenant-only move and a change to the owner itself have different
     # restart scopes. Keep fixed tenants visible without offering a move.
     fleet.export.domains.publishing.data.exitPlacement = {

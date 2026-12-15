@@ -107,8 +107,8 @@ export type DownloadsData = {
 export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   const { hosts } = ctx
   const tunnel = tenantTunnel((await publishingFacts()).vpnEgress, 'qbittorrent', hosts.hc)
-  const qbtBase = `${hosts.hc}:8090`
-  const nzbBase = `${hosts.hc}:6789`
+  const qbtBase = `${hosts.service('qbittorrent')}`
+  const nzbBase = `${hosts.service('nzbget')}`
 
   const [
     qbt,
@@ -156,7 +156,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
     // records are loosely typed on purpose: the fields vary by state and
     // only the title and progress are ever present.
     getJson<Record<string, Record<string, { title?: string; progress?: number }>>>(
-      `${hosts.hc}:8084/api/status`,
+      `${hosts.service('shelfmark')}/api/status`,
     ),
     // Pinned by digest to a moving `:latest`, so only the image knows.
     imageVersion('shelfmark'),

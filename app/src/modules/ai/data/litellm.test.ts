@@ -23,7 +23,11 @@ describe('the LiteLLM tab on a box without a gateway', () => {
     // Only `gateway` and the published hostname (a local fact, not a dial)
     // are read before the early return; any other capability being touched
     // is the failure this test exists to catch.
-    const hosts: Ctx['hosts'] = { base: (app) => `https://${app}.example.org`, hc: '' }
+    const hosts: Ctx['hosts'] = {
+      base: (app) => `https://${app}.example.org`,
+      service: (id) => `http://${id}`,
+      hc: '',
+    }
     const ctx = new Proxy({ gateway: null, hosts } as unknown as Ctx, {
       get: (target, prop) => {
         if (prop === 'gateway') return target.gateway

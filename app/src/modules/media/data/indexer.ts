@@ -26,7 +26,7 @@ export type ProwlarrData = {
 }
 
 export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
-  const base = `${ctx.hosts.hc}:9696/api/v1`
+  const base = `${ctx.hosts.service('prowlarr')}/api/v1`
   const k = `apikey=${ctx.secret('PROWLARR_API_KEY')}`
 
   const [status, health, stats, indexers] = await Promise.all([
