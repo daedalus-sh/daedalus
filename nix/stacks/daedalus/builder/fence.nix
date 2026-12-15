@@ -72,48 +72,51 @@ rec {
   # The banner below still names stacks/daedalus/builder.nix: it is text in
   # the firewall script, and rewording it would reload the firewall for a
   # comment. The fence is in this file now.
-  fenceSetup = ''
-    # ── daedalus builder egress fence (stacks/daedalus/builder.nix) ──
-    ${fenceClear}
-    builder_fence_ok=1
-    builder_fence() {
-      "$@" || {
-        builder_fence_ok=0
-        echo "daedalus-build-egress: FAILED: $*" >&2
+  fenceSetup =
+    let
+      inherit (import ../../../platform/lib/fence.nix { inherit pkgs; }) privateRanges;
+    in
+    ''
+      # ── daedalus builder egress fence (stacks/daedalus/builder.nix) ──
+      ${fenceClear}
+      builder_fence_ok=1
+      builder_fence() {
+        "$@" || {
+          builder_fence_ok=0
+          echo "daedalus-build-egress: FAILED: $*" >&2
+        }
       }
-    }
-    builder_fence iptables -w -N ${fenceChain}
-    for proto in udp tcp; do
-      # Loopback DNS for daedalus-build ONLY: as buildkit it is slirp4netns
-      # relaying a step's 10.0.2.3 query onto the shared budget (header).
-      builder_fence iptables -w -A ${fenceChain} -m owner --uid-owner ${toString buildUid} \
-        -d 127.0.0.1/32 -p "$proto" --dport 53 -j RETURN
-      builder_fence iptables -w -A ${fenceChain} -d ${lanIp}/32 -p "$proto" --dport 53 -j RETURN
-    done
-    builder_fence iptables -w -A ${fenceChain} -d ${lanIp}/32 -p tcp --dport 443 -j RETURN
-    for net in 0.0.0.0/8 127.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 \
-               172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do
-      builder_fence iptables -w -A ${fenceChain} -d "$net" -j REJECT
-    done
-    builder_fence iptables -w -A ${fenceChain} -j RETURN
-    ${lib.optionalString config.networking.enableIPv6 ''
-      builder_fence ip6tables -w -N ${fenceChain}
-      for net in ::/128 ::1/128 fe80::/10 fc00::/7 ff00::/8; do
-        builder_fence ip6tables -w -A ${fenceChain} -d "$net" -j REJECT
+      builder_fence iptables -w -N ${fenceChain}
+      for proto in udp tcp; do
+        # Loopback DNS for daedalus-build ONLY: as buildkit it is slirp4netns
+        # relaying a step's 10.0.2.3 query onto the shared budget (header).
+        builder_fence iptables -w -A ${fenceChain} -m owner --uid-owner ${toString buildUid} \
+          -d 127.0.0.1/32 -p "$proto" --dport 53 -j RETURN
+        builder_fence iptables -w -A ${fenceChain} -d ${lanIp}/32 -p "$proto" --dport 53 -j RETURN
       done
-      builder_fence ip6tables -w -A ${fenceChain} -j RETURN
-    ''}
-    if [ "$builder_fence_ok" = 1 ]; then
-      for uid in ${fenceOwners}; do
-        builder_fence iptables -w -A OUTPUT -m owner --uid-owner "$uid" -j ${fenceChain}
-        ${lib.optionalString config.networking.enableIPv6 ''
-          builder_fence ip6tables -w -A OUTPUT -m owner --uid-owner "$uid" -j ${fenceChain}
-        ''}
+      builder_fence iptables -w -A ${fenceChain} -d ${lanIp}/32 -p tcp --dport 443 -j RETURN
+      for net in ${lib.concatStringsSep " " privateRanges}; do
+        builder_fence iptables -w -A ${fenceChain} -d "$net" -j REJECT
       done
-    else
-      echo "daedalus-build-egress: chain incomplete, OUTPUT jumps withheld; buildkitd and daedalus-build will refuse to start" >&2
-    fi
-  '';
+      builder_fence iptables -w -A ${fenceChain} -j RETURN
+      ${lib.optionalString config.networking.enableIPv6 ''
+        builder_fence ip6tables -w -N ${fenceChain}
+        for net in ::/128 ::1/128 fe80::/10 fc00::/7 ff00::/8; do
+          builder_fence ip6tables -w -A ${fenceChain} -d "$net" -j REJECT
+        done
+        builder_fence ip6tables -w -A ${fenceChain} -j RETURN
+      ''}
+      if [ "$builder_fence_ok" = 1 ]; then
+        for uid in ${fenceOwners}; do
+          builder_fence iptables -w -A OUTPUT -m owner --uid-owner "$uid" -j ${fenceChain}
+          ${lib.optionalString config.networking.enableIPv6 ''
+            builder_fence ip6tables -w -A OUTPUT -m owner --uid-owner "$uid" -j ${fenceChain}
+          ''}
+        done
+      else
+        echo "daedalus-build-egress: chain incomplete, OUTPUT jumps withheld; buildkitd and daedalus-build will refuse to start" >&2
+      fi
+    '';
 
   # ExecStartPre (as root) of buildkitd, and of the build agent and its sweep
   # through `fleet.builder.fenceCheck`: no fence, no start. It checks the
