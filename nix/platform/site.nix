@@ -159,6 +159,23 @@ let
 in
 {
   options.fleet = {
+    httpSelections = lib.mkOption {
+      readOnly = true;
+      type = lib.types.raw;
+      description = "Validated HTTP overrides with legacy reach precedence.";
+      default = import ./lib/http-policy.nix { inherit lib; } {
+        legacy = siteWeb;
+        overrides = cfg.allocations.overrides.http or { };
+        entries = lib.mapAttrs (
+          _: w:
+          {
+            enabled = w.sitePolicy != null;
+            gated = w.auth == "oidc";
+          }
+          // (if w.sitePolicy == null then { } else w.sitePolicy)
+        ) cfg.webApps;
+      };
+    };
     # The modules a running box cannot do without: the control plane refuses
     # to switch these off from its pages, and site.json naming one off is an
     # eval error. The engine's default is its own spine — the proxy every
@@ -566,41 +583,54 @@ in
       # The document's refusals (ids and hostnames this host lacks, a
       # structural module switched off), then belt and braces for what is NOT sourced: those must agree exactly, and
       # a stale copy fails the build rather than a page three days later.
-      assertions = [
-        {
-          assertion = unknownSwitches == [ ];
-          message = "site.json modules.enabled names modules this host does not import: ${lib.concatStringsSep ", " unknownSwitches}. Switch them from a host that runs them, or remove the entries.";
-        }
-        {
-          assertion = structuralOff == [ ];
-          message = "site.json modules.enabled switches off structural modules: ${lib.concatStringsSep ", " structuralOff}. These are in fleet.structuralModules; a running box cannot do without them.";
-        }
-        {
-          assertion = unknownPlayers == [ ];
-          message = "site.json modules.players names modules this host does not import: ${lib.concatStringsSep ", " unknownPlayers}. Move the roster from a host that runs them, or remove the entries.";
-        }
-        {
-          assertion = unknownHidden == [ ];
-          message = "site.json modules.hiddenProjects names modules this host does not import: ${lib.concatStringsSep ", " unknownHidden}. Switch them from a host that runs them, or remove the entries.";
-        }
-        {
-          assertion = unknownWeb == [ ];
-          message = "site.json modules.web names hostnames this host does not publish: ${lib.concatStringsSep ", " unknownWeb}. Move them from a host that publishes them, or remove the entries.";
-        }
-        (same "hostname" siteDoc.identity.hostname config.networking.hostName)
-        (same "owner" siteDoc.identity.owner cfg.github.owner)
-        (same "operator.user" siteDoc.identity.operator.user cfg.operator.user)
-        {
-          assertion = cfg.github.app == null || cfg.github.app.ownerId == cfg.github.expectedOwnerId;
-          message = "site.json github.app.ownerId (${toString cfg.github.app.ownerId}) is not fleet.github.expectedOwnerId (${toString cfg.github.expectedOwnerId}): the GitHub App must belong to the account this box trusts. If the account really changed, change fleet.github.expectedOwnerId in the host config deliberately.";
-        }
-      ]
-      ++ lib.optional (nodesDoc != null) {
-        assertion = lib.elem (nodesDoc.schemaVersion or null) nodesSchemaVersions;
-        message = "site/nodes.json declares schemaVersion ${
-          builtins.toJSON (nodesDoc.schemaVersion or null)
-        }, but this engine understands ${builtins.toJSON nodesSchemaVersions}.";
-      };
+      assertions =
+        lib.mapAttrsToList (
+          id: row:
+          let
+            w = cfg.webApps.${id};
+          in
+          {
+            assertion =
+              (row.reach == null || w.exposeRemotely == (row.reach == "public"))
+              && (row.signIn == null || (w.auth == "oidc") == (row.signIn == "box"));
+            message = "HTTP selection for ${id} conflicts with a forced host setting.";
+          }
+        ) cfg.httpSelections
+        ++ [
+          {
+            assertion = unknownSwitches == [ ];
+            message = "site.json modules.enabled names modules this host does not import: ${lib.concatStringsSep ", " unknownSwitches}. Switch them from a host that runs them, or remove the entries.";
+          }
+          {
+            assertion = structuralOff == [ ];
+            message = "site.json modules.enabled switches off structural modules: ${lib.concatStringsSep ", " structuralOff}. These are in fleet.structuralModules; a running box cannot do without them.";
+          }
+          {
+            assertion = unknownPlayers == [ ];
+            message = "site.json modules.players names modules this host does not import: ${lib.concatStringsSep ", " unknownPlayers}. Move the roster from a host that runs them, or remove the entries.";
+          }
+          {
+            assertion = unknownHidden == [ ];
+            message = "site.json modules.hiddenProjects names modules this host does not import: ${lib.concatStringsSep ", " unknownHidden}. Switch them from a host that runs them, or remove the entries.";
+          }
+          {
+            assertion = unknownWeb == [ ];
+            message = "site.json modules.web names hostnames this host does not publish: ${lib.concatStringsSep ", " unknownWeb}. Move them from a host that publishes them, or remove the entries.";
+          }
+          (same "hostname" siteDoc.identity.hostname config.networking.hostName)
+          (same "owner" siteDoc.identity.owner cfg.github.owner)
+          (same "operator.user" siteDoc.identity.operator.user cfg.operator.user)
+          {
+            assertion = cfg.github.app == null || cfg.github.app.ownerId == cfg.github.expectedOwnerId;
+            message = "site.json github.app.ownerId (${toString cfg.github.app.ownerId}) is not fleet.github.expectedOwnerId (${toString cfg.github.expectedOwnerId}): the GitHub App must belong to the account this box trusts. If the account really changed, change fleet.github.expectedOwnerId in the host config deliberately.";
+          }
+        ]
+        ++ lib.optional (nodesDoc != null) {
+          assertion = lib.elem (nodesDoc.schemaVersion or null) nodesSchemaVersions;
+          message = "site/nodes.json declares schemaVersion ${
+            builtins.toJSON (nodesDoc.schemaVersion or null)
+          }, but this engine understands ${builtins.toJSON nodesSchemaVersions}.";
+        };
     }
   ];
 }

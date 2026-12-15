@@ -651,8 +651,31 @@ in
       type = lib.types.attrsOf (
         lib.types.submodule (
           { name, config, ... }:
+          let
+            choice = cfg.allocations.overrides.http.${name} or { };
+            plan = cfg.httpSelections.${name};
+          in
           {
+            config = {
+              exposeRemotely = lib.mkIf (choice ? reach) (lib.mkOverride 70 (plan.reach == "public"));
+              auth = lib.mkIf (choice ? signIn) (
+                lib.mkOverride 70 (if plan.signIn == "box" then "oidc" else "none")
+              );
+            };
             options = {
+              sitePolicy = lib.mkOption {
+                description = "Explicitly supported site choices. Omit for a fixed service.";
+                default = null;
+                type = lib.types.nullOr (
+                  lib.types.submodule {
+                    options = {
+                      ownLogin = lib.mkOption { type = lib.types.bool; };
+                      boxLogin = lib.mkOption { type = lib.types.bool; };
+                      allowPublic = lib.mkOption { type = lib.types.bool; };
+                    };
+                  }
+                );
+              };
               hostname = lib.mkOption {
                 type = lib.types.str;
                 default = "${name}.${cfg.baseDomain}";

@@ -75,6 +75,11 @@ in
     ];
 
     fleet.webApps.myspeed = {
+      sitePolicy = {
+        ownLogin = false;
+        boxLogin = true;
+        allowPublic = true;
+      };
       serviceName = "myspeed";
       port = 5216; # in-container port
       auth = "oidc";

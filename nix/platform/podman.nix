@@ -309,13 +309,13 @@ in
       description = "Effective VPN tenant assignments after app and per-run overrides.";
       type = lib.types.raw;
       readOnly = true;
-      default = placement.resolve (cfg.allocations.overrides or { });
+      default = placement.resolve (removeAttrs (cfg.allocations.overrides or { }) [ "http" ]);
     };
     previewExitPlacement = lib.mkOption {
       description = "Compare current exit choices with a proposed replacement overrides object.";
       type = lib.types.raw;
       readOnly = true;
-      default = placement.preview (cfg.allocations.overrides or { });
+      default = placement.preview (removeAttrs (cfg.allocations.overrides or { }) [ "http" ]);
     };
     networkGroups = lib.mkOption {
       readOnly = true;
