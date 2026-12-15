@@ -217,6 +217,7 @@ in
                 !(builtins.elem path (
                   map (name: toString (cfg.site.source + "/${name}")) [
                     "modules.json"
+                    "network.json"
                     "storage.json"
                     "images.lock.json"
                     "vault/modules"

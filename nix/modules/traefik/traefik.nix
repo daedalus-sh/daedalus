@@ -288,7 +288,7 @@ in
     fleet.bridgeMemberships.traefik = [ "traefik" ];
     # Pinned so TRUSTED_PROXIES-style consumers can reference it (see
     # bridgeSubnets in platform/podman.nix).
-    fleet.bridgeSubnets.traefik = "10.89.7.0/24";
+    fleet.bridgeSubnets.traefik = config.fleet.allocations.subnet "traefik" "10.89.7.0/24";
 
     # Pre-creating the file 0600 keeps a fresh restore from letting podman
     # create a directory here, which breaks ACME confusingly.
@@ -552,8 +552,8 @@ in
           # discovery call resolve there and depend on this rule. Handing
           # traefik systemd-bound sockets instead (which would preserve real
           # client IPs in the access log) removes it and breaks both.
-          "80:80"
-          "443:443"
+          "${toString (config.fleet.allocations.hostPort "traefik.http" "tcp" 80)}:80"
+          "${toString (config.fleet.allocations.hostPort "traefik.https" "tcp" 443)}:443"
           # cfweb (:8888) is deliberately NOT host-published: cloudflared
           # dials it over traefik-net only, so the plain-HTTP entrypoint
           # that trusts X-Forwarded-* is unreachable from host processes
@@ -563,7 +563,7 @@ in
           # postgres TCP entrypoint — SNI route for postgres.<baseDomain>.
           # TLS terminates here with the `*.<baseDomain>` wildcard; the
           # backend is plaintext postgres (`pg`) dialed over pg-wire-net.
-          "5432:5432"
+          "${toString (config.fleet.allocations.hostPort "traefik.pg" "tcp" 5432)}:5432"
         );
         # Dashboard/metrics on :8080 reached via traefik-net only (no host port).
 

@@ -202,6 +202,7 @@
         image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
+        network-allocations = import ./nix/tests/allocations.nix { inherit pkgs; };
         tunnel-ingress = import ./nix/tests/tunnel-ingress.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;

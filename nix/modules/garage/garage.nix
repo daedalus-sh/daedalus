@@ -444,7 +444,9 @@ in
           ];
           # Every address: a 127.0.0.1 publish is unreachable through
           # host.containers.internal. No firewall opening, so not the LAN.
-          ports = lib.optional anyHostPort "${toString s3Port}:${toString s3Port}";
+          ports = lib.optional anyHostPort "${
+            toString (config.fleet.allocations.hostPort "garage" "tcp" 3900)
+          }:${toString s3Port}";
           extraOptions = [
             # A static binary that writes only under its two mounts and binds
             # unprivileged ports: no capability, no writable root.

@@ -12,9 +12,7 @@
 # reference host runs two, from its own stacks): one WireGuard key cannot
 # run two live sessions, and their traffic must not mix.
 #
-# Host-port convention: the first instance owns host 8000 (control API) +
-# 8001 (exporter); each further instance publishes the same in-netns
-# ports at +2 (the second 8002/8003, a third 8004/8005).
+# The host allocates control and exporter ports by stable instance ID.
 #
 # Usage (in a stack module):
 #   inherit (import (enginePath + "/platform/lib/gluetun-lib.nix") {
@@ -110,7 +108,8 @@ rec {
       hostEgress ? false,
       provider ? "ProtonVPN", # whose network this exits on — see fleet.vpnEgress
       scrapeJob ? name, # prometheus job_name for the exporter
-      scrapeTarget, # exporter target ("host.containers.internal:<port>")
+      controlPort,
+      exporterPort,
       # In-netns web UIs published on this gluetun, each
       # { name, port, healthPath, authBypassRule?, healthHeaders? }.
       # Emits the fleet.webApps entry per UI: serviceUrl dials the
@@ -124,19 +123,7 @@ rec {
       webUis ? [ ],
     }:
     let
-      # The HOST port the in-netns control API (:8000) is published on.
-      # Read out of `ports` rather than taken as another argument: the
-      # mapping is already stated there, and a second statement of it is a
-      # second thing to get wrong on the instance that takes 8002 instead
-      # of 8000. Fails the build loudly if no such mapping exists, which
-      # is the correct answer — an instance with no reachable control API
-      # has no exporter and no VPN alerts either.
-      controlPort = lib.toInt (
-        lib.head (
-          (map (lib.removeSuffix ":8000") (lib.filter (lib.hasSuffix ":8000") ports))
-          ++ [ (throw "gluetun instance ${name}: no port maps to the control API (:8000)") ]
-        )
-      );
+      scrapeTarget = "host.containers.internal:${toString exporterPort}";
     in
     {
       # Registered from the call that creates the instance, so a third
@@ -252,7 +239,10 @@ rec {
       virtualisation.oci-containers.containers.${name} = mkRootlessContainer {
         namespaceKind = "vpn";
         image = gluetunImage;
-        inherit ports;
+        ports = ports ++ [
+          "${toString controlPort}:8000"
+          "${toString exporterPort}:8001"
+        ];
 
         volumes = [
           "${stateRoot}/gluetun:/gluetun"

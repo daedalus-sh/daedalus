@@ -85,7 +85,9 @@ in
     };
     # The private bridge's pin (webApps.isolated): a default a host whose
     # bridge already exists overrides with the subnet it has.
-    fleet.bridgeSubnets.iso-grocy = lib.mkDefault "10.89.252.0/24";
+    fleet.bridgeSubnets.iso-grocy = lib.mkDefault (
+      config.fleet.allocations.subnet "iso-grocy" "10.89.252.0/24"
+    );
     fleet.webApps.grocy = {
       serviceName = "grocy";
       port = 80;

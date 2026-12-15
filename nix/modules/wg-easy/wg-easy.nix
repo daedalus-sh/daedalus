@@ -418,7 +418,7 @@ in
       image = pinnedImage "wg-easy" "ghcr.io/wg-easy/wg-easy";
 
       ports = [
-        "51820:51820/udp"
+        "${toString (config.fleet.allocations.hostPort "wg-easy" "udp" 51820)}:51820/udp"
       ];
 
       volumes = [

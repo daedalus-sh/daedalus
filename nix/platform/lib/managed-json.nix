@@ -33,7 +33,9 @@ let
     ++ fields
   ) (builtins.addErrorContext "reading site/${file}" (builtins.fromJSON source));
   data =
-    if lib.count (m: builtins.isList m && builtins.elem ":" m) separators != countKeys doc then
+    # Only the second capture denotes a separator. The final character
+    # captured inside a string can also be a colon (e.g. IPv6 ::).
+    if lib.count (m: builtins.isList m && builtins.elemAt m 1 == ":") separators != countKeys doc then
       fail "root" "duplicate object key"
     else if doc.managedBy or null != "daedalus" then
       fail "managedBy" "expected daedalus"

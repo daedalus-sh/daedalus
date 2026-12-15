@@ -91,7 +91,9 @@
 
       # The private bridge's pin (webApps.isolated): a default a host whose
       # bridge already exists overrides with the subnet it has.
-      fleet.bridgeSubnets.iso-healthchecks = lib.mkDefault "10.89.253.0/24";
+      fleet.bridgeSubnets.iso-healthchecks = lib.mkDefault (
+        config.fleet.allocations.subnet "iso-healthchecks" "10.89.253.0/24"
+      );
       fleet.webApps.healthchecks = {
         # `hc` is the conventional label; a host that wants another defines
         # `fleet.webApps.healthchecks.hostname` itself.

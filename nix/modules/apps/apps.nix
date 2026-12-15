@@ -367,6 +367,12 @@ let
           message = "fleet.apps.${name}: `objectStorage.enable` needs the object store — enable fleet.modules.garage.";
         }
         {
+          assertion =
+            egressEnabled
+            -> app.egress.hostPort == config.fleet.allocations.hostPort "app-${name}" "tcp" app.egress.hostPort;
+          message = "fleet.apps.${name}: egress.hostPort must match the network reservation for app-${name}.";
+        }
+        {
           assertion = !(egressEnabled && app.egress.hostPort == null);
           message = "fleet.apps.${name}: `egress.container` is set but `egress.hostPort` is null — set the host port the netns owner publishes for this app.";
         }

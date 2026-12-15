@@ -539,7 +539,7 @@ in
         # the direct-TLS handshake the
         # traefik :5432 TCP/SNI route requires — that route stays the
         # TLS front door for DBeaver-style clients).
-        "5433:5432"
+        "${toString (config.fleet.allocations.hostPort "pg" "tcp" 5433)}:5432"
       ];
       cmd = [
         "postgres"

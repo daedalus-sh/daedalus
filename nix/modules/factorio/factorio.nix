@@ -175,7 +175,7 @@ in
       environmentFiles = [ config.sops.secrets."factorio-env".path ];
 
       ports = [
-        "34197:34197/udp"
+        "${toString (config.fleet.allocations.hostPort "factorio" "udp" 34197)}:34197/udp"
       ];
 
       volumes = [

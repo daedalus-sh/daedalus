@@ -338,7 +338,7 @@ in
     # private bridge gets a pinned subnet, high in podman's 10.89.0.0/16 pool
     # where the auto-assigned bridges of a fresh box do not reach, and that
     # subnet is the one reader.
-    fleet.bridgeSubnets.iso-daedalus = "10.89.254.0/24";
+    fleet.bridgeSubnets.iso-daedalus = config.fleet.allocations.subnet "iso-daedalus" "10.89.254.0/24";
     fleet.modules.traefik.apiReaders = [ config.fleet.bridgeSubnets.iso-daedalus ];
 
     # A reserved label is not an app's to take, whatever door the claim comes

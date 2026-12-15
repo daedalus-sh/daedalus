@@ -251,6 +251,24 @@ in
   };
 
   options.fleet = {
+    allocations = lib.mkOption {
+      readOnly = true;
+      type = lib.types.raw;
+      description = "Validated network reservations. Hosts without network.json retain catalog defaults.";
+      default =
+        let
+          file = "${cfg.site.source}/network.json";
+        in
+        if builtins.pathExists file then
+          (import ./lib/allocations.nix { inherit lib; }).read (builtins.readFile file)
+        else
+          {
+            hostPort =
+              _: _: fallback:
+              fallback;
+            subnet = _: fallback: fallback;
+          };
+    };
     networkGroups = lib.mkOption {
       readOnly = true;
       type = lib.types.attrsOf (
@@ -726,7 +744,7 @@ in
     # registry key with `[ ]` would otherwise emit an inert ghost
     # unit, and an unregistered container would silently miss the
     # oneshot override, mount ordering, and state-paths edge.
-    assertions = resolved.assertions ++ [
+    assertions = builtins.seq cfg.allocations resolved.assertions ++ [
       (
         let
           registered = lib.attrNames cfg.bridgeMemberships;
