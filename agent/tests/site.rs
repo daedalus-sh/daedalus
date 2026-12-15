@@ -74,3 +74,9 @@ fn site_identity_survives_controller_changes_but_cannot_be_substituted() {
 
 #[path = "site/apply.rs"]
 mod apply;
+
+#[path = "site/manifest.rs"]
+mod manifest;
+
+#[path = "site/offers.rs"]
+mod offers;

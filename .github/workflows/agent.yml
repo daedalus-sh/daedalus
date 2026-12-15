@@ -41,11 +41,15 @@ on:
   pull_request:
     paths:
       - "agent/**"
+      - "nix/lib/manifest/**"
+      - "nix/modules/*/module.json"
       - ".github/workflows/agent.yml"
   push:
     branches: [main]
     paths:
       - "agent/**"
+      - "nix/lib/manifest/**"
+      - "nix/modules/*/module.json"
       - ".github/workflows/agent.yml"
     tags: ["agent-v*"]
   workflow_dispatch:

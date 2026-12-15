@@ -46,7 +46,7 @@ app_gen="$here/../app/src/host/controller/generated"
 gen="${AGENT_GEN_DIR:-$app_gen}"
 mkdir -p /tmp/agent-apt /tmp/agent-cargo /tmp/agent-target "$gen"
 set +e
-podman run --rm -v "$here":/w/agent -v "$here/../session-host":/w/session-host -w /w/agent \
+podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
   -v /tmp/agent-cargo:/tmp/agent-cargo -v /tmp/agent-target:/tmp/agent-target \
   -v /tmp/agent-apt:/var/cache/apt/archives \
   -v "$gen":/gen -e DAEDALUS_TS_DIR=/gen \

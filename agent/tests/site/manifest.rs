@@ -1,0 +1,214 @@
+//! Independent portable reader of the versioned field and setting vocabulary.
+//! Deliberately no Nix evaluation or access to host configuration.
+use anyhow::{bail, ensure, Result};
+use serde_json::{json, Value};
+
+fn schema() -> Value {
+    serde_json::from_str(include_str!("../../../nix/lib/manifest/schema.json")).unwrap()
+}
+
+fn id(x: &str) -> bool {
+    x.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && x.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn accepts(spec: &Value, x: &Value) -> bool {
+    match spec["type"].as_str().unwrap_or("") {
+        "boolean" => x.is_boolean(),
+        "integer" | "duration" => x.as_i64().is_some_and(|i| {
+            (spec["type"] != "duration" || i >= 0)
+                && i >= spec["min"].as_i64().unwrap_or(i64::MIN)
+                && i <= spec["max"].as_i64().unwrap_or(i64::MAX)
+        }),
+        "string" => x.is_string(),
+        "enum" => spec["choices"].as_array().is_some_and(|a| a.contains(x)),
+        "stringList" => x.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
+        "path" => x
+            .as_str()
+            .is_some_and(|p| p.starts_with('/') && !p.split('/').any(|v| v == "..")),
+        "reference" => x.as_object().is_some_and(|o| {
+            o.len() == 2
+                && o.contains_key("kind")
+                && x["kind"] == spec["target"]
+                && x["id"].as_str().is_some_and(id)
+        }),
+        _ => false,
+    }
+}
+
+fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
+    let valid = match kind {
+        "id" => v.as_str().is_some_and(id),
+        "string" => v.as_str().is_some_and(|x| !x.is_empty()),
+        "literal" => v.is_string(),
+        "boolean" => v.is_boolean(),
+        "integer" => v.as_i64().is_some(),
+        "value" => true,
+        "list" => v.as_array().is_some_and(|l| l.iter().all(Value::is_string)),
+        _ => {
+            let Some(map) = v.as_object() else {
+                bail!("{path}")
+            };
+            if let Some(inner) = kind.strip_prefix("map:") {
+                for (k, x) in map {
+                    ensure!(id(k), "{path}.{k}");
+                    validate(s, inner, &format!("{path}.{k}"), x)?;
+                }
+            } else {
+                let fields = if kind == "manifest" {
+                    &s["fields"]
+                } else {
+                    &s["records"][kind]
+                };
+                for key in s["required"][kind].as_array().into_iter().flatten() {
+                    let key = key.as_str().unwrap();
+                    ensure!(map.contains_key(key), "{path}.{key}");
+                }
+                for (k, x) in map {
+                    let Some(ty) = fields[k].as_str() else {
+                        bail!("{path}.{k}")
+                    };
+                    validate(s, ty, &format!("{path}.{k}"), x)?;
+                }
+            }
+            true
+        }
+    };
+    ensure!(valid, "{path}");
+    Ok(())
+}
+
+fn read(folder: &str, mut m: Value) -> Result<Value> {
+    let s = schema();
+    validate(&s, "manifest", "root", &m)?;
+    ensure!(m["version"] == s["version"], "root.version");
+    ensure!(m["id"] == folder, "root.id");
+    ensure!(
+        s["kinds"].as_array().unwrap().contains(&m["kind"]),
+        "root.kind"
+    );
+    let icon = m["icon"].as_str().unwrap();
+    ensure!(
+        !icon.starts_with('/') && !icon.split('/').any(|p| p == ".."),
+        "root.icon"
+    );
+    for (field, default) in s["defaults"].as_object().unwrap() {
+        m.as_object_mut()
+            .unwrap()
+            .entry(field)
+            .or_insert_with(|| default.clone());
+    }
+    for (key, spec) in m["settings"].as_object().unwrap() {
+        ensure!(
+            matches!(spec["scope"].as_str(), Some("box" | "machine")),
+            "root.settings.{key}.scope"
+        );
+        ensure!(
+            accepts(spec, &spec["default"]),
+            "root.settings.{key}.default"
+        );
+    }
+    for (key, n) in m["needs"].as_object().unwrap() {
+        ensure!(
+            ["module", "role", "capability"]
+                .iter()
+                .filter(|k| n.get(**k).is_some())
+                .count()
+                == 1
+                && n["version"].as_u64().is_some_and(|v| v > 0)
+                && matches!(n["missing"].as_str(), Some("block" | "degrade")),
+            "root.needs.{key}"
+        );
+    }
+    for (key, r) in m["runs"].as_object().unwrap() {
+        ensure!(
+            m["components"]
+                .get(r["component"].as_str().unwrap())
+                .is_some(),
+            "root.runs.{key}.component"
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for mount in r["mounts"].as_array().unwrap() {
+            let name = mount.as_str().unwrap();
+            ensure!(
+                seen.insert(name) && m["resources"].get(name).is_some(),
+                "root.runs.{key}.mounts"
+            );
+        }
+    }
+    for (key, r) in m["resources"].as_object().unwrap() {
+        ensure!(
+            r["uid"].as_u64().is_some() && accepts(&json!({"type":"path"}), &r["target"]),
+            "root.resources.{key}"
+        );
+    }
+    for (key, w) in m["services"].as_object().unwrap() {
+        ensure!(
+            m["runs"].get(w["run"].as_str().unwrap()).is_some(),
+            "root.services.{key}.run"
+        );
+        ensure!(
+            (1..=65535).contains(&w["port"].as_i64().unwrap()),
+            "root.services.{key}.port"
+        );
+        ensure!(
+            m["settings"][w["groups"].as_str().unwrap()]["type"] == "stringList",
+            "root.services.{key}.groups"
+        );
+        ensure!(
+            w["reach"] == "home"
+                && w["signIn"] == "box"
+                && accepts(&json!({"type":"path"}), &w["healthPath"]),
+            "root.services.{key}"
+        );
+    }
+    Ok(m)
+}
+
+#[test]
+fn shared_forms_and_setting_bounds() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../../nix/lib/manifest/cases.json")).unwrap();
+    for spec in cases {
+        for field in ["valid", "invalid"] {
+            for x in spec[field].as_array().unwrap() {
+                assert_eq!(accepts(&spec, x), field == "valid", "{spec}: {x}");
+            }
+        }
+    }
+}
+
+#[test]
+fn normalized_manifest_and_diagnostics() {
+    let pdf: Value = serde_json::from_str(include_str!(
+        "../../../nix/modules/stirling-pdf/module.json"
+    ))
+    .unwrap();
+    let facts = read("stirling-pdf", pdf.clone()).unwrap();
+    assert_eq!(
+        facts["settings"]["authGroups"]["default"],
+        json!(["admins"])
+    );
+    assert_eq!(facts["resources"]["training-data"]["uid"], 0);
+    assert_eq!(facts["multiple"], false);
+    for (path, bad) in [
+        ("/version", json!(2)),
+        ("/services/web/port", json!(0)),
+        ("/settings/authGroups/default", json!(false)),
+        ("/runs/stirling-pdf/mounts", json!(["missing"])),
+    ] {
+        let mut input = pdf.clone();
+        *input.pointer_mut(path).unwrap() = bad;
+        assert_eq!(
+            read("stirling-pdf", input).unwrap_err().to_string(),
+            format!("root{}", path.replace('/', "."))
+        );
+    }
+    let mut unknown = pdf;
+    unknown["unknown"] = json!(true);
+    assert_eq!(
+        read("stirling-pdf", unknown).unwrap_err().to_string(),
+        "root.unknown"
+    );
+}

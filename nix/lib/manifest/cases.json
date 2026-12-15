@@ -1,0 +1,10 @@
+[
+  {"type":"boolean","valid":[false,true],"invalid":[0,"false",null]},
+  {"type":"integer","min":0,"max":4,"valid":[0,4],"invalid":[-1,5,1.1,true]},
+  {"type":"string","valid":["","a"],"invalid":[1,null]},
+  {"type":"enum","choices":["a","b"],"valid":["b"],"invalid":["z",false]},
+  {"type":"stringList","valid":[[],["a","b"]],"invalid":[["a",2],"a"]},
+  {"type":"duration","min":0,"valid":[0,30000],"invalid":[-1,"5s",0.2]},
+  {"type":"path","valid":["/media"],"invalid":["media","/media/../etc",null]},
+  {"type":"reference","target":"model","valid":[{"kind":"model","id":"G"}],"invalid":[{},{"kind":"site","id":"G"},{"kind":"model","id":".."}]}
+]

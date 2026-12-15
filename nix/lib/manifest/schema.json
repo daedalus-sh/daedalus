@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "defaults": {
+    "multiple":false, "needs":{}, "components":{}, "settings":{}, "runs":{},
+    "services":{}, "resources":{}, "provides":{}, "secrets":{}, "setup":[], "parts":[]
+  },
+  "kinds": ["app", "feature", "infrastructure", "core"],
+  "settings": ["boolean","integer","string","enum","stringList","duration","path","reference"],
+  "fields": {
+    "id":"id", "name":"string", "version":"integer", "kind":"string", "icon":"string",
+    "multiple":"boolean", "form":"string", "parts":"list", "agent":"agent", "faces":"faces",
+    "settings":"map:setting", "needs":"map:need", "components":"map:component",
+    "resources":"map:resource", "runs":"map:run", "services":"map:service",
+    "provides":"map:string", "secrets":"map:secret", "setup":"list"
+  },
+  "records": {
+    "setting":{"type":"string","scope":"string","label":"string","default":"value","min":"integer","max":"integer","choices":"list","target":"string"},
+    "need":{"module":"id","role":"id","capability":"id","version":"integer","missing":"string","reason":"string","service":"id"},
+    "agent":{"capability":"id","protocol":"integer","systems":"list","scope":"string"},
+    "component":{"project":"string","pin":"id","repository":"string"},
+    "resource":{"uid":"integer","target":"string"},
+    "run":{"component":"id","mounts":"list","environment":"map:literal"},
+    "service":{"run":"id","port":"integer","healthPath":"string","reach":"string","signIn":"string","groups":"id","description":"string"},
+    "faces":{"page":"string","probe":"id"},
+    "secret":{"source":"string","required":"boolean","readers":"list","delivery":"string","owner":"id"}
+  },
+  "required":{
+    "manifest":["version","id","kind","name","icon"],
+    "setting":["type","label","scope","default"], "need":["version","missing","reason"],
+    "agent":["capability","protocol","systems","scope"],
+    "component":["project","pin","repository"],"resource":["uid","target"],
+    "run":["component","mounts","environment"],
+    "service":["run","port","healthPath","reach","signIn","groups","description"],
+    "secret":["source","required","readers","delivery","owner"]
+  }
+}

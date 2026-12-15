@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "stirling-pdf",
+  "kind": "app",
+  "name": "Stirling-PDF",
+  "icon": "assets/stirling-pdf.png",
+  "settings": {
+    "authGroups": {"type": "stringList", "scope": "box", "label": "Identity-provider groups allowed through the login gate", "default": ["admins"]}
+  },
+  "needs": {
+    "login": {"role": "sign-in", "version": 1, "missing": "block", "reason": "The application has no local login."},
+    "http": {"role": "ingress", "version": 1, "missing": "block", "reason": "A private authenticated route is required."}
+  },
+  "resources": {
+    "training-data": {"uid": 0, "target": "/usr/share/tessdata"},
+    "extra-configs": {"uid": 1000, "target": "/configs"},
+    "custom-files": {"uid": 1000, "target": "/customFiles/"},
+    "logs": {"uid": 1000, "target": "/logs/"}
+  },
+  "components": {
+    "server": {
+      "project": "Stirling-Tools/Stirling-PDF",
+      "repository": "docker.io/stirlingtools/stirling-pdf",
+      "pin": "stirling-pdf"
+    }
+  },
+  "runs": {
+    "stirling-pdf": {
+      "component": "server",
+      "mounts": ["training-data", "extra-configs", "custom-files", "logs"],
+      "environment": {
+        "SECURITY_ENABLELOGIN": "false",
+        "SPRINGDOC_APIDOCS_ENABLED": "false",
+        "SPRINGDOC_SWAGGERUI_ENABLED": "false"
+      }
+    }
+  },
+  "services": {
+    "web": {
+      "run": "stirling-pdf", "port": 8080, "healthPath": "/api/v1/info/status",
+      "reach": "home", "signIn": "box", "groups": "authGroups",
+      "description": "PDF toolbox (split, merge, OCR)"
+    }
+  },
+  "faces": {"page": "home/tools", "probe": "stirling-pdf"}
+}

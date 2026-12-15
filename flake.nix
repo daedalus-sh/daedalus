@@ -166,6 +166,7 @@
       # import a library at module-import time, where `_module.args` cannot
       # reach.
       lib.path = root;
+      lib.moduleInventory = import ./nix/lib/manifest/inventory.nix { inherit (nixpkgs) lib; };
       lib.mkHost = import ./nix/lib/mk-host.nix {
         engine = self;
         inherit nixpkgs nixpkgs-unstable sops-nix;
@@ -224,6 +225,7 @@
         inbound-sockets = import ./nix/tests/inbound.nix { inherit pkgs nixpkgs system; };
         namespace-fence = import ./nix/tests/fence.nix { inherit pkgs; };
         tunnel-ingress = import ./nix/tests/tunnel-ingress.nix { inherit pkgs; };
+        manifest = import ./nix/tests/manifest.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
 
@@ -265,7 +267,10 @@
         all-modules =
           let
             host = mkTestHost ./nix/tests/all-modules;
+            inventory = self.lib.moduleInventory host;
           in
+          assert inventory.missing == [ ];
+          assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
           );

@@ -25,7 +25,7 @@ pub struct Node {
 pub struct Binding {
     kind: String,
     pub machine: String,
-    model: String,
+    pub(super) model: String,
     pub revision: u64,
 }
 
