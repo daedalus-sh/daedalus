@@ -15,20 +15,19 @@ change lands on it first and is checked there before the next one.
 The north star: your own cloud at home, under your control.
 
 ```
-any device                the box (NixOS)                             a machine that contributes
-the app ──── link ────▶   core   site · people · modules · machines   ◀──── link ──── the agent
-a window, a device key    edge   webhooks · MCP · the browser view                     its features
-                          root   a fixed table of verbs
+Browser → Rust Controller serving React ↔ enrolled Nodes
+              site · people · operations
+              target-specific deployment
 ```
 
-- **One Rust program in three roles:** the backend on the box, the agent on
-  the machines that contribute, and the app on any device. Node goes away.
+- **Two installable programs.** Controller hosts a site. Node contributes
+  a machine. Viewing the site needs only a browser. NixOS remains the
+  reference host. The next controller target is a signed-in, awake Mac.
 - **The site is data.** Daedalus writes JSON under `site/`, the engine
   builds the system from it, and hand-written NixOS lives in one folder.
 - **One format, four kinds.** Everything the box runs is a module. A person
   meets it as one of four kinds, each in its own place in the app.
-- **A paired device is the identity.** WireGuard is how it reaches the box
-  from outside the house.
+- **People sign in directly.** Machine enrollment is independent.
 - **No screen is lost.** Each has a row in a table, and its old path is
   removed only when the row passes.
 
@@ -40,11 +39,9 @@ box's agent.
 
 - **The box:** one `init` command on a fresh NixOS. It asks a few
   questions, writes the site, makes the box's keys, builds, and prints a
-  pairing code. It needs no image digest, no secret and no domain.
-- **The app:** on a laptop or a phone it finds the box on the home network
-  by itself. Entering the code makes that device the owner's. Finding the
-  box gives only an address; the code is what proves each side to the
-  other.
+  private setup URL and one-time owner code. It needs no image digest, no secret and no domain.
+- **The web UI** needs no installation. Enroll a Node separately to offer
+  local resources. The Node dashboard keeps working offline.
 - **Everything after is in the app,** as a list of steps. Each step belongs
   to a module and carries its direct link and exact values.
 - **A command line too.** Every action is also a command on the box,
@@ -113,17 +110,17 @@ later.
 
 ### The backend
 
-- **Three processes from one codebase.** `core` holds the site, people and
-  devices, modules and machines. `edge` takes everything from outside
-  (webhooks, MCP, the browser view, other services' replies) and has no
-  path to root or to machines; it runs in a container and talks to `core`
+- **Three processes on NixOS.** `core` holds the site, people and
+  devices, modules and machines. It serves React and the same-origin API.
+  `edge` handles webhooks, MCP and service calls. It has no direct path
+  to root or to machines. It runs in a container and talks to `core`
   over a local socket. `root` runs a fixed table of verbs.
 - **Apply and the updates are state machines in `core`,** tested against a
   fake host. What stays in shell is a handful of steps with no branches.
 - **TypeScript stays for the screens** and the code that shapes data for
   them. Anything that decides, holds a secret, or serves something other
   than a screen is Rust.
-- **One declaration per call** serves the app, the browser view, MCP and
+- **One declaration per call** serves the browser, native companion, MCP and
   the command line.
 - **Lighter.** Opening the control panel today needs Node, Postgres,
   traefik and Pocket ID, about 900 MB together. The agent alone is about
@@ -131,22 +128,15 @@ later.
 
 ### The app and signing in
 
-- **The app is a window, a device key and the link.** The box serves the
-  screens, so the app always matches the box, and a module's page needs no
-  app release.
-- **Two areas:** "Your cloud" comes from the box. "This machine" is local
-  and works with no box.
-- **Platforms:** macOS, Windows, Linux and the iPhone, which keeps its own
-  tunnel and its background reporting.
-- **People and devices replace the admin sign-in.** An owner, members and
-  guests each have devices, paired with a code and revoked one by one. A
-  recovery key is shown once; a code from the box's console is the last
-  resort.
-- **The browser is a view** that a paired device opens or approves.
-- **Pocket ID is the sign-in role for apps,** optional, and no longer
-  needed to manage the box.
-- **One limit:** the app's tunnel carries only Daedalus. Another app on
-  the phone still needs remote access or a public route outside the house.
+- **One web controller.** Reuse the same React build on each host. Keep
+  administration private by default. Opening the UI requires no desktop
+  viewer. An optional host window shares the web UI and can close while
+  the service keeps running.
+- **Independent access.** Preserve existing sign-in during migration.
+  Prove browser sign-in and local recovery without an external identity
+  provider or paired device before retiring legacy access.
+- **Native companions.** Keep machine controls local and preserve the
+  existing phone API, tunnel and background reporting.
 
 ### Reaching the box, and leaving it
 
@@ -177,9 +167,11 @@ Phase 0 is under way. Nothing later has started.
 | 2 | Lean site | A host's own nix shrinks to `flake.nix` and a folder of real exceptions. Everything else is JSON under `site/` |
 | 3 | Networking | One record per container. Exits on bridges. Reach, sign-in, exits and intercept are site data |
 | 4 | Modules | One format for everything the box runs, with its kind, its role and its needs. Outbound VPN, intercept and the AI gateway become engine providers |
-| 5 | The app | The UI served by the box's agent, in an app paired by a code. Every call passes the agent, which hands it to Node unchanged |
-| 6 | Rust takes over | One area at a time, the agent answers instead of Node. Then Node, its image and its database are deleted |
-| 7 | Onboarding | `init`, and a fresh install proven in a VM, from nothing to a paired device |
+| 5 | Web controller | Static React build, private Rust API, browser parity and cutover |
+| 6 | Rust takes over | Migrate operations and phone compatibility, then retire Node.js |
+| 6M | Mac Controller | Prove a standalone site using a model on a Windows Node |
+| 6P | Optional portability trials | Test generic Linux, then WSL 2 independently of release |
+| 7 | Onboarding | `init`, and a fresh install proven in a VM, from nothing to a signed-in owner |
 | 8 | Release | Nothing of any one host in the engine, versions a host can follow, the first tag |
 
 Two lines of work run side by side: the nix line (phases 2 to 4) and the
@@ -201,12 +193,12 @@ The areas of phase 6, read-only first:
 | 6.7 | Screens for infrastructure, network, the catalog and features |
 | 6.8 | Updates: images, versions, Claude Code, the engine |
 | 6.9 | The deploy platform: apps, builds, deploys, the webhook |
-| 6.10 | MCP |
+| 6.10 | MCP and native phone compatibility |
 | 6.11 | Node removed; `app/` renamed to `ui/` |
 
 If the work runs late, a late area stays answered by Node, and 1.0 waits
 for it. What may move past 1.0 first: the screen for agent releases, the
-outbound allow-list enforced, the window on Linux, two of the three
+outbound allow-list enforced, two of the three
 providers moving into the engine. What cannot move: anything that leaves
 two paths alive. Node's removal is 1.0.
 
