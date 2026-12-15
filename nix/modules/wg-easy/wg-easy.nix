@@ -132,6 +132,7 @@
 
 let
   cfg = config.fleet.modules.wg-easy;
+  clientDns = "10.8.0.1";
   # The control plane is on this box (its container exists): it gets the API
   # path (the header).
   controlPlane = config.fleet.modules.daedalus.enable && config.fleet.modules.apps.enable;
@@ -157,6 +158,8 @@ in
       default = false;
       description = "wg-easy — WireGuard server and admin UI.";
     };
+
+    forwardClientDns = lib.mkEnableOption "forwarding tunnel gateway DNS to the host resolver over UDP and TCP";
 
     tunnelHostPorts = lib.mkOption {
       type = lib.types.listOf (
@@ -323,7 +326,7 @@ in
     # to be reached from anywhere), and every `tunnelHostPorts` entry (a host
     # port a peer should find at the LAN address without the router
     # forwarding it), that the netns does NOT already serve is DNATed from
-    # the LAN address to that alias, exactly as the DNS hook does for
+    # the LAN address to that alias, as with client DNS forwarding for
     # 10.8.0.1:53. A port a bridge member publishes is served in the netns by
     # rootlessport and already works; it is left alone rather than rerouted.
     # pasta dials the host from the host itself, so the connection arrives on
@@ -361,7 +364,7 @@ in
           i:
           "-d ${config.fleet.lanIp}/32 -i wg0 -p ${i.proto} -m ${i.proto} --dport ${toString i.port} -j DNAT --to-destination ${config.fleet.podman.hostAlias}:${toString i.port}";
       in
-      lib.mkIf (ports != [ ]) {
+      lib.mkIf (cfg.forwardClientDns || ports != [ ]) {
         description = "Reach host ports at the LAN address from the WireGuard tunnel";
         after = [ "podman-wg-easy.service" ];
         partOf = [ "podman-wg-easy.service" ];
@@ -380,10 +383,13 @@ in
         };
         script = ''
           set -euo pipefail
-          wg() {
+          runInTunnel() {
             setpriv --reuid=${config.fleet.operator.user} --regid=${config.fleet.operator.group} --init-groups --inh-caps=-all \
               env HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} \
-              podman exec wg-easy iptables-nft -t nat "$@"
+              podman exec "$@"
+          }
+          wg() {
+            runInTunnel wg-easy iptables-nft -t nat "$@"
           }
           for _ in $(seq 1 30); do
             wg -S PREROUTING > /dev/null 2>&1 && break
@@ -392,6 +398,9 @@ in
           ${lib.concatMapStrings (i: ''
             wg -C PREROUTING ${rule i} 2>/dev/null || wg -A PREROUTING ${rule i}
           '') ports}
+          ${lib.optionalString cfg.forwardClientDns ''
+            runInTunnel -i wg-easy sh -s -- ${clientDns} ${config.fleet.podman.hostAlias} < ${./client-dns.sh}
+          ''}
           echo "tunnel reaches ${
             lib.concatMapStringsSep ", " (i: "${toString i.port}/${i.proto}") ports
           } at ${config.fleet.lanIp}"
@@ -443,10 +452,9 @@ in
         #   but clients never send it through the tunnel: 169.254/16 is
         #   link-local and stays pinned to the physical interface on
         #   macOS/iOS, beating the tunnel /1 routes.
-        # A PostUp DNAT hook (stored in wg-easy.db, NOT re-created on a
-        # fresh init — re-add via admin UI > Hooks if bootstrapping!)
-        # forwards 10.8.0.1:53 -> 169.254.1.2:53 -> host pi-hole.
-        INIT_DNS = "10.8.0.1";
+        # forwardClientDns makes the gateway reach the host resolver.
+        # Existing matching PostUp rules are accepted without duplication.
+        INIT_DNS = clientDns;
         DISABLE_IPV6 = "true";
 
         # Pocket ID SSO — see the header. Client id/secret arrive via the
