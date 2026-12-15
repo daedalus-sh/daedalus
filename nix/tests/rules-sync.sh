@@ -40,3 +40,17 @@ bash -eu "$SYNC" > repeat
 test ! -s repeat
 if SRC="$PWD/missing" bash -eu "$SYNC"; then exit 1; fi
 diff -r "$SRC" "$DEST"
+
+# Reject broken sets at build time, before any files are published.
+mkdir rules
+printf '%s\n' 'http: {middlewares: {}}' >rules/plain.yml
+cat >rules/raw.yml <<'EOF'
+http: {services: {name: "{{ env `FIXTURE` }}"}}
+EOF
+bash "$CHECK" rules
+for invalid in '' 'http: [' 'string' '[]' '{}' $'http: {}\n---\ntcp: {}' \
+  $'http: {}\nhttp: {}' $'http:\n  routers: {}\n  routers: {}'; do
+  printf '%s\n' "$invalid" >rules/bad.yml
+  if bash "$CHECK" rules 2>reason; then exit 1; fi
+  grep -q 'bad.yml' reason
+done

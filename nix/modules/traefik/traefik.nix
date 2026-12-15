@@ -205,7 +205,7 @@ let
   # Use runCommand+cp (not symlinkJoin) so $out contains real files.
   # /rules bind mount doesn't include /nix/store; symlinks would dangle
   # and the inotify watcher errors out.
-  traefikRulesDir = pkgs.runCommand "traefik-rules" { } (
+  traefikRulesDir = pkgs.runCommand "traefik-rules" { nativeBuildInputs = [ pkgs.yq-go ]; } (
     ''
       mkdir -p $out
     ''
@@ -217,6 +217,10 @@ let
         filename: contents: "cp ${pkgs.writeText filename contents} $out/${filename}"
       ) cfg.traefikRawRules)
     )
+    + "\n"
+    + ''
+      bash ${./assets/check-rules.sh} "$out"
+    ''
   );
 in
 {

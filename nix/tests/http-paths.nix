@@ -106,7 +106,9 @@ pkgs.runCommand "http-paths"
       pkgs.bash
       pkgs.diffutils
       pkgs.gnugrep
+      pkgs.yq-go
     ];
+    CHECK = ../modules/traefik/assets/check-rules.sh;
     SYNC = ../modules/traefik/assets/rules-sync.sh;
   }
   ''
