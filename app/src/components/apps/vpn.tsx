@@ -8,8 +8,7 @@ import { type AppRecord, LEDE } from './shared'
  * The VPN this app's traffic exits through.
  *
  * An egress app has no network stack of its own: it borrows a gluetun
- * container's namespace outright, which is why gluetun publishes the app's
- * host port and why the app cannot be reached any other way. Everything below
+ * container's namespace. Private links can serve the app directly. Everything below
  * therefore describes that gluetun instance, scraped under a prometheus job
  * named after the container.
  */
@@ -55,14 +54,14 @@ export function Vpn({
             list
             rows={[
               { k: 'netns owner', v: <code>{app.egressContainer}</code> },
-              { k: 'host port', v: <code>{String(app.egressHostPort)}</code> },
+              { k: 'reserved host port', v: <code>{app.egressHostPort ?? DASH}</code> },
               { k: 'scrape job', v: <code>{app.egressContainer}</code> },
             ]}
           />
           <p className={FOOT}>
             The app runs with <code>--network=container:{app.egressContainer}</code>, so it has no
-            interfaces of its own. Only the namespace owner may publish a port, which is why the
-            app’s host port is declared on gluetun.
+            interfaces of its own. A private link can serve the app while its historical host port
+            stays reserved for rollback.
           </p>
           <p className={FOOT}>
             Read from the gluetun exporter’s prometheus job rather than from gluetun’s control API,

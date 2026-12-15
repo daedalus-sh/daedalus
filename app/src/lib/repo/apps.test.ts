@@ -504,3 +504,9 @@ describe('validateAppPatch accepts a task list', () => {
     )
   })
 })
+
+it('preserves a private exit without a published host port on Apply', () => {
+  const egress = { container: 'private-exit', hostPort: null }
+  const entry = recordOf({ ...RICH, egress })
+  expect(reparse(renderRegistryFile(toRegistryExport([entry])))[0]?.egress).toEqual(egress)
+})

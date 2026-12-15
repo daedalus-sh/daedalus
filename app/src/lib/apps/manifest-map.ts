@@ -219,10 +219,9 @@ export function toRegistryExport(records: AppRecord[]): {
             deploy: { enable: r.deployEnable },
             image: r.image,
             hostname: r.hostname,
-            egress:
-              r.egressContainer && r.egressHostPort !== null
-                ? { container: r.egressContainer, hostPort: r.egressHostPort }
-                : null,
+            egress: r.egressContainer
+              ? { container: r.egressContainer, hostPort: r.egressHostPort }
+              : null,
             env: r.envVars.map((e) => ({ key: e.key, value: e.value, note: e.note })),
             // Always emitted, `[]` included, like `env` above: the file is
             // what a person reads to see what this app runs on a clock, and

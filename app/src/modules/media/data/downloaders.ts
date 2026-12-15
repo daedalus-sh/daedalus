@@ -1,4 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
+import { publishingFacts } from '../../../host/contract/domains/publishing'
+import { tenantTunnel } from '../../../lib/contract/vpn-egress'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag, imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { ATTEMPT_MS, getJson, getText } from '../../../lib/http'
@@ -104,6 +106,7 @@ export type DownloadsData = {
 
 export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   const { hosts } = ctx
+  const tunnel = tenantTunnel((await publishingFacts()).vpnEgress, 'qbittorrent', hosts.hc)
   const qbtBase = `${hosts.hc}:8090`
   const nzbBase = `${hosts.hc}:6789`
 
@@ -146,9 +149,9 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       pending?: { title?: string }[]
       done?: { title?: string; status?: string }[]
     }>(`${hosts.base('metube')}/history`),
-    getJson<{ country?: string }>(`${hosts.hc}:8000/v1/publicip/ip`),
-    getJson<{ port?: number }>(`${hosts.hc}:8000/v1/portforward`),
-    ctx.prom.scalars({ up: 'gluetun_vpn_status' }),
+    tunnel ? getJson<{ country?: string }>(`${tunnel.origin}/v1/publicip/ip`) : null,
+    tunnel ? getJson<{ port?: number }>(`${tunnel.origin}/v1/portforward`) : null,
+    tunnel ? ctx.prom.scalar(tunnel.status) : null,
     // Keyed by state, then by job id — see stacks/shelfmark. The inner
     // records are loosely typed on purpose: the fields vary by state and
     // only the title and progress are ever present.
@@ -244,7 +247,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       mcp: { version: mcpVer, gap: mcpGap },
     },
     vpn: {
-      up: vpnUp.up === null ? null : vpnUp.up === 1,
+      up: vpnUp === null ? null : vpnUp === 1,
       country: vpnIp?.country ?? null,
       port: vpnPort?.port ?? null,
     },

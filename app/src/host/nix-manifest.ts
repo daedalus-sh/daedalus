@@ -97,7 +97,7 @@ export type ManifestApp = {
    */
   deploy?: { enable: boolean } | null
   image: string | null
-  egress: { container: string; hostPort: number } | null
+  egress: { container: string; hostPort: number | null } | null
   env: ManifestEnvVar[]
   auth: {
     mode: AuthMode
@@ -162,7 +162,7 @@ export const manifestApp: Decoder<ManifestApp> = obj({
   hostname: ns,
   deploy: optional(nullable(obj({ enable: bool })), null),
   image: ns,
-  egress: optional(nullable(obj({ container: str, hostPort: num })), null),
+  egress: optional(nullable(obj({ container: str, hostPort: nullable(num) })), null),
   env: optional(arrayOf(obj({ key: str, value: str, note: ns })), []),
   auth: obj({
     mode: literal(...AUTH_MODES),

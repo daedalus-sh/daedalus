@@ -53,3 +53,18 @@ export function controlOrigin(
     ? `http://${control.host}:8000`
     : `${hostOrigin}:${String(control.port)}`
 }
+
+/** A missing or ambiguous tenant has no usable control or metrics source. */
+export function tenantTunnel(
+  exits: ReturnType<typeof vpnEgress>[],
+  tenant: string,
+  hostOrigin: string,
+) {
+  const matches = exits.filter((exit) => exit.tenants.includes(tenant))
+  const owner = matches[0]
+  if (!owner || matches.length !== 1) return null
+  return {
+    origin: controlOrigin(owner, hostOrigin),
+    status: `gluetun_vpn_status{job=${JSON.stringify(owner.job)}}`,
+  }
+}
