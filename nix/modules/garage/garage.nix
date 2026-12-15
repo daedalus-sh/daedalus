@@ -302,18 +302,13 @@ in
     # and that 403 says nothing about the cluster. Exact path, with a priority
     # that outranks the webApp's Host() router; a bucket named `health` would
     # be hidden from path-style listing here, so the name is refused above.
-    fleet.traefikRawRules."garage-health.yml" = builtins.toJSON {
-      http = {
-        routers.garage-health-rtr = {
-          entryPoints = [ "websecure" ];
-          rule = "Host(`${config.fleet.webApps.s3.hostname}`) && Path(`/health`)";
-          priority = 10000;
-          service = "garage-health-svc";
-          tls.options = "tls-opts@file";
-        };
-        services.garage-health-svc.loadBalancer.servers = [
-          { url = "http://garage:${toString adminPort}"; }
-        ];
+    fleet.httpPaths.garage-health = {
+      inherit (config.fleet.webApps.s3) hostname;
+      reach = "home";
+      routes.garage-health-rtr = {
+        path = "/health";
+        service = "garage-health-svc";
+        url = "http://garage:${toString adminPort}";
       };
     };
 

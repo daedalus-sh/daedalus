@@ -57,36 +57,36 @@ in
     #     request costs traefik nothing; buffering; the in-flight cap last, so
     #     a slow uploader holds a traefik buffer rather than one of the ten
     #     slots GitHub's deliveries need.
-    fleet.traefikRawRules."hooks-github.yml" =
+    fleet.httpPaths.hooks-github =
       let
         inherit (config.fleet.webApps) daedalus;
       in
-      builtins.toJSON {
-        http = {
-          middlewares = {
-            hooks-github-ratelimit.rateLimit = {
-              average = 10;
-              period = "1s";
-              burst = 50;
-              sourceCriterion.requestHeaderName = "Cf-Connecting-Ip";
-            };
-            hooks-github-buffering.buffering.maxRequestBodyBytes = 5242880;
-            hooks-github-inflight.inFlightReq = {
-              amount = 10;
-              sourceCriterion.requestHost = true;
-            };
+      {
+        hostname = hooksHost;
+        reach = "publicOnly";
+        middlewareDefinitions = {
+          hooks-github-ratelimit.rateLimit = {
+            average = 10;
+            period = "1s";
+            burst = 50;
+            sourceCriterion.requestHeaderName = "Cf-Connecting-Ip";
           };
-          routers.hooks-github-rtr = {
-            entryPoints = [ "cfweb" ];
-            rule = "Host(`${hooksHost}`) && Path(`/api/github/webhook`) && Method(`POST`)";
-            middlewares = lib.optional (daedalus.stripMiddleware != null) daedalus.stripMiddleware ++ [
-              "hooks-github-ratelimit@file"
-              "hooks-github-buffering@file"
-              "hooks-github-inflight@file"
-            ];
-            # The app's own service (webApps.daedalus → traefikRoutes.daedalus).
-            service = config.fleet.modules.traefik.routeServices.daedalus;
+          hooks-github-buffering.buffering.maxRequestBodyBytes = 5242880;
+          hooks-github-inflight.inFlightReq = {
+            amount = 10;
+            sourceCriterion.requestHost = true;
           };
+        };
+        routes.hooks-github-rtr = {
+          path = "/api/github/webhook";
+          method = "POST";
+          middlewares = lib.optional (daedalus.stripMiddleware != null) daedalus.stripMiddleware ++ [
+            "hooks-github-ratelimit@file"
+            "hooks-github-buffering@file"
+            "hooks-github-inflight@file"
+          ];
+          # The app's own service (webApps.daedalus → traefikRoutes.daedalus).
+          service = config.fleet.modules.traefik.routeServices.daedalus;
         };
       };
 

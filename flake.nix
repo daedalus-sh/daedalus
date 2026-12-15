@@ -208,6 +208,7 @@
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
         network-runs = import ./nix/tests/network-runs.nix { inherit pkgs; };
+        http-paths = import ./nix/tests/http-paths.nix { inherit pkgs; };
         exit-placement = import ./nix/tests/exit-placement.nix { inherit pkgs; };
         network-allocations = import ./nix/tests/allocations.nix { inherit pkgs; };
         inbound-sockets = import ./nix/tests/inbound.nix { inherit pkgs nixpkgs system; };

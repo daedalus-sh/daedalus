@@ -33,6 +33,14 @@ let
 in
 {
   config = {
+    fleet.traefikRawRules = lib.mapAttrs' (
+      name: spec:
+      if builtins.match "[a-zA-Z0-9_-]+" name == null then
+        throw "invalid HTTP path file stem"
+      else
+        lib.nameValuePair "${name}.yml" (import ./lib/http-paths.nix { inherit lib; } name spec)
+    ) cfg.httpPaths;
+
     # The publish registry, as daedalus renders it: the full per-webApp
     # record (upstream included, so no page has to hardcode a host port),
     # the taken-hostname list for the live collision check, and the

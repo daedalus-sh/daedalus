@@ -139,6 +139,63 @@ in
       '';
     };
 
+    httpPaths = lib.mkOption {
+      description = "Trusted path exceptions, keyed by file stem. Only the declared entrypoint serves each file.";
+      default = { };
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            hostname = lib.mkOption { type = lib.types.strMatching "[A-Za-z0-9.-]+"; };
+            reach = lib.mkOption {
+              type = lib.types.enum [
+                "home"
+                "publicOnly"
+              ];
+            };
+            middlewareDefinitions = lib.mkOption {
+              type = lib.types.attrsOf lib.types.raw;
+              default = { };
+            };
+            routes = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  options = {
+                    service = lib.mkOption { type = lib.types.str; };
+                    url = lib.mkOption {
+                      type = lib.types.nullOr lib.types.str;
+                      default = null;
+                      description = "Omit when referencing a service defined elsewhere.";
+                    };
+                    path = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.strMatching "/[A-Za-z0-9_./-]*");
+                      default = null;
+                    };
+                    prefixes = lib.mkOption {
+                      type = lib.types.listOf (lib.types.strMatching "/[A-Za-z0-9_./-]+");
+                      default = [ ];
+                    };
+                    method = lib.mkOption {
+                      type = lib.types.nullOr (
+                        lib.types.enum [
+                          "GET"
+                          "POST"
+                        ]
+                      );
+                      default = null;
+                    };
+                    middlewares = lib.mkOption {
+                      type = lib.types.listOf lib.types.str;
+                      default = [ ];
+                    };
+                  };
+                }
+              );
+            };
+          };
+        }
+      );
+    };
+
     traefikRawRules = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
