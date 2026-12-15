@@ -15,6 +15,7 @@ let
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   reject = changes: fails (reader.read pdf.id (builtins.toJSON (pdf // changes)));
 in
+assert import ./catalog.nix { inherit lib; };
 assert import ./slot-lifecycle.nix { inherit lib; };
 assert import ./service-contracts.nix { inherit lib; };
 assert import ./manifest-resolution.nix { inherit lib; };

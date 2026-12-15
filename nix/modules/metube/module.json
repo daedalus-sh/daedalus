@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "metube",
+  "kind": "app",
+  "name": "MeTube",
+  "icon": "icon-metube.svg"
+}

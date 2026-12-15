@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "gatus",
+  "kind": "infrastructure",
+  "name": "Gatus",
+  "icon": "icon-gatus.svg",
+  "provides": {
+    "probes": "gatus"
+  }
+}

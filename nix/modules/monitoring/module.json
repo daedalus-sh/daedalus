@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "monitoring",
+  "kind": "infrastructure",
+  "name": "Prometheus and Grafana",
+  "icon": "icon-grafana.svg",
+  "provides": {
+    "monitoring": "monitoring"
+  }
+}

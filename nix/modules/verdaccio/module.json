@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "verdaccio",
+  "kind": "infrastructure",
+  "name": "Verdaccio",
+  "icon": "icon-verdaccio.png",
+  "provides": {
+    "package-mirror": "verdaccio"
+  }
+}

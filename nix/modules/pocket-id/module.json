@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "pocket-id",
+  "kind": "infrastructure",
+  "name": "Pocket ID",
+  "icon": "icon-pocket-id.svg",
+  "provides": {
+    "sign-in": "pocket-id"
+  }
+}

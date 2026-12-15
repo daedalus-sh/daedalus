@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "healthchecks",
+  "kind": "infrastructure",
+  "name": "Healthchecks",
+  "icon": "icon-healthchecks.svg",
+  "provides": {
+    "heartbeats": "healthchecks"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "app-db",
+  "kind": "infrastructure",
+  "name": "PostgreSQL",
+  "icon": "icon-postgres.svg",
+  "provides": {
+    "database": "app-db"
+  }
+}

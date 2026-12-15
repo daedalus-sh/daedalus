@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "myspeed",
+  "kind": "app",
+  "name": "MySpeed",
+  "icon": "icon-chromium.svg"
+}

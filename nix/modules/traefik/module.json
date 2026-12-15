@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "traefik",
+  "kind": "infrastructure",
+  "name": "Traefik",
+  "icon": "icon-traefik.svg",
+  "provides": {
+    "ingress": "traefik"
+  }
+}

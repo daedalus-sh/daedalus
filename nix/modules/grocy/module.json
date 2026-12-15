@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "grocy",
+  "kind": "app",
+  "name": "Grocy",
+  "icon": "icon-grocy.svg"
+}

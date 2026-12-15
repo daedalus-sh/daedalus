@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "wg-easy",
+  "kind": "infrastructure",
+  "name": "WireGuard",
+  "icon": "icon-wireguard.svg",
+  "provides": {
+    "remote-access": "wg-easy"
+  }
+}

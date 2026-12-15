@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "factorio",
+  "kind": "app",
+  "name": "Factorio",
+  "icon": "icon-factorio.png"
+}

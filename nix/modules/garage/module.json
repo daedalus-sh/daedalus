@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "garage",
+  "kind": "infrastructure",
+  "name": "Garage",
+  "icon": "icon-garage.svg",
+  "provides": {
+    "object-storage": "garage"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "cloudflared",
+  "kind": "infrastructure",
+  "name": "Cloudflare Tunnel",
+  "icon": "icon-cloudflare.svg",
+  "provides": {
+    "publication": "cloudflared"
+  },
+  "needs": {
+    "traefik": {
+      "module": "traefik",
+      "version": 1,
+      "missing": "block",
+      "reason": "Cloudflare Tunnel uses Traefik."
+    }
+  }
+}

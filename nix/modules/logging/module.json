@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "logging",
+  "kind": "infrastructure",
+  "name": "Loki and Alloy",
+  "icon": "icon-loki.svg",
+  "provides": {
+    "logs": "logging"
+  }
+}

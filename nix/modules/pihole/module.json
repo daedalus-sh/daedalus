@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "pihole",
+  "kind": "infrastructure",
+  "name": "Pi-hole",
+  "icon": "icon-pihole.svg",
+  "provides": {
+    "dns": "pihole"
+  }
+}

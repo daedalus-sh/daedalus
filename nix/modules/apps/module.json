@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "apps",
+  "kind": "infrastructure",
+  "name": "Application hosting",
+  "icon": "icon-github.svg",
+  "provides": {
+    "deployment": "apps"
+  }
+}

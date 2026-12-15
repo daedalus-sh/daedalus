@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "registry",
+  "kind": "infrastructure",
+  "name": "Zot",
+  "icon": "icon-zot.png",
+  "provides": {
+    "registry": "registry"
+  }
+}

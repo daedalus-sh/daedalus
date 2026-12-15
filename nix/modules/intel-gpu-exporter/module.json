@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "intel-gpu-exporter",
+  "kind": "feature",
+  "name": "Intel GPU exporter",
+  "icon": "icon-prometheus.svg",
+  "needs": {
+    "monitoring": {
+      "module": "monitoring",
+      "version": 1,
+      "missing": "block",
+      "reason": "Intel GPU exporter uses Prometheus and Grafana."
+    }
+  }
+}
