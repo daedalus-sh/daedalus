@@ -1,0 +1,2 @@
+# site.rs compares these fixtures byte for byte with canonical Rust output.
+*.json text eol=lf
