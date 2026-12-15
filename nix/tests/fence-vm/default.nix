@@ -12,8 +12,18 @@ let
         uid = 101;
         peers = [
           {
-            address = "10.1.1.1";
+            address = {
+              bridge = "db-net";
+              field = "gateway";
+            };
             port = 8080;
+          }
+          {
+            address = {
+              bridge = "db-net";
+              field = "subnet";
+            };
+            port = 5432;
           }
         ];
         internet = true;
@@ -31,6 +41,7 @@ let
     ];
   };
   base = {
+    path = [ "/run/wrappers" ];
     after = [ "user@1000.service" ];
     wants = [ "user@1000.service" ];
     serviceConfig = containerServiceConfig // {
@@ -90,6 +101,7 @@ pkgs.testers.runNixOSTest {
     pod = "su - alice -c 'podman "
     machine.fail("systemctl is-active podman-client")
     machine.fail(pod + "container exists client'")
+    machine.succeed(pod + "network create --subnet 10.1.1.0/24 db-net'")
     machine.succeed("touch /run/policy-ready")
     machine.succeed("systemctl reset-failed podman-guard podman-client")
     machine.succeed("systemctl restart podman-guard")

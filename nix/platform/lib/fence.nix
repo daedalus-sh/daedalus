@@ -22,6 +22,42 @@ let
       toString uid
     else
       throw "fence: expected a mapped container UID";
+  # A bridge whose range Podman allocates has no stable address at
+  # evaluation time. Bind numeric values when the owner starts.
+  bridgeVar =
+    address:
+    let
+      inherit (address) bridge field;
+    in
+    if
+      builtins.match "[a-z][a-z0-9-]*" bridge == null
+      || !(builtins.elem field [
+        "subnet"
+        "gateway"
+      ])
+      ||
+        removeAttrs address [
+          "bridge"
+          "field"
+        ] != { }
+    then
+      throw "fence: invalid dynamic bridge reference"
+    else
+      "scope_${lib.replaceStrings [ "-" ] [ "_" ] bridge}_${field}";
+  defineBridge =
+    address:
+    let
+      variable = bridgeVar address;
+      pattern = if address.field == "subnet" then "^[0-9.]+/[0-9]+$" else "^[0-9.]+$";
+    in
+    ''
+      value=$(podman network inspect ${lib.escapeShellArg address.bridge} | jq -er '
+        [.[0].subnets[] | select(.subnet | contains(":") | not)] |
+        if length == 1 then .[0].${address.field} else error("expected one IPv4 subnet") end |
+        select(test("${pattern}"))
+      ')
+      definitions+=(-D "${variable}=$value")
+    '';
   peerRule =
     direction:
     {
@@ -36,7 +72,7 @@ let
         && lib.all (x: builtins.match "0|[1-9][0-9]{0,2}" x != null && lib.toInt x < 256) octets;
     in
     if
-      !valid
+      (!builtins.isAttrs address && !valid)
       || !builtins.elem proto [
         "tcp"
         "udp"
@@ -46,7 +82,9 @@ let
     then
       throw "fence: expected an IPv4 peer, TCP or UDP and a port"
     else
-      "ip ${direction} ${address} ${proto} dport ${toString port} accept";
+      "ip ${direction} ${
+        if builtins.isAttrs address then "$" + bridgeVar address else address
+      } ${proto} dport ${toString port} accept";
   outbound =
     {
       uid,
@@ -106,6 +144,16 @@ let
     }:
     let
       rendered = compile policy;
+      bridges = lib.unique (
+        lib.filter builtins.isAttrs (
+          map (p: p.address) (lib.concatMap (m: m.peers or [ ]) policy.members ++ (policy.inbound or [ ]))
+        )
+      );
+      definitions = lib.optionalString (bridges != [ ]) ''
+        definitions=()
+        ${lib.concatMapStrings defineBridge bridges}
+      '';
+      args = lib.optionalString (bridges != [ ]) "\"\${definitions[@]}\" ";
       rules = pkgs.writeText "namespace-policy.nft" rendered.text;
       image = pkgs.dockerTools.streamLayeredImage {
         name = "localhost/daedalus-netns";
@@ -134,7 +182,7 @@ let
           [[ -n "$id" && "$running" == true && -n "$key" && -e "$key" ]]
           [[ ! "$key" -ef /proc/self/ns/net ]]
           inside() { podman unshare nsenter --net="$key" nft "$@"; }
-          inside -f ${rules}
+          ${definitions}inside ${args}-f ${rules}
           inside -j list table inet daedalus_fence | jq -e '
             ([.nftables[].chain? | select(.policy == "drop") | .hook] | sort) == ["forward","input","output"]
             and ([.nftables[].rule? | select(. != null)] | length) == ${toString rendered.count}
