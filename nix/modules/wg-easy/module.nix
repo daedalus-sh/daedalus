@@ -1,0 +1,1 @@
+{ imports = [ ./wg-easy.nix ]; }

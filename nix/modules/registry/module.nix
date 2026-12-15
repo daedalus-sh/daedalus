@@ -1,0 +1,1 @@
+{ imports = [ ./registry.nix ]; }

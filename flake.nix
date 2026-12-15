@@ -112,39 +112,9 @@
         "version-update.nix"
       ];
 
-      # The catalog: one stack per directory, `modules/<id>/…`, each behind
-      # `fleet.modules.<id>.enable` — default OFF, so importing them all costs a
-      # host nothing. Listed FILE by file like the two lists above: a module
-      # never imports its siblings (nix-engine.md §6), because the module
-      # system merges a module's own `imports` ahead of the level above it, so
-      # a multi-file stack that did would reorder list-typed options.
-      catalogModules = [
-        "app-db/app-db.nix"
-        "app-db/claude-ro.nix"
-        "app-db/exporter.nix"
-        "apps/apps.nix"
-        "apps/declarations.nix"
-        "cloudflared/cloudflared.nix"
-        "factorio/factorio.nix"
-        "garage/console.nix"
-        "garage/garage.nix"
-        "gatus/gatus.nix"
-        "grocy/grocy.nix"
-        "healthchecks/healthchecks.nix"
-        "intel-gpu-exporter/intel-gpu-exporter.nix"
-        "logging/logging.nix"
-        "metube/metube.nix"
-        "monitoring/monitoring.nix"
-        "myspeed/myspeed.nix"
-        "pihole/pihole.nix"
-        "pocket-id/clients.nix"
-        "pocket-id/pocket-id.nix"
-        "registry/registry.nix"
-        "stirling-pdf/stirling-pdf.nix"
-        "traefik/traefik.nix"
-        "verdaccio/verdaccio.nix"
-        "wg-easy/wg-easy.nix"
-      ];
+      # Keep core and catalog at the original nesting depth.
+      discover = import ./nix/lib/manifest/discover.nix { inherit (nixpkgs) lib; };
+      catalog = discover [ ./nix/modules ];
 
       # A test host under nix/tests/, given what any host gives the engine:
       # sops-nix beside it and `nixpkgs-unstable` as a specialArg.
@@ -397,7 +367,16 @@
         imports = [
           { imports = map (m: root + "/platform/${m}") platformModules; }
           { imports = map (m: root + "/stacks/daedalus/${m}") daedalusModules; }
-          { imports = map (m: root + "/modules/${m}") catalogModules; }
+          { inherit (catalog) imports; }
+          ./nix/lib/manifest/selection.nix
+          {
+            fleet.moduleDefinitions = builtins.mapAttrs (_: entry: entry.manifest) (
+              import ./nix/lib/manifest/catalog.nix { inherit (nixpkgs) lib; } [
+                ./nix/modules
+                ./nix/stacks
+              ]
+            );
+          }
         ];
       };
     };

@@ -1,0 +1,1 @@
+{ imports = [ ./verdaccio.nix ]; }

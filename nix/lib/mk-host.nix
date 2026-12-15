@@ -18,6 +18,12 @@
 }:
 let
   inherit (nixpkgs) lib;
+  private = import ./manifest/discover.nix { inherit lib; } (lib.optional (modules != null) modules);
+  public = import ./manifest/catalog.nix { inherit lib; } [
+    ../modules
+    ../stacks
+  ];
+  conflicts = builtins.attrNames (builtins.intersectAttrs public private.index);
   # readDir sees the flake snapshot. Only explicit entry points are modules.
   entries =
     dir: entry: topLevel:
@@ -37,6 +43,9 @@ let
         ) (builtins.readDir dir)
       );
 in
+assert lib.assertMsg (
+  conflicts == [ ]
+) "duplicate module IDs: ${lib.concatStringsSep ", " conflicts}";
 lib.nixosSystem {
   inherit system;
   specialArgs = specialArgs // {
@@ -51,11 +60,12 @@ lib.nixosSystem {
   ++ [
     sops-nix.nixosModules.sops
     {
+      fleet.moduleDefinitions = lib.mapAttrs (_: entry: entry.manifest) private.catalog;
       fleet.site.source = site;
       networking.hostName = hostName;
       system.configurationRevision = revision;
     }
   ]
-  ++ entries modules "module.nix" false
+  ++ private.imports
   ++ entries custom "default.nix" true;
 }
