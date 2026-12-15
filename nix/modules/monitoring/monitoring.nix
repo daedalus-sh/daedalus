@@ -95,6 +95,15 @@ let
   inherit (config.fleet) gateway;
   farSide = "1.1.1.1";
 
+  observed = lib.filterAttrs (_: r: r.observeOutbound != null) config.fleet.networkPlan;
+  observer = import ../../platform/lib/observe.nix {
+    inherit pkgs;
+    plan = lib.mapAttrs (_: r: {
+      network = (lib.head (lib.splitString ":" (lib.head r.attachments))) + "-net";
+      destinations = r.observeOutbound;
+    }) observed;
+  };
+
   livenessScript = pkgs.writeShellScript "container-up-export" ''
     set -eu
     export PATH=${
@@ -262,6 +271,15 @@ let
             ;;
         esac
       done
+      ${lib.optionalString (observed != { }) ''
+        # Keep the rest of the scrape available if an observed run is down.
+        if sample=$(timeout 20s ${lib.getExe observer}); then
+          printf '%s\n' "$sample"
+        else
+          echo "daedalus_routed_ipv4_observer_up 0" >&2
+          echo "daedalus_routed_ipv4_observer_up 0"
+        fi
+      ''}
     } > "$tmp"
     # Atomic swap — node-exporter reads whole files; a half-written file
     # would export a truncated series.

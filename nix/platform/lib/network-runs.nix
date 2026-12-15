@@ -20,6 +20,29 @@ in
       default = [ ];
       description = "Bridge order for contributions from multiple modules. Absent bridges stay absent.";
     };
+    observeOutbound = mkOption {
+      type = types.nullOr (keyed {
+        address = mkOption {
+          type = types.addCheck types.str (
+            s:
+            let
+              parts = lib.splitString "." s;
+            in
+            lib.length parts == 4
+            && lib.all (x: builtins.match "0|[1-9][0-9]{0,2}" x != null && lib.toInt x <= 255) parts
+          );
+        };
+        protocol = mkOption {
+          type = types.enum [
+            "tcp"
+            "udp"
+          ];
+        };
+        port = mkOption { type = types.ints.between 1 65535; };
+      });
+      default = null;
+      description = "Optional named destinations to compare with routed IPv4 traffic. Empty counts every new packet. No enforcement.";
+    };
     endpoints = mkOption {
       type = keyed {
         bridge = mkOption { type = name; };
@@ -85,6 +108,7 @@ in
         in
         {
           inherit id attachments endpoints;
+          inherit (run) observeOutbound;
           peers = lib.mapAttrs (_: peer) run.peers;
         };
       records = lib.mapAttrs compile runs;

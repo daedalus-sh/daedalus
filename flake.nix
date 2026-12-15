@@ -182,6 +182,7 @@
       packages.${system} = {
         vmtest-container-unit = import ./nix/tests/container-unit-vm { inherit pkgs; };
         vmtest-fence = import ./nix/tests/fence-vm { inherit pkgs; };
+        vmtest-observe = import ./nix/tests/observe-vm.nix { inherit pkgs; };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };

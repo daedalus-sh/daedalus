@@ -733,6 +733,18 @@ in
     assertions =
       builtins.seq cfg.allocations resolved.assertions
       ++ plan.assertions
+      ++ lib.mapAttrsToList (id: r: {
+        assertion =
+          r.observeOutbound == null
+          || (
+            config.fleet.modules.monitoring.enable
+            && builtins.match "[a-zA-Z0-9_][a-zA-Z0-9_.-]*" id != null
+            && r.namespace.kind == "own"
+            && r.owns == null
+            && lib.length r.attachments == 1
+          );
+        message = "network run ${id}: outbound observation requires monitoring, an independent namespace and exactly one bridge";
+      }) cfg.networkPlan
       ++ net.validateModes memberships config.virtualisation.oci-containers.containers
       ++ net.validateExits resolved.groups config.virtualisation.oci-containers.containers cfg.vpnEgress
       ++ [
