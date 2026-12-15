@@ -1,5 +1,4 @@
-# Host publications stay during reader migration. Reader bridges never
-# supply a default route. The sole ordinary bridge carries VPN transport.
+# Reader and storage links are private. Only the uplink supplies a default route.
 {
   config,
   lib,
@@ -8,7 +7,6 @@
 {
   name,
   proxyPorts,
-  hostPorts,
   database ? false,
   bucket ? false,
 }:
@@ -42,15 +40,10 @@ let
     (reader "metrics" 8001)
   ];
   provider = role: ledger.peer (bridge role) role;
-  outbound =
-    map (port: {
-      address = cfg.podman.hostAlias;
-      inherit port;
-    }) hostPorts
-    ++ map (s: {
-      address = provider s.role;
-      inherit (s) port;
-    }) storage;
+  outbound = map (s: {
+    address = provider s.role;
+    inherit (s) port;
+  }) storage;
   networks = lib.listToAttrs (
     map (role: lib.nameValuePair "${bridge role}-net" (address role)) roles
   );
@@ -94,6 +87,7 @@ in
   fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
   fleet.vpnEgress.${name} = {
     bridged = true;
+    runtimeDrain = true;
     databaseLink = database;
     bucketLink = bucket;
   };
