@@ -105,9 +105,13 @@ in
         )
       ) (lib.filterAttrs (_: w: w.exposeRemotely) cfg.webApps));
 
-    # Every route declares its upstream shape explicitly — no implicit
     assertions =
-      (lib.mapAttrsToList (n: w: {
+      (import ./lib/http-claims.nix { inherit lib; } cfg.httpPaths)
+      ++ lib.mapAttrsToList (name: _: {
+        assertion = !(builtins.hasAttr "${name}.yml" cfg.traefikRawRules);
+        message = "Generated Traefik route ${name}.yml would be overwritten by a raw rule file.";
+      }) cfg.traefikRoutes
+      ++ (lib.mapAttrsToList (n: w: {
         assertion =
           lib.count (x: x) [
             (w.serviceName != null)

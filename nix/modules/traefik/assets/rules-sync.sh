@@ -12,16 +12,9 @@
 mkdir -p "$DEST"
 chmod 0755 "$DEST"
 
-for f in "$SRC"/*.yml; do
-  [ -e "$f" ] || continue
-  name=$(basename "$f")
-  if ! cmp -s "$f" "$DEST/$name"; then
-    install -m 0644 "$f" "$DEST/.$name.tmp"
-    mv -f "$DEST/.$name.tmp" "$DEST/$name"
-    echo "updated $name"
-  fi
-done
-
+# Never withdraw anything if the built rules directory is unavailable.
+test -d "$SRC"
+# Remove stale routes even when a later copy fails or DNS is still cached.
 for f in "$DEST"/*.yml; do
   [ -e "$f" ] || continue
   name=$(basename "$f")
@@ -29,4 +22,21 @@ for f in "$DEST"/*.yml; do
     rm -f "$DEST/$name"
     echo "removed $name"
   fi
+done
+
+# Finish staging before publishing the first change. Renames are atomic
+# per file. A failed rename fails the unit and the next run reconciles.
+staged=()
+for f in "$SRC"/*.yml; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f")
+  if ! cmp -s "$f" "$DEST/$name"; then
+    install -m 0644 "$f" "$DEST/.$name.tmp"
+    staged+=("$name")
+  fi
+done
+
+for name in "${staged[@]}"; do
+  mv -f "$DEST/.$name.tmp" "$DEST/$name"
+  echo "updated $name"
 done

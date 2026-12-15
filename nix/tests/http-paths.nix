@@ -35,8 +35,57 @@ let
       };
     }
   );
+  valid =
+    files:
+    builtins.all (check: check.assertion) (
+      import ../platform/lib/http-claims.nix { inherit (pkgs) lib; } files
+    );
+  pair =
+    extra:
+    valid {
+      a = spec;
+      b = spec // { routes.second = route; } // extra;
+    };
   rejects = r: !(builtins.tryEval (render (spec // { routes.test = r; }))).success;
 in
+assert !(pair { hostname = "APP.EXAMPLE.ORG."; });
+assert
+  !(pair {
+    routes.second = route // {
+      method = null;
+    };
+  });
+assert
+  !(pair {
+    routes.second = route // {
+      path = null;
+      prefixes = [ "/ho" ];
+    };
+  });
+assert
+  !(pair {
+    routes.second = route // {
+      path = null;
+      prefixes = [
+        "/a/"
+        "/a/"
+      ];
+    };
+  });
+assert
+  !(valid {
+    a = spec;
+    b = spec // {
+      reach = "home";
+    };
+  });
+assert pair { reach = "home"; };
+assert pair {
+  routes.second = route // {
+    method = "GET";
+  };
+};
+assert pair { hostname = "other.example.org"; };
 assert
   public.routers.test == {
     entryPoints = [ "cfweb" ];
@@ -51,4 +100,16 @@ assert home.routers.test.tls.options == "tls-opts@file" && home.routers.test.pri
 assert home.services.app.loadBalancer.servers == [ { url = "http://app:8000"; } ];
 assert rejects (route // { path = null; });
 assert rejects (route // { prefixes = [ "/also/" ]; });
-pkgs.runCommand "http-paths" { } "touch $out"
+pkgs.runCommand "http-paths"
+  {
+    nativeBuildInputs = [
+      pkgs.bash
+      pkgs.diffutils
+      pkgs.gnugrep
+    ];
+    SYNC = ../modules/traefik/assets/rules-sync.sh;
+  }
+  ''
+    bash ${./rules-sync.sh}
+    touch "$out"
+  ''
