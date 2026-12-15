@@ -565,7 +565,11 @@ let
       # makes the bucket, the access key and the env file.
       fleet.appBuckets = lib.optionalAttrs objectStorageEnabled {
         "${name}" = {
-          reach = if egressEnabled then "hostPort" else "bridge";
+          reach =
+            if egressEnabled && !(config.fleet.vpnEgress.${app.egress.container}.bucketLink or false) then
+              "hostPort"
+            else
+              "bridge";
         };
       };
     };
@@ -688,6 +692,7 @@ let
   appUnits =
     {
       name,
+      objectStorageEnabled,
       postgresEnabled,
       app,
       cName,
@@ -774,12 +779,16 @@ let
         "podman-${cName}" = {
           # A new bootstrap writes the same env file path. Refresh the
           # process too, without hashing credentials into the store.
-          restartTriggers = lib.optional (egressEnabled && postgresEnabled) (
-            let
-              db = config.fleet.appDatabases.${name};
-            in
-            "${db.dbHost}:${toString db.dbPort}"
-          );
+          restartTriggers =
+            lib.optional (egressEnabled && postgresEnabled) (
+              let
+                db = config.fleet.appDatabases.${name};
+              in
+              "${db.dbHost}:${toString db.dbPort}"
+            )
+            ++ lib.optional (
+              egressEnabled && objectStorageEnabled && config.fleet.appBuckets.${name}.reach == "bridge"
+            ) config.fleet.appBuckets.${name}.endpoint;
           after = [
             "app-${name}-secrets-bootstrap.service"
           ]

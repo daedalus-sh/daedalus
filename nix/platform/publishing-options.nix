@@ -367,6 +367,12 @@ in
                 type = lib.types.str;
                 description = "Prometheus job_name, which is how every series here is keyed.";
               };
+              bucketLink = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                internal = true;
+                description = "The exit supplies garage:3900 to its tenants over a private link.";
+              };
               databaseLink = lib.mkOption {
                 type = lib.types.bool;
                 default = false;

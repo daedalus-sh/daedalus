@@ -10,17 +10,27 @@
   proxyPorts,
   hostPorts,
   database ? false,
+  bucket ? false,
 }:
 let
   cfg = config.fleet;
   ledger = cfg.allocations;
+  storage =
+    lib.optional database {
+      role = "pg";
+      port = 5432;
+    }
+    ++ lib.optional bucket {
+      role = "garage";
+      port = 3900;
+    };
   roles = [
     "uplink"
     "proxy"
     "control"
     "metrics"
   ]
-  ++ lib.optional database "pg";
+  ++ map (s: s.role) storage;
   bridge = role: "${name}-${role}";
   address = role: ledger.peer (bridge role) "exit";
   reader = role: port: {
@@ -31,16 +41,16 @@ let
     (reader "control" 8000)
     (reader "metrics" 8001)
   ];
-  pg = ledger.peer (bridge "pg") "pg";
+  provider = role: ledger.peer (bridge role) role;
   outbound =
     map (port: {
       address = cfg.podman.hostAlias;
       inherit port;
     }) hostPorts
-    ++ lib.optional database {
-      address = pg;
-      port = 5432;
-    };
+    ++ map (s: {
+      address = provider s.role;
+      inherit (s) port;
+    }) storage;
   networks = lib.listToAttrs (
     map (role: lib.nameValuePair "${bridge role}-net" (address role)) roles
   );
@@ -73,20 +83,21 @@ in
       message = "VPN ${name} requires a routed uplink";
     }
   ]
-  ++ lib.optional database {
+  ++ map ({ role, ... }: {
     assertion =
-      builtins.elem (bridge "pg") cfg.internalBridges
-      && builtins.elem "${bridge "pg"}:ip=${pg}" (cfg.networkPlan.pg.attachments or [ ]);
-    message = "VPN ${name} requires a private link to pg";
-  };
+      builtins.elem (bridge role) cfg.internalBridges
+      && builtins.elem "${bridge role}:ip=${provider role}" (cfg.networkPlan.${role}.attachments or [ ]);
+    message = "VPN ${name} requires a private link to ${role}";
+  }) storage;
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
   fleet.vpnEgress.${name} = {
     bridged = true;
     databaseLink = database;
+    bucketLink = bucket;
   };
   virtualisation.oci-containers.containers.${name} = {
-    extraOptions = lib.optional database "--add-host=pg:${pg}";
+    extraOptions = map (s: "--add-host=${s.role}:${provider s.role}") storage;
     environment = {
       FIREWALL_INPUT_PORTS = lib.concatMapStringsSep "," (p: toString p.port) inbound;
     }

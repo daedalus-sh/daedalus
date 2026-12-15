@@ -38,6 +38,7 @@ let
     removeAttrs v [
       "bridged"
       "databaseLink"
+      "bucketLink"
     ]
     // {
       inherit (config.fleet.networkPlan.${v.container}.owns) tenants;

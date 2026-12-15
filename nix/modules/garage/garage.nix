@@ -101,7 +101,9 @@ let
   clusterEnv = "${envBase}/cluster/env";
 
   # A tenant in a VPN netns dials the S3 port published on the host.
-  anyHostPort = lib.any (b: b.reach == "hostPort") (lib.attrValues buckets);
+  anyHostPort =
+    config.fleet.modules.garage.retainHostPort
+    || lib.any (b: b.reach == "hostPort") (lib.attrValues buckets);
 
   monitoring = config.fleet.modules.monitoring.enable;
 
@@ -183,6 +185,12 @@ in
     type = lib.types.bool;
     default = false;
     description = "Garage, the shared S3 object store: one private bucket and access key per tenant.";
+  };
+
+  options.fleet.modules.garage.retainHostPort = lib.mkOption {
+    type = lib.types.bool;
+    default = false;
+    description = "Keep the current publication during a verified move of the last host-port client.";
   };
 
   options.fleet.appBuckets = lib.mkOption {
