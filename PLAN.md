@@ -155,6 +155,19 @@ New grants and site changes wait. No automatic election or public relay
 dependency. Moving the Controller is future work. It must preserve site
 identity and prevent the former writer from resuming.
 
+### Where applications run
+
+Separate the application from the host and from its public or private
+route. The site owns desired placement. The selected runtime owns the
+workload. The ingress provider owns publication. On NixOS these can
+still be applied together as one generation. Keep rootless Podman there.
+
+For other hosts, first test a single Docker Compose project generated
+from an eligible module. Preserve storage identity and refuse unsupported
+requirements before applying anything. A route-only edit should leave an
+unchanged workload running. A multi-host Docker cluster would own its
+own scheduling and networking. Evaluate it separately if needed.
+
 ### Reaching the box, and leaving it
 
 - **Inbound.** Every hostname and port has a reach: `home`, `public`, or a
@@ -190,6 +203,7 @@ Phase 5 is paused for the design review in 4B.
 | 6 | Rust takes over | Migrate operations and phone compatibility, then retire Node.js |
 | 6M | Mac Controller | Prove a standalone site using a model on a Windows Node |
 | 6P | Optional portability trials | Test generic Linux, then WSL 2 independently of release |
+| 6D | Optional application deployment trials | Prove one portable Compose application before considering an external cluster |
 | 6N | Optional remote connections | Compare private routes and an embedded transport before selecting one |
 | 6T | Future Controller transfer | Rehearse a planned handoff with the previous writer stopped |
 | 7 | Onboarding | `init`, and a fresh install proven in a VM, from nothing to a signed-in owner |
