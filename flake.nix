@@ -181,6 +181,7 @@
       # (nix/pkgs/): the controller and root helper, and the session host.
       packages.${system} = {
         vmtest-container-unit = import ./nix/tests/container-unit-vm { inherit pkgs; };
+        vmtest-fence = import ./nix/tests/fence-vm { inherit pkgs; };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };
@@ -205,6 +206,7 @@
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
         network-allocations = import ./nix/tests/allocations.nix { inherit pkgs; };
         inbound-sockets = import ./nix/tests/inbound.nix { inherit pkgs nixpkgs system; };
+        namespace-fence = import ./nix/tests/fence.nix { inherit pkgs; };
         tunnel-ingress = import ./nix/tests/tunnel-ingress.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;

@@ -13,3 +13,13 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.agent-scripts` | Every host agent script mkAgent assembles from `nix/stacks/daedalus/host/` (and each app's deploy script) passes shellcheck: the scripts are BUILT, which is when `writeShellApplication` runs it. Only the scripts; their runtime inputs come from the binary cache | `example-host/` with the builder on (`agent-scripts/`) |
 
 `checks.formatting` (nixfmt, statix, deadnix) is defined in `flake.nix`.
+
+### Networking
+
+Run `nix flake check` for the policy and allocation fixtures. Run
+`nix build --no-link .#vmtest-fence -L` locally on a KVM host before
+changing the namespace owner. The disposable VM deliberately fails
+readiness, recovers the unit, restarts it and exercises an unexpected
+owner exit. Its rootless Podman client has two UIDs with different grants.
+The HTTP fixture serves a permitted address, an excluded address and
+a TEST-NET address on a private link. No request leaves the VM.
