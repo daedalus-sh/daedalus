@@ -86,7 +86,8 @@ rec {
         inherit (row) keyExpiry reminderDates;
         wgConfSops = config.fleet.site.moduleVault + "/${row.vault}/wg0.conf.sops";
         controlPort = ledger.tcp "${name}.control";
-        exporterPort = ledger.tcp "${name}.exporter";
+        exporterPort =
+          if builtins.hasAttr "${name}.exporter" ledger.bindings then ledger.tcp "${name}.exporter" else null;
       }
     );
 
@@ -129,10 +130,20 @@ rec {
     let
       # Preserve historical series across the move. The original instance
       # label is the series identity, not the address to dial.
-      instance = "host.containers.internal:${toString exporterPort}";
+      instance =
+        if exporterPort == null then
+          "${name}:8001"
+        else
+          "host.containers.internal:${toString exporterPort}";
       bridged = config.fleet.vpnEgress.${name}.bridged or false;
     in
     {
+      assertions = [
+        {
+          assertion = !publishManagement || exporterPort != null;
+          message = "VPN ${name}: host management requires a reserved exporter port";
+        }
+      ];
       # Registered from the call that creates the instance, so a third
       # tunnel appears on the dashboard by existing rather than by being
       # added to a list somewhere else. See fleet.vpnEgress.

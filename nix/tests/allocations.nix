@@ -98,8 +98,8 @@ let
         "third.control".port = 8100;
         "third.exporter".port = 8101;
       };
-  fixture =
-    bridged:
+  withLedger =
+    ledger: bridged:
     let
       inherit
         (import ../platform/lib/gluetun-lib.nix {
@@ -107,7 +107,7 @@ let
           inherit (pkgs) lib;
           mkRootlessContainer = x: x;
           config.fleet = {
-            allocations = site;
+            allocations = ledger;
             vpnEgress.third = { inherit bridged; };
             site.moduleVault = "/fixture";
           };
@@ -122,6 +122,14 @@ let
       runbookPath = "/fixture/runbook";
       ports = [ ];
     };
+  fixture = withLedger site;
+  privateOnly = withLedger (
+    site
+    // {
+      bindings = { };
+      tcp = _: throw "private management must not allocate host ports";
+    }
+  ) true;
   instance = fixture false;
   target =
     bridged: builtins.head (builtins.head (fixture bridged).fleet.prometheusScrapes).static_configs;
@@ -135,6 +143,11 @@ assert
   ];
 assert (fixture true).virtualisation.oci-containers.containers.third.ports == [ ];
 assert (fixture true).fleet.vpnEgress.third.controlPort == null;
+assert privateOnly.virtualisation.oci-containers.containers.third.ports == [ ];
+assert privateOnly.fleet.vpnEgress.third.controlPort == null;
+assert
+  (builtins.head (builtins.head privateOnly.fleet.prometheusScrapes).static_configs).labels.instance
+  == "third:8001";
 assert target false == { targets = [ "host.containers.internal:8101" ]; };
 assert
   target true == {

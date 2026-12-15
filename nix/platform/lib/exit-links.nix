@@ -6,7 +6,7 @@
 }:
 {
   name,
-  proxyPorts,
+  proxyPorts ? [ ],
   database ? false,
   bucket ? false,
 }:
@@ -24,7 +24,9 @@ let
     };
   roles = [
     "uplink"
-    "proxy"
+  ]
+  ++ lib.optional (proxyPorts != [ ]) "proxy"
+  ++ [
     "control"
     "metrics"
   ]
@@ -68,21 +70,22 @@ let
   };
 in
 {
-  assertions = [
-    (checkReader "proxy" "traefik")
-    (checkReader "control" "app-daedalus")
-    (checkReader "metrics" "prometheus")
-    {
-      assertion = !(builtins.elem (bridge "uplink") cfg.internalBridges);
-      message = "VPN ${name} requires a routed uplink";
-    }
-  ]
-  ++ map ({ role, ... }: {
-    assertion =
-      builtins.elem (bridge role) cfg.internalBridges
-      && builtins.elem "${bridge role}:ip=${provider role}" (cfg.networkPlan.${role}.attachments or [ ]);
-    message = "VPN ${name} requires a private link to ${role}";
-  }) storage;
+  assertions =
+    lib.optional (proxyPorts != [ ]) (checkReader "proxy" "traefik")
+    ++ [
+      (checkReader "control" "app-daedalus")
+      (checkReader "metrics" "prometheus")
+      {
+        assertion = !(builtins.elem (bridge "uplink") cfg.internalBridges);
+        message = "VPN ${name} requires a routed uplink";
+      }
+    ]
+    ++ map ({ role, ... }: {
+      assertion =
+        builtins.elem (bridge role) cfg.internalBridges
+        && builtins.elem "${bridge role}:ip=${provider role}" (cfg.networkPlan.${role}.attachments or [ ]);
+      message = "VPN ${name} requires a private link to ${role}";
+    }) storage;
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
   fleet.vpnEgress.${name} = {
