@@ -23,3 +23,21 @@ readiness, recovers the unit, restarts it and exercises an unexpected
 owner exit. Its rootless Podman client has two UIDs with different grants.
 The HTTP fixture serves a permitted address, an excluded address and
 a TEST-NET address on a private link. No request leaves the VM.
+
+## Local networking checks
+
+Run these VM tests separately from flake evaluation on a KVM host.
+Each uses its own rootless Podman instance.
+
+- `nix build --no-link -L .#vmtest-fence` checks tenant admission and owner recovery.
+- `nix build --no-link -L .#vmtest-observe` checks routed IPv4 accounting, traffic
+  outside the list, same-bridge exclusion and sampling gaps.
+- `nix build --no-link -L .#vmtest-exit` boots a disposable WireGuard peer
+  and DNS resolver with synthetic destinations. It checks source addresses,
+  bridge names, peer ports, control and metrics before and after tunnel loss,
+  exporter restart and namespace renewal. Its storage listeners are HTTP
+  stand-ins. Check real database and object-store clients separately.
+
+The last test pulls public images by digest during the build. Compare both
+digests in `exit-vm/default.nix` with the target deployment before relying on
+the result. All VPN keys are generated inside the VM and disappear with it.
