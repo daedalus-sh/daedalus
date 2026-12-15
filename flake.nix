@@ -80,6 +80,7 @@
         "podman-prune.nix"
         "podman.nix"
         "publishing-options.nix"
+        "service-contracts.nix"
         "inbound.nix"
         "publishing.nix"
         "site.nix"
