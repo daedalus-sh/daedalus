@@ -367,6 +367,12 @@ in
                 type = lib.types.str;
                 description = "Prometheus job_name, which is how every series here is keyed.";
               };
+              runtimeDrain = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                internal = true;
+                description = "Wait for the actual old namespace members before replacing the owner.";
+              };
               bucketLink = lib.mkOption {
                 type = lib.types.bool;
                 default = false;

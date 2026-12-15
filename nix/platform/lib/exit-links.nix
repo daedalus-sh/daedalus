@@ -56,6 +56,7 @@ let
   );
   inherit (cfg.networkGroups.${name}) tenants;
   policy = import ./exit-policy.nix { inherit pkgs; } {
+    runtimeDrain = cfg.vpnEgress.${name}.runtimeDrain;
     inherit
       name
       networks

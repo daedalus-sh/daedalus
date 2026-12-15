@@ -39,6 +39,7 @@ let
       "bridged"
       "databaseLink"
       "bucketLink"
+      "runtimeDrain"
     ]
     // {
       inherit (config.fleet.networkPlan.${v.container}.owns) tenants;

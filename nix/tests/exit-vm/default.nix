@@ -21,6 +21,7 @@ let
   };
   policy = import ../../platform/lib/exit-policy.nix { inherit pkgs; } {
     name = "exit";
+    runtimeDrain = true;
     networks = {
       a-local-net = "10.1.1.2";
       proxy-net = "10.1.2.2";
@@ -159,6 +160,7 @@ pkgs.testers.runNixOSTest {
     };
   };
   testScript = ''
+    drain = "${builtins.head policy.ownerService.serviceConfig.ExecStartPre.content}"
     loader = "${pkgs.lib.getExe policy.load}"
     exporter = "${exporter}"
     auth = "${auth}"

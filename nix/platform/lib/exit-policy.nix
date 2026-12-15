@@ -7,6 +7,7 @@
   inbound,
   outbound,
   tenants,
+  runtimeDrain ? false,
 }:
 let
   inherit (pkgs) lib;
@@ -72,4 +73,14 @@ let
     '';
   };
 in
-{ inherit load; } // lifecycle { inherit name tenants load; }
+{
+  inherit load;
+}
+// lifecycle {
+  inherit
+    name
+    tenants
+    load
+    runtimeDrain
+    ;
+}

@@ -10,6 +10,8 @@ def pod(args: str) -> str:
     return machine.succeed("su - alice -c " + shlex.quote("podman " + args)).strip()
 
 
+drain_cmd = "su - alice -c " + shlex.quote(drain)
+machine.succeed(drain_cmd)
 pod("load -i " + sample)
 pod("load -i " + gluetun)
 pod("load -i " + exporter)
@@ -150,3 +152,14 @@ pod("restart -t 2 exit")
 admitted()
 pod("start client metrics")
 paths("renewed")
+
+# An old member absent from the new plan must still drain. Stopped
+# containers hold the dependency until Podman actually removes them.
+pod("run -d --name moved --network container:exit sample")
+pod("run -d --name unrelated --network container:reference sample")
+pod("rm -f -t 1 client metrics")
+assert machine.execute("timeout 3 " + drain_cmd)[0] == 124
+pod("stop -t 1 moved")
+assert machine.execute("timeout 3 " + drain_cmd)[0] == 124
+pod("rm moved")
+machine.succeed("timeout 8 " + drain_cmd)

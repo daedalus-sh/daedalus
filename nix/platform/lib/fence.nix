@@ -140,31 +140,36 @@ let
     {
       name,
       tenants,
+      runtimeDrain ? false,
       load,
     }:
     let
       # BindsTo queues stops on owner loss. Podman cannot replace the old
       # owner until its last dependant has completed ExecStopPost.
-      drain = pkgs.writeShellApplication {
-        name = "wait-for-namespace-tenants";
-        runtimeInputs = [
-          pkgs.podman
-          pkgs.coreutils
-        ];
-        text = ''
-          deadline=$((SECONDS + 120))
-          set -- ${lib.escapeShellArgs tenants}
-          for tenant do
-            while podman container exists "$tenant"; do
-              if (( SECONDS >= deadline )); then
-                echo "Timed out waiting for $tenant to leave the old namespace" >&2
-                exit 2
-              fi
-              sleep 1
-            done
-          done
-        '';
-      };
+      drain =
+        if runtimeDrain then
+          import ./drain-owner.nix { inherit pkgs name; }
+        else
+          pkgs.writeShellApplication {
+            name = "wait-for-namespace-tenants";
+            runtimeInputs = [
+              pkgs.podman
+              pkgs.coreutils
+            ];
+            text = ''
+              deadline=$((SECONDS + 120))
+              set -- ${lib.escapeShellArgs tenants}
+              for tenant do
+                while podman container exists "$tenant"; do
+                  if (( SECONDS >= deadline )); then
+                    echo "Timed out waiting for $tenant to leave the old namespace" >&2
+                    exit 2
+                  fi
+                  sleep 1
+                done
+              done
+            '';
+          };
       unit = "podman-${name}.service";
     in
     {
