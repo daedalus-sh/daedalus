@@ -49,13 +49,12 @@ rec {
     netnsOwner:
     mkRootlessContainer {
       image = config.fleet.gluetun.exporterImage;
-      dependsOn = [ netnsOwner ];
+      join = netnsOwner;
       environment = {
         GLUETUN_URL = "http://localhost:8000";
         EXPORTER_PORT = "8001";
         EXPORTER_INTERVAL = "30";
       };
-      extraOptions = [ "--network=container:${netnsOwner}" ];
     };
 
   # Netns-tenant decorator: a container that shares a gluetun instance's
@@ -69,13 +68,12 @@ rec {
     mkRootlessContainer (
       args
       // {
-        dependsOn = [ netnsOwner ] ++ (args.dependsOn or [ ]);
+        join = netnsOwner;
         environment = {
           PUID = "0";
           PGID = "0";
         }
         // (args.environment or { });
-        extraOptions = [ "--network=container:${netnsOwner}" ] ++ (args.extraOptions or [ ]);
       }
     );
 
@@ -252,6 +250,7 @@ rec {
       );
 
       virtualisation.oci-containers.containers.${name} = mkRootlessContainer {
+        namespaceKind = "vpn";
         image = gluetunImage;
         inherit ports;
 

@@ -30,6 +30,8 @@
 
 let
   cfg = config.fleet;
+  net = import ./lib/network-groups.nix { inherit lib; };
+  resolved = net.resolve config.virtualisation.oci-containers.containers;
 
   # Bridge-membership spec parsing lives in fleet-lib (shared with
   # isolation.nix — one parser, no hand-synced mirror).
@@ -188,7 +190,11 @@ let
     args:
     let
       nnp = args.noNewPrivileges or true;
-      cleanArgs = removeAttrs args [ "noNewPrivileges" ];
+      owner = args.join or null;
+      cleanArgs = removeAttrs args [
+        "noNewPrivileges"
+        "beforeJoin"
+      ];
       secOpts = lib.optional nnp "--security-opt=no-new-privileges:true";
     in
     {
@@ -207,12 +213,63 @@ let
         TZ = config.time.timeZone;
       }
       // (cleanArgs.environment or { });
-      extraOptions = secOpts ++ (cleanArgs.extraOptions or [ ]);
+      # Preserve Podman argument order on existing units.
+      extraOptions =
+        secOpts
+        ++ (args.beforeJoin or [ ])
+        ++ lib.optional (owner != null) (net.flag owner)
+        ++ (cleanArgs.extraOptions or [ ]);
+    }
+    // lib.optionalAttrs (owner != null) {
+      dependsOn = [ owner ] ++ (cleanArgs.dependsOn or [ ]);
     };
 
 in
 {
+  options.virtualisation.oci-containers.containers = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          namespaceKind = lib.mkOption {
+            type = lib.types.nullOr (
+              lib.types.enum [
+                "vpn"
+                "pod"
+              ]
+            );
+            default = null;
+            description = "Kind of shared network namespace owned by this container.";
+          };
+          join = lib.mkOption {
+            type = lib.types.nullOr lib.types.nonEmptyStr;
+            default = null;
+            description = "Container ID of the network namespace owner. Set through mkRootlessContainer.";
+          };
+        };
+      }
+    );
+  };
+
   options.fleet = {
+    networkGroups = lib.mkOption {
+      readOnly = true;
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            owner = lib.mkOption { type = lib.types.str; };
+            kind = lib.mkOption {
+              type = lib.types.enum [
+                "vpn"
+                "pod"
+              ];
+            };
+            tenants = lib.mkOption { type = lib.types.listOf lib.types.str; };
+          };
+        }
+      );
+      default = resolved.groups;
+      description = "Shared network namespaces by owner, with stable tenant ordering.";
+    };
 
     stateRoot = lib.mkOption {
       type = lib.types.str;
@@ -258,8 +315,7 @@ in
         container it doesn't own (app-db does this to put traefik on
         pg-wire-net).
 
-        Non-bridge networking (`--network=host`,
-        `--network=container:<owner>`) stays in extraOptions with an
+        Host networking and tenants with `join` take an
         `[ ]` entry here. A key without a matching oci-container fails
         eval (the injected extraOptions define the container, whose
         mandatory `image` is then missing).
@@ -670,7 +726,7 @@ in
     # registry key with `[ ]` would otherwise emit an inert ghost
     # unit, and an unregistered container would silently miss the
     # oneshot override, mount ordering, and state-paths edge.
-    assertions = [
+    assertions = resolved.assertions ++ [
       (
         let
           registered = lib.attrNames cfg.bridgeMemberships;

@@ -1,0 +1,116 @@
+{ pkgs }:
+let
+  inherit (pkgs) lib;
+  net = import ../platform/lib/network-groups.nix { inherit lib; };
+  plain = {
+    namespaceKind = null;
+    join = null;
+    extraOptions = [ ];
+    networks = [ ];
+    ports = [ ];
+    dependsOn = [ ];
+  };
+  owner = plain // {
+    namespaceKind = "pod";
+  };
+  join =
+    name:
+    plain
+    // {
+      join = name;
+      dependsOn = [ name ];
+      extraOptions = [ (net.flag name) ];
+    };
+  member = join "shared";
+  valid = entries: lib.all (check: check.assertion) (net.resolve entries).assertions;
+  sample = {
+    shared = owner;
+    exit = plain // {
+      namespaceKind = "vpn";
+    };
+    first = member;
+    second = member // {
+      dependsOn = [
+        "shared"
+        "first"
+      ];
+    };
+    worker = join "exit";
+    separate = plain;
+  };
+in
+assert valid { };
+assert valid sample;
+assert
+  (net.resolve sample).groups == {
+    shared = {
+      owner = "shared";
+      kind = "pod";
+      tenants = [
+        "first"
+        "second"
+      ];
+    };
+    exit = {
+      owner = "exit";
+      kind = "vpn";
+      tenants = [ "worker" ];
+    };
+  };
+assert lib.all (entries: !valid entries) [
+  { alone = member; }
+  {
+    shared = plain;
+    tenant = member;
+  }
+  {
+    shared = member // {
+      namespaceKind = "pod";
+    };
+  }
+  {
+    a = (join "b") // {
+      namespaceKind = "pod";
+    };
+    b = (join "a") // {
+      namespaceKind = "vpn";
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      extraOptions = member.extraOptions ++ [ "--network=bridge" ];
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      networks = [ "other" ];
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      ports = [ "80:80" ];
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      dependsOn = [ ];
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      join = null;
+    };
+  }
+  {
+    shared = owner;
+    tenant = member // {
+      extraOptions = [ (net.flag "other") ];
+    };
+  }
+];
+pkgs.writeText "network-groups-checked" "ok"

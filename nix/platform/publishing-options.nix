@@ -416,10 +416,7 @@ in
         tunnel is FOR — belong in it. The rest of what that page shows is
         fetched live from the control API and prometheus.
 
-        Deliberately not a list of tenants: which containers ride a
-        tunnel is already stated by their `--network=container:<owner>`,
-        and daedalus derives it from there rather than from a second
-        list that could disagree.
+        Tenant membership comes from fleet.networkGroups, derived from join.
       '';
     };
 

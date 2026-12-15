@@ -29,26 +29,12 @@ let
     engineRoot
     ;
 
-  # Which containers ride each VPN tunnel, derived rather than declared: a
-  # netns tenant says so in its own `--network=container:<owner>` flag, and
-  # that flag is the thing that actually puts it behind the tunnel. A
-  # hand-kept list beside it could only ever be the same fact, less reliably.
-  netnsTenantsOf =
-    owner:
-    lib.sort (a: b: a < b) (
-      lib.attrNames (
-        lib.filterAttrs (
-          _: c: lib.any (o: o == "--network=container:${owner}") (c.extraOptions or [ ])
-        ) config.virtualisation.oci-containers.containers
-      )
-    );
-
   # The VPN egress registry, as the dashboard consumes it. Nix knows things
   # about these tunnels that no API can answer — when the key expires, what
   # the tunnel is for, where the renewal runbook lives — and this is the one
   # place those cross the boundary.
   vpnEgress = lib.mapAttrsToList (
-    _: v: v // { tenants = netnsTenantsOf v.container; }
+    _: v: v // { inherit (config.fleet.networkGroups.${v.container}) tenants; }
   ) config.fleet.vpnEgress;
 
   # Apps with a tracked site/vault/apps/<name>-env.sops. A FACT, read from the
@@ -448,9 +434,7 @@ in
       deploy.enable = source == "published";
     };
 
-    # The tunnel registry rides the publishing domain (platform/export.nix);
-    # the tenant list comes from each container's own --network=container:
-    # flag, which only this module reads.
+    # Publish the same tenant list from the typed network groups.
     fleet.export.domains.publishing.data.vpnEgress = vpnEgress;
     # And the labels no app may take, for the app to refuse at the edit what
     # the assertions above refuse at the build.

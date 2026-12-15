@@ -201,6 +201,7 @@
           builtins.seq host.config.system.build.toplevel.drvPath (pkgs.writeText "host-helper" "ok");
         image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
+        network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
 

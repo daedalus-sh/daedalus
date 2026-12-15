@@ -873,106 +873,101 @@ let
       # The container itself — pure declarative, identical pattern to
       # every other stack on the box.
       virtualisation.oci-containers.containers = {
-        "${cName}" = mkRootlessContainer (
-          {
-            inherit (app) image;
+        "${cName}" = mkRootlessContainer {
+          inherit (app) image;
 
-            # The dev-mode mount goes at /app, where the image's entrypoint looks
-            # for a tree: the live checkout, not a copy, which is what lets
-            # the dev server watch files edited on the host. Nothing else is
-            # mounted: an app keeps no host directory (convention #2).
-            volumes = lib.optional dev "${app.source.path}:/app";
+          # The dev-mode mount goes at /app, where the image's entrypoint looks
+          # for a tree: the live checkout, not a copy, which is what lets
+          # the dev server watch files edited on the host. Nothing else is
+          # mounted: an app keeps no host directory (convention #2).
+          volumes = lib.optional dev "${app.source.path}:/app";
 
-            environmentFiles = [
-              appSecretsFile
-            ]
-            ++ (lib.optional postgresEnabled appDbEnvFile)
-            ++ (lib.optional objectStorageEnabled bucketEnvFile)
-            ++ (lib.optional mailEnabled mailEnvFile)
-            ++ app.environmentFiles;
+          environmentFiles = [
+            appSecretsFile
+          ]
+          ++ (lib.optional postgresEnabled appDbEnvFile)
+          ++ (lib.optional objectStorageEnabled bucketEnvFile)
+          ++ (lib.optional mailEnabled mailEnvFile)
+          ++ app.environmentFiles;
 
-            environment = {
-              APP_NAME = name;
-              APP_HOSTNAME = hostname;
-              APP_PUBLIC_URL = publicUrl;
-              PORT = "3000";
-              # Auth.js v5 / NextAuth sits behind traefik, so the request
-              # Host is the public hostname (<name>.<baseDomain>), not the
-              # in-container `app-<name>:3000` the framework auto-derives.
-              # Without these two, Auth.js bails on every /api/auth/* call
-              # with `UntrustedHost`. Set at the platform level since every
-              # reverse-proxied app on this PaaS hits the same wall.
-              AUTH_TRUST_HOST = "true";
-              AUTH_URL = publicUrl;
-            }
-            # Only while a rename is in progress. Emitted unconditionally, an
-            # empty value would still change every app's unit and restart the
-            # whole apps fleet on the switch that introduced it.
-            // (lib.optionalAttrs (app.hostnameAliases != [ ]) {
-              APP_HOSTNAME_ALIASES = lib.concatStringsSep "," app.hostnameAliases;
-            })
-            // (lib.optionalAttrs (app.litellm.enable && config.fleet.litellmBaseUrl != null) {
-              LITELLM_BASE_URL = config.fleet.litellmBaseUrl;
-            })
-            # The mail relay. The password is NOT here: SMTP_PASSWORD arrives in
-            # the rendered env file above, so it never sits in /nix/store.
-            // (lib.optionalAttrs mailEnabled {
-              SMTP_HOST = config.fleet.mail.smtpHost;
-              SMTP_PORT = toString config.fleet.mail.smtpPort;
-              SMTP_USER = config.fleet.mail.sender;
-              MAIL_TO = config.fleet.mail.alertTo;
-            })
-            # Native OIDC. The client secret is NOT here — it arrives as
-            # OIDC_CLIENT_SECRET in a rendered env file that
-            # modules/pocket-id/clients.nix appends to this container (the
-            # `consumers` entry above), so it never sits in /nix/store.
-            // (lib.optionalAttrs nativeAuth {
-              OIDC_ISSUER_URL = config.fleet.sso.issuerUrl;
-              OIDC_CLIENT_ID = name;
-              OIDC_REDIRECT_URI = oidcCallback;
-              OIDC_PROVIDER_ID = "pocket-id";
-              OIDC_PROVIDER_NAME = "Pocket ID";
-              # `groups` is what lets an app read the user's Pocket ID groups
-              # out of the ID token.
-              OIDC_SCOPES = "openid profile email groups";
-            })
-            # Dev mode: the entrypoint's switch, and — when the box publishes an
-            # npm mirror — where the install at start goes. The image reads the
-            # registry out of the mounted tree's own declaration otherwise.
-            // (lib.optionalAttrs dev (
-              {
-                DAEDALUS_DEV = "1";
-              }
-              // lib.optionalAttrs (config.fleet.builder.npmMirrorHost != null) {
-                NPM_REGISTRY = "https://${config.fleet.builder.npmMirrorHost}/";
-              }
-            ))
-            // app.env;
-
-            # Every app image lives on the box's own zot, which serves
-            # anonymous reads — container pulls carry no credential at all.
-            #
-            # `--init`: every app here is node as PID 1, and node does not reap.
-            # An app that spawns processes (a headless browser, say) leaves each
-            # orphaned grandchild as a zombie holding a pid until the container's
-            # 2048 ceiling, where it can no longer fork and dies under a green
-            # oneshot — the failure one MCP sidecar documented, measured there at
-            # ~14 pids an hour. catatonit is PID 1 instead; signals still reach the
-            # app, which podman forwards through it. Platform-wide rather than per
-            # app because we build these images and the rule is ours, like port 3000.
-            extraOptions = [
-              "--init"
-            ]
-            # Dev mode runs as container uid 0 — the operator on the host, who
-            # owns the checkout; the image's own user owns nothing there.
-            ++ lib.optional dev "--user=0:0"
-            ++ (lib.optional egressEnabled "--network=container:${app.egress.container}")
-            ++ resourceFlags;
+          environment = {
+            APP_NAME = name;
+            APP_HOSTNAME = hostname;
+            APP_PUBLIC_URL = publicUrl;
+            PORT = "3000";
+            # Auth.js v5 / NextAuth sits behind traefik, so the request
+            # Host is the public hostname (<name>.<baseDomain>), not the
+            # in-container `app-<name>:3000` the framework auto-derives.
+            # Without these two, Auth.js bails on every /api/auth/* call
+            # with `UntrustedHost`. Set at the platform level since every
+            # reverse-proxied app on this PaaS hits the same wall.
+            AUTH_TRUST_HOST = "true";
+            AUTH_URL = publicUrl;
           }
-          # In egress mode podman needs the netns owner up first; dependsOn
-          # adds Requires=+After= on its unit (same as the TV arrs on gluetun).
-          // (lib.optionalAttrs egressEnabled { dependsOn = [ app.egress.container ]; })
-        );
+          # Only while a rename is in progress. Emitted unconditionally, an
+          # empty value would still change every app's unit and restart the
+          # whole apps fleet on the switch that introduced it.
+          // (lib.optionalAttrs (app.hostnameAliases != [ ]) {
+            APP_HOSTNAME_ALIASES = lib.concatStringsSep "," app.hostnameAliases;
+          })
+          // (lib.optionalAttrs (app.litellm.enable && config.fleet.litellmBaseUrl != null) {
+            LITELLM_BASE_URL = config.fleet.litellmBaseUrl;
+          })
+          # The mail relay. The password is NOT here: SMTP_PASSWORD arrives in
+          # the rendered env file above, so it never sits in /nix/store.
+          // (lib.optionalAttrs mailEnabled {
+            SMTP_HOST = config.fleet.mail.smtpHost;
+            SMTP_PORT = toString config.fleet.mail.smtpPort;
+            SMTP_USER = config.fleet.mail.sender;
+            MAIL_TO = config.fleet.mail.alertTo;
+          })
+          # Native OIDC. The client secret is NOT here — it arrives as
+          # OIDC_CLIENT_SECRET in a rendered env file that
+          # modules/pocket-id/clients.nix appends to this container (the
+          # `consumers` entry above), so it never sits in /nix/store.
+          // (lib.optionalAttrs nativeAuth {
+            OIDC_ISSUER_URL = config.fleet.sso.issuerUrl;
+            OIDC_CLIENT_ID = name;
+            OIDC_REDIRECT_URI = oidcCallback;
+            OIDC_PROVIDER_ID = "pocket-id";
+            OIDC_PROVIDER_NAME = "Pocket ID";
+            # `groups` is what lets an app read the user's Pocket ID groups
+            # out of the ID token.
+            OIDC_SCOPES = "openid profile email groups";
+          })
+          # Dev mode: the entrypoint's switch, and — when the box publishes an
+          # npm mirror — where the install at start goes. The image reads the
+          # registry out of the mounted tree's own declaration otherwise.
+          // (lib.optionalAttrs dev (
+            {
+              DAEDALUS_DEV = "1";
+            }
+            // lib.optionalAttrs (config.fleet.builder.npmMirrorHost != null) {
+              NPM_REGISTRY = "https://${config.fleet.builder.npmMirrorHost}/";
+            }
+          ))
+          // app.env;
+
+          # Every app image lives on the box's own zot, which serves
+          # anonymous reads — container pulls carry no credential at all.
+          #
+          # `--init`: every app here is node as PID 1, and node does not reap.
+          # An app that spawns processes (a headless browser, say) leaves each
+          # orphaned grandchild as a zombie holding a pid until the container's
+          # 2048 ceiling, where it can no longer fork and dies under a green
+          # oneshot — the failure one MCP sidecar documented, measured there at
+          # ~14 pids an hour. catatonit is PID 1 instead; signals still reach the
+          # app, which podman forwards through it. Platform-wide rather than per
+          # app because we build these images and the rule is ours, like port 3000.
+          join = app.egress.container;
+          beforeJoin = [
+            "--init"
+          ]
+          # Dev mode runs as container uid 0 — the operator on the host, who
+          # owns the checkout; the image's own user owns nothing there.
+          ++ lib.optional dev "--user=0:0";
+          extraOptions = resourceFlags;
+        };
       };
     };
 
