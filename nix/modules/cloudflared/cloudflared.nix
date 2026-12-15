@@ -2,10 +2,9 @@
 #
 # How the pieces fit together:
 #   - `fleet.cloudflareRoutes.<name>.hostname` is the public FQDN.
-#     `service` defaults to `http://traefik:8888` (the cfweb plain-HTTP
-#     entrypoint; CF terminates TLS at the edge).
-#   - `config.yml` is rendered from those entries via `pkgs.formats.yaml`
-#     with a catch-all `http_status:404` appended (required by cloudflared).
+#     The default service is the plain HTTP cfweb entrypoint on Traefik.
+#   - By default each hostname has a rule followed by a final 404.
+#     With proxyIngress the sole rule delegates selection to cfweb.
 #   - `cloudflared-route-sync.service` reconciles Cloudflare DNS CNAMEs
 #     against `cloudflareRoutes` — at boot, and on any rebuild that changes
 #     the declared set (its script embeds the hostnames) or rotates the
@@ -55,12 +54,11 @@ let
   configYml = yamlFormat.generate "cloudflared-config.yml" {
     tunnel = tunnelId;
     credentials-file = "/etc/cloudflared/credentials.json";
-    ingress =
-      (map (r: {
-        inherit (r) hostname;
-        inherit (r) service;
-      }) (lib.attrValues cfg.cloudflareRoutes))
-      ++ [ { service = "http_status:404"; } ];
+    ingress = import ./ingress.nix {
+      routes = cfg.cloudflareRoutes;
+      inherit (cfg.modules.cloudflared) proxyIngress;
+      traefikEnabled = cfg.modules.traefik.enable;
+    };
   };
 
   # The baseDomain zone. Read from site/site.json with the domain
@@ -110,6 +108,11 @@ in
 
 {
   options.fleet.modules.cloudflared = {
+    proxyIngress = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Delegate all tunnel traffic to Traefik. Reserve cfweb exclusively for public routers with explicit host matches.";
+    };
     enable = lib.mkOption {
       type = lib.types.bool;
       default = false;

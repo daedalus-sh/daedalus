@@ -226,9 +226,8 @@ in
       default = { };
       description = ''
         Public hostnames published through the Cloudflare tunnel.
-        modules/cloudflared renders these into the tunnel's config.yml
-        ingress block (with the mandatory `http_status:404` catch-all
-        appended).
+        These names drive DNS reconciliation. By default each has a tunnel
+        rule. With cloudflared.proxyIngress, cfweb handles all matching.
 
         Pairs with `fleet.traefikRoutes.<name>.entrypoint = "cfweb"`
         on the same hostname so traefik accepts the inbound request.
