@@ -1,7 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { tenantTunnel } from '../../../lib/contract/vpn-egress'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag, imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { ATTEMPT_MS, getJson, getText } from '../../../lib/http'
 
@@ -18,6 +18,7 @@ import { ATTEMPT_MS, getJson, getText } from '../../../lib/http'
  * should be in one place.
  */
 export type DownloadsData = {
+  available: Record<'qbt' | 'nzb' | 'metube' | 'shelfmark', boolean>
   qbt: {
     version: string | null
     gap: VersionGap
@@ -91,7 +92,7 @@ export type DownloadsData = {
     jobs: { title: string; state: string; pct: number | null }[]
     counts: { downloading: number; queued: number; done: number; errors: number } | null
     /** The MCP server that drives it from the gateway; built on the box, its version from nix. */
-    mcp: { version: string | null; gap: VersionGap }
+    mcp: { enabled: boolean; version: string | null; gap: VersionGap }
   }
   /**
    * The tunnel every torrent and article goes through.
@@ -106,9 +107,20 @@ export type DownloadsData = {
 
 export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   const { hosts } = ctx
-  const tunnel = tenantTunnel((await publishingFacts()).vpnEgress, 'qbittorrent', hosts.hc)
-  const qbtBase = `${hosts.service('qbittorrent')}`
-  const nzbBase = `${hosts.service('nzbget')}`
+  const tv = ctx.modules.enabled('tv')
+  const metube = ctx.modules.enabled('metube')
+  const books = ctx.modules.enabled('shelfmark')
+  const connector = books && ctx.modules.enabled('shelfmark-mcp')
+  const tunnel =
+    tv || books
+      ? tenantTunnel(
+          (await publishingFacts()).vpnEgress,
+          tv ? 'qbittorrent' : 'shelfmark',
+          hosts.hc,
+        )
+      : null
+  const qbtBase = tv ? hosts.service('qbittorrent') : null
+  const nzbBase = tv ? hosts.service('nzbget') : null
 
   const [
     qbt,
@@ -123,66 +135,83 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
     shelfmark,
   ] = await Promise.all([
     loadQbt(qbtBase, ctx),
-    getJson<{ result?: string }>(`${nzbBase}/jsonrpc/version`),
-    getJson<{
-      result?: {
-        DownloadRate?: number
-        RemainingSizeMB?: number
-        DownloadedSizeMB?: number
-        MonthSizeMB?: number
-        DaySizeMB?: number
-        DownloadPaused?: boolean
-        ServerStandBy?: boolean
-        UpTimeSec?: number
-        DownloadTimeSec?: number
-        FreeDiskSpaceMB?: number
-        NewsServers?: { ID?: number; Active?: boolean }[]
-      }
-    }>(`${nzbBase}/jsonrpc/status`),
-    getJson<{ result?: { NZBName?: string; FileSizeMB?: number; RemainingSizeMB?: number }[] }>(
-      `${nzbBase}/jsonrpc/listgroups`,
-    ),
+    tv ? getJson<{ result?: string }>(`${nzbBase}/jsonrpc/version`) : null,
+    tv
+      ? getJson<{
+          result?: {
+            DownloadRate?: number
+            RemainingSizeMB?: number
+            DownloadedSizeMB?: number
+            MonthSizeMB?: number
+            DaySizeMB?: number
+            DownloadPaused?: boolean
+            ServerStandBy?: boolean
+            UpTimeSec?: number
+            DownloadTimeSec?: number
+            FreeDiskSpaceMB?: number
+            NewsServers?: { ID?: number; Active?: boolean }[]
+          }
+        }>(`${nzbBase}/jsonrpc/status`)
+      : null,
+    tv
+      ? getJson<{ result?: { NZBName?: string; FileSizeMB?: number; RemainingSizeMB?: number }[] }>(
+          `${nzbBase}/jsonrpc/listgroups`,
+        )
+      : null,
     // Through traefik on a scoped bypass (`GET /history`, nix/modules/metube):
     // metube is on traefik-net only, and daedalus is deliberately not.
-    getJson<{
-      queue?: { title?: string; status?: string }[]
-      pending?: { title?: string }[]
-      done?: { title?: string; status?: string }[]
-    }>(`${hosts.base('metube')}/history`),
+    metube
+      ? getJson<{
+          queue?: { title?: string; status?: string }[]
+          pending?: { title?: string }[]
+          done?: { title?: string; status?: string }[]
+        }>(`${hosts.base('metube')}/history`)
+      : null,
     tunnel ? getJson<{ country?: string }>(`${tunnel.origin}/v1/publicip/ip`) : null,
     tunnel ? getJson<{ port?: number }>(`${tunnel.origin}/v1/portforward`) : null,
     tunnel ? ctx.prom.scalar(tunnel.status) : null,
     // Keyed by state, then by job id — see stacks/shelfmark. The inner
     // records are loosely typed on purpose: the fields vary by state and
     // only the title and progress are ever present.
-    getJson<Record<string, Record<string, { title?: string; progress?: number }>>>(
-      `${hosts.service('shelfmark')}/api/status`,
-    ),
+    books
+      ? getJson<Record<string, Record<string, { title?: string; progress?: number }>>>(
+          `${hosts.service('shelfmark')}/api/status`,
+        )
+      : null,
     // Pinned by digest to a moving `:latest`, so only the image knows.
-    imageVersion('shelfmark'),
+    books
+      ? imageVersion('shelfmark')
+      : { version: null, revision: null, source: 'unknown' as const },
   ])
 
   const nzbVer = nzbVersion?.result ?? null
-  const metubeVer = await imageTag('metube')
-  const mcpVer = ctx.env('SHELFMARK_MCP_VERSION') || null
+  const metubeVer = metube ? await imageTag('metube') : null
+  const mcpVer = connector ? ctx.env('SHELFMARK_MCP_VERSION') || null : null
   const r = nzbStatus?.result
 
   const [qbtGap, nzbGap, metubeGap, shelfmarkGap, mcpGap] = await Promise.all([
-    versionGap('qbittorrent/qBittorrent', qbt.version, { tag: /^release-(\d+\.\d+\.\d+)$/ }),
-    versionGap('nzbgetcom/nzbget', nzbVer, { tag: /^v?(\d+\.\d+(?:\.\d+)?)$/ }),
-    versionGap('alexta69/metube', metubeVer, { tag: /^(\d{4}\.\d{2}\.\d{2})$/ }),
+    tv
+      ? versionGap('qbittorrent/qBittorrent', qbt.version, { tag: /^release-(\d+\.\d+\.\d+)$/ })
+      : EMPTY_GAP,
+    tv ? versionGap('nzbgetcom/nzbget', nzbVer, { tag: /^v?(\d+\.\d+(?:\.\d+)?)$/ }) : EMPTY_GAP,
+    metube
+      ? versionGap('alexta69/metube', metubeVer, { tag: /^(\d{4}\.\d{2}\.\d{2})$/ })
+      : EMPTY_GAP,
     // `notesWhenUnknown` covers the day the publisher stops setting the
     // version label: the panel then shows what has shipped rather than going
     // blank.
-    versionGap('calibrain/shelfmark', shelfmark.version, { notesWhenUnknown: true }),
+    books
+      ? versionGap('calibrain/shelfmark', shelfmark.version, { notesWhenUnknown: true })
+      : EMPTY_GAP,
     // Our own repository; its Updates row (fleet.manualPins) names the same.
-    versionGap('daedalus-sh/shelfmark-mcp', mcpVer),
+    connector ? versionGap('daedalus-sh/shelfmark-mcp', mcpVer) : EMPTY_GAP,
   ])
 
   const done = metubeHistory?.done ?? []
   const bucket = (state: string) => Object.values(shelfmarkStatus?.[state] ?? {})
 
   return {
+    available: { qbt: tv, nzb: tv, metube, shelfmark: books },
     qbt: { ...qbt, gap: qbtGap },
     nzb: {
       version: nzbVer,
@@ -244,7 +273,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
               done: bucket('complete').length,
               errors: bucket('error').length,
             },
-      mcp: { version: mcpVer, gap: mcpGap },
+      mcp: { enabled: connector, version: mcpVer, gap: mcpGap },
     },
     vpn: {
       up: vpnUp === null ? null : vpnUp === 1,
@@ -294,7 +323,7 @@ async function qbtCookie(base: string, ctx: Ctx): Promise<string | null> {
  * gluetun's netns. Three readings want it (the version endpoint needs none);
  * they get one session between them.
  */
-async function loadQbt(base: string, ctx: Ctx): Promise<Omit<DownloadsData['qbt'], 'gap'>> {
+async function loadQbt(base: string | null, ctx: Ctx): Promise<Omit<DownloadsData['qbt'], 'gap'>> {
   const empty = {
     version: null,
     reachable: false,
@@ -308,6 +337,7 @@ async function loadQbt(base: string, ctx: Ctx): Promise<Omit<DownloadsData['qbt'
     counts: { leeching: 0, seeding: 0, stalled: 0, errored: 0 },
   }
 
+  if (base === null) return empty
   const cookie = await qbtCookie(base, ctx)
   if (cookie === null) return empty
   const h = { headers: { Cookie: cookie } }
