@@ -98,25 +98,33 @@ let
         "third.control".port = 8100;
         "third.exporter".port = 8101;
       };
-  inherit
-    (import ../platform/lib/gluetun-lib.nix {
-      inherit pkgs;
-      inherit (pkgs) lib;
-      mkRootlessContainer = x: x;
-      config.fleet = {
-        allocations = site;
-        site.moduleVault = "/fixture";
-      };
-    })
-    mkSiteExit
-    ;
-  instance = mkSiteExit "third" {
-    authConfig = "/fixture/policy";
-    stateRoot = "/state/third";
-    subject = "Third";
-    runbookPath = "/fixture/runbook";
-    ports = [ ];
-  };
+  fixture =
+    bridged:
+    let
+      inherit
+        (import ../platform/lib/gluetun-lib.nix {
+          inherit pkgs;
+          inherit (pkgs) lib;
+          mkRootlessContainer = x: x;
+          config.fleet = {
+            allocations = site;
+            vpnEgress.third = { inherit bridged; };
+            site.moduleVault = "/fixture";
+          };
+        })
+        mkSiteExit
+        ;
+    in
+    mkSiteExit "third" {
+      authConfig = "/fixture/policy";
+      stateRoot = "/state/third";
+      subject = "Third";
+      runbookPath = "/fixture/runbook";
+      ports = [ ];
+    };
+  instance = fixture false;
+  target =
+    bridged: builtins.head (builtins.head (fixture bridged).fleet.prometheusScrapes).static_configs;
   containers = instance.virtualisation.oci-containers.containers;
   invalidExit = changes: rejects (withExits { third = sample // changes; } { });
 in
@@ -125,6 +133,12 @@ assert
     "8100:8000"
     "8101:8001"
   ];
+assert target false == { targets = [ "host.containers.internal:8101" ]; };
+assert
+  target true == {
+    targets = [ "third:8001" ];
+    labels.instance = "host.containers.internal:8101";
+  };
 assert containers.third-exporter.join == "third";
 assert !(containers.third.environment ? FIREWALL_OUTBOUND_SUBNETS);
 assert instance.sops.secrets.third-wg0.sopsFile == "/fixture/third/wg0.conf.sops";

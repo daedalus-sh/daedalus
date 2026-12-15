@@ -140,7 +140,10 @@ rec {
       webUis ? [ ],
     }:
     let
-      scrapeTarget = "host.containers.internal:${toString exporterPort}";
+      # Preserve historical series across the move. The original instance
+      # label is the series identity, not the address to dial.
+      instance = "host.containers.internal:${toString exporterPort}";
+      bridged = config.fleet.vpnEgress.${name}.bridged or false;
     in
     {
       # Registered from the call that creates the instance, so a third
@@ -232,7 +235,17 @@ rec {
       fleet.prometheusScrapes = [
         {
           job_name = scrapeJob;
-          static_configs = [ { targets = [ scrapeTarget ]; } ];
+          static_configs = [
+            (
+              if bridged then
+                {
+                  targets = [ "${name}:8001" ];
+                  labels = { inherit instance; };
+                }
+              else
+                { targets = [ instance ]; }
+            )
+          ];
         }
       ];
 
