@@ -367,6 +367,12 @@ in
                 type = lib.types.str;
                 description = "Prometheus job_name, which is how every series here is keyed.";
               };
+              databaseLink = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                internal = true;
+                description = "The exit supplies pg:5432 to its tenants over a private link.";
+              };
               bridged = lib.mkOption {
                 type = lib.types.bool;
                 default = false;

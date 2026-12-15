@@ -81,7 +81,10 @@ in
   };
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns.${name}.attachments = map (role: "${bridge role}:ip=${address role}") roles;
-  fleet.vpnEgress.${name}.bridged = true;
+  fleet.vpnEgress.${name} = {
+    bridged = true;
+    databaseLink = database;
+  };
   virtualisation.oci-containers.containers.${name} = {
     extraOptions = lib.optional database "--add-host=pg:${pg}";
     environment = {

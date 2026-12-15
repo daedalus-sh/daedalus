@@ -35,7 +35,10 @@ let
   # place those cross the boundary.
   vpnEgress = lib.mapAttrsToList (
     _: v:
-    removeAttrs v [ "bridged" ]
+    removeAttrs v [
+      "bridged"
+      "databaseLink"
+    ]
     // {
       inherit (config.fleet.networkPlan.${v.container}.owns) tenants;
     }

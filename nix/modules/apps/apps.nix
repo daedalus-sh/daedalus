@@ -536,6 +536,7 @@ let
   appData =
     {
       name,
+      app,
       postgresEnabled,
       objectStorageEnabled,
       egressEnabled,
@@ -547,22 +548,21 @@ let
       # per-app env file. LAN access is the single shared
       # `postgres.<baseDomain>:5432` TCP/SNI route (modules/app-db).
       #
-      # `reach` is DERIVED from egress rather than asked for: an app in
-      # gluetun's netns has no bridge interface, so `pg` cannot resolve
-      # there and it must use the plain-TCP host port. That is the same
-      # path the TV stack's *arrs already take. Asking the operator to
-      # state it as well would be a second fact that can disagree with
-      # the first.
+      # A private pg link belongs to the namespace owner. Its presence
+      # says nothing about how the same app reaches the object store.
       fleet.appDatabases = lib.optionalAttrs postgresEnabled {
         "${name}" = {
           extensions = config.fleet.modules.apps.postgresExtensions.${name} or [ ];
-          reach = if egressEnabled then "hostPort" else "bridge";
+          reach =
+            if egressEnabled && !(config.fleet.vpnEgress.${app.egress.container}.databaseLink or false) then
+              "hostPort"
+            else
+              "bridge";
         };
       };
 
       # Same delegation for the bucket (modules/garage): the key's presence
-      # makes the bucket, the access key and the env file, and `reach` is
-      # derived from egress for the reason given above.
+      # makes the bucket, the access key and the env file.
       fleet.appBuckets = lib.optionalAttrs objectStorageEnabled {
         "${name}" = {
           reach = if egressEnabled then "hostPort" else "bridge";
@@ -688,6 +688,7 @@ let
   appUnits =
     {
       name,
+      postgresEnabled,
       app,
       cName,
       appSecretsFile,
@@ -771,6 +772,14 @@ let
         # appDatabases.consumers already generates both (including the
         # transaction-proof direct podman-pg edge).
         "podman-${cName}" = {
+          # A new bootstrap writes the same env file path. Refresh the
+          # process too, without hashing credentials into the store.
+          restartTriggers = lib.optional (egressEnabled && postgresEnabled) (
+            let
+              db = config.fleet.appDatabases.${name};
+            in
+            "${db.dbHost}:${toString db.dbPort}"
+          );
           after = [
             "app-${name}-secrets-bootstrap.service"
           ]
