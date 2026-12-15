@@ -1008,8 +1008,17 @@ let
     };
 
   mkApp =
-    name: app:
+    name: raw:
     let
+      # Storage, task dependencies, publications and namespace must all
+      # consume the same assignment. The registry holds the module default.
+      app =
+        raw
+        // lib.optionalAttrs (raw.egress.container != null) {
+          egress = raw.egress // {
+            container = config.fleet.exitPlacement."app-${name}".exit;
+          };
+        };
       ctx = mkAppCtx name app;
     in
     lib.foldl' lib.recursiveUpdate { } (
@@ -1092,6 +1101,14 @@ in
       ];
 
       fleet = {
+        # Published ports remain bound to their configured owner.
+        exitTenants = lib.mapAttrs' (
+          name: app:
+          lib.nameValuePair "app-${name}" {
+            app = name;
+            exit = app.egress.container;
+          }
+        ) (lib.filterAttrs (_: app: app.egress.container != null) cfg);
         appBuckets = attrsOpt [
           "fleet"
           "appBuckets"

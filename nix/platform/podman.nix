@@ -30,6 +30,10 @@
 let
   cfg = config.fleet;
   runs = import ./lib/network-runs.nix { inherit lib; };
+  placement = import ./lib/exit-placement.nix { inherit lib; } {
+    runs = cfg.exitTenants;
+    exits = lib.genAttrs (map (v: v.container) (lib.attrValues cfg.vpnEgress)) (_: { });
+  };
   plan = runs.resolve cfg.networkRuns;
   memberships = lib.mapAttrs (_: r: r.attachments) cfg.networkPlan;
   net = import ./lib/network-groups.nix { inherit lib; };
@@ -279,6 +283,39 @@ in
               fallback;
             subnet = _: fallback: fallback;
           };
+    };
+    exitTenants = lib.mkOption {
+      description = "VPN tenant defaults and explicitly interchangeable owners. Keep published or peer-dependent runs pinned.";
+      default = { };
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { config, ... }: {
+            options = {
+              app = lib.mkOption {
+                type = lib.types.nullOr lib.types.str;
+                default = null;
+              };
+              exit = lib.mkOption { type = lib.types.str; };
+              eligible = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [ config.exit ];
+              };
+            };
+          }
+        )
+      );
+    };
+    exitPlacement = lib.mkOption {
+      description = "Effective VPN tenant assignments after app and per-run overrides.";
+      type = lib.types.raw;
+      readOnly = true;
+      default = placement.resolve (cfg.allocations.overrides or { });
+    };
+    previewExitPlacement = lib.mkOption {
+      description = "Compare current exit choices with a proposed replacement overrides object.";
+      type = lib.types.raw;
+      readOnly = true;
+      default = placement.preview (cfg.allocations.overrides or { });
     };
     networkGroups = lib.mkOption {
       readOnly = true;
@@ -732,6 +769,17 @@ in
     # oneshot override, mount ordering, and state-paths edge.
     assertions =
       builtins.seq cfg.allocations resolved.assertions
+      ++ lib.mapAttrsToList (id: selection: {
+        assertion =
+          (cfg.networkPlan.${id}.outbound.exit or null) == selection.exit
+          && (
+            lib.length (lib.unique selection.eligible) <= 1
+            || lib.all (
+              exit: lib.any (v: v.container == exit && v.runtimeDrain) (lib.attrValues cfg.vpnEgress)
+            ) selection.eligible
+          );
+        message = "VPN tenant ${id} must join its selected owner and all interchangeable owners must support stable drain.";
+      }) cfg.exitPlacement
       ++ plan.assertions
       ++ lib.mapAttrsToList (id: r: {
         assertion =

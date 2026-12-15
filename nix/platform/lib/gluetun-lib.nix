@@ -75,6 +75,8 @@ rec {
       }
     );
 
+  mkSiteTenant = id: mkNetnsTenant config.fleet.exitPlacement.${id}.exit;
+
   # Keep code, auth policy and legacy state locations in trusted profiles.
   # The site names a vault module, never a path or an environment fragment.
   mkSiteExit =

@@ -277,14 +277,13 @@ let
           ) rows
         );
     in
-    if doc.field "overrides" != { } then
-      fail "root" "overrides not supported yet"
-    else if lib.length (lib.unique vaults) != lib.length vaults then
+    if lib.length (lib.unique vaults) != lib.length vaults then
       doc.fail "exits" "each exit requires its own vault module"
     else
       builtins.deepSeq exits (
         builtins.seq rows rec {
           inherit exits;
+          overrides = doc.object "overrides" (doc.field "overrides");
           subnets = select "subnet" "subnet";
           peer =
             bridge: id:
