@@ -337,6 +337,11 @@ in
                 ]
               ) config.fleet.data
             )
+            # Same primary tunnel as the publishing export. All Gluetun
+            # instances share the image pin. No name comes from the caller.
+            // lib.optionalAttrs (config.fleet.vpnEgress != { }) {
+              DAEDALUS_GLUE_BANNER = (builtins.head (builtins.attrValues config.fleet.vpnEgress)).container;
+            }
             // lib.optionalAttrs (builtins.elem "app.access.loki" selectedMetrics) {
               # Only the applied primary host of each published app. Neither
               # caller parameters nor aliases can widen the traffic scope.

@@ -8,13 +8,10 @@ pub mod media;
 pub mod platform;
 pub mod relay;
 mod stream;
-use crate::{
-    prom::{Response, Series},
-    Daily, DAY,
-};
+use crate::{prom::Series, Daily, DAY};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use stream::entries;
+pub(crate) use stream::entries;
 
 pub const MAGIC: &[u8; 8] = b"LOGSTAT\n";
 pub const LIMIT: usize = 16 * 1024;
@@ -50,15 +47,7 @@ fn count(text: &str) -> Option<u64> {
     (n <= 9_007_199_254_740_991).then_some(n)
 }
 fn rows(bytes: &[u8], kind: &str, max: usize) -> Option<Vec<Series>> {
-    if bytes.len() > BODY {
-        return None;
-    }
-    let r: Response = serde_json::from_slice(bytes).ok()?;
-    (r.status == "success"
-        && r.warnings.is_empty()
-        && r.data.kind == kind
-        && r.data.result.len() <= max)
-        .then_some(r.data.result)
+    crate::prom::rows(bytes, kind, max, BODY)
 }
 fn label(row: &Series, key: &str) -> Option<String> {
     if row.metric.is_empty() && key == "container" {

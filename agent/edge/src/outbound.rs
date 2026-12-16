@@ -36,6 +36,7 @@ pub(super) enum Endpoint<'a> {
     Daily(Daily),
     History(daedalus_queries::history::History),
     Summary(daedalus_queries::summary::Summary),
+    Observed(daedalus_queries::observed::Component, Daily),
     Version,
     Overview,
     Routers,
@@ -55,6 +56,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Platform(_)
             | Endpoint::AppLog(_)
             | Endpoint::Access(..)
+            | Endpoint::Observed(..)
             | Endpoint::Loki(..)
             | Endpoint::Ddns(..)
             | Endpoint::Gaming(..)
@@ -89,6 +91,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
+        Endpoint::Observed(component, time) => (component.address(), component.path(time)?),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),
         Endpoint::Overview => ("traefik:8080", "/api/overview".into()),
     };

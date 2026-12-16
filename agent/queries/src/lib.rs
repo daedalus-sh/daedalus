@@ -6,6 +6,7 @@ pub mod app_status;
 pub mod history;
 pub mod loki;
 mod monitoring;
+pub mod observed;
 mod prom;
 pub mod release;
 mod resources;

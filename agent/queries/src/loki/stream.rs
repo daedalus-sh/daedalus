@@ -19,7 +19,7 @@ struct Stream {
     stream: BTreeMap<String, String>,
     values: Vec<(String, String)>,
 }
-pub(super) fn entries<T>(
+pub(crate) fn entries<T>(
     bytes: &[u8],
     t: u64,
     label: (&str, &str),
