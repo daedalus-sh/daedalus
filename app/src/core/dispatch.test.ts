@@ -12,6 +12,7 @@ vi.mock('./session', () => ({ originOf: () => 'https://controller.invalid' }))
 vi.mock('./legacy.gen', () => ({
   legacy: new Map([
     ['apps.list', { admin: false, call: invoke }],
+    ['tab.read', { admin: false, read: true, call: invoke }],
     ['apps.variable_reveal', { admin: true, call: invoke }],
     ['apply', { admin: true, call: invoke }],
   ]),
@@ -44,4 +45,39 @@ describe('legacy operation boundary', () => {
     expect(invoke).toHaveBeenCalledTimes(1)
     expect(await read.json()).toEqual({ requestId: 'request', version: 1, value: 'ok' })
   })
+})
+
+it('checks the current browser session again for each Network Proxy read', async () => {
+  const read = () =>
+    runOnControllerSocket(() =>
+      dispatch(
+        new Request('https://controller.invalid/api/controller/tab.read', {
+          method: 'POST',
+          headers: {
+            'x-controller-revision': 'one',
+            'content-type': 'application/json',
+            origin: 'https://controller.invalid',
+            'x-reader-token': 'cannot-upgrade-a-browser',
+          },
+          body: JSON.stringify({
+            id: 'tab.read',
+            requestId: 'daily',
+            version: 1,
+            revision: 'one',
+            input: { module: 'network', tab: 'proxy' },
+          }),
+        }),
+      ),
+    )
+  invoke.mockClear()
+  try {
+    expect((await read()).status).toBe(200)
+    state.actor.ok = false
+    expect((await read()).status).toBe(401)
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(invoke).toHaveBeenCalledWith({ data: { module: 'network', tab: 'proxy' } })
+  } finally {
+    state.actor.ok = true
+    invoke.mockClear()
+  }
 })

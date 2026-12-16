@@ -57,6 +57,7 @@ let
         ../../../agent/store/Cargo.toml
         ../../../agent/edge
         ../../../agent/edge-protocol
+        ../../../agent/queries
       ];
     };
     cargoBuildFlags = [
@@ -68,6 +69,8 @@ let
       "daedalus-edge"
       "-p"
       "daedalus-edge-protocol"
+      "-p"
+      "daedalus-queries"
     ];
     cargoLock.lockFile = ../../../agent/Cargo.lock;
     meta.mainProgram = "daedalus-edge";

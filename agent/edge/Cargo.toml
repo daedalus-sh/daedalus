@@ -10,4 +10,8 @@ publish = false
 
 [dependencies]
 daedalus-edge-protocol = { path = "../edge-protocol" }
-tokio = { version = "1", features = ["rt", "net", "io-util", "time", "sync"] }
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "sync", "macros"] }
+daedalus-queries = { path = "../queries" }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"

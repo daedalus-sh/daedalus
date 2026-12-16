@@ -148,6 +148,7 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../ses
       fi
     fi
     if ! cargo test --locked -p daedalus-store || ! cargo clippy --locked -p daedalus-store --all-targets -- -D warnings; then failed=1; fi
+    if ! cargo test --locked -p daedalus-edge -p daedalus-queries; then failed=1; fi
     if ! sh check-boundaries.sh || ! cargo clippy -p daedalus-edge --locked --all-targets -- -D warnings; then failed=1; fi
     if ! cargo fmt --all --check; then failed=1; fi
     if [ "$failed" = 0 ]; then echo "GATE OK"; else echo "GATE FAILED"; exit 1; fi

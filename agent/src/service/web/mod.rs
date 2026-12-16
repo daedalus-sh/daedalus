@@ -1,5 +1,6 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
+pub(super) mod daily;
 mod routes;
 use anyhow::{ensure, Result};
 use daedalus_controller_core::operations::Catalog;

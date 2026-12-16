@@ -457,11 +457,13 @@ dependencies = [
  "anyhow",
  "aoe2rec",
  "base64 0.22.1",
+ "chrono",
  "core-foundation 0.10.1",
  "core-graphics",
  "daedalus-controller-core",
  "daedalus-core",
  "daedalus-edge-protocol",
+ "daedalus-queries",
  "daedalus-store",
  "ed25519-dalek",
  "form_urlencoded",
@@ -533,6 +535,14 @@ dependencies = [
 [[package]]
 name = "daedalus-edge-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "daedalus-queries"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "daedalus-session-host"

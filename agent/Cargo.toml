@@ -15,8 +15,8 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "core", "controller-core", "edge-protocol", "edge", "store"]
-default-members = [".", "core", "controller-core", "edge-protocol"]
+members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store"]
+default-members = [".", "core", "queries", "controller-core", "edge-protocol"]
 
 [lib]
 name = "daedalus_agent"
@@ -42,17 +42,19 @@ required-features = ["tray"]
 default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
-controller = ["dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
+controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
 
 [dependencies]
+daedalus-queries = { path = "queries", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 # Only the controller's local HTTP adapter needs an async runtime.
 hyper = { version = "1", features = ["http1", "server", "client"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 http-body-util = { version = "0.1", optional = true }
-tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros"], optional = true }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros", "io-util"], optional = true }
 daedalus-controller-core = { path = "controller-core", optional = true }
 daedalus-edge-protocol = { path = "edge-protocol", optional = true }
 daedalus-store = { path = "store", optional = true }

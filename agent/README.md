@@ -886,3 +886,26 @@ socket admits the controller UID and accepts a single versioned handshake
 per connection. It has no dispatch or forwarding commands. A failed
 probe leaves the machine link and existing API running. The adapter has
 no network until a service explicitly requires one.
+
+### Dormant daily metric check
+
+The controller build has a manual `check-daily PRIVATE_DIRECTORY` diagnostic.
+Its input is the existing automation reader token on stdin. Use a fresh
+private directory (0700), the controller's `DAEDALUS_WEB_HOST` and
+`DAEDALUS_WEB_ASSETS`, and the site's time zone. It asks the running private
+web socket for `tab.read` on Network Proxy. This exercises the real legacy
+reader authorization. A successful reply must match the request ID,
+tab and window. This is a one-use automation check. It cannot authorize
+a browser session or move a dispatch row.
+
+After `daily.sock` appears, start one separate `daedalus-edge --daily-reader`
+with that directory mounted read-only at `/run/queries`, the same host UID
+and access to `prometheus:9090`. Give it no ingress configuration, user
+credentials or access to the controller sockets. It consumes one fixed
+frame and exits. The regular ingress container never starts a reader.
+No monitoring provider means this check is unavailable.
+
+This explicit check makes a second upstream read and reports counts only.
+Normal page loads do no extra work. Before serving this series, replace
+the legacy input in the loader, retain browser authorization and ensure
+the same request cannot fetch the input twice.

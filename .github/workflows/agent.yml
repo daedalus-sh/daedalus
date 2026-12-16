@@ -123,6 +123,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sh check-boundaries.sh
+          cargo test --locked -p daedalus-edge -p daedalus-queries
           cargo clippy --locked -p daedalus-edge --all-targets -- -D warnings
       - name: Format
         run: cargo fmt --all --check

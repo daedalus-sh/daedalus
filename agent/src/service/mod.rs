@@ -19,6 +19,8 @@ mod store;
 mod watchdog;
 #[cfg(feature = "controller")]
 mod web;
+#[cfg(feature = "controller")]
+pub use web::daily::check_daily;
 mod workers;
 
 use std::path::PathBuf;

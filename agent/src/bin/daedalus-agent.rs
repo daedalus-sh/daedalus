@@ -29,6 +29,8 @@ fn main() {
         "run" => run_as_service(),
         "serve" => serve_foreground(),
         "status" => status_cmd(),
+        #[cfg(feature = "controller")]
+        "check-daily" => daedalus_agent::service::check_daily(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

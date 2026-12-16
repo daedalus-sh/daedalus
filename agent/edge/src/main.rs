@@ -1,5 +1,6 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
+mod daily;
 mod ingress;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
@@ -10,6 +11,12 @@ fn check() -> io::Result<()> {
     daedalus_edge_protocol::probe(stream)
 }
 fn main() -> io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--daily-reader") {
+        if std::env::var_os("DAEDALUS_INGRESS").is_some() {
+            return Err(io::Error::other("conflicting edge roles"));
+        }
+        return daily::run();
+    }
     if std::env::args().nth(1).as_deref() == Some("--check") {
         return check();
     }
