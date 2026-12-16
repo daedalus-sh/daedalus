@@ -38,8 +38,21 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     client.read_exact(data).await?;
     let read = ProxyRead::decode(data).ok_or(io::ErrorKind::InvalidInput)?;
     let load = async {
+        let ProxyRead::Traefik { overview } = read else {
+            let result = input(
+                address,
+                Endpoint::Routers,
+                daedalus_queries::service::routes,
+            )
+            .await;
+            let bytes = serde_json::to_vec(&result).map_err(|_| io::ErrorKind::InvalidData)?;
+            if bytes.len() > daedalus_queries::service::ROUTER_REPLY {
+                return Err(io::ErrorKind::InvalidData);
+            }
+            return Ok(bytes);
+        };
         let (version, overview) = tokio::join!(input(address, Endpoint::Version, version), async {
-            match read.overview {
+            match overview {
                 OptionalInput::Absent => Input::Absent,
                 OptionalInput::Disabled => Input::Disabled,
                 OptionalInput::Enabled => input(address, Endpoint::Overview, counts).await,

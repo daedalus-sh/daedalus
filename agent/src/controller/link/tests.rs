@@ -509,6 +509,50 @@ fn a_controller_with_another_key_is_refused() {
 }
 
 #[test]
+fn lost_command_ack_does_not_repeat_a_restart_on_reconnect() {
+    let ctl = controller(fast());
+    let nid = id(73);
+    approve(&ctl.registry, &nid, claude_policy());
+    let (mut t, _) = raw(&ctl, &nid).unwrap();
+    let registry = Arc::clone(&ctl.registry);
+    let machine = nid.node_id();
+    let result = std::thread::spawn(move || registry.command(&machine, Command::ClaudeRestart));
+    let mut received = false;
+    for _ in 0..30 {
+        if let ltls::Recv::Line(line) = t.recv().unwrap() {
+            if String::from_utf8_lossy(&line).contains("claude_restart") {
+                received = true;
+                break;
+            }
+        }
+    }
+    assert!(received);
+    drop(t);
+    let err = result.join().unwrap().unwrap_err();
+    assert_eq!(err.code, ErrorCode::Unavailable);
+    assert!(err.msg.contains("disconnected"), "{err:?}");
+    let shared = node_shared();
+    let node = spawn_node(
+        target(&ctl, pin_of(&ctl.id)),
+        nid.clone(),
+        Arc::clone(&shared),
+        "lost-ack",
+    );
+    wait_for("reconnected", 5, || {
+        summary(&ctl, &nid).is_some_and(|s| s.connected)
+    });
+    // A later acknowledged request is a barrier on the same ordered link.
+    assert!(
+        ctl.registry
+            .command(&nid.node_id(), Command::CheckUpdate)
+            .unwrap()
+            .delivered
+    );
+    assert!(!shared.claude.instruction_waiting());
+    node.stop();
+}
+
+#[test]
 fn commands_are_delivered_with_an_ack_or_queued() {
     let ctl = controller(fast());
     let nid = id(5);

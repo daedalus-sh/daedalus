@@ -3,16 +3,79 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct ProxyRead {
-    pub operation: Operation,
-    pub overview: OptionalInput,
+#[serde(tag = "operation", deny_unknown_fields)]
+pub enum ProxyRead {
+    #[serde(rename = "network.proxy.traefik.v1")]
+    Traefik { overview: OptionalInput },
+    #[serde(rename = "network.proxy.routers.v1")]
+    Routers {},
 }
 
+pub const ROUTER_BODY: usize = 512 * 1024;
+pub const ROUTER_REPLY: usize = 256 * 1024;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Router {
+    name: String,
+    rule: Option<String>,
+    status: Option<String>,
+    #[serde(default)]
+    entry_points: Vec<String>,
+    #[serde(default)]
+    middlewares: Vec<String>,
+}
+
+/// Only inputs needed for the proxy display join. Never forward rules,
+/// backend targets or unrelated middleware names.
 #[derive(Debug, Deserialize, Serialize, PartialEq)]
-pub enum Operation {
-    #[serde(rename = "network.proxy.traefik.v1")]
-    Traefik,
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub name: String,
+    pub host: String,
+    pub remote: bool,
+    pub via: Option<String>,
+    pub disabled: bool,
+}
+
+pub fn routes(bytes: &[u8]) -> Option<Vec<Route>> {
+    if bytes.len() > ROUTER_BODY {
+        return None;
+    }
+    let rows: Vec<Router> = serde_json::from_slice(bytes).ok()?;
+    if rows.len() > 1024 {
+        return None;
+    }
+    let mut out = vec![];
+    for r in rows {
+        let rule = r.rule.as_deref().unwrap_or_default();
+        let Some(host) = rule.split("Host(`").skip(1).find_map(|v| {
+            let (name, _) = v.split_once("`)")?;
+            (!name.is_empty() && !name.contains('`')).then_some(name)
+        }) else {
+            continue;
+        };
+        let via = r
+            .middlewares
+            .iter()
+            .find(|m| m.starts_with("oidc-"))
+            .map(|m| m.strip_suffix("@file").unwrap_or(m).to_owned());
+        if [&r.name[..], host]
+            .into_iter()
+            .chain(via.as_deref())
+            .any(|s| s.is_empty() || s.len() > 256 || s.chars().any(char::is_control))
+        {
+            return None;
+        }
+        out.push(Route {
+            name: r.name,
+            host: host.to_owned(),
+            remote: r.entry_points.iter().any(|e| e == "cfweb"),
+            disabled: r.status.as_deref().is_some_and(|s| s != "enabled"),
+            via,
+        });
+    }
+    Some(out)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -137,6 +200,25 @@ impl Proxy {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn route_projection_is_closed_and_preserves_both_entries() {
+        let rows=routes(br#"[
+        {"name":"internal","rule":"PathPrefix(`/`)"},
+        {"name":"a","rule":"Host(`a.example`) && Path(`/private`)","middlewares":["secret","oidc-test@file"],"service":"hidden"},
+        {"name":"b","rule":"Host(`a.example`)","entryPoints":["cfweb"],"status":"disabled"}
+        ]"#).unwrap();
+        assert_eq!(
+            serde_json::to_value(rows).unwrap(),
+            serde_json::json!([
+        {"name":"a","host":"a.example","remote":false,"via":"oidc-test","disabled":false},
+        {"name":"b","host":"a.example","remote":true,"via":null,"disabled":true}])
+        );
+        assert!(routes(&vec![b' '; ROUTER_BODY + 1]).is_none());
+        assert!(
+            ProxyRead::decode(br#"{"operation":"network.proxy.routers.v1","url":"x"}"#).is_none()
+        );
+        assert!(ProxyRead::decode(br#"{"operation":"network.proxy.routers.v1"}"#).is_some());
+    }
     #[test]
     fn closed_contract() {
         for input in [

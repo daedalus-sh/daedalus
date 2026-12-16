@@ -10,9 +10,12 @@ pub(super) enum Endpoint {
     Summary(daedalus_queries::summary::Summary),
     Version,
     Overview,
+    Routers,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
-    let limit = if matches!(endpoint, Endpoint::Summary(_)) {
+    let limit = if matches!(endpoint, Endpoint::Routers) {
+        daedalus_queries::service::ROUTER_BODY
+    } else if matches!(endpoint, Endpoint::Summary(_)) {
         daedalus_queries::summary::MAX_RESPONSE
     } else {
         MAX_BODY
@@ -20,6 +23,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
     let (host, path) = match endpoint {
         Endpoint::Summary(q) => ("prometheus:9090", q.path()),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
+        Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),
         Endpoint::Overview => ("traefik:8080", "/api/overview".into()),
     };

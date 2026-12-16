@@ -1142,18 +1142,12 @@ impl Registry {
                 queued: false,
             }),
             Ok(Err(e)) => Err(refused_by(id, e)),
-            // The connection ended before an answer: keep it for the next.
-            Err(RecvTimeoutError::Disconnected) => {
-                let mut reg = self.lock();
-                let q = reg.queued.entry(id.to_string()).or_default();
-                if !q.contains(&command) {
-                    q.push(command);
-                }
-                Ok(CommandOk {
-                    delivered: false,
-                    queued: true,
-                })
-            }
+            // After dispatch the peer may already have acted. Requeueing
+            // here could repeat a restart, or resurrect a revoked request.
+            Err(RecvTimeoutError::Disconnected) => Err(ApiError::new(
+                ErrorCode::Unavailable,
+                format!("machine {id} disconnected before acknowledging the command. Outcome unknown. Check the machine before retrying."),
+            )),
             Err(RecvTimeoutError::Timeout) => {
                 let mut reg = self.lock();
                 if let Some(c) = reg.nodes.get_mut(id).and_then(|e| e.conn.as_mut()) {
@@ -1162,7 +1156,7 @@ impl Registry {
                 Err(ApiError::new(
                     ErrorCode::Unavailable,
                     format!(
-                        "machine {id} did not acknowledge within {} s",
+                        "machine {id} did not acknowledge within {} s. Outcome unknown. Check the machine before retrying.",
                         self.limits.ack_timeout.as_secs()
                     ),
                 ))

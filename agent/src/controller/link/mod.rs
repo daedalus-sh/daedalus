@@ -49,7 +49,8 @@
 //! **Commands** (`command`): delivered at once to a connected, approved
 //! machine and acknowledged by it within `ACK_TIMEOUT`; queued, one of each
 //! kind, for an approved machine that is not connected, and delivered when
-//! it next connects.
+//! it next connects. A lost acknowledgement after dispatch has an unknown
+//! outcome. Never replay it automatically.
 //!
 //! **Session verbs** (`claude_session`): one verb on one of a machine's
 //! Claude sessions, delivered only to a connected, approved machine that
