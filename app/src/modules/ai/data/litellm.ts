@@ -158,11 +158,14 @@ const PAGE_SIZE = 1000
 /** The window every figure on the tab is measured over, as a PromQL range. */
 const RANGE = `${String(DAYS)}d`
 
-export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
+export async function loadLitellm(
+  ctx: Ctx,
+  callerLinks?: Map<string, string[]>,
+): Promise<LitellmData> {
   const url = ctx.hosts.base('litellm')
   const gateway = ctx.gateway
   if (gateway === null) return notConfigured(url)
-  const delegated = ctx.prom.controllerMetric === 'gateway'
+  const delegated = ctx.prom.controllerMetric === 'gateway' || callerLinks !== undefined
   const auth = { headers: { Authorization: `Bearer ${gateway.apiKey}` } }
 
   // Every day in the window, oldest first — the chart's x axis, independent of
@@ -271,7 +274,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
     days: daily.length,
   }
 
-  const links = delegated ? new Map<string, string[]>() : undefined
+  const links = callerLinks ?? (delegated ? new Map<string, string[]>() : undefined)
   const { callers, rejected } = callersOf(
     days,
     latSum,
@@ -307,7 +310,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
     url,
     configured: true,
     // Private response only. Match the final sorted list, excluding rejected callers.
-    ...(links
+    ...(links && !callerLinks
       ? {
           metricsState: 'pending' as const,
           callerLinks: callers.map((c) => links.get(c.name) ?? []),

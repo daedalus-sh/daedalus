@@ -2,7 +2,7 @@ import type { Ctx } from '../../../core/ctx'
 import { imagePins } from '../../../host/contract/domains/images'
 import { type MonitoredJob, monitoredJobsList } from '../../../host/contract/domains/jobs'
 import { declaredSsoClients } from '../../../host/contract/domains/sso'
-import { type AppResources, containerResources } from '../../../lib/apps/metrics'
+import { type AppResources, containerResources, NO_RESOURCES } from '../../../lib/apps/metrics'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { hostFacts } from '../../../lib/dashboard/host-facts'
 import {
@@ -84,17 +84,21 @@ export type HermesAgentData = {
 }
 
 export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
+  const delegated = ctx.prom.controllerMetric === 'hermes-agent'
+  const links = delegated ? new Map<string, string[]>() : undefined
   const [running, freshness, pins, up, gatus, resources, litellm, key, sso, registry, facts, web] =
     await Promise.all([
       imageVersion(ID),
       imageFreshness(ID),
       imagePins(),
-      ctx.prom.scalar(`container_up{name="${ctx.prom.escape(ID)}"}`),
-      ctx.prom.vector(
-        `max_over_time(gatus_results_endpoint_success{name="${ctx.prom.escape(ID)}"}[3m])`,
-      ),
-      containerResources(ctx, ID),
-      ctx.gateway === null ? Promise.resolve(null) : loadLitellm(ctx),
+      delegated ? null : ctx.prom.scalar(`container_up{name="${ctx.prom.escape(ID)}"}`),
+      delegated
+        ? []
+        : ctx.prom.vector(
+            `max_over_time(gatus_results_endpoint_success{name="${ctx.prom.escape(ID)}"}[3m])`,
+          ),
+      delegated ? NO_RESOURCES : containerResources(ctx, ID),
+      ctx.gateway === null ? Promise.resolve(null) : loadLitellm(ctx, links),
       keyPolicy(ctx),
       declaredSsoClients(),
       monitoredJobsList(),
@@ -119,7 +123,9 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     ]),
   )
 
+  const caller = litellm?.callers.find((c) => c.name === ID) ?? null
   return {
+    ...(links ? { metricsState: 'pending', callerKeys: caller ? (links.get(ID) ?? []) : [] } : {}),
     url: web,
     version: running.version,
     running,
@@ -135,7 +141,7 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     gateway: {
       configured: litellm?.configured === true,
       days: litellm?.window.days ?? 0,
-      caller: litellm?.callers.find((c) => c.name === ID) ?? null,
+      caller,
       key,
     },
     sso: sso.clients.find((c) => c.id === ID) ?? null,

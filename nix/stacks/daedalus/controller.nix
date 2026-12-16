@@ -47,6 +47,7 @@ let
     "gaming.factorio.metrics" = "FACTORIO_METRICS";
     "media.downloaders.metrics" = "DOWNLOADS_METRICS";
     "ai.gateway.metrics" = "GATEWAY_METRICS";
+    "ai.hermes-agent.metrics" = "HERMES_METRICS";
     "registry.images.metrics" = "REGISTRY_IMAGES";
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";

@@ -29,6 +29,7 @@
       "actions.runners.host"
       "media.downloaders.metrics"
       "ai.gateway.metrics"
+      "ai.hermes-agent.metrics"
       "registry.images.metrics"
       "registry.packages.metrics"
       "app.overview.metrics"

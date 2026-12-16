@@ -6,6 +6,7 @@ use daedalus_queries::history::Chart;
 #[derive(Clone, Copy)]
 pub(super) enum Tab {
     Matrix,
+    Hermes,
     Proton,
     Metrics,
     Minecraft,
@@ -20,6 +21,16 @@ impl Tab {
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
         ensure!(data["metricsState"] == "pending", "unexpected metrics tab");
         let (summary, chart) = match self {
+            Self::Hermes => {
+                ensure!(
+                    resources::pending(data)
+                        && data["containerUp"].is_null()
+                        && data["healthy"].is_null()
+                        && data["gateway"].is_object(),
+                    "unexpected agent metrics"
+                );
+                (Summary::hermes(time), Chart::Hermes)
+            }
             Self::Matrix => {
                 ensure!(
                     resources::MATRIX
@@ -101,14 +112,58 @@ impl Tab {
                 (Summary::intercept(time), Chart::Intercept)
             }
         };
-        let (now, (history_state, lines)) = tokio::join!(
+        let caller = if matches!(self, Self::Hermes) {
+            let keys: Vec<String> = serde_json::from_value(
+                data.as_object_mut()
+                    .context("agent")?
+                    .remove("callerKeys")
+                    .context("missing caller keys")?,
+            )?;
+            let row = &data["gateway"]["caller"];
+            ensure!(
+                if row.is_null() {
+                    keys.is_empty()
+                } else {
+                    row["name"] == "hermes-agent"
+                        && row["latencyMs"].is_null()
+                        && data["gateway"]["configured"] == true
+                },
+                "unexpected agent caller"
+            );
+            Some(keys)
+        } else {
+            None
+        };
+        let caller_path = caller
+            .as_ref()
+            .filter(|keys| !keys.is_empty())
+            .map(|_| path.clone());
+        let (now, (history_state, lines), latency) = tokio::join!(
             optional(Some(path.clone()), |socket| read_summary(socket, summary)),
-            history::chart(&path, time, chart)
+            history::chart(&path, time, chart),
+            optional(caller_path, |socket| read_summary(
+                socket,
+                Summary::caller(time)
+            ))
         );
         let (state, p) = now.expect("selected");
         data["metricsState"] = json!({"current":state,"history":history_state});
         data["metricsAsOf"] = json!(time.as_of());
         match self {
+            Self::Hermes => {
+                data["containerUp"] = json!(p.scalar("containerUp").map(|v| v >= 1.));
+                data["healthy"] = json!(p.scalar("healthy").map(|v| v == 1.));
+                data["resources"] = resources::gauges("hermes", &p, &lines);
+                if let Some((state, projection)) = latency {
+                    data["metricsState"]["latency"] = json!(state);
+                    gateway::populate_callers(
+                        std::slice::from_mut(&mut data["gateway"]["caller"]),
+                        vec![caller.context("agent key")?],
+                        &projection,
+                    )?;
+                }
+                Ok(())
+            }
             Self::Matrix => {
                 for key in resources::MATRIX {
                     data[key]["resources"] = resources::gauges(key, &p, &lines);
@@ -145,5 +200,42 @@ impl Tab {
             Self::Outbound => network::outbound(data, time, &p, &lines),
             Self::Intercept => network::intercept(data, time, &p, &lines),
         }
+    }
+}
+
+#[cfg(test)]
+mod hermes_tests {
+    use super::*;
+    #[tokio::test]
+    async fn disabled_reader_consumes_join_and_rejects_crossed_identity() {
+        let t = Daily::now(1800000000).unwrap();
+        let mut data = json!({"gap":null,"metricsState":"pending","callerKeys":["a".repeat(64)],
+        "containerUp":null,"healthy":null,
+        "resources":resources::gauges("hermes",&Projection::default(),&Default::default()),
+        "gateway":{"configured":true,"caller":{"name":"other","latencyMs":null}}});
+        assert!(Tab::Hermes
+            .populate(&mut data.clone(), "disabled".into(), t)
+            .await
+            .is_err());
+        data["gateway"]["caller"]["name"] = json!("hermes-agent");
+        Tab::Hermes
+            .populate(&mut data, "disabled".into(), t)
+            .await
+            .unwrap();
+        assert!(data.get("callerKeys").is_none());
+        assert_eq!(data["metricsState"]["latency"], "disabled");
+        assert!(data["gateway"]["caller"]["latencyMs"].is_null());
+        assert!(data["healthy"].is_null());
+        let q = Summary::hermes(t);
+        assert_eq!(
+            Summary::decode(q.encode(), t.as_of())
+                .unwrap()
+                .path(|_| None),
+            q.path(|_| None)
+        );
+        assert!(q.path(|_| None).unwrap().contains("hermes%2Dagent"));
+        assert!(Summary::caller(t)
+            .reply(br#"[{"field":"inFlight","value":1}]"#)
+            .is_none());
     }
 }

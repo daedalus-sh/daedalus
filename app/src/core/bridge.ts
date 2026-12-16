@@ -51,6 +51,7 @@ const selections = [
   ['gaming', 'factorio-', 'factorio', 'factorio'],
   ['media', 'downloaders-', 'downloaders', 'downloaders'],
   ['ai', 'gateway-', 'gateway', 'gateway'],
+  ['ai', 'hermes-agent-', 'hermes-agent', 'hermes-agent'],
   ['media', 'jellyfin-', 'jellyfin', 'jellyfin'],
   ['media', 'calibre-', 'calibre', 'calibre'],
   ['home', 'photos-', 'photos', 'photos'],

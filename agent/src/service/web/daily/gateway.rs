@@ -27,6 +27,26 @@ pub(super) fn populate(data: &mut Value, p: &Projection) -> Result<()> {
             .context("missing join")?,
     )?;
     let callers = data["callers"].as_array_mut().context("expected callers")?;
+    populate_callers(callers, links, p)?;
+    let tools: BTreeMap<_, _> = p.bars("toolMean").into_iter().collect();
+    for tool in data["mcp"].as_array_mut().context("expected tools")? {
+        let label = format!(
+            "MCP: {}-{}",
+            tool["server"].as_str().context("server")?,
+            tool["tool"].as_str().context("tool")?
+        );
+        tool["latencyMs"] = json!(tools.get(label.as_str()).copied().and_then(millis));
+    }
+    data["inFlight"] = json!(p.scalar("inFlight"));
+    data["overheadMs"] = json!(p.scalar("overhead").and_then(millis));
+    Ok(())
+}
+
+pub(super) fn populate_callers(
+    callers: &mut [Value],
+    links: Vec<Vec<String>>,
+    p: &Projection,
+) -> Result<()> {
     ensure!(
         links.len() == callers.len() && links.iter().map(Vec::len).sum::<usize>() <= 4096,
         "unexpected ledger"
@@ -69,20 +89,8 @@ pub(super) fn populate(data: &mut Value, p: &Projection) -> Result<()> {
             None
         });
     }
-    let tools: BTreeMap<_, _> = p.bars("toolMean").into_iter().collect();
-    for tool in data["mcp"].as_array_mut().context("expected tools")? {
-        let label = format!(
-            "MCP: {}-{}",
-            tool["server"].as_str().context("server")?,
-            tool["tool"].as_str().context("tool")?
-        );
-        tool["latencyMs"] = json!(tools.get(label.as_str()).copied().and_then(millis));
-    }
-    data["inFlight"] = json!(p.scalar("inFlight"));
-    data["overheadMs"] = json!(p.scalar("overhead").and_then(millis));
     Ok(())
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

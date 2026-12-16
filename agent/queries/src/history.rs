@@ -9,6 +9,7 @@ pub const RESPONSE: usize = 96 * 1024;
 #[derive(Clone, Copy, Debug)]
 pub enum Chart {
     Matrix,
+    Hermes,
     Proton,
     Metrics,
     App(super::scope::Name),
@@ -35,6 +36,7 @@ impl Chart {
     fn spec(self) -> Spec {
         match self {
             Matrix => (b"MTRXHST\n", 3600, 120, super::resources::MATRIX.history),
+            Hermes=>(b"HERMHST\n",3600,120,super::resources::HERMES.history),
             Proton => (b"PRTNHST\n", 3600, 120, super::resources::PROTON.history),
             Metrics => (
                 b"SERIES7\n",
@@ -184,8 +186,8 @@ impl History {
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
-            Players, Library, Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound,
-            Outbound, Intercept,
+            Players, Library, Metrics, Hermes, Proton, Matrix, Host, Line, Wire, Proxy, Hops,
+            Inbound, Outbound, Intercept,
         ]
         .into_iter()
         .find_map(|chart| {

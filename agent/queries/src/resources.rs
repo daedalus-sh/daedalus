@@ -7,7 +7,7 @@ pub(crate) struct ResourceQueries {
     pub history: Queries,
 }
 macro_rules! resources {
-    ($($key:literal => $container:literal),+ $(,)? $(; $extra:expr)?) => {
+    ($($key:literal => $container:literal),+ $(,)? $(; $($extra:expr),+)?) => {
         ResourceQueries{
             current:&[$(
                 (concat!($key,"Cpu"),concat!("rate(container_cpu_usage_seconds_total{name=\"",$container,"\"}[5m])")),
@@ -17,7 +17,7 @@ macro_rules! resources {
                 (concat!($key,"Pids"),concat!("container_pids{name=\"",$container,"\"}")),
                 (concat!($key,"PidsLimit"),concat!("container_pids_limit{name=\"",$container,"\"}")),
                 (concat!($key,"Oom"),concat!("container_oom_kills_total{name=\"",$container,"\"}")),
-            )+ $($extra,)?],
+            )+ $($($extra,)+)?],
             history:&[$(
                 (concat!($key,"Cpu"),concat!("rate(container_cpu_usage_seconds_total{name=\"",$container,"\"}[5m])")),
                 (concat!($key,"Memory"),concat!("container_memory_usage_bytes{name=\"",$container,"\"}")),
@@ -34,3 +34,8 @@ pub(crate) const APP: ResourceQueries = resources!("app"=>"app-@app");
 pub(crate) const APP_PG: ResourceQueries =
     resources!("app"=>"app-@app";("dbSize",r#"pg_database_size_bytes{datname="@app"}"#));
 pub(crate) const PROTON: ResourceQueries = resources!("proton"=>"proton-bridge");
+
+pub(crate) const HERMES: ResourceQueries = resources!("hermes"=>"hermes-agent";
+ ("containerUp",r#"container_up{name="hermes-agent"}"#),
+ ("healthy",r#"max_over_time(gatus_results_endpoint_success{name="hermes-agent"}[3m])"#)
+);

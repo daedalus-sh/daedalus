@@ -34,6 +34,8 @@ enum Group {
     Intercept,
     Postgres,
     Garage,
+    Hermes,
+    Caller,
     Proton,
     Matrix,
     Metrics,
@@ -126,10 +128,19 @@ const GENERAL: [(&str, &str); 13] = [
 ];
 // Keep totals separate until after the ledger resolves rotations. Restrict
 // the tool series to MCP, and never forward arbitrary credential labels.
+const CALLER: &[(&str, &str)] = &[
+    (
+        "latSum",
+        r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#,
+    ),
+    (
+        "latCount",
+        r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#,
+    ),
+];
 const GATEWAY:&[(&str,&str)]=&[
     ("inFlight","sum(litellm_in_flight_requests)"),
-    ("latSum",r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#),
-    ("latCount",r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#),
+    CALLER[0],CALLER[1],
     ("toolMean",r#"sum by (model) (increase(litellm_request_total_latency_metric_sum{model=~"MCP: .+"}[14d])) / sum by (model) (increase(litellm_request_total_latency_metric_count{model=~"MCP: .+"}[14d]))"#),
     ("overhead","sum(increase(litellm_overhead_latency_metric_sum[14d])) / sum(increase(litellm_overhead_latency_metric_count[14d]))"),
 ];
@@ -143,6 +154,8 @@ const GROUPS: &[Group] = &[
     Group::Inbound,
     Group::Outbound,
     Group::Intercept,
+    Group::Hermes,
+    Group::Caller,
     Group::Proton,
     Group::Matrix,
     Group::Metrics,
@@ -173,6 +186,8 @@ impl Group {
             Group::Inbound => INBOUND,
             Group::Outbound => OUTBOUND,
             Group::Intercept => INTERCEPT,
+            Group::Hermes => b"HERMES1\n",
+            Group::Caller => b"CALLER1\n",
             Group::Proton => b"PROTON1\n",
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
@@ -199,6 +214,8 @@ impl Group {
     fn queries(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Group::Matrix=>super::resources::MATRIX.current,
+            Group::Hermes=>super::resources::HERMES.current,
+            Group::Caller=>CALLER,
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
@@ -354,6 +371,12 @@ impl Summary {
     }
     pub fn matrix(time: super::Daily) -> Self {
         Self(time.0, Group::Matrix)
+    }
+    pub fn hermes(time: super::Daily) -> Self {
+        Self(time.0, Group::Hermes)
+    }
+    pub fn caller(time: super::Daily) -> Self {
+        Self(time.0, Group::Caller)
     }
     pub fn proton(time: super::Daily) -> Self {
         Self(time.0, Group::Proton)
@@ -610,6 +633,7 @@ struct Row {
 fn scalar(group: Group, key: &str) -> bool {
     match group {
         Group::Status => return matches!(key, "interceptScrape" | "gamePing" | "gameScrape"),
+        Group::Caller => return false,
         Group::Gateway => return matches!(key, "inFlight" | "overhead"),
         Group::Images => return !matches!(key, "storage" | "pulls"),
         Group::Packages => return true,
@@ -622,7 +646,7 @@ fn scalar(group: Group, key: &str) -> bool {
         Group::Probes => return matches!(key, "up" | "down" | "uptime24h"),
         _ => {}
     }
-    if matches!(group, Group::Proton | Group::Matrix) {
+    if matches!(group, Group::Proton | Group::Matrix | Group::Hermes) {
         return true;
     }
     matches!(

@@ -20,6 +20,13 @@ pub(super) struct Route {
 const ROUTES: &[Route] = &[
     Route::new(
         "ai",
+        "hermes-agent",
+        "hermes-agent-",
+        "HERMES_METRICS",
+        Paired(paired::Tab::Hermes),
+    ),
+    Route::new(
+        "ai",
         "gateway",
         "gateway-",
         "GATEWAY_METRICS",
