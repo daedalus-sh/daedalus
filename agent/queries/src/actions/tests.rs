@@ -101,3 +101,29 @@ fn reject_crossed_and_oversized_pages() {
     page["workflows"] = json!([page["workflows"][0], page["workflows"][0]]);
     assert!(bad(2, &page));
 }
+
+#[test]
+fn registered_runners_have_separate_authority_and_bounded_labels() {
+    let req = GRANT.request(Read::Runners).unwrap();
+    assert_eq!(req.path(), "/repos/org/app/actions/runners?per_page=100");
+    let row = json!({"id":1,"name":"one","os":"linux","status":"online","extra":"discard","labels":[{"name":"X64","extra":false}]});
+    let bytes = serde_json::to_vec(&json!({"total_count":2,"runners":[row]})).unwrap();
+    assert_eq!(
+        req.project(Some(GRANT), &bytes),
+        Some(
+            json!({"total_count":2,"runners":[{"name":"one","os":"linux","status":"online","busy":false,"labels":[{"name":"X64"}]}]})
+        )
+    );
+    assert!(req.project(None, &bytes).is_none());
+    assert!(req
+        .project(
+            Some(Binding {
+                installation: 11,
+                ..GRANT
+            }),
+            &bytes
+        )
+        .is_none());
+    let duplicate = serde_json::to_vec(&json!({"total_count":2,"runners":[row,row]})).unwrap();
+    assert!(req.project(Some(GRANT), &duplicate).is_none());
+}

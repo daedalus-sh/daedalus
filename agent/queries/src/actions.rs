@@ -1,9 +1,11 @@
 //! Actions API projections. The transport resolves a trusted installation
 //! before fetching and again before returning a page. No anonymous retry,
 //! arbitrary URL, raw job logs, credentials or workflow file contents here.
+mod workflow;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+pub use workflow::Workflow as WorkflowFile;
 
 const LIMIT: usize = 4 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +19,7 @@ pub enum Read {
     Runs { since: [u16; 3] },
     Jobs { run: u64, attempt: u32 },
     Workflows,
+    Runners,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request<'a> {
@@ -155,6 +158,7 @@ impl Request<'_> {
                 format!("runs/{run}/attempts/{attempt}/jobs?per_page=100")
             }
             Read::Workflows => "workflows?per_page=100".into(),
+            Read::Runners => "runners?per_page=100".into(),
         };
         format!("/repos/{}/actions/{suffix}", self.binding.repo)
     }
@@ -211,6 +215,41 @@ impl Request<'_> {
                        "failedStep":j.steps.iter().find(|s|s.conclusion.as_deref()==Some("failure")).map(|s|&s.name)}));
                 }
                 ("jobs", page.total_count)
+            }
+            Read::Runners => {
+                #[derive(Deserialize)]
+                struct Runners {
+                    total_count: u64,
+                    runners: Vec<Runner>,
+                }
+                #[derive(Deserialize)]
+                struct Runner {
+                    id: u64,
+                    name: String,
+                    os: String,
+                    status: String,
+                    #[serde(default)]
+                    busy: bool,
+                    #[serde(default)]
+                    labels: Vec<Label>,
+                }
+                #[derive(Deserialize)]
+                struct Label {
+                    name: String,
+                }
+                let page: Runners = serde_json::from_slice(bytes).ok()?;
+                for r in page.runners {
+                    if !id(r.id) || !seen.insert(r.id) || r.labels.len() > 100 {
+                        return None;
+                    }
+                    let labels: Vec<_> = r
+                        .labels
+                        .into_iter()
+                        .map(|l| json!({"name":l.name}))
+                        .collect();
+                    rows.push(json!({"name":r.name,"os":r.os,"status":r.status,"busy":r.busy,"labels":labels}));
+                }
+                ("runners", page.total_count)
             }
             Read::Workflows => {
                 let page: Workflows = serde_json::from_slice(bytes).ok()?;
