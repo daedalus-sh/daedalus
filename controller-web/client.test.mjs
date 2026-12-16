@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { bind, bootstrap } from './client.ts'
+import operations from './operations.json' with { type: 'json' }
+
+const read = bind('settings.theme', 'R')
+const save = bind('settings.save_theme', 'W')
+const session = {
+  version: 1,
+  revision: 'fixture',
+  allowed: ['settings.theme', 'settings.save_theme'],
+}
+
+async function begin(t, respond, config = session) {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    for (const option of ['mode', 'credentials']) assert.equal(init[option], 'same-origin')
+    assert.equal(init.redirect, 'error')
+    if (url === '/operations/bootstrap') return Response.json(config)
+    const body = JSON.parse(init.body)
+    requests.push(body)
+    assert.equal(url, '/operations/' + body.id)
+    assert.equal(init.method, 'POST')
+    assert.equal(body.revision, config.revision)
+    assert.ok(body.requestId)
+    return respond(body, init.signal)
+  })
+  await bootstrap()
+  return requests
+}
+test('access, mode and operation name are independent', () => {
+  const exports = new Set()
+  for (const [id, [file, name, builder, mode]] of Object.entries(operations)) {
+    const key = file + '/' + name
+    assert.ok(!exports.has(key))
+    exports.add(key)
+    assert.equal(mode, builder === 'readFn' || id === 'apps.variable_reveal' ? 'R' : 'W')
+    if (builder === 'publicFn')
+      assert.ok(['identity.login', 'identity.logout', 'identity.setup'].includes(id))
+  }
+  assert.equal(operations['apps.variable_reveal'][2], 'adminFn')
+  assert.throws(() => bind('../settings', 'R'), { code: 'invalid' })
+})
+test('read and reversible change have distinct request identities', async (t) => {
+  let theme = 'dark'
+  const calls = await begin(t, (req) => {
+    if (req.id === 'settings.save_theme') theme = req.input.scheme
+    return Response.json({ version: 1, requestId: req.requestId, value: theme })
+  })
+  const original = await read()
+  assert.equal(await save({ data: { scheme: 'light' } }), 'light')
+  assert.equal(await save({ data: { scheme: original } }), 'dark')
+  assert.equal(new Set(calls.map((c) => c.requestId)).size, 3)
+})
+test('deny ungranted writes before dispatch and respect server refusal', async (t) => {
+  const calls = await begin(t, () => new Response(null, { status: 403 }), {
+    ...session,
+    allowed: ['settings.theme'],
+  })
+  await assert.rejects(save(), { code: 'denied' })
+  assert.equal(calls.length, 0)
+  await assert.rejects(read(), { code: 'denied' })
+  assert.equal(calls.length, 1)
+})
+test('incompatible tabs cannot issue subsequent writes', async (t) => {
+  const calls = await begin(t, () => new Response(null, { status: 412 }))
+  await assert.rejects(read(), { code: 'stale' })
+  await assert.rejects(save(), { code: 'stale' })
+  assert.equal(calls.length, 1)
+})
+test('expired session invalidates permissions', async (t) => {
+  const calls = await begin(t, () => new Response(null, { status: 401 }))
+  await assert.rejects(read(), { code: 'sign-in' })
+  await assert.rejects(save(), { code: 'stale' })
+  assert.equal(calls.length, 1)
+})
+test('lost write replies never trigger a replay', async (t) => {
+  const calls = await begin(t, () => {
+    throw new Error('lost')
+  })
+  await assert.rejects(save(), { code: 'unknown' })
+  assert.equal(calls.length, 1)
+})
+test('a mismatched reply cannot satisfy a read', async (t) => {
+  await begin(t, () => Response.json({ version: 1, requestId: 'other', value: true }))
+  await assert.rejects(read(), { code: 'invalid' })
+})
+test('cancel before dispatch or while waiting', async (t) => {
+  const calls = await begin(
+    t,
+    (_, signal) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+  )
+  const ac = new AbortController()
+  const response = read({ signal: ac.signal })
+  ac.abort()
+  await assert.rejects(response, { name: 'AbortError' })
+  await assert.rejects(save({ signal: ac.signal }), { name: 'AbortError' })
+  assert.equal(calls.length, 1)
+})
+
+test('reject an oversized or incompatible handshake', async (t) => {
+  await assert.rejects(
+    begin(t, () => null, { ...session, allowed: ['x'.repeat(65536)] }),
+    { code: 'invalid' },
+  )
+  await assert.rejects(
+    begin(t, () => null, { ...session, version: 2 }),
+    { code: 'stale' },
+  )
+  await assert.rejects(save(), { code: 'stale' })
+})
+test('cancelling an in-flight write leaves its outcome unknown', async (t) => {
+  const calls = await begin(
+    t,
+    (_, signal) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+  )
+  const ac = new AbortController()
+  const response = save({ signal: ac.signal })
+  ac.abort()
+  await assert.rejects(response, { code: 'unknown' })
+  assert.equal(calls.length, 1)
+})
+
+test('a late reply cannot populate a new session', async (t) => {
+  const pending = []
+  await begin(
+    t,
+    (body) =>
+      new Promise((resolve) => {
+        pending.push(() =>
+          resolve(Response.json({ version: 1, requestId: body.requestId, value: true })),
+        )
+      }),
+  )
+  const first = read()
+  const second = save()
+  await bootstrap()
+  for (const reply of pending) reply()
+  await assert.rejects(first, { code: 'stale' })
+  await assert.rejects(second, { code: 'unknown' })
+})

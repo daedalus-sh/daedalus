@@ -1,0 +1,17 @@
+{
+  "/api/agent/enroll": ["POST", "agent", "enrollment"],
+  "/api/app-icon/$name": ["GET", "browser", "image"],
+  "/api/auth/$": ["GET", "browser", "auth redirect"],
+  "/api/deploy-shot/$name": ["GET", "browser", "image"],
+  "/api/github/webhook": ["ANY", "github", "webhook (POST only)"],
+  "/api/grafana-embed": ["GET", "browser", "frame redirect"],
+  "/api/healthz": ["GET", "probe", "health"],
+  "/api/node/pair": ["POST", "node", "pairing"],
+  "/api/profile-picture": ["GET", "browser", "image"],
+  "/api/shot-run/$run/$file": ["GET", "browser", "file"],
+  "/api/v1/$": ["GET POST", "phone", "phone API"],
+  "/mcp": ["DELETE GET POST", "mcp", "stream"],
+  "/mcp/aoe": ["DELETE GET POST", "mcp", "stream"],
+  "/mcp/league": ["DELETE GET POST", "mcp", "stream"],
+  "/settings/github/callback": ["GET", "github", "installation redirect"]
+}

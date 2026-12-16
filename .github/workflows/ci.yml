@@ -97,6 +97,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
 
+      - name: Check the standalone controller client and build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node ../controller-web/build.mjs
+
       # drizzle.config.ts refuses to load without a DATABASE_URL; `check` and
       # `generate` never connect, so an address nothing listens on is enough.
       # A schema edit without its migration makes `generate` write a new file,
