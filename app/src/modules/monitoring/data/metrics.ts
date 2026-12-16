@@ -30,7 +30,7 @@ export type MetricsData = {
 }
 
 export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
-  const delegated = ctx.prom.controllerMonitoring === 'metrics'
+  const delegated = ctx.prom.controllerMetric === 'monitor-metrics'
   const [targets, tsdb, seriesTrend, slowestScrapes, oldest, build] = await Promise.all([
     loadTargets(ctx),
     delegated

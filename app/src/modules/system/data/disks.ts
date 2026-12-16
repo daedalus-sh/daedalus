@@ -19,7 +19,7 @@ export type DisksData = {
 }
 
 export async function loadDisks(ctx: Ctx): Promise<DisksData> {
-  if (ctx.prom.controllerSystem === 'disks') {
+  if (ctx.prom.controllerMetric === 'disks') {
     const facts = await hostFacts()
     return { metricsState: 'pending', io: [], disks: facts.disks, smartdActive: null }
   }

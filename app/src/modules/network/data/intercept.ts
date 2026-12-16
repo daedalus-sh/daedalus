@@ -107,11 +107,15 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   const [state, gap, flows, failed, dayFlows, dayFailed, liveness] = await Promise.all([
     api === undefined ? null : ctx.http.getJson<State>(`${api}/api/state`),
     version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
-    ctx.prom.controllerIntercept ? [] : ctx.prom.points(FLOWS, 24 * 60, 3600),
-    ctx.prom.controllerIntercept ? [] : ctx.prom.points(FAILED, 24 * 60, 3600),
-    ctx.prom.controllerIntercept ? null : ctx.prom.scalar(FLOWS.replace('[1h]', '[24h]')),
-    ctx.prom.controllerIntercept ? null : ctx.prom.scalar(FAILED.replaceAll('[1h]', '[24h]')),
-    ctx.prom.controllerIntercept ? [] : ctx.prom.vector('container_up'),
+    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.points(FLOWS, 24 * 60, 3600),
+    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.points(FAILED, 24 * 60, 3600),
+    ctx.prom.controllerMetric === 'intercept'
+      ? null
+      : ctx.prom.scalar(FLOWS.replace('[1h]', '[24h]')),
+    ctx.prom.controllerMetric === 'intercept'
+      ? null
+      : ctx.prom.scalar(FAILED.replaceAll('[1h]', '[24h]')),
+    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.vector('container_up'),
   ])
 
   const upOf = (name: string): boolean | null => {
@@ -141,7 +145,7 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   return {
     version,
     gap,
-    ...(ctx.prom.controllerIntercept ? { metricsState: 'pending' } : {}),
+    ...(ctx.prom.controllerMetric === 'intercept' ? { metricsState: 'pending' } : {}),
     reachable: state !== null,
     startedAt: state?.startedAt ?? null,
     rules: state?.rules ?? [],

@@ -31,7 +31,7 @@ export type ProbesData = {
 
 export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
   const running = await imageVersion('gatus')
-  if (ctx.prom.controllerMonitoring === 'probes')
+  if (ctx.prom.controllerMetric === 'monitor-probes')
     return {
       metricsState: 'pending',
       running,

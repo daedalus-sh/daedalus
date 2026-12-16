@@ -15,57 +15,8 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    pub(super) fn select(inputs: &Inputs, input: &Value) -> Option<(Self, PathBuf)> {
-        [
-            (Self::Matrix, &inputs.matrix),
-            (Self::Proton, &inputs.proton),
-            (Self::Metrics, &inputs.metrics),
-            (Self::Host, &inputs.host),
-            (Self::Inbound, &inputs.inbound),
-            (Self::Outbound, &inputs.outbound),
-            (Self::Intercept, &inputs.intercept),
-        ]
-        .into_iter()
-        .find_map(|(tab, path)| {
-            let path = path.as_ref()?;
-            (input == &json!({"module":tab.module(),"tab":tab.id()})).then(|| (tab, path.clone()))
-        })
-    }
-    pub(super) fn module(self) -> &'static str {
-        match self {
-            Self::Metrics => "monitoring",
-            Self::Matrix | Self::Proton => "communications",
-            Self::Host => "system",
-            Self::Inbound | Self::Outbound | Self::Intercept => "network",
-        }
-    }
-    fn id(self) -> &'static str {
-        match self {
-            Self::Matrix => "matrix",
-            Self::Proton => "proton",
-            Self::Metrics => "metrics",
-            Self::Host => "host",
-            Self::Inbound => "wireguard",
-            Self::Outbound => "outbound",
-            Self::Intercept => "intercept",
-        }
-    }
-    pub(super) fn prefix(self) -> &'static str {
-        match self {
-            Self::Matrix => "matrix-",
-            Self::Proton => "proton-",
-            Self::Metrics => "monitor-metrics-",
-            Self::Host => "host-",
-            Self::Inbound => "inbound-",
-            Self::Outbound => "outbound-",
-            Self::Intercept => "intercept-",
-        }
-    }
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
-        ensure!(
-            data["tab"] == self.id() && data["metricsState"] == "pending",
-            "unexpected metrics tab"
-        );
+        ensure!(data["metricsState"] == "pending", "unexpected metrics tab");
         let (summary, chart) = match self {
             Self::Matrix => {
                 ensure!(

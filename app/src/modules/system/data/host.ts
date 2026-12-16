@@ -45,7 +45,7 @@ export type HostData = {
 }
 
 export async function loadHost(ctx: Ctx): Promise<HostData> {
-  if (ctx.prom.controllerSystem === 'host') {
+  if (ctx.prom.controllerMetric === 'host') {
     const [facts, controller] = await Promise.all([hostFacts(), loadController(ctx)])
     return {
       metricsState: 'pending',

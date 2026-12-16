@@ -65,7 +65,7 @@ function loadLogVolume(ctx: Ctx): Promise<number | null> {
 }
 
 export async function loadLogs(ctx: Ctx): Promise<LogsData> {
-  const delegated = ctx.prom.controllerMonitoring === 'logs'
+  const delegated = ctx.prom.controllerMetric === 'monitor-logs'
   const alloyRunning = await imageVersion('alloy')
 
   const [

@@ -65,7 +65,7 @@ function labelled(
 }
 
 export async function loadBuild(ctx: Ctx): Promise<BuildData> {
-  if (ctx.prom.controllerSystem === 'build') {
+  if (ctx.prom.controllerMetric === 'build') {
     const { hardware } = await hostFacts()
     return {
       hardware,

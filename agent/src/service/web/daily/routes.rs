@@ -1,0 +1,209 @@
+//! Only registered, enabled module/tab pairs can receive a challenge.
+//! General and Proxy have independently reversible partial inputs in the parent.
+use super::*;
+
+#[derive(Clone, Copy)]
+enum Reader {
+    Instant(instant::Tab),
+    Paired(paired::Tab),
+}
+use Reader::*;
+
+pub(super) struct Route {
+    pub(super) module: &'static str,
+    tab: &'static str,
+    pub(super) prefix: &'static str,
+    socket: &'static str,
+    reader: Reader,
+}
+
+const ROUTES: &[Route] = &[
+    Route::new(
+        "communications",
+        "matrix",
+        "matrix-",
+        "MATRIX_METRICS",
+        Paired(paired::Tab::Matrix),
+    ),
+    Route::new(
+        "communications",
+        "proton",
+        "proton-",
+        "PROTON_METRICS",
+        Paired(paired::Tab::Proton),
+    ),
+    Route::new(
+        "database",
+        "garage",
+        "garage-",
+        "GARAGE",
+        Instant(instant::Tab::Garage),
+    ),
+    Route::new(
+        "database",
+        "postgres",
+        "postgres-",
+        "POSTGRES",
+        Instant(instant::Tab::Postgres),
+    ),
+    Route::new(
+        "monitoring",
+        "logs",
+        "monitor-logs-",
+        "MONITOR_LOGS",
+        Instant(instant::Tab::Logs),
+    ),
+    Route::new(
+        "monitoring",
+        "metrics",
+        "monitor-metrics-",
+        "MONITOR_METRICS",
+        Paired(paired::Tab::Metrics),
+    ),
+    Route::new(
+        "monitoring",
+        "probes",
+        "monitor-probes-",
+        "MONITOR_PROBES",
+        Instant(instant::Tab::Probes),
+    ),
+    Route::new(
+        "network",
+        "intercept",
+        "intercept-",
+        "INTERCEPT",
+        Paired(paired::Tab::Intercept),
+    ),
+    Route::new(
+        "network",
+        "outbound",
+        "outbound-",
+        "OUTBOUND",
+        Paired(paired::Tab::Outbound),
+    ),
+    Route::new(
+        "network",
+        "wireguard",
+        "inbound-",
+        "INBOUND",
+        Paired(paired::Tab::Inbound),
+    ),
+    Route::new(
+        "system",
+        "build",
+        "build-",
+        "BUILD_METRICS",
+        Instant(instant::Tab::Build),
+    ),
+    Route::new(
+        "system",
+        "disks",
+        "disks-",
+        "DISKS",
+        Instant(instant::Tab::Disks),
+    ),
+    Route::new(
+        "system",
+        "host",
+        "host-",
+        "HOST_METRICS",
+        Paired(paired::Tab::Host),
+    ),
+    Route::new(
+        "system",
+        "memory",
+        "memory-",
+        "MEMORY",
+        Instant(instant::Tab::Memory),
+    ),
+];
+
+impl Route {
+    const fn new(
+        module: &'static str,
+        tab: &'static str,
+        prefix: &'static str,
+        socket: &'static str,
+        reader: Reader,
+    ) -> Self {
+        Self {
+            module,
+            tab,
+            prefix,
+            socket,
+            reader,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Enabled {
+    pub(super) route: &'static Route,
+    path: PathBuf,
+}
+impl Enabled {
+    pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Self> {
+        ROUTES
+            .iter()
+            .filter_map(|route| {
+                Some(Self {
+                    route,
+                    path: socket(route.socket)?,
+                })
+            })
+            .collect()
+    }
+    pub(super) fn select(enabled: &[Self], input: &Value) -> Option<Self> {
+        let object = input.as_object()?;
+        if object.len() != 2 {
+            return None;
+        }
+        let module = object.get("module")?.as_str()?;
+        let tab = object.get("tab")?.as_str()?;
+        enabled
+            .iter()
+            .find(|e| e.route.module == module && e.route.tab == tab)
+            .cloned()
+    }
+    pub(super) async fn populate(self, data: &mut Value, time: Daily) -> Result<()> {
+        ensure!(data["tab"] == self.route.tab, "unrelated tab response");
+        match self.route.reader {
+            Instant(tab) => tab.populate(data, self.path, time).await,
+            Paired(tab) => tab.populate(data, self.path, time).await,
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+    #[tokio::test]
+    async fn registered_routes_are_unique_and_exact() {
+        let mut keys = BTreeSet::new();
+        let mut sockets = BTreeSet::new();
+        let mut prefixes = BTreeSet::new();
+        let enabled = Enabled::configured(|key| Some(key.into()));
+        for r in ROUTES {
+            assert!(
+                keys.insert((r.module, r.tab))
+                    && sockets.insert(r.socket)
+                    && prefixes.insert(r.prefix)
+            );
+            let input = json!({"module":r.module,"tab":r.tab});
+            let active = Enabled::select(&enabled, &input).unwrap();
+            assert_eq!(active.path, Path::new(r.socket));
+            assert!(Enabled::select(&[], &input).is_none());
+            assert!(Enabled::select(
+                &enabled,
+                &json!({"module":r.module,"tab":r.tab,"extra":true})
+            )
+            .is_none());
+            assert!(Enabled::select(&enabled, &json!({"module":"other","tab":r.tab})).is_none());
+            let mut data = json!({"tab":"other","metricsState":"pending"});
+            assert!(active
+                .populate(&mut data, Daily::now(1800000000).unwrap())
+                .await
+                .is_err());
+        }
+    }
+}

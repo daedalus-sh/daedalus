@@ -35,15 +35,9 @@ import type { Site } from '../lib/site'
 import {
   controllerCurrent,
   controllerDaily,
-  controllerDatabase,
   controllerHistory,
-  controllerInbound,
-  controllerIntercept,
-  controllerMonitoring,
-  controllerOutbound,
-  controllerResources,
+  controllerMetric,
   controllerSummary,
-  controllerSystem,
 } from './bridge'
 import type { GhResult } from './github-app'
 
@@ -109,13 +103,7 @@ export type Ctx = {
     series: typeof promSeries
     controllerDaily?: boolean
     controllerSummary?: boolean
-    controllerOutbound?: boolean
-    controllerIntercept?: boolean
-    controllerResources?: ReturnType<typeof controllerResources>
-    controllerMonitoring?: ReturnType<typeof controllerMonitoring>
-    controllerSystem?: ReturnType<typeof controllerSystem>
-    controllerDatabase?: boolean
-    controllerInbound?: boolean
+    controllerMetric?: ReturnType<typeof controllerMetric>
     controllerCurrent?: boolean
     controllerHistory?: boolean
     points: typeof promPoints
@@ -212,13 +200,7 @@ export async function makeCtx(): Promise<Ctx> {
       series: promSeries,
       controllerDaily: controllerDaily(),
       controllerSummary: controllerSummary(),
-      controllerOutbound: controllerOutbound(),
-      controllerIntercept: controllerIntercept(),
-      controllerResources: controllerResources(),
-      controllerMonitoring: controllerMonitoring(),
-      controllerSystem: controllerSystem(),
-      controllerDatabase: controllerDatabase(),
-      controllerInbound: controllerInbound(),
+      controllerMetric: controllerMetric(),
       controllerCurrent: controllerCurrent(),
       controllerHistory: controllerHistory(),
       points: promPoints,

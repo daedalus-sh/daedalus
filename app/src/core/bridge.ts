@@ -65,27 +65,5 @@ const hasInput = (a: MetricInputs, b: MetricInputs) =>
 export const controllerDaily = () => hasInput('daily', 'both')
 export const controllerSummary = () => hasInput('summary', 'both')
 export const controllerHistory = () => hasInput('history', 'general')
-export const controllerOutbound = () => metricInputs.getStore() === 'outbound'
-export const controllerIntercept = () => metricInputs.getStore() === 'intercept'
-export const controllerInbound = () => metricInputs.getStore() === 'inbound'
 export const controllerCurrent = () => hasInput('current', 'general')
-export function controllerResources() {
-  const tab = metricInputs.getStore()
-  return tab === 'matrix' || tab === 'proton' ? tab : undefined
-}
-export function controllerMonitoring() {
-  const tab = metricInputs.getStore()
-  return tab === 'monitor-metrics'
-    ? 'metrics'
-    : tab === 'monitor-probes'
-      ? 'probes'
-      : tab === 'monitor-logs'
-        ? 'logs'
-        : undefined
-}
-export function controllerSystem() {
-  const tab = metricInputs.getStore()
-  return tab === 'build' || tab === 'host' || tab === 'memory' || tab === 'disks' ? tab : undefined
-}
-export const controllerDatabase = () =>
-  metricInputs.getStore() === 'postgres' || metricInputs.getStore() === 'garage'
+export const controllerMetric = () => metricInputs.getStore()

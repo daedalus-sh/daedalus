@@ -57,7 +57,7 @@ export type GarageData = {
 }
 
 export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<GarageData> {
-  if (ctx.prom.controllerDatabase) {
+  if (ctx.prom.controllerMetric === 'garage') {
     const [info, consoleRunning] = await Promise.all([
       ctx.prom.vector('garage_build_info{job="garage"}'),
       imageVersion('garage-ui'),

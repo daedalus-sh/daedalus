@@ -162,7 +162,7 @@ export type MatrixData = {
 }
 
 export async function loadMatrix(ctx: Ctx): Promise<MatrixData> {
-  const delegated = ctx.prom.controllerResources === 'matrix'
+  const delegated = ctx.prom.controllerMetric === 'matrix'
   const report = await readMatrix(ctx)
   const reported = report.status?.homeserver.version ?? ''
   const [synapseGap, whatsappGap, linkedinGap, synapseRes, whatsappRes, linkedinRes] =

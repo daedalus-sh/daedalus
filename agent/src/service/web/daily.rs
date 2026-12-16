@@ -31,20 +31,7 @@ pub(super) struct Inputs {
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
-    postgres: Option<PathBuf>,
-    matrix: Option<PathBuf>,
-    proton: Option<PathBuf>,
-    metrics: Option<PathBuf>,
-    logs: Option<PathBuf>,
-    probes: Option<PathBuf>,
-    host: Option<PathBuf>,
-    build: Option<PathBuf>,
-    memory: Option<PathBuf>,
-    disks: Option<PathBuf>,
-    garage: Option<PathBuf>,
-    outbound: Option<PathBuf>,
-    intercept: Option<PathBuf>,
-    inbound: Option<PathBuf>,
+    enabled: Vec<routes::Enabled>,
     current: Option<PathBuf>,
 }
 impl Inputs {
@@ -54,27 +41,13 @@ impl Inputs {
             daily: socket("DAILY"),
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
-            postgres: socket("POSTGRES"),
-            matrix: socket("MATRIX_METRICS"),
-            proton: socket("PROTON_METRICS"),
-            metrics: socket("MONITOR_METRICS"),
-            logs: socket("MONITOR_LOGS"),
-            probes: socket("MONITOR_PROBES"),
-            host: socket("HOST_METRICS"),
-            build: socket("BUILD_METRICS"),
-            memory: socket("MEMORY"),
-            disks: socket("DISKS"),
-            garage: socket("GARAGE"),
-            outbound: socket("OUTBOUND"),
-            intercept: socket("INTERCEPT"),
-            inbound: socket("INBOUND"),
+            enabled: routes::Enabled::configured(socket),
             current: socket("CURRENT"),
         }
     }
 }
 pub(super) struct Selection {
-    instant: Option<(instant::Tab, PathBuf)>,
-    paired: Option<(paired::Tab, PathBuf)>,
+    route: Option<routes::Enabled>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
@@ -91,12 +64,9 @@ impl Selection {
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
-        let paired = paired::Tab::select(inputs, &msg.input);
-        let instant = instant::Tab::select(inputs, &msg.input);
-        let prefix = if let Some((tab, _)) = &instant {
-            tab.prefix()
-        } else if let Some((tab, _)) = &paired {
-            tab.prefix()
+        let route = routes::Enabled::select(&inputs.enabled, &msg.input);
+        let prefix = if let Some(enabled) = &route {
+            enabled.route.prefix
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
                 (false, false) => return None,
@@ -120,8 +90,7 @@ impl Selection {
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
-            instant,
-            paired,
+            route,
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
@@ -183,21 +152,17 @@ pub(super) async fn compose(
             && reply["requestId"] == selected.id
             && reply["value"]["kind"]
                 == selected
-                    .instant
+                    .route
                     .as_ref()
-                    .map(|(tab, _)| tab.module())
-                    .or_else(|| selected.paired.as_ref().map(|(tab, _)| tab.module()))
-                    .unwrap_or("network"),
+                    .map_or("network", |e| e.route.module),
         "stale or unrelated tab"
     );
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    if let Some((tab, path)) = selected.instant {
-        tab.populate(&mut reply["value"]["data"], path, selected.query)
-            .await?;
-    } else if let Some((tab, path)) = selected.paired {
-        tab.populate(&mut reply["value"]["data"], path, selected.query)
+    if let Some(route) = selected.route {
+        route
+            .populate(&mut reply["value"]["data"], selected.query)
             .await?;
     } else if selected.history.is_some() || selected.current.is_some() {
         let data = &mut reply["value"]["data"];
@@ -263,6 +228,7 @@ mod monitoring;
 mod network;
 mod paired;
 mod resources;
+mod routes;
 mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,

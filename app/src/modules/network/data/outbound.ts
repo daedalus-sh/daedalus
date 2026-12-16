@@ -96,7 +96,8 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     }
   }
 
-  const liveness = ctx.prom.controllerOutbound ? [] : await ctx.prom.vector('container_up')
+  const liveness =
+    ctx.prom.controllerMetric === 'outbound' ? [] : await ctx.prom.vector('container_up')
   const upOf = (name: string): boolean | null => {
     const hit = liveness.find((r) => r.metric.name === name)
     return hit === undefined ? null : hit.value[1] === '1'
@@ -120,7 +121,7 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     gluetun,
     exporter,
     note: null,
-    ...(ctx.prom.controllerOutbound ? { metricsState: 'pending' } : {}),
+    ...(ctx.prom.controllerMetric === 'outbound' ? { metricsState: 'pending' } : {}),
   }
 }
 
@@ -157,11 +158,13 @@ async function loadTunnel(
       timezone?: string
     }>(`${control}/v1/publicip/ip`),
     d.portForwarding ? getJson<{ port?: number }>(`${control}/v1/portforward`) : null,
-    ctx.prom.controllerOutbound ? null : ctx.prom.scalar(`gluetun_vpn_status{job=${job}}`),
-    ctx.prom.controllerOutbound
+    ctx.prom.controllerMetric === 'outbound'
+      ? null
+      : ctx.prom.scalar(`gluetun_vpn_status{job=${job}}`),
+    ctx.prom.controllerMetric === 'outbound'
       ? null
       : ctx.prom.scalar(`avg_over_time(gluetun_vpn_status{job=${job}}[7d])`),
-    ctx.prom.controllerOutbound
+    ctx.prom.controllerMetric === 'outbound'
       ? []
       : ctx.prom.points(`avg_over_time(gluetun_vpn_status{job=${job}}[1d])`, DAYS * 24 * 60, 86400),
   ])
@@ -170,7 +173,7 @@ async function loadTunnel(
 
   return {
     // Private join key removed by the controller before the response.
-    ...(ctx.prom.controllerOutbound ? { metricsJob: d.job } : {}),
+    ...(ctx.prom.controllerMetric === 'outbound' ? { metricsJob: d.job } : {}),
     key: d.container,
     subject: d.subject,
     provider: d.provider,

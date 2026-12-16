@@ -30,7 +30,7 @@ export type ProtonData = {
 }
 
 export async function loadProton(ctx: Ctx): Promise<ProtonData> {
-  const delegated = ctx.prom.controllerResources === 'proton'
+  const delegated = ctx.prom.controllerMetric === 'proton'
   const [report, resources, logs] = await Promise.all([
     readBridge(ctx),
     delegated ? NO_RESOURCES : containerResources(ctx, CONTAINER),

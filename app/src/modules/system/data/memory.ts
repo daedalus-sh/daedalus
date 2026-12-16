@@ -54,7 +54,7 @@ export type MemoryData = {
 }
 
 export async function loadMemory(ctx: Ctx): Promise<MemoryData> {
-  if (ctx.prom.controllerSystem === 'memory') {
+  if (ctx.prom.controllerMetric === 'memory') {
     const facts = await hostFacts()
     return {
       metricsState: 'pending',

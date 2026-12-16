@@ -198,7 +198,7 @@ export async function loadInbound(ctx: Ctx): Promise<InboundData> {
     wireguard,
     tunnel,
     ddns,
-    ...(ctx.prom.controllerInbound ? { metricsState: 'pending' as const } : {}),
+    ...(ctx.prom.controllerMetric === 'inbound' ? { metricsState: 'pending' as const } : {}),
   }
 }
 
@@ -236,18 +236,18 @@ async function loadWireguard(ctx: Ctx): Promise<WireguardData> {
   const version = await imageTag('wg-easy')
 
   const [counts, peers, peak, publishing] = await Promise.all([
-    ctx.prom.controllerInbound
+    ctx.prom.controllerMetric === 'inbound'
       ? { configured: null, enabled: null, connected: null }
       : ctx.prom.scalars({
           configured: 'wireguard_configured_peers',
           enabled: 'wireguard_enabled_peers',
           connected: 'wireguard_connected_peers',
         }),
-    ctx.prom.controllerInbound ? [] : loadWgPeers(ctx),
+    ctx.prom.controllerMetric === 'inbound' ? [] : loadWgPeers(ctx),
     // Peak, not average: the question a household asks of a personal VPN is
     // "did anyone use it", and a peer connected for twenty minutes averages
     // to nearly nothing over a day while being the entire answer.
-    ctx.prom.controllerInbound
+    ctx.prom.controllerMetric === 'inbound'
       ? []
       : ctx.prom.points(`max_over_time(wireguard_connected_peers[1d])`, DAYS * 24 * 60, 86400),
     publishingFacts(),
@@ -337,18 +337,22 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
     // Per HOUR over six, not per minute over ten: off-LAN traffic to this box
     // is a couple of dozen requests a day, and a per-minute rate of that is
     // indistinguishable from a tunnel carrying nothing at all.
-    ctx.prom.controllerInbound
+    ctx.prom.controllerMetric === 'inbound'
       ? null
       : ctx.prom.scalar('sum(rate(cloudflared_tunnel_total_requests[6h])) * 3600'),
-    ctx.prom.controllerInbound ? null : ctx.prom.scalar('sum(cloudflared_tunnel_request_errors)'),
-    ctx.prom.controllerInbound
+    ctx.prom.controllerMetric === 'inbound'
+      ? null
+      : ctx.prom.scalar('sum(cloudflared_tunnel_request_errors)'),
+    ctx.prom.controllerMetric === 'inbound'
       ? null
       : ctx.prom.scalar('sum(cloudflared_tunnel_concurrent_requests_per_tunnel)'),
     // Smoothed rather than latest: the latest sample is one packet and swings
     // by tens of milliseconds; smoothed is what the connection actually feels
     // like. Averaged across the four connections, which land in two colos.
-    ctx.prom.controllerInbound ? null : ctx.prom.scalar('avg(quic_client_smoothed_rtt)'),
-    ctx.prom.controllerInbound
+    ctx.prom.controllerMetric === 'inbound'
+      ? null
+      : ctx.prom.scalar('avg(quic_client_smoothed_rtt)'),
+    ctx.prom.controllerMetric === 'inbound'
       ? []
       : ctx.prom.points(
           'sum(increase(cloudflared_tunnel_total_requests[1d]))',

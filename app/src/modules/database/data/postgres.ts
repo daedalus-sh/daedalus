@@ -44,7 +44,7 @@ export type PostgresData = {
 }
 
 export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
-  if (ctx.prom.controllerDatabase) {
+  if (ctx.prom.controllerMetric === 'postgres') {
     // Release comparison is still tied to the version lookup.
     const [version, mcp] = await Promise.all([pgVersion(ctx), mcpServer()])
     return {

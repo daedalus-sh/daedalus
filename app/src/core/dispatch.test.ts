@@ -2,15 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   controllerCurrent,
   controllerDaily,
-  controllerDatabase,
   controllerHistory,
-  controllerInbound,
-  controllerIntercept,
-  controllerMonitoring,
-  controllerOutbound,
-  controllerResources,
+  controllerMetric,
   controllerSummary,
-  controllerSystem,
   runOnControllerSocket,
 } from './bridge'
 import { dispatch } from './dispatch'
@@ -151,20 +145,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
-      const resources = controllerResources()
-      if (resources) return resources
-      const monitor = controllerMonitoring()
-      if (monitor) return monitor
-      const system = controllerSystem()
-      if (system) return system
-      if (controllerDatabase()) return 'database'
-      if (controllerOutbound()) return 'outbound'
-      if (controllerIntercept()) return 'intercept'
-      if (controllerInbound()) return 'inbound'
+      const selected = controllerMetric()
       if (controllerCurrent()) return controllerHistory() ? 'general' : 'current'
       if (controllerHistory()) return 'history'
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
-      return controllerDaily() ? 'delegated' : 'original'
+      return controllerDaily() ? 'delegated' : (selected ?? 'original')
     })
     expect((await load('proxy', true, 'inbound-')).status).toBe(403)
     expect((await load('wireguard', true, 'general-')).status).toBe(403)
@@ -183,7 +168,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       expect((await load(tab, true, 'host-', 'monitoring')).status).toBe(403)
       expect(
         (await (await load(tab, true, 'monitor-' + tab + '-', 'monitoring')).json()).value,
-      ).toBe(tab)
+      ).toBe('monitor-' + tab)
     }
     for (const tab of ['build', 'host', 'memory', 'disks']) {
       expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)
@@ -193,7 +178,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     for (const tab of ['postgres', 'garage']) {
       expect((await load(tab, true, tab + '-')).status).toBe(403)
       expect((await load(tab, true, 'general-', 'database')).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-', 'database')).json()).value).toBe('database')
+      expect((await (await load(tab, true, tab + '-', 'database')).json()).value).toBe(tab)
     }
     const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
     expect(daily.headers.get('x-controller-daily')).toBe(challenge)

@@ -11,52 +11,6 @@ pub(super) enum Tab {
     Disks,
 }
 impl Tab {
-    pub(super) fn select(inputs: &Inputs, input: &Value) -> Option<(Self, PathBuf)> {
-        [
-            (Self::Postgres, &inputs.postgres),
-            (Self::Build, &inputs.build),
-            (Self::Logs, &inputs.logs),
-            (Self::Probes, &inputs.probes),
-            (Self::Memory, &inputs.memory),
-            (Self::Disks, &inputs.disks),
-            (Self::Garage, &inputs.garage),
-        ]
-        .into_iter()
-        .find_map(|(tab, path)| {
-            let path = path.as_ref()?;
-            (input == &json!({"module":tab.module(),"tab":tab.id()})).then(|| (tab, path.clone()))
-        })
-    }
-    pub(super) fn module(self) -> &'static str {
-        match self {
-            Self::Probes => "monitoring",
-            Self::Logs => "monitoring",
-            Self::Build | Self::Memory | Self::Disks => "system",
-            Self::Garage | Self::Postgres => "database",
-        }
-    }
-    fn id(self) -> &'static str {
-        match self {
-            Self::Postgres => "postgres",
-            Self::Disks => "disks",
-            Self::Build => "build",
-            Self::Logs => "logs",
-            Self::Probes => "probes",
-            Self::Memory => "memory",
-            Self::Garage => "garage",
-        }
-    }
-    pub(super) fn prefix(self) -> &'static str {
-        match self {
-            Self::Postgres => "postgres-",
-            Self::Disks => "disks-",
-            Self::Build => "build-",
-            Self::Logs => "monitor-logs-",
-            Self::Probes => "monitor-probes-",
-            Self::Memory => "memory-",
-            Self::Garage => "garage-",
-        }
-    }
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
         let q = match self {
             Self::Postgres => Summary::postgres(time),
@@ -68,8 +22,7 @@ impl Tab {
             Self::Disks => Summary::disks(time),
         };
         ensure!(
-            data["tab"] == self.id()
-                && data["metricsState"] == "pending"
+            data["metricsState"] == "pending"
                 && match self {
                     Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
                     Self::Postgres => data["databases"] == json!([]) && data["totals"].is_object(),
