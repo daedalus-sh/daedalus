@@ -232,17 +232,17 @@ The areas of phase 6, read-only first:
 
 | Area | What moves to Rust |
 |---|---|
-| 6.1 | Metrics and log queries, and our own log view with a live tail |
-| 6.2 | Reads from each service's API, through calls the module declares |
-| 6.3 | Outside feeds: changelogs, versions, GitHub Actions |
-| 6.4 | Machines: registry, policy, models, runners, sessions, games |
-| 6.5 | People and devices become the authority |
-| 6.6 | The site: draft, diff, history, Apply |
-| 6.7 | Screens for infrastructure, network, the catalog and features |
-| 6.8 | Updates: images, versions, Claude Code, the engine |
-| 6.9 | The deploy platform: apps, builds, deploys, the webhook |
-| 6.10 | MCP and native phone compatibility |
-| 6.11 | Node removed; `app/` renamed to `ui/` |
+| 6.0 | Metrics and log queries, and our own log view with a live tail |
+| 6.1 | Reads from each service's API, through calls the module declares |
+| 6.2 | Outside feeds: changelogs, versions, GitHub Actions |
+| 6.3 | Machines: registry, policy, models, runners, sessions, games |
+| 6.4 | People and devices become the authority |
+| 6.5 | The site: draft, diff, history, Apply |
+| 6.6 | Screens for infrastructure, network, the catalog and features |
+| 6.7 | Updates: images, versions, Claude Code, the engine |
+| 6.8 | The deploy platform: apps, builds, deploys, the webhook |
+| 6.9 | MCP and native phone compatibility |
+| 6.10 | Node removed; `app/` renamed to `ui/` |
 
 If the work runs late, a late area stays answered by Node, and 1.0 waits
 for it. What may move past 1.0 first: the screen for agent releases, the
@@ -279,21 +279,21 @@ so it is built once, in the phase 6 area named.
 
 | # | Feature | Area | When |
 |---|---|---|---|
-| 1 | A preview for every branch of an app: its own address and its own copy of the database | 6.9 | After 1.0 |
-| 5 | Choosing in Settings where the box gets its UI and agent | 6.11 | The question changes once there is no Node image |
-| 6 | Machines as providers, what remains: counters per model, a switch for a fixed address, power verbs, telemetry on macOS without spawning tools | 6.4 | After 1.0 |
-| 7 | A site commit carries the name of the person who pressed Apply | 6.6 | One small change after the area |
-| 9 | App secrets: turn a variable into a secret, rotate the ones the box makes, build-time and preview scopes | 6.9 | After 1.0 |
-| 10 | What every app must do, published as small packages on the box's own mirror | 6.9 | After 1.0 |
-| 11 | Runners on the box and on Windows, their own account on a Mac, metrics and mail | 6.4, 6.9 | After 1.0 |
-| 12 | A module's dependents, shown before it is switched off | 6.7 | In the area |
-| 13 | Agent releases kept ready on each machine and applied from the box; the box's own System page drawn from the same reports as any machine | 6.4 | The first in the area, the second after 1.0 |
+| 1 | A preview for every branch of an app: its own address and its own copy of the database | 6.8 | After 1.0 |
+| 5 | Choosing in Settings where the box gets its UI and agent | 6.10 | The question changes once there is no Node image |
+| 6 | Machines as providers, what remains: counters per model, a switch for a fixed address, power verbs, telemetry on macOS without spawning tools | 6.3 | After 1.0 |
+| 7 | A site commit carries the name of the person who pressed Apply | 6.5 | One small change after the area |
+| 9 | App secrets: turn a variable into a secret, rotate the ones the box makes, build-time and preview scopes | 6.8 | After 1.0 |
+| 10 | What every app must do, published as small packages on the box's own mirror | 6.8 | After 1.0 |
+| 11 | Runners on the box and on Windows, their own account on a Mac, metrics and mail | 6.3, 6.8 | After 1.0 |
+| 12 | A module's dependents, shown before it is switched off | 6.6 | In the area |
+| 13 | Agent releases kept ready on each machine and applied from the box; the box's own System page drawn from the same reports as any machine | 6.3 | The first in the area, the second after 1.0 |
 
 Noted since the hold began:
 
 | Feature | Area | When |
 |---|---|---|
-| A switch on the box for each machine's game readers | 6.4 | In the area |
+| A switch on the box for each machine's game readers | 6.3 | In the area |
 | Share visual components where useful while retaining offline Node controls | Native companion | After 1.0 |
 
 A held feature that is small is built as its own change after its area
@@ -377,7 +377,7 @@ door on it.
   `satisfies` for config objects and exhaustive checks; branded types for
   app names, hashes, build ids and node ids; assess
   `exactOptionalPropertyTypes` and `isolatedDeclarations`.
-- **For the port of the build path (area 6.9):** log when a running build
+- **For the port of the build path (area 6.8):** log when a running build
   is re-adopted after a restart; put the superseded count in the webhook's
   log line; stream the build log mid-stage, not only at stage boundaries.
 
@@ -421,7 +421,7 @@ Known and accepted, not forgotten:
 - The control plane's container writes two directories that host units
   read (`/workspace-icons`, `/boards`). Each could be a controller call,
   leaving the container no writable host path. The container goes in area
-  6.11.
+  6.10.
 - A stolen machine key is a stolen link: its holder can report as that
   machine and receive its commands, not run arbitrary ones, as long as "no
   shell" holds. Revoking the key in Settings › Machines ends it.
