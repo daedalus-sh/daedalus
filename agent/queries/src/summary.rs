@@ -40,6 +40,8 @@ enum Group {
     Probes,
     Logs,
     Minecraft,
+    Images,
+    Packages,
     Gateway,
     Downloads,
     Factorio,
@@ -145,6 +147,8 @@ const GROUPS: &[Group] = &[
     Group::Probes,
     Group::Logs,
     Group::Minecraft,
+    Group::Images,
+    Group::Packages,
     Group::Gateway,
     Group::Downloads,
     Group::Factorio,
@@ -171,6 +175,8 @@ impl Group {
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
             Group::Minecraft => b"MCPINGS\n",
+            Group::Images => b"ZOTREPO\n",
+            Group::Packages => b"NPMHTTP\n",
             Group::Gateway => b"LLMSTAT\n",
             Group::Downloads => b"DLTUNNL\n",
             Group::Factorio => b"FACTRUN\n",
@@ -191,6 +197,17 @@ impl Group {
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
+            Group::Images=>&[
+                ("storage","zot_repo_storage_bytes"),
+                ("pulls","sum by (repo) (zot_repo_downloads_total)"),
+                ("pushes","sum(zot_repo_uploads_total)"),
+                ("requestsPerHour","sum(rate(zot_http_requests_total[1h])) * 3600"),
+                ("errorsPerHour",r#"sum(rate(zot_http_requests_total{code=~"5.."}[1h])) * 3600"#),
+            ],
+            Group::Packages=>&[
+                ("requestsPerHour",r#"sum(rate(traefik_service_requests_total{service=~"verdaccio.*"}[1h])) * 3600"#),
+                ("errorsPerHour",r#"sum(rate(traefik_service_requests_total{service=~"verdaccio.*",code=~"5.."}[1h])) * 3600"#),
+            ],
             Group::Gateway=>GATEWAY,
             Group::Downloads=>&[("vpn","min by (job) (gluetun_vpn_status)")],
             Group::Factorio=>&[("factorioUp",r#"max(container_up{name="factorio"})"#)],
@@ -342,6 +359,12 @@ impl Summary {
     pub fn minecraft(time: super::Daily) -> Self {
         Self(time.0, Group::Minecraft)
     }
+    pub fn images(time: super::Daily) -> Self {
+        Self(time.0, Group::Images)
+    }
+    pub fn packages(time: super::Daily) -> Self {
+        Self(time.0, Group::Packages)
+    }
     pub fn gateway(time: super::Daily) -> Self {
         Self(time.0, Group::Gateway)
     }
@@ -454,6 +477,7 @@ impl Summary {
                             "limit" | "usage" | "killed" => "name",
                             "latSum" | "latCount" => "hashed_api_key",
                             "toolMean" => "model",
+                            "storage" | "pulls" => "repo",
                             "reported" => "server_version",
                             "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
                             "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
@@ -557,6 +581,8 @@ fn scalar(group: Group, key: &str) -> bool {
     match group {
         Group::Status => return matches!(key, "interceptScrape" | "gamePing" | "gameScrape"),
         Group::Gateway => return matches!(key, "inFlight" | "overhead"),
+        Group::Images => return !matches!(key, "storage" | "pulls"),
+        Group::Packages => return true,
         Group::Minecraft => return key != "reported",
         Group::Factorio => return true,
         Group::Metrics => return key != "scrapes",
@@ -673,7 +699,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     "reported"|"probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),
-                    "readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
+                    "storage"|"pulls"|"readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
                     "sizeBytes"|"backends"|"hits"|"reads"|"commits"|"rollbacks"|"deadlocks"|"bytes"|"objects"|"unfinishedUploads"|"unfinishedBytes"|"quotaBytes"|"keys"|"incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
                     _=>true,
                 }

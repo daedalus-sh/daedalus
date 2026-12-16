@@ -1,6 +1,12 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
-import { metricSelection, onControllerSocket, publicOperation, withMetricInputs } from './bridge'
+import {
+  metricSelection,
+  onControllerSocket,
+  publicOperation,
+  registrySelection,
+  withMetricInputs,
+} from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
@@ -92,9 +98,10 @@ async function invoke(
       let value: unknown
       if (status) value = await withStatusInputs(status, call)
       else {
-        if (id !== 'tab.read' || !isRecord(body.input) || Object.keys(body.input).length !== 2)
-          return reject(403)
-        const selection = metricSelection(challenge, body.input.module, body.input.tab)
+        const selection =
+          id === 'tab.read' && isRecord(body.input) && Object.keys(body.input).length === 2
+            ? metricSelection(challenge, body.input.module, body.input.tab)
+            : registrySelection(id, body.input, challenge)
         if (!selection) return reject(403)
         value = await withMetricInputs(selection, call)
       }

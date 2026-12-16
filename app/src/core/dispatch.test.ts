@@ -5,6 +5,7 @@ import {
   controllerHistory,
   controllerMetric,
   controllerSummary,
+  registrySelection,
   runOnControllerSocket,
 } from './bridge'
 import { dispatch } from './dispatch'
@@ -39,6 +40,17 @@ function call(id: string, revision = 'one', required = 'owner') {
     }),
   )
 }
+
+it('requires exact no-argument registry operations and distinct challenges', () => {
+  const challenge = 'registry-images-' + 'a'.repeat(32)
+  expect(registrySelection('registry.images_tab', undefined, challenge)).toBe('registry-images')
+  expect(registrySelection('registry.packages_tab', null, challenge)).toBeUndefined()
+  expect(registrySelection('registry.images_tab', {}, challenge)).toBeUndefined()
+  expect(registrySelection('tab.read', null, challenge)).toBeUndefined()
+  expect(
+    registrySelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
+  ).toBe('registry-packages')
+})
 describe('legacy operation boundary', () => {
   it('keeps socket provenance local to the request and checks privileges on every call', async () => {
     const [tcp, read, sensitive, write, stale] = await Promise.all([

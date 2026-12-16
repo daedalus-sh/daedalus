@@ -28,6 +28,8 @@ const CHALLENGE: &str = "x-controller-daily";
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    images: Option<PathBuf>,
+    packages: Option<PathBuf>,
     status: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
@@ -39,6 +41,8 @@ impl Inputs {
     pub(super) fn configured() -> Self {
         let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
         Self {
+            images: socket("REGISTRY_IMAGES"),
+            packages: socket("REGISTRY_PACKAGES"),
             status: socket("STATUS_METRICS"),
             daily: socket("DAILY"),
             summary: socket("SUMMARY"),
@@ -49,7 +53,7 @@ impl Inputs {
     }
 }
 pub(super) struct Selection {
-    status: Option<(PathBuf, status::Target)>,
+    direct: Option<(PathBuf, direct::Target)>,
     route: Option<routes::Enabled>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
@@ -62,14 +66,14 @@ pub(super) struct Selection {
 }
 impl Selection {
     pub(super) fn new(inputs: &Inputs, msg: &Envelope) -> Option<Self> {
-        let status = inputs.status.clone().zip(status::Target::select(msg));
-        if msg.id != TAB && status.is_none() {
+        let direct = direct::Target::select(inputs, msg);
+        if msg.id != TAB && direct.is_none() {
             return None;
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
         let route = routes::Enabled::select(&inputs.enabled, &msg.input);
-        let prefix = if let Some((_, target)) = &status {
+        let prefix = if let Some((_, target)) = &direct {
             target.prefix()
         } else if let Some(enabled) = &route {
             enabled.route.prefix
@@ -93,7 +97,7 @@ impl Selection {
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
-            status,
+            direct,
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
@@ -157,7 +161,7 @@ pub(super) async fn compose(
         selected.start.elapsed() < Duration::from_secs(8)
             && reply["version"] == 1
             && reply["requestId"] == selected.id
-            && (selected.status.is_some()
+            && (selected.direct.is_some()
                 || reply["value"]["kind"]
                     == selected
                         .route
@@ -165,7 +169,7 @@ pub(super) async fn compose(
                         .map_or("network", |e| e.route.module)),
         "stale or unrelated tab"
     );
-    if let Some((path, target)) = selected.status {
+    if let Some((path, target)) = selected.direct {
         reply["value"] = target
             .populate(reply["value"].take(), path, selected.query)
             .await?;
@@ -231,6 +235,7 @@ pub(super) async fn compose(
 
 mod current;
 mod database;
+mod direct;
 mod gateway;
 mod hardware;
 mod history;

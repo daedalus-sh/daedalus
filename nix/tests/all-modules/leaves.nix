@@ -29,6 +29,8 @@
       "actions.runners.host"
       "media.downloaders.metrics"
       "ai.gateway.metrics"
+      "registry.images.metrics"
+      "registry.packages.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"

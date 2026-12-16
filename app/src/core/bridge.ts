@@ -56,7 +56,17 @@ const selections = [
   ['system', 'disks-', 'disks', 'disks'],
   ['database', 'garage-', 'garage', 'garage'],
 ] as const
-type MetricInputs = (typeof selections)[number][3]
+export function registrySelection(id: string, input: unknown, challenge: string) {
+  if (input !== null && input !== undefined) return undefined
+  if (id === 'registry.images_tab' && /^registry-images-[0-9a-f]{32}$/.test(challenge))
+    return 'registry-images'
+  if (id === 'registry.packages_tab' && /^registry-packages-[0-9a-f]{32}$/.test(challenge))
+    return 'registry-packages'
+  return undefined
+}
+type MetricInputs =
+  | (typeof selections)[number][3]
+  | NonNullable<ReturnType<typeof registrySelection>>
 export function metricSelection(challenge: string, module: unknown, tab: unknown) {
   if (!/^[a-f0-9]{32}$/.test(challenge.slice(-32))) return undefined
   const prefix = challenge.slice(0, -32)

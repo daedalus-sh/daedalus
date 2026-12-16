@@ -18,16 +18,23 @@
 import type { Ctx } from '../../core/ctx'
 import { type VersionGap, versionGap } from '../dashboard/github'
 import { imageVersion, type RunningVersion } from '../dashboard/images'
-import { bytes } from '../format'
 
-export type ImagesData = {
+// One shared Verdaccio cache scan takes about six seconds when cold.
+// A short retry restarts the HTTP request while the same scan is running.
+const STATS_ATTEMPTS = [7000]
+type Observed = {
+  metricsState?: 'pending' | 'available' | 'unavailable' | 'disabled'
+  metricsAsOf?: number
+}
+
+export type ImagesData = Observed & {
   /** Repositories that are apps built here, `cache/*` excluded. */
   repositories: string[]
   /** Pull-through cache entries — upstream images, not ours. */
   cachedRepos: string[]
   storageBytes: number | null
   /** On-disk bytes per repository, largest first. */
-  byRepo: { label: string; value: number; display: string }[]
+  byRepo: { label: string; value: number }[]
   /** Manifest pulls since zot last started. */
   pulls: { label: string; value: number }[]
   pushes: number | null
@@ -40,7 +47,7 @@ export type ImagesData = {
   url: string
 }
 
-export type PackagesData = {
+export type PackagesData = Observed & {
   published: number | null
   cached: number | null
   versions: number | null
@@ -60,15 +67,16 @@ type Reads = Pick<Ctx, 'hosts' | 'http' | 'prom'>
 
 export async function loadImages(ctx: Reads): Promise<ImagesData> {
   const base = ctx.hosts.base
+  const selected = ctx.prom.controllerMetric === 'registry-images'
   const [catalog, storage, pulls, pushes, requests, errors, info] = await Promise.all([
     // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
     // what lets this work with no credential at all.
     ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`),
-    ctx.prom.vector('zot_repo_storage_bytes'),
-    ctx.prom.bars('sum by (repo) (zot_repo_downloads_total)', 'repo'),
-    ctx.prom.scalar('sum(zot_repo_uploads_total)'),
-    ctx.prom.scalar('sum(rate(zot_http_requests_total[1h])) * 3600'),
-    ctx.prom.scalar('sum(rate(zot_http_requests_total{code=~"5.."}[1h])) * 3600'),
+    selected ? [] : ctx.prom.vector('zot_repo_storage_bytes'),
+    selected ? [] : ctx.prom.bars('sum by (repo) (zot_repo_downloads_total)', 'repo'),
+    selected ? null : ctx.prom.scalar('sum(zot_repo_uploads_total)'),
+    selected ? null : ctx.prom.scalar('sum(rate(zot_http_requests_total[1h])) * 3600'),
+    selected ? null : ctx.prom.scalar('sum(rate(zot_http_requests_total{code=~"5.."}[1h])) * 3600'),
     ctx.prom.vector('zot_info'),
   ])
 
@@ -89,7 +97,8 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
     repositories: repos.filter((r) => !r.startsWith('cache/')),
     cachedRepos: repos.filter((r) => r.startsWith('cache/')),
     storageBytes: byRepo.length === 0 ? null : byRepo.reduce((n, r) => n + r.value, 0),
-    byRepo: byRepo.map((r) => ({ ...r, display: bytes(r.value) })),
+    ...(selected ? { metricsState: 'pending' as const } : {}),
+    byRepo,
     pulls,
     pushes,
     requestsPerHour: requests,
@@ -103,7 +112,8 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
 
 export async function loadPackages(ctx: Reads): Promise<PackagesData> {
   const base = ctx.hosts.base
-  const [npm, requests, errors, running] = await Promise.all([
+  const selected = ctx.prom.controllerMetric === 'registry-packages'
+  const [npm, requests, errors, release] = await Promise.all([
     // Served by the cached-packages plugin (nix/modules/verdaccio/assets):
     // verdaccio's own /-/v1/search saturates at that endpoint's 250-result cap
     // and cannot tell a package published here from one pulled off npmjs.
@@ -113,17 +123,26 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
       cachedVersions?: number
       cachedWithTarball?: number
       multiVersion?: number
-    }>(`${base('verdaccio')}/-/cached-packages/stats`),
+    }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
     // From traefik, not from verdaccio: it has no prometheus endpoint at all
     // (upstream #1815, stale since 2020), which is also why its Grafana
     // dashboard is built out of proxy metrics.
-    ctx.prom.scalar('sum(rate(traefik_service_requests_total{service=~"verdaccio.*"}[1h])) * 3600'),
-    ctx.prom.scalar(
-      'sum(rate(traefik_service_requests_total{service=~"verdaccio.*",code=~"5.."}[1h])) * 3600',
-    ),
+    selected
+      ? null
+      : ctx.prom.scalar(
+          'sum(rate(traefik_service_requests_total{service=~"verdaccio.*"}[1h])) * 3600',
+        ),
+    selected
+      ? null
+      : ctx.prom.scalar(
+          'sum(rate(traefik_service_requests_total{service=~"verdaccio.*",code=~"5.."}[1h])) * 3600',
+        ),
     // The image is built here (mkLocalImage), so the running version is the
     // tag nix pinned rather than anything the container reports.
-    imageVersion('verdaccio'),
+    imageVersion('verdaccio').then(async (running) => ({
+      running,
+      gap: await versionGap('verdaccio/verdaccio', running.version),
+    })),
   ])
 
   return {
@@ -134,8 +153,8 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
     multiVersion: npm?.multiVersion ?? null,
     requestsPerHour: requests,
     errorsPerHour: errors,
-    running,
-    gap: await versionGap('verdaccio/verdaccio', running.version),
+    ...release,
+    ...(selected ? { metricsState: 'pending' as const } : {}),
     reachable: npm !== null,
     url: base('verdaccio'),
   }

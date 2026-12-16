@@ -47,6 +47,8 @@ let
     "gaming.factorio.metrics" = "FACTORIO_METRICS";
     "media.downloaders.metrics" = "DOWNLOADS_METRICS";
     "ai.gateway.metrics" = "GATEWAY_METRICS";
+    "registry.images.metrics" = "REGISTRY_IMAGES";
+    "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";
