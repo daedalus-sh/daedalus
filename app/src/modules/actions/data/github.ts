@@ -187,11 +187,15 @@ export async function knownRepos(ctx: Ctx): Promise<RepoRef[]> {
     // The database down leaves the registry empty; the page still reads the
     // projects and the engine.
   }
-  for (const name of names) add(`${owner}/${name}`, 'app')
+  // Older registries also contain the self-hosted controller. Its reserved
+  // service name does not imply a repository under the site's account.
+  for (const name of names) {
+    if (name.toLowerCase() !== 'daedalus') add(`${owner}/${name}`, 'app')
+  }
+  if (await ownsEngine(ctx, owner)) add(ENGINE_REPO, 'engine')
   for (const p of await listExternalApps(ctx)) {
     if (p.repo !== null && /^[\w.-]+\/[\w.-]+$/.test(p.repo)) add(p.repo, 'project')
   }
-  if (await ownsEngine(ctx, owner)) add(ENGINE_REPO, 'engine')
   return out
 }
 
