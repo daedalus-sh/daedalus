@@ -63,7 +63,8 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 16];
     let start = tokio::time::Instant::now();
     timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
-    let is_logs = &frame[..3] == b"LOG";
+    // Keep the three-second budget for the shipping summary too.
+    let is_logs = frame.starts_with(b"LOG") && !frame.starts_with(b"LOGSHIP\n");
     let budget = if is_logs { 11 } else { 3 };
     tokio::time::timeout_at(
         start + Duration::from_secs(budget),
@@ -96,12 +97,6 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
-        if frame.starts_with(b"LOG") {
-            let upstream = if cfg!(test) { address } else { "loki:3100" };
-            return timeout(Duration::from_secs(10), log_page(upstream, frame, now))
-                .await
-                .ok()?;
-        }
         if rows {
             let (batch, history) = app_status::Batch::decode(frame, &suffix, now)?;
             batch.project(
@@ -125,9 +120,15 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
             q.project(&fetch(address, Endpoint::Daily(q)).await?)
         } else if let Some(q) = daedalus_queries::history::History::decode(frame, now) {
             q.project(&fetch(address, Endpoint::History(q)).await?)
-        } else {
-            let q = Summary::decode(frame, now)?;
+        } else if let Some(q) = Summary::decode(frame, now) {
+            // LOGSHIP is a Prometheus summary. Never route on a prefix:
+            // only a full validated query may choose the upstream.
             q.project(&fetch(address, Endpoint::Summary(q)).await?)
+        } else {
+            let upstream = if cfg!(test) { address } else { "loki:3100" };
+            timeout(Duration::from_secs(10), log_page(upstream, frame, now))
+                .await
+                .ok()?
         }
     };
     let reply = tokio::select! {
@@ -285,6 +286,35 @@ mod tests {
         assert!(head.contains("host: prometheus:9090"));
         assert!(!head.contains("token"));
         (core, upstream, job)
+    }
+    #[tokio::test]
+    async fn shipping_summary_uses_prometheus_even_with_log_prefix() {
+        timeout(Duration::from_secs(3), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let end = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let (mut core, reader) = UnixStream::pair().unwrap();
+            let job = tokio::spawn(async move { serve(reader, &address).await });
+            core.write_all(&Summary::logs(Daily::now(end).unwrap()).encode())
+                .await
+                .unwrap();
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            assert!(
+                head.starts_with("GET /api/v1/query?") && head.contains("host: prometheus:9090")
+            );
+            drop(core);
+            assert!(job.await.unwrap().is_err());
+        })
+        .await
+        .unwrap()
     }
     #[tokio::test]
     async fn bounded_one_shot() {
