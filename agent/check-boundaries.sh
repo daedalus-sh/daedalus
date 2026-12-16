@@ -9,9 +9,10 @@ check_tree() {
     exit 1
   fi
 }
-deny='^daedalus-(agent|core|controller-core|root) '
+deny='^daedalus-(agent|core|controller-core|store|root) '
 check_tree -p daedalus-edge
 deny='^daedalus-(agent|core|edge|root) |^(gtk|wry|tao|libsystemd|systemd|tray-icon) '
 check_tree -p daedalus-controller-core
-deny='^daedalus-(controller-core|edge|edge-protocol|root) '
+check_tree -p daedalus-store
+deny='^daedalus-(controller-core|edge|edge-protocol|store|root) '
 check_tree -p daedalus-agent --no-default-features

@@ -14,6 +14,8 @@ mod edge;
 mod hold;
 mod node;
 mod probation;
+#[cfg(feature = "controller")]
+mod store;
 mod watchdog;
 mod workers;
 

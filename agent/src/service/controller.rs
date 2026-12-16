@@ -104,6 +104,7 @@ pub struct ControllerDoors {
     _api: Option<crate::os::LocalSocket>,
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
+    _store: Option<daedalus_store::Store>,
 }
 
 impl ControllerDoors {
@@ -146,6 +147,7 @@ impl ControllerDoors {
             _api: api,
             _metrics: metrics,
             _edge: edge,
+            _store: super::store::open(),
         })
     }
 }

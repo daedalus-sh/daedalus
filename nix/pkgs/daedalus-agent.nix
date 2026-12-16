@@ -6,7 +6,12 @@
 # (`--no-default-features`), the controller (`controller`), only
 # `daedalus-agent`. The tests run in the
 # crate's own gate (agent/gate.sh) and in CI, not here.
-{ lib, rustPlatform }:
+{
+  lib,
+  rustPlatform,
+  pkg-config,
+  sqlite,
+}:
 
 let
   crate = ../../agent;
@@ -22,6 +27,7 @@ let
       (crate + "/core/Cargo.toml")
       (crate + "/core/src")
       (crate + "/controller-core")
+      (crate + "/store")
       (crate + "/edge-protocol")
       (crate + "/edge/Cargo.toml")
     ];
@@ -34,6 +40,9 @@ rustPlatform.buildRustPackage {
   pname = "daedalus-agent";
   inherit (cargoToml.package) version;
   inherit src;
+  # Nixpkgs directs libsqlite3-sys to the system library.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ sqlite ];
   cargoLock.lockFile = crate + "/Cargo.lock";
   buildNoDefaultFeatures = true;
   # The controller (src/controller/): what the box runs and a node's release

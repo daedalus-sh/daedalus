@@ -31,6 +31,7 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   edgeDir = "/run/daedalus-edge-ipc";
+  storeDir = "${config.fleet.machineState}/controller";
   edge = pkgs.rustPlatform.buildRustPackage {
     pname = "daedalus-edge";
     version = (builtins.fromTOML (builtins.readFile ../../../agent/edge/Cargo.toml)).package.version;
@@ -41,6 +42,7 @@ let
         ../../../agent/Cargo.lock
         ../../../agent/core/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
+        ../../../agent/store/Cargo.toml
         ../../../agent/edge
         ../../../agent/edge-protocol
       ];
@@ -144,6 +146,7 @@ in
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
     fleet.statePaths.${dataDir}.mode = "0700";
+    fleet.statePaths.${storeDir}.mode = "0700";
 
     # LAN only: never `allowedTCPPorts`, which would open it on every
     # interface. The tunnel's peers arrive through wg-easy's DNAT instead,
@@ -243,6 +246,9 @@ in
         WorkingDirectory = dataDir;
         Environment = [
           "DAEDALUS_EDGE_SOCKET=${edgeDir}/core.sock"
+          "DAEDALUS_CONTROLLER_STORE=${storeDir}/core.sqlite"
+          "DAEDALUS_CONTROLLER_SITE=${config.fleet.config.repo}/site"
+          "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ];
@@ -271,6 +277,7 @@ in
           dataDir
           controllerDir
           edgeDir
+          storeDir
         ];
         RestrictAddressFamilies = [
           "AF_UNIX"
