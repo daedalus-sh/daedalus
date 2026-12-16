@@ -25,11 +25,13 @@ export function openControllerRequest(path: string, method: string) {
 }
 
 // Request-local handoff. Parallel tabs must never borrow this choice.
-const metricInputs = new AsyncLocalStorage<'daily' | 'summary' | 'both' | 'history'>()
-export const withMetricInputs = <T>(
-  selection: 'daily' | 'summary' | 'both' | 'history',
-  run: () => T,
-): T => metricInputs.run(selection, run)
-export const controllerDaily = () => ['daily', 'both'].includes(metricInputs.getStore() ?? '')
-export const controllerSummary = () => ['summary', 'both'].includes(metricInputs.getStore() ?? '')
-export const controllerHistory = () => metricInputs.getStore() === 'history'
+type MetricInputs = 'daily' | 'summary' | 'both' | 'history' | 'current' | 'general'
+const metricInputs = new AsyncLocalStorage<MetricInputs>()
+export const withMetricInputs = <T>(selection: MetricInputs, run: () => T): T =>
+  metricInputs.run(selection, run)
+const hasInput = (a: MetricInputs, b: MetricInputs) =>
+  metricInputs.getStore() === a || metricInputs.getStore() === b
+export const controllerDaily = () => hasInput('daily', 'both')
+export const controllerSummary = () => hasInput('summary', 'both')
+export const controllerHistory = () => hasInput('history', 'general')
+export const controllerCurrent = () => hasInput('current', 'general')

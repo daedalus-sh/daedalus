@@ -24,6 +24,8 @@ import {
  * could, because most of it never leaves the house.
  */
 export type GeneralData = {
+  currentAsOf?: number
+  currentState?: 'pending' | 'available' | 'disabled' | 'unavailable'
   historyAsOf?: number
   historyState?:
     | 'pending'
@@ -120,7 +122,9 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
     publishing,
     tunnel,
   ] = await Promise.all([
-    ctx.prom.scalars({ ping: 'myspeed_ping', down: 'myspeed_download', up: 'myspeed_upload' }),
+    ctx.prom.controllerCurrent
+      ? { ping: null, down: null, up: null }
+      : ctx.prom.scalars({ ping: 'myspeed_ping', down: 'myspeed_download', up: 'myspeed_upload' }),
     // MySpeed tests hourly, so an hourly step is the native resolution — a
     // finer one would just carry each sample forward and draw stairs.
     ctx.prom.controllerHistory
@@ -130,16 +134,18 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
           ctx.prom.series('myspeed_upload', 7 * 24 * 60, 3600),
           ctx.prom.series('myspeed_ping', 7 * 24 * 60, 3600),
         ]),
-    ctx.prom.scalars({
-      // Bits, because a link is sold and negotiated in bits and the speed
-      // test reports bits — the whole board would otherwise print two
-      // numbers eight times apart in the same unit column.
-      inMbps: `sum(rate(${nic('receive')}[5m])) * 8 / 1e6`,
-      outMbps: `sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`,
-      inDay: `sum(increase(${nic('receive')}[24h]))`,
-      outDay: `sum(increase(${nic('transmit')}[24h]))`,
-      linkMbps: 'max(node_network_speed_bytes{device!="lo"}) * 8 / 1e6',
-    }),
+    ctx.prom.controllerCurrent
+      ? { inMbps: null, outMbps: null, inDay: null, outDay: null, linkMbps: null }
+      : ctx.prom.scalars({
+          // Bits, because a link is sold and negotiated in bits and the speed
+          // test reports bits — the whole board would otherwise print two
+          // numbers eight times apart in the same unit column.
+          inMbps: `sum(rate(${nic('receive')}[5m])) * 8 / 1e6`,
+          outMbps: `sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`,
+          inDay: `sum(increase(${nic('receive')}[24h]))`,
+          outDay: `sum(increase(${nic('transmit')}[24h]))`,
+          linkMbps: 'max(node_network_speed_bytes{device!="lo"}) * 8 / 1e6',
+        }),
     ctx.prom.controllerHistory
       ? []
       : Promise.all([
@@ -147,7 +153,9 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
           ctx.prom.series(`sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`, 24 * 60, 300),
         ]),
     loadHops(ctx),
-    ctx.prom.scalar('sum(rate(traefik_service_requests_total[10m])) * 60'),
+    ctx.prom.controllerCurrent
+      ? null
+      : ctx.prom.scalar('sum(rate(traefik_service_requests_total[10m])) * 60'),
     // One number wanted out of it — the router count — and it is a call to a container on the same private bridge, so it costs
     // less than the prometheus query that would half-answer it.
     getJson<{ http?: { routers?: { total?: number } } }>('http://traefik:8080/api/overview'),
@@ -155,7 +163,7 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
       ? []
       : ctx.prom.series('sum(rate(traefik_service_requests_total[5m])) * 60', 6 * 60, 120),
     loadAsked(ctx),
-    loadServiceTraffic(ctx),
+    ctx.prom.controllerCurrent ? [] : loadServiceTraffic(ctx),
     loadRouter(ctx),
     publishingFacts(),
     // Cloudflare's own view of the tunnel, for exactly one field. cloudflared
@@ -172,6 +180,7 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
   ])
 
   return {
+    ...(ctx.prom.controllerCurrent ? { currentState: 'pending' as const } : {}),
     ...(ctx.prom.controllerHistory ? { historyState: 'pending' as const } : {}),
     wire: {
       inMbps: wire.inMbps,
@@ -272,8 +281,8 @@ const HOPS = [
 
 async function loadHops(ctx: Ctx): Promise<Hop[]> {
   const [up, rtt, history] = await Promise.all([
-    ctx.prom.vector('network_hop_up'),
-    ctx.prom.vector('network_hop_rtt_seconds * 1000'),
+    ctx.prom.controllerCurrent ? [] : ctx.prom.vector('network_hop_up'),
+    ctx.prom.controllerCurrent ? [] : ctx.prom.vector('network_hop_rtt_seconds * 1000'),
     ctx.prom.controllerHistory
       ? []
       : Promise.all(

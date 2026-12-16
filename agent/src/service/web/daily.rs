@@ -26,7 +26,26 @@ struct Authorized(Daily, Value);
 
 const CHALLENGE: &str = "x-controller-daily";
 
+#[derive(Default)]
+pub(super) struct Inputs {
+    daily: Option<PathBuf>,
+    summary: Option<PathBuf>,
+    history: Option<PathBuf>,
+    current: Option<PathBuf>,
+}
+impl Inputs {
+    pub(super) fn configured() -> Self {
+        let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
+        Self {
+            daily: socket("DAILY"),
+            summary: socket("SUMMARY"),
+            history: socket("HISTORY"),
+            current: socket("CURRENT"),
+        }
+    }
+}
 pub(super) struct Selection {
+    current: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
@@ -36,35 +55,36 @@ pub(super) struct Selection {
     query: Daily,
 }
 impl Selection {
-    pub(super) fn new(
-        daily: Option<&Path>,
-        summary: Option<&Path>,
-        history: Option<&Path>,
-        msg: &Envelope,
-    ) -> Option<Self> {
+    pub(super) fn new(inputs: &Inputs, msg: &Envelope) -> Option<Self> {
         if msg.id != TAB {
             return None;
         }
-        let (daily, summary, history, prefix) =
-            if msg.input == json!({"module":"network","tab":"general"}) {
-                (None, None, Some(history?), "history-")
-            } else if msg.input == json!({"module":"network","tab":"proxy"}) {
-                let prefix = match (daily, summary) {
-                    (None, None) => return None,
-                    (Some(_), None) => "",
-                    (None, Some(_)) => "summary-",
-                    (Some(_), Some(_)) => "both-",
-                };
-                (daily, summary, None, prefix)
-            } else {
-                return None;
-            };
+        let general = msg.input == json!({"module":"network","tab":"general"});
+        let proxy = msg.input == json!({"module":"network","tab":"proxy"});
+        let prefix = if general {
+            match (inputs.history.is_some(), inputs.current.is_some()) {
+                (false, false) => return None,
+                (true, false) => "history-",
+                (false, true) => "current-",
+                (true, true) => "general-",
+            }
+        } else if proxy {
+            match (inputs.daily.is_some(), inputs.summary.is_some()) {
+                (false, false) => return None,
+                (true, false) => "",
+                (false, true) => "summary-",
+                (true, true) => "both-",
+            }
+        } else {
+            return None;
+        };
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
-            daily: daily.map(Path::to_owned),
-            history: history.map(Path::to_owned),
-            summary: summary.map(Path::to_owned),
+            daily: inputs.daily.clone().filter(|_| proxy),
+            summary: inputs.summary.clone().filter(|_| proxy),
+            history: inputs.history.clone().filter(|_| general),
+            current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
             start: std::time::Instant::now(),
@@ -129,8 +149,15 @@ pub(super) async fn compose(
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    if let Some(path) = selected.history {
-        history::populate(&mut reply["value"]["data"], path, selected.query).await?;
+    if selected.history.is_some() || selected.current.is_some() {
+        let data = &mut reply["value"]["data"];
+        ensure!(data["tab"] == "general", "unexpected network response");
+        if let Some(path) = selected.history {
+            history::populate(data, path, selected.query).await?;
+        }
+        if let Some(path) = selected.current {
+            current::populate(data, path, selected.query).await?;
+        }
     } else {
         let grant = authorized(selected.query, &selected.id, &reply)?;
         let data = &mut reply["value"]["data"];
@@ -176,6 +203,7 @@ pub(super) async fn compose(
     ))
 }
 
+mod current;
 mod history;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,
@@ -205,7 +233,7 @@ async fn read_fixed(socket: PathBuf, frame: [u8; 16], limit: usize) -> Result<Ve
 }
 async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
     let body = read_fixed(socket, q.encode(), LIMIT).await?;
-    Projection::reply(&body).context("invalid summary")
+    q.reply(&body).context("invalid summary")
 }
 // This joins inventory for display only. It makes no TLS trust decisions.
 fn covers(san: &str, host: &str) -> bool {
@@ -531,9 +559,10 @@ mod tests {
     }
     fn selected(path: &Path) -> Selection {
         Selection::new(
-            Some(path),
-            None,
-            None,
+            &Inputs {
+                daily: Some(path.to_owned()),
+                ..Default::default()
+            },
             &Envelope {
                 id: TAB.into(),
                 request_id: "id".into(),
@@ -639,7 +668,7 @@ mod tests {
         assert!(data["traffic"]["open"].is_null());
         assert!(data.get("routerNames").is_none());
         data["routerNames"] = json!([["a", "b"], ["c"], []]);
-        let p=Projection::reply(br#"[{"field":"router","label":"a","value":4},{"field":"router","label":"b","value":3},{"field":"router","label":"c","value":0},{"field":"cn","label":"x","sans":"*.example,a.example","value":1800000000},{"field":"p95","value":0.25},{"field":"open","value":0},{"field":"tls_version","label":"1.3","value":3},{"field":"tls_version","label":"1.2","value":1}]"#).unwrap();
+        let p=Summary::new(Daily::now(1800000000).unwrap()).reply(br#"[{"field":"router","label":"a","value":4},{"field":"router","label":"b","value":3},{"field":"router","label":"c","value":0},{"field":"cn","label":"x","sans":"*.example,a.example","value":1800000000},{"field":"p95","value":0.25},{"field":"open","value":0},{"field":"tls_version","label":"1.3","value":3},{"field":"tls_version","label":"1.2","value":1}]"#).unwrap();
         populate(data, "available", p).unwrap();
         assert!(data.get("routerNames").is_none());
         assert_eq!(data["routes"][0]["requests"], 7.0);

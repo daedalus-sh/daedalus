@@ -16,6 +16,7 @@
       "network.proxy.daily"
       "network.proxy.summary"
       "network.general.history"
+      "network.general.current"
     ];
     modules = {
       factorio = {

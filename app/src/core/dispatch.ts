@@ -89,20 +89,24 @@ async function invoke(
     if (challenge !== null) {
       if (
         id !== 'tab.read' ||
-        !/^(?:summary-|both-|history-)?[a-f0-9]{32}$/.test(challenge) ||
+        !/^(?:summary-|both-|history-|current-|general-)?[a-f0-9]{32}$/.test(challenge) ||
         !isRecord(body.input) ||
         body.input.module !== 'network' ||
-        body.input.tab !== (challenge.startsWith('history-') ? 'general' : 'proxy') ||
+        body.input.tab !== (/^(history|current|general)-/.test(challenge) ? 'general' : 'proxy') ||
         Object.keys(body.input).length !== 2
       )
         return reject(403)
-      const selection = challenge.startsWith('history-')
-        ? 'history'
-        : challenge.startsWith('both-')
-          ? 'both'
-          : challenge.startsWith('summary-')
-            ? 'summary'
-            : 'daily'
+      const selection = challenge.startsWith('general-')
+        ? 'general'
+        : challenge.startsWith('current-')
+          ? 'current'
+          : challenge.startsWith('history-')
+            ? 'history'
+            : challenge.startsWith('both-')
+              ? 'both'
+              : challenge.startsWith('summary-')
+                ? 'summary'
+                : 'daily'
       const value = await withMetricInputs(selection, call)
       if (owner !== null) {
         const current = await authorize()

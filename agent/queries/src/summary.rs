@@ -1,4 +1,4 @@
-//! Eleven fixed Network Proxy projections sharing one evaluation timestamp.
+//! Fixed Network projections sharing one evaluation timestamp.
 //! The socket carries no expressions, metric names or user-supplied filters.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,19 +23,93 @@ const QUERIES: [(&str, &str); 11] = [
 ];
 
 #[derive(Clone, Copy, Debug)]
-pub struct Summary(u64);
+pub struct Summary(u64, Group);
+
+#[derive(Debug, Clone, Copy)]
+enum Group {
+    Proxy,
+    General,
+}
+const CURRENT: &[u8; 8] = b"BOARD01\n";
+const GENERAL: [(&str, &str); 13] = [
+    ("ping", "myspeed_ping"),
+    ("down", "myspeed_download"),
+    ("up", "myspeed_upload"),
+    (
+        "inMbps",
+        r#"sum(rate(node_network_receive_bytes_total{device!="lo"}[5m])) * 8 / 1e6"#,
+    ),
+    (
+        "outMbps",
+        r#"sum(rate(node_network_transmit_bytes_total{device!="lo"}[5m])) * 8 / 1e6"#,
+    ),
+    (
+        "inDay",
+        r#"sum(increase(node_network_receive_bytes_total{device!="lo"}[24h]))"#,
+    ),
+    (
+        "outDay",
+        r#"sum(increase(node_network_transmit_bytes_total{device!="lo"}[24h]))"#,
+    ),
+    (
+        "linkMbps",
+        r#"max(node_network_speed_bytes{device!="lo"}) * 8 / 1e6"#,
+    ),
+    (
+        "proxyRpm",
+        "sum(rate(traefik_service_requests_total[10m])) * 60",
+    ),
+    ("hopUp", r#"network_hop_up{hop=~"gateway|internet"}"#),
+    (
+        "hopRtt",
+        r#"network_hop_rtt_seconds{hop=~"gateway|internet"} * 1000"#,
+    ),
+    (
+        "incoming",
+        "sum by (name) (increase(container_network_receive_bytes_total[24h]))",
+    ),
+    (
+        "outgoing",
+        "sum by (name) (increase(container_network_transmit_bytes_total[24h]))",
+    ),
+];
+impl Group {
+    fn queries(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Group::Proxy => &QUERIES,
+            Group::General => &GENERAL,
+        }
+    }
+}
 impl Summary {
     pub fn new(time: super::Daily) -> Self {
-        Self(time.0)
+        Self(time.0, Group::Proxy)
+    }
+    pub fn general(time: super::Daily) -> Self {
+        Self(time.0, Group::General)
+    }
+    pub fn reply(self, bytes: &[u8]) -> Option<Projection> {
+        Projection::parse(bytes, self.1)
     }
     pub fn encode(self) -> [u8; 16] {
-        super::frame(MAGIC, self.0)
+        super::frame(
+            match self.1 {
+                Group::Proxy => MAGIC,
+                Group::General => CURRENT,
+            },
+            self.0,
+        )
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        super::decode(MAGIC, frame, now).map(Self)
+        super::decode(MAGIC, frame, now)
+            .map(|t| Self(t, Group::Proxy))
+            .or_else(|| super::decode(CURRENT, frame, now).map(|t| Self(t, Group::General)))
     }
     pub fn path(self) -> String {
-        let url = format!("/api/v1/query?query={}", super::encoded_group(&QUERIES));
+        let url = format!(
+            "/api/v1/query?query={}",
+            super::encoded_group(self.1.queries())
+        );
         format!("{url}&time={}", self.0)
     }
     pub fn project(self, bytes: &[u8]) -> Option<Vec<u8>> {
@@ -58,7 +132,11 @@ impl Summary {
                 Some(
                     sample
                         .metric
-                        .get(&field)
+                        .get(match field.as_str() {
+                            "incoming" | "outgoing" => "name",
+                            "hopUp" | "hopRtt" => "hop",
+                            _ => field.as_str(),
+                        })
                         .cloned()
                         .unwrap_or_else(|| "?".into()),
                 )
@@ -79,7 +157,7 @@ impl Summary {
                 value,
             });
         }
-        if !valid(&rows) {
+        if !valid(&rows, self.1) {
             return None;
         }
         serde_json::to_vec(&rows).ok().filter(|v| v.len() <= LIMIT)
@@ -113,16 +191,37 @@ struct Row {
     value: Option<f64>,
 }
 fn scalar(key: &str) -> bool {
-    matches!(key, "rpm" | "open" | "p95" | "reloadAt" | "reloads")
+    matches!(
+        key,
+        "ping"
+            | "down"
+            | "up"
+            | "inMbps"
+            | "outMbps"
+            | "inDay"
+            | "outDay"
+            | "linkMbps"
+            | "proxyRpm"
+            | "rpm"
+            | "open"
+            | "p95"
+            | "reloadAt"
+            | "reloads"
+    )
 }
-fn valid(rows: &[Row]) -> bool {
+fn valid(rows: &[Row], group: Group) -> bool {
     let mut seen = BTreeSet::new();
     rows.len() <= 768
         && rows.iter().filter(|r| r.field == "cn").count() <= 64
         && rows.iter().filter(|r| r.field == "service").count() <= 8
         && rows.iter().all(|row| {
-            QUERIES.iter().any(|(k, _)| *k == row.field)
+            group.queries().iter().any(|(k, _)| *k == row.field)
                 && row.label.is_none() == scalar(&row.field)
+                && match row.field.as_str(){
+                    "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
+                    "incoming"|"outgoing"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
+                    _=>true,
+                }
                 && row
                     .label
                     .as_ref()
@@ -137,12 +236,16 @@ fn valid(rows: &[Row]) -> bool {
 #[derive(Default)]
 pub struct Projection(Vec<Row>);
 impl Projection {
-    pub fn reply(bytes: &[u8]) -> Option<Self> {
+    #[cfg(test)]
+    fn reply(bytes: &[u8]) -> Option<Self> {
+        Self::parse(bytes, Group::Proxy)
+    }
+    fn parse(bytes: &[u8], group: Group) -> Option<Self> {
         if bytes.len() > LIMIT {
             return None;
         }
         let rows: Vec<Row> = serde_json::from_slice(bytes).ok()?;
-        valid(&rows).then_some(Self(rows))
+        valid(&rows, group).then_some(Self(rows))
     }
     pub fn scalar(&self, name: &str) -> Option<f64> {
         self.0
@@ -187,6 +290,22 @@ mod tests {
             &json!({"status":"success","data":{"resultType":"vector","result":rows}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn current_is_distinct_from_proxy_and_drops_extra_labels() {
+        let q = Summary::general(super::super::Daily::now(1800000000).unwrap());
+        let q = Summary::decode(q.encode(), 1800000000).unwrap();
+        let raw=q.project(&body(json!([
+            {"metric":{"projection":"hopUp","hop":"gateway","private":"discard"},"value":[1800000000,"1"]},
+            {"metric":{"projection":"incoming","name":"demo"},"value":[1800000000,"100"]}
+        ]))).unwrap();
+        assert!(query().reply(&raw).is_none());
+        assert!(!std::str::from_utf8(&raw).unwrap().contains("discard"));
+        assert_eq!(q.reply(&raw).unwrap().bars("incoming"), [("demo", 100.)]);
+        assert!(q
+            .reply(br#"[{"field":"hopUp","label":"unexpected","value":1}]"#)
+            .is_none());
+        assert!(q.reply(br#"[{"field":"rpm","value":1}]"#).is_none());
     }
     #[test]
     fn reject_crossed_requests_and_bad_rows() {
