@@ -119,6 +119,7 @@ mod tests {
                         at_ns: ns.to_string(),
                         line: "ok".into(),
                         shortened: false,
+                        level: None,
                     }],
                 },
             ))

@@ -90,14 +90,46 @@ pub struct Read<'a> {
     end: u64,
     span: u64,
 }
+// Never pass arbitrary stream labels to the browser.
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Trace,
+    Debug,
+    Info,
+    Notice,
+    Warn,
+    Error,
+    Fatal,
+}
+
+impl Level {
+    fn parse(raw: &str) -> Option<Self> {
+        if raw.len() > 12 {
+            return None;
+        }
+        Some(match raw.to_ascii_lowercase().as_str() {
+            "trace" => Self::Trace,
+            "debug" => Self::Debug,
+            "info" | "information" => Self::Info,
+            "notice" => Self::Notice,
+            "warn" | "warning" => Self::Warn,
+            "error" | "err" => Self::Error,
+            "fatal" | "critical" | "crit" | "panic" | "alert" | "emerg" => Self::Fatal,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug)]
-#[serde(deny_unknown_fields)]
-#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Entry {
     // Decimal text preserves exact order across the JavaScript boundary.
     pub at_ns: String,
     pub line: String,
     pub shortened: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Level>,
 }
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -180,7 +212,11 @@ impl<'a> Read<'a> {
                 }
                 let shortened = at != clean.len();
                 clean.truncate(at);
-                Some((clean, shortened))
+                Some((
+                    clean,
+                    shortened,
+                    labels.get("level").and_then(|v| Level::parse(v)),
+                ))
             },
         )?;
         rows.sort_by_key(|row| std::cmp::Reverse(row.0));
@@ -194,11 +230,12 @@ impl<'a> Read<'a> {
         rows.truncate(MAX_LINES);
         let mut entries = Vec::with_capacity(rows.len());
         let mut budget = MAX_REPLY - 64;
-        for (at, (line, shortened)) in rows {
+        for (at, (line, shortened, level)) in rows {
             let entry = Entry {
                 at_ns: at.to_string(),
                 line,
                 shortened,
+                level,
             };
             let len = serde_json::to_vec(&entry).ok()?.len() + 1;
             if len > budget {
@@ -225,6 +262,26 @@ mod tests {
     }
     fn row(ns: u64, s: &str) -> (String, String) {
         ((END * 1_000_000_000 - ns).to_string(), s.to_string())
+    }
+    #[test]
+    fn emits_only_known_levels() {
+        let target = Source::Stack("demo".into());
+        let allowed = BTreeSet::from([target.clone()]);
+        let read = Read::history(&allowed, &target, "", Window::Hour, END).unwrap();
+        for (level, expected) in [
+            ("WARNING", Some(Level::Warn)),
+            ("err", Some(Level::Error)),
+            ("private-label", None),
+        ] {
+            let mut data: serde_json::Value =
+                serde_json::from_slice(&body("stack", "demo", vec![row(1, "ok")])).unwrap();
+            data["data"]["result"][0]["stream"]["level"] = json!(level);
+            let page = read.project(&serde_json::to_vec(&data).unwrap()).unwrap();
+            assert_eq!(page.entries[0].level, expected);
+            assert!(!serde_json::to_string(&page)
+                .unwrap()
+                .contains("private-label"));
+        }
     }
     #[test]
     fn source_and_filter_belong_to_the_approved_read() {

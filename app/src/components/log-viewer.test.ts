@@ -28,3 +28,54 @@ it('refuses interrupted or skipped frames', async () => {
     await expect(readPages(stream(data), vi.fn())).rejects.toThrow()
   }
 })
+
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { LogLine } from './log-viewer'
+import { matchesField, parseLog } from './log-viewer-format'
+
+it('filters decoded JSON and quoted logfmt without searching the request payload', () => {
+  const json = parseLog('{"level":"warn","status":503,"ctx":{"id":"z"}}')
+  expect(json.level).toBe('warn')
+  expect(matchesField(json.fields, 'status=503')).toBe(true)
+  expect(matchesField(json.fields, 'status=50')).toBe(false)
+  expect(matchesField(json.fields, 'ctx')).toBe(true)
+  const log = parseLog('ts=0 level=error msg="a=b \\"test\\"" id=1 id=2')
+  expect(log.level).toBe('error')
+  expect(matchesField(log.fields, 'msg=a=b "test"')).toBe(true)
+  expect(matchesField(log.fields, 'id=2')).toBe(true)
+  expect(parseLog('info no errors', 'warn').level).toBe('warn')
+  expect(parseLog('not an error').level).toBe('other')
+  expect(parseLog('{"broken":').fields).toEqual([])
+  expect(parseLog('x=1 '.repeat(300)).fields.length).toBe(64)
+})
+it('uses text for hostile markup and highlights literal matches in the original line', () => {
+  const line = 'level=error msg="<script>.*</script>"'
+  const row = { ...entry, line, id: 1, ...parseLog(line) }
+  const html = renderToStaticMarkup(
+    createElement(LogLine, { row, filter: '.*', onField: () => {} }),
+  )
+  expect(html).toContain('text-danger')
+  expect(html).toContain('<details')
+  expect(html).toContain('>.*</mark>')
+  expect(html).not.toContain('<script>')
+})
+it('rejects an arbitrary label before publishing the page', async () => {
+  const data = JSON.stringify({ entries: [{ ...entry, level: 'constructor' }], truncated: false })
+  const receive = vi.fn()
+  await expect(readPages(stream(data + '\n'), receive)).rejects.toThrow()
+  expect(receive).not.toHaveBeenCalled()
+})
+
+it('delivers a live batch before the HTTP response closes', async () => {
+  const pipe = new TransformStream<Uint8Array>()
+  const writer = pipe.writable.getWriter()
+  const receive = vi.fn()
+  const done = readPages(pipe.readable, receive)
+  const encoder = new TextEncoder()
+  await writer.write(encoder.encode(page))
+  await writer.write(encoder.encode(batch(1)))
+  expect(receive).toHaveBeenCalledTimes(2)
+  await writer.close()
+  await done
+})

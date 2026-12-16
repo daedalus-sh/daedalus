@@ -117,6 +117,7 @@ mod tests {
                     at_ns: v.to_string(),
                     line: "ok".into(),
                     shortened: false,
+                    level: None,
                 })
                 .collect(),
             truncated,
