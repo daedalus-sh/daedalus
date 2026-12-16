@@ -262,6 +262,8 @@ in
           networkVariant = "ordinary";
           volumes = [ "${metricsDir}:/run/queries:rw" ];
           extraOptions = [
+            # Forward SIGTERM to the reader. A bare PID 1 ignores its default action.
+            "--init"
             "--cap-drop=ALL"
             "--read-only"
             "--read-only-tmpfs=false"
