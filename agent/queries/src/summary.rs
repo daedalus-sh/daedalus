@@ -40,6 +40,7 @@ enum Group {
     Probes,
     Logs,
     Minecraft,
+    Gateway,
     Downloads,
     Factorio,
     Status,
@@ -119,6 +120,15 @@ const GENERAL: [(&str, &str); 13] = [
         "sum by (name) (increase(container_network_transmit_bytes_total[24h]))",
     ),
 ];
+// Keep totals separate until after the ledger resolves rotations. Restrict
+// the tool series to MCP, and never forward arbitrary credential labels.
+const GATEWAY:&[(&str,&str)]=&[
+    ("inFlight","sum(litellm_in_flight_requests)"),
+    ("latSum",r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#),
+    ("latCount",r#"sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count{hashed_api_key=~"[0-9a-f]{64}|litellm_proxy_master_key|litellm-internal-health-check|None"}[14d]))"#),
+    ("toolMean",r#"sum by (model) (increase(litellm_request_total_latency_metric_sum{model=~"MCP: .+"}[14d])) / sum by (model) (increase(litellm_request_total_latency_metric_count{model=~"MCP: .+"}[14d]))"#),
+    ("overhead","sum(increase(litellm_overhead_latency_metric_sum[14d])) / sum(increase(litellm_overhead_latency_metric_count[14d]))"),
+];
 const GROUPS: &[Group] = &[
     Group::Postgres,
     Group::Garage,
@@ -135,6 +145,7 @@ const GROUPS: &[Group] = &[
     Group::Probes,
     Group::Logs,
     Group::Minecraft,
+    Group::Gateway,
     Group::Downloads,
     Group::Factorio,
     Group::Status,
@@ -160,6 +171,7 @@ impl Group {
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
             Group::Minecraft => b"MCPINGS\n",
+            Group::Gateway => b"LLMSTAT\n",
             Group::Downloads => b"DLTUNNL\n",
             Group::Factorio => b"FACTRUN\n",
             Group::Status => b"DOTSTAT\n",
@@ -179,6 +191,7 @@ impl Group {
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
+            Group::Gateway=>GATEWAY,
             Group::Downloads=>&[("vpn","min by (job) (gluetun_vpn_status)")],
             Group::Factorio=>&[("factorioUp",r#"max(container_up{name="factorio"})"#)],
             Group::Minecraft=>&[
@@ -329,6 +342,9 @@ impl Summary {
     pub fn minecraft(time: super::Daily) -> Self {
         Self(time.0, Group::Minecraft)
     }
+    pub fn gateway(time: super::Daily) -> Self {
+        Self(time.0, Group::Gateway)
+    }
     pub fn downloads(time: super::Daily) -> Self {
         Self(time.0, Group::Downloads)
     }
@@ -436,6 +452,8 @@ impl Summary {
                             | "quotaBytes" | "keys" => "bucket",
                             "readBytes" | "writtenBytes" | "utilPct" => "device",
                             "limit" | "usage" | "killed" => "name",
+                            "latSum" | "latCount" => "hashed_api_key",
+                            "toolMean" => "model",
                             "reported" => "server_version",
                             "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
                             "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
@@ -538,6 +556,7 @@ struct Row {
 fn scalar(group: Group, key: &str) -> bool {
     match group {
         Group::Status => return matches!(key, "interceptScrape" | "gamePing" | "gameScrape"),
+        Group::Gateway => return matches!(key, "inFlight" | "overhead"),
         Group::Minecraft => return key != "reported",
         Group::Factorio => return true,
         Group::Metrics => return key != "scrapes",
@@ -649,6 +668,8 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && row.label.is_none() == scalar(group,&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
+                    "latSum"|"latCount"=>row.label.as_deref().is_some_and(|key|matches!(key,"litellm_proxy_master_key"|"litellm-internal-health-check"|"None")||(key.len()==64 && key.bytes().all(|b|b.is_ascii_hexdigit()))),
+                    "toolMean"=>row.label.as_deref().is_some_and(|label|label.starts_with("MCP: ")),
                     "reported"|"probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),

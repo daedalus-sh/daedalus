@@ -1,3 +1,4 @@
+import { hash as fingerprint } from 'node:crypto'
 import type { Ctx, Gateway } from '../../../core/ctx'
 import {
   type CommitGap,
@@ -47,6 +48,8 @@ type Caller = Volume & {
 }
 
 export type LitellmData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   /** `https://<hostname>`, as the box publishes it; the admin UI is under `/ui`. */
   url: string
   /**
@@ -159,6 +162,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
   const url = ctx.hosts.base('litellm')
   const gateway = ctx.gateway
   if (gateway === null) return notConfigured(url)
+  const delegated = ctx.prom.controllerMetric === 'gateway'
   const auth = { headers: { Authorization: `Bearer ${gateway.apiKey}` } }
 
   // Every day in the window, oldest first — the chart's x axis, independent of
@@ -197,7 +201,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
       // many releases behind" there is a second, sharper question only the
       // registry can answer: has the channel moved on from the pin at all.
       imageFreshness('litellm'),
-      ctx.prom.scalar('sum(litellm_in_flight_requests)'),
+      delegated ? null : ctx.prom.scalar('sum(litellm_in_flight_requests)'),
       // The histogram's own sum and count, kept APART rather than divided in
       // PromQL. Two keys can share a display name — a rotation leaves the old
       // hash in the ledger under the same alias as the new one — and averaging
@@ -209,29 +213,37 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
       // and all (`litellm_proxy_master_key`). The `api_key_alias` label would
       // have to be matched against a name this file invents, and reports "None"
       // for exactly the keys whose names it invents.
-      ctx.prom.bars(
-        `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))`,
-        'hashed_api_key',
-      ),
-      ctx.prom.bars(
-        `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
-        'hashed_api_key',
-      ),
+      delegated
+        ? []
+        : ctx.prom.bars(
+            `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))`,
+            'hashed_api_key',
+          ),
+      delegated
+        ? []
+        : ctx.prom.bars(
+            `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
+            'hashed_api_key',
+          ),
       // Tool calls are filed under the `model` label as `MCP: <server>-<tool>`,
       // alongside the real models — which is why every other query here joins on
       // `requested_model` instead. Here it is the label wanted.
-      ctx.prom.bars(
-        `sum by (model) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))` +
-          ` / sum by (model) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
-        'model',
-      ),
+      delegated
+        ? []
+        : ctx.prom.bars(
+            `sum by (model) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))` +
+              ` / sum by (model) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
+            'model',
+          ),
       // What the gateway costs, separated from what the model costs. Every other
       // latency figure on this page is end-to-end and therefore mostly the
       // model server; this is the part that is actually attributable to litellm.
-      ctx.prom.scalar(
-        `sum(increase(litellm_overhead_latency_metric_sum[${RANGE}]))` +
-          ` / sum(increase(litellm_overhead_latency_metric_count[${RANGE}]))`,
-      ),
+      delegated
+        ? null
+        : ctx.prom.scalar(
+            `sum(increase(litellm_overhead_latency_metric_sum[${RANGE}]))` +
+              ` / sum(increase(litellm_overhead_latency_metric_count[${RANGE}]))`,
+          ),
     ])
 
   // Order is not read off this list — the chart's axis is `dates` and
@@ -259,6 +271,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
     days: daily.length,
   }
 
+  const links = delegated ? new Map<string, string[]>() : undefined
   const { callers, rejected } = callersOf(
     days,
     latSum,
@@ -269,6 +282,7 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
     keys === null || (keys.total_pages ?? 1) > 1
       ? null
       : new Set((keys.keys ?? []).map((k) => k.token ?? '')),
+    links,
   )
 
   const toolMs = new Map(toolLatency.map((t) => [t.label, t.value * 1000]))
@@ -292,6 +306,13 @@ export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
   return {
     url,
     configured: true,
+    // Private response only. Match the final sorted list, excluding rejected callers.
+    ...(links
+      ? {
+          metricsState: 'pending' as const,
+          callerLinks: callers.map((c) => links.get(c.name) ?? []),
+        }
+      : {}),
     version,
     gap: await versionGap('BerriAI/litellm', version),
     freshness,
@@ -426,6 +447,7 @@ function callersOf(
   latCount: { label: string; value: number }[],
   /** Null when the live-key list could not be established — see the caller. */
   liveKeys: Set<string> | null,
+  links?: Map<string, string[]>,
 ): { callers: Caller[]; rejected: LitellmData['rejected'] } {
   const sums = new Map(latSum.map((r) => [r.label, r.value]))
   const counts = new Map(latCount.map((r) => [r.label, r.value]))
@@ -472,6 +494,11 @@ function callersOf(
       // latency counted nine times.
       if (!seen.has(hash)) {
         seen.add(hash)
+        if (links) {
+          const keys = links.get(name) ?? []
+          keys.push(fingerprint('sha256', hash))
+          links.set(name, keys)
+        }
         at.latSum += sums.get(hash) ?? 0
         at.latCount += counts.get(hash) ?? 0
       }

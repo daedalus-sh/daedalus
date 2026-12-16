@@ -231,6 +231,7 @@ pub(super) async fn compose(
 
 mod current;
 mod database;
+mod gateway;
 mod hardware;
 mod history;
 mod inbound;

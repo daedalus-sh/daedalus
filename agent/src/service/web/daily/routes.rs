@@ -19,6 +19,13 @@ pub(super) struct Route {
 
 const ROUTES: &[Route] = &[
     Route::new(
+        "ai",
+        "gateway",
+        "gateway-",
+        "GATEWAY_METRICS",
+        Instant(instant::Tab::Gateway),
+    ),
+    Route::new(
         "media",
         "downloaders",
         "downloaders-",

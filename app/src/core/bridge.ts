@@ -47,6 +47,7 @@ const selections = [
   ['gaming', 'minecraft-', 'minecraft', 'minecraft'],
   ['gaming', 'factorio-', 'factorio', 'factorio'],
   ['media', 'downloaders-', 'downloaders', 'downloaders'],
+  ['ai', 'gateway-', 'gateway', 'gateway'],
   ['media', 'jellyfin-', 'jellyfin', 'jellyfin'],
   ['media', 'calibre-', 'calibre', 'calibre'],
   ['home', 'photos-', 'photos', 'photos'],

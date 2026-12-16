@@ -2,6 +2,7 @@
 use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum Tab {
+    Gateway,
     Downloads,
     Factorio,
     Postgres,
@@ -17,6 +18,10 @@ pub(super) enum Tab {
 impl Tab {
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
         let q = match self {
+            Self::Gateway if data["configured"] == false && data.get("callerLinks").is_none() => {
+                return Ok(())
+            }
+            Self::Gateway => Summary::gateway(time),
             Self::Downloads => Summary::downloads(time),
             Self::Factorio => Summary::factorio(time),
             Self::Postgres => Summary::postgres(time),
@@ -32,6 +37,7 @@ impl Tab {
         ensure!(
             data["metricsState"] == "pending"
                 && match self {
+                    Self::Gateway => gateway::pending(data),
                     Self::Downloads =>
                         data["vpn"].is_object()
                             && data["vpn"]["up"].is_null()
@@ -81,6 +87,7 @@ impl Tab {
         data["metricsState"] = json!(state);
         data["metricsAsOf"] = json!(time.as_of());
         match self {
+            Self::Gateway => gateway::populate(data, &p)?,
             Self::Downloads => {
                 let job = job
                     .as_ref()

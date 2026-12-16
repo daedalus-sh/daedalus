@@ -176,6 +176,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       ['minecraft', 'gaming', 'media'],
       ['factorio', 'gaming', 'network'],
       ['downloaders', 'media', 'network'],
+      ['gateway', 'ai', 'network'],
       ['jellyfin', 'media', 'home'],
     ] as const) {
       expect((await load(tab, true, tab + '-', wrong)).status).toBe(403)

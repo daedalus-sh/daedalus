@@ -46,6 +46,7 @@ let
     "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
     "gaming.factorio.metrics" = "FACTORIO_METRICS";
     "media.downloaders.metrics" = "DOWNLOADS_METRICS";
+    "ai.gateway.metrics" = "GATEWAY_METRICS";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";

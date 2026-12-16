@@ -28,6 +28,7 @@
       "gaming.factorio.metrics"
       "actions.runners.host"
       "media.downloaders.metrics"
+      "ai.gateway.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"
