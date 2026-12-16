@@ -42,6 +42,7 @@ it('uses the tenant owner for both the control API and the status series', () =>
   const b = vpnEgress({ ...legacy, container: 'other', tenants: ['other'] }, 'b')
   const lookup = (id: string) => tenantTunnel([b, a], id, 'http://host')
   expect(lookup('worker')).toEqual({
+    job: 'job',
     origin: 'http://exit-a:8000',
     status: 'gluetun_vpn_status{job="job"}',
   })

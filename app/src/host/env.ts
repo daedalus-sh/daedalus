@@ -273,6 +273,11 @@ export const SCHEMA = {
     about: 'The host builder’s redacted logs.',
     source: `${DAEDALUS}, once the GitHub App exists`,
   },
+  RUNNER_HOST_FACTS: {
+    kind: 'string',
+    about: 'Use the local Rust controller for the Actions host identity during migration.',
+    source: DAEDALUS,
+  },
   CONTROLLER_SOCKET: {
     kind: 'path',
     about: 'The controller’s local API socket (host/controller/client.ts).',

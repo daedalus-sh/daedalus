@@ -19,6 +19,13 @@ pub(super) struct Route {
 
 const ROUTES: &[Route] = &[
     Route::new(
+        "media",
+        "downloaders",
+        "downloaders-",
+        "DOWNLOADS_METRICS",
+        Instant(instant::Tab::Downloads),
+    ),
+    Route::new(
         "gaming",
         "minecraft",
         "minecraft-",

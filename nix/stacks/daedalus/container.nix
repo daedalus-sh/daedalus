@@ -162,6 +162,7 @@ in
             # the directory itself, read-only, never the repository root.
             SITE_PATH = "/site";
             # The controller's local API (controller.nix), mounted below.
+            RUNNER_HOST_FACTS = lib.optionalString (builtins.elem "actions.runners.host" config.fleet.daedalus.rustInputs) "1";
             CONTROLLER_SOCKET = "/controller/api.sock";
             CONTROLLER_WEB_LEGACY = lib.optionalString config.fleet.daedalus.privateWeb "/controller/legacy.sock";
             CONTROLLER_API_ONLY = lib.optionalString config.fleet.daedalus.privateWeb "1";

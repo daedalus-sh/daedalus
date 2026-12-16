@@ -2,6 +2,7 @@
 use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum Tab {
+    Downloads,
     Factorio,
     Postgres,
     Garage,
@@ -16,6 +17,7 @@ pub(super) enum Tab {
 impl Tab {
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
         let q = match self {
+            Self::Downloads => Summary::downloads(time),
             Self::Factorio => Summary::factorio(time),
             Self::Postgres => Summary::postgres(time),
             Self::Garage => Summary::garage(time),
@@ -30,6 +32,12 @@ impl Tab {
         ensure!(
             data["metricsState"] == "pending"
                 && match self {
+                    Self::Downloads =>
+                        data["vpn"].is_object()
+                            && data["vpn"]["up"].is_null()
+                            && data
+                                .get("metricsJob")
+                                .is_some_and(|v| v.is_null() || v.is_string()),
                     Self::Factorio =>
                         data["live"].is_object() && data["live"]["containerUp"].is_null(),
                     Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
@@ -53,12 +61,37 @@ impl Tab {
                 },
             "unexpected instant metrics input"
         );
+        let job = if matches!(self, Self::Downloads) {
+            let job = data
+                .as_object_mut()
+                .and_then(|d| d.remove("metricsJob"))
+                .context("missing download owner")?;
+            if job.is_null() {
+                data["metricsState"] = json!("disabled");
+                data["metricsAsOf"] = json!(time.as_of());
+                return Ok(());
+            }
+            Some(job)
+        } else {
+            None
+        };
         let (state, p) = optional(Some(path), |socket| read_summary(socket, q))
             .await
             .expect("selected");
         data["metricsState"] = json!(state);
         data["metricsAsOf"] = json!(time.as_of());
         match self {
+            Self::Downloads => {
+                let job = job
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .context("invalid download owner")?;
+                data["vpn"]["up"] = json!(p
+                    .bars("vpn")
+                    .iter()
+                    .find(|(name, _)| *name == job)
+                    .map(|(_, v)| *v == 1.));
+            }
             Self::Factorio => {
                 data["live"]["containerUp"] = json!(p.scalar("factorioUp").map(|v| v >= 1.));
             }
@@ -72,5 +105,30 @@ impl Tab {
             Self::Garage => database::garage(data, &p, time)?,
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn download_status_never_discloses_its_selector_or_invents_an_owner() {
+        for job in [Value::Null, json!("declared")] {
+            let mut data = json!({"metricsState":"pending","metricsJob":job,"vpn":{"up":null,"country":"fixture","port":1234}});
+            Tab::Downloads
+                .populate(
+                    &mut data,
+                    "disabled".into(),
+                    Daily::now(1800000000).unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(data.get("metricsJob").is_none());
+            assert_eq!(data["metricsState"], "disabled");
+            assert_eq!(
+                data["vpn"],
+                json!({"up":null,"country":"fixture","port":1234})
+            );
+        }
     }
 }

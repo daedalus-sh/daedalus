@@ -40,6 +40,7 @@ enum Group {
     Probes,
     Logs,
     Minecraft,
+    Downloads,
     Factorio,
     Status,
     Storage(super::StorageRoot),
@@ -134,6 +135,7 @@ const GROUPS: &[Group] = &[
     Group::Probes,
     Group::Logs,
     Group::Minecraft,
+    Group::Downloads,
     Group::Factorio,
     Group::Status,
     Group::Storage(super::StorageRoot::Books),
@@ -158,6 +160,7 @@ impl Group {
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
             Group::Minecraft => b"MCPINGS\n",
+            Group::Downloads => b"DLTUNNL\n",
             Group::Factorio => b"FACTRUN\n",
             Group::Status => b"DOTSTAT\n",
             Group::Logs => b"LOGSHIP\n",
@@ -176,6 +179,7 @@ impl Group {
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
+            Group::Downloads=>&[("vpn","min by (job) (gluetun_vpn_status)")],
             Group::Factorio=>&[("factorioUp",r#"max(container_up{name="factorio"})"#)],
             Group::Minecraft=>&[
                 ("healthy","max(minecraft_status_healthy)"),
@@ -324,6 +328,9 @@ impl Summary {
     }
     pub fn minecraft(time: super::Daily) -> Self {
         Self(time.0, Group::Minecraft)
+    }
+    pub fn downloads(time: super::Daily) -> Self {
+        Self(time.0, Group::Downloads)
     }
     pub fn factorio(time: super::Daily) -> Self {
         Self(time.0, Group::Factorio)

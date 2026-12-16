@@ -265,32 +265,51 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
   }
 }
 
+// A controller can exist without Prometheus. A failed local read must
+// never invent a Linux/x86 runner or select the first remote scrape.
+export async function runnerHost(ctx: Pick<Ctx, 'controller' | 'env' | 'prom'>) {
+  if (ctx.env('RUNNER_HOST_FACTS') !== '1') {
+    const uname = await ctx.prom.vector('node_uname_info')
+    return {
+      os: 'linux' as const,
+      arch: uname[0]?.metric.machine ?? 'x86_64',
+      name: uname[0]?.metric.nodename ?? 'this box',
+      online: true,
+      agentVersion: null,
+    }
+  }
+  const info = await ctx.controller.call('system.info').catch(() => null)
+  return {
+    os: osOf(info?.os.os ?? ''),
+    arch: info?.os.arch || 'unknown',
+    name: info?.hostname || 'this box',
+    online: info ? true : null,
+    agentVersion: info?.version ?? null,
+  }
+}
+
 export async function loadRunners(ctx: Ctx): Promise<RunnersData> {
   const now = Date.now()
-  const [repos, nodes, uname, here] = await Promise.all([
+  const [repos, nodes, host, here] = await Promise.all([
     collect(ctx, now),
     listNodes(ctx).catch(() => []),
-    ctx.prom.vector('node_uname_info'),
+    runnerHost(ctx),
     loadHere(ctx, now),
   ])
   const demand = demandOf(repos, now)
   const files = assembleWorkflows(repos).totals
 
-  const boxArch = uname[0]?.metric.machine ?? 'x86_64'
-  const boxName = uname[0]?.metric.nodename ?? 'this box'
+  const osLabel = { linux: 'Linux', windows: 'Windows', macos: 'macOS', unknown: '' }[host.os]
   const machines: MachineRunner[] = [
     {
       id: 'box',
-      name: boxName,
-      os: 'linux',
-      arch: boxArch,
+      ...host,
       box: true,
-      online: true,
-      agentVersion: null,
       lastSeenAgo: null,
-      labels: ['self-hosted', 'Linux', archLabel(boxArch)],
-      demand: demand.linux.jobs,
-      minutes: demand.linux.minutes,
+      labels:
+        osLabel && host.arch !== 'unknown' ? ['self-hosted', osLabel, archLabel(host.arch)] : [],
+      demand: demand[host.os].jobs,
+      minutes: demand[host.os].minutes,
     },
     ...nodes
       // A phone builds nothing.

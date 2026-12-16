@@ -64,6 +64,7 @@ export function tenantTunnel(
   const owner = matches[0]
   if (!owner || matches.length !== 1) return null
   return {
+    job: owner.job,
     origin: controlOrigin(owner, hostOrigin),
     status: `gluetun_vpn_status{job=${JSON.stringify(owner.job)}}`,
   }

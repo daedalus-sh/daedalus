@@ -19,7 +19,9 @@ it.each([['shelfmark'], ['metube'], ['downloads']])(
       if (id !== only) throw Error(id)
       return 'https://example.invalid'
     }
+    const scalar = vi.fn()
     const ctx = {
+      prom: { scalar },
       hosts: { service: resolve, base: resolve },
       modules: { enabled: (id: string) => id === only },
     } as unknown as Ctx
@@ -31,5 +33,11 @@ it.each([['shelfmark'], ['metube'], ['downloads']])(
       shelfmark: only === 'shelfmark',
     })
     expect(data.shelfmark.mcp.enabled).toBe(false)
+    const selected = await loadDownloads({
+      ...ctx,
+      prom: { ...ctx.prom, controllerMetric: 'downloaders' },
+    })
+    expect(selected).toMatchObject({ metricsState: 'pending', metricsJob: null, vpn: { up: null } })
+    expect(scalar).not.toHaveBeenCalled()
   },
 )

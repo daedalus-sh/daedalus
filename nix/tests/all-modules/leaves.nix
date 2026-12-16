@@ -26,6 +26,8 @@
       "media.calibre.storage"
       "gaming.minecraft.metrics"
       "gaming.factorio.metrics"
+      "actions.runners.host"
+      "media.downloaders.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"

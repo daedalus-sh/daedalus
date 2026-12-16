@@ -45,6 +45,7 @@ let
     "media.calibre.storage" = "BOOKS_STORAGE";
     "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
     "gaming.factorio.metrics" = "FACTORIO_METRICS";
+    "media.downloaders.metrics" = "DOWNLOADS_METRICS";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";
@@ -57,7 +58,8 @@ let
     "network.outbound.metrics" = "OUTBOUND";
     "network.intercept.metrics" = "INTERCEPT";
   };
-  selectedMetrics = lib.unique config.fleet.daedalus.rustInputs;
+  selectedInputs = lib.unique config.fleet.daedalus.rustInputs;
+  selectedMetrics = builtins.filter (input: builtins.hasAttr input metricInputs) selectedInputs;
   metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
   metricsDir = "/run/daedalus-metrics";
   edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
@@ -196,7 +198,9 @@ in
   };
 
   options.fleet.daedalus.rustInputs = lib.mkOption {
-    type = lib.types.listOf (lib.types.enum (builtins.attrNames metricInputs));
+    type = lib.types.listOf (
+      lib.types.enum ((builtins.attrNames metricInputs) ++ [ "actions.runners.host" ])
+    );
     default = [ ];
     description = "Named web inputs served by the Rust controller after private tab authorization.";
   };
@@ -244,7 +248,7 @@ in
 
     assertions = [
       {
-        assertion = selectedMetrics == [ ] || privateWeb;
+        assertion = selectedInputs == [ ] || privateWeb;
         message = "Rust tab inputs require privateWeb.";
       }
       {
