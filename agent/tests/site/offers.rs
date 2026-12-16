@@ -23,11 +23,8 @@ fn access<'a>(
         revision: binding.revision,
         gateway: gateway_required.then_some("gateway"),
     };
-    let route = target.gateway.map_or(Route::Direct, Route::Gateway);
     let grant = granted.then_some(Grant {
-        alias: target.alias,
-        revision: target.revision,
-        route,
+        assignment: target,
         expires_at: 10,
     });
     let probe = Probe {

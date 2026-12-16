@@ -76,6 +76,7 @@ mod tests {
     }
 }
 
+pub mod gateway;
 pub mod operations;
 pub mod placement;
 pub mod record;

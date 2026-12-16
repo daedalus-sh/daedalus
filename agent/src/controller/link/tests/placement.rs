@@ -92,9 +92,7 @@ fn two_providers_never_choose_the_machine_by_arrival_order() {
         gateway: Some("gateway"),
     };
     let grant = Grant {
-        alias: "chat",
-        revision: 7,
-        route: Route::Gateway("gateway"),
+        assignment: binding,
         expires_at: 20,
     };
     let probe = Probe {

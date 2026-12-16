@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Ctx, Gateway } from '../core/ctx'
 import { isRecord } from '../lib/is-record'
 import {
+  apiBase,
   type LitellmRoute,
   type ProviderModel,
   routeFor,
@@ -145,9 +146,10 @@ function litellmClient(gateway: Gateway): GatewayClient {
       ...init,
       headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: 'error',
     })
     const text = await res.text()
-    if (!res.ok) throw new Error(`${path}: ${String(res.status)} ${text.slice(0, 200)}`)
+    if (!res.ok) throw new Error(`${path}: gateway returned ${String(res.status)}`)
     try {
       return JSON.parse(text) as unknown
     } catch {
@@ -155,7 +157,20 @@ function litellmClient(gateway: Gateway): GatewayClient {
     }
   }
   return {
-    info: async () => gatewayModelsOf(await call('/model/info', { method: 'GET' })),
+    info: async () => {
+      const body = await call('/model/info', { method: 'GET' })
+      const rows = gatewayModelsOf(body)
+      if (
+        !isRecord(body) ||
+        !Array.isArray(body.data) ||
+        rows.length !== body.data.length ||
+        new Set(rows.map((r) => r.id)).size !== rows.length ||
+        rows.some((r) => !r.id)
+      ) {
+        throw new Error('Gateway returned an incomplete route inventory')
+      }
+      return rows
+    },
     add: async (route) => {
       await call('/model/new', { method: 'POST', body: JSON.stringify(route) })
     },
@@ -210,13 +225,15 @@ export function planRoutes(input: {
       .filter((m) => m.tag !== null)
       .map((m) => [key(m.tag as NonNullable<GatewayModel['tag']>), m]),
   )
-  const taken = new Map<string, string>()
-  // Config routes hold their alias unless they dial the same upstream: the
-  // migration of a hand-written route to a synced one runs both under one
-  // name until the config line goes.
-  const config = new Map(
-    input.existing.filter((m) => m.tag === null).map((m) => [m.modelName, m.upstream]),
-  )
+  // An offline provider still owns its alias. Record every owner,
+  // including static routes, before considering any discovery results.
+  const owners = new Map<string, GatewayModel[]>()
+  const candidates = new Map<string, Desired[]>()
+  for (const m of input.existing) {
+    const group = owners.get(m.modelName) ?? []
+    group.push(m)
+    owners.set(m.modelName, group)
+  }
 
   for (const { provider, reading } of input.readings) {
     if (!provider.offered || !reading.reachable) continue
@@ -239,17 +256,24 @@ export function planRoutes(input: {
           : resolved
       if (!r.offer) continue
       const upstream = upstreamFor(r.mode, model.id)
-      const owner = taken.get(r.alias)
-      if (owner !== undefined) {
-        skipped.push({ alias: r.alias, why: `already ${owner}` })
-        continue
-      }
-      const cfg = config.get(r.alias)
-      if (cfg !== undefined && cfg !== upstream) {
-        skipped.push({ alias: r.alias, why: `a config.yaml route to ${cfg}` })
-        continue
-      }
       const tag = { node: provider.machine, kind: provider.kind, id: model.id }
+      const conflict = owners
+        .get(r.alias)
+        ?.find((held) =>
+          held.tag === null
+            ? held.upstream !== upstream || held.apiBase !== apiBase(provider.kind, provider.base)
+            : key(held.tag) !== key(tag),
+        )
+      if (conflict) {
+        skipped.push({
+          alias: r.alias,
+          why:
+            conflict.tag === null
+              ? `a config.yaml route to ${conflict.upstream} on another binding`
+              : 'reserved by another provider or model',
+        })
+        continue
+      }
       const route = routeFor({
         node: provider.machine,
         kind: provider.kind,
@@ -258,16 +282,28 @@ export function planRoutes(input: {
         alias: r.alias,
         maxContext: contextFor(model, reading, byTag.get(key(tag))),
       })
-      taken.set(r.alias, `${model.id} on ${provider.machineName}`)
-      desired.push({ route, provider })
+      const group = candidates.get(r.alias) ?? []
+      group.push({ route, provider })
+      candidates.set(r.alias, group)
     }
+  }
+  for (const [alias, group] of candidates) {
+    const first = group[0]
+    if (group.length === 1 && first) desired.push(first)
+    else skipped.push({ alias, why: 'multiple offers, select a unique alias' })
   }
   return { desired, skipped }
 }
 
 /** Whether a held route was written from exactly the desired one. */
 function sameRoute(have: GatewayModel, want: LitellmRoute): boolean {
-  return have.tag?.rev === revOf(want)
+  return (
+    have.tag?.rev === revOf(want) &&
+    have.modelInfo.mode === want.model_info.mode &&
+    have.modelName === want.model_name &&
+    have.upstream === want.litellm_params.model &&
+    have.apiBase === want.litellm_params.api_base
+  )
 }
 
 /**
@@ -294,36 +330,71 @@ export async function reconcile(
   const { desired, skipped } = planRoutes({ readings, policies, existing })
   summary.skipped = skipped
 
+  const contested = new Set(skipped.map((s) => s.alias))
   const wanted = new Map(desired.map((d) => [key(d.route.model_info.daedalus), d]))
-  const answered = new Set(
-    readings
-      .filter((r) => r.reading.reachable || !r.provider.offered)
-      .map((r) => `${r.provider.machine}/${r.provider.kind}`),
-  )
-  const known = new Set(readings.map((r) => `${r.provider.machine}/${r.provider.kind}`))
+  const reports = new Map(readings.map((r) => [`${r.provider.machine}/${r.provider.kind}`, r]))
 
+  const revisions = new Map<string, GatewayModel[]>()
+  for (const row of existing) {
+    if (!row.tag) continue
+    if (!row.dbModel)
+      throw new Error('Gateway ownership tag on a static route. No writes attempted.')
+    const k = key(row.tag)
+    const versions = revisions.get(k) ?? []
+    versions.push(row)
+    revisions.set(k, versions)
+  }
+  const settled = new Set<string>()
   for (const have of existing) {
     if (have.tag === null) continue
     const k = key(have.tag)
+    if (settled.has(k)) continue
     const want = wanted.get(k)
     if (want !== undefined) {
-      if (sameRoute(have, want.route)) summary.kept.push(want.route.model_name)
-      else {
-        // A change is the old route gone and a new one made, never
-        // /model/update: LiteLLM's update keeps a route's name and its mode
-        // whatever the body says (1.108: a chat route patched to `decisions`
-        // stayed `chat`), so a patch cannot be trusted to land.
-        await gw.remove(have.id)
-        await gw.add(stamped(want.route))
-        summary.updated.push(want.route.model_name)
+      // A previous add may have committed even if the reply was lost.
+      // Inspect all versions for this exact provider before writing again.
+      const prior = revisions.get(k) ?? [have]
+      const matches = prior.filter((m) => sameRoute(m, want.route))
+      if (matches.length > 1 || (prior.length > 1 && matches.length === 0)) {
+        throw new Error('Multiple conflicting gateway revisions. No replacement attempted.')
       }
+      let replacement = matches[0]
+      if (!replacement) {
+        // LiteLLM update cannot rename a model or change its mode. Leave
+        // the prior route intact until its replacement can be read back.
+        await gw.add(stamped(want.route))
+        const after = (await gw.info()).filter(
+          (m) => m.tag !== null && key(m.tag) === k && sameRoute(m, want.route),
+        )
+        replacement = after[0]
+        if (
+          after.length !== 1 ||
+          !replacement ||
+          !replacement.dbModel ||
+          replacement.id === have.id
+        ) {
+          throw new Error('Gateway did not confirm the replacement. Prior route retained.')
+        }
+      }
+      const stale = prior.filter((m) => m.id !== replacement.id)
+      for (const old of stale) await gw.remove(old.id)
+      if (stale.length) summary.updated.push(want.route.model_name)
+      else summary.kept.push(want.route.model_name)
+      settled.add(k)
       wanted.delete(k)
       continue
     }
     const owner = `${have.tag.node}/${have.tag.kind}`
-    // Gone from a provider that answered, switched off, or from a machine
-    // the box no longer knows: delete. Silent this tick: keep.
-    if (answered.has(owner) || !known.has(owner)) {
+    const report = reports.get(owner)
+    const id = have.tag.id
+    // An explicit revocation wins over a stale catalog and an alias clash.
+    const permitted = report?.provider.offered && policies(report.provider)?.[id]?.offer !== false
+    const retain =
+      permitted &&
+      (!report.reading.reachable ||
+        (contested.has(have.modelName) &&
+          report.reading.models.some((m) => m.id === id && m.downloaded)))
+    if (!retain) {
       await gw.remove(have.id)
       summary.deleted.push(have.modelName)
     } else {

@@ -33,9 +33,8 @@ pub enum Route<'a> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Grant<'a> {
-    pub alias: &'a str,
-    pub revision: u64,
-    pub route: Route<'a>,
+    /// Bind the entire assignment, even if two snapshots reuse a revision.
+    pub assignment: Assignment<'a>,
     pub expires_at: u64,
 }
 
@@ -74,10 +73,8 @@ pub fn resolve<'a>(
         || binding.model.is_empty()
         || binding.gateway == Some("")
         || binding.revision == 0
-        || grant.alias != binding.alias
-        || grant.revision != binding.revision
+        || grant.assignment != binding
         || now >= grant.expires_at
-        || route != grant.route
     {
         return Access::Denied;
     }
@@ -123,9 +120,7 @@ mod tests {
             gateway: Some("b"),
         };
         let grant = Grant {
-            alias: "chat",
-            revision: 7,
-            route,
+            assignment: binding,
             expires_at: 12,
         };
         let unknown = Offer {
@@ -153,10 +148,39 @@ mod tests {
             }
         );
         assert_eq!(check(grant, probe, true), Access::Denied);
+        for assignment in [
+            Assignment {
+                node: "other",
+                ..binding
+            },
+            Assignment {
+                model: "other",
+                ..binding
+            },
+            Assignment {
+                alias: "other",
+                ..binding
+            },
+        ] {
+            assert_eq!(
+                check(
+                    Grant {
+                        assignment,
+                        ..grant
+                    },
+                    probe,
+                    false
+                ),
+                Access::Denied
+            );
+        }
         assert_eq!(
             check(
                 Grant {
-                    route: Route::Direct,
+                    assignment: Assignment {
+                        gateway: None,
+                        ..binding
+                    },
                     ..grant
                 },
                 probe,
@@ -178,7 +202,10 @@ mod tests {
         assert_eq!(
             check(
                 Grant {
-                    revision: 6,
+                    assignment: Assignment {
+                        revision: 6,
+                        ..binding
+                    },
                     ..grant
                 },
                 probe,

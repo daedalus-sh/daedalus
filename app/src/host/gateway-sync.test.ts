@@ -168,14 +168,46 @@ describe('the plan', () => {
     // The plain name was chosen for C; A-GGUF, unnamed, falls back to its id.
     expect(desired.map((d) => d.route.model_name).sort()).toEqual(['a', 'a-gguf'])
     expect(skipped).toEqual([])
-    // Two chosen aliases that coincide: the second is refused, never renamed.
+    // Two chosen aliases that coincide: neither wins by list order.
     const clash = planRoutes({
       readings: [{ provider: pc, reading: reading([model('A'), model('B')]) }],
       policies: () => ({ A: { alias: 'x' }, B: { alias: 'x' } }),
       existing: [],
     })
-    expect(clash.desired.map((d) => d.route.model_name)).toEqual(['x'])
-    expect(clash.skipped).toEqual([{ alias: 'x', why: 'already A on gaming-pc' }])
+    expect(clash.desired).toEqual([])
+    expect(clash.skipped).toEqual([{ alias: 'x', why: 'multiple offers, select a unique alias' }])
+  })
+
+  it('requires an unambiguous owner even when the incumbent sleeps', async () => {
+    const other = { ...pc, machine: 'mac', machineName: 'mac', base: 'http://mac.invalid:13305' }
+    const first = { provider: pc, reading: reading([model('G')]) }
+    const second = { provider: other, reading: reading([model('G')]) }
+    const policy = () => undefined
+    for (const readings of [
+      [first, second],
+      [second, first],
+    ]) {
+      const gw = fakeGateway([])
+      const conflict = await reconcile(gw, readings, policy, 1)
+      expect(conflict.skipped.map((s) => s.alias)).toEqual(['g'])
+      expect(gw.log).toEqual([])
+      await reconcile(gw, [first], policy, 2)
+      gw.log.length = 0
+      await reconcile(gw, readings, policy, 3)
+      await reconcile(gw, [second, { ...first, reading: reading([], false) }], policy, 4)
+      expect(gw.log).toEqual([])
+      expect((await gw.info()).map((m) => m.tag?.node)).toEqual(['pc'])
+      await reconcile(
+        gw,
+        [second, { ...first, reading: reading([], false) }],
+        (p) => (p.machine === 'pc' ? { G: { offer: false } } : undefined),
+        5,
+      )
+      expect(gw.log).toEqual(['remove g'])
+    }
+    const gw = fakeGateway([configRoute('g', 'openai/G')])
+    await reconcile(gw, [second], policy, 1)
+    expect(gw.log).toEqual([])
   })
 
   it('lets a config route to the same upstream be migrated, and blocks a different one', () => {
@@ -268,13 +300,50 @@ describe('the reconcile', () => {
     )
     expect(third.updated).toEqual(['gemma-4'])
     expect(third.deleted).toEqual(['k'])
-    // A rename is a remove and an add (LiteLLM's update keeps the name).
+    // A rename is an add, verification and removal (LiteLLM's update keeps the name).
     expect(gw.log.filter((l) => l.startsWith('remove gemma') || l === 'add gemma-4')).toEqual([
-      'remove gemma',
       'add gemma-4',
+      'remove gemma',
     ])
     // The config route was never touched.
     expect(gw.log.some((l) => l.includes('cfg'))).toBe(false)
+  })
+
+  it('keeps the old route after failed creation and settles a lost reply without replay', async () => {
+    const gw = fakeGateway([])
+    const devices = [{ provider: pc, reading: reading([model('G')]) }]
+    await reconcile(gw, devices, () => undefined, 1)
+    const rename = () => ({ G: { alias: 'new-name' } })
+    const add = gw.add
+    gw.add = async () => {
+      throw new Error('refused')
+    }
+    await expect(reconcile(gw, devices, rename, 2)).rejects.toThrow('refused')
+    expect((await gw.info()).map((m) => m.modelName)).toEqual(['g'])
+    gw.add = async (route) => {
+      await add(route)
+      throw new Error('reply lost')
+    }
+    await expect(reconcile(gw, devices, rename, 3)).rejects.toThrow('reply lost')
+    expect(gw.log).toEqual(['add g', 'add new-name'])
+    await reconcile(gw, devices, rename, 4)
+    expect(gw.log).toEqual(['add g', 'add new-name', 'remove g'])
+    expect((await gw.info()).map((m) => m.modelName)).toEqual(['new-name'])
+  })
+
+  it('does not remove an old route without positive readback', async () => {
+    const gw = fakeGateway([])
+    const devices = [{ provider: pc, reading: reading([model('G')]) }]
+    await reconcile(gw, devices, () => undefined, 1)
+    gw.add = async () => {}
+    await expect(reconcile(gw, devices, () => ({ G: { alias: 'changed' } }), 2)).rejects.toThrow(
+      'did not confirm',
+    )
+    const [row] = await gw.info()
+    if (!row) throw new Error('missing old route')
+    row.dbModel = false
+    await expect(reconcile(gw, [], () => undefined, 3)).rejects.toThrow('static route')
+    expect(gw.log).toEqual(['add g'])
   })
 
   it('remakes a route whose mode changed, since the LiteLLM update would not carry it', async () => {
@@ -290,7 +359,7 @@ describe('the reconcile', () => {
       2,
     )
     expect(fixed.updated).toEqual(['vllm-d3-nano'])
-    expect(gw.log).toEqual(['remove vllm-d3-nano', 'add vllm-d3-nano'])
+    expect(gw.log).toEqual(['add vllm-d3-nano', 'remove vllm-d3-nano'])
     const [row] = await gw.info()
     expect(row?.modelInfo.mode).toBe('decisions')
     expect(row?.upstream).toBe('hosted_vllm/vllm-d3-nano')
@@ -310,7 +379,7 @@ describe('the reconcile', () => {
       2,
     )
     expect(once.updated).toEqual(['g'])
-    expect(gw.log).toEqual(['remove g', 'add g'])
+    expect(gw.log).toEqual(['add g', 'remove g'])
     gw.log.length = 0
     await reconcile(gw, [{ provider: pc, reading: reading([model('G')]) }], () => undefined, 3)
     expect(gw.log).toEqual([])
