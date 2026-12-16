@@ -82,6 +82,7 @@ async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Respon
             .header("content-type", "application/json")
             .header("x-forwarded-host", "attacker.invalid")
             .header("x-reader-token", "ignored")
+            .header("x-controller-required", "signin")
             .body(full(msg.to_string()))
             .unwrap(),
     )
@@ -114,6 +115,14 @@ async fn single_dispatch_with_a_disconnected_writer() {
         let (io, _) = listener.accept().await.unwrap();
         let service = service_fn(|req: Request<Incoming>| async move {
             assert_eq!(req.uri(), "/api/controller/apply");
+            assert_eq!(req.headers()["x-controller-required"], "owner");
+            assert_eq!(
+                req.headers()
+                    .get_all("x-controller-required")
+                    .iter()
+                    .count(),
+                1
+            );
             assert_eq!(req.headers()["x-forwarded-host"], "controller.invalid");
             assert!(!req.headers().contains_key("x-reader-token"));
             let _ = req.into_body().collect().await.unwrap();

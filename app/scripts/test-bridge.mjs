@@ -17,6 +17,7 @@ const call = async (
       headers: {
         'x-proxy-proof': proof,
         'x-controller-revision': 'one',
+        'x-controller-required': id.startsWith('identity.') ? 'signin' : 'owner',
         origin,
         'content-type': 'application/json',
       },

@@ -2,7 +2,7 @@
 //! connection. No TCP bind, DNS, redirect following or write retries.
 pub(super) mod daily;
 mod routes;
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::Catalog;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
@@ -262,8 +262,16 @@ impl Web {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
                 drop(msg.input);
+                let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
-                Request::new(full(bytes))
+                let mut request = Request::new(full(bytes));
+                // Derived on the private channel. The inbound header allow-list
+                // deliberately excludes this field. This is a requirement, never a grant.
+                request.headers_mut().insert(
+                    "x-controller-required",
+                    header::HeaderValue::from_static(access.label()),
+                );
+                request
             }
         };
         if reader

@@ -36,13 +36,45 @@ pub struct Adapter {
     pub mode: Mode,
     pub owner: Owner,
 }
+/// Minimum human access. Device, automation and MCP adapters remain
+/// separately scoped. Neither a transport nor a role proves identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Access {
+    #[serde(rename = "signin")]
+    SignIn,
+    #[serde(rename = "self")]
+    OwnProfile,
+    #[serde(rename = "owner")]
+    Owner,
+}
+impl Access {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SignIn => "signin",
+            Self::OwnProfile => "self",
+            Self::Owner => "owner",
+        }
+    }
+}
 pub struct Catalog {
+    access: BTreeMap<String, Access>,
     rows: BTreeMap<Endpoint, BTreeMap<String, Adapter>>,
     modes: BTreeMap<String, Mode>,
 }
 impl Catalog {
     pub fn load() -> Result<Self, String> {
+        Self::with_roles(include_str!("../catalog/roles.json"))
+    }
+    fn with_roles(roles: &str) -> Result<Self, String> {
+        let rows: Vec<(String, Access)> = serde_json::from_str(roles).map_err(|e| e.to_string())?;
+        let mut access = BTreeMap::new();
+        for (id, role) in rows {
+            if access.insert(id.clone(), role).is_some() {
+                return Err(format!("duplicate permission {id}"));
+            }
+        }
         let mut catalog = Self {
+            access,
             rows: BTreeMap::new(),
             modes: BTreeMap::new(),
         };
@@ -100,6 +132,9 @@ impl Catalog {
             }
             catalog.add(endpoint, &id, mode, policy)?;
         }
+        if catalog.access.keys().ne(catalog.modes.keys()) {
+            return Err("operation permissions incomplete".into());
+        }
         Ok(catalog)
     }
     fn add(
@@ -118,6 +153,31 @@ impl Catalog {
         }
         if *self.modes.entry(id.into()).or_insert(mode) != mode {
             return Err(format!("conflicting modes {id}"));
+        }
+        let access = self
+            .access
+            .get(id)
+            .ok_or_else(|| format!("missing role {id}"))?;
+        if !matches!(
+            (access, policy, id),
+            (Access::SignIn, Policy::SignIn, _)
+                | (
+                    Access::OwnProfile,
+                    Policy::Session,
+                    "profile.account" | "profile.profile"
+                )
+                | (
+                    Access::Owner,
+                    Policy::Session
+                        | Policy::Admin
+                        | Policy::DeviceRead
+                        | Policy::DeviceWrite
+                        | Policy::TokenRead
+                        | Policy::TokenWrite,
+                    _
+                )
+        ) {
+            return Err(format!("incompatible role {id}"));
         }
         let row = Adapter {
             policy,
@@ -138,6 +198,9 @@ impl Catalog {
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
     }
+    pub fn access(&self, id: &str) -> Option<Access> {
+        self.access.get(id).copied()
+    }
     pub fn operation_count(&self) -> usize {
         self.modes.len()
     }
@@ -146,6 +209,19 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn permissions_are_complete_and_closed() {
+        let raw = include_str!("../catalog/roles.json");
+        assert!(Catalog::with_roles("[]").is_err());
+        for invalid in [
+            raw.replace("apps.list", "other"),
+            raw.replace("apps.list", "apps.get"),
+            raw.replace("owner", "self"),
+            raw.replace("owner", "guest"),
+        ] {
+            assert!(Catalog::with_roles(&invalid).is_err());
+        }
+    }
     #[test]
     fn adapters_are_scoped_to_their_entry_point() {
         let catalog = Catalog::load().unwrap();

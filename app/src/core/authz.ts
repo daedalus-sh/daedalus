@@ -22,6 +22,8 @@ import { sessionOf } from './session'
 
 /** What an authorization decision knows. */
 export type Authorization = {
+  /** Reserved for an explicit person grant. A session alone proves no membership. */
+  role?: 'member' | 'guest'
   /** The signed-in actor, or the refusal from the identity gate. */
   actor: Actor
   /** Whether the session carries the admin group. */

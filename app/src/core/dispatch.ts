@@ -10,6 +10,8 @@ function reject(status: number) {
   return new Response(null, { status, headers })
 }
 
+const ownProfile = (id: string) => id === 'profile.profile' || id === 'profile.account'
+
 export async function dispatch(request: Request) {
   if (!onControllerSocket()) return reject(404)
   const source = verdictOf(request)
@@ -38,9 +40,13 @@ export async function dispatch(request: Request) {
       return reject(400)
     }
   }
-  const { actor, admin } = await authorize()
+  // Resolve the current actor after reading the request. A previous bootstrap
+  // (or a client-supplied role) cannot authorize a subsequent invocation.
+  const body = request.method === 'POST' ? await request.json().catch(() => null) : null
+  const { actor, admin, role } = await authorize()
   const allowed = (key: string, owner: boolean) =>
-    publicOperation(key) || (actor.ok && (!owner || admin))
+    publicOperation(key) ||
+    (actor.ok && (admin || (!owner && role === 'member' && ownProfile(key))))
   if (request.method === 'GET' && id === 'bootstrap') {
     const ids = Array.from(legacy)
       .filter(([key, row]) => allowed(key, row.admin))
@@ -52,7 +58,11 @@ export async function dispatch(request: Request) {
   if (!allowed(id, row.admin)) return reject(actor.ok ? 403 : 401)
   if (request.headers.get('origin') !== originOf(request)) return reject(403)
   if (request.headers.get('content-type') !== 'application/json') return reject(415)
-  return invoke(id, row, revision, await request.json().catch(() => null))
+  // Rust supplies the minimum role. This check is independent of grants,
+  // so a mismatched controller and legacy bridge fail closed.
+  const required = publicOperation(id) ? 'signin' : ownProfile(id) ? 'self' : 'owner'
+  if (request.headers.get('x-controller-required') !== required) return reject(403)
+  return invoke(id, row, revision, body)
 }
 async function invoke(
   id: string,
