@@ -201,9 +201,17 @@ async fn santree_reaches_the_session_host_through_the_nodes_agent() {
     let told = shared.settings.policy().session_host.unwrap();
     assert_eq!(told.address, host_addr.to_string());
     assert_eq!(told.public_key, hex(&host_key));
-    let kept: Value =
-        serde_json::from_slice(&std::fs::read(d.join("node").join("policy.json")).unwrap())
-            .unwrap();
+    // apply_policy publishes to memory before the atomic file replacement.
+    // Wait for the same policy on disk, including when an older one exists.
+    let path = d.join("node").join("policy.json");
+    wait_for("the session host policy on disk", || {
+        std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .is_some_and(|p| p["session_host"]["public_key"] == hex(&host_key))
+    })
+    .await;
+    let kept: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(kept["santree"], true);
     assert_eq!(kept["session_host"]["public_key"], hex(&host_key));
 
