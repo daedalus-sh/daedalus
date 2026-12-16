@@ -6,6 +6,7 @@ use super::*;
 enum Reader {
     Instant(instant::Tab),
     Paired(paired::Tab),
+    Media(daedalus_queries::loki::media::Page),
 }
 use daedalus_queries::loki::gaming::Game;
 use Reader::*;
@@ -54,6 +55,20 @@ pub(super) struct Route {
 }
 
 const ROUTES: &[Route] = &[
+    Route::new(
+        "media",
+        "cleanup",
+        "media-cleanup-",
+        "MEDIA_CLEANUP",
+        Media(daedalus_queries::loki::media::Page::Cleanup),
+    ),
+    Route::new(
+        "media",
+        "wanted",
+        "media-wanted-",
+        "MEDIA_WANTED",
+        Media(daedalus_queries::loki::media::Page::Wanted),
+    ),
     Route::new(
         "ai",
         "hermes-agent",
@@ -282,6 +297,7 @@ impl Enabled {
         match self.route.reader {
             Instant(tab) => tab.populate(data, path, time).await,
             Paired(tab) => tab.populate(data, path, time).await,
+            Media(page) => media::populate(page, data, path, time).await,
         }
     }
 }

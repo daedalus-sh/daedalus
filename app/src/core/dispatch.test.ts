@@ -218,6 +218,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       expect((await load(tab, true, 'host-', 'communications')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-', 'communications')).json()).value).toBe(tab)
     }
+    for (const tab of ['cleanup', 'wanted']) {
+      const key = 'media-' + tab + '-'
+      expect((await load(tab, true, key, 'network')).status).toBe(403)
+      expect((await (await load(tab, true, key, 'media')).json()).value).toBe('media-' + tab)
+    }
     for (const tab of ['minecraft', 'factorio']) {
       for (const key of [tab + '-logs', tab + '-complete']) {
         expect(

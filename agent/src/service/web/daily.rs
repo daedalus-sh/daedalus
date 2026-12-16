@@ -255,6 +255,7 @@ mod history;
 mod inbound;
 mod instant;
 mod loki;
+mod media;
 mod monitoring;
 mod network;
 mod paired;

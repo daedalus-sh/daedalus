@@ -96,6 +96,21 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
+        if let Some(q) = daedalus_queries::loki::media::Query::decode(frame, now) {
+            static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+            let _permit = SLOT.try_acquire().ok()?;
+            let upstream = if cfg!(test) { address } else { "loki:3100" };
+            return timeout(Duration::from_secs(10), async {
+                // The small fixed windows share a single page budget.
+                let mut inputs = Vec::with_capacity(q.reads());
+                for i in 0..q.reads() {
+                    inputs.push(fetch(upstream, Endpoint::Media(q, i)).await?);
+                }
+                q.project(&inputs.iter().map(AsRef::as_ref).collect::<Vec<_>>())
+            })
+            .await
+            .ok()?;
+        }
         if let Some(q) = gaming::Query::decode(frame, now) {
             static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
             let _permit = SLOT.try_acquire().ok()?;

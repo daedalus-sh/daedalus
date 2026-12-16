@@ -57,6 +57,8 @@ const selections = [
   ['gaming', 'factorio-', 'factorio', 'factorio'],
   ['gaming', 'factorio-complete-', 'factorio', 'factorio-complete'],
   ['gaming', 'factorio-logs-', 'factorio', 'factorio-logs'],
+  ['media', 'media-cleanup-', 'cleanup', 'media-cleanup'],
+  ['media', 'media-wanted-', 'wanted', 'media-wanted'],
   ['media', 'downloaders-', 'downloaders', 'downloaders'],
   ['ai', 'gateway-', 'gateway', 'gateway'],
   ['ai', 'hermes-agent-', 'hermes-agent', 'hermes-agent'],

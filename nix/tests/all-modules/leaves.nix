@@ -27,6 +27,8 @@
       "media.calibre.storage"
       "gaming.minecraft.metrics"
       "gaming.activity.loki"
+      "media.cleanup.loki"
+      "media.wanted.loki"
       "gaming.factorio.metrics"
       "actions.runners.host"
       "media.downloaders.metrics"

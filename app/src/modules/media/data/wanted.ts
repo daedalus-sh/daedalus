@@ -3,6 +3,7 @@ import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
 import { getJson, pool } from '../../../lib/http'
+import { syncRows } from './recyclarr'
 import { ARR_TAG, CLEANUP_DAYS, daysSince } from './shared'
 
 /* ── Seerr ────────────────────────────────────────────────────────────── */
@@ -476,6 +477,8 @@ export async function loadBazarr(ctx: Ctx): Promise<BazarrData> {
  * theirs. The cleaners act on the download queue and the library instead.
  */
 export type RecyclarrData = {
+  logState?: 'pending' | 'disabled' | 'available' | 'unavailable'
+  logAsOf?: number
   /**
    * From the image label.
    *
@@ -502,19 +505,22 @@ export type RecyclarrData = {
 }
 
 export async function loadRecyclarr(ctx: Ctx): Promise<RecyclarrData> {
+  const logs = ctx.prom.controllerMetric === 'media-wanted'
   const window = `${String(CLEANUP_DAYS)}d`
 
   const [lastRunLine, errors, running, synced] = await Promise.all([
     // How the last scheduled sync ended. Recyclarr has no API, no metrics and
     // no UI, and "did it run, did it succeed" is the only question anybody has
     // about a nightly job.
-    ctx.loki.latest('{container="recyclarr"} |~ `msg="job (succeeded|failed)"`'),
-    ctx.loki.scalar(
-      `sum(count_over_time({container="recyclarr"} |~ \`\\[ERR\\]|job failed\` [${window}])) or vector(0)`,
-    ),
+    logs ? null : ctx.loki.latest('{container="recyclarr"} |~ `msg="job (succeeded|failed)"`'),
+    logs
+      ? null
+      : ctx.loki.scalar(
+          `sum(count_over_time({container="recyclarr"} |~ \`\\[ERR\\]|job failed\` [${window}])) or vector(0)`,
+        ),
     // See `RecyclarrData.running`.
     imageVersion('recyclarr'),
-    recyclarrSynced(ctx, CLEANUP_DAYS),
+    logs ? [] : recyclarrSynced(ctx, CLEANUP_DAYS),
   ])
 
   const runStamp = /time="([^"T]+)/.exec(lastRunLine ?? '')?.[1] ?? null
@@ -522,6 +528,7 @@ export async function loadRecyclarr(ctx: Ctx): Promise<RecyclarrData> {
   return {
     running,
     gap: await versionGap('recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
+    ...(logs ? { logState: 'pending' as const } : {}),
     lastRun:
       runStamp === null
         ? null
@@ -540,24 +547,5 @@ async function recyclarrSynced(ctx: Ctx, days: number): Promise<RecyclarrData['s
     200,
   )
 
-  // Newest first, and the FIRST value per instance-and-verb wins: these are the
-  // last run's numbers, not a sum over the window. A nightly job that changed
-  // two formats every night for a week did not change fourteen.
-  const byInstance = new Map<string, { updated: number | null; skipped: number | null }>()
-  for (const { line } of entries) {
-    const m = /(\S+?): (Updated|Skipped) (\d+)/.exec(line)
-    if (m === null) continue
-    const [, instance, verb, count] = m
-    if (instance === undefined || verb === undefined || count === undefined) continue
-    const row = byInstance.get(instance) ?? { updated: null, skipped: null }
-    if (verb === 'Updated') row.updated ??= Number(count)
-    else row.skipped ??= Number(count)
-    byInstance.set(instance, row)
-  }
-
-  return [...byInstance].map(([instance, n]) => ({
-    instance,
-    updated: n.updated ?? 0,
-    skipped: n.skipped ?? 0,
-  }))
+  return syncRows(entries)
 }

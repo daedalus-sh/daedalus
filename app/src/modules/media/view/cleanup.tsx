@@ -148,7 +148,11 @@ function JanitorrPage({ d }: { d: Cleanup }) {
           aside={<span className={NOTE}>as it reports them hourly</span>}
         >
           {janitorr.schedules.length === 0 ? (
-            <p className={EMPTY}>nothing in the last day&rsquo;s log</p>
+            <p className={EMPTY}>
+              {d.logState === 'disabled' || d.logState === 'unavailable'
+                ? 'Schedule history is unavailable.'
+                : 'Nothing in the last day’s log.'}
+            </p>
           ) : (
             <ul className={PROVS}>
               {janitorr.schedules.map((s) => (

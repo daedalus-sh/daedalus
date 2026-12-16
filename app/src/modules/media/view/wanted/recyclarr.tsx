@@ -55,7 +55,11 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
         }
         actions={
           recyclarr.lastRun === null ? (
-            <Chip tone="muted">no run recorded</Chip>
+            <Chip tone="muted">
+              {recyclarr.logState === 'disabled' || recyclarr.logState === 'unavailable'
+                ? 'history unavailable'
+                : 'no run recorded'}
+            </Chip>
           ) : (
             <Chip tone={recyclarr.lastRun.ok ? 'ok' : 'bad'}>
               {recyclarr.lastRun.ok ? 'last run ok' : 'last run failed'}
@@ -85,7 +89,11 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
               </li>
             )}
             {recyclarr.synced.length === 0 ? (
-              <li className={cn(TABLE_EMPTY, 'py-6')}>No sync recorded in the window.</li>
+              <li className={cn(TABLE_EMPTY, 'py-6')}>
+                {recyclarr.logState === 'disabled' || recyclarr.logState === 'unavailable'
+                  ? 'Sync history is unavailable.'
+                  : 'No sync recorded in the window.'}
+              </li>
             ) : (
               recyclarr.synced.map((s) => (
                 <li key={s.instance} className={cn(SYNC_GRID, TABLE_ROW)}>

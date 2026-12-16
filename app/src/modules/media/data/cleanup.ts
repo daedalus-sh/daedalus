@@ -20,6 +20,8 @@ import { CLEANUP_DAYS } from './shared'
  * so they are counted out of Loki — which is why the panel says so.
  */
 export type CleanupData = {
+  logState?: 'pending' | 'disabled' | 'available' | 'unavailable'
+  logAsOf?: number
   cleanuparr: {
     version: string | null
     gap: VersionGap
@@ -50,10 +52,13 @@ export type CleanupData = {
 
 export async function loadCleanup(ctx: Ctx): Promise<CleanupData> {
   const window = `${String(CLEANUP_DAYS)}d`
+  const logs = ctx.prom.controllerMetric === 'media-cleanup'
   const over = (container: string, needle: string) =>
-    ctx.loki.scalar(
-      `sum(count_over_time({container="${container}"} |= \`${needle}\` [${window}])) or vector(0)`,
-    )
+    logs
+      ? null
+      : ctx.loki.scalar(
+          `sum(count_over_time({container="${container}"} |= \`${needle}\` [${window}])) or vector(0)`,
+        )
 
   // Cleanuparr's tag carries a real version and wins. Its image LABEL says
   // `24.04`, inherited from the Ubuntu base — the exact case that makes the
@@ -76,7 +81,7 @@ export async function loadCleanup(ctx: Ctx): Promise<CleanupData> {
     imageFreshness('janitorr'),
   ])
 
-  const schedules = await janitorrSchedules(ctx)
+  const schedules = logs ? [] : await janitorrSchedules(ctx)
 
   const [cleanuparrGap, janitorrGap] = await Promise.all([
     versionGap('Cleanuparr/Cleanuparr', cleanuparrVersion),
@@ -84,6 +89,7 @@ export async function loadCleanup(ctx: Ctx): Promise<CleanupData> {
   ])
 
   return {
+    ...(logs ? { logState: 'pending' as const } : {}),
     cleanuparr: { version: cleanuparrVersion, gap: cleanuparrGap, removed, blocked, searches },
     janitorr: { running: janitorr, gap: janitorrGap, freshness, wouldDelete, schedules },
     days: CLEANUP_DAYS,
