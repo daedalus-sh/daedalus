@@ -81,6 +81,7 @@ export function registrySelection(id: string, input: unknown, challenge: string)
     isAccessWindow(input.accessWindow) &&
     isAppName(input.name)
   ) {
+    if (input.tab === 'vpn' && /^app-vpn-[0-9a-f]{32}$/.test(challenge)) return 'app-vpn'
     if (input.tab === 'overview' && /^app-overview-[0-9a-f]{32}$/.test(challenge))
       return 'app-overview'
     if (input.tab === 'database' && /^app-database-[0-9a-f]{32}$/.test(challenge))

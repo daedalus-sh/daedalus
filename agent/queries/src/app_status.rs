@@ -1,5 +1,6 @@
 //! The list and detail views share one bounded, exact set of registry names.
 //! Each batch costs one current and one history request, regardless of row count.
+use super::prom::{number, Response};
 use super::{scope::Name, Daily};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -204,32 +205,6 @@ impl Batch {
             }))
         .then_some(rows)
     }
-}
-fn number(text: &str) -> Option<Option<f64>> {
-    if matches!(text, "NaN" | "+Inf" | "-Inf") {
-        return Some(None);
-    }
-    let v = text.parse::<f64>().ok()?;
-    (v.is_finite() && v >= 0.).then_some(Some(v))
-}
-#[derive(Deserialize)]
-struct Response {
-    status: String,
-    #[serde(default)]
-    warnings: Vec<String>,
-    data: Data,
-}
-#[derive(Deserialize)]
-struct Data {
-    #[serde(rename = "resultType")]
-    kind: String,
-    result: Vec<Series>,
-}
-#[derive(Deserialize)]
-struct Series {
-    metric: BTreeMap<String, String>,
-    value: Option<(u64, String)>,
-    values: Option<Vec<(u64, String)>>,
 }
 #[cfg(test)]
 mod tests {

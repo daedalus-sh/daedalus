@@ -68,6 +68,11 @@ it('binds app metrics to the exact validated tab', () => {
   const challenge = 'app-overview-' + 'b'.repeat(32)
   const run = (data: unknown) => registrySelection('registry.app_tab', data, challenge)
   expect(run(input)).toBe('app-overview')
+  const vpn = { ...input, tab: 'vpn' }
+  expect(run(vpn)).toBeUndefined()
+  expect(registrySelection('registry.app_tab', vpn, challenge.replace('overview', 'vpn'))).toBe(
+    'app-vpn',
+  )
   for (const patch of [
     { name: 'bad|app' },
     { tab: 'database' },

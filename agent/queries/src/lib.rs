@@ -5,11 +5,13 @@ pub mod actions;
 pub mod app_status;
 pub mod history;
 mod monitoring;
+mod prom;
 pub mod release;
 mod resources;
 pub mod scope;
 pub mod service;
 pub mod summary;
+pub mod vpn;
 
 /// Storage roots are resolved by the isolated reader, never by the caller.
 #[derive(Clone, Copy, Debug)]

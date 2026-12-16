@@ -51,6 +51,7 @@ let
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
     "app.database.metrics" = "APP_DATABASE";
+    "app.vpn.metrics" = "APP_VPN";
     "app.status.metrics" = "APP_STATUS";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
@@ -309,17 +310,24 @@ in
           cmd = [ "--metrics-reader" ];
           # Only the three named storage observations can use paths, never arbitrary mounts.
           environment =
-            lib.mapAttrs' (name: path: lib.nameValuePair ("DAEDALUS_STORAGE_" + lib.toUpper name) path)
-              (
-                lib.filterAttrs (
-                  name: _:
-                  builtins.elem name [
-                    "photos"
-                    "books"
-                    "tv"
-                  ]
-                ) config.fleet.data
+            lib.mapAttrs' (name: path: lib.nameValuePair ("DAEDALUS_STORAGE_" + lib.toUpper name) path) (
+              lib.filterAttrs (
+                name: _:
+                builtins.elem name [
+                  "photos"
+                  "books"
+                  "tv"
+                ]
+              ) config.fleet.data
+            )
+            // lib.optionalAttrs (builtins.elem "app.vpn.metrics" selectedMetrics) {
+              DAEDALUS_VPN_OWNERS = builtins.toJSON (
+                lib.mapAttrsToList (_: v: {
+                  inherit (v) job;
+                  inherit (config.fleet.networkPlan.${v.container}.owns) tenants;
+                }) config.fleet.vpnEgress
               );
+            };
           networkVariant = "ordinary";
           volumes = [ "${metricsDir}:/run/queries:rw" ];
           extraOptions = edgeOptions "--check-metrics";

@@ -33,6 +33,7 @@
       "registry.packages.metrics"
       "app.overview.metrics"
       "app.database.metrics"
+      "app.vpn.metrics"
       "app.status.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"

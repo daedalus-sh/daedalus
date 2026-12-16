@@ -91,7 +91,10 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
                 &fetch(address, Endpoint::Apps(&batch, history)).await?,
             )
         } else if let Some(name) = app {
-            if let Some(q) = Summary::decode_app(frame, now, name) {
+            if let Some(q) = daedalus_queries::vpn::Query::decode(frame, now, name) {
+                let bound = q.bind(&std::env::var("DAEDALUS_VPN_OWNERS").ok()?)?;
+                bound.project(&fetch(address, Endpoint::Vpn(&bound)).await?)
+            } else if let Some(q) = Summary::decode_app(frame, now, name) {
                 q.project(&fetch(address, Endpoint::Summary(q)).await?)
             } else {
                 let q = daedalus_queries::history::History::decode_app(frame, now, name)?;

@@ -10,6 +10,7 @@ use daedalus_queries::{
 pub(super) enum Target {
     Overview(Name),
     Database(Name),
+    Vpn(Name),
 }
 impl Target {
     pub(super) fn select<'a>(
@@ -23,6 +24,7 @@ impl Target {
         }
         let name = Name::parse(input["name"].as_str()?)?;
         match input["tab"].as_str()? {
+            "vpn" => Some((&inputs.app_vpn, Self::Vpn(name))),
             "overview" => Some((&inputs.app_overview, Self::Overview(name))),
             "database" => Some((&inputs.app_database, Self::Database(name))),
             _ => None,
@@ -30,6 +32,7 @@ impl Target {
     }
     pub(super) fn prefix(&self) -> &'static str {
         match self {
+            Self::Vpn(_) => "app-vpn-",
             Self::Overview(_) => "app-overview-",
             Self::Database(_) => "app-database-",
         }
@@ -47,39 +50,39 @@ impl Target {
             .as_object_mut()
             .and_then(|m| m.remove("metricsScope"))
             .context("missing app record")?;
+        let (name, overview) = match self {
+            Self::Vpn(name) => return vpn(data, path, time, name, meta).await,
+            Self::Overview(name) => (name, true),
+            Self::Database(name) => (name, false),
+        };
         let postgres = meta["postgres"]
             .as_bool()
             .context("missing database binding")?;
-        let name = match self {
-            Self::Overview(n) | Self::Database(n) => n,
-        };
+
         ensure!(
             meta["name"] == name.label() && data["metricsState"] == "pending",
             "unrelated app"
         );
-        let (summary, chart) = match self {
-            Self::Overview(_) => {
-                ensure!(
-                    data["kind"] == "overview"
-                        && data["resources"]
-                            == resources::gauges("app", &Projection::default(), &Lines::new())
-                        && data["dbSize"].is_null(),
-                    "unexpected overview"
-                );
-                (Summary::app(time, name, postgres), Chart::App(name))
+        let (summary, chart) = if overview {
+            ensure!(
+                data["kind"] == "overview"
+                    && data["resources"]
+                        == resources::gauges("app", &Projection::default(), &Lines::new())
+                    && data["dbSize"].is_null(),
+                "unexpected overview"
+            );
+            (Summary::app(time, name, postgres), Chart::App(name))
+        } else {
+            ensure!(
+                data["kind"] == "database"
+                    && data["database"] == database(&Projection::default(), &Lines::new()),
+                "unexpected app database"
+            );
+            if !postgres {
+                data["metricsState"] = json!({"current":"disabled","history":"disabled"});
+                return Ok(data);
             }
-            Self::Database(_) => {
-                ensure!(
-                    data["kind"] == "database"
-                        && data["database"] == database(&Projection::default(), &Lines::new()),
-                    "unexpected app database"
-                );
-                if !postgres {
-                    data["metricsState"] = json!({"current":"disabled","history":"disabled"});
-                    return Ok(data);
-                }
-                (Summary::app_db(time, name), Chart::AppDb(name))
-            }
+            (Summary::app_db(time, name), Chart::AppDb(name))
         };
         let (now, (history_state, lines)) = tokio::join!(
             optional(Some(path.clone()), |socket| read_summary(socket, summary)),
@@ -88,17 +91,54 @@ impl Target {
         let (state, p) = now.context("missing app input")?;
         data["metricsAsOf"] = json!(time.as_of());
         data["metricsState"] = json!({"current":state,"history":history_state});
-        match self {
-            Self::Overview(_) => {
-                data["resources"] = resources::gauges("app", &p, &lines);
-                data["dbSize"] = json!(p.scalar("dbSize"));
-            }
-            Self::Database(_) => data["database"] = database(&p, &lines),
+        if overview {
+            data["resources"] = resources::gauges("app", &p, &lines);
+            data["dbSize"] = json!(p.scalar("dbSize"));
+        } else {
+            data["database"] = database(&p, &lines);
         }
         Ok(data)
     }
 }
 
+async fn vpn(
+    mut data: Value,
+    path: PathBuf,
+    time: Daily,
+    name: Name,
+    meta: Value,
+) -> Result<Value> {
+    use daedalus_queries::vpn::{Query, View, LIMIT};
+    ensure!(
+        meta["name"] == name.label()
+            && data["kind"] == "vpn"
+            && data["metricsState"] == "pending"
+            && data["vpn"] == json!(View::default()),
+        "unrelated VPN"
+    );
+    if !meta["configured"]
+        .as_bool()
+        .context("missing VPN binding")?
+    {
+        data["metricsState"] = json!({"current":"disabled","history":"disabled"});
+        return Ok(data);
+    }
+    let read = |history| {
+        let q = Query::new(name, time, history);
+        optional(Some(path.clone()), move |socket| async move {
+            let body = read_fixed(socket, name.frame(q.header()), LIMIT).await?;
+            q.reply(&body).context("invalid VPN projection")
+        })
+    };
+    let (now, chart) = tokio::join!(read(false), read(true));
+    let (current, mut view) = now.context("missing tunnel")?;
+    let (history, points) = chart.context("missing history")?;
+    view.history = points.history;
+    data["vpn"] = json!(view);
+    data["metricsAsOf"] = json!(time.as_of());
+    data["metricsState"] = json!({"current":current,"history":history});
+    Ok(data)
+}
 fn database(p: &Projection, lines: &Lines) -> Value {
     let ratio = |first, second| {
         let value = p.scalar(first)?;

@@ -286,10 +286,17 @@ export async function loadAppTab(
     }
 
     case 'vpn': {
+      const selected = ctx.prom.controllerMetric === 'app-vpn'
       return {
         kind: 'vpn',
+        ...(selected
+          ? {
+              metricsState: 'pending',
+              metricsScope: { name: record.name, configured: record.egressContainer !== null },
+            }
+          : {}),
         vpn:
-          record.egressContainer === null
+          selected || record.egressContainer === null
             ? NO_VPN
             : await appVpn(ctx, record.egressContainer).catch(() => NO_VPN),
       }
