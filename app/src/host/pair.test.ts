@@ -288,12 +288,39 @@ describe('Add a phone or tablet', () => {
 })
 
 describe('the sweep', () => {
+  it('shares concurrent sweeps and refuses a replacement client', async () => {
+    const w = world()
+    await offer(w)
+    w.clock.now = T0 + 3_600_000
+    const c = w.clients.get(7)
+    if (!c) throw new Error('missing pending client')
+    w.clients.set(7, { ...c, name: 'pair-replacement' })
+    expect(await sweepTickets(w.deps)).toBe(0)
+    expect(w.clients.has(7)).toBe(true)
+    w.clients.set(7, { ...c, ipv4Address: '10.8.0.99' })
+    expect(await sweepTickets(w.deps)).toBe(0)
+    expect(w.tickets.size).toBe(1)
+    w.clients.set(7, c)
+    await Promise.all([sweepTickets(w.deps), sweepTickets(w.deps)])
+    expect(w.calls.filter((s) => s === 'deleteClient 7')).toHaveLength(1)
+  })
   it('leaves a live ticket, and one whose redeem may still be running', async () => {
     const w = world()
     await offer(w)
     w.clock.now = T0 + PAIR_TICKET_MS + 30_000
     expect(await sweepTickets(w.deps)).toBe(0)
     expect(w.clients.has(7)).toBe(true)
+  })
+
+  it('rechecks the binding after looking up the client', async () => {
+    const w = world()
+    await offer(w)
+    w.clock.now = T0 + 3_600_000
+    let checks = 0
+    const store = { ...w.deps.store, clientBound: async () => ++checks === 2 }
+    expect(await sweepTickets({ ...w.deps, store })).toBe(1)
+    expect(w.clients.has(7)).toBe(true)
+    expect(checks).toBe(2)
   })
 
   it('never deletes a client a node’s tunnel is', async () => {
@@ -310,7 +337,13 @@ describe('the sweep', () => {
     const w = world()
     await offer(w)
     w.clock.now = T0 + 3_600_000
-    expect(await sweepTickets({ ...w.deps, wg: fakeWg('deleteClient').wg })).toBe(0)
+    const broken = {
+      ...w.deps.wg,
+      deleteClient: async () => {
+        throw new Error('delete failed')
+      },
+    }
+    expect(await sweepTickets({ ...w.deps, wg: broken })).toBe(0)
     expect(w.tickets.size).toBe(1)
     expect(await sweepTickets({ ...w.deps, wg: null })).toBe(0)
     expect(w.tickets.size).toBe(1)

@@ -94,11 +94,6 @@ export const rotateControllerKeyFn = adminFn
  */
 export const fetchMachinesFn = readFn.handler(async ({ context }) => {
   const { loadMachines } = await import('../lib/dashboard/machines')
-  const { sweepTickets } = await import('../host/pair')
-  const { pairStore } = await import('../lib/repo/pair')
-  const { wgEasy } = await import('../host/wg-easy')
-  // A pairing code nobody scanned goes, with its tunnel, when the list is next read.
-  await sweepTickets({ store: pairStore, wg: wgEasy() })
   return loadMachines(await context.ctx())
 })
 

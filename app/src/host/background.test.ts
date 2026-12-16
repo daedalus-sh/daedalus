@@ -30,6 +30,9 @@ vi.mock('./workspace-icons', () => ({
   ensureIconExport: note('ensureIconExport'),
   stopIconExport: note('stopIconExport'),
 }))
+vi.mock('./pair', () => ({ sweepTickets: note('sweepTickets') }))
+vi.mock('../lib/repo/pair', () => ({ pairStore: {} }))
+vi.mock('./wg-easy', () => ({ wgEasy: () => null }))
 vi.mock('./env', () => ({
   reportEnvOnce: () => {
     h.calls.push('reportEnvOnce')
@@ -95,6 +98,7 @@ describe('the background work', () => {
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(CONTROLLER_LINK_EVERY_MS * 3)
     expect(count('ensureControllerLink')).toBe(4)
+    expect(count('sweepTickets')).toBe(3)
   })
 
   it('stops everything once, and leaves no timer', async () => {

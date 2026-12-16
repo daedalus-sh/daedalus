@@ -18,7 +18,7 @@ import {
   type Tunnel,
   token,
 } from './enroll'
-import type { WgEasy } from './wg-easy'
+import { type WgEasy, WgEasyError } from './wg-easy'
 
 // A phone or tablet joining the box, the app's half (the device's is ios/).
 // The device is a node — its own ed25519 key, a row in `nodes`, a link to the
@@ -39,8 +39,7 @@ import type { WgEasy } from './wg-easy'
 // minutes. A redeem that fails after that undoes what it did — the node put
 // back as it was, the controller told — and deletes the ticket's client: the
 // ticket is dead, so its tunnel is good for nothing. One nobody redeemed is
-// swept, client and row, by the next Add or the next look at Settings ›
-// Machines. The client's private key is wg-easy's to keep: read once at Add
+// swept, client and row, by the maintenance tick or the next Add. The client's private key is wg-easy's to keep: read once at Add
 // for the link, never stored here and never logged.
 //
 // ── what the tunnel reaches ────────────────────────────────────────────────
@@ -136,6 +135,30 @@ const SWEEP_GRACE_MS = 60_000
 
 /** wg-easy's name for a client nobody has scanned yet. */
 const UNPAIRED_CLIENT = 'daedalus-pairing'
+// Distinguish a replacement ticket even if the VPN database reused the
+// client id and address. The tag is public and confers no authority.
+const pendingName = (hash: string) => `pair-${codeHash(`pair-client:${hash}`).slice(0, 16)}`
+
+async function discardPending(
+  store: Pick<PairStore, 'clientBound'>,
+  wg: WgEasy,
+  t: TicketRow,
+): Promise<void> {
+  if (await store.clientBound(t.clientId)) return
+  const client = await wg.getClient(t.clientId).catch((e: unknown) => {
+    if (e instanceof WgEasyError && e.status === 404) return null
+    throw e
+  })
+  if (client === null) return
+  if (
+    client.id !== t.clientId ||
+    client.ipv4Address !== t.address ||
+    (client.name !== pendingName(t.ticketHash) && client.name !== UNPAIRED_CLIENT)
+  ) {
+    throw new Error('pending tunnel identity changed')
+  }
+  if (!(await store.clientBound(t.clientId))) await wg.deleteClient(t.clientId)
+}
 
 /** Where machines reach the controller, and the key they pin. */
 async function controllerOf(
@@ -155,12 +178,19 @@ async function controllerOf(
  * ticket row alone stayed behind. A ticket whose client could not be deleted
  * stays for the next sweep. Never throws.
  */
-export async function sweepTickets(
-  deps: {
-    store: Pick<PairStore, 'ticketsBefore' | 'clientBound' | 'deleteTicket'>
-    wg: WgEasy | null
-  } & Pick<PairDeps, 'now' | 'log'>,
-): Promise<number> {
+type SweepDeps = {
+  store: Pick<PairStore, 'ticketsBefore' | 'clientBound' | 'deleteTicket'>
+  wg: WgEasy | null
+} & Pick<PairDeps, 'now' | 'log'>
+const sweeps = new WeakMap<SweepDeps['store'], Promise<number>>()
+export function sweepTickets(deps: SweepDeps): Promise<number> {
+  const running = sweeps.get(deps.store)
+  if (running) return running
+  const work = sweep(deps).finally(() => sweeps.delete(deps.store))
+  sweeps.set(deps.store, work)
+  return work
+}
+async function sweep(deps: SweepDeps): Promise<number> {
   const log = deps.log ?? ((l: string) => console.info(l))
   if (deps.wg === null) return 0
   let gone = 0
@@ -168,7 +198,7 @@ export async function sweepTickets(
     const before = new Date((deps.now ?? Date.now)() - SWEEP_GRACE_MS)
     for (const t of await deps.store.ticketsBefore(before)) {
       try {
-        if (!(await deps.store.clientBound(t.clientId))) await deps.wg.deleteClient(t.clientId)
+        await discardPending(deps.store, deps.wg, t)
         await deps.store.deleteTicket(t.ticketHash)
         gone++
       } catch (e) {
@@ -214,8 +244,9 @@ export async function addPhone(
   let clientId: number | null = null
   try {
     if (await ensureFirewall(deps.wg)) log("pair: wg-easy's per-client firewall turned on")
+    const code = token()
     const made = await confinedClient(deps.wg, {
-      name: UNPAIRED_CLIENT,
+      name: pendingName(codeHash(code)),
       lanIp: deps.lanIp,
       // The header says why these two and no others.
       firewallIps: [`${deps.hostAlias}:${String(port)}/tcp`, `${deps.lanIp}:443/tcp`],
@@ -223,7 +254,6 @@ export async function addPhone(
         clientId = c
       },
     })
-    const code = token()
     const expiresAt = new Date(now() + PAIR_TICKET_MS)
     await deps.store.putTicket({
       ticketHash: codeHash(code),
@@ -355,7 +385,7 @@ export async function redeemPair(deps: PairDeps, body: unknown): Promise<PairAns
   /** The ticket is dead: its client and its row go. What could not be deleted, named. */
   const drop = async (): Promise<string[]> => {
     const left: string[] = []
-    await deps.wg.deleteClient(ticket.clientId).catch((e: unknown) => {
+    await discardPending(deps.store, deps.wg, ticket).catch((e: unknown) => {
       left.push(`wg-easy client ${String(ticket.clientId)} (${why(e)})`)
     })
     // With its client still there the row stays, for the sweep to finish.

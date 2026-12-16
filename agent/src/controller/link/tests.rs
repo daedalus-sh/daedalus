@@ -553,6 +553,45 @@ fn lost_command_ack_does_not_repeat_a_restart_on_reconnect() {
 }
 
 #[test]
+fn losing_command_capability_cancels_offline_work_even_if_restored() {
+    let ctl = controller(fast());
+    let nid = id(74);
+    approve(&ctl.registry, &nid, claude_policy());
+    assert!(
+        ctl.registry
+            .command(&nid.node_id(), Command::ClaudeRestart)
+            .unwrap()
+            .queued
+    );
+    let mut reduced = entry(&nid, DesiredState::Approved, claude_policy());
+    reduced.kind = wire::NodeKind::Light;
+    ctl.registry.set_desired(vec![reduced]);
+    assert!(ctl
+        .registry
+        .command(&nid.node_id(), Command::ClaudeRestart)
+        .is_err());
+    approve(&ctl.registry, &nid, claude_policy());
+    let shared = node_shared();
+    let node = spawn_node(
+        target(&ctl, pin_of(&ctl.id)),
+        nid.clone(),
+        Arc::clone(&shared),
+        "role-change",
+    );
+    wait_for("reconnected", 5, || {
+        summary(&ctl, &nid).is_some_and(|s| s.connected)
+    });
+    assert!(
+        ctl.registry
+            .command(&nid.node_id(), Command::CheckUpdate)
+            .unwrap()
+            .delivered
+    );
+    assert!(!shared.claude.instruction_waiting());
+    node.stop();
+}
+
+#[test]
 fn commands_are_delivered_with_an_ack_or_queued() {
     let ctl = controller(fast());
     let nid = id(5);

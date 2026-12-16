@@ -1021,7 +1021,13 @@ impl Registry {
             let now = reg.state_of(&id);
             let policy = reg.desired.get(&id).map(|d| reg.effective(d));
             let connected = reg.nodes.get(&id).is_some_and(|e| e.conn.is_some());
-            if now != NodeState::Approved {
+            // Offline work belongs to this approved key while it can
+            // receive commands. Restoring a capability is not a new request.
+            let same_key = old
+                .get(&id)
+                .zip(reg.desired.get(&id))
+                .is_some_and(|(prior, current)| prior.public_key == current.public_key);
+            if now != NodeState::Approved || reg.light(&id) || !same_key {
                 reg.queued.remove(&id);
             }
             // Connected with a key the app did not decide for this id: it is

@@ -8,7 +8,7 @@ import { ensureIconExport, stopIconExport } from './workspace-icons'
 // startup report, the build scheduler (core/builds/scheduler.ts), the gateway
 // sync's five-minute run, the runners' dispatcher (core/runners/dispatch.ts),
 // the workspace icons santree shows, the controller
-// link's minute, and the break-glass login's setup token.
+// link's minute, expired pairing cleanup and the break-glass login's setup token.
 //
 // `start()` runs once per process, when it is ready to serve: from server.mjs
 // once the listener is up (through src/server.ts, the bundle's entry), and in
@@ -23,6 +23,14 @@ export const CONTROLLER_LINK_EVERY_MS = 60_000
 const SLOT = Symbol.for('daedalus.background')
 type Slot = { link: ReturnType<typeof setInterval> }
 const holder = globalThis as unknown as Record<symbol, Slot | undefined>
+
+// Keep cleanup independent of page traffic. Concurrent Add and maintenance
+// share a sweep by store, and a failed attempt waits for the next minute.
+function sweepExpired(): void {
+  void Promise.all([import('./pair'), import('../lib/repo/pair'), import('./wg-easy')])
+    .then(([pair, repo, wg]) => pair.sweepTickets({ store: repo.pairStore, wg: wg.wgEasy() }))
+    .catch(() => console.warn('pair: maintenance unavailable'))
+}
 
 /** One controller tick (host/controller/nodes.ts). Never throws, never awaited by anything that serves. */
 function controllerLink(): void {
@@ -42,7 +50,10 @@ export function start(): void {
   ensureGatewaySync()
   ensureIconExport()
   ensureRunners()
-  const link = setInterval(controllerLink, CONTROLLER_LINK_EVERY_MS)
+  const link = setInterval(() => {
+    controllerLink()
+    sweepExpired()
+  }, CONTROLLER_LINK_EVERY_MS)
   link.unref()
   holder[SLOT] = { link }
   controllerLink()

@@ -7,6 +7,7 @@
 
 pub mod api;
 pub mod link;
+pub mod machines;
 pub mod metrics_page;
 pub mod providers;
 pub mod root;
