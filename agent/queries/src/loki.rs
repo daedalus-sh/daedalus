@@ -3,6 +3,7 @@ pub mod access;
 pub mod apps;
 pub mod bridge;
 pub mod ddns;
+pub mod diagnostics;
 pub mod gaming;
 pub mod media;
 pub mod platform;

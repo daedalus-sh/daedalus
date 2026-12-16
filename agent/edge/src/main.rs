@@ -1,6 +1,7 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
 mod daily;
+mod diagnostics;
 mod feed;
 mod ingress;
 mod mcp;
