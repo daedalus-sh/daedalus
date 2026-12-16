@@ -18,6 +18,7 @@ fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
 pub(super) enum Endpoint<'a> {
     Vpn(&'a daedalus_queries::vpn::Bound),
     Apps(&'a daedalus_queries::app_status::Batch, bool),
+    Loki(daedalus_queries::loki::Logs, daedalus_queries::loki::Read),
     Daily(Daily),
     History(daedalus_queries::history::History),
     Summary(daedalus_queries::summary::Summary),
@@ -26,7 +27,9 @@ pub(super) enum Endpoint<'a> {
     Routers,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
-    let limit = if matches!(endpoint, Endpoint::Routers) {
+    let limit = if matches!(endpoint, Endpoint::Loki(..)) {
+        daedalus_queries::loki::BODY
+    } else if matches!(endpoint, Endpoint::Routers) {
         daedalus_queries::service::ROUTER_BODY
     } else if matches!(endpoint, Endpoint::History(_)) {
         daedalus_queries::history::RESPONSE
@@ -39,6 +42,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         MAX_BODY
     };
     let (host, path) = match endpoint {
+        Endpoint::Loki(q, read) => ("loki:3100", q.path(read)),
         Endpoint::Vpn(bound) => ("prometheus:9090", bound.path()?),
         Endpoint::Apps(batch, history) => ("prometheus:9090", batch.path(history)?),
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),

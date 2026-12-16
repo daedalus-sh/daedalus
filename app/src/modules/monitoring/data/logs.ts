@@ -10,6 +10,8 @@ import { getJson } from '../../../lib/http'
 export type LogsData = {
   metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
   metricsAsOf?: number
+  logState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  logAsOf?: number
   lines1h: number | null
   ingestRate: number | null
   byLevel: { label: string; value: number }[]
@@ -65,7 +67,9 @@ function loadLogVolume(ctx: Ctx): Promise<number | null> {
 }
 
 export async function loadLogs(ctx: Ctx): Promise<LogsData> {
-  const delegated = ctx.prom.controllerMetric === 'monitor-logs'
+  const source = ctx.prom.controllerMetric
+  const delegated = source === 'monitor-logs' || source === 'monitor-complete'
+  const logs = source === 'loki-stats' || source === 'monitor-complete'
   const alloyRunning = await imageVersion('alloy')
 
   const [
@@ -81,17 +85,21 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
     lokiBuild,
     alloyGap,
   ] = await Promise.all([
-    loadLogVolume(ctx),
+    logs ? null : loadLogVolume(ctx),
     delegated ? null : ctx.prom.scalar('sum(rate(loki_distributor_bytes_received_total[10m]))'),
-    ctx.loki.vector('sum by (level) (count_over_time({level=~".+"}[1h]))', 'level'),
-    ctx.loki.series('sum(count_over_time({level=~".+"}[1h]))', 24 * 60, 3600),
-    ctx.loki.series('sum(count_over_time({level="error"}[1h]))', 24 * 60, 3600),
-    ctx.loki.vector(
-      'topk(8, sum by (container) (count_over_time({level="error"}[24h])))',
-      'container',
-    ),
-    ctx.loki.vector('topk(10, sum by (stack) (count_over_time({stack=~".+"}[24h])))', 'stack'),
-    ctx.loki.scalar('sum(count_over_time({stack="adhoc"}[24h])) or vector(0)'),
+    logs ? [] : ctx.loki.vector('sum by (level) (count_over_time({level=~".+"}[1h]))', 'level'),
+    logs ? [] : ctx.loki.series('sum(count_over_time({level=~".+"}[1h]))', 24 * 60, 3600),
+    logs ? [] : ctx.loki.series('sum(count_over_time({level="error"}[1h]))', 24 * 60, 3600),
+    logs
+      ? []
+      : ctx.loki.vector(
+          'topk(8, sum by (container) (count_over_time({level="error"}[24h])))',
+          'container',
+        ),
+    logs
+      ? []
+      : ctx.loki.vector('topk(10, sum by (stack) (count_over_time({stack=~".+"}[24h])))', 'stack'),
+    logs ? null : ctx.loki.scalar('sum(count_over_time({stack="adhoc"}[24h])) or vector(0)'),
     delegated
       ? {
           lag: null,
@@ -120,6 +128,7 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
   const lokiVersion = lokiBuild?.version ?? null
 
   return {
+    ...(logs ? { logState: 'pending' as const } : {}),
     ...(delegated ? { metricsState: 'pending' as const } : {}),
     loki: {
       version: lokiVersion,

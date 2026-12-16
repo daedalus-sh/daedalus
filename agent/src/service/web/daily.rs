@@ -86,7 +86,7 @@ impl Selection {
         let prefix = if let Some((_, target)) = &direct {
             target.prefix()
         } else if let Some(enabled) = &route {
-            enabled.route.prefix
+            enabled.prefix()
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
                 (false, false) => return None,
@@ -252,6 +252,7 @@ mod hardware;
 mod history;
 mod inbound;
 mod instant;
+mod loki;
 mod monitoring;
 mod network;
 mod paired;

@@ -32,22 +32,34 @@ export function LogsView({ data: d }: { data: Logs }) {
       />
 
       <BoardGrid>
-        <VolumeBoard f={f} />
+        {d.logState === 'disabled' || d.logState === 'unavailable' ? (
+          <Board title="Log activity" span={12} icon="warn">
+            <p className={NOTE}>
+              {d.logState === 'disabled'
+                ? 'Log collection is disabled.'
+                : 'Loki counts are unavailable. Shipping metrics are shown separately.'}
+            </p>
+          </Board>
+        ) : (
+          <>
+            <VolumeBoard f={f} />
 
-        <Board title="By level" icon="◱" span={4}>
-          <BarList items={d.byLevel} empty="nothing labelled" />
-        </Board>
+            <Board title="By level" icon="◱" span={4}>
+              <BarList items={d.byLevel} empty="nothing labelled" />
+            </Board>
 
-        <Board title="Noisiest errors, 24h" icon="warn" span={4}>
-          <BarList items={d.noisiest} empty="no errors" />
-          <p className={FOOT}>
-            Host journal lines carry <span className={MONO}>unit</span> rather than{' '}
-            <span className={MONO}>container</span>, so they group together rather than appearing as
-            a missing name.
-          </p>
-        </Board>
+            <Board title="Noisiest errors, 24h" icon="warn" span={4}>
+              <BarList items={d.noisiest} empty="no errors" />
+              <p className={FOOT}>
+                Host journal lines carry <span className={MONO}>unit</span> rather than{' '}
+                <span className={MONO}>container</span>, so they group together rather than
+                appearing as a missing name.
+              </p>
+            </Board>
 
-        <CoverageBoard f={f} />
+            <CoverageBoard f={f} />
+          </>
+        )}
 
         {/* The one board on this tab that does not read Loki — see the `ship`
             note in ../data/logs.ts: when shipping stops, everything
@@ -119,7 +131,9 @@ function CoverageBoard({ f }: { f: LogsFacts }) {
       icon="▣"
       span={8}
       aside={
-        d.unregistered !== null && d.unregistered > 0 ? (
+        d.unregistered === null ? (
+          <span className={NOTE}>coverage unknown</span>
+        ) : d.unregistered > 0 ? (
           <Chip tone="warn">{compact(d.unregistered)} unlabelled</Chip>
         ) : (
           <span className={NOTE}>all labelled</span>

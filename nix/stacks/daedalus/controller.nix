@@ -41,6 +41,7 @@ let
     "monitoring.metrics.tsdb" = "MONITOR_METRICS";
     "monitoring.probes.metrics" = "MONITOR_PROBES";
     "monitoring.logs.metrics" = "MONITOR_LOGS";
+    "monitoring.logs.loki" = "LOKI_STATS";
     "home.photos.storage" = "PHOTOS_STORAGE";
     "media.calibre.storage" = "BOOKS_STORAGE";
     "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
@@ -397,7 +398,10 @@ in
         ++ map (
           input:
           "DAEDALUS_${metricInputs.${input}}_SOCKET=${
-            if metricsReader then metricsDir + "/metrics.sock" else "disabled"
+            if metricsReader && (input != "monitoring.logs.loki" || config.fleet.modules.logging.enable) then
+              metricsDir + "/metrics.sock"
+            else
+              "disabled"
           }"
         ) selectedMetrics
         ++ lib.optionals privateWeb [

@@ -46,6 +46,8 @@ const selections = [
   ['communications', 'proton-', 'proton', 'proton'],
   ['monitoring', 'monitor-metrics-', 'metrics', 'monitor-metrics'],
   ['monitoring', 'monitor-logs-', 'logs', 'monitor-logs'],
+  ['monitoring', 'loki-stats-', 'logs', 'loki-stats'],
+  ['monitoring', 'monitor-complete-', 'logs', 'monitor-complete'],
   ['monitoring', 'monitor-probes-', 'probes', 'monitor-probes'],
   ['gaming', 'minecraft-', 'minecraft', 'minecraft'],
   ['gaming', 'factorio-', 'factorio', 'factorio'],

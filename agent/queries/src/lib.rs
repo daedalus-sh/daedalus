@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod app_status;
 pub mod history;
+pub mod loki;
 mod monitoring;
 mod prom;
 pub mod release;
@@ -26,7 +27,6 @@ fn encoded_group(
     root: Option<StorageRoot>,
     resolve: impl FnOnce(StorageRoot) -> Option<String>,
 ) -> Option<String> {
-    use std::fmt::Write;
     let query = queries
         .iter()
         .map(|(key, expr)| format!(r#"label_replace(({expr}),"projection","{key}","","")"#))
@@ -51,6 +51,10 @@ fn encoded_group(
     } else {
         query
     };
+    Some(encode(&query))
+}
+fn encode(query: &str) -> String {
+    use std::fmt::Write;
     let mut url = String::new();
     for byte in query.bytes() {
         if byte.is_ascii_alphanumeric() || byte == b'_' {
@@ -59,7 +63,7 @@ fn encoded_group(
             write!(url, "%{byte:02X}").unwrap()
         }
     }
-    Some(url)
+    url
 }
 use serde::{Deserialize, Serialize};
 pub const DAY: u64 = 86_400;

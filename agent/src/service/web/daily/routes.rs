@@ -195,17 +195,22 @@ impl Route {
 #[derive(Clone)]
 pub(super) struct Enabled {
     pub(super) route: &'static Route,
-    path: PathBuf,
+    path: Option<PathBuf>,
+    logs: Option<PathBuf>,
 }
 impl Enabled {
     pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Self> {
         ROUTES
             .iter()
             .filter_map(|route| {
-                Some(Self {
-                    route,
-                    path: socket(route.socket)?,
-                })
+                let logs = matches!(route.reader, Instant(instant::Tab::Logs))
+                    .then(|| socket("LOKI_STATS"))
+                    .flatten();
+                let path = socket(route.socket);
+                if path.is_none() && logs.is_none() {
+                    return None;
+                }
+                Some(Self { route, path, logs })
             })
             .collect()
     }
@@ -221,11 +226,24 @@ impl Enabled {
             .find(|e| e.route.module == module && e.route.tab == tab)
             .cloned()
     }
+    pub(super) fn prefix(&self) -> &'static str {
+        if self.logs.is_none() {
+            self.route.prefix
+        } else if self.path.is_none() {
+            "loki-stats-"
+        } else {
+            "monitor-complete-"
+        }
+    }
     pub(super) async fn populate(self, data: &mut Value, time: Daily) -> Result<()> {
         ensure!(data["tab"] == self.route.tab, "unrelated tab response");
+        if let Some(logs) = self.logs {
+            return loki::populate(data, self.path, logs, time).await;
+        }
+        let path = self.path.context("missing selected reader")?;
         match self.route.reader {
-            Instant(tab) => tab.populate(data, self.path, time).await,
-            Paired(tab) => tab.populate(data, self.path, time).await,
+            Instant(tab) => tab.populate(data, path, time).await,
+            Paired(tab) => tab.populate(data, path, time).await,
         }
     }
 }
@@ -247,7 +265,7 @@ mod tests {
             );
             let input = json!({"module":r.module,"tab":r.tab});
             let active = Enabled::select(&enabled, &input).unwrap();
-            assert_eq!(active.path, Path::new(r.socket));
+            assert_eq!(active.path.as_deref(), Some(Path::new(r.socket)));
             assert!(Enabled::select(&[], &input).is_none());
             assert!(Enabled::select(
                 &enabled,

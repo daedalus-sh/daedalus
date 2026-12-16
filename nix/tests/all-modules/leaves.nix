@@ -22,6 +22,7 @@
       "monitoring.metrics.tsdb"
       "monitoring.probes.metrics"
       "monitoring.logs.metrics"
+      "monitoring.logs.loki"
       "home.photos.storage"
       "media.calibre.storage"
       "gaming.minecraft.metrics"

@@ -38,7 +38,7 @@ pub fn daemon() -> io::Result<()> {
             let Ok(slot)=slots.clone().try_acquire_owned() else {continue};
             tokio::spawn(async move {
                 let _slot=slot;
-                let _=timeout(Duration::from_secs(3),serve(client,SERVICE)).await;
+                let _=timeout(Duration::from_secs(12),serve(client,SERVICE)).await;
             });
         }
     })
@@ -60,7 +60,18 @@ pub fn run() -> io::Result<()> {
 
 async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 16];
-    client.read_exact(&mut frame).await?;
+    let start = tokio::time::Instant::now();
+    timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
+    let is_logs = &frame[..8] == daedalus_queries::loki::MAGIC;
+    let budget = if is_logs { 11 } else { 3 };
+    tokio::time::timeout_at(
+        start + Duration::from_secs(budget),
+        respond(client, address, frame),
+    )
+    .await?
+}
+
+async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::Result<()> {
     // APP: is a dedicated frame family. Consume and validate its fixed
     // suffix before the cancellation reader competes for the socket.
     use daedalus_queries::app_status;
@@ -84,6 +95,15 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
+        if let Some(q) = daedalus_queries::loki::Logs::decode(frame, now) {
+            // One page at a time. Leave the other slots for Prometheus.
+            static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+            let _permit = SLOT.try_acquire().ok()?;
+            let upstream = if cfg!(test) { address } else { "loki:3100" };
+            return timeout(Duration::from_secs(10), log_stats(upstream, q))
+                .await
+                .ok()?;
+        }
         if rows {
             let (batch, history) = app_status::Batch::decode(frame, &suffix, now)?;
             batch.project(
@@ -121,11 +141,62 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     client.shutdown().await
 }
 
+async fn log_stats(address: &str, q: daedalus_queries::loki::Logs) -> Option<Vec<u8>> {
+    use daedalus_queries::loki::Read::*;
+    let get = |read| fetch(address, Endpoint::Loki(q, read));
+    let (levels, history, errors, stacks) =
+        tokio::join!(get(Levels), get(History), get(Containers), get(Stacks));
+    q.project(&levels?, &history?, &errors?, &stacks?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use daedalus_queries::MAX_BODY;
     use tokio::net::{TcpListener, TcpStream};
+    #[tokio::test]
+    async fn cancelling_log_stats_drops_four_private_reads_and_releases_slot() {
+        timeout(Duration::from_secs(3), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let end = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let frame = daedalus_queries::loki::Logs::new(Daily::now(end).unwrap()).encode();
+            for _ in 0..2 {
+                let (mut core, reader) = UnixStream::pair().unwrap();
+                let host = address.clone();
+                let job = tokio::spawn(async move { serve(reader, &host).await });
+                core.write_all(&frame).await.unwrap();
+                let mut sockets = Vec::new();
+                for _ in 0..4 {
+                    let (mut socket, _) = listener.accept().await.unwrap();
+                    let mut head = vec![];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        head.push(socket.read_u8().await.unwrap())
+                    }
+                    let head = String::from_utf8(head).unwrap();
+                    assert!(
+                        head.starts_with("GET /loki/api/v1/query")
+                            && head.contains("host: loki:3100")
+                            && !head.contains("token")
+                    );
+                    sockets.push(socket);
+                }
+                let (mut other, blocked) = UnixStream::pair().unwrap();
+                other.write_all(&frame).await.unwrap();
+                assert!(serve(blocked, &address).await.is_err());
+                drop(core);
+                assert!(job.await.unwrap().is_err());
+                for mut socket in sockets {
+                    assert_eq!(socket.read(&mut [0]).await.unwrap(), 0)
+                }
+            }
+        })
+        .await
+        .unwrap()
+    }
     async fn setup() -> (
         UnixStream,
         TcpStream,
