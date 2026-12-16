@@ -65,7 +65,11 @@ export function ClaudeView({ data }: { data: ClaudeData }) {
         <ClaudeReleases gap={data.gap} note={verdict.note} />
 
         {/* The link's history is a feed, so a table under its own heading. */}
-        <ConnectionBoard events={data.events} />
+        {data.logState === 'unavailable' || data.logState === 'disabled' ? (
+          <p className={EMPTY}>Connection history is {data.logState}.</p>
+        ) : (
+          <ConnectionBoard events={data.events} />
+        )}
 
         {/* The reason to open this page, so it sits where the attention goes
             rather than at the foot. It is the page's only list of sessions:
@@ -186,7 +190,7 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
       />
       <Stat
         label="Drops"
-        value={data.drops}
+        value={data.logState === 'unavailable' || data.logState === 'disabled' ? '—' : data.drops}
         // A drop is not a fault: the server reconnects by itself and the
         // session survives. It is a fault only if it is CLIMBING, which is
         // what a count over a fortnight is for.

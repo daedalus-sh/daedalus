@@ -232,12 +232,14 @@ const CHECK_FAILED = 'the check failed; it is asked again within five minutes'
 const failedCheck = (token: string): { ok: false; reason: string | null } =>
   token === '' ? NOT_CONFIGURED : { ok: false, reason: CHECK_FAILED }
 
-async function load(ctx: Ctx): Promise<IntegrationStatus> {
+async function load(ctx: Ctx, delegated: boolean): Promise<IntegrationStatus> {
   const cfToken = ctx.secret('CF_API_TOKEN')
   const vercelToken = ctx.secret('VERCEL_API_TOKEN')
   const [cf, m, v] = await Promise.all([
     settled(cloudflare(ctx), { token: failedCheck(cfToken), zone: null, tunnel: null }),
-    settled(mail(ctx), { lastSentAt: null, lastRecipient: null }),
+    delegated
+      ? { lastSentAt: null, lastRecipient: null }
+      : settled(mail(ctx), { lastSentAt: null, lastRecipient: null }),
     settled(vercel(ctx), { token: failedCheck(vercelToken), user: null, scopes: [] }),
   ])
   return {
@@ -249,14 +251,17 @@ async function load(ctx: Ctx): Promise<IntegrationStatus> {
   }
 }
 
-let cached: (() => Promise<IntegrationStatus>) | null = null
+const checks: Partial<Record<'legacy' | 'delegated', () => Promise<IntegrationStatus>>> = {}
 
 /**
  * The cached checks, with the installations read fresh: those are two local
  * files and the site draft, and a Trust click must show at once.
  */
 export async function integrationStatus(ctx: Ctx): Promise<IntegrationStatus> {
-  cached ??= swrValue({ ttlMs: TTL_MS }, () => load(ctx))
+  const delegated = ctx.prom.controllerMetric === 'settings-mail'
+  const key = delegated ? 'delegated' : 'legacy'
+  checks[key] ??= swrValue({ ttlMs: TTL_MS }, () => load(ctx, delegated))
+  const cached = checks[key]
   const [status, inst] = await Promise.all([cached(), settled(installations(ctx), [])])
-  return { ...status, installations: inst }
+  return { ...status, installations: inst, ...(delegated ? { logState: 'pending' as const } : {}) }
 }

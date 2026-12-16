@@ -33,6 +33,8 @@ pub(super) struct Inputs {
     app_overview: Option<PathBuf>,
     app_volume: Option<PathBuf>,
     app_activity: Option<PathBuf>,
+    webhook: Option<PathBuf>,
+    last_send: Option<PathBuf>,
     app_database: Option<PathBuf>,
     app_vpn: Option<PathBuf>,
     images: Option<PathBuf>,
@@ -53,6 +55,8 @@ impl Inputs {
             app_overview: socket("APP_OVERVIEW"),
             app_volume: socket("APP_VOLUME"),
             app_activity: socket("APP_ACTIVITY"),
+            webhook: socket("WEBHOOK_FAILURES"),
+            last_send: socket("LAST_SEND"),
             app_database: socket("APP_DATABASE"),
             app_vpn: socket("APP_VPN"),
             images: socket("REGISTRY_IMAGES"),
@@ -267,6 +271,7 @@ mod media;
 mod monitoring;
 mod network;
 mod paired;
+mod platform;
 mod relay;
 mod resources;
 mod roster;

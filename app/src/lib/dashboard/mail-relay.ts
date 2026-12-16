@@ -88,7 +88,8 @@ export type RelayLog = {
  * An echoed line always carries the logger's preamble first, so the anchor
  * cannot match it.
  */
-const MSMTP_LINE = '{unit=~".+"} |~ "^host=.* exitcode=EX_"'
+// Match only the native sendmail journal. Container output is not a host delivery.
+const MSMTP_LINE = '{unit=~".+",container=""} |~ "^host=.* exitcode=EX_"'
 
 /**
  * Far past a real month of the box's mail (~60–70 lines); at the cap the

@@ -6,6 +6,8 @@ pub(super) enum Target {
     Roster(roster::Target),
     Status(status::Target),
     App(app::Target),
+    Webhook,
+    LastSend,
     Images,
     Packages,
 }
@@ -43,6 +45,10 @@ impl Target {
                 let (path, target) = app::Target::select(inputs, &msg.input)?;
                 (path, Self::App(target))
             }
+            "builds.builder_tab" if msg.input.is_null() => (&inputs.webhook, Self::Webhook),
+            "settings.integration_status" if msg.input.is_null() => {
+                (&inputs.last_send, Self::LastSend)
+            }
             "registry.images_tab" if msg.input.is_null() => (&inputs.images, Self::Images),
             "registry.packages_tab" if msg.input.is_null() => (&inputs.packages, Self::Packages),
             _ => (&inputs.status, Self::Status(status::Target::select(msg)?)),
@@ -55,6 +61,8 @@ impl Target {
             Self::Roster(roster) => roster.prefix(),
             Self::Status(status) => status.prefix(),
             Self::App(app) => app.prefix(),
+            Self::Webhook => "builder-rejected-",
+            Self::LastSend => "settings-mail-",
             Self::Images => "registry-images-",
             Self::Packages => "registry-packages-",
         }
@@ -90,6 +98,16 @@ impl Target {
             Self::Roster(roster) => return roster.populate(data, path, time).await,
             Self::Status(status) => return status.populate(data, path, time).await,
             Self::App(app) => return app.populate(data, path, time).await,
+            Self::Webhook | Self::LastSend => {
+                use daedalus_queries::loki::platform::Input;
+                let kind = if matches!(self, Self::Webhook) {
+                    Input::Webhook
+                } else {
+                    Input::LastSend
+                };
+                platform::populate(kind, &mut data, path, time).await?;
+                return Ok(data);
+            }
             Self::Images => {
                 ensure!(
                     data["repositories"].is_array()

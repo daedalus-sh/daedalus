@@ -41,7 +41,6 @@ import type { Banner, Report, Roster, Settings } from '../../host/controller/gen
 import { ControllerError } from '../../host/controller/wire'
 import { type ClaudeSession, withStats } from '../agent/roster'
 import { type VersionGap, versionGap } from './github'
-import { loadShotter, playwrightInstalled, type ShotterData } from './shotter'
 
 /* ── the facts the page draws ──────────────────────────────────────────── */
 
@@ -124,6 +123,7 @@ async function events(ctx: Pick<Ctx, 'loki'>): Promise<RcEvent[]> {
 /* ── the page ─────────────────────────────────────────────────────────── */
 
 export type ClaudeData = {
+  logState?: 'pending' | 'available' | 'unavailable' | 'disabled'
   facts: ClaudeFacts
   /** Whether the controller answered with a report; `facts.server` says why not. */
   reporting: boolean
@@ -135,10 +135,6 @@ export type ClaudeData = {
   /** Drops in the window, which is the honest measure of "is it reachable". */
   drops: number
   gap: VersionGap
-  /** The sessions' eyes — the shotter lab's ledger and archive. */
-  shotter: ShotterData
-  /** Playwright's gap, for the Shotter tab — the one dependency under `shot`. */
-  shotterGap: VersionGap
 }
 
 type ControllerRead =
@@ -243,7 +239,10 @@ export function mergeFacts(read: ControllerRead, roster: Roster | null): ClaudeF
   }
 }
 
-export async function loadClaude(ctx: Pick<Ctx, 'controller' | 'loki'>): Promise<ClaudeData> {
+export async function loadClaude(
+  ctx: Pick<Ctx, 'controller' | 'loki' | 'prom'>,
+): Promise<ClaudeData> {
+  const delegated = ctx.prom.controllerMetric === 'remote-events'
   const [read, roster] = await Promise.all([
     readControllerClaude(ctx.controller),
     readRoster(
@@ -261,11 +260,9 @@ export async function loadClaude(ctx: Pick<Ctx, 'controller' | 'loki'>): Promise
   const installed = facts.remote.version ?? facts.cli.version
 
   // No cache of its own: `versionGap` already holds one, for the rate limit.
-  const [gap, log, shotter, shotterGap] = await Promise.all([
+  const [gap, log] = await Promise.all([
     versionGap('anthropics/claude-code', installed),
-    events(ctx),
-    loadShotter(),
-    versionGap('microsoft/playwright', playwrightInstalled()),
+    delegated ? [] : events(ctx),
   ])
 
   return {
@@ -273,11 +270,10 @@ export async function loadClaude(ctx: Pick<Ctx, 'controller' | 'loki'>): Promise
     reporting: read.report !== null,
     rosterMissing: roster.missing,
     rosterErrors: roster.roster?.errors ?? [],
+    ...(delegated ? { logState: 'pending' as const } : {}),
     events: log,
     drops: log.filter((e) => e.kind === 'drop').length,
     gap,
-    shotter,
-    shotterGap,
   }
 }
 

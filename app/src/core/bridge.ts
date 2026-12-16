@@ -47,6 +47,7 @@ const selections = [
   ['communications', 'matrix-', 'matrix', 'matrix'],
   ['communications', 'relay-logs-', 'relay', 'relay-logs'],
   ['monitoring', 'alert-mail-', 'alerts', 'alert-mail'],
+  ['system', 'remote-events-', 'claude', 'remote-events'],
   ['communications', 'proton-logs-', 'proton', 'proton-logs'],
   ['communications', 'proton-complete-', 'proton', 'proton-complete'],
   ['communications', 'proton-', 'proton', 'proton'],
@@ -121,6 +122,10 @@ export function directMetricSelection(id: string, input: unknown, challenge: str
       return 'app-database'
   }
   if (input !== null && input !== undefined) return undefined
+  if (id === 'settings.integration_status' && /^settings-mail-[0-9a-f]{32}$/.test(challenge))
+    return 'settings-mail'
+  if (id === 'builds.builder_tab' && /^builder-rejected-[0-9a-f]{32}$/.test(challenge))
+    return 'builder-rejected'
   if (id === 'registry.images_tab' && /^registry-images-[0-9a-f]{32}$/.test(challenge))
     return 'registry-images'
   if (id === 'registry.packages_tab' && /^registry-packages-[0-9a-f]{32}$/.test(challenge))

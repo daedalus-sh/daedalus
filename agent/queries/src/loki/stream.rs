@@ -32,8 +32,8 @@ pub(super) fn entries<T>(
     } else {
         BODY
     };
-    labelled(bytes, t, label.0, span, limit, cap, |name, line| {
-        if name != label.1 {
+    labelled(bytes, t, span, limit, cap, |labels, line| {
+        if labels.get(label.0)? != label.1 {
             return None;
         }
         parse(line)
@@ -43,11 +43,10 @@ pub(super) fn entries<T>(
 pub(super) fn labelled<T>(
     bytes: &[u8],
     t: u64,
-    key: &str,
     span: u64,
     limit: usize,
     cap: usize,
-    parse: impl Fn(&str, &str) -> Option<T>,
+    parse: impl Fn(&BTreeMap<String, String>, &str) -> Option<T>,
 ) -> Option<Vec<(u64, T)>> {
     if bytes.len() > cap {
         return None;
@@ -62,8 +61,7 @@ pub(super) fn labelled<T>(
     }
     let mut out = vec![];
     for s in r.data.result {
-        let name = s.stream.get(key)?;
-        if name.is_empty() || s.values.is_empty() {
+        if s.values.is_empty() {
             return None;
         }
         for (stamp, line) in s.values {
@@ -77,7 +75,7 @@ pub(super) fn labelled<T>(
             {
                 return None;
             }
-            out.push((ns / 1_000_000, parse(name, &line)?));
+            out.push((ns / 1_000_000, parse(&s.stream, &line)?));
         }
     }
     out.sort_by_key(|row| std::cmp::Reverse(row.0));

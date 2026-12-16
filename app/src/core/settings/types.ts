@@ -134,6 +134,7 @@ export type InstallationStatus = {
 }
 
 export type IntegrationStatus = {
+  logState?: 'pending' | 'available' | 'unavailable' | 'disabled'
   checkedAt: string
   cloudflare: CloudflareStatus
   vercel: VercelStatus

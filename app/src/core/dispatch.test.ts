@@ -65,6 +65,15 @@ it('keeps registry lists and single app scopes distinct', () => {
 })
 it('binds app metrics to the exact validated tab', () => {
   const input = { tab: 'overview', name: 'demo', accessWindow: '7d' }
+  for (const [id, key] of [
+    ['settings.integration_status', 'settings-mail'],
+    ['builds.builder_tab', 'builder-rejected'],
+  ] as const) {
+    const nonce = key + '-' + 'a'.repeat(32)
+    expect(directMetricSelection(id, null, nonce)).toBe(key)
+    expect(directMetricSelection(id, {}, nonce)).toBeUndefined()
+    expect(directMetricSelection('registry.images_tab', null, nonce)).toBeUndefined()
+  }
   const challenge = 'app-overview-' + 'b'.repeat(32)
   const run = (data: unknown) => directMetricSelection('registry.app_tab', data, challenge)
   expect(run(input)).toBe('app-overview')

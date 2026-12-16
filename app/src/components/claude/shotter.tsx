@@ -2,8 +2,7 @@
 // run's slices, and the Playwright pin under it.
 
 import { cn } from '../../lib/cn'
-import type { ClaudeData } from '../../lib/dashboard/claude'
-import type { ShotRun } from '../../lib/dashboard/shotter'
+import type { ShotRun, ShotterTab } from '../../lib/dashboard/shotter'
 import { bytes, DASH, ms, num } from '../../lib/format'
 import { Ago } from '../ago'
 import { LogBoard } from '../logs'
@@ -38,7 +37,7 @@ const shotUrl = (run: string, file: string) => `/api/shot-run/${run}/${file}`
  * the npm package inside must match it, so one number IS the running
  * version, with microsoft/playwright's releases behind the changelog.
  */
-export function ShotterView({ data }: { data: ClaudeData }) {
+export function ShotterView({ data }: { data: ShotterTab }) {
   const f = shotterFacts({ data })
   const { sh, verdict } = f
 
@@ -160,7 +159,7 @@ export function ShotterView({ data }: { data: ClaudeData }) {
 }
 
 /** What the page's boards read. */
-function shotterFacts({ data }: { data: ClaudeData }) {
+function shotterFacts({ data }: { data: ShotterTab }) {
   const sh = data.shotter
   const latest = sh.latest
   const verdict = shotterVerdict(data.shotterGap)

@@ -151,6 +151,11 @@ async fn log_page(upstream: &str, frame: [u8; 16], now: u64) -> Option<Vec<u8>> 
         let _permit = SLOT.try_acquire().ok()?;
         return q.project(&fetch(upstream, Endpoint::Relay(q)).await?);
     }
+    if let Some(q) = daedalus_queries::loki::platform::Query::decode(frame, now) {
+        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+        let _permit = SLOT.try_acquire().ok()?;
+        return q.project(&fetch(upstream, Endpoint::Platform(q)).await?);
+    }
     if let Some(q) = daedalus_queries::loki::bridge::Query::decode(frame, now) {
         static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
         let _permit = SLOT.try_acquire().ok()?;

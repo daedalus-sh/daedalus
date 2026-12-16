@@ -144,9 +144,11 @@ fn grafana(line: &str) -> String {
 impl Source {
     fn spec(self) -> (&'static [u8; 8], &'static str, usize) {
         match self {
+            // msmtp is the host sendmail binary. Exclude container stdout
+            // before scanning, including containers which quote a host log.
             Relay => (
                 b"LOGSMTP\n",
-                r#"{unit=~".+"} |~ "^host=.* exitcode=EX_""#,
+                r#"{unit=~".+",container=""} |~ "^host=.* exitcode=EX_""#,
                 1000,
             ),
             Healthchecks => (
@@ -182,14 +184,15 @@ impl Query {
     pub fn project(self, body: &[u8]) -> Option<Vec<u8>> {
         let t = self.1.as_of();
         let n = self.0.spec().2;
-        let rows = |key| {
-            labelled(body, t, key, MONTH, n, BODY, |name, s| {
-                Some((name.to_owned(), s.to_owned()))
-            })
-        };
+
         let out = match self.0 {
             Relay => {
-                let rows = labelled(body, t, "unit", MONTH, n, BODY, delivery)?;
+                let rows = labelled(body, t, MONTH, n, BODY, |labels, line| {
+                    if labels.get("container").is_some_and(|c| !c.is_empty()) {
+                        return None;
+                    }
+                    delivery(labels.get("unit").filter(|v| !v.is_empty())?, line)
+                })?;
                 Report::Relay(
                     rows.into_iter()
                         .map(|(at, mut d)| {
@@ -200,33 +203,32 @@ impl Query {
                 )
             }
             Healthchecks => {
-                let rows = rows("container")?;
-                if rows.iter().any(|(_, (c, _))| c != "healthchecks") {
-                    return None;
-                }
-                let sent = rows
-                    .iter()
-                    .filter(|(_, (_, s))| {
-                        s.split_once("(email) OK").is_some_and(|(_, v)| {
-                            !v.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
-                        })
-                    })
-                    .count();
+                let rows = labelled(body, t, MONTH, n, BODY, |labels, line| {
+                    if labels.get("container")? != "healthchecks" {
+                        return None;
+                    }
+                    Some(line.split_once("(email) OK").is_some_and(|(_, v)| {
+                        !v.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                    }))
+                })?;
+                let sent = rows.iter().filter(|(_, ok)| *ok).count();
                 Report::Healthchecks {
                     sent,
                     failed: rows.len() - sent,
                 }
             }
             Grafana => {
-                let rows = rows("container")?;
-                if rows.iter().any(|(_, (c, _))| c != "grafana") {
-                    return None;
-                }
+                let rows = labelled(body, t, MONTH, n, BODY, |labels, line| {
+                    if labels.get("container")? != "grafana" {
+                        return None;
+                    }
+                    Some(grafana(line))
+                })?;
                 Report::Grafana {
                     failed: rows.len(),
-                    last: rows.first().map(|(at, (_, s))| Failure {
+                    last: rows.first().map(|(at, s)| Failure {
                         at: *at,
-                        error: grafana(s),
+                        error: s.clone(),
                     }),
                 }
             }
@@ -313,6 +315,11 @@ mod tests {
         assert!(!r[0].ok());
         assert!(example(Relay, "unit", "loki.service", &format!("query: {raw}")).is_none());
         assert!(example(Relay, "container", "foo", raw).is_none());
+        let body = json!({"status":"success","data":{"resultType":"streams","result":[{"stream":{"unit":"a.service","container":"echo"},"values":[["1799999999000000000",raw]]}]}});
+        assert!(Relay
+            .query(Daily::now(T).unwrap())
+            .project(&serde_json::to_vec(&body).unwrap())
+            .is_none());
     }
     #[test]
     fn sender_binding_and_counts() {

@@ -26,7 +26,7 @@ import { manifest } from '../manifest'
 import { type BackupsData, loadBackups } from './backups'
 import { type BoardData, loadBoard } from './board'
 import { type BuildData, loadBuild } from './build'
-import { type ClaudeData, loadClaude } from './claude'
+import { type ClaudeData, loadClaude, loadShotterTab, type ShotterTab } from './claude'
 import { type DisksData, loadDisks } from './disks'
 import { type HostData, loadHost } from './host'
 import { loadMemory, type MemoryData } from './memory'
@@ -44,7 +44,7 @@ export type Tabs = {
   updates: UpdatesData
   backups: BackupsData
   claude: ClaudeData
-  shotter: ClaudeData
+  shotter: ShotterTab
   t3code: T3CodeData
 }
 export type SystemData = TabPayload<typeof manifest, Tabs>
@@ -63,7 +63,7 @@ export const load = defineLoader<typeof manifest, Tabs>(manifest, {
   updates: loadUpdates,
   backups: loadBackups,
   claude: loadClaude,
-  shotter: loadClaude,
+  shotter: loadShotterTab,
   t3code: loadT3Code,
 })
 

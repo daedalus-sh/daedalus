@@ -39,6 +39,9 @@ let
     "communications.matrix.metrics" = "MATRIX_METRICS";
     "communications.proton.metrics" = "PROTON_METRICS";
     "communications.proton.loki" = "PROTON_LOGS";
+    "builds.builder.loki" = "WEBHOOK_FAILURES";
+    "settings.mail.loki" = "LAST_SEND";
+    "system.remote.loki" = "REMOTE_EVENTS";
     "communications.relay.loki" = "RELAY_LOGS";
     "monitoring.alerts.loki" = "ALERT_MAIL";
     "monitoring.metrics.tsdb" = "MONITOR_METRICS";

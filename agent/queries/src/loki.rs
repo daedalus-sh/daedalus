@@ -4,6 +4,7 @@ pub mod bridge;
 pub mod ddns;
 pub mod gaming;
 pub mod media;
+pub mod platform;
 pub mod relay;
 mod stream;
 use crate::{

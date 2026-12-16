@@ -1,6 +1,6 @@
+import { type VersionGap, versionGap } from './github'
 // Shotter — the box's headless-browser lab (the configuration's
-// stacks/shotter), read through `loadClaude` for System's Claude and Shotter
-// tabs. It is the eyes of the sessions the Claude tab shows: `shot` is how an
+// stacks/shotter), read only for System's Shotter tab. It is the eyes of the sessions the Claude tab shows: `shot` is how an
 // agent here looks at a web page, and this module is how the operator looks
 // at what the agent looked at.
 //
@@ -273,3 +273,12 @@ export async function loadShotter(): Promise<ShotterData> {
 // TYPES only, and reach the data through a server function.
 // See the foot of dashboard/claude.ts for the failure shape one value
 // import produces.
+
+export type ShotterTab = { shotter: ShotterData; shotterGap: VersionGap }
+export async function loadShotterTab(): Promise<ShotterTab> {
+  const [shotter, shotterGap] = await Promise.all([
+    loadShotter(),
+    versionGap('microsoft/playwright', playwrightInstalled()),
+  ])
+  return { shotter, shotterGap }
+}

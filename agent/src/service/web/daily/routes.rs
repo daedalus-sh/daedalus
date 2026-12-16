@@ -8,6 +8,7 @@ enum Reader {
     Paired(paired::Tab),
     Media(daedalus_queries::loki::media::Page),
     Mail(relay::Page),
+    Remote,
 }
 use daedalus_queries::loki::gaming::Game;
 use Reader::*;
@@ -63,6 +64,13 @@ pub(super) struct Route {
 }
 
 const ROUTES: &[Route] = &[
+    Route::new(
+        "system",
+        "claude",
+        "remote-events-",
+        "REMOTE_EVENTS",
+        Remote,
+    ),
     Route::new(
         "communications",
         "relay",
@@ -363,6 +371,15 @@ impl Enabled {
                     path,
                     time,
                     self.mail_scope.context("unbound mail read")?,
+                )
+                .await
+            }
+            Remote => {
+                platform::populate(
+                    daedalus_queries::loki::platform::Input::Remote,
+                    data,
+                    path,
+                    time,
                 )
                 .await
             }
