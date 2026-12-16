@@ -1,6 +1,6 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
-import { onControllerSocket, publicOperation, withDailyInput } from './bridge'
+import { onControllerSocket, publicOperation, withProxyInputs } from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
@@ -89,14 +89,19 @@ async function invoke(
     if (challenge !== null) {
       if (
         id !== 'tab.read' ||
-        !/^[a-f0-9]{32}$/.test(challenge) ||
+        !/^(?:summary-|both-)?[a-f0-9]{32}$/.test(challenge) ||
         !isRecord(body.input) ||
         body.input.module !== 'network' ||
         body.input.tab !== 'proxy' ||
         Object.keys(body.input).length !== 2
       )
         return reject(403)
-      const value = await withDailyInput(call)
+      const selection = challenge.startsWith('both-')
+        ? 'both'
+        : challenge.startsWith('summary-')
+          ? 'summary'
+          : 'daily'
+      const value = await withProxyInputs(selection, call)
       if (owner !== null) {
         const current = await authorize()
         if (!current.actor.ok || !current.admin || current.actor.value !== owner) return reject(403)

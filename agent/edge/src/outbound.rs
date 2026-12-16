@@ -7,11 +7,13 @@ use tokio::net::TcpStream;
 
 pub(super) enum Endpoint {
     Daily(Daily),
+    Summary(daedalus_queries::summary::Summary),
     Version,
     Overview,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
     let (host, path) = match endpoint {
+        Endpoint::Summary(q) => ("prometheus:9090", q.path()),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),
         Endpoint::Overview => ("traefik:8080", "/api/overview".into()),

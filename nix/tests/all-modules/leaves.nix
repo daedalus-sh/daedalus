@@ -12,7 +12,10 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
-    daedalus.rustInputs = [ "network.proxy.daily" ];
+    daedalus.rustInputs = [
+      "network.proxy.daily"
+      "network.proxy.summary"
+    ];
     modules = {
       factorio = {
         enable = true;

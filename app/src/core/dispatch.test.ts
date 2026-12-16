@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { controllerDaily, runOnControllerSocket } from './bridge'
+import { controllerDaily, controllerSummary, runOnControllerSocket } from './bridge'
 import { dispatch } from './dispatch'
 
 const { invoke, state } = vi.hoisted(() => ({
@@ -110,7 +110,7 @@ it('refuses ungranted reads and writes after a role reduction', async () => {
 
 it('keeps the daily handoff request-local and rechecks the owner after composition', async () => {
   const challenge = '0123456789abcdef0123456789abcdef'
-  const load = (tab: string, selected: boolean) =>
+  const load = (tab: string, selected: boolean, prefix = '') =>
     runOnControllerSocket(() =>
       dispatch(
         new Request('https://controller.invalid/api/controller/tab.read', {
@@ -120,7 +120,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
             'content-type': 'application/json',
             'x-controller-revision': 'one',
             'x-controller-required': 'owner',
-            ...(selected ? { 'x-controller-daily': challenge } : {}),
+            ...(selected ? { 'x-controller-daily': prefix + challenge } : {}),
           },
           body: JSON.stringify({
             id: 'tab.read',
@@ -138,12 +138,18 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : 'original'
     })
     const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
     expect(daily.headers.get('x-controller-daily')).toBe(challenge)
     expect((await daily.json()).value).toBe('delegated')
     expect((await legacy.json()).value).toBe('original')
+    for (const mode of ['both', 'summary']) {
+      const response = await load('proxy', true, mode + '-')
+      expect((await response.json()).value).toBe(mode)
+    }
+    expect((await load('proxy', true, 'all-')).status).toBe(403)
     invoke.mockImplementationOnce(async () => {
       state.admin = false
       return 'private'

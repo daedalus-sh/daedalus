@@ -32,7 +32,8 @@ let
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb;
   useDaily = builtins.elem "network.proxy.daily" config.fleet.daedalus.rustInputs;
-  metricsReader = useDaily && config.fleet.modules.monitoring.enable;
+  useSummary = builtins.elem "network.proxy.summary" config.fleet.daedalus.rustInputs;
+  metricsReader = (useDaily || useSummary) && config.fleet.modules.monitoring.enable;
   metricsDir = "/run/daedalus-metrics";
   edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
   currentWeb = config.fleet.webApps.daedalus;
@@ -170,7 +171,12 @@ in
   };
 
   options.fleet.daedalus.rustInputs = lib.mkOption {
-    type = lib.types.listOf (lib.types.enum [ "network.proxy.daily" ]);
+    type = lib.types.listOf (
+      lib.types.enum [
+        "network.proxy.daily"
+        "network.proxy.summary"
+      ]
+    );
     default = [ ];
     description = "Named web inputs served by the Rust controller after private tab authorization.";
   };
@@ -218,7 +224,7 @@ in
 
     assertions = [
       {
-        assertion = !useDaily || privateWeb;
+        assertion = !(useDaily || useSummary) || privateWeb;
         message = "Rust tab inputs require privateWeb.";
       }
       {
@@ -335,6 +341,9 @@ in
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ]
+        ++ lib.optional useSummary "DAEDALUS_SUMMARY_SOCKET=${
+          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
+        }"
         ++ lib.optional useDaily "DAEDALUS_DAILY_SOCKET=${
           if metricsReader then metricsDir + "/metrics.sock" else "disabled"
         }"

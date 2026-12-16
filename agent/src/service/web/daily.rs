@@ -1,10 +1,13 @@
-//! One selected input on an authorized proxy tab. The separate operator
+//! Selected inputs on an authorized proxy tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
 use daedalus_controller_core::operations::{Endpoint, Mode, Owner, Policy};
-use daedalus_queries::{Daily, Point, MAX_REPLY};
+use daedalus_queries::{
+    summary::{Projection, Summary, LIMIT},
+    Daily, Point, MAX_REPLY,
+};
 use rand_core::{OsRng, RngCore};
 use serde_json::{json, Value};
 use std::{
@@ -24,23 +27,34 @@ struct Authorized(Daily, Value);
 const CHALLENGE: &str = "x-controller-daily";
 
 pub(super) struct Selection {
-    socket: PathBuf,
+    daily: Option<PathBuf>,
+    summary: Option<PathBuf>,
     nonce: String,
     id: String,
     start: std::time::Instant,
     query: Daily,
 }
 impl Selection {
-    pub(super) fn new(socket: Option<&Path>, msg: &Envelope) -> Option<Self> {
-        let socket = socket?;
+    pub(super) fn new(
+        daily: Option<&Path>,
+        summary: Option<&Path>,
+        msg: &Envelope,
+    ) -> Option<Self> {
+        let prefix = match (daily, summary) {
+            (None, None) => return None,
+            (Some(_), None) => "",
+            (None, Some(_)) => "summary-",
+            (Some(_), Some(_)) => "both-",
+        };
         if msg.id != TAB || msg.input != json!({"module":"network","tab":"proxy"}) {
             return None;
         }
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
-            socket: socket.to_owned(),
-            nonce: format!("{:032x}", u128::from_le_bytes(random)),
+            daily: daily.map(Path::to_owned),
+            summary: summary.map(Path::to_owned),
+            nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
             start: std::time::Instant::now(),
             query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
@@ -105,21 +119,34 @@ pub(super) async fn compose(
         return Ok(Response::from_parts(parts, full(bytes)));
     }
     let grant = authorized(selected.query, &selected.id, &reply)?;
-    let traffic = &mut reply["value"]["data"]["traffic"];
-    ensure!(
-        traffic["dailyState"] == "pending" && traffic["daily"] == json!([]),
-        "unexpected daily input"
+    let data = &mut reply["value"]["data"];
+    let traffic = &data["traffic"];
+    if selected.daily.is_some() {
+        ensure!(
+            traffic["dailyState"] == "pending" && traffic["daily"] == json!([]),
+            "unexpected daily input"
+        );
+    }
+    if selected.summary.is_some() {
+        ensure!(
+            traffic["summaryState"] == "pending"
+                && data["config"].is_object()
+                && data["tls"].is_array(),
+            "unexpected summary input"
+        );
+    }
+    let summary = Summary::new(grant.0);
+    let (daily, summary) = tokio::join!(
+        optional(selected.daily, |socket| series(socket, grant)),
+        optional(selected.summary, |socket| read_summary(socket, summary))
     );
-    let (state, rows) = if selected.socket == Path::new("disabled") {
-        ("disabled", vec![])
-    } else {
-        match timeout(Duration::from_secs(3), series(selected.socket, grant)).await {
-            Ok(Ok(rows)) => ("available", rows),
-            _ => ("unavailable", vec![]),
-        }
-    };
-    traffic["dailyState"] = json!(state);
-    traffic["daily"] = Value::Array(rows);
+    if let Some((state, rows)) = daily {
+        data["traffic"]["dailyState"] = json!(state);
+        data["traffic"]["daily"] = Value::Array(rows);
+    }
+    if let Some((state, values)) = summary {
+        populate(data, state, values);
+    }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::ETAG);
     parts
@@ -129,6 +156,66 @@ pub(super) async fn compose(
         parts,
         full(serde_json::to_vec(&reply)?),
     ))
+}
+
+async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
+    socket: Option<PathBuf>,
+    load: impl FnOnce(PathBuf) -> F,
+) -> Option<(&'static str, T)> {
+    let socket = socket?;
+    Some(if socket == Path::new("disabled") {
+        ("disabled", T::default())
+    } else {
+        match timeout(Duration::from_secs(3), load(socket)).await {
+            Ok(Ok(value)) => ("available", value),
+            _ => ("unavailable", T::default()),
+        }
+    })
+}
+async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
+    let mut edge = UnixStream::connect(socket).await?;
+    ensure!(
+        Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
+        "unexpected query peer"
+    );
+    edge.write_all(&q.encode()).await?;
+    let mut body = Vec::new();
+    edge.take(LIMIT as u64 + 1).read_to_end(&mut body).await?;
+    Projection::reply(&body).context("invalid summary")
+}
+fn populate(data: &mut Value, state: &str, p: Projection) {
+    let t = &mut data["traffic"];
+    t["summaryState"] = json!(state);
+    t["rpm"] = json!(p.scalar("rpm"));
+    t["open"] = json!(p.scalar("open"));
+    t["p95Ms"] = json!(p.scalar("p95").map(|n| n * 1000.0));
+    for (field, key) in [
+        ("byEntrypoint", "entrypoint"),
+        ("byService", "service"),
+        ("byCode", "code"),
+    ] {
+        t[field] = Value::Array(
+            p.bars(key)
+                .into_iter()
+                .map(|(label, value)| json!({ "label":label,"value":value }))
+                .collect(),
+        );
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64();
+    data["config"]["reloadedAgo"] = json!(p.scalar("reloadAt").map(|at| now - at));
+    data["config"]["reloads"] = json!(p.scalar("reloads"));
+    let tls = p.bars("tls_version");
+    let total: f64 = tls.iter().map(|(_, n)| n).sum();
+    data["tls"] = Value::Array(if total > 0.0 && total.is_finite() {
+        tls.into_iter()
+            .map(|(version, n)| json!({"version":version,"share":n/total*100.0}))
+            .collect()
+    } else {
+        vec![]
+    });
 }
 
 fn compare<T: TimeZone>(zone: &T, legacy: &Value, points: &[Point]) -> Result<()> {
@@ -224,6 +311,15 @@ async fn authorize(
         let reply: Value =
             serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("invalid tab JSON"))?;
         let state = reply["value"]["data"]["traffic"].get("dailyState");
+        let summary = reply["value"]["data"]["traffic"].get("summaryState");
+        if env::var_os("DAEDALUS_EXPECT_SUMMARY").is_some() {
+            ensure!(
+                summary.is_some_and(|s| s == "available"),
+                "summary unavailable"
+            );
+        } else {
+            ensure!(summary.is_none(), "legacy summary not active");
+        }
         if env::var_os("DAEDALUS_EXPECT_DAILY").is_some() {
             ensure!(
                 state.is_some_and(|s| s == "available"),
@@ -350,6 +446,7 @@ mod tests {
     fn selected(path: &Path) -> Selection {
         Selection::new(
             Some(path),
+            None,
             &Envelope {
                 id: TAB.into(),
                 request_id: "id".into(),
@@ -428,6 +525,34 @@ mod tests {
         }
         std::fs::remove_file(path).unwrap();
     }
+    #[tokio::test]
+    async fn summary_is_independent_and_does_not_replace_other_inputs() {
+        let mut s = selected(Path::new("disabled"));
+        s.summary = s.daily.take();
+        let mut value = answer();
+        let data = &mut value["value"]["data"];
+        data["config"] = json!({});
+        data["tls"] = json!([]);
+        data["traffic"]["summaryState"] = json!("pending");
+        data["traffic"]["daily"] = json!([{"requests":3}]);
+        let r = Response::builder()
+            .header(CHALLENGE, &s.nonce)
+            .body(full(value.to_string()))
+            .unwrap();
+        let r = compose(Some(s), r).await.unwrap();
+        let mut v: Value =
+            serde_json::from_slice(&tab_bytes(r.into_body()).await.unwrap()).unwrap();
+        let data = &mut v["value"]["data"];
+        assert_eq!(data["traffic"]["summaryState"], "disabled");
+        assert_eq!(data["traffic"]["daily"][0]["requests"], 3);
+        assert!(data["traffic"]["open"].is_null());
+        let p=Projection::reply(br#"[{"field":"p95","value":0.25},{"field":"open","value":0},{"field":"tls_version","label":"1.3","value":3},{"field":"tls_version","label":"1.2","value":1}]"#).unwrap();
+        populate(data, "available", p);
+        assert_eq!(data["traffic"]["open"], 0.0);
+        assert_eq!(data["traffic"]["p95Ms"], 250.0);
+        assert_eq!(data["tls"][0]["share"], 75.0);
+    }
+
     #[test]
     fn no_grant_for_other_calls_or_disabled_targets() {
         let q = Daily::now(1800000000).unwrap();

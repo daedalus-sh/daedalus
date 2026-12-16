@@ -2,6 +2,7 @@
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
 pub mod service;
+pub mod summary;
 use serde::{Deserialize, Serialize};
 pub const DAY: u64 = 86_400;
 pub const WINDOW: u64 = 14 * DAY;
@@ -19,22 +20,28 @@ pub struct Point {
     pub requests: Option<f64>,
 }
 
+fn frame(magic: &[u8; 8], end: u64) -> [u8; 16] {
+    let mut frame = [0; 16];
+    frame[..8].copy_from_slice(magic);
+    frame[8..].copy_from_slice(&end.to_be_bytes());
+    frame
+}
+fn decode(magic: &[u8; 8], frame: [u8; 16], now: u64) -> Option<u64> {
+    let end = u64::from_be_bytes(frame[8..].try_into().ok()?);
+    if &frame[..8] != magic || end > now.saturating_add(2) || now.saturating_sub(end) > 30 {
+        return None;
+    }
+    (WINDOW..=253402300799).contains(&end).then_some(end)
+}
 impl Daily {
     pub fn now(end: u64) -> Option<Self> {
         (WINDOW..=253402300799).contains(&end).then_some(Self(end))
     }
     pub fn encode(self) -> [u8; 16] {
-        let mut frame = [0; 16];
-        frame[..8].copy_from_slice(MAGIC);
-        frame[8..].copy_from_slice(&self.0.to_be_bytes());
-        frame
+        frame(MAGIC, self.0)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        let end = u64::from_be_bytes(frame[8..].try_into().ok()?);
-        if &frame[..8] != MAGIC || end > now.saturating_add(2) || now.saturating_sub(end) > 30 {
-            return None;
-        }
-        Self::now(end)
+        decode(MAGIC, frame, now).map(Self)
     }
     pub fn path(self) -> String {
         format!("/api/v1/query_range?query=sum%28increase%28traefik_entrypoint_requests_total%5B1d%5D%29%29&start={}&end={}&step={DAY}", self.0-WINDOW, self.0)

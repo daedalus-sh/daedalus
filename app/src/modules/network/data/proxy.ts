@@ -68,6 +68,7 @@ export type TraefikData = {
     byService: { label: string; value: number }[]
     byCode: { label: string; value: number }[]
     daily: { date: string; requests: number | null }[]
+    summaryState?: 'pending' | 'available' | 'unavailable' | 'disabled'
     dailyState?: 'pending' | 'available' | 'unavailable' | 'disabled'
     /** Backend p95 over the last hour, in ms. Mostly the APP, not the proxy. */
     p95Ms: number | null
@@ -138,23 +139,31 @@ async function loadTraefik(
     }>(`${api}/overview`),
     getJson<TraefikRouter[]>(`${api}/http/routers`),
     clientsP,
-    ctx.prom.scalars({
-      rpm: 'sum(rate(traefik_entrypoint_requests_total[10m])) * 60',
-      open: 'sum(traefik_open_connections)',
-    }),
+    ctx.prom.controllerSummary
+      ? { rpm: null, open: null }
+      : ctx.prom.scalars({
+          rpm: 'sum(rate(traefik_entrypoint_requests_total[10m])) * 60',
+          open: 'sum(traefik_open_connections)',
+        }),
     // Counts over the window rather than a rate: the tunnel carries a few
     // hundred requests a day against the LAN's six figures, and at a
     // per-minute rate it rounds to zero and reads as broken.
-    ctx.prom.bars(
-      `sum by (entrypoint) (increase(traefik_entrypoint_requests_total[${DAYS}d]))`,
-      'entrypoint',
-    ),
-    ctx.prom.bars(
-      'topk(8, sum by (service) (rate(traefik_service_requests_total[1h]) * 60))',
-      'service',
-      (s) => s.replace(/-svc@file$/, ''),
-    ),
-    ctx.prom.bars('sum by (code) (increase(traefik_service_requests_total[24h]))', 'code'),
+    ctx.prom.controllerSummary
+      ? []
+      : ctx.prom.bars(
+          `sum by (entrypoint) (increase(traefik_entrypoint_requests_total[${DAYS}d]))`,
+          'entrypoint',
+        ),
+    ctx.prom.controllerSummary
+      ? []
+      : ctx.prom.bars(
+          'topk(8, sum by (service) (rate(traefik_service_requests_total[1h]) * 60))',
+          'service',
+          (s) => s.replace(/-svc@file$/, ''),
+        ),
+    ctx.prom.controllerSummary
+      ? []
+      : ctx.prom.bars('sum by (code) (increase(traefik_service_requests_total[24h]))', 'code'),
     ctx.prom.controllerDaily
       ? []
       : ctx.prom.points(
@@ -162,15 +171,24 @@ async function loadTraefik(
           DAYS * 24 * 60,
           86400,
         ),
-    ctx.prom.scalar(
-      'histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))',
-    ),
+    ctx.prom.controllerSummary
+      ? null
+      : ctx.prom.scalar(
+          'histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))',
+        ),
     ctx.prom.vector('traefik_tls_certs_not_after'),
-    ctx.prom.bars('sum by (tls_version) (traefik_entrypoint_requests_tls_total)', 'tls_version'),
-    ctx.prom.scalars({
-      at: 'traefik_config_last_reload_success',
-      n: 'traefik_config_reloads_total',
-    }),
+    ctx.prom.controllerSummary
+      ? []
+      : ctx.prom.bars(
+          'sum by (tls_version) (traefik_entrypoint_requests_tls_total)',
+          'tls_version',
+        ),
+    ctx.prom.controllerSummary
+      ? { at: null, n: null }
+      : ctx.prom.scalars({
+          at: 'traefik_config_last_reload_success',
+          n: 'traefik_config_reloads_total',
+        }),
   ])
 
   const requests = await ctx.prom.vector(
@@ -213,6 +231,7 @@ async function loadTraefik(
       byEntrypoint,
       byService,
       byCode,
+      ...(ctx.prom.controllerSummary ? { summaryState: 'pending' as const } : {}),
       ...(ctx.prom.controllerDaily ? { dailyState: 'pending' as const } : {}),
       daily: daily.map((p) => ({ date: localDay(p.t * 1000), requests: p.v })),
       p95Ms: p95 === null ? null : p95 * 1000,

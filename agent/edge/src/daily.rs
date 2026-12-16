@@ -1,7 +1,7 @@
-//! Fixed daily query only. The resident reader and one-shot diagnostic
+//! Fixed proxy queries only. The resident reader and one-shot diagnostic
 //! share the same frame validation, projection and disconnect handling.
 use super::outbound::{fetch, Endpoint};
-use daedalus_queries::Daily;
+use daedalus_queries::{summary::Summary, Daily};
 use std::{
     io,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -65,11 +65,18 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
         .as_secs();
-    let q = Daily::decode(frame, now).ok_or_else(|| io::Error::other("invalid query"))?;
+    let request = async {
+        if let Some(q) = Daily::decode(frame, now) {
+            q.project(&fetch(address, Endpoint::Daily(q)).await?)
+        } else {
+            let q = Summary::decode(frame, now)?;
+            q.project(&fetch(address, Endpoint::Summary(q)).await?)
+        }
+    };
     let reply = tokio::select! {
         biased;
         _=client.read_u8()=>return Err(io::Error::other("query cancelled")),
-        response=fetch(address,Endpoint::Daily(q))=>response.and_then(|bytes|q.project(&bytes)).ok_or_else(||io::Error::other("metrics unavailable"))?,
+        response=request=>response.ok_or_else(||io::Error::other("metrics unavailable"))?,
     };
     client.write_all(&reply).await?;
     client.shutdown().await
