@@ -87,14 +87,9 @@ async function invoke(
     // audit and admin middleware as the original route.
     const call = () => row.call({ data: body.input } as never)
     if (challenge !== null) {
-      if (
-        id !== 'tab.read' ||
-        !isRecord(body.input) ||
-        body.input.module !== 'network' ||
-        Object.keys(body.input).length !== 2
-      )
+      if (id !== 'tab.read' || !isRecord(body.input) || Object.keys(body.input).length !== 2)
         return reject(403)
-      const selection = metricSelection(challenge, body.input.tab)
+      const selection = metricSelection(challenge, body.input.module, body.input.tab)
       if (!selection) return reject(403)
       const value = await withMetricInputs(selection, call)
       if (owner !== null) {

@@ -14,6 +14,8 @@ import { postgresGap } from '../../../lib/dashboard/postgres'
  * commits. postgres_exporter publishes all of those.
  */
 export type PostgresData = {
+  metricsState?: 'pending' | 'disabled' | 'available' | 'unavailable'
+  metricsAsOf?: number
   databases: {
     name: string
     sizeBytes: number
@@ -42,6 +44,26 @@ export type PostgresData = {
 }
 
 export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
+  if (ctx.prom.controllerDatabase) {
+    // Release comparison is still tied to the version lookup.
+    const [version, mcp] = await Promise.all([pgVersion(ctx), mcpServer()])
+    return {
+      metricsState: 'pending',
+      databases: [],
+      totals: {
+        sizeBytes: 0,
+        connections: null,
+        maxConnections: null,
+        longestTxSeconds: null,
+        locks: null,
+        tempBytes: null,
+      },
+      version,
+      gap: await postgresGap(version),
+      up: null,
+      mcp,
+    }
+  }
   const [sizes, conns, hits, reads, commits, rollbacks, deadlocks, totals, up] = await Promise.all([
     ctx.prom.vector('pg_database_size_bytes'),
     ctx.prom.vector('pg_stat_database_numbackends'),

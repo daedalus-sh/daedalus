@@ -1,4 +1,4 @@
-//! Selected inputs on an authorized network tab. The separate operator
+//! Selected inputs on an authorized tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -31,6 +31,8 @@ pub(super) struct Inputs {
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
+    postgres: Option<PathBuf>,
+    garage: Option<PathBuf>,
     outbound: Option<PathBuf>,
     intercept: Option<PathBuf>,
     inbound: Option<PathBuf>,
@@ -43,6 +45,8 @@ impl Inputs {
             daily: socket("DAILY"),
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
+            postgres: socket("POSTGRES"),
+            garage: socket("GARAGE"),
             outbound: socket("OUTBOUND"),
             intercept: socket("INTERCEPT"),
             inbound: socket("INBOUND"),
@@ -51,6 +55,7 @@ impl Inputs {
     }
 }
 pub(super) struct Selection {
+    database: Option<(database::Tab, PathBuf)>,
     network: Option<(network::Tab, PathBuf)>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
@@ -69,7 +74,10 @@ impl Selection {
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
         let network = network::Tab::select(inputs, &msg.input);
-        let prefix = if let Some((tab, _)) = &network {
+        let database = database::Tab::select(inputs, &msg.input);
+        let prefix = if let Some((tab, _)) = &database {
+            tab.prefix()
+        } else if let Some((tab, _)) = &network {
             tab.prefix()
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
@@ -94,6 +102,7 @@ impl Selection {
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
+            database,
             network,
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
@@ -154,13 +163,21 @@ pub(super) async fn compose(
         selected.start.elapsed() < Duration::from_secs(8)
             && reply["version"] == 1
             && reply["requestId"] == selected.id
-            && reply["value"]["kind"] == "network",
+            && reply["value"]["kind"]
+                == if selected.database.is_some() {
+                    "database"
+                } else {
+                    "network"
+                },
         "stale or unrelated tab"
     );
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    if let Some((tab, path)) = selected.network {
+    if let Some((tab, path)) = selected.database {
+        tab.populate(&mut reply["value"]["data"], path, selected.query)
+            .await?;
+    } else if let Some((tab, path)) = selected.network {
         tab.populate(&mut reply["value"]["data"], path, selected.query)
             .await?;
     } else if selected.history.is_some() || selected.current.is_some() {
@@ -218,6 +235,7 @@ pub(super) async fn compose(
 }
 
 mod current;
+mod database;
 mod history;
 mod inbound;
 mod network;

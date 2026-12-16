@@ -15,6 +15,8 @@ import { imageVersion } from '../../../lib/dashboard/images'
  * (`garage_bucket_*`). The page never holds an admin credential.
  */
 export type GarageData = {
+  metricsState?: 'pending' | 'disabled' | 'available' | 'unavailable'
+  metricsAsOf?: number
   buckets: {
     name: string
     bytes: number
@@ -55,6 +57,38 @@ export type GarageData = {
 }
 
 export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<GarageData> {
+  if (ctx.prom.controllerDatabase) {
+    const [info, consoleRunning] = await Promise.all([
+      ctx.prom.vector('garage_build_info{job="garage"}'),
+      imageVersion('garage-ui'),
+    ])
+    const version = info[0]?.metric.version?.replace(/^v/, '') ?? null
+    const [gap, consoleGap] = await Promise.all([
+      versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
+      versionGap('Noooste/garage-ui', consoleRunning.version),
+    ])
+    return {
+      metricsState: 'pending',
+      buckets: [],
+      totals: {
+        bytes: 0,
+        objects: null,
+        diskAvail: null,
+        diskTotal: null,
+        requestsPerHour: null,
+        errorsPerHour: null,
+        erroredBlocks: null,
+        resyncQueue: null,
+      },
+      available: null,
+      bucketsAge: null,
+      version,
+      gap,
+      s3Url: ctx.hosts.base('s3'),
+      consoleUrl: ctx.hosts.base('garage'),
+      console: { version: consoleRunning.version, gap: consoleGap, up: null },
+    }
+  }
   const [
     bytes,
     objects,

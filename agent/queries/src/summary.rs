@@ -32,7 +32,11 @@ enum Group {
     Inbound,
     Outbound,
     Intercept,
+    Postgres,
+    Garage,
 }
+const POSTGRES: &[u8; 8] = b"PGSTAT1\n";
+const GARAGE: &[u8; 8] = b"BUCKET1\n";
 const OUTBOUND: &[u8; 8] = b"EXIT001\n";
 const INTERCEPT: &[u8; 8] = b"INTC001\n";
 const LIVENESS: (&str, &str) = ("live", "container_up");
@@ -101,6 +105,56 @@ const GENERAL: [(&str, &str); 13] = [
 impl Group {
     fn queries(self) -> &'static [(&'static str, &'static str)] {
         match self {
+            Group::Postgres => &[
+                ("sizeBytes", "pg_database_size_bytes"),
+                ("backends", "pg_stat_database_numbackends"),
+                ("hits", "pg_stat_database_blks_hit"),
+                ("reads", "pg_stat_database_blks_read"),
+                ("commits", "pg_stat_database_xact_commit"),
+                ("rollbacks", "pg_stat_database_xact_rollback"),
+                ("deadlocks", "pg_stat_database_deadlocks"),
+                ("connections", "sum(pg_stat_activity_count)"),
+                ("maxConnections", "pg_settings_max_connections"),
+                ("longestTxSeconds", "max(pg_stat_activity_max_tx_duration)"),
+                ("locks", "sum(pg_locks_count)"),
+                ("tempBytes", "sum(pg_stat_database_temp_bytes)"),
+                ("pgUp", "pg_up"),
+            ],
+            Group::Garage => &[
+                ("bytes", "garage_bucket_bytes"),
+                ("objects", "garage_bucket_objects"),
+                ("unfinishedUploads", "garage_bucket_unfinished_uploads"),
+                ("unfinishedBytes", "garage_bucket_unfinished_upload_bytes"),
+                ("quotaBytes", "garage_bucket_quota_bytes"),
+                ("keys", "garage_bucket_keys"),
+                ("available", r#"max(cluster_available{job="garage"})"#),
+                (
+                    "diskAvail",
+                    r#"max(garage_local_disk_avail{job="garage",volume="data"})"#,
+                ),
+                (
+                    "diskTotal",
+                    r#"max(garage_local_disk_total{job="garage",volume="data"})"#,
+                ),
+                (
+                    "requestsPerHour",
+                    r#"sum(rate(api_s3_request_counter{job="garage"}[1h])) * 3600"#,
+                ),
+                (
+                    "errorsPerHour",
+                    r#"sum(rate(api_s3_error_counter{job="garage",status_code=~"5.."}[1h])) * 3600"#,
+                ),
+                (
+                    "erroredBlocks",
+                    r#"max(block_resync_errored_blocks{job="garage"})"#,
+                ),
+                (
+                    "resyncQueue",
+                    r#"max(block_resync_queue_length{job="garage"})"#,
+                ),
+                ("stamp", "max(garage_bucket_metrics_timestamp_seconds)"),
+                ("consoleUp", r#"container_up{name="garage-ui"}"#),
+            ],
             Group::Proxy => &QUERIES,
             Group::General => &GENERAL,
             Group::Inbound => &INSTANT,
@@ -121,6 +175,12 @@ impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
     }
+    pub fn postgres(time: super::Daily) -> Self {
+        Self(time.0, Group::Postgres)
+    }
+    pub fn garage(time: super::Daily) -> Self {
+        Self(time.0, Group::Garage)
+    }
     pub fn outbound(time: super::Daily) -> Self {
         Self(time.0, Group::Outbound)
     }
@@ -139,6 +199,8 @@ impl Summary {
     pub fn encode(self) -> [u8; 16] {
         super::frame(
             match self.1 {
+                Group::Postgres => POSTGRES,
+                Group::Garage => GARAGE,
                 Group::Proxy => MAGIC,
                 Group::General => CURRENT,
                 Group::Inbound => INBOUND,
@@ -151,6 +213,8 @@ impl Summary {
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         super::decode(MAGIC, frame, now)
             .map(|t| Self(t, Group::Proxy))
+            .or_else(|| super::decode(POSTGRES, frame, now).map(|t| Self(t, Group::Postgres)))
+            .or_else(|| super::decode(GARAGE, frame, now).map(|t| Self(t, Group::Garage)))
             .or_else(|| super::decode(OUTBOUND, frame, now).map(|t| Self(t, Group::Outbound)))
             .or_else(|| super::decode(INTERCEPT, frame, now).map(|t| Self(t, Group::Intercept)))
             .or_else(|| super::decode(INBOUND, frame, now).map(|t| Self(t, Group::Inbound)))
@@ -184,6 +248,10 @@ impl Summary {
                     sample
                         .metric
                         .get(match field.as_str() {
+                            "sizeBytes" | "backends" | "hits" | "reads" | "commits"
+                            | "rollbacks" | "deadlocks" => "datname",
+                            "bytes" | "objects" | "unfinishedUploads" | "unfinishedBytes"
+                            | "quotaBytes" | "keys" => "bucket",
                             "vpn" | "uptime" => "job",
                             "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
@@ -268,7 +336,21 @@ struct Row {
 fn scalar(key: &str) -> bool {
     matches!(
         key,
-        "flows"
+        "connections"
+            | "maxConnections"
+            | "longestTxSeconds"
+            | "locks"
+            | "tempBytes"
+            | "pgUp"
+            | "available"
+            | "diskAvail"
+            | "diskTotal"
+            | "errorsPerHour"
+            | "erroredBlocks"
+            | "resyncQueue"
+            | "stamp"
+            | "consoleUp"
+            | "flows"
             | "failed"
             | "configured"
             | "enabled"
@@ -304,7 +386,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
                     "live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
-                    "incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
+                    "sizeBytes"|"backends"|"hits"|"reads"|"commits"|"rollbacks"|"deadlocks"|"bytes"|"objects"|"unfinishedUploads"|"unfinishedBytes"|"quotaBytes"|"keys"|"incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
                     _=>true,
                 }
                 && row

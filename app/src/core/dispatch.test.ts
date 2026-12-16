@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   controllerCurrent,
   controllerDaily,
+  controllerDatabase,
   controllerHistory,
   controllerInbound,
   controllerIntercept,
@@ -119,7 +120,7 @@ it('refuses ungranted reads and writes after a role reduction', async () => {
 
 it('keeps the daily handoff request-local and rechecks the owner after composition', async () => {
   const challenge = '0123456789abcdef0123456789abcdef'
-  const load = (tab: string, selected: boolean, prefix = '') =>
+  const load = (tab: string, selected: boolean, prefix = '', module = 'network') =>
     runOnControllerSocket(() =>
       dispatch(
         new Request('https://controller.invalid/api/controller/tab.read', {
@@ -136,7 +137,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
             version: 1,
             revision: 'one',
             requestId: 'r',
-            input: { module: 'network', tab },
+            input: { module, tab },
           }),
         }),
       ),
@@ -147,6 +148,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      if (controllerDatabase()) return 'database'
       if (controllerOutbound()) return 'outbound'
       if (controllerIntercept()) return 'intercept'
       if (controllerInbound()) return 'inbound'
@@ -161,6 +163,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     for (const tab of ['outbound', 'intercept']) {
       expect((await load('wireguard', true, tab + '-')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-')).json()).value).toBe(tab)
+    }
+    for (const tab of ['postgres', 'garage']) {
+      expect((await load(tab, true, tab + '-')).status).toBe(403)
+      expect((await load(tab, true, 'general-', 'database')).status).toBe(403)
+      expect((await (await load(tab, true, tab + '-', 'database')).json()).value).toBe('database')
     }
     const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
     expect(daily.headers.get('x-controller-daily')).toBe(challenge)

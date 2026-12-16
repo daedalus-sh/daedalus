@@ -32,6 +32,8 @@ let
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb;
   metricInputs = {
+    "database.postgres.metrics" = "POSTGRES";
+    "database.garage.metrics" = "GARAGE";
     "network.proxy.daily" = "DAILY";
     "network.proxy.summary" = "SUMMARY";
     "network.general.history" = "HISTORY";

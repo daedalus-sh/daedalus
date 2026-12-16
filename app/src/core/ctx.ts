@@ -35,6 +35,7 @@ import type { Site } from '../lib/site'
 import {
   controllerCurrent,
   controllerDaily,
+  controllerDatabase,
   controllerHistory,
   controllerInbound,
   controllerIntercept,
@@ -107,6 +108,7 @@ export type Ctx = {
     controllerSummary?: boolean
     controllerOutbound?: boolean
     controllerIntercept?: boolean
+    controllerDatabase?: boolean
     controllerInbound?: boolean
     controllerCurrent?: boolean
     controllerHistory?: boolean
@@ -206,6 +208,7 @@ export async function makeCtx(): Promise<Ctx> {
       controllerSummary: controllerSummary(),
       controllerOutbound: controllerOutbound(),
       controllerIntercept: controllerIntercept(),
+      controllerDatabase: controllerDatabase(),
       controllerInbound: controllerInbound(),
       controllerCurrent: controllerCurrent(),
       controllerHistory: controllerHistory(),

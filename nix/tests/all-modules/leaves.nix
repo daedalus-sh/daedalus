@@ -13,6 +13,8 @@
     daedalus.source = "local";
     daedalus.privateWeb = true;
     daedalus.rustInputs = [
+      "database.postgres.metrics"
+      "database.garage.metrics"
       "network.proxy.daily"
       "network.proxy.summary"
       "network.general.history"

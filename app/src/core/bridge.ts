@@ -28,21 +28,25 @@ export function openControllerRequest(path: string, method: string) {
 // Each prefix is bound to exactly one tab. An unprefixed nonce is the
 // original daily input and remains valid only on Proxy.
 const selections = [
-  ['', 'proxy', 'daily'],
-  ['summary-', 'proxy', 'summary'],
-  ['both-', 'proxy', 'both'],
-  ['history-', 'general', 'history'],
-  ['current-', 'general', 'current'],
-  ['general-', 'general', 'general'],
-  ['outbound-', 'outbound', 'outbound'],
-  ['intercept-', 'intercept', 'intercept'],
-  ['inbound-', 'wireguard', 'inbound'],
+  ['network', '', 'proxy', 'daily'],
+  ['network', 'summary-', 'proxy', 'summary'],
+  ['network', 'both-', 'proxy', 'both'],
+  ['network', 'history-', 'general', 'history'],
+  ['network', 'current-', 'general', 'current'],
+  ['network', 'general-', 'general', 'general'],
+  ['network', 'outbound-', 'outbound', 'outbound'],
+  ['network', 'intercept-', 'intercept', 'intercept'],
+  ['network', 'inbound-', 'wireguard', 'inbound'],
+  ['database', 'postgres-', 'postgres', 'postgres'],
+  ['database', 'garage-', 'garage', 'garage'],
 ] as const
-type MetricInputs = (typeof selections)[number][2]
-export function metricSelection(challenge: string, tab: unknown) {
+type MetricInputs = (typeof selections)[number][3]
+export function metricSelection(challenge: string, module: unknown, tab: unknown) {
   if (!/^[a-f0-9]{32}$/.test(challenge.slice(-32))) return undefined
   const prefix = challenge.slice(0, -32)
-  return selections.find(([key, owner]) => key === prefix && owner === tab)?.[2]
+  return selections.find(
+    ([scope, key, owner]) => scope === module && key === prefix && owner === tab,
+  )?.[3]
 }
 const metricInputs = new AsyncLocalStorage<MetricInputs>()
 export const withMetricInputs = <T>(selection: MetricInputs, run: () => T): T =>
@@ -56,3 +60,5 @@ export const controllerOutbound = () => metricInputs.getStore() === 'outbound'
 export const controllerIntercept = () => metricInputs.getStore() === 'intercept'
 export const controllerInbound = () => metricInputs.getStore() === 'inbound'
 export const controllerCurrent = () => hasInput('current', 'general')
+export const controllerDatabase = () =>
+  metricInputs.getStore() === 'postgres' || metricInputs.getStore() === 'garage'
