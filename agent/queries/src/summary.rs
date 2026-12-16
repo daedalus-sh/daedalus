@@ -39,6 +39,8 @@ enum Group {
     Metrics,
     Probes,
     Logs,
+    Minecraft,
+    Factorio,
     Status,
     Storage(super::StorageRoot),
     Build,
@@ -131,6 +133,8 @@ const GROUPS: &[Group] = &[
     Group::Metrics,
     Group::Probes,
     Group::Logs,
+    Group::Minecraft,
+    Group::Factorio,
     Group::Status,
     Group::Storage(super::StorageRoot::Books),
     Group::Storage(super::StorageRoot::Photos),
@@ -153,6 +157,8 @@ impl Group {
             Group::Proton => b"PROTON1\n",
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
+            Group::Minecraft => b"MCPINGS\n",
+            Group::Factorio => b"FACTRUN\n",
             Group::Status => b"DOTSTAT\n",
             Group::Logs => b"LOGSHIP\n",
             Group::Probes => b"PROBES1\n",
@@ -170,6 +176,14 @@ impl Group {
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
+            Group::Factorio=>&[("factorioUp",r#"max(container_up{name="factorio"})"#)],
+            Group::Minecraft=>&[
+                ("healthy","max(minecraft_status_healthy)"),
+                ("players","max(minecraft_status_players_online_count)"),
+                ("maxPlayers","max(minecraft_status_players_max_count)"),
+                ("ping","max(minecraft_status_response_time_seconds)"),
+                ("reported",r#"max by (server_version) (minecraft_status_healthy{server_version!=""})"#),
+            ],
             Group::Status=>super::monitoring::STATUS,
             Group::Logs=>super::monitoring::LOGS,
             Group::Storage(_)=>&[
@@ -308,6 +322,12 @@ impl Summary {
     pub fn probes(time: super::Daily) -> Self {
         Self(time.0, Group::Probes)
     }
+    pub fn minecraft(time: super::Daily) -> Self {
+        Self(time.0, Group::Minecraft)
+    }
+    pub fn factorio(time: super::Daily) -> Self {
+        Self(time.0, Group::Factorio)
+    }
     pub fn status(time: super::Daily) -> Self {
         Self(time.0, Group::Status)
     }
@@ -409,6 +429,7 @@ impl Summary {
                             | "quotaBytes" | "keys" => "bucket",
                             "readBytes" | "writtenBytes" | "utilPct" => "device",
                             "limit" | "usage" | "killed" => "name",
+                            "reported" => "server_version",
                             "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
                             "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
                             "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
@@ -510,6 +531,8 @@ struct Row {
 fn scalar(group: Group, key: &str) -> bool {
     match group {
         Group::Status => return matches!(key, "interceptScrape" | "gamePing" | "gameScrape"),
+        Group::Minecraft => return key != "reported",
+        Group::Factorio => return true,
         Group::Metrics => return key != "scrapes",
         Group::Storage(_) | Group::Logs => return true,
         Group::Probes => return matches!(key, "up" | "down" | "uptime24h"),
@@ -619,7 +642,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && row.label.is_none() == scalar(group,&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
-                    "probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
+                    "reported"|"probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),
                     "readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
@@ -718,6 +741,21 @@ mod tests {
             &json!({"status":"success","data":{"resultType":"vector","result":rows}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn games_keep_the_reported_version_and_reject_other_inputs() {
+        let now = super::super::Daily::now(1800000000).unwrap();
+        let q = Summary::minecraft(now);
+        let raw=q.project(&body(json!([
+            {"metric":{"projection":"reported","server_version":"Paper 26.2","instance":"private"},"value":[1800000000,"1"]},
+            {"metric":{"projection":"players"},"value":[1800000000,"0"]}
+        ]))).unwrap();
+        assert!(!String::from_utf8_lossy(&raw).contains("private"));
+        let game = q.reply(&raw).unwrap();
+        assert_eq!(game.bars("reported"), [("Paper 26.2", 1.)]);
+        assert_eq!(game.scalar("players"), Some(0.));
+        assert_eq!(game.scalar("ping"), None);
+        assert!(Summary::factorio(now).reply(&raw).is_none());
     }
     #[test]
     fn hardware_discards_unreviewed_labels() {

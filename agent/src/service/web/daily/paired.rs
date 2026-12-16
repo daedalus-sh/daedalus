@@ -8,6 +8,7 @@ pub(super) enum Tab {
     Matrix,
     Proton,
     Metrics,
+    Minecraft,
     Tv,
     Host,
     Inbound,
@@ -40,6 +41,17 @@ impl Tab {
                     "unexpected monitoring metrics"
                 );
                 (Summary::metrics(time), Chart::Metrics)
+            }
+            Self::Minecraft => {
+                let game = &data["minecraft"];
+                ensure!(
+                    game["online"] == json!([])
+                        && ["healthy", "players", "maxPlayers", "ping", "reported"]
+                            .iter()
+                            .all(|key| game[*key].is_null()),
+                    "unexpected game data"
+                );
+                (Summary::minecraft(time), Chart::Players)
             }
             Self::Tv => {
                 ensure!(
@@ -108,6 +120,21 @@ impl Tab {
                 Ok(())
             }
             Self::Metrics => monitoring::metrics(data, time, &p, lines),
+            Self::Minecraft => {
+                let game = &mut data["minecraft"];
+                game["healthy"] = json!(p.scalar("healthy").map(|v| v >= 1.));
+                for key in ["players", "maxPlayers", "ping"] {
+                    game[key] = json!(p.scalar(key));
+                }
+                // Different responders do not establish one running version.
+                let versions = p.bars("reported");
+                game["reported"] = json!(match versions.as_slice() {
+                    [(v, _)] => Some(*v),
+                    _ => None,
+                });
+                game["online"] = json!(lines.get("online").cloned().unwrap_or_default());
+                Ok(())
+            }
             Self::Tv => {
                 storage::capacity(&mut data["library"], &p);
                 data["library"]["growth"] = json!(lines.get("growth").cloned().unwrap_or_default());

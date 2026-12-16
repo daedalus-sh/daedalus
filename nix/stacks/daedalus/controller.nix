@@ -43,6 +43,8 @@ let
     "monitoring.logs.metrics" = "MONITOR_LOGS";
     "home.photos.storage" = "PHOTOS_STORAGE";
     "media.calibre.storage" = "BOOKS_STORAGE";
+    "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
+    "gaming.factorio.metrics" = "FACTORIO_METRICS";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";

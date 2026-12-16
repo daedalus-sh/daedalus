@@ -31,6 +31,8 @@ import { wanHost } from './shared'
 //                                 to a changelog that is machine-readable
 
 export type FactorioData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   factorio: {
     /** Pinned in nix, downloaded on every container start — so, running. */
     installed: string | null
@@ -130,6 +132,7 @@ const CHANGELOG_MAX_ITEMS = 10
 const PORT = 34197
 
 export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
+  const delegated = ctx.prom.controllerMetric === 'factorio'
   const installed = ctx.env('FACTORIO_VERSION') ?? null
 
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
@@ -139,7 +142,7 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
       'https://updater.factorio.com/get-available-versions',
     ),
     fetchFeed(),
-    ctx.prom.scalar('container_up{name="factorio"}'),
+    delegated ? null : ctx.prom.scalar('container_up{name="factorio"}'),
     gameLines(ctx),
     readVersionUpdateStatus(ctx),
   ])
@@ -153,6 +156,7 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   const changelog = await fetchChangelog(wanted)
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     factorio: {
       installed,
       stable,

@@ -24,6 +24,8 @@
       "monitoring.logs.metrics"
       "home.photos.storage"
       "media.calibre.storage"
+      "gaming.minecraft.metrics"
+      "gaming.factorio.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"

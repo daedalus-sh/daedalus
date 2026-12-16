@@ -19,6 +19,20 @@ pub(super) struct Route {
 
 const ROUTES: &[Route] = &[
     Route::new(
+        "gaming",
+        "minecraft",
+        "minecraft-",
+        "MINECRAFT_METRICS",
+        Paired(paired::Tab::Minecraft),
+    ),
+    Route::new(
+        "gaming",
+        "factorio",
+        "factorio-",
+        "FACTORIO_METRICS",
+        Instant(instant::Tab::Factorio),
+    ),
+    Route::new(
         "home",
         "photos",
         "photos-",

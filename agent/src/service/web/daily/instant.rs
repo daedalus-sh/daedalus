@@ -2,6 +2,7 @@
 use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum Tab {
+    Factorio,
     Postgres,
     Garage,
     Build,
@@ -15,6 +16,7 @@ pub(super) enum Tab {
 impl Tab {
     pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
         let q = match self {
+            Self::Factorio => Summary::factorio(time),
             Self::Postgres => Summary::postgres(time),
             Self::Garage => Summary::garage(time),
             Self::Build => Summary::build(time),
@@ -28,6 +30,8 @@ impl Tab {
         ensure!(
             data["metricsState"] == "pending"
                 && match self {
+                    Self::Factorio =>
+                        data["live"].is_object() && data["live"]["containerUp"].is_null(),
                     Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
                     Self::Postgres => data["databases"] == json!([]) && data["totals"].is_object(),
                     Self::Build =>
@@ -55,6 +59,9 @@ impl Tab {
         data["metricsState"] = json!(state);
         data["metricsAsOf"] = json!(time.as_of());
         match self {
+            Self::Factorio => {
+                data["live"]["containerUp"] = json!(p.scalar("factorioUp").map(|v| v >= 1.));
+            }
             Self::Postgres => database::postgres(data, &p),
             Self::Build => hardware::populate(data, &p),
             Self::Logs => monitoring::logs(data, &p),

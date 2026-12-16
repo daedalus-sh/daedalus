@@ -44,6 +44,8 @@ const selections = [
   ['monitoring', 'monitor-metrics-', 'metrics', 'monitor-metrics'],
   ['monitoring', 'monitor-logs-', 'logs', 'monitor-logs'],
   ['monitoring', 'monitor-probes-', 'probes', 'monitor-probes'],
+  ['gaming', 'minecraft-', 'minecraft', 'minecraft'],
+  ['gaming', 'factorio-', 'factorio', 'factorio'],
   ['media', 'jellyfin-', 'jellyfin', 'jellyfin'],
   ['media', 'calibre-', 'calibre', 'calibre'],
   ['home', 'photos-', 'photos', 'photos'],

@@ -11,6 +11,7 @@ pub enum Chart {
     Matrix,
     Proton,
     Metrics,
+    Players,
     Library,
     Host,
     Line,
@@ -39,6 +40,7 @@ impl Chart {
                 3600,
                 &[("seriesTrend", "prometheus_tsdb_head_series")],
             ),
+            Players=>(b"PLAYERS\n",86400,300,&[("online","max(minecraft_status_players_online_count)")]),
             Library=>(b"TVMONTH\n",30*86400,43200,&[("growth","node_filesystem_size_bytes{mountpoint=@mount} - node_filesystem_avail_bytes{mountpoint=@mount}")]),
             Outbound => (
                 b"EXITDAY\n",
@@ -165,8 +167,8 @@ impl History {
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
-            Library, Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound,
-            Intercept,
+            Players, Library, Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound,
+            Outbound, Intercept,
         ]
         .into_iter()
         .find_map(|chart| {

@@ -173,6 +173,8 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     for (const [tab, scope, wrong] of [
       ['photos', 'home', 'media'],
       ['calibre', 'media', 'home'],
+      ['minecraft', 'gaming', 'media'],
+      ['factorio', 'gaming', 'network'],
       ['jellyfin', 'media', 'home'],
     ] as const) {
       expect((await load(tab, true, tab + '-', wrong)).status).toBe(403)

@@ -29,6 +29,13 @@ import { wanHost } from './shared'
 // Factorio, the pin is the running version rather than a record of it.
 
 export type MinecraftData = {
+  metricsState?:
+    | 'pending'
+    | {
+        current: 'available' | 'disabled' | 'unavailable'
+        history: 'available' | 'disabled' | 'unavailable'
+      }
+  metricsAsOf?: number
   minecraft: {
     /** Pinned in nix, downloaded on every container start — so, running. */
     version: string | null
@@ -93,6 +100,7 @@ const PAPER_REPO = 'https://github.com/PaperMC/Paper/commit'
 const MC_PORT = 25565
 
 export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
+  const delegated = ctx.prom.controllerMetric === 'minecraft'
   const version = ctx.env('MINECRAFT_VERSION') ?? null
   const build = ctx.env('MINECRAFT_PAPER_BUILD') ?? null
 
@@ -111,16 +119,18 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
     images,
     imageStatus,
   ] = await Promise.all([
-    ctx.prom.scalars({
-      healthy: 'max(minecraft_status_healthy)',
-      players: 'max(minecraft_status_players_online_count)',
-      maxPlayers: 'max(minecraft_status_players_max_count)',
-      ping: 'max(minecraft_status_response_time_seconds)',
-    }),
+    delegated
+      ? { healthy: null, players: null, maxPlayers: null, ping: null }
+      : ctx.prom.scalars({
+          healthy: 'max(minecraft_status_healthy)',
+          players: 'max(minecraft_status_players_online_count)',
+          maxPlayers: 'max(minecraft_status_players_max_count)',
+          ping: 'max(minecraft_status_response_time_seconds)',
+        }),
     // 24h at a 5-minute step: ~288 points, already more than a sparkline can
     // draw — see promMatrix on why a finer step adds nothing.
-    ctx.prom.series('max(minecraft_status_players_online_count)', 24 * 60, 300),
-    reportedVersion(ctx),
+    delegated ? [] : ctx.prom.series('max(minecraft_status_players_online_count)', 24 * 60, 300),
+    delegated ? null : reportedVersion(ctx),
     latestRelease(),
     paperBuilds(version, build),
     joinsAndLeaves(ctx),
@@ -133,6 +143,7 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   const update = await loadMinecraftUpdate(ctx, { version, build }, latestVersion)
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     minecraft: {
       version,
       build,
