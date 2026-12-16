@@ -23,3 +23,8 @@ export function openControllerRequest(path: string, method: string) {
         publicOperation(path.slice('/api/controller/'.length))))
   )
 }
+
+// Request-local handoff. Parallel tabs must never borrow this choice.
+const daily = new AsyncLocalStorage<boolean>()
+export const withDailyInput = <T>(run: () => T): T => daily.run(true, run)
+export const controllerDaily = () => daily.getStore() === true

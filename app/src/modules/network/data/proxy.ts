@@ -67,7 +67,8 @@ export type TraefikData = {
     byEntrypoint: { label: string; value: number }[]
     byService: { label: string; value: number }[]
     byCode: { label: string; value: number }[]
-    daily: { date: string; requests: number }[]
+    daily: { date: string; requests: number | null }[]
+    dailyState?: 'pending' | 'available' | 'unavailable' | 'disabled'
     /** Backend p95 over the last hour, in ms. Mostly the APP, not the proxy. */
     p95Ms: number | null
   }
@@ -154,7 +155,13 @@ async function loadTraefik(
       (s) => s.replace(/-svc@file$/, ''),
     ),
     ctx.prom.bars('sum by (code) (increase(traefik_service_requests_total[24h]))', 'code'),
-    ctx.prom.points('sum(increase(traefik_entrypoint_requests_total[1d]))', DAYS * 24 * 60, 86400),
+    ctx.prom.controllerDaily
+      ? []
+      : ctx.prom.points(
+          'sum(increase(traefik_entrypoint_requests_total[1d]))',
+          DAYS * 24 * 60,
+          86400,
+        ),
     ctx.prom.scalar(
       'histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))',
     ),
@@ -206,6 +213,7 @@ async function loadTraefik(
       byEntrypoint,
       byService,
       byCode,
+      ...(ctx.prom.controllerDaily ? { dailyState: 'pending' as const } : {}),
       daily: daily.map((p) => ({ date: localDay(p.t * 1000), requests: p.v })),
       p95Ms: p95 === null ? null : p95 * 1000,
     },

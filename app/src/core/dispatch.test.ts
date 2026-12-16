@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runOnControllerSocket } from './bridge'
+import { controllerDaily, runOnControllerSocket } from './bridge'
 import { dispatch } from './dispatch'
 
 const { invoke, state } = vi.hoisted(() => ({
   invoke: vi.fn(async () => 'ok'),
-  state: { actor: { ok: true }, admin: true, role: 'guest' as 'guest' | 'member' },
+  state: { actor: { ok: true, value: 'owner' }, admin: true, role: 'guest' as 'guest' | 'member' },
 }))
 vi.mock('./authz', () => ({ authorize: async () => state }))
 vi.mock('./request-gate', () => ({ verdictOf: () => 'proxied' }))
@@ -105,5 +105,52 @@ it('refuses ungranted reads and writes after a role reduction', async () => {
     state.admin = true
     state.role = 'guest'
     invoke.mockClear()
+  }
+})
+
+it('keeps the daily handoff request-local and rechecks the owner after composition', async () => {
+  const challenge = '0123456789abcdef0123456789abcdef'
+  const load = (tab: string, selected: boolean) =>
+    runOnControllerSocket(() =>
+      dispatch(
+        new Request('https://controller.invalid/api/controller/tab.read', {
+          method: 'POST',
+          headers: {
+            origin: 'https://controller.invalid',
+            'content-type': 'application/json',
+            'x-controller-revision': 'one',
+            'x-controller-required': 'owner',
+            ...(selected ? { 'x-controller-daily': challenge } : {}),
+          },
+          body: JSON.stringify({
+            id: 'tab.read',
+            version: 1,
+            revision: 'one',
+            requestId: 'r',
+            input: { module: 'network', tab },
+          }),
+        }),
+      ),
+    )
+  invoke.mockClear()
+  try {
+    expect((await load('dns', true)).status).toBe(403)
+    expect(invoke).not.toHaveBeenCalled()
+    invoke.mockImplementation(async () => {
+      await Promise.resolve()
+      return controllerDaily() ? 'delegated' : 'original'
+    })
+    const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
+    expect(daily.headers.get('x-controller-daily')).toBe(challenge)
+    expect((await daily.json()).value).toBe('delegated')
+    expect((await legacy.json()).value).toBe('original')
+    invoke.mockImplementationOnce(async () => {
+      state.admin = false
+      return 'private'
+    })
+    expect((await load('proxy', true)).status).toBe(403)
+  } finally {
+    state.admin = true
+    invoke.mockReset()
   }
 })

@@ -74,11 +74,17 @@ export function TrafficBoard({
       <Columns
         points={traffic.daily.map((p) => ({
           label: p.date.slice(5),
-          value: p.requests,
-          display: `${num(p.requests)} requests`,
+          value: p.requests ?? 0,
+          display: p.requests === null ? 'no sample' : `${num(p.requests)} requests`,
         }))}
         height={112}
-        empty="nothing scraped yet"
+        empty={
+          traffic.dailyState === 'disabled'
+            ? 'monitoring is off'
+            : traffic.dailyState === 'unavailable'
+              ? 'daily requests unavailable'
+              : 'nothing scraped yet'
+        }
       />
       {traffic.daily.length > 0 && (
         <p className={AXIS}>

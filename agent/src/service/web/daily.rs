@@ -1,6 +1,5 @@
-//! Dormant operator check. No HTTP route or dispatch override. Use the existing
-//! controller to authorize the exact tab, never its bootstrap list. The check
-//! exercises two reads deliberately and returns only aggregate diagnostics.
+//! One selected input on an authorized proxy tab. The separate operator
+//! diagnostic deliberately issues a second query for parity checks.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
@@ -21,6 +20,116 @@ const SOCKET: &str = "/run/daedalus-web/web.sock";
 // Not serializable or cloneable. Consume the grant in the same bounded
 // call that obtained it. Never pass cookies or the token to the reader.
 struct Authorized(Daily, Value);
+
+const CHALLENGE: &str = "x-controller-daily";
+
+pub(super) struct Selection {
+    socket: PathBuf,
+    nonce: String,
+    id: String,
+    start: std::time::Instant,
+    query: Daily,
+}
+impl Selection {
+    pub(super) fn new(socket: Option<&Path>, msg: &Envelope) -> Option<Self> {
+        let socket = socket?;
+        if msg.id != TAB || msg.input != json!({"module":"network","tab":"proxy"}) {
+            return None;
+        }
+        let mut random = [0; 16];
+        OsRng.fill_bytes(&mut random);
+        Some(Self {
+            socket: socket.to_owned(),
+            nonce: format!("{:032x}", u128::from_le_bytes(random)),
+            id: msg.request_id.clone(),
+            start: std::time::Instant::now(),
+            query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
+        })
+    }
+    pub(super) fn attach(&self, request: &mut Request<Body>) -> Result<()> {
+        request.headers_mut().insert(CHALLENGE, self.nonce.parse()?);
+        Ok(())
+    }
+}
+
+async fn series(socket: PathBuf, grant: Authorized) -> Result<Vec<Value>> {
+    let (points, _) = read(grant, UnixStream::connect(socket).await?).await?;
+    points
+        .iter()
+        .map(|point| {
+            let day = label(&Local, point).context("invalid site date")?;
+            Ok(json!({"date":day.to_string(),"requests":point.requests}))
+        })
+        .collect()
+}
+
+async fn tab_bytes(mut body: Body) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| anyhow::anyhow!("invalid tab reply"))?;
+        if let Some(data) = frame.data_ref() {
+            ensure!(data.len() <= 2 * 1024 * 1024 - bytes.len(), "oversized tab");
+            bytes.extend_from_slice(data);
+        }
+    }
+    Ok(bytes)
+}
+pub(super) async fn compose(
+    selection: Option<Selection>,
+    mut response: Response<Body>,
+) -> Result<Response<Body>> {
+    let unique = response.headers().get_all(CHALLENGE).iter().count() == 1;
+    let echo = response.headers_mut().remove(CHALLENGE);
+    let Some(selected) = selection.filter(|_| response.status() == StatusCode::OK) else {
+        return Ok(response);
+    };
+    ensure!(
+        unique && echo.is_some_and(|v| v == selected.nonce.as_str()),
+        "missing daily authorization"
+    );
+    let (mut parts, body) = response.into_parts();
+    ensure!(
+        !parts.headers.contains_key(header::CONTENT_ENCODING),
+        "encoded tab"
+    );
+    let bytes = timeout(Duration::from_secs(3), tab_bytes(body)).await??;
+    let mut reply: Value = serde_json::from_slice(&bytes)?;
+    ensure!(
+        selected.start.elapsed() < Duration::from_secs(8)
+            && reply["version"] == 1
+            && reply["requestId"] == selected.id
+            && reply["value"]["kind"] == "network",
+        "stale or unrelated tab"
+    );
+    if reply["value"]["off"] == true {
+        return Ok(Response::from_parts(parts, full(bytes)));
+    }
+    let grant = authorized(selected.query, &selected.id, &reply)?;
+    let traffic = &mut reply["value"]["data"]["traffic"];
+    ensure!(
+        traffic["dailyState"] == "pending" && traffic["daily"] == json!([]),
+        "unexpected daily input"
+    );
+    let (state, rows) = if selected.socket == Path::new("disabled") {
+        ("disabled", vec![])
+    } else {
+        match timeout(Duration::from_secs(3), series(selected.socket, grant)).await {
+            Ok(Ok(rows)) => ("available", rows),
+            _ => ("unavailable", vec![]),
+        }
+    };
+    traffic["dailyState"] = json!(state);
+    traffic["daily"] = Value::Array(rows);
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::ETAG);
+    parts
+        .headers
+        .insert(header::CACHE_CONTROL, "no-store".parse()?);
+    Ok(Response::from_parts(
+        parts,
+        full(serde_json::to_vec(&reply)?),
+    ))
+}
 
 fn compare<T: TimeZone>(zone: &T, legacy: &Value, points: &[Point]) -> Result<()> {
     let rows = legacy
@@ -114,6 +223,15 @@ async fn authorize(
             .to_bytes();
         let reply: Value =
             serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("invalid tab JSON"))?;
+        let state = reply["value"]["data"]["traffic"].get("dailyState");
+        if env::var_os("DAEDALUS_EXPECT_DAILY").is_some() {
+            ensure!(
+                state.is_some_and(|s| s == "available"),
+                "Rust reader not active"
+            );
+        } else {
+            ensure!(state.is_none(), "legacy reader not active");
+        }
         authorized(query, &id, &reply)
     };
     tokio::pin!(receive);
@@ -228,6 +346,87 @@ mod tests {
         json!({"version":1,"requestId":"id","value":{"kind":"network","data":{
             "tab":"proxy","windowDays":14,"traffic":{"daily":[]}
         }}})
+    }
+    fn selected(path: &Path) -> Selection {
+        Selection::new(
+            Some(path),
+            &Envelope {
+                id: TAB.into(),
+                request_id: "id".into(),
+                version: 1,
+                revision: "rev".into(),
+                input: json!({"module":"network","tab":"proxy"}),
+            },
+        )
+        .unwrap()
+    }
+    fn pending(s: &Selection) -> Response<Body> {
+        let mut value = answer();
+        value["value"]["data"]["traffic"]["dailyState"] = json!("pending");
+        Response::builder()
+            .header(CHALLENGE, &s.nonce)
+            .body(full(value.to_string()))
+            .unwrap()
+    }
+    #[tokio::test]
+    async fn grant_is_request_bound_and_never_forwarded() {
+        let path = Path::new("disabled");
+        let mut s = selected(path);
+        assert!(compose(Some(selected(path)), pending(&s)).await.is_err());
+        let r = pending(&s);
+        s.start -= Duration::from_secs(10);
+        assert!(compose(Some(s), r).await.is_err());
+        let s = selected(path);
+        let mut r = pending(&s);
+        *r.status_mut() = StatusCode::FORBIDDEN;
+        let r = compose(Some(s), r).await.unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        assert!(!r.headers().contains_key(CHALLENGE));
+    }
+    #[tokio::test]
+    async fn compose_only_one_granted_read() {
+        let path = env::temp_dir().join(format!("daily-{}.sock", OsRng.next_u64()));
+        for expected in ["unavailable", "disabled", "available"] {
+            let s = selected(if expected == "disabled" {
+                Path::new("disabled")
+            } else {
+                &path
+            });
+            let r = pending(&s);
+            let listener = (expected == "available").then(|| UnixListener::bind(&path).unwrap());
+            let (r, ()) = tokio::join!(compose(Some(s), r), async {
+                if let Some(l) = listener {
+                    let (mut sock, _) = l.accept().await.unwrap();
+                    let mut frame = [0; 16];
+                    sock.read_exact(&mut frame).await.unwrap();
+                    let at = u64::from_be_bytes(frame[8..].try_into().unwrap());
+                    sock.write_all(
+                        json!([{"at":at-86400,"requests":null},{"at":at,"requests":0}])
+                            .to_string()
+                            .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+                    sock.shutdown().await.unwrap();
+                    assert!(timeout(Duration::from_millis(50), l.accept())
+                        .await
+                        .is_err());
+                }
+            });
+            let r = r.unwrap();
+            assert!(!r.headers().contains_key(CHALLENGE));
+            let bytes = r.into_body().collect().await.unwrap().to_bytes();
+            let v: Value = serde_json::from_slice(&bytes).unwrap();
+            let t = &v["value"]["data"]["traffic"];
+            assert_eq!(t["dailyState"], expected);
+            if expected == "available" {
+                assert!(t["daily"][0]["requests"].is_null());
+                assert_eq!(t["daily"][1]["requests"], 0.0);
+            } else {
+                assert_eq!(t["daily"], json!([]));
+            }
+        }
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn no_grant_for_other_calls_or_disabled_targets() {

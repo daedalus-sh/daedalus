@@ -6,6 +6,7 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
     Arc::new(Web {
         catalog: Arc::new(Catalog::load().unwrap()),
         legacy,
+        daily: None,
         revision: "one".into(),
         assets: "/unused".into(),
         host: "controller.invalid".into(),

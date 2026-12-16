@@ -44,6 +44,7 @@ struct Web {
     catalog: Arc<Catalog>,
     assets: PathBuf,
     legacy: PathBuf,
+    daily: Option<PathBuf>,
     host: String,
     revision: String,
     csp: String,
@@ -66,6 +67,7 @@ impl Server {
             catalog,
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
             assets,
+            daily: env::var_os("DAEDALUS_DAILY_SOCKET").map(PathBuf::from),
             legacy: env::var("DAEDALUS_WEB_LEGACY")?.into(),
             host: env::var("DAEDALUS_WEB_HOST")?,
             csp: env::var("DAEDALUS_WEB_CSP")?,
@@ -187,6 +189,7 @@ impl Web {
             && !headers.contains_key("x-proxy-proof")
             && !headers.contains_key(header::COOKIE)
             && !headers.contains_key(header::AUTHORIZATION);
+        let mut selection = None;
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
@@ -221,6 +224,7 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
+                selection = daily::Selection::new(self.daily.as_deref(), &msg);
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut r = Request::new(full(""));
                 r.headers_mut().insert("x-controller-read", encoded.clone());
@@ -261,7 +265,7 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                drop(msg.input);
+                selection = daily::Selection::new(self.daily.as_deref(), &msg);
                 let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut request = Request::new(full(bytes));
@@ -323,6 +327,9 @@ impl Web {
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
+        if let Some(s) = &selection {
+            s.attach(&mut request)?;
+        }
         let socket = UnixStream::connect(&self.legacy).await?;
         ensure!(
             Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
@@ -346,7 +353,8 @@ impl Web {
         ] {
             response.headers_mut().remove(name);
         }
-        Ok(response.map(|b| b.map_err(Into::into).boxed_unsync()))
+        let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
+        daily::compose(selection, response).await
     }
     async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {
         // Assets are a read-only Nix output. Reject links escaping the root

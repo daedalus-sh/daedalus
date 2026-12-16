@@ -1,6 +1,6 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
-import { onControllerSocket, publicOperation } from './bridge'
+import { onControllerSocket, publicOperation, withDailyInput } from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
@@ -20,6 +20,7 @@ export async function dispatch(request: Request) {
   const url = new URL(request.url)
   const id = url.pathname.slice('/api/controller/'.length)
   const revision = request.headers.get('x-controller-revision')
+  const challenge = request.headers.get('x-controller-daily')
   if (!revision || url.search) return reject(400)
   // The automation channel has no user identity. Its GETs can never call
   // an adminFn (even a read) or a publicFn (even logout).
@@ -35,7 +36,14 @@ export async function dispatch(request: Request) {
     const encoded = request.headers.get('x-controller-read')
     if (!encoded || encoded.length > 8192) return reject(400)
     try {
-      return invoke(id, row, revision, JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')))
+      return invoke(
+        id,
+        row,
+        revision,
+        JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
+        challenge,
+        null,
+      )
     } catch {
       return reject(400)
     }
@@ -62,20 +70,43 @@ export async function dispatch(request: Request) {
   // so a mismatched controller and legacy bridge fail closed.
   const required = publicOperation(id) ? 'signin' : ownProfile(id) ? 'self' : 'owner'
   if (request.headers.get('x-controller-required') !== required) return reject(403)
-  return invoke(id, row, revision, body)
+  return invoke(id, row, revision, body, challenge, actor.ok ? actor.value : null)
 }
 async function invoke(
   id: string,
   row: { call: (options: never) => Promise<unknown> },
   revision: string,
   body: unknown,
+  challenge: string | null,
+  owner: string | null,
 ) {
   if (!isRecord(body) || body.id !== id || typeof body.requestId !== 'string') return reject(400)
   if (body.version !== 1 || body.revision !== revision) return reject(412)
   try {
     // Invoke the SSR function with the same request context, validator,
     // audit and admin middleware as the original route.
-    const value = await row.call({ data: body.input } as never)
+    const call = () => row.call({ data: body.input } as never)
+    if (challenge !== null) {
+      if (
+        id !== 'tab.read' ||
+        !/^[a-f0-9]{32}$/.test(challenge) ||
+        !isRecord(body.input) ||
+        body.input.module !== 'network' ||
+        body.input.tab !== 'proxy' ||
+        Object.keys(body.input).length !== 2
+      )
+        return reject(403)
+      const value = await withDailyInput(call)
+      if (owner !== null) {
+        const current = await authorize()
+        if (!current.actor.ok || !current.admin || current.actor.value !== owner) return reject(403)
+      }
+      return Response.json(
+        { version: 1, requestId: body.requestId, value },
+        { headers: { ...headers, 'x-controller-daily': challenge } },
+      )
+    }
+    const value = await call()
     return Response.json(
       { version: 1, requestId: body.requestId, value: value ?? null },
       { headers },

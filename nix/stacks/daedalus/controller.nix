@@ -31,6 +31,10 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb;
+  useDaily = builtins.elem "network.proxy.daily" config.fleet.daedalus.rustInputs;
+  metricsReader = useDaily && config.fleet.modules.monitoring.enable;
+  metricsDir = "/run/daedalus-metrics";
+  edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -149,6 +153,11 @@ in
     '';
   };
 
+  options.fleet.daedalus.rustInputs = lib.mkOption {
+    type = lib.types.listOf (lib.types.enum [ "network.proxy.daily" ]);
+    default = [ ];
+    description = "Named web inputs served by the Rust controller after private tab authorization.";
+  };
   options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Rust controller UI with a matching local API-only image";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
@@ -188,9 +197,14 @@ in
       "d ${edgeDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ]
+    ++ lib.optional metricsReader "d ${metricsDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ++ lib.optional privateWeb "d ${webDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -";
 
     assertions = [
+      {
+        assertion = !useDaily || privateWeb;
+        message = "Rust tab inputs require privateWeb.";
+      }
       {
         assertion = !privateWeb || config.fleet.daedalus.source == "local";
         message = "The private controller needs the matching local image.";
@@ -214,10 +228,10 @@ in
     );
     fleet.internalBridges = lib.optional privateWeb "iso-daedalus-compare";
     fleet.networkRuns.daedalus-edge = { };
-    fleet.logStacks.daedalus = [ "daedalus-edge" ];
+    fleet.logStacks.daedalus = edgeContainers;
     fleet.manualPins.daedalus-edge = {
       inherit (edge) version;
-      containers = [ "daedalus-edge" ];
+      containers = edgeContainers;
       pinnedIn = "agent/edge/Cargo.toml";
       note = "The private service adapter moves with the engine.";
     };
@@ -236,6 +250,26 @@ in
         "--health-timeout=5s"
       ];
     };
+
+    # No inbound ports or access to the controller, its state or its credentials.
+    fleet.networkRuns.daedalus-metrics = lib.mkIf metricsReader { attachments = [ "monitoring" ]; };
+    virtualisation.oci-containers.containers.daedalus-metrics =
+      lib.mkIf metricsReader
+        (mkRootlessContainer {
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--metrics-reader" ];
+          networkVariant = "ordinary";
+          volumes = [ "${metricsDir}:/run/queries:rw" ];
+          extraOptions = [
+            "--cap-drop=ALL"
+            "--read-only"
+            "--read-only-tmpfs=false"
+            "--health-cmd=[\"${lib.getExe edge}\",\"--check-metrics\"]"
+            "--health-interval=30s"
+            "--health-timeout=5s"
+          ];
+        });
 
     fleet.monitoredJobs.daedalus-controller = { };
 
@@ -294,6 +328,9 @@ in
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ]
+        ++ lib.optional useDaily "DAEDALUS_DAILY_SOCKET=${
+          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
+        }"
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"

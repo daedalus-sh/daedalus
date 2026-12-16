@@ -32,6 +32,7 @@ import { bool, type Decoder, recordOf } from '../lib/contract/decode'
 import { getJson, getText } from '../lib/http'
 import type { ModuleState } from '../lib/modules/active'
 import type { Site } from '../lib/site'
+import { controllerDaily } from './bridge'
 import type { GhResult } from './github-app'
 
 // The capability set a reader is handed instead of reaching for process.env.
@@ -94,6 +95,7 @@ export type Ctx = {
     scalars: typeof promScalars
     matrix: typeof promMatrix
     series: typeof promSeries
+    controllerDaily?: boolean
     points: typeof promPoints
     bars: typeof promBars
   }
@@ -185,6 +187,7 @@ export async function makeCtx(): Promise<Ctx> {
       scalars: promScalars,
       matrix: promMatrix,
       series: promSeries,
+      controllerDaily: controllerDaily(),
       points: promPoints,
       bars: promBars,
     },

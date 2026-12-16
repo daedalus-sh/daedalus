@@ -15,14 +15,22 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
+    if role.as_deref() == Some("--check-metrics") {
+        return UnixStream::connect(daily::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-mcp") {
         return mcp::check();
     }
-    if matches!(role.as_deref(), Some("--daily-reader" | "--service-reader")) {
+    if matches!(
+        role.as_deref(),
+        Some("--metrics-reader" | "--daily-reader" | "--service-reader")
+    ) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
         }
-        return if role.as_deref() == Some("--daily-reader") {
+        return if role.as_deref() == Some("--metrics-reader") {
+            daily::daemon()
+        } else if role.as_deref() == Some("--daily-reader") {
             daily::run()
         } else {
             service::run()
