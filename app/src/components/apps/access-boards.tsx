@@ -1,3 +1,4 @@
+import { countryName } from '../../lib/country-name'
 // The Access tab's boards: where requests came from, who sent them, what
 // they asked for, and what was refused.
 
@@ -26,7 +27,7 @@ export function CountriesBoard({ access }: { access: AccessData }) {
                   {c.flag}
                 </span>
               )}
-              {c.name}
+              {c.name === c.code ? countryName(c.code) : c.name}
             </>
           ),
           count: c.count,

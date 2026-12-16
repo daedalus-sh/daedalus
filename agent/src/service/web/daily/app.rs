@@ -9,6 +9,7 @@ use daedalus_queries::{
 #[derive(Clone)]
 pub(super) enum Target {
     Volume(Name, Option<PathBuf>),
+    Access(Name, String),
     Activity(Name),
     Overview(Name),
     Database(Name),
@@ -27,6 +28,10 @@ impl Target {
         let name = Name::parse(input["name"].as_str()?)?;
         match input["tab"].as_str()? {
             "vpn" => Some((&inputs.app_vpn, Self::Vpn(name))),
+            "access" => Some((
+                &inputs.app_access,
+                Self::Access(name, input["accessWindow"].as_str()?.into()),
+            )),
             "deployments" => Some((&inputs.app_activity, Self::Activity(name))),
             "overview" if inputs.app_volume.is_some() => Some((
                 &inputs.app_volume,
@@ -42,6 +47,7 @@ impl Target {
             Self::Vpn(_) => "app-vpn-",
             Self::Volume(_, Some(_)) => "app-complete-",
             Self::Volume(_, None) => "app-volume-",
+            Self::Access(..) => "app-access-",
             Self::Activity(_) => "app-activity-",
             Self::Overview(_) => "app-overview-",
             Self::Database(_) => "app-database-",
@@ -61,6 +67,9 @@ impl Target {
             .and_then(|m| m.remove("metricsScope"))
             .context("missing app record")?;
         let (name, overview, path) = match self {
+            Self::Access(name, window) => {
+                return access(data, meta, name, path, time, &window).await
+            }
             Self::Activity(name) => {
                 logs(&mut data, &meta, name, path, time, true).await?;
                 return Ok(data);
@@ -120,6 +129,77 @@ impl Target {
         }
         Ok(data)
     }
+}
+
+async fn access(
+    mut data: Value,
+    meta: Value,
+    name: Name,
+    path: PathBuf,
+    time: Daily,
+    window: &str,
+) -> Result<Value> {
+    use daedalus_queries::loki::access::{Query, LIMIT as ACCESS_LIMIT};
+    ensure!(
+        meta["name"] == name.label()
+            && data["kind"] == "access"
+            && data["logState"] == "pending"
+            && data["access"]["window"] == window
+            && data["access"]["available"] == false,
+        "unrelated access record"
+    );
+    let host = meta.get("host").context("missing publication")?;
+    data["logAsOf"] = json!(time.as_of());
+    if host.is_null() || path == Path::new("disabled") {
+        data["logState"] = json!("disabled");
+        return Ok(data);
+    }
+    let host = host.as_str().context("invalid publication")?;
+    let q = Query::new(name, time, window).context("invalid access window")?;
+    let report = timeout(
+        Duration::from_secs(12),
+        read_fixed(path, q.encode(), ACCESS_LIMIT),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .and_then(|wire| q.parse(&wire, host));
+    let Some(report) = report else {
+        data["logState"] = json!("unavailable");
+        return Ok(data);
+    };
+    let mut result = serde_json::to_value(report)?;
+    let today = Local
+        .timestamp_opt(time.as_of() as i64, 0)
+        .single()
+        .context("reference time")?
+        .date_naive();
+    for row in result["recentRejects"].as_array_mut().context("rejects")? {
+        let ms = row
+            .as_object_mut()
+            .and_then(|v| v.remove("ms"))
+            .and_then(|v| v.as_i64())
+            .context("timestamp")?;
+        let dt = Local
+            .timestamp_millis_opt(ms)
+            .single()
+            .context("reject timestamp")?;
+        let pattern = if dt.date_naive() == today {
+            "%H:%M:%S%.3f"
+        } else {
+            "%b %d %H:%M:%S"
+        };
+        row["at"] = json!(dt.format(pattern).to_string());
+        row["ts"] = json!(dt
+            .to_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+        if row["ip"] == "" {
+            row["ip"] = json!("—");
+        }
+    }
+    data["logState"] = json!("available");
+    data["access"] = result;
+    Ok(data)
 }
 
 async fn logs(
@@ -262,6 +342,21 @@ fn database(p: &Projection, lines: &Lines) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn unpublished_app_never_queries_access() {
+        let t = Daily::now(1800000000).unwrap();
+        let target = Target::Access(Name::parse("demo").unwrap(), "7d".into());
+        let mut data = json!({"kind":"access","access":{"available":false,"window":"7d"},"logState":"pending","metricsScope":{"name":"other","host":null}});
+        assert!(target
+            .clone()
+            .populate(data.clone(), "invalid".into(), t)
+            .await
+            .is_err());
+        data["metricsScope"]["name"] = json!("demo");
+        let result = target.populate(data, "invalid".into(), t).await.unwrap();
+        assert_eq!(result["logState"], "disabled");
+        assert!(result.get("metricsScope").is_none());
+    }
     #[tokio::test]
     async fn app_log_challenge_never_accepts_another_record() {
         let t = Daily::now(1800000000).unwrap();

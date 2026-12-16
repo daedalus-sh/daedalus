@@ -45,6 +45,7 @@
       "app.overview.metrics"
       "app.overview.loki"
       "app.deployments.loki"
+      "app.access.loki"
       "app.database.metrics"
       "app.vpn.metrics"
       "app.status.metrics"

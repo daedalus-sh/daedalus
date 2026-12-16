@@ -77,9 +77,9 @@ it('binds app metrics to the exact validated tab', () => {
   const challenge = 'app-overview-' + 'b'.repeat(32)
   const run = (data: unknown) => directMetricSelection('registry.app_tab', data, challenge)
   expect(run(input)).toBe('app-overview')
-  for (const mode of ['volume', 'complete', 'activity']) {
+  for (const mode of ['volume', 'complete', 'activity', 'access']) {
     const key = challenge.replace('overview', mode)
-    const tab = mode === 'activity' ? 'deployments' : 'overview'
+    const tab = mode === 'access' ? 'access' : mode === 'activity' ? 'deployments' : 'overview'
     expect(directMetricSelection('registry.app_tab', { ...input, tab }, key)).toBe('app-' + mode)
     expect(directMetricSelection('registry.app_tab', { ...input, tab: 'vpn' }, key)).toBeUndefined()
     expect(

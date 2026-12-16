@@ -214,6 +214,15 @@ export async function loadAppTab(
       // Gated on the app actually being published through the tunnel:
       // `stage != live` means there is no cfweb traffic to find, so the Loki
       // scan would be a round trip to confirm zero.
+      if (ctx.prom.controllerMetric === 'app-access') {
+        const host =
+          record.stage === 'live' ? effectiveHostname(ctx.site, record.name, record.hostname) : null
+        return {
+          kind: 'access',
+          access: noAccess(accessWindow),
+          ...{ logState: 'pending', metricsScope: { name: record.name, host } },
+        }
+      }
       const access =
         record.stage === 'live'
           ? await appAccess(

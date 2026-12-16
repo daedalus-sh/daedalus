@@ -115,6 +115,7 @@ export function directMetricSelection(id: string, input: unknown, challenge: str
       return 'app-complete'
     if (input.tab === 'deployments' && /^app-activity-[0-9a-f]{32}$/.test(challenge))
       return 'app-activity'
+    if (input.tab === 'access' && /^app-access-[0-9a-f]{32}$/.test(challenge)) return 'app-access'
     if (input.tab === 'vpn' && /^app-vpn-[0-9a-f]{32}$/.test(challenge)) return 'app-vpn'
     if (input.tab === 'overview' && /^app-overview-[0-9a-f]{32}$/.test(challenge))
       return 'app-overview'

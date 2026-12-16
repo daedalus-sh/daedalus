@@ -19,6 +19,10 @@ pub(super) enum Endpoint<'a> {
     Vpn(&'a daedalus_queries::vpn::Bound),
     Apps(&'a daedalus_queries::app_status::Batch, bool),
     Relay(daedalus_queries::loki::relay::Query),
+    Access(
+        &'a daedalus_queries::loki::access::Bound,
+        daedalus_queries::loki::access::Read,
+    ),
     AppLog(daedalus_queries::loki::apps::Query),
     Platform(daedalus_queries::loki::platform::Query),
     Bridge(daedalus_queries::loki::bridge::Query),
@@ -37,7 +41,12 @@ pub(super) enum Endpoint<'a> {
     Routers,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
-    let limit = if matches!(endpoint, Endpoint::Relay(_)) {
+    let limit = if matches!(
+        endpoint,
+        Endpoint::Access(_, daedalus_queries::loki::access::Read::Sample)
+    ) {
+        daedalus_queries::loki::access::BODY
+    } else if matches!(endpoint, Endpoint::Relay(_)) {
         daedalus_queries::loki::relay::BODY
     } else if matches!(endpoint, Endpoint::Bridge(_)) {
         daedalus_queries::loki::bridge::BODY
@@ -45,6 +54,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         endpoint,
         Endpoint::Platform(_)
             | Endpoint::AppLog(_)
+            | Endpoint::Access(..)
             | Endpoint::Loki(..)
             | Endpoint::Ddns(..)
             | Endpoint::Gaming(..)
@@ -65,6 +75,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
     };
     let (host, path) = match endpoint {
         Endpoint::Relay(q) => ("loki:3100", q.path()),
+        Endpoint::Access(q, r) => ("loki:3100", q.path(r)),
         Endpoint::AppLog(q) => ("loki:3100", q.path()),
         Endpoint::Platform(q) => ("loki:3100", q.path()),
         Endpoint::Bridge(q) => ("loki:3100", q.path()),

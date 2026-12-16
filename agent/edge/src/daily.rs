@@ -65,7 +65,11 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
     // Keep the three-second budget for the shipping summary too.
     let is_logs = frame.starts_with(b"LOG") && !frame.starts_with(b"LOGSHIP\n");
-    let budget = if is_logs { 11 } else { 3 };
+    let budget = if is_logs || daedalus_queries::loki::access::Query::matches(&frame) {
+        11
+    } else {
+        3
+    };
     tokio::time::timeout_at(
         start + Duration::from_secs(budget),
         respond(client, address, frame),
@@ -104,6 +108,28 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 &fetch(address, Endpoint::Apps(&batch, history)).await?,
             )
         } else if let Some(name) = scope {
+            use daedalus_queries::loki::access::{Query, Read};
+            if let Some(q) = Query::decode(frame, now, name) {
+                // Keep the largest page off the single-threaded socket loop.
+                // Retain the slot through decoding even on a client disconnect.
+                static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+                let permit = SLOT.try_acquire().ok()?;
+                let bound = q.bind(&std::env::var("DAEDALUS_ACCESS_HOSTS").ok()?)?;
+                let upstream = if cfg!(test) { address } else { "loki:3100" };
+                let bytes = fetch(upstream, Endpoint::Access(&bound, Read::Sample)).await?;
+                let (bound, sample, _permit) = tokio::task::spawn_blocking(move || {
+                    let sample = bound.sample(&bytes)?;
+                    Some((bound, sample, permit))
+                })
+                .await
+                .ok()??;
+                let read = |kind| fetch(upstream, Endpoint::Access(&bound, kind));
+                if !sample.truncated {
+                    return bound.project(sample, None);
+                }
+                let (total, bad) = tokio::join!(read(Read::Total), read(Read::Rejected));
+                return bound.project(sample, Some((&total?, &bad?)));
+            }
             if let Some(q) = daedalus_queries::loki::apps::Query::decode(frame, now, name) {
                 let upstream = if cfg!(test) { address } else { "loki:3100" };
                 return q.project(&fetch(upstream, Endpoint::AppLog(q)).await?);

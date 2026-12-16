@@ -62,6 +62,7 @@ let
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
     "app.overview.loki" = "APP_VOLUME";
+    "app.access.loki" = "APP_ACCESS";
     "app.deployments.loki" = "APP_ACTIVITY";
     "app.database.metrics" = "APP_DATABASE";
     "app.vpn.metrics" = "APP_VPN";
@@ -336,6 +337,17 @@ in
                 ]
               ) config.fleet.data
             )
+            // lib.optionalAttrs (builtins.elem "app.access.loki" selectedMetrics) {
+              # Only the applied primary host of each published app. Neither
+              # caller parameters nor aliases can widen the traffic scope.
+              DAEDALUS_ACCESS_HOSTS = builtins.toJSON (
+                lib.mapAttrs (name: _: config.fleet.webApps.${name}.hostname) (
+                  lib.filterAttrs (
+                    name: app: app.stage == "live" && (config.fleet.webApps.${name}.exposeRemotely or false)
+                  ) (config.fleet.apps or { })
+                )
+              );
+            }
             // lib.optionalAttrs (builtins.elem "app.vpn.metrics" selectedMetrics) {
               DAEDALUS_VPN_OWNERS = builtins.toJSON (
                 lib.mapAttrsToList (_: v: {
