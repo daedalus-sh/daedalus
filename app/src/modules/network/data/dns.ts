@@ -1,11 +1,10 @@
 import type { Ctx } from '../../../core/ctx'
-import { networkFacts } from '../../../host/contract/domains/network'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import type { MailDomain, NameRow, ZoneRecord } from '../../../lib/dns-zone'
 import { stripBaseDomain } from '../../../lib/site'
 import { loadResolver } from './dns-resolver'
-import { loadZone, servedHosts } from './dns-zone'
-import { lanIp, piholeAdmin } from './shared'
+import { loadZone } from './dns-zone'
+import { piholeAdmin } from './shared'
 
 // ── DNS: the resolver, and the name it resolves ────────────────────────
 //
@@ -167,16 +166,13 @@ export type DnsData = {
 }
 
 export async function loadDns(ctx: Ctx): Promise<DnsData> {
-  const [resolver, zone, lanNames, served, admin] = await Promise.all([
+  const [resolver, { zone, lanNames, served, box }, admin] = await Promise.all([
     loadResolver(ctx, ctx.hosts.base('pihole')),
     loadZone(ctx),
-    networkFacts().then((n) => n.lanHosts),
-    servedHosts(),
     piholeAdmin(),
   ])
 
   const published = new Set(zone.names.map((n) => n.fqdn))
-  const box = await lanIp()
 
   return {
     resolver,

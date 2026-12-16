@@ -1,0 +1,10 @@
+{
+  "minecraft": {
+    "repo": "itzg/docker-minecraft-server",
+    "notesWhenUnknown": true
+  },
+  "minecraft-monitor": {
+    "repo": "itzg/mc-monitor",
+    "notesWhenUnknown": true
+  }
+}

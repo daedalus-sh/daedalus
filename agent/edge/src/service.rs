@@ -35,6 +35,14 @@ async fn input<T>(
         .and_then(|b| project(&b))
         .map_or(Input::Failed, Input::Ready)
 }
+fn router_reply(result: &impl serde::Serialize) -> Result<Vec<u8>, io::ErrorKind> {
+    let bytes = serde_json::to_vec(result).map_err(|_| io::ErrorKind::InvalidData)?;
+    if bytes.len() > daedalus_queries::service::ROUTER_REPLY {
+        return Err(io::ErrorKind::InvalidData);
+    }
+    Ok(bytes)
+}
+
 async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 128];
     let length = client.read_u8().await? as usize;
@@ -42,18 +50,32 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     client.read_exact(data).await?;
     let read = ProxyRead::decode(data).ok_or(io::ErrorKind::InvalidInput)?;
     let load = async {
-        let ProxyRead::Traefik { overview } = read else {
-            let result = input(
-                address,
-                Endpoint::Routers,
-                daedalus_queries::service::routes,
-            )
-            .await;
-            let bytes = serde_json::to_vec(&result).map_err(|_| io::ErrorKind::InvalidData)?;
-            if bytes.len() > daedalus_queries::service::ROUTER_REPLY {
-                return Err(io::ErrorKind::InvalidData);
+        let overview = match read {
+            ProxyRead::Traefik { overview } => overview,
+            ProxyRead::Routers {} => {
+                let result = input(
+                    address,
+                    Endpoint::Routers,
+                    daedalus_queries::service::routes,
+                )
+                .await;
+                return router_reply(&result);
             }
-            return Ok(bytes);
+            ProxyRead::ServedHosts {} => {
+                use daedalus_queries::service::host_names;
+                let (http, tcp) = tokio::join!(
+                    input(address, Endpoint::Routers, host_names),
+                    input(address, Endpoint::TcpRouters, host_names)
+                );
+                let result = match (http, tcp) {
+                    (Input::Ready(mut names), Input::Ready(other)) => {
+                        names.extend(other);
+                        Input::Ready(names)
+                    }
+                    _ => Input::Failed,
+                };
+                return router_reply(&result);
+            }
         };
         let (version, overview) = tokio::join!(input(address, Endpoint::Version, version), async {
             match overview {

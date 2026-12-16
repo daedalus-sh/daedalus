@@ -28,7 +28,7 @@ async function fetchZone(ctx: Ctx, domain: string) {
   const zoneId = ctx.env('CF_ZONE_ID') ?? ''
   const auth = { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } }
 
-  const [registration, zone, recordsBody, lan, published, served] = await Promise.all([
+  const [registration, zone, recordsBody, lan, published, served, box] = await Promise.all([
     rdap(domain),
     getJson<{ result?: { status?: string; plan?: { name?: string }; created_on?: string } }>(
       `${CF_API}/zones/${zoneId}`,
@@ -38,17 +38,30 @@ async function fetchZone(ctx: Ctx, domain: string) {
     networkFacts().then((n) => n.lanHosts),
     publishingFacts(),
     servedHosts(),
+    lanIp(),
   ])
   const dnssec = await getJson<{ result?: { status?: string } }>(
     `${CF_API}/zones/${zoneId}/dnssec`,
     auth,
   )
-  return { registration, zone, raw: recordsBody?.result ?? null, dnssec, lan, published, served }
+  return {
+    registration,
+    zone,
+    raw: recordsBody?.result ?? null,
+    dnssec,
+    lan,
+    published,
+    served,
+    box,
+  }
 }
 
-export async function loadZone(ctx: Ctx): Promise<ZoneData> {
+export async function loadZone(ctx: Ctx) {
   const domain = ctx.site.baseDomain
-  const { registration, zone, raw, dnssec, lan, published, served } = await fetchZone(ctx, domain)
+  const { registration, zone, raw, dnssec, lan, published, served, box } = await fetchZone(
+    ctx,
+    domain,
+  )
 
   const records = (raw ?? []).map(toRecord(domain))
   const lanSet = new Set(lan.map((h) => h.host))
@@ -59,7 +72,7 @@ export async function loadZone(ctx: Ctx): Promise<ZoneData> {
     lanSet,
   )
 
-  return {
+  const data: ZoneData = {
     domain,
     registration,
     cf: {
@@ -90,7 +103,7 @@ export async function loadZone(ctx: Ctx): Promise<ZoneData> {
       lanSet,
       served,
       tunnel,
-      box: await lanIp(),
+      box,
     }),
     note:
       raw !== null
@@ -99,6 +112,7 @@ export async function loadZone(ctx: Ctx): Promise<ZoneData> {
           ? 'No Cloudflare token in this container. See daedalus-dashboard-keys.'
           : 'Cloudflare did not answer for this zone.',
   }
+  return { zone: data, lanNames: lan, box, served }
 }
 
 /**
@@ -107,7 +121,7 @@ export async function loadZone(ctx: Ctx): Promise<ZoneData> {
  * Both tables, because the two protocols are declared differently and a name
  * served over one is invisible in the other: `Host(...)` for HTTP routers,
  * `HostSNI(...)` for the TCP ones, which is how the shared postgres cluster is
- * published. Null when traefik did not answer — a claim about what is NOT
+ * published. Null when either table is missing — a claim about what is NOT
  * served must not be made from an empty list.
  */
 export async function servedHosts(): Promise<Set<string> | null> {
@@ -115,10 +129,11 @@ export async function servedHosts(): Promise<Set<string> | null> {
     getJson<TraefikRouter[]>('http://traefik:8080/api/http/routers'),
     getJson<TraefikRouter[]>('http://traefik:8080/api/tcp/routers'),
   ])
-  if (http === null && tcp === null) return null
+  if (!Array.isArray(http) || !Array.isArray(tcp)) return null
 
   const hosts = new Set<string>()
-  for (const r of [...(http ?? []), ...(tcp ?? [])]) {
+  for (const r of [...http, ...tcp]) {
+    if (typeof r?.rule !== 'string') return null
     for (const m of (r.rule ?? '').matchAll(/Host(?:SNI)?\(`([^`]+)`\)/g)) {
       if (m[1] !== undefined) hosts.add(m[1])
     }

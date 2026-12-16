@@ -1,0 +1,33 @@
+{
+  "traefik": {
+    "repo": "traefik/traefik"
+  },
+  "cloudflared": {
+    "repo": "cloudflare/cloudflared"
+  },
+  "wg-easy": {
+    "repo": "wg-easy/wg-easy"
+  },
+  "gluetun": {
+    "repo": "qdm12/gluetun",
+    "branch": "master"
+  },
+  "gluetun-argus": {
+    "repo": "qdm12/gluetun",
+    "branch": "master"
+  },
+  "gluetun-exporter": {
+    "repo": "thecfu/gluetun-exporter",
+    "notesWhenUnknown": true
+  },
+  "gluetun-argus-exporter": {
+    "repo": "thecfu/gluetun-exporter",
+    "notesWhenUnknown": true
+  },
+  "myspeed": {
+    "repo": "gnmyt/myspeed"
+  },
+  "intercept": {
+    "repo": "mitmproxy/mitmproxy"
+  }
+}

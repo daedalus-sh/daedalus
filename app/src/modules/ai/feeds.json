@@ -1,0 +1,17 @@
+{
+  "litellm": {
+    "repo": "BerriAI/litellm"
+  },
+  "open-webui": {
+    "repo": "open-webui/open-webui"
+  },
+  "n8n": {
+    "repo": "n8n-io/n8n",
+    "sameMajor": true,
+    "format": "n8n"
+  },
+  "hermes-agent": {
+    "repo": "NousResearch/hermes-agent",
+    "format": "hermes"
+  }
+}

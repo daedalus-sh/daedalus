@@ -43,6 +43,7 @@ pub(super) enum Endpoint<'a> {
     Version,
     Overview,
     Routers,
+    TcpRouters,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
     let limit = if matches!(endpoint, Endpoint::Viewer(_)) {
@@ -71,7 +72,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
             | Endpoint::Media(..)
     ) {
         daedalus_queries::loki::BODY
-    } else if matches!(endpoint, Endpoint::Routers) {
+    } else if matches!(endpoint, Endpoint::Routers | Endpoint::TcpRouters) {
         daedalus_queries::service::ROUTER_BODY
     } else if matches!(endpoint, Endpoint::History(_)) {
         daedalus_queries::history::RESPONSE
@@ -101,6 +102,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
+        Endpoint::TcpRouters => ("traefik:8080", "/api/tcp/routers".into()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
         Endpoint::Observed(component, time) => (component.address(), component.path(time)?),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),

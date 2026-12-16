@@ -1,4 +1,5 @@
-import type { ReleaseSource } from '../../lib/dashboard/image-repos'
+import { releaseSources } from '../../lib/release-sources'
+import feeds from './feeds.json'
 
 // Where release notes live for what this page fronts. Each tab reads its gap
 // from the same entry, so the tab and the Updates row cannot disagree.
@@ -10,9 +11,4 @@ import type { ReleaseSource } from '../../lib/dashboard/image-repos'
 //                     version the host exports is in that shape already.
 //   mautrix-linkedin  the same shape; a box may build a commit past the tag it
 //                     exports.
-export const releases = {
-  'proton-bridge': { repo: 'ProtonMail/proton-bridge' },
-  'matrix-synapse': { repo: 'element-hq/synapse' },
-  'mautrix-whatsapp': { repo: 'mautrix/whatsapp' },
-  'mautrix-linkedin': { repo: 'mautrix/linkedin' },
-} satisfies Record<string, ReleaseSource>
+export const releases = releaseSources(feeds)

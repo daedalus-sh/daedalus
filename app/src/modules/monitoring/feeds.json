@@ -18,7 +18,7 @@
   },
   "healthchecks": {
     "repo": "healthchecks/healthchecks",
-    "optionalPatch": true
+    "format": "short"
   },
   "mcp-grafana": {
     "repo": "grafana/mcp-grafana"

@@ -1,4 +1,5 @@
-import type { ReleaseSource } from '../../lib/dashboard/image-repos'
+import { releaseSources } from '../../lib/release-sources'
+import feeds from './feeds.json'
 
 // Where the Home containers' release notes live — the same repo each tab
 // passes to versionGap (lib/dashboard/image-repos.ts says why that matters).
@@ -6,10 +7,4 @@ import type { ReleaseSource } from '../../lib/dashboard/image-repos'
 // are here; its Redis and Postgres, and Nextcloud's Redis, are sidecars no tab
 // fronts and stay in image-repos. Home Assistant and Nextcloud are left to
 // `releaseSourceFor`'s image-label fallback.
-export const releases: Record<string, ReleaseSource> = {
-  immich: { repo: 'immich-app/immich' },
-  'immich-machine-learning': { repo: 'immich-app/immich' },
-  wealthfolio: { repo: 'afadil/wealthfolio' },
-  'stirling-pdf': { repo: 'Stirling-Tools/Stirling-PDF' },
-  'pocket-id': { repo: 'pocket-id/pocket-id' },
-}
+export const releases = releaseSources(feeds)

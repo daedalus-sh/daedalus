@@ -181,7 +181,7 @@ let
     src = lib.fileset.toSource {
       root = ../../..;
       fileset = lib.fileset.unions [
-        ../../../app/src/modules/monitoring/feeds.json
+        (lib.fileset.fileFilter (file: file.name == "feeds.json") ../../../app/src)
         ../../../agent/Cargo.toml
         ../../../agent/Cargo.lock
         ../../../agent/core/Cargo.toml

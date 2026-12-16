@@ -1,0 +1,67 @@
+{
+  "radarr": {
+    "repo": "Radarr/Radarr",
+    "format": "build"
+  },
+  "sonarr": {
+    "repo": "Sonarr/Sonarr",
+    "format": "build"
+  },
+  "prowlarr": {
+    "repo": "Prowlarr/Prowlarr",
+    "format": "build"
+  },
+  "bazarr": {
+    "repo": "morpheus65535/bazarr"
+  },
+  "seerr": {
+    "repo": "seerr-team/seerr"
+  },
+  "recyclarr": {
+    "repo": "recyclarr/recyclarr",
+    "notesWhenUnknown": true
+  },
+  "jellyfin": {
+    "repo": "jellyfin/jellyfin",
+    "format": "short"
+  },
+  "calibre-web": {
+    "repo": "crocodilestick/Calibre-Web-Automated"
+  },
+  "ryot": {
+    "repo": "IgnisDa/ryot"
+  },
+  "qbittorrent": {
+    "repo": "qbittorrent/qBittorrent",
+    "format": "torrent"
+  },
+  "nzbget": {
+    "repo": "nzbgetcom/nzbget",
+    "format": "short"
+  },
+  "metube": {
+    "repo": "alexta69/metube",
+    "format": "date"
+  },
+  "shelfmark": {
+    "repo": "calibrain/shelfmark",
+    "notesWhenUnknown": true
+  },
+  "cleanuparr": {
+    "repo": "Cleanuparr/Cleanuparr"
+  },
+  "janitorr": {
+    "repo": "Schaka/janitorr",
+    "notesWhenUnknown": true
+  },
+  "flaresolverr": {
+    "repo": "FlareSolverr/FlareSolverr"
+  },
+  "subgen": {
+    "repo": "McCloudS/subgen",
+    "notesWhenUnknown": true
+  },
+  "scraparr": {
+    "repo": "thecfu/scraparr"
+  }
+}

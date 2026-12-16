@@ -1,3 +1,5 @@
+import { releaseSources } from '../release-sources'
+import feeds from './feeds.json'
 import type { GapOptions } from './github'
 import { imageLabels } from './images'
 
@@ -69,30 +71,8 @@ const MODULE_SOURCES: Record<string, ReleaseSource> = Object.assign(
   ),
 )
 
-const RELEASE_SOURCES: Record<string, ReleaseSource> = {
-  // ── the household ──────────────────────────────────────────────────────
-  'immich-redis': { repo: 'valkey-io/valkey' },
-  'immich-postgres': { repo: 'immich-app/base-images', opts: { notesWhenUnknown: true } },
-  'nextcloud-redis': { repo: 'redis/redis', opts: { notesWhenUnknown: true } },
-
-  // ── the edge ───────────────────────────────────────────────────────────
-  // Only searxng is left here: it fronts LiteLLM's web search, not a route in
-  // or out, so it waits for the AI module to claim it.
-  searxng: { repo: 'searxng/searxng', branch: 'master' },
-
-  // ── the watchers ───────────────────────────────────────────────────────
-  'node-exporter': { repo: 'prometheus/node_exporter' },
-  'intel-gpu-exporter': { repo: 'clambin/intel-gpu-exporter' },
-
-  // ── apps, games ────────────────────────────────────────────────────────
-  zot: { repo: 'project-zot/zot' },
-
-  // Deliberately absent, and each for a reason rather than an oversight:
-  //   factorio      — ofsm wraps the game; the version that matters is
-  //                   Factorio's own, which the Gaming tab reads from the
-  //                   wiki changelog because there is no GitHub release for it.
-  //   minecraft-monitor — same shape, and its base states no version at all.
-}
+// Exporters and sidecars without a dedicated service tab.
+const RELEASE_SOURCES: Record<string, ReleaseSource> = releaseSources(feeds)
 
 /**
  * Where to read this container's notes, or null if nowhere trustworthy.

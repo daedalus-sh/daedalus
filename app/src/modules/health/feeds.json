@@ -1,0 +1,12 @@
+{
+  "grocy": {
+    "repo": "grocy/grocy"
+  },
+  "mcp-grocy": {
+    "repo": "miguelangel-nubla/mcp-grocy"
+  },
+  "mcp-hevy": {
+    "repo": "chrisdoc/hevy-mcp",
+    "format": "hevy"
+  }
+}

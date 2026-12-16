@@ -9,6 +9,8 @@ pub enum ProxyRead {
     Traefik { overview: OptionalInput },
     #[serde(rename = "network.proxy.routers.v1")]
     Routers {},
+    #[serde(rename = "network.dns.served-hosts.v1")]
+    ServedHosts {},
 }
 
 pub const ROUTER_BODY: usize = 512 * 1024;
@@ -36,6 +38,44 @@ pub struct Route {
     pub remote: bool,
     pub via: Option<String>,
     pub disabled: bool,
+}
+
+/// The DNS tab needs every alias across both tables. Only names cross
+/// the local socket, never complete router rules or service targets.
+pub fn host_names(bytes: &[u8]) -> Option<std::collections::BTreeSet<String>> {
+    #[derive(Deserialize)]
+    struct Rule {
+        rule: String,
+    }
+    if bytes.len() > ROUTER_BODY {
+        return None;
+    }
+    let rows: Vec<Rule> = serde_json::from_slice(bytes).ok()?;
+    if rows.len() > 1024 {
+        return None;
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for row in rows {
+        for marker in ["Host(`", "HostSNI(`"] {
+            for entry in row.rule.split(marker).skip(1) {
+                let Some((name, _)) = entry.split_once("`)") else {
+                    continue;
+                };
+                if name.is_empty()
+                    || name.len() > 256
+                    || name.contains('`')
+                    || name.chars().any(char::is_control)
+                {
+                    return None;
+                }
+                names.insert(name.to_owned());
+                if names.len() > 2048 {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(names)
 }
 
 pub fn routes(bytes: &[u8]) -> Option<Vec<Route>> {
@@ -218,6 +258,20 @@ mod tests {
             ProxyRead::decode(br#"{"operation":"network.proxy.routers.v1","url":"x"}"#).is_none()
         );
         assert!(ProxyRead::decode(br#"{"operation":"network.proxy.routers.v1"}"#).is_some());
+    }
+    #[test]
+    fn dns_names_include_aliases_and_tcp_without_paths() {
+        let rows=br#"[{"rule":"Host(`a.example`) || Host(`b.example`) && Path(`/private`)"},{"rule":"HostSNI(`db.example`)"},{"rule":"Host(`a.example`)"}]"#;
+        assert_eq!(
+            host_names(rows).unwrap().into_iter().collect::<Vec<_>>(),
+            ["a.example", "b.example", "db.example"]
+        );
+        assert!(host_names(br#"[{}]"#).is_none());
+        assert!(host_names(b"[]").unwrap().is_empty());
+        assert!(ProxyRead::decode(
+            br#"{"operation":"network.dns.served-hosts.v1","path":"other"}"#
+        )
+        .is_none());
     }
     #[test]
     fn closed_contract() {

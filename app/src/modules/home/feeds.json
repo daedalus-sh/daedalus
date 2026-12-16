@@ -1,0 +1,17 @@
+{
+  "immich": {
+    "repo": "immich-app/immich"
+  },
+  "immich-machine-learning": {
+    "repo": "immich-app/immich"
+  },
+  "wealthfolio": {
+    "repo": "afadil/wealthfolio"
+  },
+  "stirling-pdf": {
+    "repo": "Stirling-Tools/Stirling-PDF"
+  },
+  "pocket-id": {
+    "repo": "pocket-id/pocket-id"
+  }
+}

@@ -178,6 +178,7 @@ fn only_declared_components_can_select_a_destination() {
 #[test]
 fn monitoring_versions_keep_the_source_tag() {
     let row = |tag| release::Release {
+        version_tag: tag,
         tag,
         link: "",
         prerelease: false,
@@ -266,4 +267,43 @@ fn no_follow_up_after_short_page_full_window_or_last_allowed_request() {
         assert_eq!(result.more, more);
         assert_eq!(result.backoff, backoff);
     }
+}
+
+#[test]
+fn catalog_and_release_link_encoding() {
+    let catalog = catalog::inventory().unwrap();
+    assert_eq!(catalog.len(), 63);
+    assert_eq!(catalog.values().filter(|s| s.branch.is_some()).count(), 3);
+    for (id, tag) in [("n8n", "n8n@2.4.0"), ("mcp-hevy", "hevy-mcp@1.0.0")] {
+        let s = source(id).unwrap();
+        let text = ROW
+            .replace("grafana/alloy", &s.repo)
+            .replace("v1.23.0", tag);
+        let encoded = text.replace(
+            &format!("tag/{tag}"),
+            &format!("tag/{}", tag.replace('@', "%40")),
+        );
+        assert!(s.decode(encoded.as_bytes(), false).is_ok());
+        for bad in ["%2f", "%2540", "%2e%2e", "@wrong"] {
+            assert!(s
+                .decode(encoded.replace("%40", bad).as_bytes(), false)
+                .is_err());
+        }
+    }
+}
+
+#[test]
+fn mixed_tags_use_the_correct_identity() {
+    let s = source("hermes-agent").unwrap();
+    let mut page = good().unwrap();
+    let row = &mut page.releases[0];
+    row.name = Some("Hermes Agent v0.21.4 (v2026.9.15)".into());
+    row.tag_name = "v2026.9.15".into();
+    assert_eq!(s.version_tag(row), Some("0.21.4"));
+    assert_eq!(s.running("2026.9.15", &page.releases), Some("0.21.4"));
+    assert_eq!(s.running("2026.9.1", &page.releases), None);
+    let s = source("metube").unwrap();
+    assert!(s.version_tag(&page.releases[0]).is_none());
+    page.releases[0].tag_name = "2026.09.15".into();
+    assert_eq!(s.version_tag(&page.releases[0]), Some("2026.09.15"));
 }

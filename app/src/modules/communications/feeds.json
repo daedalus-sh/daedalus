@@ -1,0 +1,14 @@
+{
+  "proton-bridge": {
+    "repo": "ProtonMail/proton-bridge"
+  },
+  "matrix-synapse": {
+    "repo": "element-hq/synapse"
+  },
+  "mautrix-whatsapp": {
+    "repo": "mautrix/whatsapp"
+  },
+  "mautrix-linkedin": {
+    "repo": "mautrix/linkedin"
+  }
+}

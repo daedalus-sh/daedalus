@@ -1,0 +1,14 @@
+{
+  "app-db-exporter": {
+    "repo": "prometheus-community/postgres_exporter"
+  },
+  "mcp-app-db": {
+    "repo": "crystaldba/postgres-mcp"
+  },
+  "garage": {
+    "repo": "git.deuxfleurs.fr/Deuxfleurs/garage"
+  },
+  "garage-ui": {
+    "repo": "Noooste/garage-ui"
+  }
+}

@@ -1,4 +1,5 @@
-import type { ReleaseSource } from '../../lib/dashboard/image-repos'
+import { releaseSources } from '../../lib/release-sources'
+import feeds from './feeds.json'
 
 // Where the Gaming containers' release notes live. Factorio is deliberately
 // absent: ofsm wraps the game, and the version that matters is Factorio's
@@ -7,7 +8,4 @@ import type { ReleaseSource } from '../../lib/dashboard/image-repos'
 // image's either — the tab reads Mojang and Paper for that. mc-monitor's
 // image states no version label, so its notes are read without one, like
 // the server image's.
-export const releases: Record<string, ReleaseSource> = {
-  minecraft: { repo: 'itzg/docker-minecraft-server', opts: { notesWhenUnknown: true } },
-  'minecraft-monitor': { repo: 'itzg/mc-monitor', opts: { notesWhenUnknown: true } },
-}
+export const releases = releaseSources(feeds)

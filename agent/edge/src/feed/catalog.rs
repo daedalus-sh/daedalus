@@ -1,0 +1,141 @@
+//! Fixed feed destinations and version policies shared with Updates.
+use super::{Release, MAX_PAGE};
+use daedalus_queries::release::Numeric;
+use serde::Deserialize;
+use std::io;
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Format {
+    #[default]
+    Standard,
+    Short,
+    Build,
+    N8n,
+    Hevy,
+    Torrent,
+    Date,
+    Hermes,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Source {
+    pub(super) repo: String,
+    #[serde(default)]
+    same_major: bool,
+    #[serde(default)]
+    format: Format,
+    pub(super) branch: Option<String>,
+    #[serde(default)]
+    pub(super) notes_when_unknown: bool,
+    // Some feeds include large asset lists. Reduce the request size there
+    // without weakening the response byte limit for every source.
+    page_size: Option<usize>,
+}
+
+pub(super) const GARAGE: &str = "git.deuxfleurs.fr/Deuxfleurs/garage";
+
+// Compile the same module manifests as the existing Updates reader. No
+// hostname, project, credential or request path comes from the caller.
+const FEEDS: &[&str] = &[
+    include_str!("../../../../app/src/lib/dashboard/feeds.json"),
+    include_str!("../../../../app/src/modules/ai/feeds.json"),
+    include_str!("../../../../app/src/modules/communications/feeds.json"),
+    include_str!("../../../../app/src/modules/database/feeds.json"),
+    include_str!("../../../../app/src/modules/gaming/feeds.json"),
+    include_str!("../../../../app/src/modules/health/feeds.json"),
+    include_str!("../../../../app/src/modules/home/feeds.json"),
+    include_str!("../../../../app/src/modules/media/feeds.json"),
+    include_str!("../../../../app/src/modules/monitoring/feeds.json"),
+    include_str!("../../../../app/src/modules/network/feeds.json"),
+];
+
+pub(super) fn inventory() -> io::Result<std::collections::BTreeMap<String, Source>> {
+    let mut sources = std::collections::BTreeMap::new();
+    for doc in FEEDS {
+        for (id, source) in serde_json::from_str::<std::collections::BTreeMap<String, Source>>(doc)?
+        {
+            if id.is_empty()
+                || !(valid_repo(&source.repo) || source.repo == GARAGE)
+                || !(1..=MAX_PAGE).contains(&source.page_size())
+                || sources.insert(id, source).is_some()
+            {
+                return Err(io::Error::other("invalid or duplicate release binding"));
+            }
+        }
+    }
+    Ok(sources)
+}
+
+pub(super) fn source(component: &str) -> io::Result<Source> {
+    inventory()?
+        .remove(component)
+        .ok_or_else(|| io::Error::other("unknown release source"))
+}
+
+pub(super) fn valid_repo(repo: &str) -> bool {
+    let valid = |s: &str| {
+        !matches!(s, "" | "." | "..")
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+    };
+    repo.split_once('/')
+        .is_some_and(|(owner, name)| valid(owner) && valid(name))
+}
+
+impl Source {
+    pub(super) fn page_size(&self) -> usize {
+        self.page_size
+            .unwrap_or(if self.repo == GARAGE { 50 } else { MAX_PAGE })
+    }
+
+    pub(super) fn rule(&self) -> Numeric<'static> {
+        Numeric {
+            prefix: match self.format {
+                Format::N8n => Some("n8n@"),
+                Format::Torrent => Some("release-"),
+                Format::Hevy => Some("hevy-mcp@"),
+                Format::Date | Format::Hermes => Some(""),
+                _ => None,
+            },
+            segments: if self.format == Format::Build { 4 } else { 3 },
+            optional_patch: self.format == Format::Short,
+            same_major: self.same_major,
+        }
+    }
+
+    pub(super) fn version_tag<'a>(&self, row: &'a Release) -> Option<&'a str> {
+        match self.format {
+            Format::Hermes => {
+                let title = row.name.as_deref()?.strip_prefix("Hermes Agent v")?;
+                let mut parts = title.splitn(3, '.');
+                let major = parts.next()?;
+                let minor = parts.next()?;
+                let patch = parts.next()?.bytes().take_while(u8::is_ascii_digit).count();
+                title.get(..major.len() + minor.len() + 2 + patch)
+            }
+            Format::Date => {
+                let bytes = row.tag_name.as_bytes();
+                (bytes.len() == 10 && bytes[4] == b'.' && bytes[7] == b'.')
+                    .then_some(row.tag_name.as_str())
+            }
+            _ => Some(&row.tag_name),
+        }
+    }
+
+    pub(super) fn running<'a>(&self, installed: &'a str, rows: &'a [Release]) -> Option<&'a str> {
+        let bare = installed.strip_prefix('v').unwrap_or(installed);
+        if self.format != Format::Hermes {
+            return Some(bare);
+        }
+        // A calendar tag identifies the deployment, not its engine version.
+        let calendar = format!("(v{bare})");
+        let mut matched = rows.iter().filter(|r| {
+            r.tag_name.strip_prefix('v').unwrap_or(&r.tag_name) == bare
+                || self.version_tag(r) == Some(bare)
+                || r.name.as_deref().is_some_and(|s| s.contains(&calendar))
+        });
+        let version = self.version_tag(matched.next()?)?;
+        matched.next().is_none().then_some(version)
+    }
+}

@@ -1,0 +1,26 @@
+{
+  "immich-redis": {
+    "repo": "valkey-io/valkey"
+  },
+  "immich-postgres": {
+    "repo": "immich-app/base-images",
+    "notesWhenUnknown": true
+  },
+  "nextcloud-redis": {
+    "repo": "redis/redis",
+    "notesWhenUnknown": true
+  },
+  "searxng": {
+    "repo": "searxng/searxng",
+    "branch": "master"
+  },
+  "node-exporter": {
+    "repo": "prometheus/node_exporter"
+  },
+  "intel-gpu-exporter": {
+    "repo": "clambin/intel-gpu-exporter"
+  },
+  "zot": {
+    "repo": "project-zot/zot"
+  }
+}

@@ -1,7 +1,7 @@
 //! Dormant, operator-only public release check. No web route, installation
 //! token, arbitrary destination or update decision. One bounded cache cell
 //! per registered source and credential generation. Run on a blocking worker.
-use daedalus_queries::release::{self, Numeric};
+use daedalus_queries::release;
 use serde::Deserialize;
 use std::{
     io::{self, Read},
@@ -14,42 +14,13 @@ const MAX_PAGE: usize = 60;
 const FRESH: u64 = 180;
 const STALE: u64 = 3600;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Source {
-    repo: String,
-    #[serde(default)]
-    same_major: bool,
-    #[serde(default)]
-    optional_patch: bool,
-    // Some feeds include large asset lists. Reduce the request size there
-    // without weakening the response byte limit for every source.
-    page_size: Option<usize>,
-}
-
-const MONITORING: &str = include_str!("../../../app/src/modules/monitoring/feeds.json");
-
-fn source(component: &str) -> io::Result<Source> {
-    let mut sources: std::collections::BTreeMap<String, Source> = serde_json::from_str(MONITORING)?;
-    sources
-        .remove(component)
-        .filter(|s| valid_repo(&s.repo) && (1..=MAX_PAGE).contains(&s.page_size()))
-        .ok_or_else(|| io::Error::other("unknown or invalid release source"))
-}
-
-fn valid_repo(repo: &str) -> bool {
-    let valid = |s: &str| {
-        !matches!(s, "" | "." | "..")
-            && s.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-    };
-    repo.split_once('/')
-        .is_some_and(|(owner, name)| valid(owner) && valid(name))
-}
+mod catalog;
+use catalog::{source, valid_repo, Source, GARAGE};
 
 #[derive(Debug, Deserialize)]
 struct Release {
     tag_name: String,
+    name: Option<String>,
     html_url: String,
     body: Option<String>,
     draft: bool,
@@ -69,31 +40,15 @@ enum Failure {
     Unavailable,
 }
 impl Source {
-    fn page_size(&self) -> usize {
-        self.page_size.unwrap_or(MAX_PAGE)
-    }
-
-    fn rule(&self) -> Numeric<'static> {
-        Numeric {
-            prefix: None,
-            segments: 3,
-            optional_patch: self.optional_patch,
-            same_major: self.same_major,
-        }
-    }
-
     fn decode(&self, reader: impl Read, more: bool) -> Result<Page, Failure> {
-        let mut bytes = Vec::new();
-        reader
-            .take(MAX_BODY as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| Failure::Unavailable)?;
-        if bytes.len() > MAX_BODY {
-            return Err(Failure::Invalid);
-        }
+        let bytes = bounded(reader)?;
         let mut rows: Vec<Release> =
             serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
-        let prefix = format!("https://github.com/{}/releases/tag/", self.repo);
+        let prefix = if self.repo == GARAGE {
+            format!("https://{GARAGE}/releases/tag/")
+        } else {
+            format!("https://github.com/{}/releases/tag/", self.repo)
+        };
         if rows.len() > self.page_size()
             || rows.iter().any(|r| {
                 r.tag_name.trim().is_empty()
@@ -101,9 +56,9 @@ impl Source {
                     || r.tag_name.chars().any(char::is_control)
                     || r.html_url.len() > 2048
                     || !r.html_url.strip_prefix(&prefix).is_some_and(|tag| {
-                        tag == r.tag_name
+                        (tag == r.tag_name || tag == r.tag_name.replace('@', "%40"))
                             && !tag.is_empty()
-                            && !tag.contains('%')
+                            && !r.tag_name.contains('%')
                             && !tag.chars().any(char::is_control)
                             && !tag.contains(['?', '#', '\\'])
                             && !tag.chars().any(char::is_whitespace)
@@ -125,6 +80,9 @@ impl Source {
     // One refresh has a single deadline and at most two requests. Never
     // follow a provider-supplied URL, even when Link announces another page.
     fn fetch(&self) -> Result<Page, Failure> {
+        if self.branch.is_some() {
+            return Err(Failure::Invalid);
+        }
         let deadline = Instant::now() + Duration::from_secs(6);
         self.window(|number| {
             let remaining = deadline
@@ -165,57 +123,80 @@ impl Source {
     }
 
     fn fetch_page(&self, number: u8, timeout: Duration) -> Result<Page, Failure> {
-        let client = ureq::AgentBuilder::new()
-            .https_only(true)
-            .try_proxy_from_env(false)
-            .timeout(timeout)
-            .redirects(0)
-            .build();
-        let url = format!(
-            "https://api.github.com/repos/{}/releases?per_page={}&page={number}",
-            self.repo,
-            self.page_size()
-        );
-        let response = match client
-            .get(&url)
-            .set("User-Agent", "daedalus-release-reader")
-            .set("Accept", "application/vnd.github+json")
-            .call()
-        {
-            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
-            Err(_) => return Err(Failure::Unavailable),
-        };
-        let epoch = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| Failure::Unavailable)?
-            .as_secs();
-        let seconds = |key: &str| response.header(key).and_then(|v| v.parse::<u64>().ok());
-        classify(
-            response.status(),
-            seconds("Retry-After"),
-            seconds("X-RateLimit-Remaining"),
-            seconds("X-RateLimit-Reset"),
-            epoch,
-        )?;
-        let more = response
-            .header("Link")
-            .is_some_and(|v| v.contains("rel=\"next\""));
-        // The final allowed request still has a useful body. Remember the
-        // budget independently so expiry cannot spend another request.
-        let backoff = if seconds("X-RateLimit-Remaining") == Some(0) {
-            Some(
-                seconds("X-RateLimit-Reset")
-                    .unwrap_or(0)
-                    .saturating_sub(epoch)
-                    .max(60),
-            )
+        let url = if self.repo == GARAGE {
+            "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50".to_owned()
         } else {
-            None
+            format!(
+                "https://api.github.com/repos/{}/releases?per_page={}&page={number}",
+                self.repo,
+                self.page_size()
+            )
         };
+        let (response, more, backoff) = get(&url, timeout)?;
         let mut page = self.decode(response.into_reader(), more)?;
         page.backoff = backoff;
         Ok(page)
     }
+}
+
+fn bounded(reader: impl Read) -> Result<Vec<u8>, Failure> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_BODY as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Failure::Unavailable)?;
+    if bytes.len() > MAX_BODY {
+        return Err(Failure::Invalid);
+    }
+    Ok(bytes)
+}
+
+mod commits;
+
+fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64>), Failure> {
+    let client = ureq::AgentBuilder::new()
+        .https_only(true)
+        .try_proxy_from_env(false)
+        .timeout(timeout)
+        .redirects(0)
+        .build();
+    let response = match client
+        .get(url)
+        .set("User-Agent", "daedalus-release-reader")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+    {
+        Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+        Err(_) => return Err(Failure::Unavailable),
+    };
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Failure::Unavailable)?
+        .as_secs();
+    let seconds = |key: &str| response.header(key).and_then(|v| v.parse::<u64>().ok());
+    classify(
+        response.status(),
+        seconds("Retry-After"),
+        seconds("X-RateLimit-Remaining"),
+        seconds("X-RateLimit-Reset"),
+        epoch,
+    )?;
+    let more = response
+        .header("Link")
+        .is_some_and(|v| v.contains("rel=\"next\""));
+    // The final allowed request still has a useful body. Remember the
+    // budget independently so expiry cannot spend another request.
+    let backoff = if seconds("X-RateLimit-Remaining") == Some(0) {
+        Some(
+            seconds("X-RateLimit-Reset")
+                .unwrap_or(0)
+                .saturating_sub(epoch)
+                .max(60),
+        )
+    } else {
+        None
+    };
+    Ok((response, more, backoff))
 }
 fn classify(
     status: u16,
@@ -327,6 +308,12 @@ pub fn check() -> io::Result<()> {
         rest => ("alloy", rest),
     };
     let source = source(component)?;
+    if source.branch.is_some() {
+        let [sha] = args else {
+            return Err(io::Error::other("expected one running commit"));
+        };
+        return commits::check(&source, sha);
+    }
     if !matches!(args.len(), 0 | 1 | 3) {
         return Err(io::Error::other(
             "usage: --check-feed [--component ID] [VERSION [PIN RUNNING]]",
@@ -352,17 +339,20 @@ pub fn check() -> io::Result<()> {
     }
     if let Some(installed) = args.first() {
         // Operator-only evidence, never accepted as a URL or a source.
-        let running = installed.strip_prefix('v').unwrap_or(installed);
+        let running = source.running(installed, &warm.page.releases);
         let range = source
             .rule()
             .range(
-                warm.page.releases.iter().map(|row| release::Release {
-                    tag: &row.tag_name,
-                    link: &row.html_url,
-                    prerelease: row.prerelease,
-                    notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
+                warm.page.releases.iter().filter_map(|row| {
+                    Some(release::Release {
+                        version_tag: source.version_tag(row)?,
+                        tag: &row.tag_name,
+                        link: &row.html_url,
+                        prerelease: row.prerelease,
+                        notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
+                    })
                 }),
-                Some(running),
+                running,
                 warm.page.more,
                 warm.failed_refresh.is_some(),
             )
@@ -378,6 +368,9 @@ pub fn check() -> io::Result<()> {
             range.installed.is_some(),
             range.installed.is_some_and(|r| r.notes.is_some())
         );
+    }
+    if args.is_empty() && source.notes_when_unknown {
+        println!("notes available without installed version, update status unknown");
     }
     let stable = warm.page.releases.iter().filter(|r| !r.prerelease).count();
     let notes = warm

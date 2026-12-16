@@ -13,6 +13,8 @@ pub struct Numeric<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Release<'a> {
     pub tag: &'a str,
+    /// The original tag, or the engine version extracted from a release title.
+    pub version_tag: &'a str,
     pub link: &'a str,
     pub prerelease: bool,
     pub notes: Option<&'a str>,
@@ -63,8 +65,8 @@ impl Numeric<'_> {
         let mut sorted = BTreeMap::new();
         for row in rows {
             let numeric = match self.prefix {
-                Some(prefix) => row.tag.strip_prefix(prefix),
-                None => Some(row.tag.strip_prefix('v').unwrap_or(row.tag)),
+                Some(prefix) => row.version_tag.strip_prefix(prefix),
+                None => Some(row.version_tag.strip_prefix('v').unwrap_or(row.version_tag)),
             };
             let Some(version) = numeric.and_then(|s| self.version(s)) else {
                 continue;
@@ -110,6 +112,7 @@ mod tests {
     fn row(tag: &str) -> Release<'_> {
         Release {
             tag,
+            version_tag: tag,
             link: "https://example.invalid/",
             prerelease: false,
             notes: None,
