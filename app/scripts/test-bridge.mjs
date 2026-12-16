@@ -69,3 +69,15 @@ for (const [id, status] of [
   )
   assert.equal(response.status, status, id)
 }
+
+// A controller deployment must not serve the old UI on either transport.
+process.env.CONTROLLER_API_ONLY = '1'
+for (const fetcher of [app.fetch.bind(app), controllerFetch]) {
+  for (const path of ['/', '/apps', '/login', '/_serverFn/test', '/assets/test.js']) {
+    const response = await fetcher(new Request(`https://controller.invalid${path}`))
+    assert.equal(response.status, 404, path)
+  }
+}
+assert.equal((await call('bootstrap', app.fetch.bind(app)))[0], 404)
+assert.equal((await call('bootstrap'))[0], 200)
+assert.equal((await call('apply'))[0], 401)

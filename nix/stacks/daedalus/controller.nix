@@ -30,15 +30,9 @@ let
 
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
-  inherit (config.fleet.daedalus) webStage;
-  privateWeb = webStage != "legacy";
-  compare = lib.elem webStage [
-    "comparison"
-    "primary"
-  ];
-  primary = webStage == "primary";
+  inherit (config.fleet.daedalus) privateWeb;
   currentWeb = config.fleet.webApps.daedalus;
-  comparisonHost = "daedalus-compare.${config.fleet.baseDomain}";
+  edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
   assets = import ../../pkgs/controller-assets.nix {
     inherit pkgs;
@@ -151,20 +145,7 @@ in
     '';
   };
 
-  options.fleet.daedalus.webStage = lib.mkOption {
-    type = lib.types.enum [
-      "legacy"
-      "private"
-      "comparison"
-      "primary"
-    ];
-    default = "legacy";
-    description = ''
-      Web migration stage. Legacy keeps the original server. Private adds
-      the local socket. Comparison adds a second private hostname.
-      Primary exchanges the two browser host rules, retaining fallback.
-    '';
-  };
+  options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Rust controller UI with a matching local API-only image";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
     default = 7788;
@@ -211,43 +192,23 @@ in
         message = "The private controller needs the matching local image.";
       }
       {
-        assertion =
-          !compare
-          || (
-            !currentWeb.exposeRemotely
-            && currentWeb.aliases == [ ]
-            && currentWeb.hostname != comparisonHost
-            && !config.fleet.webApps.daedalus-compare.exposeRemotely
-            && config.fleet.webApps.daedalus-compare.aliases == [ ]
-          );
-        message = "The comparison requires two distinct, private browser names without aliases.";
+        assertion = !privateWeb || (!currentWeb.exposeRemotely && currentWeb.aliases == [ ]);
+        message = "The controller needs a single private browser hostname.";
       }
     ];
-    # Exchange only the Host rules. The signed GitHub webhook follows
-    # daedalus-svc directly and keeps its original handler and Host.
-    fleet.traefikRoutes = lib.mkIf primary {
-      daedalus.host = lib.mkForce comparisonHost;
-      daedalus-compare.host = lib.mkForce currentWeb.hostname;
-    };
-    # Parallel private UI only. Use the existing proxy proof so Traefik
-    # does not mint a second credential or rotate unrelated applications.
-    fleet.webApps.daedalus-compare = lib.mkIf compare {
-      hostname = comparisonHost;
+    # Preserve the original allocation and guard. Only the primary DNS
+    # name remains. The signed webhook has its own API upstream.
+    fleet.isolatedBackends.daedalus-compare = lib.mkIf privateWeb {
       serviceName = "daedalus-edge";
       port = 8080;
-      isolated = true;
-      extraMiddlewares = [ "proof-daedalus@file" ];
-      exposeRemotely = false;
-      healthPath = "/api/healthz";
     };
-    fleet.bridgeSubnets.iso-daedalus-compare = lib.mkIf compare (
+    fleet.traefikRoutes.daedalus.serviceUrl = lib.mkIf privateWeb (
+      lib.mkForce "http://${edgeAddress.host}:${toString edgeAddress.port}"
+    );
+    fleet.bridgeSubnets.iso-daedalus-compare = lib.mkIf privateWeb (
       config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24"
     );
-    fleet.internalBridges = lib.optional compare "iso-daedalus-compare";
-    fleet.ssoClients.daedalus = lib.mkIf compare {
-      callbackURLs = [ "https://${comparisonHost}/api/auth/callback/pocket-id" ];
-      logoutCallbackURLs = [ "https://${comparisonHost}/api/auth/callback/pocket-id" ];
-    };
+    fleet.internalBridges = lib.optional privateWeb "iso-daedalus-compare";
     fleet.networkRuns.daedalus-edge = { };
     fleet.logStacks.daedalus = [ "daedalus-edge" ];
     fleet.manualPins.daedalus-edge = {
@@ -259,9 +220,9 @@ in
     virtualisation.oci-containers.containers.daedalus-edge = mkRootlessContainer {
       image = "localhost/daedalus-edge:${edgeImage.imageTag}";
       imageStream = edgeImage;
-      networkVariant = if compare then "ordinary" else "offline";
-      environment = lib.optionalAttrs compare { DAEDALUS_INGRESS = "1"; };
-      volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional compare "${webDir}:/run/web:ro";
+      networkVariant = if privateWeb then "ordinary" else "offline";
+      environment = lib.optionalAttrs privateWeb { DAEDALUS_INGRESS = "1"; };
+      volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional privateWeb "${webDir}:/run/web:ro";
       extraOptions = [
         "--cap-drop=ALL"
         "--read-only"
@@ -333,7 +294,7 @@ in
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
           "DAEDALUS_WEB_ASSETS=${assets}"
-          "DAEDALUS_WEB_HOST=${if webStage == "comparison" then comparisonHost else currentWeb.hostname}"
+          "DAEDALUS_WEB_HOST=${currentWeb.hostname}"
           (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
         ];
         ExecStart = "${lib.getExe agent} run";

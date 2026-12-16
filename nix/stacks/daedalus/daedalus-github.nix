@@ -60,6 +60,7 @@ in
     fleet.httpPaths.hooks-github =
       let
         inherit (config.fleet.webApps) daedalus;
+        api = config.fleet.networkPlan.traefik.peers.http-daedalus.address;
       in
       {
         hostname = hooksHost;
@@ -85,8 +86,14 @@ in
             "hooks-github-buffering@file"
             "hooks-github-inflight@file"
           ];
-          # The app's own service (webApps.daedalus → traefikRoutes.daedalus).
-          service = config.fleet.modules.traefik.routeServices.daedalus;
+          # The signed hook targets the API even when the browser route
+          # terminates at the controller edge.
+          service =
+            if config.fleet.daedalus.privateWeb then
+              "daedalus-hook-svc"
+            else
+              config.fleet.modules.traefik.routeServices.daedalus;
+          url = lib.mkIf config.fleet.daedalus.privateWeb "http://${api.host}:${toString api.port}";
         };
       };
 

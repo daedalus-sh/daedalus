@@ -47,15 +47,24 @@ It cannot capture arbitrary request bodies, headers or other operations.
 Run from agent with `cargo run -p daedalus-controller-core --example replay
 -- record`, then pass that output to the same example with `-- replay`.
 
-## Private comparison on NixOS
+## Private controller on NixOS
 
-Set `fleet.daedalus.webStage = "private"` with the matching local image. The
-controller serves a frozen Nix build on a separate owner-only Unix
-socket. No proxy route or callback is enabled by this option. The comparison stage adds a private address and callback. The primary
-stage exchanges the two Host rules without changing the service the
-GitHub webhook calls. Return to comparison to swap back. The build
-directory names the revision. Refresh the pnpm dependency hash in
-`nix/pkgs/controller-assets.nix` when the lock changes.
+Set `fleet.daedalus.privateWeb = true` with the matching local image.
+Rust serves the frozen React build on an owner-only Unix socket. The
+edge relay receives traffic on a dedicated internal bridge. Its original
+allocation name remains stable across the migration. It has no separate
+browser hostname or OIDC callback.
+
+On this deployment the Node process skips the client asset index and
+rejects page and server-function requests on both listeners. The server
+bundle still supplies the compiled operation registry, authentication,
+jobs and integrations. The signed GitHub webhook goes directly to the
+API service. The primary private router goes to the controller edge.
+Hosts without this option retain the existing application entry point.
+For rollback restore the matching host configuration and engine pin together.
+
+Refresh the pnpm dependency hash in `nix/pkgs/controller-assets.nix`
+when the lock changes.
 
 Rust checks the configured host, origin, request ID, revision, size and
 browser operation before dispatch. It passes integration routes through

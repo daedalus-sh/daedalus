@@ -163,9 +163,8 @@ in
             SITE_PATH = "/site";
             # The controller's local API (controller.nix), mounted below.
             CONTROLLER_SOCKET = "/controller/api.sock";
-            CONTROLLER_WEB_LEGACY = lib.optionalString (
-              config.fleet.daedalus.webStage != "legacy"
-            ) "/controller/legacy.sock";
+            CONTROLLER_WEB_LEGACY = lib.optionalString config.fleet.daedalus.privateWeb "/controller/legacy.sock";
+            CONTROLLER_API_ONLY = lib.optionalString config.fleet.daedalus.privateWeb "1";
             # How the ddns job is set up, read from the service definition so
             # a changed poll interval cannot leave a stale number on a page.
             DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);

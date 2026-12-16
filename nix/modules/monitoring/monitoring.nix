@@ -403,10 +403,6 @@ let
   # the one origin allowed to frame Grafana's panels; read guardedly so a host
   # without the apps platform simply frames nothing.
   controlPlane = config.fleet.webApps.daedalus or null;
-  comparisonFrame = lib.optionalString (lib.elem (config.fleet.daedalus.webStage or "legacy") [
-    "comparison"
-    "primary"
-  ]) " https://${config.fleet.webApps.daedalus-compare.hostname}";
 
   # The key pair behind the embedded panels (see GF_AUTH_JWT_* below): the
   # control plane signs with the private half, Grafana verifies with the
@@ -587,7 +583,7 @@ in
         middlewares:
           grafana-embed:
             headers:
-              contentSecurityPolicy: "frame-ancestors 'self' https://${controlPlane.hostname}${comparisonFrame}"
+              contentSecurityPolicy: "frame-ancestors 'self' https://${controlPlane.hostname}"
     '';
 
     # Grafana's database on the shared app-db cluster (see

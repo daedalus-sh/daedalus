@@ -143,7 +143,10 @@ await runMigrations()
 const migrated = performance.now()
 
 const [{ default: app, controllerFetch, startBackground, stopBackground, closeDb }, files] =
-  await Promise.all([import(SERVER_ENTRY), indexClient()])
+  await Promise.all([
+    import(SERVER_ENTRY),
+    process.env.CONTROLLER_API_ONLY === '1' ? new Map() : indexClient(),
+  ])
 
 // The adapter is optional. A broken private endpoint must never take
 // down the existing listener or block recovery.

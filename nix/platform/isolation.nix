@@ -21,9 +21,21 @@ let
   # serviceName != null guard: a null name would crash the
   # networkRuns materialization below before the friendly
   # "`isolated` needs `serviceName`" assertion could fire.
-  isolatedApps = lib.filterAttrs (
+  isolatedWebApps = lib.filterAttrs (
     _: w: w.isolated && w.serviceName != null && w.port != null
   ) cfg.webApps;
+  # An ingress backend can share an existing hostname without owning
+  # a DNS entry, callback or second browser route.
+  isolatedApps =
+    isolatedWebApps
+    // lib.mapAttrs (
+      _: backend:
+      backend
+      // {
+        isolated = true;
+        proxyProof = false;
+      }
+    ) cfg.isolatedBackends;
   isoBridge = n: "iso-${n}";
 
   # The routed half of `isolated`. Every bridge lives in ONE rootless network
@@ -132,6 +144,18 @@ let
   };
 in
 {
+  options.fleet.isolatedBackends = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          serviceName = lib.mkOption { type = lib.types.str; };
+          port = lib.mkOption { type = lib.types.port; };
+        };
+      }
+    );
+    default = { };
+    description = "Isolated Traefik upstreams without a separate web app or hostname.";
+  };
   options.fleet.privateExitLinks = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {
@@ -146,7 +170,18 @@ in
   };
   config = {
     assertions =
-      lib.mapAttrsToList (bridge: link: {
+      lib.mapAttrsToList (name: backend: {
+        assertion =
+          !(cfg.webApps ? ${name})
+          && builtins.elem (isoBridge name) cfg.internalBridges
+          &&
+            members (isoBridge name) == lib.sort builtins.lessThan [
+              "traefik"
+              backend.serviceName
+            ];
+        message = "Isolated backend ${name} requires a unique name and an exclusive internal bridge to Traefik.";
+      }) cfg.isolatedBackends
+      ++ lib.mapAttrsToList (bridge: link: {
         assertion =
           cfg.bridgeSubnets ? ${bridge}
           && builtins.elem bridge cfg.internalBridges
@@ -181,7 +216,7 @@ in
           "traefik" in networkRuns.${toString w.serviceName}.attachments — the
           shared bridge reopens the direct path isolation exists to close.
         '';
-      }) cfg.webApps)
+      }) (cfg.webApps // isolatedApps))
       ++ (lib.mapAttrsToList (
         n: w:
         let
@@ -200,7 +235,7 @@ in
             verify `proxyProof`.
           '';
         }
-      ) cfg.webApps);
+      ) (cfg.webApps // isolatedApps));
 
     # Isolated apps: the upstream lives on its private bridge and
     # traefik joins it as an extra membership (lists merge with the
