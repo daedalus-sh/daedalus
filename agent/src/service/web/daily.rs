@@ -248,6 +248,7 @@ mod current;
 mod database;
 mod ddns;
 mod direct;
+mod gaming;
 mod gateway;
 mod hardware;
 mod history;

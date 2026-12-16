@@ -1,6 +1,7 @@
 //! Fixed network queries only. The resident reader and one-shot diagnostic
 //! share the same frame validation, projection and disconnect handling.
 use super::outbound::{fetch, Endpoint};
+use daedalus_queries::loki::gaming;
 use daedalus_queries::{loki::ddns, summary::Summary, Daily};
 use std::{
     io,
@@ -62,7 +63,7 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 16];
     let start = tokio::time::Instant::now();
     timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
-    let is_logs = &frame[..8] == daedalus_queries::loki::MAGIC || &frame[..8] == ddns::MAGIC;
+    let is_logs = &frame[..3] == b"LOG";
     let budget = if is_logs { 11 } else { 3 };
     tokio::time::timeout_at(
         start + Duration::from_secs(budget),
@@ -95,6 +96,22 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
+        if let Some(q) = gaming::Query::decode(frame, now) {
+            static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+            let _permit = SLOT.try_acquire().ok()?;
+            let upstream = if cfg!(test) { address } else { "loki:3100" };
+            return timeout(Duration::from_secs(10), async {
+                let events = fetch(upstream, Endpoint::Gaming(q, false)).await?;
+                let roster = if q.roster() {
+                    Some(fetch(upstream, Endpoint::Gaming(q, true)).await?)
+                } else {
+                    None
+                };
+                q.project(&events, roster.as_deref())
+            })
+            .await
+            .ok()?;
+        }
         if let Some(q) = ddns::Query::decode(frame, now) {
             static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
             let _permit = SLOT.try_acquire().ok()?;

@@ -40,7 +40,13 @@ const HEAD_BLANK = cn(
 )
 const INPUT = cn(INPUT_MONO, 'w-[13rem] max-w-full')
 
-export function RosterBoard({ rows }: { rows: Row[] }) {
+export function RosterBoard({
+  rows,
+  historyUnavailable = false,
+}: {
+  rows: Row[]
+  historyUnavailable?: boolean
+}) {
   const allowed = rows.filter((r) => r.state !== 'removing').length
   return (
     <TableSection
@@ -60,7 +66,7 @@ export function RosterBoard({ rows }: { rows: Row[] }) {
             <span />
           </li>
           {rows.map((r) => (
-            <PlayerRow key={r.uuid} r={r} />
+            <PlayerRow key={r.uuid} r={r} historyUnavailable={historyUnavailable} />
           ))}
         </ul>
       )}
@@ -75,7 +81,8 @@ export function RosterBoard({ rows }: { rows: Row[] }) {
   )
 }
 
-function PlayerRow({ r }: { r: Row }) {
+function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: boolean }) {
+  const missing = historyUnavailable ? 'history unavailable' : 'not seen in 30 days'
   const { run, busy, error } = useAction()
   const [op, showOp] = useShown(r.op, busy, error !== null)
 
@@ -108,7 +115,7 @@ function PlayerRow({ r }: { r: Row }) {
           {/* The columns that step away on a phone, said here so nothing is lost. */}
           <p className="m-0 hidden text-[0.78rem] text-muted-foreground/85 @max-[44rem]/table:block">
             {r.lastSeen === null ? (
-              'not seen in 30 days'
+              missing
             ) : (
               <>
                 last joined <LocalTime at={r.lastSeen} opts={DAY} />
@@ -121,7 +128,7 @@ function PlayerRow({ r }: { r: Row }) {
       </div>
 
       <span className={cn(CELL_QUIET, HIDE_NARROW)}>
-        {r.lastSeen === null ? 'not seen in 30 days' : <LocalTime at={r.lastSeen} opts={DAY} />}
+        {r.lastSeen === null ? missing : <LocalTime at={r.lastSeen} opts={DAY} />}
       </span>
       <span className={cn(CELL_QUIET, 'truncate', HIDE_NARROW)}>{skin === '' ? DASH : skin}</span>
 

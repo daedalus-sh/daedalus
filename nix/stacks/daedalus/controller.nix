@@ -45,6 +45,7 @@ let
     "home.photos.storage" = "PHOTOS_STORAGE";
     "media.calibre.storage" = "BOOKS_STORAGE";
     "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
+    "gaming.activity.loki" = "GAME_LOGS";
     "gaming.factorio.metrics" = "FACTORIO_METRICS";
     "media.downloaders.metrics" = "DOWNLOADS_METRICS";
     "ai.gateway.metrics" = "GATEWAY_METRICS";

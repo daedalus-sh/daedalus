@@ -1,11 +1,14 @@
-//! Monitoring aggregates only. Raw lines and selectors never cross the socket.
+//! Only projected counts and events can leave the log reader.
 pub mod ddns;
+pub mod gaming;
+mod stream;
 use crate::{
     prom::{Response, Series},
     Daily, DAY,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use stream::entries;
 
 pub const MAGIC: &[u8; 8] = b"LOGSTAT\n";
 pub const LIMIT: usize = 16 * 1024;

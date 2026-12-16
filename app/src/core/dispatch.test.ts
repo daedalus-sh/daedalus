@@ -218,6 +218,15 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       expect((await load(tab, true, 'host-', 'communications')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-', 'communications')).json()).value).toBe(tab)
     }
+    for (const tab of ['minecraft', 'factorio']) {
+      for (const key of [tab + '-logs', tab + '-complete']) {
+        expect(
+          (await load(tab === 'minecraft' ? 'factorio' : 'minecraft', true, key + '-', 'gaming'))
+            .status,
+        ).toBe(403)
+        expect((await (await load(tab, true, key + '-', 'gaming')).json()).value).toBe(key)
+      }
+    }
     for (const key of ['loki-stats', 'monitor-complete']) {
       expect((await load('metrics', true, key + '-', 'monitoring')).status).toBe(403)
       expect((await load('logs', true, key + '-', 'system')).status).toBe(403)

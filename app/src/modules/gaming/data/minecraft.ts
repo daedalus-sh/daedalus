@@ -29,6 +29,8 @@ import { wanHost } from './shared'
 // Factorio, the pin is the running version rather than a record of it.
 
 export type MinecraftData = {
+  logState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  logAsOf?: number
   metricsState?:
     | 'pending'
     | {
@@ -100,7 +102,9 @@ const PAPER_REPO = 'https://github.com/PaperMC/Paper/commit'
 const MC_PORT = 25565
 
 export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
-  const delegated = ctx.prom.controllerMetric === 'minecraft'
+  const source = ctx.prom.controllerMetric
+  const delegated = source === 'minecraft' || source === 'minecraft-complete'
+  const logs = source === 'minecraft-logs' || source === 'minecraft-complete'
   const version = ctx.env('MINECRAFT_VERSION') ?? null
   const build = ctx.env('MINECRAFT_PAPER_BUILD') ?? null
 
@@ -133,8 +137,8 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
     delegated ? null : reportedVersion(ctx),
     latestRelease(),
     paperBuilds(version, build),
-    joinsAndLeaves(ctx),
-    minecraftRoster(ctx),
+    logs ? [] : joinsAndLeaves(ctx),
+    minecraftRoster(ctx, logs),
     readVersionUpdateStatus(ctx),
     updateRows(MINECRAFT_CONTAINERS),
     readImageUpdateStatus(ctx),
@@ -143,6 +147,7 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   const update = await loadMinecraftUpdate(ctx, { version, build }, latestVersion)
 
   return {
+    ...(logs ? { logState: 'pending' as const } : {}),
     ...(delegated ? { metricsState: 'pending' as const } : {}),
     minecraft: {
       version,
@@ -176,11 +181,11 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
  * a thinner row, never a missing one: the list itself comes from the site
  * document, which is always readable.
  */
-async function minecraftRoster(ctx: Ctx): Promise<MinecraftData['roster']> {
+async function minecraftRoster(ctx: Ctx, logs: boolean): Promise<MinecraftData['roster']> {
   const { profileOf, roster } = await import('../../../core/site/players')
   const [{ committed, desired }, joins] = await Promise.all([
     roster(ctx, 'minecraft'),
-    ctx.loki.entries('{stack="minecraft"} |= "joined the game"', 60 * 24 * 30, 200),
+    logs ? [] : ctx.loki.entries('{stack="minecraft"} |= "joined the game"', 60 * 24 * 30, 200),
   ])
 
   const lastJoin = new Map<string, number>()

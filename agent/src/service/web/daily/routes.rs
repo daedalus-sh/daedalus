@@ -7,7 +7,43 @@ enum Reader {
     Instant(instant::Tab),
     Paired(paired::Tab),
 }
+use daedalus_queries::loki::gaming::Game;
 use Reader::*;
+
+#[derive(Clone, Copy)]
+enum LogInput {
+    Monitoring,
+    Ddns,
+    Player(Game),
+}
+impl LogInput {
+    fn binding(reader: Reader) -> Option<(Self, &'static str, &'static str, &'static str)> {
+        Some(match reader {
+            Instant(instant::Tab::Logs) => (
+                Self::Monitoring,
+                "LOKI_STATS",
+                "loki-stats-",
+                "monitor-complete-",
+            ),
+            Paired(paired::Tab::Inbound) => {
+                (Self::Ddns, "DDNS_LOGS", "ddns-logs-", "inbound-complete-")
+            }
+            Paired(paired::Tab::Minecraft) => (
+                Self::Player(Game::Minecraft),
+                "GAME_LOGS",
+                "minecraft-logs-",
+                "minecraft-complete-",
+            ),
+            Instant(instant::Tab::Factorio) => (
+                Self::Player(Game::Factorio),
+                "GAME_LOGS",
+                "factorio-logs-",
+                "factorio-complete-",
+            ),
+            _ => return None,
+        })
+    }
+}
 
 pub(super) struct Route {
     pub(super) module: &'static str,
@@ -196,19 +232,21 @@ impl Route {
 pub(super) struct Enabled {
     pub(super) route: &'static Route,
     path: Option<PathBuf>,
-    logs: Option<PathBuf>,
+    logs: Option<(LogInput, PathBuf, &'static str)>,
 }
 impl Enabled {
     pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Self> {
         ROUTES
             .iter()
             .filter_map(|route| {
-                let logs = match route.reader {
-                    Instant(instant::Tab::Logs) => socket("LOKI_STATS"),
-                    Paired(paired::Tab::Inbound) => socket("DDNS_LOGS"),
-                    _ => None,
-                };
                 let path = socket(route.socket);
+                let logs = LogInput::binding(route.reader).and_then(|(input, key, only, both)| {
+                    Some((
+                        input,
+                        socket(key)?,
+                        if path.is_some() { both } else { only },
+                    ))
+                });
                 if path.is_none() && logs.is_none() {
                     return None;
                 }
@@ -229,25 +267,15 @@ impl Enabled {
             .cloned()
     }
     pub(super) fn prefix(&self) -> &'static str {
-        if self.logs.is_none() {
-            self.route.prefix
-        } else {
-            match (self.route.reader, self.path.is_some()) {
-                (Paired(paired::Tab::Inbound), true) => "inbound-complete-",
-                (Paired(paired::Tab::Inbound), false) => "ddns-logs-",
-                (Instant(instant::Tab::Logs), true) => "monitor-complete-",
-                (Instant(instant::Tab::Logs), false) => "loki-stats-",
-                _ => unreachable!("registered log route"),
-            }
-        }
+        self.logs.as_ref().map_or(self.route.prefix, |v| v.2)
     }
     pub(super) async fn populate(self, data: &mut Value, time: Daily) -> Result<()> {
         ensure!(data["tab"] == self.route.tab, "unrelated tab response");
-        if let Some(logs) = self.logs {
-            return match self.route.reader {
-                Paired(paired::Tab::Inbound) => ddns::populate(data, self.path, logs, time).await,
-                Instant(instant::Tab::Logs) => loki::populate(data, self.path, logs, time).await,
-                _ => anyhow::bail!("unknown log reader"),
+        if let Some((input, logs, _)) = self.logs {
+            return match input {
+                LogInput::Monitoring => loki::populate(data, self.path, logs, time).await,
+                LogInput::Ddns => ddns::populate(data, self.path, logs, time).await,
+                LogInput::Player(game) => gaming::populate(game, data, self.path, logs, time).await,
             };
         }
         let path = self.path.context("missing selected reader")?;

@@ -217,7 +217,15 @@ function FromTheDevsSection({ f }: { f: FactorioFacts }) {
 
 function ComingsAndGoingsSection({ f }: { f: FactorioFacts }) {
   return (
-    <EventsSection events={f.events} window="last 30 days" empty="nobody has joined this month">
+    <EventsSection
+      events={f.events}
+      window="last 30 days"
+      empty={
+        f.data.logState === 'disabled' || f.data.logState === 'unavailable'
+          ? 'Player history is unavailable.'
+          : 'nobody has joined this month'
+      }
+    >
       {/* Read from the log, as on Minecraft — see gameLines in data/factorio.ts. */}
       <p className={FOOT}>
         Parsed from the server’s log in Loki, newest first: the game announces every arrival and

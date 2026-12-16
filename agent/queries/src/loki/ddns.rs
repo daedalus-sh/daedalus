@@ -1,8 +1,8 @@
 //! The network tab receives only timings, counts and parsed IPv4 changes.
 //! Unit names, selectors and arbitrary journal lines stay in the reader.
-use super::{count, rows, Daily, BODY, DAY, LIMIT};
+use super::{count, entries, rows, Daily, DAY, LIMIT};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, net::Ipv4Addr};
+use std::net::Ipv4Addr;
 
 pub const MAGIC: &[u8; 8] = b"LOGDDNS\n";
 #[derive(Clone, Copy)]
@@ -79,15 +79,22 @@ impl Query {
     pub fn project(self, counts: [&[u8]; 3], addresses: &[u8], run: &[u8]) -> Option<Vec<u8>> {
         let t = self.0.as_of();
         let [day, week, month] = counts.map(|b| self.failures(b));
-        let last = entries(run, t, "init.scope", 7200, 1, |line| {
+        let last = entries(run, t, ("unit", "init.scope"), 7200, 1, |line| {
             line.contains(RUN).then_some(())
         })?
         .first()
         .map(|v| v.0);
-        let changes = entries(addresses, t, "ddclient.service", MONTH, 40, |line| {
-            let (_, addr) = line.split_once(CHANGE)?;
-            addr.split_whitespace().next()?.parse::<Ipv4Addr>().ok()
-        })?;
+        let changes = entries(
+            addresses,
+            t,
+            ("unit", "ddclient.service"),
+            MONTH,
+            40,
+            |line| {
+                let (_, addr) = line.split_once(CHANGE)?;
+                addr.split_whitespace().next()?.parse::<Ipv4Addr>().ok()
+            },
+        )?;
         let report = Report {
             failures: [day?, week?, month?],
             last,
@@ -121,66 +128,6 @@ impl Query {
         Some(r)
     }
 }
-#[derive(Deserialize)]
-struct Response {
-    status: String,
-    #[serde(default)]
-    warnings: Vec<String>,
-    data: Data,
-}
-#[derive(Deserialize)]
-struct Data {
-    #[serde(rename = "resultType")]
-    kind: String,
-    result: Vec<Stream>,
-}
-#[derive(Deserialize)]
-struct Stream {
-    stream: BTreeMap<String, String>,
-    values: Vec<(String, String)>,
-}
-fn entries<T>(
-    bytes: &[u8],
-    t: u64,
-    unit: &str,
-    span: u64,
-    limit: usize,
-    parse: impl Fn(&str) -> Option<T>,
-) -> Option<Vec<(u64, T)>> {
-    if bytes.len() > BODY {
-        return None;
-    }
-    let r: Response = serde_json::from_slice(bytes).ok()?;
-    if r.status != "success"
-        || !r.warnings.is_empty()
-        || r.data.kind != "streams"
-        || r.data.result.len() > limit
-    {
-        return None;
-    }
-    let mut out = vec![];
-    for s in r.data.result {
-        if s.stream.get("unit")? != unit || s.values.is_empty() {
-            return None;
-        }
-        for (stamp, line) in s.values {
-            if out.len() >= limit || !stamp.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            let ns = stamp.parse::<u64>().ok()?;
-            if !(t.saturating_sub(span).checked_mul(1_000_000_000)?
-                ..=t.checked_mul(1_000_000_000)?)
-                .contains(&ns)
-            {
-                return None;
-            }
-            out.push((ns / 1_000_000, parse(&line)?));
-        }
-    }
-    out.sort_by_key(|row| std::cmp::Reverse(row.0));
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

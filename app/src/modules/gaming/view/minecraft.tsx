@@ -120,7 +120,10 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
           />
         )}
 
-        <RosterBoard rows={roster} />
+        <RosterBoard
+          rows={roster}
+          historyUnavailable={data.logState === 'disabled' || data.logState === 'unavailable'}
+        />
 
         <Changelog
           build={builds}
@@ -182,7 +185,15 @@ function Panel({ f }: { f: MinecraftFacts }) {
 
 function ComingsAndGoingsSection({ f }: { f: MinecraftFacts }) {
   return (
-    <EventsSection events={f.events} window="last 7 days" empty="nobody has joined this week">
+    <EventsSection
+      events={f.events}
+      window="last 7 days"
+      empty={
+        f.data.logState === 'disabled' || f.data.logState === 'unavailable'
+          ? 'Player history is unavailable.'
+          : 'nobody has joined this week'
+      }
+    >
       {/* The log is the record — see joinsAndLeaves in data/minecraft.ts. */}
       <p className={FOOT}>
         Parsed from the server’s log in Loki, newest first. The panel below is the whole log; this

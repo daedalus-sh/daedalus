@@ -31,6 +31,8 @@ import { wanHost } from './shared'
 //                                 to a changelog that is machine-readable
 
 export type FactorioData = {
+  logState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  logAsOf?: number
   metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
   metricsAsOf?: number
   factorio: {
@@ -132,7 +134,9 @@ const CHANGELOG_MAX_ITEMS = 10
 const PORT = 34197
 
 export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
-  const delegated = ctx.prom.controllerMetric === 'factorio'
+  const source = ctx.prom.controllerMetric
+  const delegated = source === 'factorio' || source === 'factorio-complete'
+  const logs = source === 'factorio-logs' || source === 'factorio-complete'
   const installed = ctx.env('FACTORIO_VERSION') ?? null
 
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
@@ -143,7 +147,7 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
     ),
     fetchFeed(),
     delegated ? null : ctx.prom.scalar('container_up{name="factorio"}'),
-    gameLines(ctx),
+    logs ? { state: null, since: null, events: [] } : gameLines(ctx),
     readVersionUpdateStatus(ctx),
   ])
 
@@ -156,6 +160,7 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   const changelog = await fetchChangelog(wanted)
 
   return {
+    ...(logs ? { logState: 'pending' as const } : {}),
     ...(delegated ? { metricsState: 'pending' as const } : {}),
     factorio: {
       installed,

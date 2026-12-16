@@ -26,6 +26,7 @@
       "home.photos.storage"
       "media.calibre.storage"
       "gaming.minecraft.metrics"
+      "gaming.activity.loki"
       "gaming.factorio.metrics"
       "actions.runners.host"
       "media.downloaders.metrics"
