@@ -30,3 +30,19 @@ with Playwright and Chromium available. It intercepts the browser's requests
 and supplies synthetic data at controller.invalid. It needs no credentials.
 This exercises the rendered client. Live sign-in, integration routes and
 comparison with the running service require the private Rust adapter.
+
+## Operation catalog
+
+The migration declarations live in `agent/controller-core/catalog`. Change
+them with the corresponding adapter. Run `node controller-web/catalog.mjs
+--write` to refresh the browser bindings and Swift phone IDs. The same
+command without the flag checks regenerated files and compares endpoint
+names, methods and scopes to the existing phone and MCP implementations.
+The browser build checks the original server function signatures. These
+are migration types. Legacy handlers still own domain validation.
+
+The recorder is off by default. The Rust example accepts only a theme
+choice on standard input and returns a closed fixture on standard output.
+It cannot capture arbitrary request bodies, headers or other operations.
+Run from agent with `cargo run -p daedalus-controller-core --example replay
+-- record`, then pass that output to the same example with `-- replay`.

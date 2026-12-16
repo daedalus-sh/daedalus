@@ -105,6 +105,7 @@ pub struct ControllerDoors {
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
     _store: Option<daedalus_store::Store>,
+    _operations: Option<daedalus_controller_core::operations::Catalog>,
 }
 
 impl ControllerDoors {
@@ -148,6 +149,19 @@ impl ControllerDoors {
             _metrics: metrics,
             _edge: edge,
             _store: super::store::open(),
+            _operations: match daedalus_controller_core::operations::Catalog::load() {
+                Ok(catalog) => {
+                    tracing::info!(
+                        operations = catalog.operation_count(),
+                        "legacy dispatch ready"
+                    );
+                    Some(catalog)
+                }
+                Err(error) => {
+                    tracing::error!(%error, "operation catalog unavailable");
+                    None
+                }
+            },
         })
     }
 }

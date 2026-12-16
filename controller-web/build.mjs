@@ -107,6 +107,7 @@ try {
   operationsForBrowser()
   separateRoutes()
   cpSync(join(import.meta.dirname, 'operations.json'), join(src, 'operations.json'))
+  cpSync(join(import.meta.dirname, 'operations.ts'), join(src, 'operations.ts'))
   execFileSync(process.execPath, ['--test', 'src/client.test.mjs'], {
     cwd: stage,
     stdio: 'inherit',
@@ -114,6 +115,7 @@ try {
   run('tsr', 'generate')
   run('tsc', '--noEmit')
   run('vite', 'build')
+  mkdirSync(join(app, 'dist'), { recursive: true })
   rmSync(output, { recursive: true, force: true })
   renameSync(join(stage, 'dist'), output)
   console.log(

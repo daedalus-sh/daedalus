@@ -79,8 +79,17 @@ mod tests {
     fn migration_is_idempotent_and_refuses_later_schemas() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("store-{}", std::process::id()));
         std::fs::create_dir(&dir)?;
+        // macOS temp_dir can be under /var, a symlink to /private/var.
+        #[cfg(unix)]
+        let dir = dir.canonicalize()?;
         let file = dir.join("core.sqlite");
         assert_eq!(Store::open(&file)?.schema_version()?, 1);
+        #[cfg(unix)]
+        {
+            let link = dir.join("alias.sqlite");
+            std::os::unix::fs::symlink(&file, &link)?;
+            assert!(Store::open(&link).is_err());
+        }
         let store = Store::open(&file)?;
         assert_eq!(
             store

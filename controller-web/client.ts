@@ -1,6 +1,7 @@
 // The session cookie never enters JavaScript. Bootstrap permissions inform
 // the UI only. The receiver must authorize each operation again.
 import { readCapped } from './lib/read-capped.ts'
+import type { BrowserOperation, OperationRequest } from './operations'
 
 const version = 1
 const timeout = 15_000
@@ -62,7 +63,10 @@ export async function bootstrap() {
 }
 
 type Options = { data?: unknown; signal?: AbortSignal }
-export function bind<F extends (...args: never[]) => Promise<unknown>>(id: string, mode: Mode) {
+export function bind<F extends (...args: never[]) => Promise<unknown>>(
+  id: BrowserOperation,
+  mode: Mode,
+) {
   if (!/^[a-z][a-z0-9_.]*$/.test(id)) throw new ControllerError('invalid')
   return async (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>> => {
     const options: Options = args[0] ?? {}
@@ -79,7 +83,7 @@ export function bind<F extends (...args: never[]) => Promise<unknown>>(id: strin
       requestId,
       revision: current.revision,
       input: options.data,
-    })
+    } satisfies OperationRequest<unknown>)
     try {
       const response = await fetch('/operations/' + id, {
         ...defaults,

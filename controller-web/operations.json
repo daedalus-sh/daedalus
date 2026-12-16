@@ -102,12 +102,7 @@
   "registry.save_app": ["registry", "saveApp", "adminFn", "W"],
   "registry.set_app_secret": ["registry", "setAppSecretFn", "adminFn", "W"],
   "settings.box_settings": ["settings", "fetchBoxSettings", "readFn", "R"],
-  "settings.discard_github_pending_apply": [
-    "settings",
-    "discardGithubPendingApplyFn",
-    "adminFn",
-    "W"
-  ],
+  "settings.discard_github_pending_apply": ["settings", "discardGithubPendingApplyFn", "adminFn", "W"],
   "settings.github_app_status": ["settings", "fetchGithubAppStatus", "readFn", "R"],
   "settings.github_install_landed": ["settings", "githubInstallLandedFn", "adminFn", "W"],
   "settings.integration_status": ["settings", "fetchIntegrationStatus", "readFn", "R"],
