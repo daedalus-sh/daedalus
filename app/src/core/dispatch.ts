@@ -1,7 +1,8 @@
-import { provenByProxy } from './auth'
+import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
 import { onControllerSocket, publicOperation } from './bridge'
 import { legacy } from './legacy.gen'
+import { verdictOf } from './request-gate'
 import { originOf } from './session'
 
 const headers = { 'cache-control': 'no-store' }
@@ -11,11 +12,32 @@ function reject(status: number) {
 
 export async function dispatch(request: Request) {
   if (!onControllerSocket()) return reject(404)
-  if (!provenByProxy((name) => request.headers.get(name))) return reject(403)
+  const source = verdictOf(request)
+  const reader = source === 'reader' && request.method === 'GET'
+  if (!reader && source !== 'proxied') return reject(403)
   const url = new URL(request.url)
   const id = url.pathname.slice('/api/controller/'.length)
   const revision = request.headers.get('x-controller-revision')
   if (!revision || url.search) return reject(400)
+  // The automation channel has no user identity. Its GETs can never call
+  // an adminFn (even a read) or a publicFn (even logout).
+  if (reader) {
+    if (id === 'bootstrap') {
+      const ids = Array.from(legacy)
+        .filter(([, row]) => row.read)
+        .map(([key]) => key)
+      return Response.json({ version: 1, revision, allowed: ids }, { headers })
+    }
+    const row = legacy.get(id)
+    if (!row?.read) return reject(403)
+    const encoded = request.headers.get('x-controller-read')
+    if (!encoded || encoded.length > 8192) return reject(400)
+    try {
+      return invoke(id, row, revision, JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')))
+    } catch {
+      return reject(400)
+    }
+  }
   const { actor, admin } = await authorize()
   const allowed = (key: string, owner: boolean) =>
     publicOperation(key) || (actor.ok && (!owner || admin))
@@ -30,8 +52,15 @@ export async function dispatch(request: Request) {
   if (!allowed(id, row.admin)) return reject(actor.ok ? 403 : 401)
   if (request.headers.get('origin') !== originOf(request)) return reject(403)
   if (request.headers.get('content-type') !== 'application/json') return reject(415)
-  const body = await request.json().catch(() => null)
-  if (!body || body.id !== id || typeof body.requestId !== 'string') return reject(400)
+  return invoke(id, row, revision, await request.json().catch(() => null))
+}
+async function invoke(
+  id: string,
+  row: { call: (options: never) => Promise<unknown> },
+  revision: string,
+  body: unknown,
+) {
+  if (!isRecord(body) || body.id !== id || typeof body.requestId !== 'string') return reject(400)
   if (body.version !== 1 || body.revision !== revision) return reject(412)
   try {
     // Invoke the SSR function with the same request context, validator,

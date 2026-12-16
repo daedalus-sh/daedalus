@@ -17,7 +17,13 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
 fn routes_are_closed() {
     use routes::Route::*;
     let c = Catalog::load().unwrap();
+    assert_eq!(
+        route(&c, &Method::GET, "/operations/apps.list"),
+        Reader("apps.list")
+    );
     for path in [
+        "/operations/apps.variable_reveal",
+        "/operations/identity.login",
         "/api/unknown",
         "/mcp/other",
         "/api/controller/bootstrap",

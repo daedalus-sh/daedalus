@@ -31,6 +31,8 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb;
+  compare = config.fleet.daedalus.compareWeb;
+  comparisonHost = "daedalus-compare.${config.fleet.baseDomain}";
   webDir = "/run/daedalus-web";
   assets = import ../../pkgs/controller-assets.nix {
     inherit pkgs;
@@ -143,6 +145,7 @@ in
     '';
   };
 
+  options.fleet.daedalus.compareWeb = lib.mkEnableOption "the temporary private comparison route";
   options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Unix-only controller web adapter";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
@@ -184,6 +187,31 @@ in
     ]
     ++ lib.optional privateWeb "d ${webDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -";
 
+    assertions = [
+      {
+        assertion = !compare || (privateWeb && config.fleet.daedalus.source == "local");
+        message = "The comparison requires the matched local build and privateWeb.";
+      }
+    ];
+    # Parallel private UI only. Use the existing proxy proof so Traefik
+    # does not mint a second credential or rotate unrelated applications.
+    fleet.webApps.daedalus-compare = lib.mkIf compare {
+      hostname = comparisonHost;
+      serviceName = "daedalus-edge";
+      port = 8080;
+      isolated = true;
+      extraMiddlewares = [ "proof-daedalus@file" ];
+      exposeRemotely = false;
+      healthPath = "/api/healthz";
+    };
+    fleet.bridgeSubnets.iso-daedalus-compare = lib.mkIf compare (
+      config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24"
+    );
+    fleet.internalBridges = lib.optional compare "iso-daedalus-compare";
+    fleet.ssoClients.daedalus = lib.mkIf compare {
+      callbackURLs = [ "https://${comparisonHost}/api/auth/callback/pocket-id" ];
+      logoutCallbackURLs = [ "https://${comparisonHost}/api/auth/callback/pocket-id" ];
+    };
     fleet.networkRuns.daedalus-edge = { };
     fleet.logStacks.daedalus = [ "daedalus-edge" ];
     fleet.manualPins.daedalus-edge = {
@@ -195,8 +223,9 @@ in
     virtualisation.oci-containers.containers.daedalus-edge = mkRootlessContainer {
       image = "localhost/daedalus-edge:${edgeImage.imageTag}";
       imageStream = edgeImage;
-      networkVariant = "offline";
-      volumes = [ "${edgeDir}:/run/edge:ro" ];
+      networkVariant = if compare then "ordinary" else "offline";
+      environment = lib.optionalAttrs compare { DAEDALUS_INGRESS = "1"; };
+      volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional compare "${webDir}:/run/web:ro";
       extraOptions = [
         "--cap-drop=ALL"
         "--read-only"
@@ -268,7 +297,7 @@ in
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
           "DAEDALUS_WEB_ASSETS=${assets}"
-          "DAEDALUS_WEB_HOST=${config.fleet.webApps.daedalus.hostname}"
+          "DAEDALUS_WEB_HOST=${if compare then comparisonHost else config.fleet.webApps.daedalus.hostname}"
           (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
         ];
         ExecStart = "${lib.getExe agent} run";

@@ -179,6 +179,14 @@ impl Web {
         }
         let path = parts.uri.path();
         let route = route(&self.catalog, &parts.method, path);
+        // The networkless browser uses the existing GET-only reader credential.
+        // A proxied browser never participates, even if it sends reader headers.
+        let reader = parts.method == hyper::Method::GET
+            && headers.contains_key("x-reader-token")
+            && !headers.contains_key("x-proxy-proof")
+            && !headers.contains_key(header::COOKIE)
+            && !headers.contains_key(header::AUTHORIZATION);
+        let resource = matches!(route, Route::Resource);
         let mut request = match route {
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
@@ -189,6 +197,33 @@ impl Web {
                 }
                 parts.uri = "/api/controller/bootstrap".parse()?;
                 Request::new(full(""))
+            }
+            Route::Reader(id) => {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                if !reader || parts.uri.query().is_some() {
+                    return Ok(refuse(StatusCode::FORBIDDEN));
+                }
+                let Some(encoded) = headers.get("x-controller-read").filter(|h| h.len() <= 8192)
+                else {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                };
+                let Some(msg) = STANDARD
+                    .decode(encoded.as_bytes())
+                    .ok()
+                    .and_then(|v| serde_json::from_slice::<Envelope>(&v).ok())
+                else {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                };
+                if msg.id != id || !valid_uuid(&msg.request_id) {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                }
+                if msg.version != 1 || msg.revision != self.revision {
+                    return Ok(refuse(StatusCode::PRECONDITION_FAILED));
+                }
+                parts.uri = format!("/api/controller/{id}").parse()?;
+                let mut r = Request::new(full(""));
+                r.headers_mut().insert("x-controller-read", encoded.clone());
+                r
             }
             Route::Operation(id) => {
                 let origin = format!("https://{}", self.host);
@@ -230,6 +265,20 @@ impl Web {
                 Request::new(full(bytes))
             }
         };
+        if reader
+            && (!resource
+                || ["/api/app-icon/", "/api/deploy-shot/", "/api/shot-run/"]
+                    .iter()
+                    .any(|prefix| parts.uri.path().starts_with(prefix))
+                || matches!(
+                    parts.uri.path(),
+                    "/api/grafana-embed" | "/api/profile-picture"
+                ))
+        {
+            request
+                .headers_mut()
+                .insert("x-reader-token", headers["x-reader-token"].clone());
+        }
         *request.uri_mut() = parts.uri;
         *request.method_mut() = parts.method;
         for (name, value) in headers {

@@ -1,11 +1,12 @@
 //! Only named resources cross the temporary legacy channel. No path
 //! normalization by the receiving server can expand this allow-list.
-use daedalus_controller_core::operations::{Catalog, Endpoint, Owner};
+use daedalus_controller_core::operations::{Catalog, Endpoint, Mode, Owner, Policy};
 use hyper::Method;
 #[derive(Debug, PartialEq)]
 pub(super) enum Route<'a> {
     Operation(&'a str),
     Bootstrap,
+    Reader(&'a str),
     Resource,
     Page,
     Missing,
@@ -22,6 +23,15 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
     if let Some(id) = path.strip_prefix("/operations/") {
         if method == Method::GET && id == "bootstrap" {
             return Bootstrap;
+        }
+        if method == Method::GET
+            && catalog.lookup(&Endpoint::Browser, id).is_some_and(|a| {
+                a.owner == Owner::Legacy
+                    && a.mode == Mode::Read
+                    && matches!(a.policy, Policy::Session | Policy::SignIn)
+            })
+        {
+            return Reader(id);
         }
         if method == Method::POST
             && catalog

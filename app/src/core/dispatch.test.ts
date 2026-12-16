@@ -7,7 +7,7 @@ const { invoke, state } = vi.hoisted(() => ({
   state: { actor: { ok: true }, admin: false },
 }))
 vi.mock('./authz', () => ({ authorize: async () => state }))
-vi.mock('./auth', () => ({ provenByProxy: () => true }))
+vi.mock('./request-gate', () => ({ verdictOf: () => 'proxied' }))
 vi.mock('./session', () => ({ originOf: () => 'https://controller.invalid' }))
 vi.mock('./legacy.gen', () => ({
   legacy: new Map([

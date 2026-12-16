@@ -46,3 +46,26 @@ const [ok, result] = await call('identity.session')
 assert.equal(ok, 200)
 assert.equal(result.value.signedIn, false)
 assert.equal((await call('identity.login'))[0], 500)
+
+process.env.READER_TOKEN = 'test-reader'
+for (const [id, status] of [
+  ['bootstrap', 200],
+  ['identity.session', 200],
+  ['apply', 403],
+  ['identity.logout', 403],
+  ['apps.variable_reveal', 403],
+]) {
+  const read = Buffer.from(
+    JSON.stringify({ id, version: 1, revision: 'one', requestId: 'r' }),
+  ).toString('base64')
+  const response = await controllerFetch(
+    new Request('https://controller.invalid/api/controller/' + id, {
+      headers: {
+        'x-reader-token': 'test-reader',
+        'x-controller-revision': 'one',
+        'x-controller-read': read,
+      },
+    }),
+  )
+  assert.equal(response.status, status, id)
+}

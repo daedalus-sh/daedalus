@@ -1,6 +1,6 @@
-//! Service adapters run here. Until the first adapter lands, the only
-//! traffic is a readiness probe on a dedicated, read-only socket mount.
+//! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
+mod ingress;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
     let stream = UnixStream::connect("/run/edge/core.sock")?;
@@ -12,6 +12,9 @@ fn check() -> io::Result<()> {
 fn main() -> io::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--check") {
         return check();
+    }
+    if std::env::var_os("DAEDALUS_INGRESS").is_some() {
+        return ingress::run();
     }
     let mut previous = None;
     loop {

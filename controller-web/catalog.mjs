@@ -91,6 +91,8 @@ const mapping = browser.map(
     id +
     "', { admin: " +
     (builder === 'adminFn') +
+    ', read: ' +
+    (builder === 'readFn') +
     ', call: m' +
     modules.indexOf(mod) +
     '.' +
@@ -102,7 +104,7 @@ generate(
   header +
     imports.join('\n') +
     '\n// Inputs are untrusted until the original function middleware validates them.\n' +
-    'type Row = { admin: boolean; call: (options: never) => Promise<unknown> }\n' +
+    'type Row = { admin: boolean; read: boolean; call: (options: never) => Promise<unknown> }\n' +
     'export const legacy = new Map<string, Row>([\n' +
     mapping.join('\n') +
     '\n])\n',
