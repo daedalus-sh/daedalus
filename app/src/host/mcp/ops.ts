@@ -177,11 +177,8 @@ const quoteLine = (line: string) => lineShape(redactSecrets(line))
  * fewer Loki reads, for a caller that shows the counts alone.
  */
 export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: boolean } = {}) {
-  // Loki answers an empty vector when it cannot be reached, which must not
-  // read as a clean box, so ask something that has to be there first.
-  const alive = await ctx.loki.scalar('sum(count_over_time({container=~".+"}[5m]))')
-  if (alive === null) throw new Error('Loki did not answer, so the errors are unknown.')
-
+  // Require the actual counts and samples. A separate probe cannot
+  // establish that a later query succeeded.
   const selector = errorLogQl(ctx.loki.quote)
   const site = await readCommittedSite()
   const resetAt = site.ok ? site.value.doc.network.dailyResetAt : ''
@@ -190,6 +187,7 @@ export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: bo
   const total = await ctx.loki.vector(
     `sum by (container) (count_over_time(${selector} [${String(hours)}h]))`,
     'container',
+    'required',
   )
   for (const row of total) counts.set(row.label, row.value)
 
@@ -200,6 +198,7 @@ export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: bo
     const during = await ctx.loki.vector(
       `sum by (container) (count_over_time(${selector} [${String(RESET_MINUTES)}m] offset ${String(offset)}s))`,
       'container',
+      'required',
     )
     for (const row of during) {
       expected += row.value
@@ -217,6 +216,7 @@ export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: bo
       `{container=${ctx.loki.quote(container)}} ${selector.slice(selector.indexOf('}') + 1)}`,
       hours * 60,
       30,
+      'required',
     )
     const shapes = new Map<string, number>()
     for (const e of entries) {
@@ -257,6 +257,7 @@ export async function searchLogs(
     `{container=${ctx.loki.quote(input.container)}}${filter}`,
     input.hours * 60,
     input.limit,
+    'required',
   )
   return untrusted(
     entries.map((e) => ({

@@ -55,13 +55,30 @@ export async function lokiScalar(query: string): Promise<number | null> {
 export async function lokiVector(
   query: string,
   label: string,
+  mode: 'required' | 'optional' = 'optional',
 ): Promise<{ label: string; value: number }[]> {
-  const body = await getJson<{ data?: { result?: VectorResult[] } }>(
+  const body = await getJson<{ status?: string; data?: { result?: VectorResult[] } }>(
     `${LOKI()}/loki/api/v1/query?query=${encodeURIComponent(query)}`,
     {},
     LOKI_ATTEMPT_MS,
   )
-  return (body?.data?.result ?? [])
+  const rows = body?.data?.result
+  if (
+    mode === 'required' &&
+    (body?.status !== 'success' ||
+      !Array.isArray(rows) ||
+      rows.some(
+        (r) =>
+          typeof r?.metric?.[label] !== 'string' ||
+          !Array.isArray(r.value) ||
+          typeof r.value[1] !== 'string' ||
+          !r.value[1].trim() ||
+          !Number.isFinite(Number(r.value[1])),
+      ))
+  ) {
+    throw new Error('Loki count unavailable. The result is unknown.')
+  }
+  return (rows ?? [])
     .map((r) => ({ label: r.metric[label] ?? '?', value: Number(r.value[1]) }))
     .filter((r) => Number.isFinite(r.value))
     .sort((a, b) => b.value - a.value)
@@ -117,14 +134,14 @@ export async function lokiStreamsOrNull(
 ): Promise<LokiStream[] | null> {
   const end = Date.now() * 1e6
   const start = end - opts.minutes * 60 * 1e9
-  const body = await getJson<{ data?: { result?: LokiStream[] } }>(
+  const body = await getJson<{ status?: string; data?: { result?: LokiStream[] } }>(
     `${LOKI()}/loki/api/v1/query_range?query=${encodeURIComponent(query)}` +
       `&start=${String(start)}&end=${String(end)}&limit=${String(opts.limit)}&direction=backward`,
     {},
     LOKI_ATTEMPT_MS,
   )
-  if (body === null) return null
-  return body.data?.result ?? []
+  if (body?.status !== 'success' || !Array.isArray(body.data?.result)) return null
+  return body.data.result
 }
 
 /**
@@ -157,9 +174,28 @@ export async function lokiEntries(
   query: string,
   minutes = 60 * 24 * 30,
   limit = 40,
+  mode: 'required' | 'optional' = 'optional',
 ): Promise<{ at: number; line: string }[]> {
+  const streams = await lokiStreamsOrNull(query, { minutes, limit })
+  if (
+    mode === 'required' &&
+    (!streams ||
+      streams.some(
+        (s) =>
+          !Array.isArray(s?.values) ||
+          s.values.some(
+            (v) =>
+              !Array.isArray(v) ||
+              typeof v[0] !== 'string' ||
+              !/^\d+$/.test(v[0]) ||
+              typeof v[1] !== 'string',
+          ),
+      ))
+  ) {
+    throw new Error('Loki logs unavailable. The result is unknown.')
+  }
   return (
-    (await lokiStreams(query, { minutes, limit }))
+    (streams ?? [])
       .flatMap((s) => s.values)
       // Loki's timestamps are nanoseconds as a string; milliseconds is what
       // every consumer here wants and what survives JSON without precision loss.
