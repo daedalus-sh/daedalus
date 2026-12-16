@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { controllerDaily, controllerSummary, runOnControllerSocket } from './bridge'
+import {
+  controllerDaily,
+  controllerHistory,
+  controllerSummary,
+  runOnControllerSocket,
+} from './bridge'
 import { dispatch } from './dispatch'
 
 const { invoke, state } = vi.hoisted(() => ({
@@ -138,6 +143,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      if (controllerHistory()) return 'history'
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : 'original'
     })
@@ -145,6 +151,9 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(daily.headers.get('x-controller-daily')).toBe(challenge)
     expect((await daily.json()).value).toBe('delegated')
     expect((await legacy.json()).value).toBe('original')
+    expect((await load('proxy', true, 'history-')).status).toBe(403)
+    expect((await load('general', true, 'both-')).status).toBe(403)
+    expect((await (await load('general', true, 'history-')).json()).value).toBe('history')
     for (const mode of ['both', 'summary']) {
       const response = await load('proxy', true, mode + '-')
       expect((await response.json()).value).toBe(mode)

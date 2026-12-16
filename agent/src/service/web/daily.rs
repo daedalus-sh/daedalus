@@ -1,4 +1,4 @@
-//! Selected inputs on an authorized proxy tab. The separate operator
+//! Selected inputs on an authorized network tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -29,6 +29,7 @@ const CHALLENGE: &str = "x-controller-daily";
 pub(super) struct Selection {
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
+    history: Option<PathBuf>,
     nonce: String,
     id: String,
     start: std::time::Instant,
@@ -38,21 +39,31 @@ impl Selection {
     pub(super) fn new(
         daily: Option<&Path>,
         summary: Option<&Path>,
+        history: Option<&Path>,
         msg: &Envelope,
     ) -> Option<Self> {
-        let prefix = match (daily, summary) {
-            (None, None) => return None,
-            (Some(_), None) => "",
-            (None, Some(_)) => "summary-",
-            (Some(_), Some(_)) => "both-",
-        };
-        if msg.id != TAB || msg.input != json!({"module":"network","tab":"proxy"}) {
+        if msg.id != TAB {
             return None;
         }
+        let (daily, summary, history, prefix) =
+            if msg.input == json!({"module":"network","tab":"general"}) {
+                (None, None, Some(history?), "history-")
+            } else if msg.input == json!({"module":"network","tab":"proxy"}) {
+                let prefix = match (daily, summary) {
+                    (None, None) => return None,
+                    (Some(_), None) => "",
+                    (None, Some(_)) => "summary-",
+                    (Some(_), Some(_)) => "both-",
+                };
+                (daily, summary, None, prefix)
+            } else {
+                return None;
+            };
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
             daily: daily.map(Path::to_owned),
+            history: history.map(Path::to_owned),
             summary: summary.map(Path::to_owned),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
@@ -118,37 +129,41 @@ pub(super) async fn compose(
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    let grant = authorized(selected.query, &selected.id, &reply)?;
-    let data = &mut reply["value"]["data"];
-    let traffic = &data["traffic"];
-    if selected.daily.is_some() {
-        ensure!(
-            traffic["dailyState"] == "pending" && traffic["daily"] == json!([]),
-            "unexpected daily input"
+    if let Some(path) = selected.history {
+        history::populate(&mut reply["value"]["data"], path, selected.query).await?;
+    } else {
+        let grant = authorized(selected.query, &selected.id, &reply)?;
+        let data = &mut reply["value"]["data"];
+        let traffic = &data["traffic"];
+        if selected.daily.is_some() {
+            ensure!(
+                traffic["dailyState"] == "pending" && traffic["daily"] == json!([]),
+                "unexpected daily input"
+            );
+        }
+        if selected.summary.is_some() {
+            ensure!(
+                traffic["summaryState"] == "pending"
+                    && data["config"].is_object()
+                    && data["tls"].is_array(),
+                "unexpected summary input"
+            );
+        }
+        // Both inputs use exactly this admission second. A diagnostic can
+        // replay it even when inventory discovery takes more than a second.
+        data["traffic"]["metricsAsOf"] = json!(grant.0.as_of());
+        let summary = Summary::new(grant.0);
+        let (daily, summary) = tokio::join!(
+            optional(selected.daily, |socket| series(socket, grant)),
+            optional(selected.summary, |socket| read_summary(socket, summary))
         );
-    }
-    if selected.summary.is_some() {
-        ensure!(
-            traffic["summaryState"] == "pending"
-                && data["config"].is_object()
-                && data["tls"].is_array(),
-            "unexpected summary input"
-        );
-    }
-    // Both inputs use exactly this admission second. A diagnostic can
-    // replay it even when inventory discovery takes more than a second.
-    data["traffic"]["metricsAsOf"] = json!(grant.0.as_of());
-    let summary = Summary::new(grant.0);
-    let (daily, summary) = tokio::join!(
-        optional(selected.daily, |socket| series(socket, grant)),
-        optional(selected.summary, |socket| read_summary(socket, summary))
-    );
-    if let Some((state, rows)) = daily {
-        data["traffic"]["dailyState"] = json!(state);
-        data["traffic"]["daily"] = Value::Array(rows);
-    }
-    if let Some((state, values)) = summary {
-        populate(data, state, values)?;
+        if let Some((state, rows)) = daily {
+            data["traffic"]["dailyState"] = json!(state);
+            data["traffic"]["daily"] = Value::Array(rows);
+        }
+        if let Some((state, values)) = summary {
+            populate(data, state, values)?;
+        }
     }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::ETAG);
@@ -161,6 +176,7 @@ pub(super) async fn compose(
     ))
 }
 
+mod history;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,
     load: impl FnOnce(PathBuf) -> F,
@@ -175,15 +191,20 @@ async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
         }
     })
 }
-async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
+async fn read_fixed(socket: PathBuf, frame: [u8; 16], limit: usize) -> Result<Vec<u8>> {
     let mut edge = UnixStream::connect(socket).await?;
     ensure!(
         Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
         "unexpected query peer"
     );
-    edge.write_all(&q.encode()).await?;
+    edge.write_all(&frame).await?;
     let mut body = Vec::new();
-    edge.take(LIMIT as u64 + 1).read_to_end(&mut body).await?;
+    edge.take(limit as u64 + 1).read_to_end(&mut body).await?;
+    ensure!(body.len() <= limit, "oversized projection");
+    Ok(body)
+}
+async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
+    let body = read_fixed(socket, q.encode(), LIMIT).await?;
     Projection::reply(&body).context("invalid summary")
 }
 // This joins inventory for display only. It makes no TLS trust decisions.
@@ -511,6 +532,7 @@ mod tests {
     fn selected(path: &Path) -> Selection {
         Selection::new(
             Some(path),
+            None,
             None,
             &Envelope {
                 id: TAB.into(),

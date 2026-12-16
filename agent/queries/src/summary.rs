@@ -1,10 +1,7 @@
 //! Eleven fixed Network Proxy projections sharing one evaluation timestamp.
 //! The socket carries no expressions, metric names or user-supplied filters.
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt::Write,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 // Router cardinality scales with installed services. Only this fixed
 // query has the larger budget, never the generic HTTP transport.
@@ -38,19 +35,7 @@ impl Summary {
         super::decode(MAGIC, frame, now).map(Self)
     }
     pub fn path(self) -> String {
-        let query = QUERIES
-            .iter()
-            .map(|(key, expr)| format!(r#"label_replace(({expr}),"projection","{key}","","")"#))
-            .collect::<Vec<_>>()
-            .join(" or ");
-        let mut url = String::from("/api/v1/query?query=");
-        for byte in query.bytes() {
-            if byte.is_ascii_alphanumeric() || byte == b'_' {
-                url.push(char::from(byte))
-            } else {
-                write!(url, "%{byte:02X}").unwrap()
-            }
-        }
+        let url = format!("/api/v1/query?query={}", super::encoded_group(&QUERIES));
         format!("{url}&time={}", self.0)
     }
     pub fn project(self, bytes: &[u8]) -> Option<Vec<u8>> {

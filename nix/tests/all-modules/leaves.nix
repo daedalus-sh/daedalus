@@ -15,6 +15,7 @@
     daedalus.rustInputs = [
       "network.proxy.daily"
       "network.proxy.summary"
+      "network.general.history"
     ];
     modules = {
       factorio = {

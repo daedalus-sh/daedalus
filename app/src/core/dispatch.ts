@@ -1,6 +1,6 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
-import { onControllerSocket, publicOperation, withProxyInputs } from './bridge'
+import { onControllerSocket, publicOperation, withMetricInputs } from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
@@ -89,19 +89,21 @@ async function invoke(
     if (challenge !== null) {
       if (
         id !== 'tab.read' ||
-        !/^(?:summary-|both-)?[a-f0-9]{32}$/.test(challenge) ||
+        !/^(?:summary-|both-|history-)?[a-f0-9]{32}$/.test(challenge) ||
         !isRecord(body.input) ||
         body.input.module !== 'network' ||
-        body.input.tab !== 'proxy' ||
+        body.input.tab !== (challenge.startsWith('history-') ? 'general' : 'proxy') ||
         Object.keys(body.input).length !== 2
       )
         return reject(403)
-      const selection = challenge.startsWith('both-')
-        ? 'both'
-        : challenge.startsWith('summary-')
-          ? 'summary'
-          : 'daily'
-      const value = await withProxyInputs(selection, call)
+      const selection = challenge.startsWith('history-')
+        ? 'history'
+        : challenge.startsWith('both-')
+          ? 'both'
+          : challenge.startsWith('summary-')
+            ? 'summary'
+            : 'daily'
+      const value = await withMetricInputs(selection, call)
       if (owner !== null) {
         const current = await authorize()
         if (!current.actor.ok || !current.admin || current.actor.value !== owner) return reject(403)

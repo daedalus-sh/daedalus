@@ -8,6 +8,7 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
         legacy,
         daily: None,
         summary: None,
+        history: None,
         revision: "one".into(),
         assets: "/unused".into(),
         host: "controller.invalid".into(),

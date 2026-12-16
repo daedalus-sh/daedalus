@@ -2,9 +2,28 @@
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
 pub mod actions;
+pub mod history;
 pub mod release;
 pub mod service;
 pub mod summary;
+
+fn encoded_group(queries: &[(&str, &str)]) -> String {
+    use std::fmt::Write;
+    let query = queries
+        .iter()
+        .map(|(key, expr)| format!(r#"label_replace(({expr}),"projection","{key}","","")"#))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    let mut url = String::new();
+    for byte in query.bytes() {
+        if byte.is_ascii_alphanumeric() || byte == b'_' {
+            url.push(char::from(byte))
+        } else {
+            write!(url, "%{byte:02X}").unwrap()
+        }
+    }
+    url
+}
 use serde::{Deserialize, Serialize};
 pub const DAY: u64 = 86_400;
 pub const WINDOW: u64 = 14 * DAY;

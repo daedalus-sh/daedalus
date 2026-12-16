@@ -46,6 +46,7 @@ struct Web {
     legacy: PathBuf,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
+    history: Option<PathBuf>,
     host: String,
     revision: String,
     csp: String,
@@ -68,6 +69,7 @@ impl Server {
             catalog,
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
             assets,
+            history: env::var_os("DAEDALUS_HISTORY_SOCKET").map(PathBuf::from),
             summary: env::var_os("DAEDALUS_SUMMARY_SOCKET").map(PathBuf::from),
             daily: env::var_os("DAEDALUS_DAILY_SOCKET").map(PathBuf::from),
             legacy: env::var("DAEDALUS_WEB_LEGACY")?.into(),
@@ -226,8 +228,12 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                selection =
-                    daily::Selection::new(self.daily.as_deref(), self.summary.as_deref(), &msg);
+                selection = daily::Selection::new(
+                    self.daily.as_deref(),
+                    self.summary.as_deref(),
+                    self.history.as_deref(),
+                    &msg,
+                );
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut r = Request::new(full(""));
                 r.headers_mut().insert("x-controller-read", encoded.clone());
@@ -268,8 +274,12 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                selection =
-                    daily::Selection::new(self.daily.as_deref(), self.summary.as_deref(), &msg);
+                selection = daily::Selection::new(
+                    self.daily.as_deref(),
+                    self.summary.as_deref(),
+                    self.history.as_deref(),
+                    &msg,
+                );
                 let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut request = Request::new(full(bytes));

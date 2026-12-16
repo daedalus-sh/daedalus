@@ -7,6 +7,7 @@ use tokio::net::TcpStream;
 
 pub(super) enum Endpoint {
     Daily(Daily),
+    History(daedalus_queries::history::History),
     Summary(daedalus_queries::summary::Summary),
     Version,
     Overview,
@@ -15,12 +16,15 @@ pub(super) enum Endpoint {
 pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
     let limit = if matches!(endpoint, Endpoint::Routers) {
         daedalus_queries::service::ROUTER_BODY
+    } else if matches!(endpoint, Endpoint::History(_)) {
+        daedalus_queries::history::RESPONSE
     } else if matches!(endpoint, Endpoint::Summary(_)) {
         daedalus_queries::summary::MAX_RESPONSE
     } else {
         MAX_BODY
     };
     let (host, path) = match endpoint {
+        Endpoint::History(q) => ("prometheus:9090", q.path()),
         Endpoint::Summary(q) => ("prometheus:9090", q.path()),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),

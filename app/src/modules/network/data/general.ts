@@ -24,6 +24,10 @@ import {
  * could, because most of it never leaves the house.
  */
 export type GeneralData = {
+  historyAsOf?: number
+  historyState?:
+    | 'pending'
+    | Record<'line' | 'wire' | 'proxy' | 'hops', 'available' | 'unavailable' | 'disabled'>
   /** Everything crossing the network cable, internal traffic included. */
   wire: {
     inMbps: number | null
@@ -119,11 +123,13 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
     ctx.prom.scalars({ ping: 'myspeed_ping', down: 'myspeed_download', up: 'myspeed_upload' }),
     // MySpeed tests hourly, so an hourly step is the native resolution — a
     // finer one would just carry each sample forward and draw stairs.
-    Promise.all([
-      ctx.prom.series('myspeed_download', 7 * 24 * 60, 3600),
-      ctx.prom.series('myspeed_upload', 7 * 24 * 60, 3600),
-      ctx.prom.series('myspeed_ping', 7 * 24 * 60, 3600),
-    ]),
+    ctx.prom.controllerHistory
+      ? []
+      : Promise.all([
+          ctx.prom.series('myspeed_download', 7 * 24 * 60, 3600),
+          ctx.prom.series('myspeed_upload', 7 * 24 * 60, 3600),
+          ctx.prom.series('myspeed_ping', 7 * 24 * 60, 3600),
+        ]),
     ctx.prom.scalars({
       // Bits, because a link is sold and negotiated in bits and the speed
       // test reports bits — the whole board would otherwise print two
@@ -134,16 +140,20 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
       outDay: `sum(increase(${nic('transmit')}[24h]))`,
       linkMbps: 'max(node_network_speed_bytes{device!="lo"}) * 8 / 1e6',
     }),
-    Promise.all([
-      ctx.prom.series(`sum(rate(${nic('receive')}[5m])) * 8 / 1e6`, 24 * 60, 300),
-      ctx.prom.series(`sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`, 24 * 60, 300),
-    ]),
+    ctx.prom.controllerHistory
+      ? []
+      : Promise.all([
+          ctx.prom.series(`sum(rate(${nic('receive')}[5m])) * 8 / 1e6`, 24 * 60, 300),
+          ctx.prom.series(`sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`, 24 * 60, 300),
+        ]),
     loadHops(ctx),
     ctx.prom.scalar('sum(rate(traefik_service_requests_total[10m])) * 60'),
     // One number wanted out of it — the router count — and it is a call to a container on the same private bridge, so it costs
     // less than the prometheus query that would half-answer it.
     getJson<{ http?: { routers?: { total?: number } } }>('http://traefik:8080/api/overview'),
-    ctx.prom.series('sum(rate(traefik_service_requests_total[5m])) * 60', 6 * 60, 120),
+    ctx.prom.controllerHistory
+      ? []
+      : ctx.prom.series('sum(rate(traefik_service_requests_total[5m])) * 60', 6 * 60, 120),
     loadAsked(ctx),
     loadServiceTraffic(ctx),
     loadRouter(ctx),
@@ -162,6 +172,7 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
   ])
 
   return {
+    ...(ctx.prom.controllerHistory ? { historyState: 'pending' as const } : {}),
     wire: {
       inMbps: wire.inMbps,
       outMbps: wire.outMbps,
@@ -263,11 +274,13 @@ async function loadHops(ctx: Ctx): Promise<Hop[]> {
   const [up, rtt, history] = await Promise.all([
     ctx.prom.vector('network_hop_up'),
     ctx.prom.vector('network_hop_rtt_seconds * 1000'),
-    Promise.all(
-      HOPS.map((h) =>
-        ctx.prom.series(`network_hop_rtt_seconds{hop="${h.id}"} * 1000`, 6 * 60, 300),
-      ),
-    ),
+    ctx.prom.controllerHistory
+      ? []
+      : Promise.all(
+          HOPS.map((h) =>
+            ctx.prom.series(`network_hop_rtt_seconds{hop="${h.id}"} * 1000`, 6 * 60, 300),
+          ),
+        ),
   ])
 
   const at = (v: typeof up, id: string) => v.find((r) => r.metric.hop === id)

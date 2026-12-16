@@ -1,4 +1,4 @@
-//! Fixed proxy queries only. The resident reader and one-shot diagnostic
+//! Fixed network queries only. The resident reader and one-shot diagnostic
 //! share the same frame validation, projection and disconnect handling.
 use super::outbound::{fetch, Endpoint};
 use daedalus_queries::{summary::Summary, Daily};
@@ -68,6 +68,8 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let request = async {
         if let Some(q) = Daily::decode(frame, now) {
             q.project(&fetch(address, Endpoint::Daily(q)).await?)
+        } else if let Some(q) = daedalus_queries::history::History::decode(frame, now) {
+            q.project(&fetch(address, Endpoint::History(q)).await?)
         } else {
             let q = Summary::decode(frame, now)?;
             q.project(&fetch(address, Endpoint::Summary(q)).await?)
