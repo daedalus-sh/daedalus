@@ -34,6 +34,7 @@ enum Group {
     Intercept,
     Postgres,
     Garage,
+    Build,
     Host,
     Memory,
     Disks,
@@ -118,6 +119,7 @@ const GROUPS: &[Group] = &[
     Group::Inbound,
     Group::Outbound,
     Group::Intercept,
+    Group::Build,
     Group::Host,
 ];
 impl Group {
@@ -132,12 +134,26 @@ impl Group {
             Group::Inbound => INBOUND,
             Group::Outbound => OUTBOUND,
             Group::Intercept => INTERCEPT,
+            Group::Build => b"HWBUILD\n",
             Group::Host => b"HOST001\n",
         }
     }
 
     fn queries(self) -> &'static [(&'static str, &'static str)] {
         match self {
+            Group::Build => &[
+                ("temperature","node_hwmon_temp_celsius"),
+                ("fan","node_hwmon_fan_rpm"),
+                ("voltage","node_hwmon_in_volts"),
+                ("sensorLabel","node_hwmon_sensor_label"),
+                ("gpuWatts",r#"gpumon_power{type="gpu"}"#),
+                ("packageWatts",r#"gpumon_power{type="pkg"}"#),
+                ("gpuMHz",r#"gpumon_frequency{type="actual"}"#),
+                ("clients","gpumon_clients_count"),
+                ("engine",r#"topk(1,gpumon_engine_usage{attrib="busy"})"#),
+                ("cpuPct",CPU),
+                ("cpuMHz","avg(node_cpu_scaling_frequency_hertz) / 1e6"),
+            ],
             Group::Host => &[
                 ("cpuPct",CPU),
                 ("m1","node_load1"),
@@ -245,6 +261,9 @@ impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
     }
+    pub fn build(time: super::Daily) -> Self {
+        Self(time.0, Group::Build)
+    }
     pub fn host(time: super::Daily) -> Self {
         Self(time.0, Group::Host)
     }
@@ -304,7 +323,16 @@ impl Summary {
         let mut rows = Vec::new();
         for sample in response.data.result {
             let field = sample.metric.get("projection")?.clone();
-            let label = if scalar(&field) {
+            let label = if field == "engine" {
+                sample
+                    .metric
+                    .get("engine")
+                    .or_else(|| sample.metric.get("name"))
+                    .cloned()
+                    .or_else(|| Some("?".into()))
+            } else if sensor(&field) {
+                Some(sample.metric.get("sensor")?.clone())
+            } else if scalar(&field) {
                 None
             } else {
                 Some(
@@ -349,7 +377,19 @@ impl Summary {
             } else {
                 None
             };
+            let chip = if sensor(&field) {
+                Some(sample.metric.get("chip")?.clone())
+            } else {
+                None
+            };
+            let title = if field == "sensorLabel" {
+                Some(sample.metric.get("label")?.clone())
+            } else {
+                None
+            };
             rows.push(Row {
+                chip,
+                title,
                 peer,
                 sans,
                 field,
@@ -391,6 +431,10 @@ struct PeerInfo {
 #[serde(deny_unknown_fields)]
 struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
+    chip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     peer: Option<PeerInfo>,
     field: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -401,7 +445,12 @@ struct Row {
 fn scalar(key: &str) -> bool {
     matches!(
         key,
-        "cpuPct"
+        "gpuWatts"
+            | "packageWatts"
+            | "gpuMHz"
+            | "clients"
+            | "cpuMHz"
+            | "cpuPct"
             | "m1"
             | "m5"
             | "m15"
@@ -462,15 +511,34 @@ fn scalar(key: &str) -> bool {
             | "reloads"
     )
 }
+fn sensor(key: &str) -> bool {
+    matches!(key, "temperature" | "sensorLabel" | "fan" | "voltage")
+}
+fn valid_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
+}
+fn valid_sensor(row: &Row) -> bool {
+    if !sensor(&row.field) {
+        return row.chip.is_none() && row.title.is_none();
+    }
+    row.chip.as_deref().is_some_and(valid_name)
+        && row.label.as_deref().is_some_and(valid_name)
+        && match row.title.as_deref() {
+            Some(t) => row.field == "sensorLabel" && valid_name(t),
+            None => row.field != "sensorLabel",
+        }
+}
 fn valid(rows: &[Row], group: Group) -> bool {
     let mut seen = BTreeSet::new();
     rows.len() <= 768
+        && rows.iter().filter(|r|r.field=="engine").count()<=1
         && rows.iter().filter(|r|r.field=="thermal").count()<=6
         && rows.iter().filter(|r| r.field == "killed").count() <= 10
         && rows.iter().filter(|r| r.field == "cn").count() <= 64
         && rows.iter().filter(|r| r.field == "service").count() <= 8
         && rows.iter().all(|row| {
             group.queries().iter().any(|(k, _)| *k == row.field)
+                && valid_sensor(row)
                 && row.label.is_none() == scalar(&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
@@ -485,12 +553,12 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     .label
                     .as_ref()
                     .is_none_or(|s| s.len() <= 256 && !s.chars().any(char::is_control))
-                && row.value.is_none_or(|n| n.is_finite() && n >= 0.)
+                && row.value.is_none_or(|n| n.is_finite() && (n >= 0. || matches!(row.field.as_str(),"temperature"|"voltage")))
                 && (row.field=="rx")==row.peer.is_some()
                 && (row.field=="cn")==row.sans.is_some()
                 && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)
                 // Two certs for the same names may coexist during renewal.
-                && (row.field=="cn" || seen.insert((&row.field, &row.label)))
+                && (row.field=="cn" || seen.insert((&row.field,&row.chip,&row.label)))
         })
 }
 #[derive(Default)]
@@ -524,6 +592,23 @@ impl Projection {
             .iter()
             .filter_map(|r| Some((r.label.as_deref()?, r.sans.as_deref()?, r.value?)))
     }
+    pub fn sensors<'a>(
+        &'a self,
+        field: &'a str,
+    ) -> impl Iterator<Item = ((&'a str, &'a str), f64)> {
+        self.0
+            .iter()
+            .filter(move |row| row.field == field)
+            .filter_map(|row| Some(((row.chip.as_deref()?, row.label.as_deref()?), row.value?)))
+    }
+    pub fn sensor_labels(&self) -> impl Iterator<Item = ((&str, &str), &str)> {
+        self.0.iter().filter_map(|row| {
+            Some((
+                (row.chip.as_deref()?, row.label.as_deref()?),
+                row.title.as_deref()?,
+            ))
+        })
+    }
     pub fn bars(&self, name: &str) -> Vec<(&str, f64)> {
         let mut bars: Vec<_> = self
             .0
@@ -556,6 +641,25 @@ mod tests {
             &json!({"status":"success","data":{"resultType":"vector","result":rows}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn hardware_discards_unreviewed_labels() {
+        let q = Summary::build(super::super::Daily::now(1800000000).unwrap());
+        let sample = json!({"metric":{"projection":"sensorLabel","chip":"board","sensor":"fan1","label":"Quiet","instance":"private"},"value":[1800000000,"1"]});
+        let raw = q.project(&body(json!([sample]))).unwrap();
+        assert!(!String::from_utf8_lossy(&raw).contains("private"));
+        let projection = q.reply(&raw).unwrap();
+        assert_eq!(
+            projection.sensor_labels().next(),
+            Some((("board", "fan1"), "Quiet"))
+        );
+        assert!(q.project(&body(json!([sample, sample]))).is_none());
+        assert!(q
+            .reply(br#"[{"field":"fan","chip":"b","label":"fan1","title":"injected","value":0}]"#)
+            .is_none());
+        assert!(q
+            .reply(br#"[{"field":"fan","chip":"b","label":"fan1","value":-1}]"#)
+            .is_none());
     }
     #[test]
     fn every_tag_round_trips() {

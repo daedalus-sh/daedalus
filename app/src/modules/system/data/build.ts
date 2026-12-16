@@ -14,6 +14,8 @@ import { type Hardware, hostFacts } from '../../../lib/dashboard/host-facts'
  * down: every temperature, every rpm and every watt on this page is live.
  */
 export type BuildData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   hardware: Hardware
   /** Board sensors, named by the chip's own labels rather than by `temp3`. */
   temps: { label: string; value: number }[]
@@ -63,6 +65,24 @@ function labelled(
 }
 
 export async function loadBuild(ctx: Ctx): Promise<BuildData> {
+  if (ctx.prom.controllerSystem === 'build') {
+    const { hardware } = await hostFacts()
+    return {
+      hardware,
+      metricsState: 'pending',
+      temps: [],
+      fans: [],
+      volts: [],
+      gpu: {
+        powerWatts: null,
+        packageWatts: null,
+        frequencyMhz: null,
+        clients: null,
+        busiestEngine: null,
+      },
+      cpu: { tempC: null, usagePct: null, frequencyMhz: null },
+    }
+  }
   const [facts, temps, fans, volts, labels, gpu, engines, cpu] = await Promise.all([
     hostFacts(),
     ctx.prom.vector('node_hwmon_temp_celsius'),

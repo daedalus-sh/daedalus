@@ -18,6 +18,7 @@
       "system.memory.metrics"
       "system.disks.metrics"
       "system.host.metrics"
+      "system.build.metrics"
       "network.proxy.daily"
       "network.proxy.summary"
       "network.general.history"

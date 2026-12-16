@@ -33,6 +33,7 @@ pub(super) struct Inputs {
     history: Option<PathBuf>,
     postgres: Option<PathBuf>,
     host: Option<PathBuf>,
+    build: Option<PathBuf>,
     memory: Option<PathBuf>,
     disks: Option<PathBuf>,
     garage: Option<PathBuf>,
@@ -50,6 +51,7 @@ impl Inputs {
             history: socket("HISTORY"),
             postgres: socket("POSTGRES"),
             host: socket("HOST_METRICS"),
+            build: socket("BUILD_METRICS"),
             memory: socket("MEMORY"),
             disks: socket("DISKS"),
             garage: socket("GARAGE"),
@@ -243,6 +245,7 @@ pub(super) async fn compose(
 
 mod current;
 mod database;
+mod hardware;
 mod history;
 mod inbound;
 mod instant;

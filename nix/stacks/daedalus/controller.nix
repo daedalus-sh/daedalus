@@ -37,6 +37,7 @@ let
     "system.memory.metrics" = "MEMORY";
     "system.disks.metrics" = "DISKS";
     "system.host.metrics" = "HOST_METRICS";
+    "system.build.metrics" = "BUILD_METRICS";
     "network.proxy.daily" = "DAILY";
     "network.proxy.summary" = "SUMMARY";
     "network.general.history" = "HISTORY";

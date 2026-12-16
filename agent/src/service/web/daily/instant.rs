@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum Tab {
     Postgres,
     Garage,
+    Build,
     Memory,
     Disks,
 }
@@ -11,6 +12,7 @@ impl Tab {
     pub(super) fn select(inputs: &Inputs, input: &Value) -> Option<(Self, PathBuf)> {
         [
             (Self::Postgres, &inputs.postgres),
+            (Self::Build, &inputs.build),
             (Self::Memory, &inputs.memory),
             (Self::Disks, &inputs.disks),
             (Self::Garage, &inputs.garage),
@@ -23,7 +25,7 @@ impl Tab {
     }
     pub(super) fn module(self) -> &'static str {
         match self {
-            Self::Memory | Self::Disks => "system",
+            Self::Build | Self::Memory | Self::Disks => "system",
             Self::Garage | Self::Postgres => "database",
         }
     }
@@ -31,6 +33,7 @@ impl Tab {
         match self {
             Self::Postgres => "postgres",
             Self::Disks => "disks",
+            Self::Build => "build",
             Self::Memory => "memory",
             Self::Garage => "garage",
         }
@@ -39,6 +42,7 @@ impl Tab {
         match self {
             Self::Postgres => "postgres-",
             Self::Disks => "disks-",
+            Self::Build => "build-",
             Self::Memory => "memory-",
             Self::Garage => "garage-",
         }
@@ -47,6 +51,7 @@ impl Tab {
         let q = match self {
             Self::Postgres => Summary::postgres(time),
             Self::Garage => Summary::garage(time),
+            Self::Build => Summary::build(time),
             Self::Memory => Summary::memory(time),
             Self::Disks => Summary::disks(time),
         };
@@ -56,6 +61,11 @@ impl Tab {
                 && match self {
                     Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
                     Self::Postgres => data["databases"] == json!([]) && data["totals"].is_object(),
+                    Self::Build =>
+                        data["hardware"].is_object()
+                            && ["temps", "volts", "fans"]
+                                .iter()
+                                .all(|key| data[*key] == json!([])),
                     Self::Memory =>
                         data["capped"] == json!([])
                             && data["topMemory"] == json!([])
@@ -71,6 +81,7 @@ impl Tab {
         data["metricsAsOf"] = json!(time.as_of());
         match self {
             Self::Postgres => database::postgres(data, &p),
+            Self::Build => hardware::populate(data, &p),
             Self::Memory => system::memory(data, &p),
             Self::Disks => system::disks(data, &p)?,
             Self::Garage => database::garage(data, &p, time)?,
