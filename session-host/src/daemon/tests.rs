@@ -193,9 +193,16 @@ fn a_terminal_that_does_not_read_cannot_pin_writes_or_the_revocation() {
         &daemon,
         dir.path(),
         &node(&a),
-        &["sh", "-c", "stty raw -echo; exec sleep 60"],
+        &[
+            "sh",
+            "-c",
+            "stty raw -echo && : > raw-ready && exec sleep 60",
+        ],
     ));
-    std::thread::sleep(Duration::from_millis(500));
+    // Before raw mode the line discipline can discard the entire write.
+    wait_for("terminal did not enter raw mode", || {
+        dir.path().join("raw-ready").exists()
+    });
 
     let mut stuck = daemon.pty_input(id, vec![b'x'; 512 * 1024]).unwrap();
     std::thread::sleep(Duration::from_millis(1500));
