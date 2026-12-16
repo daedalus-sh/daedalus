@@ -23,7 +23,11 @@ pub fn run() -> io::Result<()> {
         })
 }
 
-async fn input<T>(address: &str, endpoint: Endpoint, project: fn(&[u8]) -> Option<T>) -> Input<T> {
+async fn input<T>(
+    address: &str,
+    endpoint: Endpoint<'_>,
+    project: fn(&[u8]) -> Option<T>,
+) -> Input<T> {
     timeout(Duration::from_secs(2), fetch(address, endpoint))
         .await
         .ok()

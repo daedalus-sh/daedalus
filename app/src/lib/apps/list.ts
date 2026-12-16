@@ -28,13 +28,11 @@ export async function loadAppList(ctx: Ctx) {
   const manifest = new Map(entries.map((m) => [m.name, m]))
   const records = rows.map((r) => asDeclared(r, manifest.get(r.name)))
   const { sites: EXTERNAL_APPS, status: offboxStatus } = await offbox(ctx)
+  const selected = ctx.prom.controllerMetric === 'apps-list'
   const [statuses, applyStatus, icons, externalIcons, workspaces, deploys] = await Promise.all([
     // Degrades per-app rather than rejecting, so a prometheus outage costs
     // the status column, not the page.
-    appStatuses(
-      ctx,
-      records.map((r) => r.name),
-    ),
+    appStatuses(ctx, selected ? [] : records.map((r) => r.name)),
     readApplyStatus(ctx),
     // Resolved per app, in parallel, and cached for an hour in that module —
     // so this costs one round of probes after a restart and nothing after.
@@ -56,6 +54,7 @@ export async function loadAppList(ctx: Ctx) {
   ])
 
   return {
+    ...(selected ? { metricsState: 'pending' } : {}),
     applyStatus,
     // The off-box projects (GitHub Pages / Vercel), as the two platforms
     // report them, plus two probed facts — whether the site serves an

@@ -51,6 +51,7 @@ let
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
     "app.database.metrics" = "APP_DATABASE";
+    "app.status.metrics" = "APP_STATUS";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";

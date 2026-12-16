@@ -61,6 +61,20 @@ const selections = [
 ] as const
 export function registrySelection(id: string, input: unknown, challenge: string) {
   if (
+    id === 'apps.list' &&
+    (input === undefined || input === null) &&
+    /^apps-list-[0-9a-f]{32}$/.test(challenge)
+  )
+    return 'apps-list'
+  if (
+    id === 'apps.get' &&
+    isRecord(input) &&
+    Object.keys(input).length === 1 &&
+    isAppName(input.name) &&
+    /^apps-get-[0-9a-f]{32}$/.test(challenge)
+  )
+    return 'apps-get'
+  if (
     id === 'registry.app_tab' &&
     isRecord(input) &&
     Object.keys(input).length === 3 &&

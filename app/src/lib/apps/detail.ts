@@ -41,9 +41,10 @@ export async function loadAppDetail(ctx: Ctx, data: { name: string }) {
   // its name.
   const repo = appRepo(box, record.name)
 
+  const selected = ctx.prom.controllerMetric === 'apps-get'
   const [statuses, applyStatus, deploy, pullBroken, publishing, hasIcon, workspaces, deployShot] =
     await Promise.all([
-      appStatuses(ctx, [name]),
+      appStatuses(ctx, selected ? [] : [name]),
       readApplyStatus(ctx),
       lastDeploy(name),
       pullFailing(name),
@@ -64,6 +65,7 @@ export async function loadAppDetail(ctx: Ctx, data: { name: string }) {
   })
 
   return {
+    ...(selected ? { metricsState: 'pending' } : {}),
     applyStatus,
     repo,
     workspace: workspaceFor(repo, workspaces.data),

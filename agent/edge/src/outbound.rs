@@ -15,7 +15,8 @@ fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
     .ok()
 }
 
-pub(super) enum Endpoint {
+pub(super) enum Endpoint<'a> {
+    Apps(&'a daedalus_queries::app_status::Batch, bool),
     Daily(Daily),
     History(daedalus_queries::history::History),
     Summary(daedalus_queries::summary::Summary),
@@ -23,17 +24,18 @@ pub(super) enum Endpoint {
     Overview,
     Routers,
 }
-pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
+pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
     let limit = if matches!(endpoint, Endpoint::Routers) {
         daedalus_queries::service::ROUTER_BODY
     } else if matches!(endpoint, Endpoint::History(_)) {
         daedalus_queries::history::RESPONSE
-    } else if matches!(endpoint, Endpoint::Summary(_)) {
+    } else if matches!(endpoint, Endpoint::Summary(_) | Endpoint::Apps(..)) {
         daedalus_queries::summary::MAX_RESPONSE
     } else {
         MAX_BODY
     };
     let (host, path) = match endpoint {
+        Endpoint::Apps(batch, history) => ("prometheus:9090", batch.path(history)?),
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),

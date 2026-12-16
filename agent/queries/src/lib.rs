@@ -2,6 +2,7 @@
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
 pub mod actions;
+pub mod app_status;
 pub mod history;
 mod monitoring;
 pub mod release;

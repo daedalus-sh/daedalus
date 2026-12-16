@@ -63,6 +63,12 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     client.read_exact(&mut frame).await?;
     // APP: is a dedicated frame family. Consume and validate its fixed
     // suffix before the cancellation reader competes for the socket.
+    use daedalus_queries::app_status;
+    let mut suffix = [0; app_status::SIZE];
+    let rows = &frame[..8] == app_status::CURRENT || &frame[..8] == app_status::HISTORY;
+    if rows {
+        client.read_exact(&mut suffix).await?;
+    }
     let app = if frame.starts_with(b"APP:") {
         let mut bytes = [0; daedalus_queries::scope::SIZE];
         client.read_exact(&mut bytes).await?;
@@ -78,7 +84,13 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
-        if let Some(name) = app {
+        if rows {
+            let (batch, history) = app_status::Batch::decode(frame, &suffix, now)?;
+            batch.project(
+                history,
+                &fetch(address, Endpoint::Apps(&batch, history)).await?,
+            )
+        } else if let Some(name) = app {
             if let Some(q) = Summary::decode_app(frame, now, name) {
                 q.project(&fetch(address, Endpoint::Summary(q)).await?)
             } else {

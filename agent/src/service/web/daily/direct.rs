@@ -2,6 +2,7 @@
 use super::*;
 
 pub(super) enum Target {
+    Roster(roster::Target),
     Status(status::Target),
     App(app::Target),
     Images,
@@ -10,6 +11,15 @@ pub(super) enum Target {
 impl Target {
     pub(super) fn select(inputs: &Inputs, msg: &Envelope) -> Option<(PathBuf, Self)> {
         let (path, target) = match msg.id.as_str() {
+            "apps.list" if msg.input.is_null() => {
+                (&inputs.roster, Self::Roster(roster::Target::List))
+            }
+            "apps.get" if msg.input.as_object()?.len() == 1 => (
+                &inputs.roster,
+                Self::Roster(roster::Target::One(daedalus_queries::scope::Name::parse(
+                    msg.input["name"].as_str()?,
+                )?)),
+            ),
             "registry.app_tab" => {
                 let (path, target) = app::Target::select(inputs, &msg.input)?;
                 (path, Self::App(target))
@@ -22,6 +32,7 @@ impl Target {
     }
     pub(super) fn prefix(&self) -> &'static str {
         match self {
+            Self::Roster(roster) => roster.prefix(),
             Self::Status(status) => status.prefix(),
             Self::App(app) => app.prefix(),
             Self::Images => "registry-images-",
@@ -35,6 +46,7 @@ impl Target {
         time: Daily,
     ) -> Result<Value> {
         let q = match self {
+            Self::Roster(roster) => return roster.populate(data, path, time).await,
             Self::Status(status) => return status.populate(data, path, time).await,
             Self::App(app) => return app.populate(data, path, time).await,
             Self::Images => {

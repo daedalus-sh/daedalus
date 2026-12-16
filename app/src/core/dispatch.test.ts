@@ -51,6 +51,18 @@ it('requires exact no-argument registry operations and distinct challenges', () 
     registrySelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
   ).toBe('registry-packages')
 })
+it('keeps registry lists and single app scopes distinct', () => {
+  const nonce = 'b'.repeat(32)
+  const list = 'apps-list-' + nonce
+  const detail = 'apps-get-' + nonce
+  expect(registrySelection('apps.list', undefined, list)).toBe('apps-list')
+  expect(registrySelection('apps.list', {}, list)).toBeUndefined()
+  expect(registrySelection('apps.list', undefined, detail)).toBeUndefined()
+  expect(registrySelection('apps.get', { name: 'demo' }, detail)).toBe('apps-get')
+  expect(registrySelection('apps.get', { name: 'demo' }, list)).toBeUndefined()
+  expect(registrySelection('apps.get', { name: 'other|demo' }, detail)).toBeUndefined()
+  expect(registrySelection('apps.get', { name: 'demo', extra: true }, detail)).toBeUndefined()
+})
 it('binds app metrics to the exact validated tab', () => {
   const input = { tab: 'overview', name: 'demo', accessWindow: '7d' }
   const challenge = 'app-overview-' + 'b'.repeat(32)
