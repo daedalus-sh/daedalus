@@ -271,6 +271,55 @@ module.exports = function cachedPackagesPlugin(config, options) {
     return inFlight;
   }
 
+  // Counts describe the files on disk. Reading every version of every
+  // manifest to build UI cards here can exceed the dashboard deadline.
+  // Cache only the inventory. Access is evaluated on every request.
+  let inventory;
+  let scanning;
+  async function countPackage(name) {
+    try {
+      const entries = await fsp.readdir(path.join(storageDir, name), {
+        withFileTypes: true,
+      });
+      if (!entries.some((e) => e.isFile() && e.name === 'package.json')) {
+        return null;
+      }
+      const heldVersions = entries.filter(
+        (e) => e.isFile() && e.name.endsWith('.tgz')
+      ).length;
+      return { name, heldVersions };
+    } catch (err) {
+      // A package may disappear between listing the root and its files.
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async function readInventory(storage) {
+    const [names, published] = await Promise.all([
+      scanNames(),
+      storage.getLocalDatabase(),
+    ]);
+    if (!Array.isArray(published)) throw new Error('invalid publish list');
+    const cards = await mapPool(names, READ_CONCURRENCY, countPackage);
+    inventory = {
+      at: Date.now(),
+      cards: cards.filter(Boolean),
+      privateNames: new Set(published.map((pkg) => pkg.name)),
+    };
+    return inventory;
+  }
+
+  function stats(storage) {
+    if (inventory && Date.now() - inventory.at < ttlMs) return inventory;
+    if (!scanning) {
+      scanning = readInventory(storage).finally(() => {
+        scanning = null;
+      });
+    }
+    return scanning;
+  }
+
   function allowed(auth, name, remoteUser) {
     return new Promise((resolve) => {
       try {
@@ -380,17 +429,13 @@ module.exports = function cachedPackagesPlugin(config, options) {
       // cap and cannot separate published from cached.
       app.get(ROUTE_STATS, webToken, async (req, res, next) => {
         try {
-          const { cards, privateNames } = await collect(storage, req);
+          const { cards, privateNames } = await stats(storage);
           const visible = await filterAllowed(auth, cards, req);
           const cached = visible.filter((card) => !privateNames.has(card.name));
           res.json({
             published: visible.length - cached.length,
-            // Unique package names, which is what the UI lists. NOT the
-            // same as the number of versions held, and not even the same
-            // as the number of packages holding anything: resolving a
-            // dependency tree caches a manifest whether or not a tarball
-            // is ever pulled, so `cached` counts some packages that are
-            // metadata only. `cachedWithTarball` is the stricter reading.
+            // A regular manifest file counts even without a tarball or
+            // a renderable latest version. Search still requires a card.
             cached: cached.length,
             cachedVersions: cached.reduce(
               (sum, card) => sum + (card.heldVersions || 0),
