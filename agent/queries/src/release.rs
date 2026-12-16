@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
 pub struct Numeric<'a> {
-    pub prefix: &'a str,
+    /// None accepts the common GitHub forms with or without a leading v.
+    pub prefix: Option<&'a str>,
     pub segments: usize,
+    pub optional_patch: bool,
     pub same_major: bool,
 }
 #[derive(Clone, Copy, Debug)]
@@ -37,8 +39,10 @@ impl Numeric<'_> {
             return None;
         }
         let mut digits = raw.split('.');
-        for part in &mut parts[..self.segments] {
-            let s = digits.next()?;
+        for (i, part) in parts[..self.segments].iter_mut().enumerate() {
+            let Some(s) = digits.next() else {
+                return (self.optional_patch && self.segments == 3 && i == 2).then_some(parts);
+            };
             if !s.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
@@ -58,11 +62,11 @@ impl Numeric<'_> {
         let installed = running.and_then(|v| self.version(v));
         let mut sorted = BTreeMap::new();
         for row in rows {
-            let Some(version) = row
-                .tag
-                .strip_prefix(self.prefix)
-                .and_then(|s| self.version(s))
-            else {
+            let numeric = match self.prefix {
+                Some(prefix) => row.tag.strip_prefix(prefix),
+                None => Some(row.tag.strip_prefix('v').unwrap_or(row.tag)),
+            };
+            let Some(version) = numeric.and_then(|s| self.version(s)) else {
                 continue;
             };
             if self.same_major && installed.is_some_and(|n| n[0] != version[0]) {
@@ -114,7 +118,8 @@ mod tests {
     #[test]
     fn prerelease_notes_are_kept_without_recommending_them() {
         let rule = Numeric {
-            prefix: "n8n@",
+            prefix: Some("n8n@"),
+            optional_patch: false,
             segments: 3,
             same_major: true,
         };
@@ -145,7 +150,8 @@ mod tests {
     #[test]
     fn builds_unknown_running_and_ambiguous_tags() {
         let rule = Numeric {
-            prefix: "v",
+            prefix: Some("v"),
+            optional_patch: false,
             segments: 4,
             same_major: false,
         };

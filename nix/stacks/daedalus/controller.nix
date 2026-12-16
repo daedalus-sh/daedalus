@@ -177,9 +177,11 @@ let
   edge = pkgs.rustPlatform.buildRustPackage {
     pname = "daedalus-edge";
     version = (builtins.fromTOML (builtins.readFile ../../../agent/edge/Cargo.toml)).package.version;
+    sourceRoot = "source/agent";
     src = lib.fileset.toSource {
-      root = ../../../agent;
+      root = ../../..;
       fileset = lib.fileset.unions [
+        ../../../app/src/modules/monitoring/feeds.json
         ../../../agent/Cargo.toml
         ../../../agent/Cargo.lock
         ../../../agent/core/Cargo.toml

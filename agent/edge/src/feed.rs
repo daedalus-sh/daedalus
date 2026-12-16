@@ -10,21 +10,42 @@ use std::{
 };
 
 const MAX_BODY: usize = 4 * 1024 * 1024;
-const PAGE: usize = 60;
+const MAX_PAGE: usize = 60;
 const FRESH: u64 = 180;
 const STALE: u64 = 3600;
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Source {
-    component: &'static str,
-    repo: &'static str,
+    repo: String,
+    #[serde(default)]
+    same_major: bool,
+    #[serde(default)]
+    optional_patch: bool,
+    // Some feeds include large asset lists. Reduce the request size there
+    // without weakening the response byte limit for every source.
+    page_size: Option<usize>,
 }
 
-// Same public binding as monitoring/releases.ts. The running pin and the
-// digest of a deployed image belong to the component inventory, never here.
-const ALLOY: Source = Source {
-    component: "alloy",
-    repo: "grafana/alloy",
-};
+const MONITORING: &str = include_str!("../../../app/src/modules/monitoring/feeds.json");
+
+fn source(component: &str) -> io::Result<Source> {
+    let mut sources: std::collections::BTreeMap<String, Source> = serde_json::from_str(MONITORING)?;
+    sources
+        .remove(component)
+        .filter(|s| valid_repo(&s.repo) && (1..=MAX_PAGE).contains(&s.page_size()))
+        .ok_or_else(|| io::Error::other("unknown or invalid release source"))
+}
+
+fn valid_repo(repo: &str) -> bool {
+    let valid = |s: &str| {
+        !matches!(s, "" | "." | "..")
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+    };
+    repo.split_once('/')
+        .is_some_and(|(owner, name)| valid(owner) && valid(name))
+}
 
 #[derive(Debug, Deserialize)]
 struct Release {
@@ -48,6 +69,19 @@ enum Failure {
     Unavailable,
 }
 impl Source {
+    fn page_size(&self) -> usize {
+        self.page_size.unwrap_or(MAX_PAGE)
+    }
+
+    fn rule(&self) -> Numeric<'static> {
+        Numeric {
+            prefix: None,
+            segments: 3,
+            optional_patch: self.optional_patch,
+            same_major: self.same_major,
+        }
+    }
+
     fn decode(&self, reader: impl Read, more: bool) -> Result<Page, Failure> {
         let mut bytes = Vec::new();
         reader
@@ -60,7 +94,7 @@ impl Source {
         let mut rows: Vec<Release> =
             serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
         let prefix = format!("https://github.com/{}/releases/tag/", self.repo);
-        if rows.len() > PAGE
+        if rows.len() > self.page_size()
             || rows.iter().any(|r| {
                 r.tag_name.trim().is_empty()
                     || r.tag_name.len() > 256
@@ -79,7 +113,7 @@ impl Source {
         {
             return Err(Failure::Invalid);
         }
-        let more = more || rows.len() == PAGE;
+        let more = more || rows.len() == self.page_size();
         rows.retain(|r| !r.draft);
         Ok(Page {
             releases: rows,
@@ -96,8 +130,9 @@ impl Source {
             .redirects(0)
             .build();
         let url = format!(
-            "https://api.github.com/repos/{}/releases?per_page={PAGE}",
-            self.repo
+            "https://api.github.com/repos/{}/releases?per_page={}",
+            self.repo,
+            self.page_size()
         );
         let response = match client
             .get(&url)
@@ -244,13 +279,19 @@ impl Cache {
 
 pub fn check() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(2).collect();
+    let (component, args) = match args.as_slice() {
+        [flag, id, rest @ ..] if flag == "--component" => (id.as_str(), rest),
+        [flag] if flag == "--component" => return Err(io::Error::other("missing component")),
+        rest => ("alloy", rest),
+    };
+    let source = source(component)?;
     if !matches!(args.len(), 0 | 1 | 3) {
         return Err(io::Error::other(
-            "usage: --check-feed [VERSION [PIN RUNNING]]",
+            "usage: --check-feed [--component ID] [VERSION [PIN RUNNING]]",
         ));
     }
-    if let [_, pin, live] = args.as_slice() {
-        if !pin.starts_with("docker.io/grafana/alloy@sha256:") {
+    if let [_, pin, live] = args {
+        if component != "alloy" || !pin.starts_with("docker.io/grafana/alloy@sha256:") {
             return Err(io::Error::other("unexpected component"));
         }
         println!("artifact={:?}", release::artifact(pin, Some(live), None));
@@ -259,7 +300,7 @@ pub fn check() -> io::Result<()> {
     let start = Instant::now();
     let read = || {
         cache
-            .read(|| start.elapsed().as_secs(), || true, || ALLOY.fetch())
+            .read(|| start.elapsed().as_secs(), || true, || source.fetch())
             .map_err(|e| io::Error::other(format!("release check failed: {e:?}")))
     };
     let cold = read()?;
@@ -270,23 +311,20 @@ pub fn check() -> io::Result<()> {
     if let Some(installed) = args.first() {
         // Operator-only evidence, never accepted as a URL or a source.
         let running = installed.strip_prefix('v').unwrap_or(installed);
-        let range = Numeric {
-            prefix: "v",
-            segments: 3,
-            same_major: false,
-        }
-        .range(
-            warm.page.releases.iter().map(|row| release::Release {
-                tag: &row.tag_name,
-                link: &row.html_url,
-                prerelease: row.prerelease,
-                notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
-            }),
-            Some(running),
-            warm.page.more,
-            warm.failed_refresh.is_some(),
-        )
-        .map_err(io::Error::other)?;
+        let range = source
+            .rule()
+            .range(
+                warm.page.releases.iter().map(|row| release::Release {
+                    tag: &row.tag_name,
+                    link: &row.html_url,
+                    prerelease: row.prerelease,
+                    notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
+                }),
+                Some(running),
+                warm.page.more,
+                warm.failed_refresh.is_some(),
+            )
+            .map_err(io::Error::other)?;
         if range.stale || !range.running_known {
             return Err(io::Error::other("release comparison unavailable"));
         }
@@ -308,8 +346,8 @@ pub fn check() -> io::Result<()> {
         .count();
     println!(
         "{} {} releases={} stable={stable} notes={notes} partial={} age={}s",
-        ALLOY.component,
-        ALLOY.repo,
+        component,
+        source.repo,
         warm.page.releases.len(),
         warm.page.more,
         warm.age

@@ -1,0 +1,26 @@
+{
+  "grafana": {
+    "repo": "grafana/grafana",
+    "sameMajor": true
+  },
+  "prometheus": {
+    "repo": "prometheus/prometheus"
+  },
+  "loki": {
+    "repo": "grafana/loki",
+    "pageSize": 30
+  },
+  "alloy": {
+    "repo": "grafana/alloy"
+  },
+  "gatus": {
+    "repo": "TwiN/gatus"
+  },
+  "healthchecks": {
+    "repo": "healthchecks/healthchecks",
+    "optionalPatch": true
+  },
+  "mcp-grafana": {
+    "repo": "grafana/mcp-grafana"
+  }
+}

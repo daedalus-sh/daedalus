@@ -1,6 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
+import { monitoringGap } from './gap'
 
 // The Metrics tab: prometheus about itself — its targets (and why the dead
 // ones are dead), the TSDB's size and reach, and the binary's own version.
@@ -59,7 +60,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     // land between the 3.13.x ones — but both are major 3, so the filter would
     // not touch them; what keeps them out is that they sort BELOW what is
     // running and so are simply not "behind".
-    gap: await versionGap('prometheus/prometheus', version),
+    gap: await monitoringGap('prometheus', version),
     targetsUp: targets.up,
     targetsDown: targets.down,
     down: targets.list,

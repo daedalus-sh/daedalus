@@ -1,9 +1,9 @@
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts, type JobRun } from '../../../lib/dashboard/host-facts'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
-import { TWO_OR_THREE } from '../../../lib/release-tags'
+import { monitoringGap } from './gap'
 
 // The Jobs tab: healthchecks' roster joined to the monitoredJobs registry and
 // the host's timer table. The fetches are loadJobs; the join and the ranking
@@ -86,7 +86,7 @@ export async function loadJobs(ctx: Ctx): Promise<JobsData> {
     // healthchecks numbers its releases with two segments — `v4.2`, `v4.1.1`
     // — so the default three-segment pattern matches none of them and would
     // report a project with 60 published releases as having none at all.
-    versionGap('healthchecks/healthchecks', running.version, { tag: TWO_OR_THREE }),
+    monitoringGap('healthchecks', running.version),
     hostFacts(),
   ])
 

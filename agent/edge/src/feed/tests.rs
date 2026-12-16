@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 const ROW: &str = r#"[{"tag_name":"v1.23.0","html_url":"https://github.com/grafana/alloy/releases/tag/v1.23.0","draft":false,"prerelease":false,"body":"notes","other":"discard"}]"#;
 fn good() -> Result<Page, Failure> {
-    ALLOY.decode(ROW.as_bytes(), false)
+    source("alloy").unwrap().decode(ROW.as_bytes(), false)
 }
 #[test]
 fn projection() {
@@ -20,16 +20,26 @@ fn projection() {
         " ".repeat(MAX_BODY + 1),
     ] {
         assert_eq!(
-            ALLOY.decode(raw.as_bytes(), false).unwrap_err(),
+            source("alloy")
+                .unwrap()
+                .decode(raw.as_bytes(), false)
+                .unwrap_err(),
             Failure::Invalid
         );
     }
-    assert!(ALLOY
+    assert!(source("alloy")
+        .unwrap()
         .decode(ROW.replacen("false", "true", 1).as_bytes(), true)
         .unwrap()
         .releases
         .is_empty());
-    assert!(ALLOY.decode(b"[]".as_slice(), true).unwrap().more);
+    assert!(
+        source("alloy")
+            .unwrap()
+            .decode(b"[]".as_slice(), true)
+            .unwrap()
+            .more
+    );
 }
 #[test]
 fn retry_and_refusal() {
@@ -140,4 +150,63 @@ fn last_allowed_response_still_obeys_reset() {
         .unwrap()
         .failed_refresh
         .is_none())
+}
+
+#[test]
+fn only_declared_components_can_select_a_destination() {
+    for id in [
+        "alloy",
+        "grafana",
+        "prometheus",
+        "loki",
+        "gatus",
+        "healthchecks",
+        "mcp-grafana",
+    ] {
+        let rule = source(id).unwrap().rule();
+        assert_eq!(rule.same_major, id == "grafana");
+        assert_eq!(rule.optional_patch, id == "healthchecks");
+    }
+    for id in ["grafana/alloy", "../alloy", "https://example.org", ""] {
+        assert!(source(id).is_err());
+    }
+    for repo in ["../path", "a/..", "a/b/c", "a/%2e", "/b", "a/b?query"] {
+        assert!(!valid_repo(repo));
+    }
+}
+
+#[test]
+fn monitoring_versions_keep_the_source_tag() {
+    let row = |tag| release::Release {
+        tag,
+        link: "",
+        prerelease: false,
+        notes: None,
+    };
+    let rows = [row("4.3"), row("v4.3.1"), row("5.0.0")];
+    let health = source("healthchecks")
+        .unwrap()
+        .rule()
+        .range(rows, Some("4.3.0"), false, false)
+        .unwrap();
+    assert_eq!(health.installed.unwrap().tag, "4.3");
+    assert_eq!(health.newer.len(), 2);
+    let grafana = source("grafana")
+        .unwrap()
+        .rule()
+        .range(rows, Some("4.3.0"), false, false)
+        .unwrap();
+    assert!(grafana.installed.is_none());
+    assert_eq!(grafana.latest_seen.unwrap().tag, "v4.3.1");
+}
+
+#[test]
+fn reduced_page_is_still_partial_without_a_link_header() {
+    let loki = source("loki").unwrap();
+    assert_eq!(loki.page_size(), 30);
+    let row = ROW[1..ROW.len() - 1].replace("grafana/alloy", "grafana/loki");
+    let rows = |count| format!("[{}]", vec![row.as_str(); count].join(","));
+    assert!(loki.decode(rows(30).as_bytes(), false).unwrap().more);
+    assert!(loki.decode(rows(31).as_bytes(), false).is_err());
+    assert!(loki.decode(io::repeat(b' '), false).is_err());
 }

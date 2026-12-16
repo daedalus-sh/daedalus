@@ -41,6 +41,7 @@ on:
   pull_request:
     paths:
       - "agent/**"
+      - "app/src/modules/monitoring/feeds.json"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
       - ".github/workflows/agent.yml"
@@ -48,6 +49,7 @@ on:
     branches: [main]
     paths:
       - "agent/**"
+      - "app/src/modules/monitoring/feeds.json"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
       - ".github/workflows/agent.yml"

@@ -1,8 +1,9 @@
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { type DeliveryRead, loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
 import { basicAuth, getJson } from '../../../lib/http'
+import { monitoringGap } from './gap'
 
 // The Alerts tab: Grafana's ruler (every rule here is Grafana-managed), where
 // a firing alert goes, and the mail relay read back out of Loki — the one
@@ -75,7 +76,7 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
   // publishes them interleaved by date: 13.1.3, then 13.0.6, then 12.4.8. A box
   // on 13.x compared against the flat list is told it is behind a 12.x patch,
   // which is not an upgrade in any sense.
-  const gap = await versionGap('grafana/grafana', health?.version ?? null, { sameMajor: true })
+  const gap = await monitoringGap('grafana', health?.version ?? null)
 
   return {
     gap,
@@ -111,7 +112,5 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
 /** The read-only MCP server's pin, or null on a host that runs none. */
 async function mcpServer(): Promise<AlertsData['mcp']> {
   const version = await imageTag('mcp-grafana')
-  return version === null
-    ? null
-    : { version, gap: await versionGap('grafana/mcp-grafana', version) }
+  return version === null ? null : { version, gap: await monitoringGap('mcp-grafana', version) }
 }
