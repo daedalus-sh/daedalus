@@ -53,7 +53,7 @@ function assetFor(version: string, t: LemonadeTarget): Result<(name: string) => 
     return { ok: true, value: (n) => n === name }
   }
   if (/debian|ubuntu/i.test(t.osName)) {
-    const re = new RegExp(`^lemonade-server_${v}-[a-z]+\\d*_${arch.deb}\\.deb$`)
+    const re = new RegExp(`^lemonade-server_${v}-(?:debian|ubuntu)\\d*_${arch.deb}\\.deb$`)
     return { ok: true, value: (n) => re.test(n) }
   }
   return {
@@ -75,9 +75,17 @@ export function pickLemonadeAsset(
   if (version === undefined) return { ok: false, reason: `${release.tag} is not a release tag` }
   const test = assetFor(version, target)
   if (!test.ok) return test
-  const asset = release.assets.find((a) => test.value(a.name))
+  const matches = release.assets.filter((a) => test.value(a.name))
+  if (matches.length > 1) return { ok: false, reason: 'multiple installers match this machine' }
+  const asset = matches[0]
   if (asset === undefined) {
     return { ok: false, reason: `${release.tag} has no installer for this machine` }
+  }
+  if (asset.url !== `${LEMONADE_RELEASES}${release.tag}/${asset.name}`) {
+    return {
+      ok: false,
+      reason: `the URL is not one of ${release.tag}'s assets matching the installer name`,
+    }
   }
   const sha256 = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest ?? '')?.[1]?.toLowerCase()
   if (sha256 === undefined) {

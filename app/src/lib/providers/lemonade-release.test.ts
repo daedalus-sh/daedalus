@@ -107,6 +107,20 @@ describe('the asset a machine installs', () => {
     expect(file(pickLemonadeAsset(RELEASE, on({ os: 'freebsd' })))).toMatch(/freebsd/)
   })
 
+  it('refuses ambiguous packages in either order and unrelated distro labels', () => {
+    const target = on({ osName: 'Ubuntu' })
+    const deb = (label: string) => asset(`lemonade-server_2026.40.0-${label}_amd64.deb`)
+    const assets = [deb('debian13'), deb('ubuntu24')]
+    for (const list of [assets, [...assets].reverse(), [deb('other')]]) {
+      expect(pickLemonadeAsset({ tag: TAG, assets: list }, target).ok).toBe(false)
+    }
+  })
+
+  it('requires the URL to name the selected file even on the same release', () => {
+    const wrong = { ...asset('lemonade.msi'), url: asset('lemonade-server-minimal.msi').url }
+    expect(pickLemonadeAsset({ tag: TAG, assets: [wrong] }, on({ os: 'windows' })).ok).toBe(false)
+  })
+
   it('refuses an asset GitHub publishes without a SHA-256 digest', () => {
     const bare: LemonadeRelease = { tag: TAG, assets: [asset('lemonade.msi', null)] }
     expect(file(pickLemonadeAsset(bare, on({ os: 'windows' })))).toMatch(/no SHA-256 digest/)

@@ -8,6 +8,7 @@
 pub mod api;
 pub mod link;
 pub mod metrics_page;
+pub mod providers;
 pub mod root;
 pub mod rotation;
 pub mod session_host;
