@@ -1,0 +1,141 @@
+use super::*;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+const ROW: &str = r#"[{"tag_name":"v1.23.0","html_url":"https://github.com/grafana/alloy/releases/tag/v1.23.0","draft":false,"prerelease":false,"body":"notes","other":"discard"}]"#;
+fn good() -> Result<Page, Failure> {
+    ALLOY.decode(ROW.as_bytes(), false)
+}
+#[test]
+fn projection() {
+    let page = good().unwrap();
+    assert_eq!(page.releases[0].tag_name, "v1.23.0");
+    assert_eq!(page.releases[0].body.as_deref(), Some("notes"));
+    for raw in [
+        ROW.replace("github.com", "example.org"),
+        ROW.replace("grafana/", "other/"),
+        ROW.replace("tag_name", "unknown"),
+        ROW.replace("tag/v", "tag/../v"),
+        "{}".into(),
+        " ".repeat(MAX_BODY + 1),
+    ] {
+        assert_eq!(
+            ALLOY.decode(raw.as_bytes(), false).unwrap_err(),
+            Failure::Invalid
+        );
+    }
+    assert!(ALLOY
+        .decode(ROW.replacen("false", "true", 1).as_bytes(), true)
+        .unwrap()
+        .releases
+        .is_empty());
+    assert!(ALLOY.decode(b"[]".as_slice(), true).unwrap().more);
+}
+#[test]
+fn retry_and_refusal() {
+    assert_eq!(
+        classify(403, None, Some(0), Some(500), 100),
+        Err(Failure::Quota(400))
+    );
+    assert_eq!(
+        classify(429, Some(900), Some(0), Some(500), 100),
+        Err(Failure::Quota(900))
+    );
+    for status in [401, 403, 404] {
+        assert_eq!(classify(status, None, None, None, 0), Err(Failure::Revoked))
+    }
+    for status in [301, 302, 307, 308] {
+        assert_eq!(classify(status, None, None, None, 0), Err(Failure::Invalid))
+    }
+}
+#[test]
+fn stale_is_marked_expired_is_absent() {
+    let cache = Cache::default();
+    let read = |t, reply| cache.read(|| t, || true, reply);
+    assert!(read(0, good as fn() -> Result<Page, Failure>).is_ok());
+    let stale = read(FRESH, || Err(Failure::Quota(5000))).unwrap();
+    assert_eq!(
+        (stale.age, stale.failed_refresh),
+        (FRESH, Some(Failure::Quota(5000)))
+    );
+    assert!(read(STALE, || panic!()).unwrap().failed_refresh.is_some());
+    assert!(matches!(
+        read(STALE + 1, || panic!()),
+        Err(Failure::Quota(_))
+    ));
+    assert!(read(FRESH + 5000, good).unwrap().failed_refresh.is_none());
+}
+#[test]
+fn revoked_even_on_warm_hit_or_during_fetch() {
+    let cache = Cache::default();
+    let allow = AtomicBool::new(true);
+    let granted = || allow.load(SeqCst);
+    cache.read(|| 0, granted, good).unwrap();
+    allow.store(false, SeqCst);
+    assert!(matches!(
+        cache.read(|| 1, granted, || panic!()),
+        Err(Failure::Revoked)
+    ));
+    allow.store(true, SeqCst);
+    assert!(matches!(
+        cache.read(
+            || 2,
+            granted,
+            || {
+                allow.store(false, SeqCst);
+                good()
+            }
+        ),
+        Err(Failure::Revoked)
+    ));
+    assert!(cache.read(|| 3, || true, || Err(Failure::Invalid)).is_err());
+    cache.read(|| 40, || true, good).unwrap();
+    assert!(matches!(
+        cache.read(|| 400, || true, || Err(Failure::Revoked)),
+        Err(Failure::Revoked)
+    ));
+    assert!(cache
+        .read(|| 401, || true, || Err(Failure::Unavailable))
+        .is_err());
+}
+#[test]
+fn concurrent_refresh_coalesces() {
+    let cache = Cache::default();
+    let calls = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..16 {
+            s.spawn(|| {
+                cache
+                    .read(
+                        || 100,
+                        || true,
+                        || {
+                            calls.fetch_add(1, SeqCst);
+                            std::thread::sleep(Duration::from_millis(10));
+                            good()
+                        },
+                    )
+                    .unwrap();
+            });
+        }
+    });
+    assert_eq!(calls.load(SeqCst), 1)
+}
+
+#[test]
+fn last_allowed_response_still_obeys_reset() {
+    let cache = Cache::default();
+    let mut page = good().unwrap();
+    page.backoff = Some(600);
+    cache.read(|| 0, || true, || Ok(page)).unwrap();
+    assert_eq!(
+        cache
+            .read(|| FRESH, || true, || panic!())
+            .unwrap()
+            .failed_refresh,
+        Some(Failure::Quota(600))
+    );
+    assert!(cache
+        .read(|| 600, || true, good)
+        .unwrap()
+        .failed_refresh
+        .is_none())
+}

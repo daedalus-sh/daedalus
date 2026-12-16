@@ -18,3 +18,5 @@ http-body-util = "0.1"
 serde_json = {version="1",features=["raw_value"]}
 sha2 = "0.10"
 subtle = "2"
+serde = { version = "1", features = ["derive"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }

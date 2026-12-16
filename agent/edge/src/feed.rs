@@ -1,0 +1,272 @@
+//! Dormant, operator-only public release check. No web route, installation
+//! token, arbitrary destination or update decision. One bounded cache cell
+//! per registered source and credential generation. Run on a blocking worker.
+use serde::Deserialize;
+use std::{
+    io::{self, Read},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+const MAX_BODY: usize = 4 * 1024 * 1024;
+const PAGE: usize = 60;
+const FRESH: u64 = 180;
+const STALE: u64 = 3600;
+
+struct Source {
+    component: &'static str,
+    repo: &'static str,
+}
+
+// Same public binding as monitoring/releases.ts. The running pin and the
+// digest of a deployed image belong to the component inventory, never here.
+const ALLOY: Source = Source {
+    component: "alloy",
+    repo: "grafana/alloy",
+};
+
+#[derive(Debug, Deserialize)]
+struct Release {
+    tag_name: String,
+    html_url: String,
+    body: Option<String>,
+    draft: bool,
+    prerelease: bool,
+}
+#[derive(Debug)]
+struct Page {
+    releases: Vec<Release>,
+    more: bool,
+    backoff: Option<u64>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Failure {
+    Revoked,
+    Quota(u64),
+    Invalid,
+    Unavailable,
+}
+impl Source {
+    fn decode(&self, reader: impl Read, more: bool) -> Result<Page, Failure> {
+        let mut bytes = Vec::new();
+        reader
+            .take(MAX_BODY as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Failure::Unavailable)?;
+        if bytes.len() > MAX_BODY {
+            return Err(Failure::Invalid);
+        }
+        let mut rows: Vec<Release> =
+            serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
+        let prefix = format!("https://github.com/{}/releases/tag/", self.repo);
+        if rows.len() > PAGE
+            || rows.iter().any(|r| {
+                r.tag_name.trim().is_empty()
+                    || r.tag_name.len() > 256
+                    || r.tag_name.chars().any(char::is_control)
+                    || r.html_url.len() > 2048
+                    || !r.html_url.strip_prefix(&prefix).is_some_and(|tag| {
+                        !tag.is_empty()
+                            && !tag.contains(['?', '#', '\\'])
+                            && !tag.chars().any(char::is_whitespace)
+                            && !tag.split('/').any(|seg| matches!(seg, "." | ".."))
+                    })
+            })
+        {
+            return Err(Failure::Invalid);
+        }
+        let more = more || rows.len() == PAGE;
+        rows.retain(|r| !r.draft);
+        Ok(Page {
+            releases: rows,
+            more,
+            backoff: None,
+        })
+    }
+
+    fn fetch(&self) -> Result<Page, Failure> {
+        let client = ureq::AgentBuilder::new()
+            .https_only(true)
+            .try_proxy_from_env(false)
+            .timeout(Duration::from_secs(6))
+            .redirects(0)
+            .build();
+        let url = format!(
+            "https://api.github.com/repos/{}/releases?per_page={PAGE}",
+            self.repo
+        );
+        let response = match client
+            .get(&url)
+            .set("User-Agent", "daedalus-release-reader")
+            .set("Accept", "application/vnd.github+json")
+            .call()
+        {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(_) => return Err(Failure::Unavailable),
+        };
+        let epoch = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Failure::Unavailable)?
+            .as_secs();
+        let seconds = |key: &str| response.header(key).and_then(|v| v.parse::<u64>().ok());
+        classify(
+            response.status(),
+            seconds("Retry-After"),
+            seconds("X-RateLimit-Remaining"),
+            seconds("X-RateLimit-Reset"),
+            epoch,
+        )?;
+        let more = response
+            .header("Link")
+            .is_some_and(|v| v.contains("rel=\"next\""));
+        // The final allowed request still has a useful body. Remember the
+        // budget independently so expiry cannot spend another request.
+        let backoff = if seconds("X-RateLimit-Remaining") == Some(0) {
+            Some(
+                seconds("X-RateLimit-Reset")
+                    .unwrap_or(0)
+                    .saturating_sub(epoch)
+                    .max(60),
+            )
+        } else {
+            None
+        };
+        let mut page = self.decode(response.into_reader(), more)?;
+        page.backoff = backoff;
+        Ok(page)
+    }
+}
+fn classify(
+    status: u16,
+    retry: Option<u64>,
+    remaining: Option<u64>,
+    reset: Option<u64>,
+    now: u64,
+) -> Result<(), Failure> {
+    match status {
+        200 => Ok(()),
+        429 | 403 if status == 429 || retry.is_some() || remaining == Some(0) => {
+            let until = reset.unwrap_or(0).saturating_sub(now);
+            Err(Failure::Quota(retry.unwrap_or(0).max(until).max(60)))
+        }
+        401 | 403 | 404 => Err(Failure::Revoked),
+        500..=599 => Err(Failure::Unavailable),
+        _ => Err(Failure::Invalid),
+    }
+}
+
+#[derive(Default)]
+struct Cell {
+    page: Option<(u64, Arc<Page>)>,
+    failure: Option<(u64, Failure)>,
+}
+#[derive(Default)]
+struct Cache(Mutex<Cell>);
+struct Snapshot {
+    page: Arc<Page>,
+    age: u64,
+    failed_refresh: Option<Failure>,
+}
+impl Cache {
+    // The cell lock coalesces cold and stale reads for this source only.
+    // Check current authority even on hits, and again after a slow fetch.
+    fn read(
+        &self,
+        clock: impl Fn() -> u64,
+        allowed: impl Fn() -> bool,
+        fetch: impl FnOnce() -> Result<Page, Failure>,
+    ) -> Result<Snapshot, Failure> {
+        let mut cell = self.0.lock().map_err(|_| Failure::Unavailable)?;
+        if !allowed() {
+            *cell = Cell::default();
+            return Err(Failure::Revoked);
+        }
+        let now = clock();
+        if let Some((at, page)) = &cell.page {
+            if let Some(age) = now.checked_sub(*at).filter(|age| *age < FRESH) {
+                return Ok(Snapshot {
+                    page: page.clone(),
+                    age,
+                    failed_refresh: None,
+                });
+            }
+        }
+        let error = if let Some((_, e)) = cell.failure.filter(|(until, _)| now < *until) {
+            e
+        } else {
+            let result = fetch();
+            let at = clock();
+            if !allowed() || matches!(result, Err(Failure::Revoked)) {
+                *cell = Cell::default();
+                return Err(Failure::Revoked);
+            }
+            match result {
+                Ok(value) => {
+                    let page = Arc::new(value);
+                    cell.page = Some((at, page.clone()));
+                    cell.failure = page
+                        .backoff
+                        .map(|seconds| (at.saturating_add(seconds), Failure::Quota(seconds)));
+                    return Ok(Snapshot {
+                        page,
+                        age: 0,
+                        failed_refresh: None,
+                    });
+                }
+                Err(e) => {
+                    let delay = if let Failure::Quota(seconds) = e {
+                        seconds
+                    } else {
+                        30
+                    };
+                    cell.failure = Some((at.saturating_add(delay), e));
+                    e
+                }
+            }
+        };
+        if let Some((at, page)) = &cell.page {
+            if let Some(age) = clock().checked_sub(*at).filter(|age| *age <= STALE) {
+                return Ok(Snapshot {
+                    page: page.clone(),
+                    age,
+                    failed_refresh: Some(error),
+                });
+            }
+        }
+        cell.page = None;
+        Err(error)
+    }
+}
+
+pub fn check() -> io::Result<()> {
+    let cache = Cache::default();
+    let start = Instant::now();
+    let read = || {
+        cache
+            .read(|| start.elapsed().as_secs(), || true, || ALLOY.fetch())
+            .map_err(|e| io::Error::other(format!("release check failed: {e:?}")))
+    };
+    let cold = read()?;
+    let warm = read()?;
+    if !Arc::ptr_eq(&cold.page, &warm.page) || warm.failed_refresh.is_some() {
+        return Err(io::Error::other("invalid cache hit"));
+    }
+    let stable = warm.page.releases.iter().filter(|r| !r.prerelease).count();
+    let notes = warm
+        .page
+        .releases
+        .iter()
+        .filter(|r| r.body.as_ref().is_some_and(|b| !b.trim().is_empty()))
+        .count();
+    println!(
+        "{} {} releases={} stable={stable} notes={notes} partial={} age={}s",
+        ALLOY.component,
+        ALLOY.repo,
+        warm.page.releases.len(),
+        warm.page.more,
+        warm.age
+    );
+    Ok(())
+}
+#[cfg(test)]
+mod tests;

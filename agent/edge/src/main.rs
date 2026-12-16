@@ -1,6 +1,7 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
 mod daily;
+mod feed;
 mod ingress;
 mod mcp;
 mod outbound;
@@ -15,6 +16,12 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
+    if role.as_deref() == Some("--check-feed") {
+        if std::env::var_os("DAEDALUS_INGRESS").is_some() {
+            return Err(io::Error::other("conflicting edge roles"));
+        }
+        return feed::check();
+    }
     if role.as_deref() == Some("--check-metrics") {
         return UnixStream::connect(daily::SOCKET).map(drop);
     }
