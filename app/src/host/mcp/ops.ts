@@ -216,7 +216,7 @@ export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: bo
       `{container=${ctx.loki.quote(container)}} ${selector.slice(selector.indexOf('}') + 1)}`,
       hours * 60,
       30,
-      'required',
+      { container },
     )
     const shapes = new Map<string, number>()
     for (const e of entries) {
@@ -257,7 +257,7 @@ export async function searchLogs(
     `{container=${ctx.loki.quote(input.container)}}${filter}`,
     input.hours * 60,
     input.limit,
-    'required',
+    { container: input.container },
   )
   return untrusted(
     entries.map((e) => ({

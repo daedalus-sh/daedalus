@@ -57,15 +57,17 @@ export async function lokiVector(
   label: string,
   mode: 'required' | 'optional' = 'optional',
 ): Promise<{ label: string; value: number }[]> {
-  const body = await getJson<{ status?: string; data?: { result?: VectorResult[] } }>(
-    `${LOKI()}/loki/api/v1/query?query=${encodeURIComponent(query)}`,
-    {},
-    LOKI_ATTEMPT_MS,
-  )
+  const body = await getJson<{
+    warnings?: unknown[]
+    status?: string
+    data?: { result?: VectorResult[] }
+  }>(`${LOKI()}/loki/api/v1/query?query=${encodeURIComponent(query)}`, {}, LOKI_ATTEMPT_MS)
   const rows = body?.data?.result
   if (
     mode === 'required' &&
     (body?.status !== 'success' ||
+      (body.warnings !== undefined &&
+        (!Array.isArray(body.warnings) || body.warnings.length !== 0)) ||
       !Array.isArray(rows) ||
       rows.some(
         (r) =>
@@ -73,7 +75,8 @@ export async function lokiVector(
           !Array.isArray(r.value) ||
           typeof r.value[1] !== 'string' ||
           !r.value[1].trim() ||
-          !Number.isFinite(Number(r.value[1])),
+          !Number.isSafeInteger(Number(r.value[1])) ||
+          Number(r.value[1]) < 0,
       ))
   ) {
     throw new Error('Loki count unavailable. The result is unknown.')
@@ -130,17 +133,53 @@ export async function lokiStreams(
  */
 export async function lokiStreamsOrNull(
   query: string,
-  opts: { minutes: number; limit: number },
+  opts: { minutes: number; limit: number; container?: string },
 ): Promise<LokiStream[] | null> {
   const end = Date.now() * 1e6
   const start = end - opts.minutes * 60 * 1e9
-  const body = await getJson<{ status?: string; data?: { result?: LokiStream[] } }>(
+  const body = await getJson<{
+    warnings?: unknown[]
+    status?: string
+    data?: { result?: LokiStream[] }
+  }>(
     `${LOKI()}/loki/api/v1/query_range?query=${encodeURIComponent(query)}` +
       `&start=${String(start)}&end=${String(end)}&limit=${String(opts.limit)}&direction=backward`,
     {},
     LOKI_ATTEMPT_MS,
   )
   if (body?.status !== 'success' || !Array.isArray(body.data?.result)) return null
+  // Check the labels before flattening. A partial or unrelated response
+  // must never be turned into an empty search or a sample of another app.
+  if (opts.container !== undefined) {
+    if (
+      body.warnings !== undefined &&
+      (!Array.isArray(body.warnings) || body.warnings.length !== 0)
+    )
+      return null
+    let remaining = opts.limit
+    for (const s of body.data.result) {
+      if (
+        s?.stream?.container !== opts.container ||
+        !Array.isArray(s.values) ||
+        !s.values.length ||
+        s.values.length > remaining
+      )
+        return null
+      remaining -= s.values.length
+      for (const pair of s.values) {
+        if (
+          !Array.isArray(pair) ||
+          pair.length !== 2 ||
+          typeof pair[0] !== 'string' ||
+          !/^\d{1,20}$/.test(pair[0]) ||
+          typeof pair[1] !== 'string'
+        )
+          return null
+        const stamp = BigInt(pair[0])
+        if (stamp < BigInt(start) || stamp > BigInt(end)) return null
+      }
+    }
+  }
   return body.data.result
 }
 
@@ -174,24 +213,10 @@ export async function lokiEntries(
   query: string,
   minutes = 60 * 24 * 30,
   limit = 40,
-  mode: 'required' | 'optional' = 'optional',
+  scope?: { container: string },
 ): Promise<{ at: number; line: string }[]> {
-  const streams = await lokiStreamsOrNull(query, { minutes, limit })
-  if (
-    mode === 'required' &&
-    (!streams ||
-      streams.some(
-        (s) =>
-          !Array.isArray(s?.values) ||
-          s.values.some(
-            (v) =>
-              !Array.isArray(v) ||
-              typeof v[0] !== 'string' ||
-              !/^\d+$/.test(v[0]) ||
-              typeof v[1] !== 'string',
-          ),
-      ))
-  ) {
+  const streams = await lokiStreamsOrNull(query, { minutes, limit, ...scope })
+  if (scope && !streams) {
     throw new Error('Loki logs unavailable. The result is unknown.')
   }
   return (
