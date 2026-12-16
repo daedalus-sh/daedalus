@@ -146,7 +146,11 @@ export async function secretChanges(): Promise<Set<string>> {
   return moved
 }
 
-export async function nodesChange(): Promise<{ text: string; changed: boolean; fields: string[] }> {
+export async function nodesChange(): Promise<{
+  text: string | null
+  changed: boolean
+  fields: string[]
+}> {
   const { readFile } = await import('node:fs/promises')
   const { join } = await import('node:path')
   const { env } = await import('./env')
@@ -155,11 +159,17 @@ export async function nodesChange(): Promise<{ text: string; changed: boolean; f
 
   const wanted = await nodesForFile()
   const text = renderNodesFile(wanted)
+  // Every registry Apply includes nodes.json, even for unrelated edits.
+  // Keep the preview usable but never give the writer replacement bytes
+  // when we cannot understand the file it would overwrite.
+  const blocked = (reason: string) => ({ text: null, changed: true, fields: [reason] })
   let committedText: string | null = null
   try {
     committedText = await readFile(join(env.get('SITE_PATH'), 'nodes.json'), 'utf8')
-  } catch {
-    committedText = null
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      return blocked('Cannot read nodes.json. Check file access before applying.')
+    }
   }
   if (committedText === text) return { text, changed: false, fields: [] }
   // No file and no machines say the same thing to nix (platform/site.nix
@@ -176,7 +186,9 @@ export async function nodesChange(): Promise<{ text: string; changed: boolean; f
       ]),
     )
   } catch {
-    before = new Map()
+    return blocked(
+      'Invalid or unsupported nodes.json. Check the file and engine version before applying.',
+    )
   }
   const fields: string[] = []
   for (const n of wanted) {
@@ -213,48 +225,53 @@ export async function commitSwitch(): Promise<boolean> {
 
 type ApplyInput = WithCtx & { actor: string }
 
-const apply = defineFlow<ApplyInput, { changed: { name: string; fields: string[] }[] }, 'noop'>(
-  gate,
-  {
-    prepare: async ({ ctx, actor }) => {
-      const { toRegistryExport } = await import('../lib/apps/manifest-map')
-      const { startApply, summarise } = await import('./apply')
-      const { renderRegistryFile } = await import('../lib/registry-file')
-      const { renderSiteMeta } = await import('../core/site')
+const apply = defineFlow<
+  ApplyInput,
+  { changed: { name: string; fields: string[] }[] },
+  'noop' | 'unavailable'
+>(gate, {
+  prepare: async ({ ctx, actor }) => {
+    const { toRegistryExport } = await import('../lib/apps/manifest-map')
+    const { startApply, summarise } = await import('./apply')
+    const { renderRegistryFile } = await import('../lib/registry-file')
+    const { renderSiteMeta } = await import('../core/site')
 
-      const { records, site, nodesFile, changed } = await currentChanges()
-      if (changed.length === 0) {
-        return { ok: false, code: 'noop', reason: 'nothing to apply' }
-      }
+    const { records, site, nodesFile, changed } = await currentChanges()
+    const nodesText = nodesFile.text
+    if (nodesText === null) {
+      return { ok: false, code: 'unavailable', reason: nodesFile.fields.join(' ') }
+    }
+    if (changed.length === 0) {
+      return { ok: false, code: 'noop', reason: 'nothing to apply' }
+    }
 
-      return {
-        ok: true,
-        value: { changed },
-        publish: async () => {
-          const started = await startApply(ctx, {
-            // Finished files, not data structures: the host agent writes these
-            // bytes verbatim and never parses them. apps.json and nodes.json
-            // always — their renders are idempotent and the agent reports
-            // no-change; site.json only when its desired document differs from
-            // the committed one; README.md and daedalus.json always — the README
-            // is rendered from the document, and the point of the stamp is that
-            // every write into the directory says which engine made it.
-            files: {
-              'apps.json': renderRegistryFile(toRegistryExport(records)),
-              'nodes.json': nodesFile.text,
-              ...(site.changes.length > 0 ? { 'site.json': site.render.after } : {}),
-              ...(await renderSiteMeta(site.desired, actor)),
-            },
-            summary: summarise(changed),
-            actor,
-            commit: await commitSwitch(),
-          })
-          return started.ok ? started.id : started
-        },
-      }
-    },
+    return {
+      ok: true,
+      value: { changed },
+      publish: async () => {
+        const started = await startApply(ctx, {
+          // Finished files, not data structures: the host agent writes these
+          // bytes verbatim and never parses them. apps.json and nodes.json
+          // always — their renders are idempotent and the agent reports
+          // no-change; site.json only when its desired document differs from
+          // the committed one; README.md and daedalus.json always — the README
+          // is rendered from the document, and the point of the stamp is that
+          // every write into the directory says which engine made it.
+          files: {
+            'apps.json': renderRegistryFile(toRegistryExport(records)),
+            'nodes.json': nodesText,
+            ...(site.changes.length > 0 ? { 'site.json': site.render.after } : {}),
+            ...(await renderSiteMeta(site.desired, actor)),
+          },
+          summary: summarise(changed),
+          actor,
+          commit: await commitSwitch(),
+        })
+        return started.ok ? started.id : started
+      },
+    }
   },
-)
+})
 
 export function runApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
   return apply({ ctx, actor })

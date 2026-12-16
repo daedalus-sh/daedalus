@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -122,6 +122,22 @@ function idOf(outcome: ApplyOutcome): string {
 }
 
 describe('an apply', () => {
+  it('distinguishes an unreadable machine file from a first Apply', async () => {
+    const { runApply } = await flow()
+    await mkdir(join(site, 'nodes.json'))
+    expect(await runApply(ctx, 'santiago')).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(started).toEqual([])
+  })
+  it.each(['{', '{"schemaVersion":2,"nodes":[]}', '{"schemaVersion":1,"nodes":[null]}'])(
+    'refuses to overwrite incompatible machine data (%s) even for an app change',
+    async (contents) => {
+      const { runApply, nodesChange } = await flow()
+      await writeFile(join(site, 'nodes.json'), contents)
+      expect(await runApply(ctx, 'santiago')).toMatchObject({ ok: false, code: 'unavailable' })
+      expect(started).toEqual([])
+      expect((await nodesChange()).fields.join(' ')).toContain('nodes.json')
+    },
+  )
   it('starts the root helper’s apply with the rendered files and what to record', async () => {
     const { runApply } = await flow()
     expect(idOf(await runApply(ctx, 'santiago'))).toBe('r1')
