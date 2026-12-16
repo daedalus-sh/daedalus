@@ -80,3 +80,6 @@ mod manifest;
 
 #[path = "site/offers.rs"]
 mod offers;
+
+#[path = "site/mesh.rs"]
+mod mesh;
