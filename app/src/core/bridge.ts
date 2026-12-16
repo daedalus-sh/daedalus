@@ -1,6 +1,9 @@
 // This flag belongs to the async call tree entered by the Unix listener.
 // It is never taken from a header, a cookie or a browser request.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isAccessWindow } from '../lib/access-window'
+import { isAppName } from '../lib/hostname'
+import { isRecord } from '../lib/is-record'
 
 const bridge = new AsyncLocalStorage<boolean>()
 export const onControllerSocket = () => bridge.getStore() === true
@@ -57,6 +60,18 @@ const selections = [
   ['database', 'garage-', 'garage', 'garage'],
 ] as const
 export function registrySelection(id: string, input: unknown, challenge: string) {
+  if (
+    id === 'registry.app_tab' &&
+    isRecord(input) &&
+    Object.keys(input).length === 3 &&
+    isAccessWindow(input.accessWindow) &&
+    isAppName(input.name)
+  ) {
+    if (input.tab === 'overview' && /^app-overview-[0-9a-f]{32}$/.test(challenge))
+      return 'app-overview'
+    if (input.tab === 'database' && /^app-database-[0-9a-f]{32}$/.test(challenge))
+      return 'app-database'
+  }
   if (input !== null && input !== undefined) return undefined
   if (id === 'registry.images_tab' && /^registry-images-[0-9a-f]{32}$/.test(challenge))
     return 'registry-images'

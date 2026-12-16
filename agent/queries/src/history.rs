@@ -11,6 +11,8 @@ pub enum Chart {
     Matrix,
     Proton,
     Metrics,
+    App(super::scope::Name),
+    AppDb(super::scope::Name),
     Players,
     Library,
     Host,
@@ -40,6 +42,8 @@ impl Chart {
                 3600,
                 &[("seriesTrend", "prometheus_tsdb_head_series")],
             ),
+            App(_)=>(b"APP:USE\n",3600,120,super::resources::APP.history),
+            AppDb(_)=>(b"APP:DBH\n",30*86400,43200,&[("sizeTrend",r#"pg_database_size_bytes{datname="@app"}"#)]),
             Players=>(b"PLAYERS\n",86400,300,&[("online","max(minecraft_status_players_online_count)")]),
             Library=>(b"TVMONTH\n",30*86400,43200,&[("growth","node_filesystem_size_bytes{mountpoint=@mount} - node_filesystem_avail_bytes{mountpoint=@mount}")]),
             Outbound => (
@@ -165,6 +169,19 @@ impl History {
     pub fn encode(self) -> [u8; 16] {
         super::frame(self.0.spec().0, self.1)
     }
+    pub fn scope(self) -> Option<super::scope::Name> {
+        match self.0 {
+            App(name) | AppDb(name) => Some(name),
+            _ => None,
+        }
+    }
+    pub fn decode_app(frame: [u8; 16], now: u64, name: super::scope::Name) -> Option<Self> {
+        [App(name), AppDb(name)].into_iter().find_map(|chart| {
+            super::decode(chart.spec().0, frame, now)
+                .filter(|t| *t >= chart.spec().1)
+                .map(|end| Self(chart, end))
+        })
+    }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
             Players, Library, Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound,
@@ -183,7 +200,7 @@ impl History {
     ) -> Option<String> {
         let (_, width, step, queries) = self.0.spec();
         let root = matches!(self.0, Library).then_some(super::StorageRoot::Tv);
-        let query = super::encoded_group(queries, root, resolve)?;
+        let query = super::encoded_group(queries, self.scope(), root, resolve)?;
         Some(format!(
             "/api/v1/query_range?query={query}&start={}&end={}&step={step}",
             self.1.checked_sub(width)?,

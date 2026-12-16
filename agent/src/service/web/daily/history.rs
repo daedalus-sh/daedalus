@@ -4,7 +4,7 @@ use daedalus_queries::history::{Chart, History, Lines, LIMIT as HISTORY_LIMIT};
 pub(super) async fn chart(path: &Path, time: Daily, chart: Chart) -> (&'static str, Lines) {
     let q = History::new(chart, time);
     optional(Some(path.to_owned()), |socket| async move {
-        let body = read_fixed(socket, q.encode(), HISTORY_LIMIT).await?;
+        let body = read_scoped(socket, q.encode(), q.scope(), HISTORY_LIMIT).await?;
         q.reply(&body).context("invalid history")
     })
     .await

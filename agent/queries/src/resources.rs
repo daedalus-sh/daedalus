@@ -1,4 +1,4 @@
-//! One fixed group per authorized tab. No container selectors from requests.
+//! Fixed metric expressions. App names come from the validated scope.
 //! Both windows expand from the same list so a chart cannot select a
 //! different container from its gauge.
 type Queries = &'static [(&'static str, &'static str)];
@@ -7,7 +7,7 @@ pub(crate) struct ResourceQueries {
     pub history: Queries,
 }
 macro_rules! resources {
-    ($($key:literal => $container:literal),+ $(,)?) => {
+    ($($key:literal => $container:literal),+ $(,)? $(; $extra:expr)?) => {
         ResourceQueries{
             current:&[$(
                 (concat!($key,"Cpu"),concat!("rate(container_cpu_usage_seconds_total{name=\"",$container,"\"}[5m])")),
@@ -17,7 +17,7 @@ macro_rules! resources {
                 (concat!($key,"Pids"),concat!("container_pids{name=\"",$container,"\"}")),
                 (concat!($key,"PidsLimit"),concat!("container_pids_limit{name=\"",$container,"\"}")),
                 (concat!($key,"Oom"),concat!("container_oom_kills_total{name=\"",$container,"\"}")),
-            )+],
+            )+ $($extra,)?],
             history:&[$(
                 (concat!($key,"Cpu"),concat!("rate(container_cpu_usage_seconds_total{name=\"",$container,"\"}[5m])")),
                 (concat!($key,"Memory"),concat!("container_memory_usage_bytes{name=\"",$container,"\"}")),
@@ -30,4 +30,7 @@ pub(crate) const MATRIX: ResourceQueries = resources!(
     "whatsapp"=>"matrix-whatsapp",
     "linkedin"=>"matrix-linkedin",
 );
+pub(crate) const APP: ResourceQueries = resources!("app"=>"app-@app");
+pub(crate) const APP_PG: ResourceQueries =
+    resources!("app"=>"app-@app";("dbSize",r#"pg_database_size_bytes{datname="@app"}"#));
 pub(crate) const PROTON: ResourceQueries = resources!("proton"=>"proton-bridge");

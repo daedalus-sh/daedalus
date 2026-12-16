@@ -138,14 +138,27 @@ export async function loadAppTab(
 
   switch (tab) {
     case 'overview': {
+      const selected = ctx.prom.controllerMetric === 'app-overview'
       const [resources, dbSize, logs1h, build] = await Promise.all([
-        appResources(ctx, name).catch(() => NO_RESOURCES),
-        record.postgres ? databaseSize(ctx, name) : Promise.resolve(null),
+        selected ? NO_RESOURCES : appResources(ctx, name).catch(() => NO_RESOURCES),
+        !selected && record.postgres ? databaseSize(ctx, name) : Promise.resolve(null),
         logVolume(ctx, name),
         // The detection line is not worth the overview.
         overviewBuild(record.id).catch(() => null),
       ])
-      return { kind: 'overview', resources, dbSize, logs1h, build }
+      return {
+        kind: 'overview',
+        ...(selected
+          ? {
+              metricsState: 'pending',
+              metricsScope: { name: record.name, postgres: record.postgres },
+            }
+          : {}),
+        resources,
+        dbSize,
+        logs1h,
+        build,
+      }
     }
 
     case 'deployments': {
@@ -246,11 +259,19 @@ export async function loadAppTab(
       // Gated on the app actually having a database: without it every app
       // without postgres would pay for a round of queries to be told that
       // `pg_database_size_bytes{datname="…"}` matches nothing.
+      const selected = ctx.prom.controllerMetric === 'app-database'
       return {
         kind: 'database',
-        database: record.postgres
-          ? await appDatabase(ctx, name).catch(() => NO_DATABASE)
-          : NO_DATABASE,
+        ...(selected
+          ? {
+              metricsState: 'pending',
+              metricsScope: { name: record.name, postgres: record.postgres },
+            }
+          : {}),
+        database:
+          !selected && record.postgres
+            ? await appDatabase(ctx, name).catch(() => NO_DATABASE)
+            : NO_DATABASE,
       }
     }
 

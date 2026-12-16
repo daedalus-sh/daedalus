@@ -3,12 +3,17 @@ use super::*;
 
 pub(super) enum Target {
     Status(status::Target),
+    App(app::Target),
     Images,
     Packages,
 }
 impl Target {
     pub(super) fn select(inputs: &Inputs, msg: &Envelope) -> Option<(PathBuf, Self)> {
         let (path, target) = match msg.id.as_str() {
+            "registry.app_tab" => {
+                let (path, target) = app::Target::select(inputs, &msg.input)?;
+                (path, Self::App(target))
+            }
             "registry.images_tab" if msg.input.is_null() => (&inputs.images, Self::Images),
             "registry.packages_tab" if msg.input.is_null() => (&inputs.packages, Self::Packages),
             _ => (&inputs.status, Self::Status(status::Target::select(msg)?)),
@@ -18,6 +23,7 @@ impl Target {
     pub(super) fn prefix(&self) -> &'static str {
         match self {
             Self::Status(status) => status.prefix(),
+            Self::App(app) => app.prefix(),
             Self::Images => "registry-images-",
             Self::Packages => "registry-packages-",
         }
@@ -30,6 +36,7 @@ impl Target {
     ) -> Result<Value> {
         let q = match self {
             Self::Status(status) => return status.populate(data, path, time).await,
+            Self::App(app) => return app.populate(data, path, time).await,
             Self::Images => {
                 ensure!(
                     data["repositories"].is_array()

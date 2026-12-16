@@ -51,6 +51,27 @@ it('requires exact no-argument registry operations and distinct challenges', () 
     registrySelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
   ).toBe('registry-packages')
 })
+it('binds app metrics to the exact validated tab', () => {
+  const input = { tab: 'overview', name: 'demo', accessWindow: '7d' }
+  const challenge = 'app-overview-' + 'b'.repeat(32)
+  const run = (data: unknown) => registrySelection('registry.app_tab', data, challenge)
+  expect(run(input)).toBe('app-overview')
+  for (const patch of [
+    { name: 'bad|app' },
+    { tab: 'database' },
+    { accessWindow: '1y' },
+    { extra: true },
+  ])
+    expect(run({ ...input, ...patch })).toBeUndefined()
+  expect(
+    registrySelection(
+      'registry.app_tab',
+      { ...input, tab: 'database' },
+      challenge.replace('overview', 'database'),
+    ),
+  ).toBe('app-database')
+})
+
 describe('legacy operation boundary', () => {
   it('keeps socket provenance local to the request and checks privileges on every call', async () => {
     const [tcp, read, sensitive, write, stale] = await Promise.all([

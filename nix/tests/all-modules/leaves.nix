@@ -31,6 +31,8 @@
       "ai.gateway.metrics"
       "registry.images.metrics"
       "registry.packages.metrics"
+      "app.overview.metrics"
+      "app.database.metrics"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"

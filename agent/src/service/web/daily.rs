@@ -28,6 +28,8 @@ const CHALLENGE: &str = "x-controller-daily";
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    app_overview: Option<PathBuf>,
+    app_database: Option<PathBuf>,
     images: Option<PathBuf>,
     packages: Option<PathBuf>,
     status: Option<PathBuf>,
@@ -41,6 +43,8 @@ impl Inputs {
     pub(super) fn configured() -> Self {
         let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
         Self {
+            app_overview: socket("APP_OVERVIEW"),
+            app_database: socket("APP_DATABASE"),
             images: socket("REGISTRY_IMAGES"),
             packages: socket("REGISTRY_PACKAGES"),
             status: socket("STATUS_METRICS"),
@@ -233,6 +237,7 @@ pub(super) async fn compose(
     ))
 }
 
+mod app;
 mod current;
 mod database;
 mod direct;
@@ -263,7 +268,11 @@ async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
         }
     })
 }
-async fn read_fixed(socket: PathBuf, frame: [u8; 16], limit: usize) -> Result<Vec<u8>> {
+async fn read_fixed<const N: usize>(
+    socket: PathBuf,
+    frame: [u8; N],
+    limit: usize,
+) -> Result<Vec<u8>> {
     let mut edge = UnixStream::connect(socket).await?;
     ensure!(
         Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
@@ -275,8 +284,19 @@ async fn read_fixed(socket: PathBuf, frame: [u8; 16], limit: usize) -> Result<Ve
     ensure!(body.len() <= limit, "oversized projection");
     Ok(body)
 }
+async fn read_scoped(
+    socket: PathBuf,
+    header: [u8; 16],
+    name: Option<daedalus_queries::scope::Name>,
+    limit: usize,
+) -> Result<Vec<u8>> {
+    match name {
+        Some(app) => read_fixed(socket, app.frame(header), limit).await,
+        None => read_fixed(socket, header, limit).await,
+    }
+}
 async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
-    let body = read_fixed(socket, q.encode(), LIMIT).await?;
+    let body = read_scoped(socket, q.encode(), q.scope(), LIMIT).await?;
     q.reply(&body).context("invalid summary")
 }
 // This joins inventory for display only. It makes no TLS trust decisions.

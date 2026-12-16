@@ -42,6 +42,8 @@ enum Group {
     Minecraft,
     Images,
     Packages,
+    App(super::scope::Name, bool),
+    AppDb(super::scope::Name),
     Gateway,
     Downloads,
     Factorio,
@@ -177,6 +179,9 @@ impl Group {
             Group::Minecraft => b"MCPINGS\n",
             Group::Images => b"ZOTREPO\n",
             Group::Packages => b"NPMHTTP\n",
+            Group::App(_, false) => b"APP:CPU\n",
+            Group::App(_, true) => b"APP:CPD\n",
+            Group::AppDb(_) => b"APP:SQL\n",
             Group::Gateway => b"LLMSTAT\n",
             Group::Downloads => b"DLTUNNL\n",
             Group::Factorio => b"FACTRUN\n",
@@ -208,6 +213,9 @@ impl Group {
                 ("requestsPerHour",r#"sum(rate(traefik_service_requests_total{service=~"verdaccio.*"}[1h])) * 3600"#),
                 ("errorsPerHour",r#"sum(rate(traefik_service_requests_total{service=~"verdaccio.*",code=~"5.."}[1h])) * 3600"#),
             ],
+            Group::App(_,false)=>super::resources::APP.current,
+            Group::App(_,true)=>super::resources::APP_PG.current,
+            Group::AppDb(_)=>super::scope::DATABASE,
             Group::Gateway=>GATEWAY,
             Group::Downloads=>&[("vpn","min by (job) (gluetun_vpn_status)")],
             Group::Factorio=>&[("factorioUp",r#"max(container_up{name="factorio"})"#)],
@@ -365,6 +373,27 @@ impl Summary {
     pub fn packages(time: super::Daily) -> Self {
         Self(time.0, Group::Packages)
     }
+    pub fn app(time: super::Daily, name: super::scope::Name, postgres: bool) -> Self {
+        Self(time.0, Group::App(name, postgres))
+    }
+    pub fn app_db(time: super::Daily, name: super::scope::Name) -> Self {
+        Self(time.0, Group::AppDb(name))
+    }
+    pub fn scope(self) -> Option<super::scope::Name> {
+        match self.1 {
+            Group::App(name, _) | Group::AppDb(name) => Some(name),
+            _ => None,
+        }
+    }
+    pub fn decode_app(frame: [u8; 16], now: u64, name: super::scope::Name) -> Option<Self> {
+        [
+            Group::App(name, false),
+            Group::App(name, true),
+            Group::AppDb(name),
+        ]
+        .into_iter()
+        .find_map(|g| super::decode(g.tag(), frame, now).map(|end| Self(end, g)))
+    }
     pub fn gateway(time: super::Daily) -> Self {
         Self(time.0, Group::Gateway)
     }
@@ -435,7 +464,7 @@ impl Summary {
         };
         let url = format!(
             "/api/v1/query?query={}",
-            super::encoded_group(self.1.queries(), root, resolve)?
+            super::encoded_group(self.1.queries(), self.scope(), root, resolve)?
         );
         Some(format!("{url}&time={}", self.0))
     }
@@ -478,6 +507,7 @@ impl Summary {
                             "latSum" | "latCount" => "hashed_api_key",
                             "toolMean" => "model",
                             "storage" | "pulls" => "repo",
+                            "cluster" => "datname",
                             "reported" => "server_version",
                             "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
                             "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
@@ -583,6 +613,8 @@ fn scalar(group: Group, key: &str) -> bool {
         Group::Gateway => return matches!(key, "inFlight" | "overhead"),
         Group::Images => return !matches!(key, "storage" | "pulls"),
         Group::Packages => return true,
+        Group::App(..) => return true,
+        Group::AppDb(_) => return key != "cluster",
         Group::Minecraft => return key != "reported",
         Group::Factorio => return true,
         Group::Metrics => return key != "scrapes",
@@ -681,6 +713,7 @@ fn valid_sensor(row: &Row) -> bool {
 fn valid(rows: &[Row], group: Group) -> bool {
     let mut seen = BTreeSet::new();
     rows.len() <= 768
+        && rows.iter().filter(|r|r.field=="cluster").count()<=10
         && rows.iter().filter(|r|r.field=="expiry").count()<=1
         && ["scrapes","slowest","worst"].iter().all(|k|rows.iter().filter(|r|r.field==*k).count()<=8)
         && rows.iter().filter(|r|r.field=="engine").count()<=1
@@ -699,7 +732,8 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     "reported"|"probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),
-                    "storage"|"pulls"|"readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
+                    "cluster"|"storage"|"pulls"|"readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
+                    "sizeBytes"|"deadlocks" if matches!(group,Group::AppDb(_))=>true,
                     "sizeBytes"|"backends"|"hits"|"reads"|"commits"|"rollbacks"|"deadlocks"|"bytes"|"objects"|"unfinishedUploads"|"unfinishedBytes"|"quotaBytes"|"keys"|"incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
                     _=>true,
                 }
@@ -707,7 +741,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     .label
                     .as_ref()
                     .is_none_or(|s| s.len() <= 256 && !s.chars().any(char::is_control))
-                && row.value.is_none_or(|n| n.is_finite() && (n >= 0. || matches!(row.field.as_str(),"expiry"|"lagSeconds"|"temperature"|"voltage")))
+                && row.value.is_none_or(|n| n.is_finite() && (n >= 0. || (row.field=="connectionLimit" && n == -1.) || matches!(row.field.as_str(),"expiry"|"lagSeconds"|"temperature"|"voltage")))
                 && (row.field=="rx")==row.peer.is_some()
                 && (row.field=="cn")==row.sans.is_some()
                 && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)

@@ -61,12 +61,31 @@ pub fn run() -> io::Result<()> {
 async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 16];
     client.read_exact(&mut frame).await?;
+    // APP: is a dedicated frame family. Consume and validate its fixed
+    // suffix before the cancellation reader competes for the socket.
+    let app = if frame.starts_with(b"APP:") {
+        let mut bytes = [0; daedalus_queries::scope::SIZE];
+        client.read_exact(&mut bytes).await?;
+        Some(
+            daedalus_queries::scope::Name::decode(bytes)
+                .ok_or_else(|| io::Error::other("invalid app scope"))?,
+        )
+    } else {
+        None
+    };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
-        if let Some(q) = Daily::decode(frame, now) {
+        if let Some(name) = app {
+            if let Some(q) = Summary::decode_app(frame, now, name) {
+                q.project(&fetch(address, Endpoint::Summary(q)).await?)
+            } else {
+                let q = daedalus_queries::history::History::decode_app(frame, now, name)?;
+                q.project(&fetch(address, Endpoint::History(q)).await?)
+            }
+        } else if let Some(q) = Daily::decode(frame, now) {
             q.project(&fetch(address, Endpoint::Daily(q)).await?)
         } else if let Some(q) = daedalus_queries::history::History::decode(frame, now) {
             q.project(&fetch(address, Endpoint::History(q)).await?)
@@ -147,6 +166,52 @@ mod tests {
             assert_eq!(job.await.unwrap().is_ok(), ok);
             assert_eq!(out, if ok { b"[]".as_slice() } else { b"" });
         }
+    }
+    #[tokio::test]
+    async fn scoped_reads_reject_malformed_suffixes_and_cancel_on_disconnect() {
+        use daedalus_queries::scope::Name;
+        let time = Daily::now(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+        )
+        .unwrap();
+        let name = Name::parse("demo").unwrap();
+        let frame = name.frame(Summary::app(time, name, false).encode());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let mut bad = frame;
+        bad[17] = b'|';
+        core.write_all(&bad).await.unwrap();
+        assert!(timeout(Duration::from_secs(1), serve(reader, &address))
+            .await
+            .unwrap()
+            .is_err());
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let job = tokio::spawn(async move { serve(reader, &address).await });
+        core.write_all(&frame).await.unwrap();
+        let (mut upstream, _) = timeout(Duration::from_secs(2), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(upstream.read_u8().await.unwrap());
+        }
+        let head = String::from_utf8(head).unwrap();
+        assert_eq!(head.matches("app%2Ddemo").count(), 7);
+        assert!(!head.contains("datname"));
+        drop(core);
+        assert_eq!(
+            timeout(Duration::from_secs(2), upstream.read(&mut [0]))
+                .await
+                .unwrap()
+                .unwrap(),
+            0
+        );
+        assert!(job.await.unwrap().is_err());
     }
     #[tokio::test]
     async fn disconnect_cancels_stalled_read() {
