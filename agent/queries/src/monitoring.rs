@@ -45,3 +45,28 @@ pub(super) const LOGS:Queries=&[
  ("retries24h","sum(increase(loki_write_batch_retries_total[24h]))"),
  ("configOk","min(alloy_config_last_load_successful)"),
 ];
+
+// Only the observations cross the socket. The controller binds them to
+// the active manifests, never to a browser-supplied expression.
+pub(super) const STATUS: Queries = &[
+    (
+        "probe",
+        "min by (name) (max_over_time(gatus_results_endpoint_success[3m]))",
+    ),
+    ("vpn", "min by (job) (gluetun_vpn_status)"),
+    ("live", "min by (name) (container_up)"),
+    (
+        "hopUp",
+        r#"min by (hop) (network_hop_up{hop=~"gateway|internet"})"#,
+    ),
+    ("pipeline", r#"min by (job) (up{job=~"alloy|loki"})"#),
+    (
+        "interceptScrape",
+        r#"max(max_over_time(up{job="intercept"}[3m]))"#,
+    ),
+    (
+        "gamePing",
+        "max(max_over_time(minecraft_status_healthy[3m]))",
+    ),
+    ("gameScrape", r#"max(up{job="minecraft"})"#),
+];

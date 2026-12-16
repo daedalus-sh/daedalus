@@ -28,6 +28,7 @@ const CHALLENGE: &str = "x-controller-daily";
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    status: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
@@ -38,6 +39,7 @@ impl Inputs {
     pub(super) fn configured() -> Self {
         let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
         Self {
+            status: socket("STATUS_METRICS"),
             daily: socket("DAILY"),
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
@@ -47,6 +49,7 @@ impl Inputs {
     }
 }
 pub(super) struct Selection {
+    status: Option<(PathBuf, status::Target)>,
     route: Option<routes::Enabled>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
@@ -59,13 +62,16 @@ pub(super) struct Selection {
 }
 impl Selection {
     pub(super) fn new(inputs: &Inputs, msg: &Envelope) -> Option<Self> {
-        if msg.id != TAB {
+        let status = inputs.status.clone().zip(status::Target::select(msg));
+        if msg.id != TAB && status.is_none() {
             return None;
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
         let route = routes::Enabled::select(&inputs.enabled, &msg.input);
-        let prefix = if let Some(enabled) = &route {
+        let prefix = if let Some((_, target)) = &status {
+            target.prefix()
+        } else if let Some(enabled) = &route {
             enabled.route.prefix
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
@@ -87,6 +93,7 @@ impl Selection {
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
+            status,
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
@@ -150,17 +157,21 @@ pub(super) async fn compose(
         selected.start.elapsed() < Duration::from_secs(8)
             && reply["version"] == 1
             && reply["requestId"] == selected.id
-            && reply["value"]["kind"]
-                == selected
-                    .route
-                    .as_ref()
-                    .map_or("network", |e| e.route.module),
+            && (selected.status.is_some()
+                || reply["value"]["kind"]
+                    == selected
+                        .route
+                        .as_ref()
+                        .map_or("network", |e| e.route.module)),
         "stale or unrelated tab"
     );
-    if reply["value"]["off"] == true {
+    if let Some((path, target)) = selected.status {
+        reply["value"] = target
+            .populate(reply["value"].take(), path, selected.query)
+            .await?;
+    } else if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
-    }
-    if let Some(route) = selected.route {
+    } else if let Some(route) = selected.route {
         route
             .populate(&mut reply["value"]["data"], selected.query)
             .await?;
@@ -229,6 +240,7 @@ mod network;
 mod paired;
 mod resources;
 mod routes;
+mod status;
 mod storage;
 mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(

@@ -4,6 +4,7 @@ import { metricSelection, onControllerSocket, publicOperation, withMetricInputs 
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
+import { selectStatus, withStatusInputs } from './status-inputs'
 
 const headers = { 'cache-control': 'no-store' }
 function reject(status: number) {
@@ -87,11 +88,16 @@ async function invoke(
     // audit and admin middleware as the original route.
     const call = () => row.call({ data: body.input } as never)
     if (challenge !== null) {
-      if (id !== 'tab.read' || !isRecord(body.input) || Object.keys(body.input).length !== 2)
-        return reject(403)
-      const selection = metricSelection(challenge, body.input.module, body.input.tab)
-      if (!selection) return reject(403)
-      const value = await withMetricInputs(selection, call)
+      const status = selectStatus(id, body.input, challenge)
+      let value: unknown
+      if (status) value = await withStatusInputs(status, call)
+      else {
+        if (id !== 'tab.read' || !isRecord(body.input) || Object.keys(body.input).length !== 2)
+          return reject(403)
+        const selection = metricSelection(challenge, body.input.module, body.input.tab)
+        if (!selection) return reject(403)
+        value = await withMetricInputs(selection, call)
+      }
       if (owner !== null) {
         const current = await authorize()
         if (!current.actor.ok || !current.admin || current.actor.value !== owner) return reject(403)

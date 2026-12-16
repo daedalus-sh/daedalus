@@ -1,4 +1,5 @@
 import type { Ctx } from '../core/ctx'
+import { captureStatus } from '../core/status-inputs'
 import type { ModuleManifest } from '../lib/modules/manifest'
 
 // Whether each tab's subject is answering — the dots on a module page's tab
@@ -40,6 +41,7 @@ export async function tabStatuses(
   prom: Ctx['prom'],
   specs: readonly Pick<ModuleManifest, 'id' | 'tabs'>[],
 ): Promise<Record<string, TabStatus>> {
+  if (captureStatus(specs)) return {}
   const wants = (h: string) => specs.some((s) => s.tabs.some((t) => t.health === h))
   const [probes, egress, intercept, uplink, logs, minecraft] = await Promise.all([
     prom.vector(`max_over_time(gatus_results_endpoint_success[${PROBE_WINDOW}])`),

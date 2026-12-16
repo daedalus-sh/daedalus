@@ -39,6 +39,7 @@ enum Group {
     Metrics,
     Probes,
     Logs,
+    Status,
     Storage(super::StorageRoot),
     Build,
     Host,
@@ -130,6 +131,7 @@ const GROUPS: &[Group] = &[
     Group::Metrics,
     Group::Probes,
     Group::Logs,
+    Group::Status,
     Group::Storage(super::StorageRoot::Books),
     Group::Storage(super::StorageRoot::Photos),
     Group::Storage(super::StorageRoot::Tv),
@@ -151,6 +153,7 @@ impl Group {
             Group::Proton => b"PROTON1\n",
             Group::Matrix => b"MATRIX1\n",
             Group::Metrics => b"METRICS\n",
+            Group::Status => b"DOTSTAT\n",
             Group::Logs => b"LOGSHIP\n",
             Group::Probes => b"PROBES1\n",
             Group::Storage(super::StorageRoot::Books) => b"BOOKS01\n",
@@ -167,6 +170,7 @@ impl Group {
             Group::Proton=>super::resources::PROTON.current,
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
+            Group::Status=>super::monitoring::STATUS,
             Group::Logs=>super::monitoring::LOGS,
             Group::Storage(_)=>&[
                 ("capacity","node_filesystem_size_bytes{mountpoint=@mount}"),
@@ -304,6 +308,9 @@ impl Summary {
     pub fn probes(time: super::Daily) -> Self {
         Self(time.0, Group::Probes)
     }
+    pub fn status(time: super::Daily) -> Self {
+        Self(time.0, Group::Status)
+    }
     pub fn logs(time: super::Daily) -> Self {
         Self(time.0, Group::Logs)
     }
@@ -402,8 +409,8 @@ impl Summary {
                             | "quotaBytes" | "keys" => "bucket",
                             "readBytes" | "writtenBytes" | "utilPct" => "device",
                             "limit" | "usage" | "killed" => "name",
-                            "failing" | "slowest" | "worst" | "expiry" => "name",
-                            "scrapes" | "vpn" | "uptime" => "job",
+                            "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
+                            "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
                             "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
                             _ => field.as_str(),
@@ -502,6 +509,7 @@ struct Row {
 }
 fn scalar(group: Group, key: &str) -> bool {
     match group {
+        Group::Status => return matches!(key, "interceptScrape" | "gamePing" | "gameScrape"),
         Group::Metrics => return key != "scrapes",
         Group::Storage(_) | Group::Logs => return true,
         Group::Probes => return matches!(key, "up" | "down" | "uptime24h"),
@@ -611,7 +619,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && row.label.is_none() == scalar(group,&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
-                    "live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
+                    "probe"|"pipeline"|"live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),
                     "readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
