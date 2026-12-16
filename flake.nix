@@ -138,6 +138,7 @@
       # reach.
       lib.path = root;
       lib.moduleInventory = import ./nix/lib/manifest/inventory.nix { inherit (nixpkgs) lib; };
+      lib.checkAppWorkloads = import ./nix/lib/manifest/coverage.nix { inherit (nixpkgs) lib; };
       lib.mkHost = import ./nix/lib/mk-host.nix {
         engine = self;
         inherit nixpkgs nixpkgs-unstable sops-nix;
@@ -241,6 +242,7 @@
             inventory = self.lib.moduleInventory host;
           in
           assert inventory.missing == [ ];
+          assert self.lib.checkAppWorkloads host;
           assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"

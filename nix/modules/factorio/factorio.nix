@@ -30,6 +30,7 @@
 
 {
   config,
+  appRun,
   lib,
   pkgs,
   mkRootlessContainer,
@@ -135,8 +136,8 @@ in
       # The conventional label; a host that wants another defines
       # `fleet.webApps.factorio-admin.hostname` itself.
       hostname = lib.mkDefault "factorio-admin.${config.fleet.baseDomain}";
-      serviceName = "factorio";
-      port = 80;
+      serviceName = config.fleet.moduleDefinitions.factorio.native.routes.factorio-admin.run;
+      port = config.fleet.moduleDefinitions.factorio.native.routes.factorio-admin.port;
     };
 
     # Only the game port faces the world; UI is LAN-only via Traefik.
@@ -166,7 +167,7 @@ in
     fleet.imageUpdates.factorio.ceremony = "live players get kicked, and a version bump can migrate the save";
 
     virtualisation.oci-containers.containers.factorio = mkRootlessContainer {
-      image = pinnedImage "factorio" "docker.io/ofsm/ofsm";
+      image = pinnedImage config.fleet.moduleDefinitions.factorio.components.factorio.pin config.fleet.moduleDefinitions.factorio.components.factorio.repository;
 
       environment = {
         FACTORIO_VERSION = factorioVersion;
@@ -178,13 +179,7 @@ in
         "${toString (config.fleet.allocations.hostPort "factorio" "udp" 34197)}:34197/udp"
       ];
 
-      volumes = [
-        "${config.fleet.stateRoot}/factorio/fsm-data:/opt/fsm-data"
-        "${config.fleet.stateRoot}/factorio/mod_packs:/opt/fsm/mod_packs"
-        "${config.fleet.stateRoot}/factorio/data/saves:/opt/factorio/saves"
-        "${config.fleet.stateRoot}/factorio/data/mods:/opt/factorio/mods"
-        "${config.fleet.stateRoot}/factorio/data/config:/opt/factorio/config"
-      ];
+      inherit ((appRun "factorio" "factorio")) volumes;
 
       # The ofsm wrapper needs >10s to forward SIGTERM and let the Factorio
       # server flush a final autosave; the default 10s stop-timeout SIGKILLs

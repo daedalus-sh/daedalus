@@ -1,0 +1,38 @@
+# Application workloads
+
+Every catalog app has one manifest, including apps that are switched off.
+The manifest owns stable run IDs, component references, mount identities,
+literal settings and service intent. Keep credentials, machine paths, selected
+image versions and addresses in the site or runtime.
+
+* Start with Stirling PDF for a private, authenticated HTTP application.
+  MySpeed also declares a scrape. MeTube uses an operator-supplied directory
+  and an explicit exception for one unauthenticated GET path. Publication
+  still needs site policy.
+* A native entry must declare its required effects with reasons. Grocy
+  imports the shared renderer and adds its isolated login integration.
+  Factorio uses native game hosting. A native-only service can declare
+  system units without inventing an always-running container.
+* Choose one component source per run. A pin references the site's existing
+  update record. A build names a local image built by the host. A run's
+  journal is the corresponding Podman unit. Native services and timers
+  use their declared unit IDs. Scheduled jobs report completion separately
+  from HTTP readiness.
+* The appRun module argument resolves pins, literal environment and ordered
+  mounts from managed state or named data roots. Host adapters supply
+  generated files, runtime sockets and device mounts. Declare these targets
+  and modes too. Keep host ports and private network allocation in the
+  existing network plan. Route auth describes the proxy gate only. A value
+  of none can mean the app handles authentication itself.
+
+Before rendering, compare required effects with target support using
+the reader's unsupported function. An empty difference alone cannot prove
+runtime compatibility. Check storage ownership, private reach and the actual
+runtime separately. No Compose support is implied.
+
+Run the site tests and flake checks. The example host exercises the public
+catalog. Config repositories can also call lib.checkAppWorkloads on their
+evaluated host and an evaluation enabling disabled apps. This compares
+ownership in both directions, including helpers, routes, probes, database
+and secret references. Pass PRIVATE_MODULES to the Rust site test to
+validate a separate directory of manifests without copying it into the engine.

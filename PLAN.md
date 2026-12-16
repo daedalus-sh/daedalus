@@ -195,7 +195,8 @@ own scheduling and networking. Evaluate it separately if needed.
 ## The phases
 
 Phase 4 is deployed on the reference host. Integrated checks remain open.
-Phase 5 is paused for the design review in 4B.
+4B exercises role and peer contracts in fixtures. 4C moves app workloads
+into checked manifests. Phase 5 remains paused.
 
 | # | Phase | What it gives |
 |---|---|---|

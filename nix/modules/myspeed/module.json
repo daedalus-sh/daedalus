@@ -3,5 +3,67 @@
   "id": "myspeed",
   "kind": "app",
   "name": "MySpeed",
-  "icon": "icon-chromium.svg"
+  "icon": "icon-chromium.svg",
+  "scrape": {
+    "path": "/api/prometheus/metrics",
+    "interval": "60s"
+  },
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Identity-provider groups allowed through the login gate",
+      "default": [
+        "admins"
+      ]
+    }
+  },
+  "needs": {
+    "login": {
+      "role": "sign-in",
+      "version": 1,
+      "missing": "block",
+      "reason": "The application has no local login."
+    },
+    "http": {
+      "role": "ingress",
+      "version": 1,
+      "missing": "block",
+      "reason": "A private authenticated route is required."
+    }
+  },
+  "resources": {
+    "data": {
+      "uid": 0,
+      "target": "/myspeed/data"
+    }
+  },
+  "components": {
+    "server": {
+      "project": "gnmyt/myspeed",
+      "repository": "docker.io/germannewsmaker/myspeed",
+      "pin": "myspeed"
+    }
+  },
+  "runs": {
+    "myspeed": {
+      "component": "server",
+      "mounts": [
+        "data"
+      ],
+      "environment": {}
+    }
+  },
+  "services": {
+    "web": {
+      "run": "myspeed",
+      "port": 5216,
+      "healthPath": "/favicon.ico",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Internet speed tracker",
+      "allowPublic": true
+    }
+  }
 }

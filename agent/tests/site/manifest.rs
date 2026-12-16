@@ -139,9 +139,106 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     }
     for (key, r) in m["resources"].as_object().unwrap() {
         ensure!(
-            r["uid"].as_u64().is_some() && accepts(&json!({"type":"path"}), &r["target"]),
+            ["uid", "native", "state", "data"]
+                .iter()
+                .filter(|k| r.get(**k).is_some())
+                .count()
+                == 1
+                && r.get("uid").is_none_or(|v| v.as_u64().is_some())
+                && (r["uid"].is_number() || m.get("native").is_some())
+                && r.get("mode")
+                    .is_none_or(|v| matches!(v.as_str(), Some("ro" | "rw")))
+                && r.get("native")
+                    .is_none_or(|v| matches!(v.as_str(), Some("generated" | "runtime" | "host")))
+                && ["state", "data"].iter().all(|k| r.get(*k).is_none_or(|v| v
+                    .as_str()
+                    .unwrap()
+                    .split('/')
+                    .all(|x| !matches!(x, "" | "." | "..") && !x.contains(':'))))
+                && !r["target"].as_str().unwrap().contains(':')
+                && accepts(&json!({"type":"path"}), &r["target"]),
             "root.resources.{key}"
         );
+    }
+    let runs = m["runs"].as_object().unwrap();
+    let native = m.get("native").is_some();
+    if m["kind"] == "app" {
+        ensure!(
+            (!runs.is_empty()
+                || m["native"]["units"]
+                    .as_array()
+                    .is_some_and(|v| !v.is_empty()))
+                && (native || !m["services"].as_object().unwrap().is_empty()),
+            "root.workload"
+        );
+        for k in m["resources"].as_object().unwrap().keys() {
+            ensure!(
+                runs.values()
+                    .any(|r| r["mounts"].as_array().unwrap().contains(&json!(k))),
+                "root.workload"
+            );
+        }
+    }
+    for (k, c) in m["components"].as_object().unwrap() {
+        ensure!(
+            c.get("pin").is_some() != c.get("build").is_some()
+                && (native
+                    || (c["pin"].is_string()
+                        && c["repository"].is_string()
+                        && c["project"].is_string())),
+            "root.components.{k}"
+        );
+        ensure!(
+            m["kind"] != "app" || runs.values().any(|r| r["component"] == *k),
+            "root.workload"
+        );
+    }
+    let path = |v: &Value| accepts(&json!({"type":"path"}), v);
+    if let Some(scrape) = m.get("scrape") {
+        ensure!(
+            m["services"]["web"].is_object()
+                && path(&scrape["path"])
+                && scrape["interval"]
+                    .as_str()
+                    .and_then(|i| i.strip_suffix('s'))
+                    .is_some_and(|n| !n.is_empty()
+                        && !n.starts_with('0')
+                        && n.bytes().all(|b| b.is_ascii_digit())),
+            "root.scrape"
+        );
+    }
+    if let Some(n) = m.get("native") {
+        let effects = n["requires"].as_object().unwrap();
+        ensure!(
+            !effects.is_empty()
+                && effects
+                    .keys()
+                    .all(|k| s["effects"].as_array().unwrap().contains(&json!(k))),
+            "root.native"
+        );
+        for route in n["routes"].as_object().unwrap().values() {
+            ensure!(
+                matches!(route["reach"].as_str(), Some("home" | "tunnel")),
+                "root.native"
+            );
+
+            ensure!(
+                (runs.contains_key(route["run"].as_str().unwrap())
+                    || n["units"].as_array().unwrap().contains(&route["run"]))
+                    && matches!(route["auth"].as_str(), Some("oidc" | "none"))
+                    && route
+                        .get("port")
+                        .is_none_or(|v| (1..=65535).contains(&v.as_i64().unwrap()))
+                    && (route["probe"] == "default" || path(&route["probe"])),
+                "root.native"
+            );
+        }
+        for (k, v) in n["listeners"].as_object().unwrap() {
+            ensure!(
+                runs.contains_key(k) && (v["probe"] == "default" || path(&v["probe"])),
+                "root.native"
+            );
+        }
     }
     for (key, w) in m["services"].as_object().unwrap() {
         ensure!(
@@ -157,7 +254,14 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             "root.services.{key}.groups"
         );
         ensure!(
-            w["reach"] == "home"
+            w.get("unauthenticatedGet").is_none_or(|p| p
+                .as_str()
+                .unwrap()
+                .strip_prefix('/')
+                .is_some_and(|x| !x.is_empty()
+                    && x.bytes()
+                        .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))))
+                && w["reach"] == "home"
                 && w["signIn"] == "box"
                 && accepts(&json!({"type":"path"}), &w["healthPath"]),
             "root.services.{key}"
@@ -290,5 +394,49 @@ fn catalog_and_core_match_the_portable_reader() -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("duplicate key name"));
+    Ok(())
+}
+
+#[test]
+fn app_coverage_and_platform_limits() -> Result<()> {
+    let header = json!({"version":1,"id":"myspeed","kind":"app","name":"MySpeed","icon":"icon-chromium.svg"});
+    assert!(read("myspeed", header).is_err());
+    let speed: Value =
+        serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json"))?;
+    for path in [
+        "/services/web/healthPath",
+        "/runs/myspeed",
+        "/resources/data",
+    ] {
+        let mut m = speed.clone();
+        let (parent, key) = path.rsplit_once('/').unwrap();
+        m.pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(read("myspeed", m).is_err());
+    }
+    let mut exposed = speed;
+    exposed["services"]["web"]["reach"] = json!("public");
+    assert!(read("myspeed", exposed).is_err());
+    let mut game: Value =
+        serde_json::from_str(include_str!("../../../nix/modules/factorio/module.json"))?;
+    game["native"]["requires"]["unknown"] = json!("not supported");
+    assert!(read("factorio", game).is_err());
+    if let Some(root) = std::env::var_os("PRIVATE_MODULES") {
+        for dir in std::fs::read_dir(root)? {
+            let dir = dir?;
+            if dir.file_type()?.is_dir() {
+                let m = parse(
+                    &dir.file_name().to_string_lossy(),
+                    &std::fs::read_to_string(dir.path().join("module.json"))?,
+                )?;
+                if let Some(n) = m.get("native") {
+                    assert!(!n["requires"].as_object().unwrap().is_empty());
+                }
+            }
+        }
+    }
     Ok(())
 }

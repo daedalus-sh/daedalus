@@ -3,5 +3,81 @@
   "id": "factorio",
   "kind": "app",
   "name": "Factorio",
-  "icon": "icon-factorio.png"
+  "icon": "icon-factorio.png",
+  "components": {
+    "factorio": {
+      "pin": "factorio",
+      "repository": "docker.io/ofsm/ofsm"
+    }
+  },
+  "runs": {
+    "factorio": {
+      "component": "factorio",
+      "mounts": [
+        "opt-fsm-data",
+        "opt-fsm-mod_packs",
+        "opt-factorio-saves",
+        "opt-factorio-mods",
+        "opt-factorio-config"
+      ],
+      "environment": {},
+      "ports": [
+        "34197/udp"
+      ]
+    }
+  },
+  "resources": {
+    "opt-fsm-data": {
+      "target": "/opt/fsm-data",
+      "state": "factorio/fsm-data"
+    },
+    "opt-fsm-mod_packs": {
+      "target": "/opt/fsm/mod_packs",
+      "state": "factorio/mod_packs"
+    },
+    "opt-factorio-saves": {
+      "target": "/opt/factorio/saves",
+      "state": "factorio/data/saves"
+    },
+    "opt-factorio-mods": {
+      "target": "/opt/factorio/mods",
+      "state": "factorio/data/mods"
+    },
+    "opt-factorio-config": {
+      "target": "/opt/factorio/config",
+      "state": "factorio/data/config"
+    }
+  },
+  "native": {
+    "requires": {
+      "game": "Game ingress, save dataset and version verification",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": [
+      "factorio",
+      "factorio/data",
+      "factorio/data/config",
+      "factorio/data/mods",
+      "factorio/data/saves",
+      "factorio/fsm-data",
+      "factorio/mod_packs"
+    ],
+    "databases": [],
+    "slots": [
+      "factorio-env"
+    ],
+    "registrations": [],
+    "units": [],
+    "timers": [],
+    "routes": {
+      "factorio-admin": {
+        "run": "factorio",
+        "probe": "default",
+        "auth": "none",
+        "port": 80,
+        "reach": "home"
+      }
+    },
+    "listeners": {}
+  }
 }

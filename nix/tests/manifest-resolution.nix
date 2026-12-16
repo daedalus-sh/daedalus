@@ -10,7 +10,7 @@ let
           version = 1;
           inherit id;
           name = id;
-          kind = "app";
+          kind = "feature";
           icon = "icon.svg";
         }
         // fields

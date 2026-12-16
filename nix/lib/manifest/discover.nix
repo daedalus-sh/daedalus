@@ -18,6 +18,9 @@ let
         lib.optional (kind == "directory" && (hasNative || builtins.pathExists data)) {
           inherit id;
           value =
+            assert lib.assertMsg (
+              (catalog.${id}.manifest.kind or null) != "app" || hasNative == (catalog.${id}.manifest ? native)
+            ) "${id}: native requirements and module.nix must agree";
             if hasNative then
               native
             else

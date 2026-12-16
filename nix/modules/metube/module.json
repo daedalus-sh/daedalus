@@ -3,5 +3,68 @@
   "id": "metube",
   "kind": "app",
   "name": "MeTube",
-  "icon": "icon-metube.svg"
+  "icon": "icon-metube.svg",
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Identity-provider groups allowed through the login gate",
+      "default": [
+        "admins"
+      ]
+    }
+  },
+  "needs": {
+    "login": {
+      "role": "sign-in",
+      "version": 1,
+      "missing": "block",
+      "reason": "The application has no local login."
+    },
+    "http": {
+      "role": "ingress",
+      "version": 1,
+      "missing": "block",
+      "reason": "A private authenticated route is required."
+    }
+  },
+  "resources": {
+    "downloads": {
+      "uid": 0,
+      "target": "/downloads",
+      "option": "downloadsDir"
+    }
+  },
+  "components": {
+    "server": {
+      "project": "alexta69/metube",
+      "repository": "ghcr.io/alexta69/metube",
+      "pin": "metube"
+    }
+  },
+  "runs": {
+    "metube": {
+      "component": "server",
+      "mounts": [
+        "downloads"
+      ],
+      "environment": {
+        "PUID": "0",
+        "PGID": "0",
+        "LOGLEVEL": "WARNING"
+      }
+    }
+  },
+  "services": {
+    "web": {
+      "run": "metube",
+      "port": 8081,
+      "healthPath": "/favicon.ico",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "yt-dlp web UI",
+      "unauthenticatedGet": "/history"
+    }
+  }
 }

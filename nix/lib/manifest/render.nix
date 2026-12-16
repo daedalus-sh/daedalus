@@ -16,11 +16,28 @@ let
   web = m.services.web;
   run = m.runs.${web.run};
   image = m.components.${run.component};
-  state = name: "${config.fleet.stateRoot}/${id}/${name}";
+  state =
+    name:
+    if m.resources.${name} ? option then
+      cfg.${m.resources.${name}.option}
+    else
+      "${config.fleet.stateRoot}/${id}/${name}";
+  managed = lib.filterAttrs (_: r: !(r ? native)) m.resources;
   groups = m.settings.${web.groups};
 in
 assert lib.assertMsg (
-  !m.multiple
+  ((web.isolated or false) == (m ? native))
+  && (
+    !(m ? native)
+    || (
+      builtins.attrNames m.native.requires == [ "identity" ] && builtins.pathExists (dir + "/module.nix")
+    )
+  )
+  && !(run ? ports || run ? dependsOn || run ? externalRoots)
+  && !m.multiple
+  && image ? repository
+  && image ? pin
+  && lib.all (r: r ? uid && !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues managed)
   && m.kind == "app"
   && builtins.attrNames m.services == [ "web" ]
   && builtins.attrNames m.runs == [ id ]
@@ -41,34 +58,58 @@ assert lib.assertMsg (
   && lib.sort builtins.lessThan run.mounts == builtins.attrNames m.resources
 ) "${id}: unsupported HTTP application shape";
 {
-  options.fleet.modules.${id} = {
-    enable = lib.mkEnableOption m.name;
-    ${web.groups} = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      inherit (groups) default;
-      description = groups.label;
+  options.fleet.modules.${id} =
+    lib.genAttrs (lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources)) (
+      _:
+      lib.mkOption {
+        type = lib.types.str;
+        description = "Existing operator-owned directory for ${m.name}.";
+      }
+    )
+    // {
+      enable = lib.mkEnableOption m.name;
+      ${web.groups} = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        inherit (groups) default;
+        description = groups.label;
+      };
     };
-  };
   config = lib.mkIf cfg.enable {
-    fleet.networkRuns.${id}.attachments = [ "traefik" ];
+    fleet.networkRuns.${id}.attachments = lib.mkIf (!(web.isolated or false)) [ "traefik" ];
+    fleet.prometheusScrapes = lib.optional (m ? scrape) {
+      job_name = id;
+      metrics_path = m.scrape.path;
+      scrape_interval = m.scrape.interval;
+      static_configs = [ { targets = [ "${web.run}:${toString web.port}" ]; } ];
+    };
     fleet.statePaths = lib.mapAttrs' (
       name: resource:
       lib.nameValuePair (state name) (lib.optionalAttrs (resource.uid != 0) { inherit (resource) uid; })
-    ) m.resources;
+    ) (lib.filterAttrs (_: r: !(r ? option)) managed);
     fleet.webApps.${id} = {
+      sitePolicy = lib.mkIf (web.allowPublic or false) {
+        ownLogin = false;
+        boxLogin = true;
+        allowPublic = true;
+      };
+      authBypassRule = lib.mkIf (
+        web ? unauthenticatedGet
+      ) "Method(`GET`) && Path(`${web.unauthenticatedGet}`)";
       serviceName = web.run;
       inherit (web) port healthPath;
       auth = "oidc";
       authGroups = cfg.${web.groups};
     };
     fleet.ssoClients.${id} = {
-      displayName = m.name;
+      displayName = lib.mkIf (!(web.isolated or false)) m.name;
       inherit (web) description;
-      logo = dir + "/${m.icon}";
+      logo = lib.mkIf (builtins.pathExists (dir + "/${m.icon}")) (dir + "/${m.icon}");
     };
     virtualisation.oci-containers.containers.${web.run} = mkRootlessContainer {
       image = pinnedImage image.pin image.repository;
-      volumes = map (name: "${state name}:${m.resources.${name}.target}") run.mounts;
+      volumes = map (name: "${state name}:${m.resources.${name}.target}") (
+        lib.filter (k: managed ? ${k}) run.mounts
+      );
       inherit (run) environment;
     };
   };

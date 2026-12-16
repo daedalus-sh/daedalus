@@ -110,17 +110,112 @@ let
         lib.all (k: m.resources ? ${k}) r.mounts && lib.unique r.mounts == r.mounts
       )
     );
-    assert each "resources" (p: r: require p (r.uid >= 0 && pathOK r.target));
+    assert each "resources" (
+      p: r:
+      require p (
+        (r.uid or 0) >= 0
+        && pathOK r.target
+        && !lib.hasInfix ":" r.target
+        &&
+          lib.count (k: r ? ${k}) [
+            "uid"
+            "state"
+            "data"
+            "native"
+          ] == 1
+        && (r ? uid || m ? native)
+        && builtins.elem (r.mode or "rw") [
+          "ro"
+          "rw"
+        ]
+        && builtins.elem (r.native or "host") [
+          "generated"
+          "runtime"
+          "host"
+        ]
+        &&
+          lib.all
+            (
+              k:
+              !(r ? ${k})
+              || lib.all (
+                x:
+                !(builtins.elem x [
+                  ""
+                  "."
+                  ".."
+                ])
+                && !lib.hasInfix ":" x
+              ) (lib.splitString "/" r.${k})
+            )
+            [
+              "state"
+              "data"
+            ]
+      )
+    );
+    assert require "root.workload" (
+      m.kind != "app"
+      || (
+        (m.runs != { } || (m.native.units or [ ]) != [ ])
+        && (m ? native || m.services != { })
+        && lib.all (k: lib.any (r: builtins.elem k r.mounts) (lib.attrValues m.runs)) (
+          lib.attrNames m.resources
+        )
+        && lib.all (k: lib.any (r: r.component == k) (lib.attrValues m.runs)) (lib.attrNames m.components)
+      )
+    );
+    assert each "components" (
+      p: c:
+      require p ((c ? pin) != (c ? build) && (m ? native || (c ? repository && c ? project && c ? pin)))
+    );
+    assert require "root.scrape" (
+      !(m ? scrape)
+      || (
+        m.services ? web && pathOK m.scrape.path && builtins.match "[1-9][0-9]*s" m.scrape.interval != null
+      )
+    );
+    assert require "root.native" (
+      !(m ? native)
+      || (
+        m.native.requires != { }
+        && lib.all (k: builtins.elem k schema.effects) (lib.attrNames m.native.requires)
+        && lib.all (
+          r:
+          (m.runs ? ${r.run} || builtins.elem r.run m.native.units)
+          && builtins.elem r.reach [
+            "home"
+            "tunnel"
+          ]
+          && builtins.elem r.auth [
+            "oidc"
+            "none"
+          ]
+          && (!(r ? port) || (r.port > 0 && r.port <= 65535))
+          && (r.probe == "default" || pathOK r.probe)
+        ) (lib.attrValues m.native.routes)
+        && lib.all (
+          k:
+          m.runs ? ${k}
+          && (m.native.listeners.${k}.probe == "default" || pathOK m.native.listeners.${k}.probe)
+        ) (lib.attrNames m.native.listeners)
+      )
+    );
     assert each "services" (
       p: s:
       require "${p}.run" (m.runs ? ${s.run})
       && require "${p}.port" (s.port > 0 && s.port <= 65535)
       && require "${p}.groups" ((m.settings.${s.groups}.type or null) == "stringList")
+      && require p (
+        !(s ? unauthenticatedGet) || builtins.match "/[A-Za-z0-9_-]+" s.unauthenticatedGet != null
+      )
       && require p (s.reach == "home" && s.signIn == "box" && pathOK s.healthPath)
     );
     m;
 in
 {
   inherit read accepts;
+  # Missing effects block planning before rendering or publication.
+  unsupported = supported: m: lib.subtractLists supported (lib.attrNames (m.native.requires or { }));
   load = dir: read (baseNameOf dir) (builtins.readFile (dir + "/module.json"));
 }

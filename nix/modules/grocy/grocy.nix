@@ -27,8 +27,6 @@
   config,
   lib,
   pkgs,
-  mkRootlessContainer,
-  pinnedImage,
   ...
 }:
 
@@ -37,25 +35,6 @@ let
 in
 {
   options.fleet.modules.grocy = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Grocy — household ERP: groceries, chores, recipes.";
-    };
-
-    authGroups = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ "admins" ];
-      description = ''
-        Identity-provider groups allowed through the login gate. Policy, so
-        the host's: a household that shares the inventory adds its own group.
-      '';
-      example = [
-        "admins"
-        "household"
-      ];
-    };
-
     exposeRemotely = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -75,7 +54,6 @@ in
     # linuxserver abc (uid 911) maps to host 100910; the config dir must
     # exist with that ownership or a fresh install fails on first write.
     fleet.statePaths = {
-      "${config.fleet.stateRoot}/grocy/config".uid = 911;
       # data/ holds grocy.db — declared explicitly so a fresh restore
       # creates it abc-owned, not as a root mkdir -p side effect.
       "${config.fleet.stateRoot}/grocy/config/data".uid = 911;
@@ -89,40 +67,26 @@ in
       config.fleet.allocations.subnet "iso-grocy" "10.89.252.0/24"
     );
     fleet.webApps.grocy = {
-      serviceName = "grocy";
-      port = 80;
-      inherit (cfg) exposeRemotely authGroups;
-      auth = "oidc";
-      healthPath = "/login";
+      inherit (cfg) exposeRemotely;
       isolated = true;
       authBypassRule = "HeaderRegexp(`GROCY-API-KEY`, `.+`)";
       authHeaders."Remote-User" = "admin";
     };
-    # Consent screen and the identity provider's My Apps page.
-    fleet.ssoClients.grocy = {
-      description = "Household inventory & chores";
-    };
+    virtualisation.oci-containers.containers.grocy.volumes = lib.mkAfter [
+      # Enable reverse-proxy header auth declaratively (over config.php).
+      #
+      # The namespace MOVED in grocy v4.7.1: the auth middlewares went from
+      # `Grocy\Middleware\*` into `Grocy\Middleware\Auth\*`. grocy validates
+      # this setting with class_exists and then answers 500 to EVERY request
+      # when it fails — with nothing in its own logs, because the refusal
+      # happens before any handler runs. nginx and php-fpm both stay up, the
+      # container stays green, and the unit stays active, so the only thing
+      # that shows it is a request from inside the proxy's own bridge.
+      # An hour on 2026-09-24. Before bumping this pin, check the new image:
+      # `podman exec grocy find /app/www -ipath '*iddleware/Auth*'`.
+      "${pkgs.writeText "grocy-auth-class" "Grocy\\Middleware\\Auth\\ReverseProxyAuthMiddleware"}:/config/data/settingoverrides/AUTH_CLASS.txt:ro"
+      "${pkgs.writeText "grocy-auth-header" "Remote-User"}:/config/data/settingoverrides/REVERSE_PROXY_AUTH_HEADER.txt:ro"
+    ];
 
-    virtualisation.oci-containers.containers.grocy = mkRootlessContainer {
-      image = pinnedImage "grocy" "docker.io/linuxserver/grocy";
-
-      volumes = [
-        "${config.fleet.stateRoot}/grocy/config:/config"
-        # Enable reverse-proxy header auth declaratively (over config.php).
-        #
-        # The namespace MOVED in grocy v4.7.1: the auth middlewares went from
-        # `Grocy\Middleware\*` into `Grocy\Middleware\Auth\*`. grocy validates
-        # this setting with class_exists and then answers 500 to EVERY request
-        # when it fails — with nothing in its own logs, because the refusal
-        # happens before any handler runs. nginx and php-fpm both stay up, the
-        # container stays green, and the unit stays active, so the only thing
-        # that shows it is a request from inside the proxy's own bridge.
-        # An hour on 2026-09-24. Before bumping this pin, check the new image:
-        # `podman exec grocy find /app/www -ipath '*iddleware/Auth*'`.
-        "${pkgs.writeText "grocy-auth-class" "Grocy\\Middleware\\Auth\\ReverseProxyAuthMiddleware"}:/config/data/settingoverrides/AUTH_CLASS.txt:ro"
-        "${pkgs.writeText "grocy-auth-header" "Remote-User"}:/config/data/settingoverrides/REVERSE_PROXY_AUTH_HEADER.txt:ro"
-      ];
-
-    };
   };
 }

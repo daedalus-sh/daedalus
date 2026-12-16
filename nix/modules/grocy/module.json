@@ -3,5 +3,94 @@
   "id": "grocy",
   "kind": "app",
   "name": "Grocy",
-  "icon": "icon-grocy.svg"
+  "icon": "icon-grocy.svg",
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Identity-provider groups allowed through the login gate",
+      "default": [
+        "admins"
+      ]
+    }
+  },
+  "needs": {
+    "login": {
+      "role": "sign-in",
+      "version": 1,
+      "missing": "block",
+      "reason": "The application has no local login."
+    },
+    "http": {
+      "role": "ingress",
+      "version": 1,
+      "missing": "block",
+      "reason": "A private authenticated route is required."
+    }
+  },
+  "resources": {
+    "config": {
+      "uid": 911,
+      "target": "/config"
+    },
+    "class": {
+      "target": "/config/data/settingoverrides/AUTH_CLASS.txt",
+      "mode": "ro",
+      "native": "generated"
+    },
+    "header": {
+      "target": "/config/data/settingoverrides/REVERSE_PROXY_AUTH_HEADER.txt",
+      "mode": "ro",
+      "native": "generated"
+    }
+  },
+  "components": {
+    "server": {
+      "project": "grocy/grocy",
+      "repository": "docker.io/linuxserver/grocy",
+      "pin": "grocy"
+    }
+  },
+  "runs": {
+    "grocy": {
+      "component": "server",
+      "mounts": [
+        "config",
+        "class",
+        "header"
+      ],
+      "environment": {}
+    }
+  },
+  "services": {
+    "web": {
+      "run": "grocy",
+      "port": 80,
+      "healthPath": "/login",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Household inventory & chores",
+      "isolated": true
+    }
+  },
+  "native": {
+    "requires": {
+      "identity": "Install reverse proxy middleware and isolate the API header route"
+    },
+    "state": [
+      "grocy/config",
+      "grocy/config/data",
+      "grocy/config/data/settingoverrides"
+    ],
+    "databases": [],
+    "slots": [],
+    "registrations": [
+      "grocy"
+    ],
+    "units": [],
+    "timers": [],
+    "routes": {},
+    "listeners": {}
+  }
 }

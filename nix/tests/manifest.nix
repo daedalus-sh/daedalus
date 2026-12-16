@@ -3,6 +3,8 @@ let
   inherit (pkgs) lib;
   reader = import ../lib/manifest { inherit lib; };
   pdf = reader.load ../modules/stirling-pdf;
+  game = reader.load ../modules/factorio;
+  speed = reader.load ../modules/myspeed;
   check =
     c:
     let
@@ -15,6 +17,50 @@ let
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   reject = changes: fails (reader.read pdf.id (builtins.toJSON (pdf // changes)));
 in
+assert fails (
+  reader.read "myspeed" (
+    builtins.toJSON {
+      inherit (speed)
+        version
+        id
+        kind
+        name
+        icon
+        ;
+    }
+  )
+);
+assert reader.unsupported [ ] pdf == [ ];
+assert
+  reader.unsupported [ ] game == [
+    "credentials"
+    "game"
+  ];
+assert reader.unsupported [ "game" "credentials" ] game == [ ];
+assert fails (
+  reader.read game.id (
+    builtins.toJSON (lib.recursiveUpdate game { native.requires.unknown = "unsupported"; })
+  )
+);
+assert reject {
+  resources = pdf.resources // {
+    unowned = {
+      uid = 0;
+      target = "/unowned";
+    };
+  };
+};
+assert reject { services.web = removeAttrs pdf.services.web [ "healthPath" ]; };
+assert reject {
+  services.web = pdf.services.web // {
+    reach = "public";
+  };
+};
+assert reject {
+  services.web = pdf.services.web // {
+    unauthenticatedGet = "/a`";
+  };
+};
 assert import ./package.nix { inherit lib; };
 assert import ./vpn-provider.nix { inherit pkgs; };
 assert import ./gateway.nix { inherit lib; };

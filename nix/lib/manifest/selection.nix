@@ -30,6 +30,10 @@ in
     internal = true;
     default = { };
   };
+  config._module.args.appRun = import ./app-run.nix {
+    inherit lib;
+    inherit (config) fleet;
+  };
   config.assertions = lib.mkBefore [
     {
       assertion = lib.length providers == lib.length (lib.attrNames roles);
