@@ -1,0 +1,353 @@
+//! Passive game history. No live caller, subscriptions or authority. The
+//! source must emit a consistent snapshot followed by committed batches in
+//! uninterrupted order. A database sequence assigned before commit does
+//! not satisfy that contract. Never run network code under this transaction.
+use super::*;
+use rusqlite::params;
+use serde_json::Value;
+const CAP: usize = 64 * 1024 * 1024;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Table {
+    LeagueLatest,
+    LeagueGames,
+    LeagueFrames,
+    AoeClients,
+    AoeGames,
+    AoeOps,
+    AoeNames,
+}
+impl Table {
+    fn spec(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Self::LeagueLatest => ("league_latest", &["node_id", "kind", "key"]),
+            Self::LeagueGames => ("league_games", &["game_id"]),
+            Self::LeagueFrames => ("league_frames", &["game_id", "n"]),
+            Self::AoeClients => ("aoe_clients", &["node_id"]),
+            Self::AoeGames => ("aoe_games", &["key"]),
+            Self::AoeOps => ("aoe_ops", &["key", "first"]),
+            Self::AoeNames => ("aoe_names", &["kind", "id"]),
+        }
+    }
+    fn key(self, value: &Value) -> Result<String> {
+        let mut parts = vec![];
+        for &field in self.spec().1 {
+            let part = &value[field];
+            let valid = match field {
+                "game_id" => part.as_i64().is_some(),
+                "n" | "first" | "id" => part.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
+                _ => part
+                    .as_str()
+                    .is_some_and(|s| !s.contains('\0') && s.len() <= 4096),
+            };
+            ensure!(valid, "invalid history identity");
+            parts.push(part);
+        }
+        Ok(serde_json::to_string(&parts)?)
+    }
+}
+pub struct Change<'a> {
+    pub table: Table,
+    /// A complete PostgreSQL row image, or the old key for a deletion.
+    pub json: &'a str,
+    pub delete: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    pub epoch: [u8; 16],
+    pub position: i64,
+}
+impl Change<'_> {
+    fn identity(&self, remaining: &mut usize) -> Result<(&'static str, String)> {
+        ensure!(self.json.len() <= 8 * 1024 * 1024, "history row too large");
+        *remaining = remaining
+            .checked_sub(self.json.len())
+            .ok_or_else(|| anyhow::anyhow!("history batch too large"))?;
+        let value: Value =
+            serde_json::from_str(self.json).map_err(|_| anyhow::anyhow!("invalid history row"))?;
+        Ok((self.table.spec().0, self.table.key(&value)?))
+    }
+}
+impl Store {
+    /// A missing migration is the only fresh state. Missing checkpoint
+    /// rows and unknown versions fail closed, including after a restart.
+    pub fn history_checkpoint(&mut self) -> Result<Option<Checkpoint>> {
+        let tx = self.0.transaction()?;
+        let version: Option<i64> = tx.query_row(
+            "SELECT max(version) FROM migrations WHERE area='game_history'",
+            [],
+            |r| r.get(0),
+        )?;
+        let Some(version) = version else {
+            return Ok(None);
+        };
+        ensure!(version == 1, "incompatible history version");
+        let at = tx.query_row(
+            "SELECT epoch,position FROM game_history_position WHERE singleton=1",
+            [],
+            |r| {
+                Ok(Checkpoint {
+                    epoch: r.get(0)?,
+                    position: r.get(1)?,
+                })
+            },
+        )?;
+        ensure!(
+            at.epoch != [0; 16] && at.position >= 0,
+            "invalid history checkpoint"
+        );
+        Ok(Some(at))
+    }
+
+    /// One initialization per replica. Loading a snapshot cannot overwrite an
+    /// existing replica. The supplied data must already be materialized.
+    pub fn seed_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<()> {
+        self.history_batch(at, rows, true)
+    }
+    pub fn advance_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<()> {
+        self.history_batch(at, rows, false)
+    }
+    /// Compare one complete, consistently encoded source snapshot. Use
+    /// canonical PostgreSQL JSON text on both reads. Do not reserialize it
+    /// through JavaScript or floating-point numbers. No payload in errors.
+    pub fn compare_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<bool> {
+        ensure!(rows.len() <= 100_000, "oversized comparison");
+        let mut expected = std::collections::BTreeMap::new();
+        let mut left = CAP;
+        for row in rows {
+            ensure!(!row.delete, "deletion in comparison");
+            let key = row.identity(&mut left)?;
+            ensure!(
+                expected.insert(key, row.json).is_none(),
+                "duplicate identity"
+            );
+        }
+        let tx = self.0.transaction()?;
+        let matching: bool = tx.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM game_history_position
+                WHERE singleton=1 AND epoch=? AND position=?
+                AND (SELECT max(version) FROM migrations WHERE area='game_history')=1
+            )",
+            params![at.epoch, at.position],
+            |r| r.get(0),
+        )?;
+        ensure!(matching, "incompatible history checkpoint");
+        let count: i64 =
+            tx.query_row("SELECT count(*) FROM game_history_rows", [], |r| r.get(0))?;
+        if count != expected.len() as i64 {
+            return Ok(false);
+        }
+        let mut query =
+            tx.prepare("SELECT image FROM game_history_rows WHERE source=? AND identity=?")?;
+        for ((source, key), image) in expected {
+            let mut found = query.query(params![source, key])?;
+            if !matches!(found.next()?,Some(r) if r.get_ref(0)?.as_str()?==image) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+    fn history_batch(&mut self, at: Checkpoint, rows: &[Change<'_>], seed: bool) -> Result<()> {
+        ensure!(
+            at.epoch != [0; 16] && at.position >= 0,
+            "invalid history checkpoint"
+        );
+        ensure!(seed || !rows.is_empty(), "empty history transaction");
+        ensure!(rows.len() <= 100_000, "oversized history batch");
+        let mut left = CAP;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            ensure!(!seed || !row.delete, "deletion in snapshot");
+            let (source, key) = row.identity(&mut left)?;
+            items.push((source, key, row));
+        }
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: Option<i64> = tx.query_row(
+            "SELECT max(version) FROM migrations WHERE area='game_history'",
+            [],
+            |r| r.get(0),
+        )?;
+        if seed {
+            ensure!(version.is_none(), "history already initialized");
+            tx.execute_batch(
+                "CREATE TABLE game_history_position(
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    epoch BLOB NOT NULL CHECK(length(epoch)=16),
+                    position INTEGER NOT NULL CHECK(position>=0)
+                 ) STRICT;
+                 CREATE TABLE game_history_rows(
+                    source TEXT NOT NULL,
+                    identity TEXT NOT NULL,
+                    image TEXT NOT NULL,
+                    PRIMARY KEY(source,identity)
+                 ) STRICT, WITHOUT ROWID;
+                 INSERT INTO migrations(area,version) VALUES('game_history',1);",
+            )?;
+            tx.execute(
+                "INSERT INTO game_history_position VALUES(1,?,?)",
+                params![at.epoch, at.position],
+            )?;
+        } else {
+            ensure!(version == Some(1), "history missing or incompatible");
+            let changed = tx.execute(
+                "UPDATE game_history_position SET position=?
+                 WHERE singleton=1 AND epoch=? AND position=?",
+                params![at.position, at.epoch, at.position - 1],
+            )?;
+            ensure!(
+                changed == 1,
+                "stale, duplicate or missing history transaction"
+            );
+        }
+        {
+            let insert = if seed {
+                "INSERT INTO game_history_rows VALUES(?,?,?)"
+            } else {
+                "INSERT INTO game_history_rows VALUES(?,?,?)
+                 ON CONFLICT(source,identity) DO UPDATE SET image=excluded.image"
+            };
+            let mut put = tx.prepare(insert)?;
+            let mut delete =
+                tx.prepare("DELETE FROM game_history_rows WHERE source=? AND identity=?")?;
+            for (source, key, row) in items {
+                if row.delete {
+                    ensure!(
+                        delete.execute(params![source, key])? == 1,
+                        "missing history deletion"
+                    );
+                } else {
+                    // Retain the original text, including precision beyond JS safe integers.
+                    put.execute(params![source, key, row.json])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_keys_for_each_game_table() -> Result<()> {
+        use Table::*;
+        let cases = [
+            (LeagueLatest, r#"{"node_id":"a","kind":"x","key":"a|b"}"#),
+            (LeagueGames, r#"{"game_id":9223372036854775807}"#),
+            (LeagueFrames, r#"{"game_id":9223372036854775807,"n":2}"#),
+            (AoeClients, r#"{"node_id":"a"}"#),
+            (AoeGames, r#"{"key":"a"}"#),
+            (AoeOps, r#"{"key":"a","first":2}"#),
+            (AoeNames, r#"{"kind":"x","id":2}"#),
+            (LeagueLatest, r#"{"node_id":"a","kind":"x|a","key":"b"}"#),
+        ];
+        let rows = cases.map(|(table, json)| Change {
+            table,
+            json,
+            delete: false,
+        });
+        let at = Checkpoint {
+            epoch: [2; 16],
+            position: 0,
+        };
+        let dir = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("all-keys-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let mut db = Store::open(&dir.join("keys.sqlite"))?;
+        db.seed_history(at, &rows)?;
+        assert!(db.compare_history(at, &rows)?);
+        let deletes = cases.map(|(table, json)| Change {
+            table,
+            json,
+            delete: true,
+        });
+        let next = Checkpoint { position: 1, ..at };
+        db.advance_history(next, &deletes)?;
+        assert!(db.compare_history(next, &[])?);
+        drop(db);
+        std::fs::remove_dir_all(dir)?;
+        for v in [
+            r#"{"game_id":"1","n":0}"#,
+            r#"{"game_id":1,"n":2147483648}"#,
+            r#"{"n":0}"#,
+        ] {
+            assert!(LeagueFrames.key(&serde_json::from_str(v)?).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn restart_and_failed_transactions_never_skip_a_position() -> Result<()> {
+        let dir = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("history-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let path = dir.join("fixture.sqlite");
+        let mut db = Store::open(&path)?;
+        assert_eq!(db.history_checkpoint()?, None);
+        let at = |position| Checkpoint {
+            epoch: [1; 16],
+            position,
+        };
+        let row = |json, delete| Change {
+            table: Table::LeagueFrames,
+            json,
+            delete,
+        };
+        let original = r#"{"game_id":9007199254740993,"n":1,"body":1.230000000000000001}"#;
+        let replacement = r#"{"game_id":9007199254740993,"n":1,"body":null}"#;
+        let absent = r#"{"game_id":9007199254740993,"n":2}"#;
+        assert!(db
+            .seed_history(at(5), &[row(original, false), row(original, false)])
+            .is_err());
+        db.seed_history(at(5), &[row(original, false)])?;
+        assert!(db.seed_history(at(5), &[]).is_err());
+        assert!(db
+            .advance_history(at(7), &[row(replacement, false)])
+            .is_err());
+        assert!(db.advance_history(at(6), &[]).is_err());
+        assert!(db
+            .advance_history(
+                Checkpoint {
+                    epoch: [2; 16],
+                    position: 6
+                },
+                &[row(replacement, false)]
+            )
+            .is_err());
+        assert!(db
+            .advance_history(at(6), &[row(replacement, false), row(absent, true)])
+            .is_err());
+        drop(db);
+        let mut db = Store::open(&path)?;
+        assert_eq!(db.history_checkpoint()?, Some(at(5)));
+        let read = |db: &Store| {
+            db.0.query_row("SELECT image FROM game_history_rows", [], |r| {
+                r.get::<_, String>(0)
+            })
+        };
+        assert_eq!(read(&db)?, original);
+        assert!(db.compare_history(at(5), &[row(original, false)])?);
+        assert!(!db.compare_history(at(5), &[row(replacement, false)])?);
+        assert!(db.compare_history(at(6), &[row(original, false)]).is_err());
+        assert!(db
+            .compare_history(at(5), &[row(original, false), row(original, false)])
+            .is_err());
+        assert!(!db.compare_history(at(5), &[])?);
+        assert!(!db.compare_history(at(5), &[row(absent, false)])?);
+        db.advance_history(at(6), &[row(replacement, false)])?;
+        assert_eq!(read(&db)?, replacement);
+        assert!(db.advance_history(at(6), &[row(original, false)]).is_err());
+        assert!(db.advance_history(at(7), &[row("{}", false)]).is_err());
+        db.advance_history(at(7), &[row(original, true)])?;
+        assert!(matches!(
+            read(&db),
+            Err(rusqlite::Error::QueryReturnedNoRows)
+        ));
+        drop(db);
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+}

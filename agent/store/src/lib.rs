@@ -117,5 +117,6 @@ mod tests {
 }
 
 pub mod catalog;
+pub mod history;
 pub mod ownership;
 pub mod reports;

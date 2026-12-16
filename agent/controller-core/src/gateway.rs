@@ -12,6 +12,10 @@ pub enum Step<'a> {
     /// public alias. An adapter without staging must decline this step.
     Stage(Assignment<'a>),
     Verify(Assignment<'a>),
+    /// Point the stable alias at the verified route only if the adapter can
+    /// compare its current target and replace it atomically. Read back before
+    /// retiring the previous route, including after a lost acknowledgement.
+    Activate(Assignment<'a>),
     Retire(Assignment<'a>),
 }
 
@@ -24,6 +28,9 @@ pub struct Snapshot<'a> {
     pub offers: &'a [Offer<'a>],
     /// A read after the last attempted effect, including ambiguous writes.
     pub current: bool,
+    /// Actual target of the stable alias. A staged destination is owned
+    /// but does not serve requests. An unreadable listing sets current=false.
+    pub active: Option<Assignment<'a>>,
     pub foreign_alias: bool,
     /// The independently verified replacement, observed in this snapshot.
     pub verified: Option<Assignment<'a>>,
@@ -35,6 +42,7 @@ impl<'a> Snapshot<'a> {
             return Step::Wait;
         }
         if self.foreign_alias
+            || self.active.is_some_and(|a| !self.owned.contains(&a))
             || self.owned.len() > 2
             || self.owned.windows(2).any(|pair| pair[0] == pair[1])
             || self.owned.iter().any(|r| {
@@ -51,6 +59,13 @@ impl<'a> Snapshot<'a> {
             return match self.owned {
                 [] => Step::Keep,
                 [one] => Step::Retire(*one),
+                [a, b]
+                    if a.alias == b.alias && a.gateway == b.gateway && a.revision != b.revision =>
+                {
+                    // Withdrawal during a move must stop the serving route
+                    // first. Re-read before removing the remaining stage.
+                    Step::Retire(self.active.unwrap_or(*a))
+                }
                 _ => Step::Conflict,
             };
         };
@@ -97,6 +112,9 @@ impl<'a> Snapshot<'a> {
         if self.verified != Some(want) {
             return Step::Verify(want);
         }
+        if self.active != Some(want) {
+            return Step::Activate(want);
+        }
         self.owned
             .iter()
             .find(|r| **r != want)
@@ -138,6 +156,7 @@ mod tests {
             owned: &old_routes,
             offers: &[],
             current: true,
+            active: Some(old),
             foreign_alias: false,
             verified: Some(old),
         };
@@ -158,10 +177,27 @@ mod tests {
         s.owned = &both;
         assert_eq!(s.next(), Step::Verify(new));
         s.verified = Some(new);
+        assert_eq!(s.next(), Step::Activate(new));
+        let withdrawn = Snapshot { desired: None, ..s };
+        assert_eq!(withdrawn.next(), Step::Retire(old));
+        s.current = false;
+        assert_eq!(s.next(), Step::Wait);
+        s.current = true;
+        // Even a successful probe does not imply that the public alias moved.
+        assert_eq!(s.next(), Step::Activate(new));
+        s.active = Some(new);
+        let withdrawn = Snapshot { desired: None, ..s };
+        assert_eq!(withdrawn.next(), Step::Retire(new));
         assert_eq!(s.next(), Step::Retire(old));
         let stable = [new];
         s.owned = &stable;
         assert_eq!(s.next(), Step::Keep);
+        let reconnected = [pc, mac];
+        s.offers = &reconnected;
+        assert_eq!(s.next(), Step::Keep);
+        s.active = Some(old);
+        assert_eq!(s.next(), Step::Conflict);
+        s.active = Some(new);
         let denied = [Offer {
             allowed: false,
             ..mac
