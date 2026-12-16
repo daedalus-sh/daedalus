@@ -31,14 +31,17 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb;
-  useDaily = builtins.elem "network.proxy.daily" config.fleet.daedalus.rustInputs;
-  useSummary = builtins.elem "network.proxy.summary" config.fleet.daedalus.rustInputs;
-  useInbound = builtins.elem "network.wireguard.metrics" config.fleet.daedalus.rustInputs;
-  useCurrent = builtins.elem "network.general.current" config.fleet.daedalus.rustInputs;
-  useHistory = builtins.elem "network.general.history" config.fleet.daedalus.rustInputs;
-  metricsReader =
-    (useDaily || useSummary || useHistory || useCurrent || useInbound)
-    && config.fleet.modules.monitoring.enable;
+  metricInputs = {
+    "network.proxy.daily" = "DAILY";
+    "network.proxy.summary" = "SUMMARY";
+    "network.general.history" = "HISTORY";
+    "network.general.current" = "CURRENT";
+    "network.wireguard.metrics" = "INBOUND";
+    "network.outbound.metrics" = "OUTBOUND";
+    "network.intercept.metrics" = "INTERCEPT";
+  };
+  selectedMetrics = lib.unique config.fleet.daedalus.rustInputs;
+  metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
   metricsDir = "/run/daedalus-metrics";
   edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
   currentWeb = config.fleet.webApps.daedalus;
@@ -176,15 +179,7 @@ in
   };
 
   options.fleet.daedalus.rustInputs = lib.mkOption {
-    type = lib.types.listOf (
-      lib.types.enum [
-        "network.proxy.daily"
-        "network.proxy.summary"
-        "network.general.history"
-        "network.general.current"
-        "network.wireguard.metrics"
-      ]
-    );
+    type = lib.types.listOf (lib.types.enum (builtins.attrNames metricInputs));
     default = [ ];
     description = "Named web inputs served by the Rust controller after private tab authorization.";
   };
@@ -232,7 +227,7 @@ in
 
     assertions = [
       {
-        assertion = !(useDaily || useSummary || useHistory || useCurrent || useInbound) || privateWeb;
+        assertion = selectedMetrics == [ ] || privateWeb;
         message = "Rust tab inputs require privateWeb.";
       }
       {
@@ -349,21 +344,12 @@ in
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ]
-        ++ lib.optional useInbound "DAEDALUS_INBOUND_SOCKET=${
-          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
-        }"
-        ++ lib.optional useCurrent "DAEDALUS_CURRENT_SOCKET=${
-          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
-        }"
-        ++ lib.optional useHistory "DAEDALUS_HISTORY_SOCKET=${
-          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
-        }"
-        ++ lib.optional useSummary "DAEDALUS_SUMMARY_SOCKET=${
-          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
-        }"
-        ++ lib.optional useDaily "DAEDALUS_DAILY_SOCKET=${
-          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
-        }"
+        ++ map (
+          input:
+          "DAEDALUS_${metricInputs.${input}}_SOCKET=${
+            if metricsReader then metricsDir + "/metrics.sock" else "disabled"
+          }"
+        ) selectedMetrics
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"

@@ -34,6 +34,8 @@ const selections = [
   ['history-', 'general', 'history'],
   ['current-', 'general', 'current'],
   ['general-', 'general', 'general'],
+  ['outbound-', 'outbound', 'outbound'],
+  ['intercept-', 'intercept', 'intercept'],
   ['inbound-', 'wireguard', 'inbound'],
 ] as const
 type MetricInputs = (typeof selections)[number][2]
@@ -50,5 +52,7 @@ const hasInput = (a: MetricInputs, b: MetricInputs) =>
 export const controllerDaily = () => hasInput('daily', 'both')
 export const controllerSummary = () => hasInput('summary', 'both')
 export const controllerHistory = () => hasInput('history', 'general')
+export const controllerOutbound = () => metricInputs.getStore() === 'outbound'
+export const controllerIntercept = () => metricInputs.getStore() === 'intercept'
 export const controllerInbound = () => metricInputs.getStore() === 'inbound'
 export const controllerCurrent = () => hasInput('current', 'general')

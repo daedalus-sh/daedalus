@@ -18,6 +18,8 @@
       "network.general.history"
       "network.general.current"
       "network.wireguard.metrics"
+      "network.outbound.metrics"
+      "network.intercept.metrics"
     ];
     modules = {
       factorio = {

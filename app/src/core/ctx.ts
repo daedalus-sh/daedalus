@@ -37,6 +37,8 @@ import {
   controllerDaily,
   controllerHistory,
   controllerInbound,
+  controllerIntercept,
+  controllerOutbound,
   controllerSummary,
 } from './bridge'
 import type { GhResult } from './github-app'
@@ -103,6 +105,8 @@ export type Ctx = {
     series: typeof promSeries
     controllerDaily?: boolean
     controllerSummary?: boolean
+    controllerOutbound?: boolean
+    controllerIntercept?: boolean
     controllerInbound?: boolean
     controllerCurrent?: boolean
     controllerHistory?: boolean
@@ -200,6 +204,8 @@ export async function makeCtx(): Promise<Ctx> {
       series: promSeries,
       controllerDaily: controllerDaily(),
       controllerSummary: controllerSummary(),
+      controllerOutbound: controllerOutbound(),
+      controllerIntercept: controllerIntercept(),
       controllerInbound: controllerInbound(),
       controllerCurrent: controllerCurrent(),
       controllerHistory: controllerHistory(),

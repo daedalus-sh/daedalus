@@ -13,6 +13,8 @@ pub enum Chart {
     Proxy,
     Hops,
     Inbound,
+    Outbound,
+    Intercept,
 }
 use Chart::*;
 type Spec = (
@@ -24,6 +26,21 @@ type Spec = (
 impl Chart {
     fn spec(self) -> Spec {
         match self {
+            Outbound => (
+                b"EXITDAY\n",
+                14 * 86400,
+                86400,
+                &[("uptime", "avg_over_time(gluetun_vpn_status[1d])")],
+            ),
+            Intercept => (
+                b"INTCHRS\n",
+                86400,
+                3600,
+                &[
+                    ("flows", "sum(increase(intercept_requests_total[1h]))"),
+                    ("failed", "sum(increase(intercept_failed_total[1h]))"),
+                ],
+            ),
             Inbound => (
                 b"INBDAY1\n",
                 14 * 86400,
@@ -109,6 +126,16 @@ struct Series {
     values: Vec<(u64, String)>,
 }
 pub type Lines = BTreeMap<String, Vec<Option<f64>>>;
+fn valid_jobs(lines: &Lines) -> bool {
+    lines.len() <= 128
+        && lines.iter().all(|(job, points)| {
+            !job.is_empty()
+                && job.len() <= 256
+                && !job.chars().any(char::is_control)
+                && points.len() <= 15
+                && points.iter().flatten().all(|v| (0.0..=1.0).contains(v))
+        })
+}
 impl History {
     pub fn new(chart: Chart, time: Daily) -> Self {
         Self(chart, time.as_of())
@@ -117,7 +144,7 @@ impl History {
         super::frame(self.0.spec().0, self.1)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        [Line, Wire, Proxy, Hops, Inbound]
+        [Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept]
             .into_iter()
             .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
     }
@@ -143,7 +170,16 @@ impl History {
         let mut result = Lines::new();
         for series in raw.data.result {
             let key = series.metric.get("projection")?;
-            if !queries.iter().any(|(name, _)| name == key) || result.contains_key(key) {
+            if !queries.iter().any(|(name, _)| name == key) {
+                return None;
+            }
+            // Only this fixed expression can produce several series, one per exporter job.
+            let key = if matches!(self.0, Outbound) {
+                series.metric.get("job")?
+            } else {
+                key
+            };
+            if result.contains_key(key) {
                 return None;
             }
             let mut prev = None;
@@ -157,7 +193,7 @@ impl History {
                     return None;
                 }
                 // Daily charts need calendar positions even when scrapes are missing.
-                if matches!(self.0, Inbound) {
+                if matches!(self.0, Inbound | Outbound | Intercept) {
                     values.resize(((t - start) / step) as usize, None);
                 }
                 prev = Some(t);
@@ -172,8 +208,14 @@ impl History {
             }
             result.insert(key.clone(), values);
         }
-        for (name, _) in queries {
-            result.entry((*name).to_owned()).or_default();
+        if matches!(self.0, Outbound) {
+            if !valid_jobs(&result) {
+                return None;
+            }
+        } else {
+            for (name, _) in queries {
+                result.entry((*name).to_owned()).or_default();
+            }
         }
         serde_json::to_vec(&result)
             .ok()
@@ -185,6 +227,9 @@ impl History {
         }
         let result: Lines = serde_json::from_slice(body).ok()?;
         let (_, width, step, queries) = self.0.spec();
+        if matches!(self.0, Outbound) {
+            return valid_jobs(&result).then_some(result);
+        }
         (result.len() == queries.len()
             && queries.iter().all(|(name, _)| {
                 result.get(*name).is_some_and(|v| {
@@ -199,6 +244,25 @@ impl History {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn tunnel_histories_reject_duplicate_or_invalid_jobs() {
+        let end = 1800000000;
+        let q = History::new(Outbound, Daily::now(end).unwrap());
+        let encode = |rows| {
+            serde_json::to_vec(
+                &json!({"status":"success","data":{"resultType":"matrix","result":rows}}),
+            )
+            .unwrap()
+        };
+        let row = json!({"metric":{"projection":"uptime","job":"vpn-a","instance":"private"},"values":[[end,"0.5"]]});
+        let bytes = q.project(&encode(json!([row]))).unwrap();
+        assert!(!std::str::from_utf8(&bytes).unwrap().contains("private"));
+        let decoded = q.reply(&bytes).unwrap();
+        assert_eq!(decoded["vpn-a"][14], Some(0.5));
+        assert!(q.project(&encode(json!([row, row]))).is_none());
+        assert!(q.reply(br#"{"vpn":[1.1]}"#).is_none());
+        assert!(q.reply(br#"{"":[1]}"#).is_none());
+    }
     #[test]
     fn accepts_gaps_but_no_duplicate_streams_or_arbitrary_labels() {
         let end = 1800000000;

@@ -30,7 +30,12 @@ enum Group {
     Proxy,
     General,
     Inbound,
+    Outbound,
+    Intercept,
 }
+const OUTBOUND: &[u8; 8] = b"EXIT001\n";
+const INTERCEPT: &[u8; 8] = b"INTC001\n";
+const LIVENESS: (&str, &str) = ("live", "container_up");
 const INBOUND: &[u8; 8] = b"INBOUND\n";
 const INSTANT: [(&str, &str); 10] = [
     ("configured", "wireguard_configured_peers"),
@@ -99,12 +104,28 @@ impl Group {
             Group::Proxy => &QUERIES,
             Group::General => &GENERAL,
             Group::Inbound => &INSTANT,
+            Group::Outbound => &[
+                LIVENESS,
+                ("vpn", "gluetun_vpn_status"),
+                ("uptime", "avg_over_time(gluetun_vpn_status[7d])"),
+            ],
+            Group::Intercept => &[
+                LIVENESS,
+                ("flows", "sum(increase(intercept_requests_total[24h]))"),
+                ("failed", "sum(increase(intercept_failed_total[24h]))"),
+            ],
         }
     }
 }
 impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
+    }
+    pub fn outbound(time: super::Daily) -> Self {
+        Self(time.0, Group::Outbound)
+    }
+    pub fn intercept(time: super::Daily) -> Self {
+        Self(time.0, Group::Intercept)
     }
     pub fn inbound(time: super::Daily) -> Self {
         Self(time.0, Group::Inbound)
@@ -121,6 +142,8 @@ impl Summary {
                 Group::Proxy => MAGIC,
                 Group::General => CURRENT,
                 Group::Inbound => INBOUND,
+                Group::Outbound => OUTBOUND,
+                Group::Intercept => INTERCEPT,
             },
             self.0,
         )
@@ -128,6 +151,8 @@ impl Summary {
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         super::decode(MAGIC, frame, now)
             .map(|t| Self(t, Group::Proxy))
+            .or_else(|| super::decode(OUTBOUND, frame, now).map(|t| Self(t, Group::Outbound)))
+            .or_else(|| super::decode(INTERCEPT, frame, now).map(|t| Self(t, Group::Intercept)))
             .or_else(|| super::decode(INBOUND, frame, now).map(|t| Self(t, Group::Inbound)))
             .or_else(|| super::decode(CURRENT, frame, now).map(|t| Self(t, Group::General)))
     }
@@ -159,7 +184,8 @@ impl Summary {
                     sample
                         .metric
                         .get(match field.as_str() {
-                            "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
+                            "vpn" | "uptime" => "job",
+                            "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
                             _ => field.as_str(),
                         })
@@ -242,7 +268,9 @@ struct Row {
 fn scalar(key: &str) -> bool {
     matches!(
         key,
-        "configured"
+        "flows"
+            | "failed"
+            | "configured"
             | "enabled"
             | "connected"
             | "requestsPerHour"
@@ -275,6 +303,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && row.label.is_none() == scalar(&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
+                    "live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
                     "incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
                     _=>true,
                 }
