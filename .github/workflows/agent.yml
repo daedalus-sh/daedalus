@@ -112,8 +112,7 @@ jobs:
       - name: GTK (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgtk-3-dev libayatana-appindicator3-dev
+          bash ci-ubuntu-packages.sh libgtk-3-dev libayatana-appindicator3-dev
       - name: Portable controller store
         if: runner.os != 'Windows'
         run: |
@@ -446,8 +445,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends musl-tools
+          bash ci-ubuntu-packages.sh musl-tools
           rustup toolchain install
           rustup target add ${{ matrix.target }}
       - name: Build
@@ -492,8 +490,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgtk-3-dev libayatana-appindicator3-dev
+          bash ci-ubuntu-packages.sh libgtk-3-dev libayatana-appindicator3-dev
           rustup toolchain install
       - name: Build
         run: cargo build --release --locked --target x86_64-unknown-linux-gnu --bin daedalus-agent-tray
