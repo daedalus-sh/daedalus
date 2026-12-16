@@ -8,6 +8,8 @@ pub const LIMIT: usize = 48 * 1024;
 pub const RESPONSE: usize = 96 * 1024;
 #[derive(Clone, Copy, Debug)]
 pub enum Chart {
+    Matrix,
+    Proton,
     Host,
     Line,
     Wire,
@@ -27,6 +29,8 @@ type Spec = (
 impl Chart {
     fn spec(self) -> Spec {
         match self {
+            Matrix => (b"MTRXHST\n", 3600, 120, super::resources::MATRIX.history),
+            Proton => (b"PRTNHST\n", 3600, 120, super::resources::PROTON.history),
             Outbound => (
                 b"EXITDAY\n",
                 14 * 86400,
@@ -151,9 +155,11 @@ impl History {
         super::frame(self.0.spec().0, self.1)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        [Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept]
-            .into_iter()
-            .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
+        [
+            Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept,
+        ]
+        .into_iter()
+        .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
     }
     pub fn path(self) -> String {
         let (_, width, step, queries) = self.0.spec();

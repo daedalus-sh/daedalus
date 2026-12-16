@@ -36,6 +36,8 @@ let
     "database.garage.metrics" = "GARAGE";
     "system.memory.metrics" = "MEMORY";
     "system.disks.metrics" = "DISKS";
+    "communications.matrix.metrics" = "MATRIX_METRICS";
+    "communications.proton.metrics" = "PROTON_METRICS";
     "system.host.metrics" = "HOST_METRICS";
     "system.build.metrics" = "BUILD_METRICS";
     "network.proxy.daily" = "DAILY";

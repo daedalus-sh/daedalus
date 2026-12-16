@@ -1,5 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
-import { type AppResources, containerResources } from '../../../lib/apps/metrics'
+import { type AppResources, containerResources, NO_RESOURCES } from '../../../lib/apps/metrics'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { releases } from '../releases'
 import { type BridgeReport, readBridge } from './bridge'
@@ -13,6 +13,13 @@ import { type BridgeLogs, loadBridgeLogs } from './bridge-logs'
 const CONTAINER = 'proton-bridge'
 
 export type ProtonData = {
+  metricsState?:
+    | 'pending'
+    | {
+        current: 'available' | 'disabled' | 'unavailable'
+        history: 'available' | 'disabled' | 'unavailable'
+      }
+  metricsAsOf?: number
   report: BridgeReport
   gap: VersionGap
   /** Where `gap.installed` came from: Bridge itself while it reports, else the pinned build. */
@@ -23,14 +30,22 @@ export type ProtonData = {
 }
 
 export async function loadProton(ctx: Ctx): Promise<ProtonData> {
+  const delegated = ctx.prom.controllerResources === 'proton'
   const [report, resources, logs] = await Promise.all([
     readBridge(ctx),
-    containerResources(ctx, CONTAINER),
+    delegated ? NO_RESOURCES : containerResources(ctx, CONTAINER),
     loadBridgeLogs(ctx),
   ])
   const reported = report.reporting ? (report.status?.version ?? '') : ''
   const versionFrom = reported === '' ? 'pin' : 'bridge'
   const running = reported === '' ? (ctx.env('PROTON_BRIDGE_VERSION') ?? null) : reported
   const gap = await versionGap(releases['proton-bridge'].repo, running)
-  return { report, gap, versionFrom, resources, logs }
+  return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    report,
+    gap,
+    versionFrom,
+    resources,
+    logs,
+  }
 }

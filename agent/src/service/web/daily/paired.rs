@@ -5,6 +5,8 @@ use daedalus_queries::history::Chart;
 
 #[derive(Clone, Copy)]
 pub(super) enum Tab {
+    Matrix,
+    Proton,
     Host,
     Inbound,
     Outbound,
@@ -14,6 +16,8 @@ pub(super) enum Tab {
 impl Tab {
     pub(super) fn select(inputs: &Inputs, input: &Value) -> Option<(Self, PathBuf)> {
         [
+            (Self::Matrix, &inputs.matrix),
+            (Self::Proton, &inputs.proton),
             (Self::Host, &inputs.host),
             (Self::Inbound, &inputs.inbound),
             (Self::Outbound, &inputs.outbound),
@@ -27,12 +31,15 @@ impl Tab {
     }
     pub(super) fn module(self) -> &'static str {
         match self {
+            Self::Matrix | Self::Proton => "communications",
             Self::Host => "system",
             Self::Inbound | Self::Outbound | Self::Intercept => "network",
         }
     }
     fn id(self) -> &'static str {
         match self {
+            Self::Matrix => "matrix",
+            Self::Proton => "proton",
             Self::Host => "host",
             Self::Inbound => "wireguard",
             Self::Outbound => "outbound",
@@ -41,6 +48,8 @@ impl Tab {
     }
     pub(super) fn prefix(self) -> &'static str {
         match self {
+            Self::Matrix => "matrix-",
+            Self::Proton => "proton-",
             Self::Host => "host-",
             Self::Inbound => "inbound-",
             Self::Outbound => "outbound-",
@@ -53,6 +62,19 @@ impl Tab {
             "unexpected metrics tab"
         );
         let (summary, chart) = match self {
+            Self::Matrix => {
+                ensure!(
+                    resources::MATRIX
+                        .iter()
+                        .all(|key| resources::pending(&data[*key])),
+                    "unexpected matrix metrics"
+                );
+                (Summary::matrix(time), Chart::Matrix)
+            }
+            Self::Proton => {
+                ensure!(resources::pending(data), "unexpected proton metrics");
+                (Summary::proton(time), Chart::Proton)
+            }
             Self::Host => {
                 ensure!(
                     data["cpuSpark"] == json!([])
@@ -99,6 +121,16 @@ impl Tab {
         data["metricsState"] = json!({"current":state,"history":history_state});
         data["metricsAsOf"] = json!(time.as_of());
         match self {
+            Self::Matrix => {
+                for key in resources::MATRIX {
+                    data[key]["resources"] = resources::gauges(key, &p, &lines);
+                }
+                Ok(())
+            }
+            Self::Proton => {
+                data["resources"] = resources::gauges("proton", &p, &lines);
+                Ok(())
+            }
             Self::Host => system::host(data, &p, lines),
             Self::Inbound => inbound::project(data, time, p, lines),
             Self::Outbound => network::outbound(data, time, &p, &lines),

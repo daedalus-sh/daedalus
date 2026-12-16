@@ -7,6 +7,7 @@ import {
   controllerInbound,
   controllerIntercept,
   controllerOutbound,
+  controllerResources,
   controllerSummary,
   controllerSystem,
   runOnControllerSocket,
@@ -149,6 +150,8 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      const resources = controllerResources()
+      if (resources) return resources
       const system = controllerSystem()
       if (system) return system
       if (controllerDatabase()) return 'database'
@@ -166,6 +169,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     for (const tab of ['outbound', 'intercept']) {
       expect((await load('wireguard', true, tab + '-')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-')).json()).value).toBe(tab)
+    }
+    for (const tab of ['matrix', 'proton']) {
+      expect((await load(tab, true, tab + '-', 'system')).status).toBe(403)
+      expect((await load(tab, true, 'host-', 'communications')).status).toBe(403)
+      expect((await (await load(tab, true, tab + '-', 'communications')).json()).value).toBe(tab)
     }
     for (const tab of ['build', 'host', 'memory', 'disks']) {
       expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)

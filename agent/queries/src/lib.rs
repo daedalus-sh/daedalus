@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod history;
 pub mod release;
+mod resources;
 pub mod service;
 pub mod summary;
 

@@ -40,6 +40,7 @@ import {
   controllerInbound,
   controllerIntercept,
   controllerOutbound,
+  controllerResources,
   controllerSummary,
   controllerSystem,
 } from './bridge'
@@ -109,6 +110,7 @@ export type Ctx = {
     controllerSummary?: boolean
     controllerOutbound?: boolean
     controllerIntercept?: boolean
+    controllerResources?: ReturnType<typeof controllerResources>
     controllerSystem?: ReturnType<typeof controllerSystem>
     controllerDatabase?: boolean
     controllerInbound?: boolean
@@ -210,6 +212,7 @@ export async function makeCtx(): Promise<Ctx> {
       controllerSummary: controllerSummary(),
       controllerOutbound: controllerOutbound(),
       controllerIntercept: controllerIntercept(),
+      controllerResources: controllerResources(),
       controllerSystem: controllerSystem(),
       controllerDatabase: controllerDatabase(),
       controllerInbound: controllerInbound(),

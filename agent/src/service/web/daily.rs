@@ -32,6 +32,8 @@ pub(super) struct Inputs {
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
     postgres: Option<PathBuf>,
+    matrix: Option<PathBuf>,
+    proton: Option<PathBuf>,
     host: Option<PathBuf>,
     build: Option<PathBuf>,
     memory: Option<PathBuf>,
@@ -50,6 +52,8 @@ impl Inputs {
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
             postgres: socket("POSTGRES"),
+            matrix: socket("MATRIX_METRICS"),
+            proton: socket("PROTON_METRICS"),
             host: socket("HOST_METRICS"),
             build: socket("BUILD_METRICS"),
             memory: socket("MEMORY"),
@@ -251,6 +255,7 @@ mod inbound;
 mod instant;
 mod network;
 mod paired;
+mod resources;
 mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,

@@ -34,6 +34,8 @@ enum Group {
     Intercept,
     Postgres,
     Garage,
+    Proton,
+    Matrix,
     Build,
     Host,
     Memory,
@@ -119,6 +121,8 @@ const GROUPS: &[Group] = &[
     Group::Inbound,
     Group::Outbound,
     Group::Intercept,
+    Group::Proton,
+    Group::Matrix,
     Group::Build,
     Group::Host,
 ];
@@ -134,6 +138,8 @@ impl Group {
             Group::Inbound => INBOUND,
             Group::Outbound => OUTBOUND,
             Group::Intercept => INTERCEPT,
+            Group::Proton => b"PROTON1\n",
+            Group::Matrix => b"MATRIX1\n",
             Group::Build => b"HWBUILD\n",
             Group::Host => b"HOST001\n",
         }
@@ -141,6 +147,8 @@ impl Group {
 
     fn queries(self) -> &'static [(&'static str, &'static str)] {
         match self {
+            Group::Matrix=>super::resources::MATRIX.current,
+            Group::Proton=>super::resources::PROTON.current,
             Group::Build => &[
                 ("temperature","node_hwmon_temp_celsius"),
                 ("fan","node_hwmon_fan_rpm"),
@@ -261,6 +269,12 @@ impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
     }
+    pub fn matrix(time: super::Daily) -> Self {
+        Self(time.0, Group::Matrix)
+    }
+    pub fn proton(time: super::Daily) -> Self {
+        Self(time.0, Group::Proton)
+    }
     pub fn build(time: super::Daily) -> Self {
         Self(time.0, Group::Build)
     }
@@ -332,7 +346,7 @@ impl Summary {
                     .or_else(|| Some("?".into()))
             } else if sensor(&field) {
                 Some(sample.metric.get("sensor")?.clone())
-            } else if scalar(&field) {
+            } else if scalar(self.1, &field) {
                 None
             } else {
                 Some(
@@ -442,7 +456,10 @@ struct Row {
     label: Option<String>,
     value: Option<f64>,
 }
-fn scalar(key: &str) -> bool {
+fn scalar(group: Group, key: &str) -> bool {
+    if matches!(group, Group::Proton | Group::Matrix) {
+        return true;
+    }
     matches!(
         key,
         "gpuWatts"
@@ -539,7 +556,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
         && rows.iter().all(|row| {
             group.queries().iter().any(|(k, _)| *k == row.field)
                 && valid_sensor(row)
-                && row.label.is_none() == scalar(&row.field)
+                && row.label.is_none() == scalar(group,&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
                     "live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
