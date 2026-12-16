@@ -15,7 +15,7 @@ import { TableSection } from '../../../../components/table-section'
 import { Button } from '../../../../components/ui/button'
 import { Board, BoardGrid, Chip, Columns, Measures, Pulse } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
-import { bytes, DASH, num } from '../../../../lib/format'
+import { bytes, DASH, num, since } from '../../../../lib/format'
 import { AXIS, FOOT, LIVE, NOTE } from '../shared'
 import type { Inbound } from './index'
 
@@ -176,7 +176,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
                   p.handshakeAgo === null && 'text-warning',
                 )}
               >
-                {p.ipv4 ?? DASH} · {p.ago}
+                {p.ipv4 ?? DASH} · {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
               </span>
             </span>
             <span className={cn(CELL_MONO, 'ip', p.ipv4 === null && 'font-sans')}>
@@ -185,7 +185,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.rx)}</span>
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.tx)}</span>
             <span className={cn(CELL_QUIET, 'hs', p.handshakeAgo === null && 'text-warning')}>
-              {p.ago}
+              {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
             </span>
             <span className="text-right text-foreground tabular-nums">{bytes(p.rx + p.tx)}</span>
           </li>

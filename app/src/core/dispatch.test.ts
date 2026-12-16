@@ -3,6 +3,7 @@ import {
   controllerCurrent,
   controllerDaily,
   controllerHistory,
+  controllerInbound,
   controllerSummary,
   runOnControllerSocket,
 } from './bridge'
@@ -144,11 +145,15 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      if (controllerInbound()) return 'inbound'
       if (controllerCurrent()) return controllerHistory() ? 'general' : 'current'
       if (controllerHistory()) return 'history'
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : 'original'
     })
+    expect((await load('proxy', true, 'inbound-')).status).toBe(403)
+    expect((await load('wireguard', true, 'general-')).status).toBe(403)
+    expect((await (await load('wireguard', true, 'inbound-')).json()).value).toBe('inbound')
     const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
     expect(daily.headers.get('x-controller-daily')).toBe(challenge)
     expect((await daily.json()).value).toBe('delegated')

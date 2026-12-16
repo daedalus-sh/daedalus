@@ -33,10 +33,12 @@ let
   inherit (config.fleet.daedalus) privateWeb;
   useDaily = builtins.elem "network.proxy.daily" config.fleet.daedalus.rustInputs;
   useSummary = builtins.elem "network.proxy.summary" config.fleet.daedalus.rustInputs;
+  useInbound = builtins.elem "network.wireguard.metrics" config.fleet.daedalus.rustInputs;
   useCurrent = builtins.elem "network.general.current" config.fleet.daedalus.rustInputs;
   useHistory = builtins.elem "network.general.history" config.fleet.daedalus.rustInputs;
   metricsReader =
-    (useDaily || useSummary || useHistory || useCurrent) && config.fleet.modules.monitoring.enable;
+    (useDaily || useSummary || useHistory || useCurrent || useInbound)
+    && config.fleet.modules.monitoring.enable;
   metricsDir = "/run/daedalus-metrics";
   edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
   currentWeb = config.fleet.webApps.daedalus;
@@ -180,6 +182,7 @@ in
         "network.proxy.summary"
         "network.general.history"
         "network.general.current"
+        "network.wireguard.metrics"
       ]
     );
     default = [ ];
@@ -229,7 +232,7 @@ in
 
     assertions = [
       {
-        assertion = !(useDaily || useSummary || useHistory || useCurrent) || privateWeb;
+        assertion = !(useDaily || useSummary || useHistory || useCurrent || useInbound) || privateWeb;
         message = "Rust tab inputs require privateWeb.";
       }
       {
@@ -346,6 +349,9 @@ in
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ]
+        ++ lib.optional useInbound "DAEDALUS_INBOUND_SOCKET=${
+          if metricsReader then metricsDir + "/metrics.sock" else "disabled"
+        }"
         ++ lib.optional useCurrent "DAEDALUS_CURRENT_SOCKET=${
           if metricsReader then metricsDir + "/metrics.sock" else "disabled"
         }"

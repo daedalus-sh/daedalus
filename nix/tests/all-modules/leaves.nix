@@ -17,6 +17,7 @@
       "network.proxy.summary"
       "network.general.history"
       "network.general.current"
+      "network.wireguard.metrics"
     ];
     modules = {
       factorio = {

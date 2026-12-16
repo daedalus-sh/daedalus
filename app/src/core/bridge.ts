@@ -25,7 +25,23 @@ export function openControllerRequest(path: string, method: string) {
 }
 
 // Request-local handoff. Parallel tabs must never borrow this choice.
-type MetricInputs = 'daily' | 'summary' | 'both' | 'history' | 'current' | 'general'
+// Each prefix is bound to exactly one tab. An unprefixed nonce is the
+// original daily input and remains valid only on Proxy.
+const selections = [
+  ['', 'proxy', 'daily'],
+  ['summary-', 'proxy', 'summary'],
+  ['both-', 'proxy', 'both'],
+  ['history-', 'general', 'history'],
+  ['current-', 'general', 'current'],
+  ['general-', 'general', 'general'],
+  ['inbound-', 'wireguard', 'inbound'],
+] as const
+type MetricInputs = (typeof selections)[number][2]
+export function metricSelection(challenge: string, tab: unknown) {
+  if (!/^[a-f0-9]{32}$/.test(challenge.slice(-32))) return undefined
+  const prefix = challenge.slice(0, -32)
+  return selections.find(([key, owner]) => key === prefix && owner === tab)?.[2]
+}
 const metricInputs = new AsyncLocalStorage<MetricInputs>()
 export const withMetricInputs = <T>(selection: MetricInputs, run: () => T): T =>
   metricInputs.run(selection, run)
@@ -34,4 +50,5 @@ const hasInput = (a: MetricInputs, b: MetricInputs) =>
 export const controllerDaily = () => hasInput('daily', 'both')
 export const controllerSummary = () => hasInput('summary', 'both')
 export const controllerHistory = () => hasInput('history', 'general')
+export const controllerInbound = () => metricInputs.getStore() === 'inbound'
 export const controllerCurrent = () => hasInput('current', 'general')

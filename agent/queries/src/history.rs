@@ -12,6 +12,7 @@ pub enum Chart {
     Wire,
     Proxy,
     Hops,
+    Inbound,
 }
 use Chart::*;
 type Spec = (
@@ -23,6 +24,18 @@ type Spec = (
 impl Chart {
     fn spec(self) -> Spec {
         match self {
+            Inbound => (
+                b"INBDAY1\n",
+                14 * 86400,
+                86400,
+                &[
+                    ("peers", "max_over_time(wireguard_connected_peers[1d])"),
+                    (
+                        "requests",
+                        "sum(increase(cloudflared_tunnel_total_requests[1d]))",
+                    ),
+                ],
+            ),
             Line => (
                 b"LINE001\n",
                 7 * 86400,
@@ -104,7 +117,7 @@ impl History {
         super::frame(self.0.spec().0, self.1)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        [Line, Wire, Proxy, Hops]
+        [Line, Wire, Proxy, Hops, Inbound]
             .into_iter()
             .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
     }
@@ -142,6 +155,10 @@ impl History {
                     || prev.is_some_and(|p| t <= p)
                 {
                     return None;
+                }
+                // Daily charts need calendar positions even when scrapes are missing.
+                if matches!(self.0, Inbound) {
+                    values.resize(((t - start) / step) as usize, None);
                 }
                 prev = Some(t);
                 values.push(match text.as_str() {

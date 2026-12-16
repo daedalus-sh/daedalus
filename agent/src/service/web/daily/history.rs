@@ -1,7 +1,7 @@
 use super::*;
 use daedalus_queries::history::{Chart, History, Lines, LIMIT as HISTORY_LIMIT};
 
-async fn chart(path: &Path, time: Daily, chart: Chart) -> (&'static str, Lines) {
+pub(super) async fn chart(path: &Path, time: Daily, chart: Chart) -> (&'static str, Lines) {
     let q = History::new(chart, time);
     optional(Some(path.to_owned()), |socket| async move {
         let body = read_fixed(socket, q.encode(), HISTORY_LIMIT).await?;

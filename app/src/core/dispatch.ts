@@ -1,6 +1,6 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
-import { onControllerSocket, publicOperation, withMetricInputs } from './bridge'
+import { metricSelection, onControllerSocket, publicOperation, withMetricInputs } from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
 import { originOf } from './session'
@@ -89,24 +89,13 @@ async function invoke(
     if (challenge !== null) {
       if (
         id !== 'tab.read' ||
-        !/^(?:summary-|both-|history-|current-|general-)?[a-f0-9]{32}$/.test(challenge) ||
         !isRecord(body.input) ||
         body.input.module !== 'network' ||
-        body.input.tab !== (/^(history|current|general)-/.test(challenge) ? 'general' : 'proxy') ||
         Object.keys(body.input).length !== 2
       )
         return reject(403)
-      const selection = challenge.startsWith('general-')
-        ? 'general'
-        : challenge.startsWith('current-')
-          ? 'current'
-          : challenge.startsWith('history-')
-            ? 'history'
-            : challenge.startsWith('both-')
-              ? 'both'
-              : challenge.startsWith('summary-')
-                ? 'summary'
-                : 'daily'
+      const selection = metricSelection(challenge, body.input.tab)
+      if (!selection) return reject(403)
       const value = await withMetricInputs(selection, call)
       if (owner !== null) {
         const current = await authorize()

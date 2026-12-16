@@ -29,7 +29,27 @@ pub struct Summary(u64, Group);
 enum Group {
     Proxy,
     General,
+    Inbound,
 }
+const INBOUND: &[u8; 8] = b"INBOUND\n";
+const INSTANT: [(&str, &str); 10] = [
+    ("configured", "wireguard_configured_peers"),
+    ("enabled", "wireguard_enabled_peers"),
+    ("connected", "wireguard_connected_peers"),
+    ("rx", "wireguard_received_bytes"),
+    ("tx", "wireguard_sent_bytes"),
+    ("handshake", "wireguard_latest_handshake_seconds"),
+    (
+        "requestsPerHour",
+        "sum(rate(cloudflared_tunnel_total_requests[6h])) * 3600",
+    ),
+    ("errors", "sum(cloudflared_tunnel_request_errors)"),
+    (
+        "inFlight",
+        "sum(cloudflared_tunnel_concurrent_requests_per_tunnel)",
+    ),
+    ("rttMs", "avg(quic_client_smoothed_rtt)"),
+];
 const CURRENT: &[u8; 8] = b"BOARD01\n";
 const GENERAL: [(&str, &str); 13] = [
     ("ping", "myspeed_ping"),
@@ -78,12 +98,16 @@ impl Group {
         match self {
             Group::Proxy => &QUERIES,
             Group::General => &GENERAL,
+            Group::Inbound => &INSTANT,
         }
     }
 }
 impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
+    }
+    pub fn inbound(time: super::Daily) -> Self {
+        Self(time.0, Group::Inbound)
     }
     pub fn general(time: super::Daily) -> Self {
         Self(time.0, Group::General)
@@ -96,6 +120,7 @@ impl Summary {
             match self.1 {
                 Group::Proxy => MAGIC,
                 Group::General => CURRENT,
+                Group::Inbound => INBOUND,
             },
             self.0,
         )
@@ -103,6 +128,7 @@ impl Summary {
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         super::decode(MAGIC, frame, now)
             .map(|t| Self(t, Group::Proxy))
+            .or_else(|| super::decode(INBOUND, frame, now).map(|t| Self(t, Group::Inbound)))
             .or_else(|| super::decode(CURRENT, frame, now).map(|t| Self(t, Group::General)))
     }
     pub fn path(self) -> String {
@@ -133,7 +159,7 @@ impl Summary {
                     sample
                         .metric
                         .get(match field.as_str() {
-                            "incoming" | "outgoing" => "name",
+                            "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
                             _ => field.as_str(),
                         })
@@ -150,7 +176,22 @@ impl Summary {
             };
             let sans =
                 (field == "cn").then(|| sample.metric.get("sans").cloned().unwrap_or_default());
+            let peer = if field == "rx" {
+                Some(PeerInfo {
+                    ipv4: match sample.metric.get("ipv4Address") {
+                        Some(ip) if !ip.is_empty() => Some(ip.parse().ok()?),
+                        _ => None,
+                    },
+                    enabled: match sample.metric.get("enabled") {
+                        Some(flag) => flag.parse().ok()?,
+                        None => true,
+                    },
+                })
+            } else {
+                None
+            };
             rows.push(Row {
+                peer,
                 sans,
                 field,
                 label,
@@ -183,7 +224,15 @@ struct Sample {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct PeerInfo {
+    ipv4: Option<std::net::Ipv4Addr>,
+    enabled: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    peer: Option<PeerInfo>,
     field: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     sans: Option<String>,
@@ -193,7 +242,14 @@ struct Row {
 fn scalar(key: &str) -> bool {
     matches!(
         key,
-        "ping"
+        "configured"
+            | "enabled"
+            | "connected"
+            | "requestsPerHour"
+            | "errors"
+            | "inFlight"
+            | "rttMs"
+            | "ping"
             | "down"
             | "up"
             | "inMbps"
@@ -219,7 +275,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && row.label.is_none() == scalar(&row.field)
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
-                    "incoming"|"outgoing"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
+                    "incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
                     _=>true,
                 }
                 && row
@@ -227,6 +283,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     .as_ref()
                     .is_none_or(|s| s.len() <= 256 && !s.chars().any(char::is_control))
                 && row.value.is_none_or(|n| n.is_finite() && n >= 0.)
+                && (row.field=="rx")==row.peer.is_some()
                 && (row.field=="cn")==row.sans.is_some()
                 && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)
                 // Two certs for the same names may coexist during renewal.
@@ -252,6 +309,12 @@ impl Projection {
             .iter()
             .find(|row| row.field == name && row.label.is_none())?
             .value
+    }
+    pub fn peers(&self) -> impl Iterator<Item = (&str, Option<std::net::Ipv4Addr>, bool, f64)> {
+        self.0.iter().filter_map(|r| {
+            let peer = r.peer.as_ref()?;
+            Some((r.label.as_deref()?, peer.ipv4, peer.enabled, r.value?))
+        })
     }
     pub fn certs(&self) -> impl Iterator<Item = (&str, &str, f64)> {
         self.0

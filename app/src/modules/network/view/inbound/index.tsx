@@ -32,7 +32,8 @@ export function InboundView({ data }: { data: Inbound }) {
   const [route, setRoute] = useState<'direct' | 'tunnel' | 'wireguard'>('direct')
   const { wireguard, tunnel, ddns } = data
 
-  const wgOk = (wireguard.counts.configured ?? 0) > 0
+  const metrics = data.metricsState
+  const wgOk = wireguard.counts.configured === null ? null : wireguard.counts.configured > 0
   const tunnelOk = tunnel.status === 'healthy'
   // The address is right when the name resolves to where the tunnel says
   // traffic is actually arriving from. Unknown on either side is not a fault.
@@ -57,6 +58,18 @@ export function InboundView({ data }: { data: Inbound }) {
         />
       </div>
 
+      {route !== 'direct' &&
+        metrics &&
+        metrics !== 'pending' &&
+        (metrics.current !== 'available' || metrics.history !== 'available') && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {metrics.current === 'disabled'
+              ? 'Monitoring is disabled.'
+              : metrics.current !== 'available'
+                ? 'Current metrics are unavailable.'
+                : 'Daily metrics are unavailable.'}
+          </p>
+        )}
       {route === 'tunnel' ? (
         <CfTunnelView t={tunnel} />
       ) : route === 'direct' ? (

@@ -31,6 +31,7 @@ pub(super) struct Inputs {
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
+    inbound: Option<PathBuf>,
     current: Option<PathBuf>,
 }
 impl Inputs {
@@ -40,11 +41,13 @@ impl Inputs {
             daily: socket("DAILY"),
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
+            inbound: socket("INBOUND"),
             current: socket("CURRENT"),
         }
     }
 }
 pub(super) struct Selection {
+    inbound: Option<PathBuf>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
@@ -61,7 +64,10 @@ impl Selection {
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
-        let prefix = if general {
+        let inbound = msg.input == json!({"module":"network","tab":"wireguard"});
+        let prefix = if inbound && inputs.inbound.is_some() {
+            "inbound-"
+        } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
                 (false, false) => return None,
                 (true, false) => "history-",
@@ -84,6 +90,7 @@ impl Selection {
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
+            inbound: inputs.inbound.clone().filter(|_| inbound),
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
@@ -149,7 +156,9 @@ pub(super) async fn compose(
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    if selected.history.is_some() || selected.current.is_some() {
+    if let Some(path) = selected.inbound {
+        inbound::populate(&mut reply["value"]["data"], path, selected.query).await?;
+    } else if selected.history.is_some() || selected.current.is_some() {
         let data = &mut reply["value"]["data"];
         ensure!(data["tab"] == "general", "unexpected network response");
         if let Some(path) = selected.history {
@@ -205,6 +214,7 @@ pub(super) async fn compose(
 
 mod current;
 mod history;
+mod inbound;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,
     load: impl FnOnce(PathBuf) -> F,
