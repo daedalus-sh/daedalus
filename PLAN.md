@@ -162,6 +162,12 @@ route. The site owns desired placement. The selected runtime owns the
 workload. The ingress provider owns publication. On NixOS these can
 still be applied together as one generation. Keep rootless Podman there.
 
+Every app module must declare its deployment requirements in the shared
+manifest. Move common workload configuration out of handwritten Nix.
+Identify any remaining platform-specific operations and refuse unsupported
+targets explicitly. A readable catalog entry alone cannot pass the migration
+check. Verify the generated NixOS result before retiring each former definition.
+
 For other hosts, first test a single Docker Compose project generated
 from an eligible module. Preserve storage identity and refuse unsupported
 requirements before applying anything. A route-only edit should leave an
@@ -199,6 +205,7 @@ Phase 5 is paused for the design review in 4B.
 | 3 | Networking | One record per container. Exits on bridges. Reach, sign-in, exits and intercept are site data |
 | 4 | Modules | One format for everything the box runs, with its kind, its role and its needs. Outbound VPN, intercept and the AI gateway become engine providers |
 | 4B | Site and peer contracts | One owner-selected Controller, independent machine roles and private service paths |
+| 4C | App manifests | Migrate every app definition, verify runtime parity and track required native behavior |
 | 5 | Web controller | Static React build, private Rust API, browser parity and cutover |
 | 6 | Rust takes over | Migrate operations and phone compatibility, then retire Node.js |
 | 6M | Mac Controller | Prove a standalone site using a model on a Windows Node |
