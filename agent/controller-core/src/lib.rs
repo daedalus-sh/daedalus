@@ -77,4 +77,5 @@ mod tests {
 }
 
 pub mod operations;
+pub mod placement;
 pub mod record;

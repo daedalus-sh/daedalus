@@ -117,3 +117,5 @@ mod tests {
 }
 
 pub mod catalog;
+pub mod ownership;
+pub mod reports;
