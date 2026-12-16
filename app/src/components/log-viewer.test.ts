@@ -31,8 +31,8 @@ it('refuses interrupted or skipped frames', async () => {
 
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LogLine } from './log-viewer'
 import { matchesField, parseLog } from './log-viewer-format'
+import { LogLine } from './log-viewer-row'
 
 it('filters decoded JSON and quoted logfmt without searching the request payload', () => {
   const json = parseLog('{"level":"warn","status":503,"ctx":{"id":"z"}}')
@@ -78,4 +78,82 @@ it('delivers a live batch before the HTTP response closes', async () => {
   expect(receive).toHaveBeenCalledTimes(2)
   await writer.close()
   await done
+})
+
+import { groupLogs } from './log-viewer-format'
+
+function lines(...values: string[]) {
+  return values.map((line, id) => ({
+    ...entry,
+    atNs: String(BigInt(entry.atNs) + BigInt(id) * 14000n),
+    line,
+    id,
+  }))
+}
+it('groups Node notices in order across batches and keeps the exact text', () => {
+  const input = lines(
+    'before',
+    '{',
+    "  severity: 'NOTICE',",
+    '  message: \'relation "example" exists\',',
+    "  code: '42P07'",
+    '}',
+    'after',
+  )
+  expect(groupLogs(input.slice(0, 5))).toHaveLength(5)
+  const records = groupLogs(input)
+  expect(records.map((r) => r.id)).toEqual([0, 1, 6])
+  const row = records[1]
+  if (!row) throw new Error('missing notice')
+  expect(row.level).toBe('notice')
+  expect(row.lineCount).toBe(5)
+  expect(matchesField(row.fields, 'code=42P07')).toBe(true)
+  expect(row.line).toBe(
+    input
+      .slice(1, 6)
+      .map((e) => e.line)
+      .join('\n'),
+  )
+  const html = renderToStaticMarkup(
+    createElement(LogLine, { row, filter: '42P07', onField: () => {} }),
+  )
+  expect(html).toContain('match inside')
+  expect(html).toContain('>42P07</mark>')
+  expect(html).toContain('relation &quot;example&quot; exists')
+})
+it('keeps nested JSON and separate arrays distinct, even with quoted braces', () => {
+  const input = lines(
+    '{',
+    '"meta": {',
+    '"text": "}"',
+    '},',
+    '"level":"error"',
+    '}',
+    '[',
+    '1,2',
+    ']',
+    '{"a":3}',
+  )
+  const rows = groupLogs(input)
+  expect(rows.map((r) => r.id)).toEqual([0, 6, 9])
+  expect(rows[0]?.level).toBe('error')
+  expect(rows[1]?.fields).toEqual([
+    ['0', '1'],
+    ['1', '2'],
+  ])
+})
+it('never swallows malformed, interleaved, truncated or far-apart fragments', () => {
+  for (const input of [
+    lines('{', 'get()', '}'),
+    lines('{', '"a":1', 'unrelated', '}'),
+    lines('{', '"a":1'),
+    lines('{', '__proto__: process.exit()', '}'),
+  ]) {
+    expect(groupLogs(input).map((r) => r.line)).toEqual(input.map((r) => r.line))
+  }
+  const valid = lines('{', '"a":1', '}')
+  expect(groupLogs(valid.map((r) => ({ ...r, shortened: r.id === 1 })))).toHaveLength(3)
+  expect(
+    groupLogs(valid.map((r) => ({ ...r, atNs: r.id === 2 ? '1700000001000000000' : r.atNs }))),
+  ).toHaveLength(3)
 })

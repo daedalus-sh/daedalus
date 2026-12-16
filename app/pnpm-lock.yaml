@@ -72,6 +72,9 @@ importers:
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
+      json5:
+        specifier: 2.2.3
+        version: 2.2.3
       lucide-react:
         specifier: ^1.38.0
         version: 1.38.0(react@19.2.8)

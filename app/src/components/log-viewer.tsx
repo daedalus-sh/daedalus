@@ -1,5 +1,14 @@
-import { memo, type ReactNode, useEffect, useState } from 'react'
-import { colors, type Level, matchesField, parseLog } from './log-viewer-format'
+import { ArrowDown, Check, Pause, Play, RotateCw } from 'lucide-react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  colors,
+  type Entry,
+  groupLogs,
+  type Level,
+  type Line,
+  matchesField,
+} from './log-viewer-format'
+import { LogLine } from './log-viewer-row'
 import type { LogSource } from './logs'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -11,8 +20,6 @@ type Props = {
   foot?: ReactNode
   children: ReactNode
 }
-type Entry = { atNs: string; line: string; shortened: boolean; level?: string }
-type Row = Entry & ReturnType<typeof parseLog> & { id: number }
 type State = 'Loading…' | 'Live' | 'Paused' | 'Unavailable' | 'Ended' | 'Frame'
 const limit = 200
 
@@ -76,20 +83,33 @@ export function LogViewer(props: Props) {
 function Viewer({ source, window: range, title, foot, children }: Props) {
   const [text, setText] = useState('')
   const [filter, setFilter] = useState('')
-  const [mode, setMode] = useState<'history' | 'live' | 'freeze'>('history')
+  const [mode, setMode] = useState<'history' | 'live' | 'freeze'>('live')
   const live = mode === 'live'
   const [level, setLevel] = useState<Level | null>(null)
   const [field, setField] = useState('')
   const [attempt, retry] = useState(0)
-  const [rows, setRows] = useState<Row[]>([])
+  const [lines, setLines] = useState<Line[]>([])
+  const rows = useMemo(() => groupLogs(lines), [lines])
+  const viewport = useRef<HTMLElement>(null)
+  const [follow, setFollow] = useState(true)
+  const [hidden, setHidden] = useState(() => document.hidden)
+  useEffect(() => {
+    const visibility = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', visibility)
+    return () => document.removeEventListener('visibilitychange', visibility)
+  }, [])
+  const name = String(Object.values(source)[0])
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const [state, setState] = useState<State>('Loading…')
   const [gap, setGap] = useState(false)
   const target = JSON.stringify(source)
   useEffect(() => {
     if (mode === 'freeze') return
+    if (hidden) return
     const abort = new AbortController()
+    setFollow(true)
     let counter = attempt * limit
-    setRows([])
+    setLines([])
     setGap(false)
     setState('Loading…')
     async function run() {
@@ -116,38 +136,91 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
         throw new Error('Unavailable')
       await readPages(res.body, (entries, missing) => {
         if (abort.signal.aborted) return
-        const next = entries
-          .map((entry) => ({ ...entry, ...parseLog(entry.line, entry.level), id: ++counter }))
-          .reverse()
+        const next = entries.map((entry) => ({ ...entry, id: ++counter }))
         if (missing) setGap(true)
-        if (next.length) setRows((prev) => [...next, ...prev].slice(0, limit))
+        if (next.length) setLines((prev) => [...prev, ...next].slice(-limit))
         setState(live ? 'Live' : 'Paused')
       })
       if (live && !abort.signal.aborted) {
         setGap(true)
-        setRows([])
+        setLines([])
         setState('Ended')
       }
     }
     void run().catch(() => {
       if (!abort.signal.aborted) {
-        setRows([])
+        setLines([])
         setState('Unavailable')
       }
     })
     return () => abort.abort()
-  }, [target, range, filter, live, attempt, mode])
+  }, [target, range, filter, live, attempt, mode, hidden])
   const visible = rows.filter(
     (row) => (!level || row.level === level) && matchesField(row.fields, field),
   )
+  const failed = state === 'Unavailable' || state === 'Ended'
+  const streaming = state === 'Live' && !hidden
+  const last = visible.at(-1)?.id
+  useLayoutEffect(() => {
+    const el = viewport.current
+    if (el && follow && last !== undefined && state !== 'Loading…') el.scrollTop = el.scrollHeight
+  }, [last, follow, state])
   if (state === 'Frame') return <>{children}</>
   return (
     <>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span role="status" className="inline-flex items-center gap-2 font-medium">
+          <span
+            aria-hidden="true"
+            className={
+              streaming
+                ? 'size-2 rounded-full bg-success motion-safe:animate-pulse'
+                : 'size-2 rounded-full bg-muted-foreground'
+            }
+          />
+          {hidden ? 'Paused' : state}
+        </span>
+        {failed ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => retry((v) => v + 1)}>
+            <RotateCw />
+            Retry
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={state === 'Loading…'}
+            onClick={() => {
+              if (live) {
+                setMode('freeze')
+                setState('Paused')
+              } else setMode('live')
+            }}
+          >
+            {live ? (
+              <>
+                <Pause />
+                Pause
+              </>
+            ) : (
+              <>
+                <Play />
+                Resume live
+              </>
+            )}
+          </Button>
+        )}
+        {streaming && <span className="text-muted-foreground">Updates every ~3s</span>}
+        <span className="ml-auto break-all text-muted-foreground">
+          <bdi>{name}</bdi> · {zone}
+        </span>
+      </div>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!live) setMode('history')
+          if (!live) setMode('live')
           if (text === filter) retry((v) => v + 1)
           setFilter(text)
         }}
@@ -165,26 +238,6 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
         <Button type="submit" size="sm" variant="outline">
           Find
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-pressed={live}
-          onClick={() => {
-            if (live && state === 'Live') {
-              setMode('freeze')
-              setState('Paused')
-            } else setMode(live ? 'history' : 'live')
-          }}
-        >
-          {live
-            ? state === 'Live'
-              ? 'Pause'
-              : 'Stop live'
-            : mode === 'freeze'
-              ? 'Resume live'
-              : 'Go live'}
-        </Button>
         {filter && (
           <Button
             type="button"
@@ -193,7 +246,7 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
             onClick={() => {
               setText('')
               setFilter('')
-              if (!live) setMode('history')
+              if (!live) setMode('live')
             }}
           >
             Clear search
@@ -201,32 +254,22 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
         )}
       </form>
       <fieldset className="flex flex-wrap items-center gap-1" aria-label="Filter loaded lines">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setLevel(null)
-            setField('')
-          }}
-        >
-          All {rows.length}
-        </Button>
-        {(Object.keys(colors) as Level[]).map((key) => {
-          const count = rows.filter((row) => row.level === key).length
-          if (!count && key !== level) return null
+        {([null, ...Object.keys(colors)] as (Level | null)[]).map((key) => {
+          const count = key ? rows.filter((row) => row.level === key).length : rows.length
+          const selected = level === key
+          if (key && !count && !selected) return null
           return (
-            <button
-              key={key}
+            <Button
+              key={key ?? 'all'}
               type="button"
-              aria-pressed={key === level}
-              onClick={() => setLevel(key === level ? null : key)}
-              className={
-                colors[key] + ' rounded px-2 py-1 text-xs font-medium uppercase aria-pressed:ring-1'
-              }
+              size="sm"
+              aria-pressed={selected}
+              variant={selected ? 'default' : 'ghost'}
+              onClick={() => setLevel(selected ? null : key)}
             >
-              {key} {count}
-            </button>
+              {selected && <Check className="size-3.5" aria-hidden="true" />}
+              {key ? key.toUpperCase() : 'All'} <span className="tabular-nums">{count}</span>
+            </Button>
           )
         })}
         <Input
@@ -241,10 +284,9 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
         />
       </fieldset>
       <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
-        <span role="status">
-          {state === 'Live' ? '● Live · ~3s' : state} · {visible.length} of {rows.length} lines ·
-          newest first
-          {rows.length === limit && ' · latest 200 only'}
+        <span>
+          {visible.length} of {rows.length} events · newest at bottom
+          {lines.length === limit && ' · last 200 lines'}
           {filter && (
             <>
               {' '}
@@ -252,14 +294,26 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
             </>
           )}
         </span>
-        {gap && <span>Results truncated or interrupted. Some lines may be missing.</span>}
-        {(state === 'Ended' || state === 'Unavailable') && (
-          <Button type="button" size="sm" variant="outline" onClick={() => retry((v) => v + 1)}>
-            Reload
+        {gap && <span>Some earlier lines may be missing.</span>}
+        {!follow && (
+          <Button
+            type="button"
+            size="sm"
+            className="ml-auto"
+            variant="outline"
+            onClick={() => setFollow(true)}
+          >
+            <ArrowDown />
+            Jump to latest
           </Button>
         )}
       </div>
       <section
+        ref={viewport}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 8)
+        }}
         aria-label={title}
         className="max-h-96 min-h-32 overflow-auto rounded-md border bg-muted/30 p-3 font-mono text-xs"
       >
@@ -267,7 +321,11 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
           (state === 'Live' || state === 'Paused') &&
           (rows.length
             ? 'No loaded lines match these filters.'
-            : 'No matching lines in this range.')}
+            : filter
+              ? 'No matching lines in this range.'
+              : streaming
+                ? 'No lines in this range. Listening for new logs…'
+                : 'No lines in this range.')}
         {visible.map((row) => (
           <LogLine key={row.id} row={row} filter={filter} onField={setField} />
         ))}
@@ -276,83 +334,3 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
     </>
   )
 }
-
-// Limit markup even when a one-character filter matches an entire line.
-function highlight(text: string, filter: string) {
-  if (!filter) return text
-  const spans: ReactNode[] = []
-  let from = 0
-  for (let i = 0; i < 64; i++) {
-    const at = text.indexOf(filter, from)
-    if (at < 0) break
-    spans.push(
-      text.slice(from, at),
-      <mark className="bg-warning/30 text-foreground" key={at}>
-        {filter}
-      </mark>,
-    )
-    from = at + filter.length
-  }
-  return [...spans, text.slice(from)]
-}
-export const LogLine = memo(function LogLine({
-  row,
-  filter,
-  onField,
-}: {
-  row: Row
-  filter: string
-  onField: (query: string) => void
-}) {
-  const time = new Date(Number(BigInt(row.atNs) / 1000000n))
-  const content = (
-    <>
-      <time className="mr-2 text-muted-foreground" title={time.toISOString()}>
-        {time.toLocaleDateString()}{' '}
-        {time.toLocaleTimeString(undefined, {
-          hourCycle: 'h23',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          fractionalSecondDigits: 3,
-        })}
-      </time>
-      <span
-        className={
-          colors[row.level] + ' mr-2 inline-block w-14 rounded text-center font-medium uppercase'
-        }
-      >
-        {row.level}
-      </span>
-      <bdi>{highlight(row.line, filter)}</bdi>
-      {row.shortened && ' … [shortened]'}
-    </>
-  )
-  const style = 'border-b border-subtle py-1 whitespace-pre-wrap break-all hover:bg-muted'
-  if (!row.fields.length) return <div className={style}>{content}</div>
-  return (
-    <details className={style}>
-      <summary className="cursor-pointer">{content}</summary>
-      <dl className="grid grid-cols-[minmax(4rem,25%)_1fr] gap-x-3 gap-y-1 rounded bg-raised p-2">
-        {row.fields.map(([key, value], i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: immutable logfmt records can repeat identical fields.
-          <div className="contents" key={key + ':' + i}>
-            <dt className="text-info">
-              <bdi>{key}</bdi>
-            </dt>
-            <dd>
-              <button
-                type="button"
-                title="Filter loaded lines by this field"
-                className="text-left whitespace-pre-wrap hover:underline"
-                onClick={() => onField(key + '=' + value)}
-              >
-                <bdi>{value || '""'}</bdi>
-              </button>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  )
-})

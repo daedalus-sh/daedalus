@@ -1,3 +1,4 @@
+import JSON5 from 'json5'
 // Presentation only. Both the original line and every field come from the
 // same redacted, size-limited response. Never interpret markup or terminal codes.
 export const colors = {
@@ -20,16 +21,21 @@ function severity(raw?: string): Level {
   if (level && Object.hasOwn(colors, level)) return level as Level
   return 'other'
 }
-function fieldsOf(line: string): Field[] {
-  if (line.startsWith('{')) {
-    try {
-      return Object.entries(JSON.parse(line))
-        .slice(0, 64)
-        .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)])
-    } catch {
-      return []
-    }
+// Node also prints object literals with unquoted keys and single quotes.
+// Parse as data only. Retain the original text for exact display and copying.
+function objectFields(line: string): Field[] | null {
+  try {
+    const record = JSON5.parse(line)
+    if (record === null || typeof record !== 'object') return null
+    return Object.entries(record)
+      .slice(0, 64)
+      .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)])
+  } catch {
+    return null
   }
+}
+function fieldsOf(line: string): Field[] {
+  if (line.startsWith('{') || line.startsWith('[')) return objectFields(line) ?? []
   const fields: Field[] = []
   const pattern = /(?:^|\s)([A-Za-z_][\w.-]{0,63})=("(?:[^"\\]|\\.)*"|[^\s"][^\s]*)(?=\s|$)/g
   for (const match of line.matchAll(pattern)) {
@@ -47,8 +53,7 @@ function fieldsOf(line: string): Field[] {
   }
   return fields
 }
-export function parseLog(line: string, label?: string) {
-  const fields = fieldsOf(line.trimStart())
+export function parseLog(line: string, label?: string, fields = fieldsOf(line.trimStart())) {
   let level = severity(label)
   if (level === 'other')
     level = severity(fields.find(([k]) => /^(level|lvl|severity|log\.level)$/i.test(k))?.[1])
@@ -64,4 +69,55 @@ export function matchesField(fields: Field[], query: string) {
       at < 0 ? key === query : key === query.slice(0, at) && value === query.slice(at + 1),
     )
   )
+}
+
+export type Entry = { atNs: string; line: string; shortened: boolean; level?: string }
+export type Line = Entry & { id: number }
+export type Row = Line & ReturnType<typeof parseLog> & { lineCount?: number }
+
+// Rust sends history and tail in chronological order. Keep raw lines across
+// batches so a closing brace in the next batch can finish an earlier record.
+export function groupLogs(lines: Line[]): Row[] {
+  const rows: Row[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const first = lines[i]
+    if (!first) continue
+    let grouped = false
+    const opener = first.line.trim()
+    if (!first.shortened && (opener === '{' || opener === '[')) {
+      const end = opener === '{' ? '}' : ']'
+      const until = BigInt(first.atNs) + 250_000_000n
+      let raw = first.line
+      for (let j = i + 1; j < Math.min(lines.length, i + 64); j++) {
+        const next = lines[j]
+        if (
+          !next ||
+          next.shortened ||
+          BigInt(next.atNs) > until ||
+          raw.length + next.line.length + 1 > 16384
+        )
+          break
+        raw += '\n' + next.line
+        if (next.line.trim() !== end) continue
+        const fields = objectFields(raw)
+        if (!fields) continue
+        const parsed = parseLog(raw, first.level, fields)
+        if (parsed.level === 'other') {
+          const known = new Set(
+            lines
+              .slice(i, j + 1)
+              .map((l) => severity(l.level))
+              .filter((l) => l !== 'other'),
+          )
+          if (known.size === 1) parsed.level = [...known][0] ?? 'other'
+        }
+        rows.push({ ...first, ...parsed, line: raw, lineCount: j - i + 1 })
+        grouped = true
+        i = j
+        break
+      }
+    }
+    if (!grouped) rows.push({ ...first, ...parseLog(first.line, first.level) })
+  }
+  return rows
 }
