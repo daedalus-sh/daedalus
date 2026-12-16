@@ -305,6 +305,7 @@ async fn read_fixed<const N: usize>(
     frame: [u8; N],
     limit: usize,
 ) -> Result<Vec<u8>> {
+    ensure!(socket.is_absolute(), "missing query socket");
     let mut edge = UnixStream::connect(socket).await?;
     ensure!(
         Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),

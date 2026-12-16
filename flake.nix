@@ -255,7 +255,33 @@
         daedalus-minimal =
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;
+            # A local controller can select readers on a machine without
+            # monitoring. Keep the unmodified published host check below.
+            unmonitored =
+              (host.extendModules {
+                modules = [
+                  {
+                    fleet.daedalus = {
+                      source = "local";
+                      privateWeb = true;
+                      rustInputs = [
+                        "network.proxy.daily"
+                        "diagnostics.search.loki"
+                        "diagnostics.errors.loki"
+                      ];
+                    };
+                  }
+                ];
+              }).config;
+            env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
           in
+          assert !unmonitored.fleet.modules.monitoring.enable;
+          assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics);
+          assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [
+            "DAILY"
+            "LOG_SEARCH"
+            "ERROR_SUMMARY"
+          ];
           pkgs.runCommand "daedalus-minimal-evaluates" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
           );

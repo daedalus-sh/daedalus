@@ -56,12 +56,25 @@ fn summary_keeps_ties_and_only_removes_whole_reset_windows() {
 #[tokio::test]
 async fn checks_actor_again_after_read_and_strips_private_headers() {
     use daedalus_queries::loki::diagnostics::INPUT;
-    for (door, revoked) in [(SEARCH, false), ("/mcp", false), (SEARCH, true)] {
+    for (door, revoked, disabled) in [
+        (SEARCH, false, false),
+        ("/mcp", false, false),
+        (SEARCH, true, false),
+        (SEARCH, false, true),
+        ("/mcp", false, true),
+    ] {
         let socket = env::temp_dir().join(format!("diag-{}", fresh()));
         let legacy = socket.with_extension("auth");
         let reader = UnixListener::bind(&socket).unwrap();
         let auth = UnixListener::bind(&legacy).unwrap();
-        let p = pending(door, socket.clone());
+        let p = pending(
+            door,
+            if disabled {
+                PathBuf::from("disabled")
+            } else {
+                socket.clone()
+            },
+        );
         let empty = json!({"notice":NOTICE,"content":null});
         let body = if door == SEARCH {
             empty
@@ -73,25 +86,33 @@ async fn checks_actor_again_after_read_and_strips_private_headers() {
             .body(full(body.to_string()))
             .unwrap();
         let (answer, ()) = tokio::join!(compose(Some(p), response, legacy.clone()), async {
-            let (mut s, _) = reader.accept().await.unwrap();
-            let mut header = [0; 16];
-            let mut payload = [0; INPUT];
-            s.read_exact(&mut header).await.unwrap();
-            s.read_exact(&mut payload).await.unwrap();
-            let (t, id, _) =
-                Query::decode(header, &payload, Local::now().timestamp() as u64).unwrap();
-            s.write_all(
-                &serde_json::to_vec(&(
-                    t.as_of(),
-                    id,
-                    Reply::Search(vec![(t.as_of() * 1000, "sample".into())]),
-                ))
-                .unwrap(),
-            )
-            .await
-            .unwrap();
-            drop(s);
-            let (mut stream, _) = auth.accept().await.unwrap();
+            if !disabled {
+                let (mut s, _) = timeout(Duration::from_secs(2), reader.accept())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let mut header = [0; 16];
+                let mut payload = [0; INPUT];
+                s.read_exact(&mut header).await.unwrap();
+                s.read_exact(&mut payload).await.unwrap();
+                let (t, id, _) =
+                    Query::decode(header, &payload, Local::now().timestamp() as u64).unwrap();
+                s.write_all(
+                    &serde_json::to_vec(&(
+                        t.as_of(),
+                        id,
+                        Reply::Search(vec![(t.as_of() * 1000, "sample".into())]),
+                    ))
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+                drop(s);
+            }
+            let (mut stream, _) = timeout(Duration::from_secs(3), auth.accept())
+                .await
+                .unwrap()
+                .unwrap();
             let mut bytes = vec![];
             while !bytes.ends_with(b"\r\n\r\n") {
                 bytes.push(stream.read_u8().await.unwrap());
@@ -120,8 +141,19 @@ async fn checks_actor_again_after_read_and_strips_private_headers() {
         }
         let r = answer.unwrap();
         assert!(!r.headers().contains_key(GRANT));
+        let status = r.status();
         let bytes = r.into_body().collect().await.unwrap().to_bytes();
         let json: Value = serde_json::from_slice(&bytes).unwrap();
+        if disabled {
+            if door == SEARCH {
+                assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+                assert_eq!(json["error"]["code"], "unavailable");
+            } else {
+                assert_eq!(json["result"]["isError"], true);
+            }
+            assert!(json.to_string().contains("Logging is disabled"));
+            continue;
+        }
         let content = if door == SEARCH {
             json
         } else {

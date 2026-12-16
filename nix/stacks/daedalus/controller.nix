@@ -346,10 +346,13 @@ in
             }
             //
               lib.optionalAttrs
-                (lib.any (name: builtins.elem name selectedMetrics) [
-                  "diagnostics.search.loki"
-                  "diagnostics.errors.loki"
-                ])
+                (
+                  config.fleet.modules.logging.enable
+                  && lib.any (name: builtins.elem name selectedMetrics) [
+                    "diagnostics.search.loki"
+                    "diagnostics.errors.loki"
+                  ]
+                )
                 {
                   DAEDALUS_DIAGNOSTIC_READS = "1";
                 }

@@ -351,13 +351,26 @@ pub(in crate::service::web) async fn compose(
     )
     .await??;
     let id = placeholder(pending.confirm.uri().path() == "/mcp", &bytes)?;
-    let data = pending.read(grant.input).await;
+    let path = match grant.input {
+        Input::Search { .. } => pending.search.as_deref(),
+        Input::Summary { .. } => pending.errors.as_deref(),
+    };
+    let disabled = path == Some(Path::new("disabled"));
+    let data = if disabled {
+        None
+    } else {
+        pending.read(grant.input).await
+    };
     timeout(
         Duration::from_secs(3),
         recheck(legacy, pending.confirm, grant.actor),
     )
     .await??;
-    let unavailable = "Loki logs unavailable. The result is unknown.";
+    let unavailable = if disabled {
+        "Logging is disabled on this controller."
+    } else {
+        "Loki logs unavailable. The result is unknown."
+    };
     let (status, body) = match id {
         Some(id) => {
             let result = match data {
