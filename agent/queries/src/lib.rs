@@ -39,6 +39,9 @@ impl Daily {
     pub fn now(end: u64) -> Option<Self> {
         (WINDOW..=253402300799).contains(&end).then_some(Self(end))
     }
+    pub fn as_of(self) -> u64 {
+        self.0
+    }
     pub fn encode(self) -> [u8; 16] {
         frame(MAGIC, self.0)
     }

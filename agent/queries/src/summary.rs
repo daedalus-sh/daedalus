@@ -1,4 +1,4 @@
-//! Nine fixed Network Proxy projections sharing one evaluation timestamp.
+//! Eleven fixed Network Proxy projections sharing one evaluation timestamp.
 //! The socket carries no expressions, metric names or user-supplied filters.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -6,9 +6,14 @@ use std::{
     fmt::Write,
 };
 
-pub const LIMIT: usize = 8192;
-const MAGIC: &[u8; 8] = b"PROXY01\n";
-const QUERIES: [(&str, &str); 9] = [
+// Router cardinality scales with installed services. Only this fixed
+// query has the larger budget, never the generic HTTP transport.
+pub const MAX_RESPONSE: usize = 128 * 1024;
+pub const LIMIT: usize = 96 * 1024;
+const MAGIC: &[u8; 8] = b"PROXY02\n";
+const QUERIES: [(&str, &str); 11] = [
+    ("router", "sum by (router) (increase(traefik_router_requests_total[14d]))"),
+    ("cn", "traefik_tls_certs_not_after"),
     ("rpm", "sum(rate(traefik_entrypoint_requests_total[10m])) * 60"),
     ("open", "sum(traefik_open_connections)"),
     ("p95", "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))"),
@@ -49,7 +54,7 @@ impl Summary {
         format!("{url}&time={}", self.0)
     }
     pub fn project(self, bytes: &[u8]) -> Option<Vec<u8>> {
-        if bytes.len() > super::MAX_BODY {
+        if bytes.len() > MAX_RESPONSE {
             return None;
         }
         let response: Response = serde_json::from_slice(bytes).ok()?;
@@ -80,7 +85,10 @@ impl Summary {
                 "NaN" | "+Inf" | "-Inf" => None,
                 raw => Some(raw.parse().ok()?),
             };
+            let sans =
+                (field == "cn").then(|| sample.metric.get("sans").cloned().unwrap_or_default());
             rows.push(Row {
+                sans,
                 field,
                 label,
                 value,
@@ -114,6 +122,8 @@ struct Sample {
 #[serde(deny_unknown_fields)]
 struct Row {
     field: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sans: Option<String>,
     label: Option<String>,
     value: Option<f64>,
 }
@@ -122,7 +132,8 @@ fn scalar(key: &str) -> bool {
 }
 fn valid(rows: &[Row]) -> bool {
     let mut seen = BTreeSet::new();
-    rows.len() <= 128
+    rows.len() <= 768
+        && rows.iter().filter(|r| r.field == "cn").count() <= 64
         && rows.iter().filter(|r| r.field == "service").count() <= 8
         && rows.iter().all(|row| {
             QUERIES.iter().any(|(k, _)| *k == row.field)
@@ -132,7 +143,10 @@ fn valid(rows: &[Row]) -> bool {
                     .as_ref()
                     .is_none_or(|s| s.len() <= 256 && !s.chars().any(char::is_control))
                 && row.value.is_none_or(|n| n.is_finite() && n >= 0.)
-                && seen.insert((&row.field, &row.label))
+                && (row.field=="cn")==row.sans.is_some()
+                && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)
+                // Two certs for the same names may coexist during renewal.
+                && (row.field=="cn" || seen.insert((&row.field, &row.label)))
         })
 }
 #[derive(Default)]
@@ -150,6 +164,11 @@ impl Projection {
             .iter()
             .find(|row| row.field == name && row.label.is_none())?
             .value
+    }
+    pub fn certs(&self) -> impl Iterator<Item = (&str, &str, f64)> {
+        self.0
+            .iter()
+            .filter_map(|r| Some((r.label.as_deref()?, r.sans.as_deref()?, r.value?)))
     }
     pub fn bars(&self, name: &str) -> Vec<(&str, f64)> {
         let mut bars: Vec<_> = self
@@ -210,6 +229,24 @@ mod tests {
         ] {
             assert!(Projection::reply(bytes.as_bytes()).is_none())
         }
+    }
+    #[test]
+    fn certificate_projection_drops_unreviewed_labels() {
+        let q = query();
+        let raw = body(json!([
+            {"metric":{"projection":"cn","cn":"x","sans":"a,b","serial":"private"},"value":[1800000000,"42"]},
+            {"metric":{"projection":"router","router":"r"},"value":[1800000000,"0"]}
+        ]));
+        let projected = q.project(&raw).unwrap();
+        assert!(!std::str::from_utf8(&projected).unwrap().contains("private"));
+        let p = Projection::reply(&projected).unwrap();
+        assert_eq!(p.certs().collect::<Vec<_>>(), [("x", "a,b", 42.)]);
+        assert_eq!(p.bars("router"), [("r", 0.)]);
+        assert!(
+            Projection::reply(br#"[{"field":"router","label":"r","sans":"a","value":1}]"#)
+                .is_none()
+        );
+        assert!(Projection::reply(br#"[{"field":"cn","label":"c","value":1}]"#).is_none());
     }
     #[test]
     fn emptiness_and_nonfinite_are_distinct_from_zero() {

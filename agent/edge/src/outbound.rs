@@ -12,6 +12,11 @@ pub(super) enum Endpoint {
     Overview,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
+    let limit = if matches!(endpoint, Endpoint::Summary(_)) {
+        daedalus_queries::summary::MAX_RESPONSE
+    } else {
+        MAX_BODY
+    };
     let (host, path) = match endpoint {
         Endpoint::Summary(q) => ("prometheus:9090", q.path()),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
@@ -41,7 +46,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
         if response.status() != StatusCode::OK {
             return None;
         }
-        Limited::new(response.into_body(), MAX_BODY)
+        Limited::new(response.into_body(), limit)
             .collect()
             .await
             .ok()?

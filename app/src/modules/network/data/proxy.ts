@@ -176,7 +176,7 @@ async function loadTraefik(
       : ctx.prom.scalar(
           'histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))',
         ),
-    ctx.prom.vector('traefik_tls_certs_not_after'),
+    ctx.prom.controllerSummary ? [] : ctx.prom.vector('traefik_tls_certs_not_after'),
     ctx.prom.controllerSummary
       ? []
       : ctx.prom.bars(
@@ -191,9 +191,9 @@ async function loadTraefik(
         }),
   ])
 
-  const requests = await ctx.prom.vector(
-    `sum by (router) (increase(traefik_router_requests_total[${DAYS}d]))`,
-  )
+  const requests = ctx.prom.controllerSummary
+    ? []
+    : await ctx.prom.vector(`sum by (router) (increase(traefik_router_requests_total[${DAYS}d]))`)
   const perRouter = new Map(requests.map((r) => [r.metric.router ?? '', Number(r.value[1])]))
 
   const nativeHosts = new Set(clients.map(clientHost).filter((h): h is string => h !== null))
@@ -205,7 +205,8 @@ async function loadTraefik(
     0,
   )
   const tlsTotal = tls.reduce((n, t) => n + t.value, 0)
-  const routes = buildRoutes(routers ?? [], perRouter, nativeHosts)
+  const routerNames = ctx.prom.controllerSummary ? new Map<string, string[]>() : undefined
+  const routes = buildRoutes(routers ?? [], perRouter, nativeHosts, routerNames)
 
   return {
     dashboardUrl,
@@ -237,6 +238,7 @@ async function loadTraefik(
       p95Ms: p95 === null ? null : p95 * 1000,
     },
     routes,
+    ...(routerNames ? { routerNames: routes.map((r) => routerNames.get(r.host) ?? []) } : {}),
     windowDays: DAYS,
     certs: certs
       .map((c) => {
@@ -296,6 +298,7 @@ function buildRoutes(
   routers: TraefikRouter[],
   perRouter: Map<string, number>,
   nativeHosts: Set<string>,
+  routerNames?: Map<string, string[]>,
 ): RouteRow[] {
   const rows = new Map<string, RouteRow>()
 
@@ -317,6 +320,11 @@ function buildRoutes(
     }
 
     row.remote ||= (r.entryPoints ?? []).includes('cfweb')
+    if (routerNames && r.name) {
+      const names = routerNames.get(host) ?? []
+      names.push(r.name)
+      routerNames.set(host, names)
+    }
     const seen = perRouter.get(r.name ?? '')
     if (seen !== undefined) row.requests = (row.requests ?? 0) + seen
     row.disabled ||= r.status !== undefined && r.status !== 'enabled'

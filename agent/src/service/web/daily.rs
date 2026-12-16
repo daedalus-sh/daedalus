@@ -135,6 +135,9 @@ pub(super) async fn compose(
             "unexpected summary input"
         );
     }
+    // Both inputs use exactly this admission second. A diagnostic can
+    // replay it even when inventory discovery takes more than a second.
+    data["traffic"]["metricsAsOf"] = json!(grant.0.as_of());
     let summary = Summary::new(grant.0);
     let (daily, summary) = tokio::join!(
         optional(selected.daily, |socket| series(socket, grant)),
@@ -145,7 +148,7 @@ pub(super) async fn compose(
         data["traffic"]["daily"] = Value::Array(rows);
     }
     if let Some((state, values)) = summary {
-        populate(data, state, values);
+        populate(data, state, values)?;
     }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::ETAG);
@@ -183,7 +186,17 @@ async fn read_summary(socket: PathBuf, q: Summary) -> Result<Projection> {
     edge.take(LIMIT as u64 + 1).read_to_end(&mut body).await?;
     Projection::reply(&body).context("invalid summary")
 }
-fn populate(data: &mut Value, state: &str, p: Projection) {
+// This joins inventory for display only. It makes no TLS trust decisions.
+fn covers(san: &str, host: &str) -> bool {
+    match san.strip_prefix("*.") {
+        Some(suffix) => host
+            .split_once('.')
+            .is_some_and(|(label, rest)| !label.is_empty() && rest == suffix),
+        None => san == host,
+    }
+}
+
+fn populate(data: &mut Value, state: &str, p: Projection) -> Result<()> {
     let t = &mut data["traffic"];
     t["summaryState"] = json!(state);
     t["rpm"] = json!(p.scalar("rpm"));
@@ -216,6 +229,46 @@ fn populate(data: &mut Value, state: &str, p: Projection) {
     } else {
         vec![]
     });
+    // Names are private join keys from the challenged tab response. Strip
+    // them on unavailable/disabled replies as well as on success.
+    let names = data
+        .as_object_mut()
+        .and_then(|o| o.remove("routerNames"))
+        .context("missing router names")?;
+    let names: Vec<Vec<String>> = serde_json::from_value(names)?;
+    let routes = data["routes"].as_array_mut().context("missing routes")?;
+    ensure!(
+        routes.len() == names.len() && routes.len() <= 1024,
+        "inconsistent route inventory"
+    );
+    let counts: std::collections::BTreeMap<_, _> = p.bars("router").into_iter().collect();
+    for (route, routers) in routes.iter_mut().zip(names) {
+        ensure!(
+            route["host"].is_string() && route["requests"].is_null(),
+            "unexpected route input"
+        );
+        route["requests"] = json!(routers
+            .iter()
+            .filter_map(|r| counts.get(r.as_str()).copied())
+            .reduce(|a, b| a + b));
+    }
+    let mut certs: Vec<_> = p.certs().collect();
+    certs.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let hosts: std::collections::BTreeSet<_> =
+        routes.iter().filter_map(|r| r["host"].as_str()).collect();
+    let inventory = certs
+        .into_iter()
+        .map(|(cn, list, expiry)| {
+            let sans: Vec<_> = list.split(',').filter(|s| !s.is_empty()).collect();
+            let covered = hosts
+                .iter()
+                .filter(|host| sans.iter().any(|s| covers(s, host)))
+                .count();
+            json!({"cn":cn,"sans":sans,"days":(expiry-now)/86400.0,"covers":covered})
+        })
+        .collect();
+    data["certs"] = Value::Array(inventory);
+    Ok(())
 }
 
 fn compare<T: TimeZone>(zone: &T, legacy: &Value, points: &[Point]) -> Result<()> {
@@ -328,7 +381,17 @@ async fn authorize(
         } else {
             ensure!(state.is_none(), "legacy reader not active");
         }
-        authorized(query, &id, &reply)
+        let admitted = if env::var_os("DAEDALUS_EXPECT_DAILY").is_some() {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+            reply["value"]["data"]["traffic"]["metricsAsOf"]
+                .as_u64()
+                .filter(|at| *at >= end && *at <= now)
+                .and_then(Daily::now)
+                .context("invalid query timestamp")?
+        } else {
+            query
+        };
+        authorized(admitted, &id, &reply)
     };
     tokio::pin!(receive);
     tokio::select! {
@@ -395,7 +458,8 @@ pub fn check_daily(args: &[String]) -> Result<()> {
             let (edge, _) = listener.accept().await?;
             // Legacy chooses its own epoch second. Only accept a comparison
             // when the entire tab read fits in one second on the same host.
-            if parity {
+            let legacy_window = parity && env::var_os("DAEDALUS_EXPECT_DAILY").is_none();
+            if legacy_window {
                 let elapsed = SystemTime::now().duration_since(UNIX_EPOCH)?;
                 tokio::time::sleep(
                     Duration::from_secs(1) - Duration::from_nanos(elapsed.subsec_nanos() as u64),
@@ -409,7 +473,8 @@ pub fn check_daily(args: &[String]) -> Result<()> {
             )
             .await??;
             ensure!(
-                !parity || SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() == started,
+                !legacy_window
+                    || SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() == started,
                 "legacy window crossed a second, comparison inconclusive"
             );
             let (points, legacy) = timeout(Duration::from_secs(3), read(grant, edge)).await??;
@@ -489,6 +554,7 @@ mod tests {
             } else {
                 &path
             });
+            let admitted = s.query.as_of();
             let r = pending(&s);
             let listener = (expected == "available").then(|| UnixListener::bind(&path).unwrap());
             let (r, ()) = tokio::join!(compose(Some(s), r), async {
@@ -515,6 +581,7 @@ mod tests {
             let bytes = r.into_body().collect().await.unwrap().to_bytes();
             let v: Value = serde_json::from_slice(&bytes).unwrap();
             let t = &v["value"]["data"]["traffic"];
+            assert_eq!(t["metricsAsOf"], admitted);
             assert_eq!(t["dailyState"], expected);
             if expected == "available" {
                 assert!(t["daily"][0]["requests"].is_null());
@@ -533,6 +600,8 @@ mod tests {
         let data = &mut value["value"]["data"];
         data["config"] = json!({});
         data["tls"] = json!([]);
+        data["routes"] = json!([{"host":"a.example","requests":null},{"host":"b.a.example","requests":null},{"host":"example","requests":null}]);
+        data["routerNames"] = json!([["a", "b"], ["c"], []]);
         data["traffic"]["summaryState"] = json!("pending");
         data["traffic"]["daily"] = json!([{"requests":3}]);
         let r = Response::builder()
@@ -546,8 +615,15 @@ mod tests {
         assert_eq!(data["traffic"]["summaryState"], "disabled");
         assert_eq!(data["traffic"]["daily"][0]["requests"], 3);
         assert!(data["traffic"]["open"].is_null());
-        let p=Projection::reply(br#"[{"field":"p95","value":0.25},{"field":"open","value":0},{"field":"tls_version","label":"1.3","value":3},{"field":"tls_version","label":"1.2","value":1}]"#).unwrap();
-        populate(data, "available", p);
+        assert!(data.get("routerNames").is_none());
+        data["routerNames"] = json!([["a", "b"], ["c"], []]);
+        let p=Projection::reply(br#"[{"field":"router","label":"a","value":4},{"field":"router","label":"b","value":3},{"field":"router","label":"c","value":0},{"field":"cn","label":"x","sans":"*.example,a.example","value":1800000000},{"field":"p95","value":0.25},{"field":"open","value":0},{"field":"tls_version","label":"1.3","value":3},{"field":"tls_version","label":"1.2","value":1}]"#).unwrap();
+        populate(data, "available", p).unwrap();
+        assert!(data.get("routerNames").is_none());
+        assert_eq!(data["routes"][0]["requests"], 7.0);
+        assert_eq!(data["routes"][1]["requests"], 0.0);
+        assert!(data["routes"][2]["requests"].is_null());
+        assert_eq!(data["certs"][0]["covers"], 1);
         assert_eq!(data["traffic"]["open"], 0.0);
         assert_eq!(data["traffic"]["p95Ms"], 250.0);
         assert_eq!(data["tls"][0]["share"], 75.0);
