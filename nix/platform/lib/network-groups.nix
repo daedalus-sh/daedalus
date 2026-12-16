@@ -34,6 +34,8 @@ in
         expected =
           if host c then
             [ "--network=host" ]
+          else if variant == "offline" then
+            [ "--network=none" ]
           else if c.join != null then
             [ (flag c.join) ]
           else
@@ -45,7 +47,7 @@ in
           && networkOptions c.extraOptions == expected
           && (variant == "ordinary" || (c.join == null && c.namespaceKind == null && attachments == [ ]))
           && (c.join == null || attachments == [ ])
-          && (!host c || c.ports == [ ]);
+          && (!(host c || variant == "offline") || c.ports == [ ]);
         message = "network run ${id}: mode ${variant} conflicts with namespace, attachments or publications. Declare networkRuns, join or networkVariant instead of raw network flags.";
       }
     ) containers;

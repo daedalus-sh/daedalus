@@ -1,0 +1,17 @@
+#!/bin/sh
+# Check the resolved transitive graph, including build dependencies.
+set -eu
+check_tree() {
+  tree=$(cargo tree --locked -e normal,build --prefix none --target all "$@")
+  forbidden=$(printf '%s\n' "$tree" | grep -E "$deny" || :)
+  if [ -n "$forbidden" ]; then
+    printf 'Forbidden dependency of %s:\n%s\n' "$*" "$forbidden" >&2
+    exit 1
+  fi
+}
+deny='^daedalus-(agent|core|controller-core|root) '
+check_tree -p daedalus-edge
+deny='^daedalus-(agent|core|edge|root) |^(gtk|wry|tao|libsystemd|systemd|tray-icon) '
+check_tree -p daedalus-controller-core
+deny='^daedalus-(controller-core|edge|edge-protocol|root) '
+check_tree -p daedalus-agent --no-default-features

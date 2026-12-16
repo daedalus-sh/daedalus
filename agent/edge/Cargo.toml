@@ -1,0 +1,12 @@
+[[bin]]
+name = "daedalus-edge"
+path = "src/main.rs"
+
+[package]
+name = "daedalus-edge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+daedalus-edge-protocol = { path = "../edge-protocol" }

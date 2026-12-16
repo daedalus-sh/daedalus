@@ -32,6 +32,17 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
         rotating = keys.info().is_some(),
         "controller identity loaded"
     );
+    use daedalus_controller_core::{Roles, Supervisor, Updater};
+    let plan = Roles::Controller
+        .plan(true, true)
+        .context("controller role unsupported")?;
+    anyhow::ensure!(
+        plan.local_supervisor == Supervisor::Controller
+            && plan.updater == Updater::Host
+            && !shared.role.self_update
+            && !shared.role.link,
+        "conflicting controller supervisors"
+    );
     let listen = cfg.controller_listen();
     let mut parts = ControllerParts {
         keys,
@@ -92,6 +103,7 @@ pub struct ControllerDoors {
     _listener: Option<link::Listener>,
     _api: Option<crate::os::LocalSocket>,
     _metrics: Option<metrics_page::Page>,
+    _edge: Option<crate::os::LocalSocket>,
 }
 
 impl ControllerDoors {
@@ -109,6 +121,16 @@ impl ControllerDoors {
         } else {
             None
         };
+        let edge =
+            std::env::var_os("DAEDALUS_EDGE_SOCKET").and_then(|path| {
+                match super::edge::open(std::path::Path::new(&path)) {
+                    Ok(socket) => Some(socket),
+                    Err(error) => {
+                        tracing::error!(%error, "edge unavailable");
+                        None
+                    }
+                }
+            });
         let listener = listen_for_machines(listen, shared)?;
         let metrics = match cfg.metrics_listen() {
             Some(addr) if role.metrics_page => {
@@ -123,6 +145,7 @@ impl ControllerDoors {
             _listener: listener,
             _api: api,
             _metrics: metrics,
+            _edge: edge,
         })
     }
 }

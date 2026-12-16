@@ -21,6 +21,9 @@ let
       (crate + "/src")
       (crate + "/core/Cargo.toml")
       (crate + "/core/src")
+      (crate + "/controller-core")
+      (crate + "/edge-protocol")
+      (crate + "/edge/Cargo.toml")
     ];
   };
   # That source's store path is content-addressed: its hash names the source

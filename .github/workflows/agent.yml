@@ -114,6 +114,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends libgtk-3-dev libayatana-appindicator3-dev
+      - name: Check controller process boundaries
+        if: runner.os == 'Linux'
+        run: |
+          sh check-boundaries.sh
+          cargo clippy --locked -p daedalus-edge --all-targets -- -D warnings
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy

@@ -870,3 +870,19 @@ the files there are not what the Rust generates now, and `agent/gate.sh gen`
 writes them. The app's runtime decoders are held to the generated types at
 compile time (`app/src/lib/contract/decode.ts`), so a change to a wire type
 is the Rust, `gate.sh gen` and the app's typecheck, in one commit.
+
+## Controller workspace
+
+The existing controller service hosts the portable policy in
+`controller-core`. The installation plan assigns one update owner and
+one supervisor for local resources. Combined operation is exercised in
+fixtures. The current NixOS service keeps its Controller role.
+
+`edge` is a separate Linux binary. It can use `edge-protocol` but cannot
+link the agent or controller. Run `sh check-boundaries.sh` from this
+directory to check resolved dependencies. The NixOS service mounts only
+the private readiness socket directory into the adapter, read-only. The
+socket admits the controller UID and accepts a single versioned handshake
+per connection. It has no dispatch or forwarding commands. A failed
+probe leaves the machine link and existing API running. The adapter has
+no network until a service explicitly requires one.

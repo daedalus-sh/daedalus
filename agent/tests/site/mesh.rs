@@ -274,3 +274,29 @@ fn private_stream_is_bound_to_identity_policy_and_time() {
     assert!(!provider.next(&s, &site, true));
     assert!(provider.cancelled);
 }
+
+#[cfg(feature = "controller")]
+#[test]
+fn role_selection_keeps_join_independent_of_site_ownership() {
+    use daedalus_controller_core::{Roles, Supervisor, Updater};
+    for platform in [Platform::Nix, Platform::Mac, Platform::NodeOnly] {
+        let eligible = platform != Platform::NodeOnly;
+        let managed = platform == Platform::Nix;
+        let join = Roles::Node.plan(eligible, managed).unwrap();
+        assert!(join.join && !join.create);
+        let controller = Roles::Controller.plan(eligible, managed);
+        let combined = Roles::Both.plan(eligible, managed);
+        if !eligible {
+            assert!(controller.is_none() && combined.is_none());
+            continue;
+        }
+        let controller = controller.unwrap();
+        let combined = combined.unwrap();
+        assert!(controller.create && !controller.join);
+        assert!(combined.create && combined.join);
+        assert_eq!(combined.local_supervisor, Supervisor::Node);
+        assert_eq!(controller.local_supervisor, Supervisor::Controller);
+        assert_eq!(controller.updater, combined.updater);
+        assert_eq!(combined.updater == Updater::Host, managed);
+    }
+}

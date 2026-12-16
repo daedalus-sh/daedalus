@@ -621,7 +621,9 @@ dependencies = [
  "base64 0.22.1",
  "core-foundation 0.10.1",
  "core-graphics",
+ "daedalus-controller-core",
  "daedalus-core",
+ "daedalus-edge-protocol",
  "ed25519-dalek",
  "form_urlencoded",
  "gtk",
@@ -662,6 +664,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "daedalus-controller-core"
+version = "0.1.0"
+
+[[package]]
 name = "daedalus-core"
 version = "0.1.0"
 dependencies = [
@@ -685,6 +691,17 @@ dependencies = [
  "x25519-dalek",
  "zeroize",
 ]
+
+[[package]]
+name = "daedalus-edge"
+version = "0.1.0"
+dependencies = [
+ "daedalus-edge-protocol",
+]
+
+[[package]]
+name = "daedalus-edge-protocol"
+version = "0.1.0"
 
 [[package]]
 name = "dbus"

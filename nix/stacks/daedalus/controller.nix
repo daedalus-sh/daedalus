@@ -16,6 +16,7 @@
   config,
   lib,
   pkgs,
+  mkRootlessContainer,
   ...
 }:
 
@@ -26,6 +27,45 @@ let
     claudeUnit
     rootSocket
     ;
+
+  # The adapter cannot inherit any controller or root code. Keep its
+  # closure independent of the app and the platform agent.
+  edgeDir = "/run/daedalus-edge-ipc";
+  edge = pkgs.rustPlatform.buildRustPackage {
+    pname = "daedalus-edge";
+    version = (builtins.fromTOML (builtins.readFile ../../../agent/edge/Cargo.toml)).package.version;
+    src = lib.fileset.toSource {
+      root = ../../../agent;
+      fileset = lib.fileset.unions [
+        ../../../agent/Cargo.toml
+        ../../../agent/Cargo.lock
+        ../../../agent/core/Cargo.toml
+        ../../../agent/controller-core/Cargo.toml
+        ../../../agent/edge
+        ../../../agent/edge-protocol
+      ];
+    };
+    cargoBuildFlags = [
+      "-p"
+      "daedalus-edge"
+    ];
+    cargoTestFlags = [
+      "-p"
+      "daedalus-edge"
+      "-p"
+      "daedalus-edge-protocol"
+    ];
+    cargoLock.lockFile = ../../../agent/Cargo.lock;
+    meta.mainProgram = "daedalus-edge";
+  };
+  edgeImage = pkgs.dockerTools.streamLayeredImage {
+    name = "localhost/daedalus-edge";
+    config = {
+      Entrypoint = [ (lib.getExe edge) ];
+      Labels."org.opencontainers.image.version" = edge.version;
+      Labels."org.opencontainers.image.source" = "https://github.com/daedalus-sh/daedalus";
+    };
+  };
 
   sessionHost = config.fleet.daedalus.sessionHost;
 
@@ -125,8 +165,32 @@ in
     systemd.tmpfiles.rules = [
       "d ${configDir} 0755 root root -"
       "L+ ${configDir}/config.toml - - - - ${configFile}"
+      "d ${edgeDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ];
+
+    fleet.networkRuns.daedalus-edge = { };
+    fleet.logStacks.daedalus = [ "daedalus-edge" ];
+    fleet.manualPins.daedalus-edge = {
+      inherit (edge) version;
+      containers = [ "daedalus-edge" ];
+      pinnedIn = "agent/edge/Cargo.toml";
+      note = "The private service adapter moves with the engine.";
+    };
+    virtualisation.oci-containers.containers.daedalus-edge = mkRootlessContainer {
+      image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+      imageStream = edgeImage;
+      networkVariant = "offline";
+      volumes = [ "${edgeDir}:/run/edge:ro" ];
+      extraOptions = [
+        "--cap-drop=ALL"
+        "--read-only"
+        "--read-only-tmpfs=false"
+        "--health-cmd=[\"${lib.getExe edge}\",\"--check\"]"
+        "--health-interval=30s"
+        "--health-timeout=5s"
+      ];
+    };
 
     fleet.monitoredJobs.daedalus-controller = { };
 
@@ -178,6 +242,7 @@ in
         Group = config.fleet.operator.group;
         WorkingDirectory = dataDir;
         Environment = [
+          "DAEDALUS_EDGE_SOCKET=${edgeDir}/core.sock"
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ];
@@ -205,6 +270,7 @@ in
         ReadWritePaths = [
           dataDir
           controllerDir
+          edgeDir
         ];
         RestrictAddressFamilies = [
           "AF_UNIX"

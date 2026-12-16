@@ -9,6 +9,8 @@
 
 #[cfg(feature = "controller")]
 mod controller;
+#[cfg(feature = "controller")]
+mod edge;
 mod hold;
 mod node;
 mod probation;

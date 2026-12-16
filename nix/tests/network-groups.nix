@@ -55,6 +55,10 @@ let
   mode =
     attachments: attrs:
     lib.all (x: x.assertion) (net.validateModes { job = attachments; } { job = plain // attrs; });
+  offline = {
+    networkVariant = "offline";
+    extraOptions = [ "--network=none" ];
+  };
   hostJob = {
     networkVariant = "hostDiscovery";
     extraOptions = [ "--network=host" ];
@@ -83,6 +87,10 @@ let
     );
   validExits = entries: lib.all (x: x.assertion) (net.validateExits groups declared entries);
 in
+assert mode [ ] offline;
+assert !(mode [ "public" ] offline);
+assert !(mode [ ] (offline // { ports = [ "80:80" ]; }));
+assert !(mode [ ] (offline // { extraOptions = [ ]; }));
 assert mode [ ] hostJob;
 assert !(mode [ "shared" ] hostJob);
 assert !(mode [ ] (hostJob // { ports = [ "8080:80" ]; }));

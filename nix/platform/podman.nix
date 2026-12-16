@@ -222,6 +222,7 @@ let
         secOpts
         ++ (args.beforeJoin or [ ])
         ++ lib.optional (net.host args) "--network=host"
+        ++ lib.optional ((args.networkVariant or "ordinary") == "offline") "--network=none"
         ++ lib.optional (owner != null) (net.flag owner)
         ++ (cleanArgs.extraOptions or [ ]);
     }
@@ -251,12 +252,13 @@ in
           networkVariant = lib.mkOption {
             type = lib.types.enum [
               "ordinary"
+              "offline"
               "hostDiscovery"
               "hostMetrics"
               "preserveClientAddress"
             ];
             default = "ordinary";
-            description = "Declare the reason for host networking or a dedicated pasta namespace.";
+            description = "Declare offline mode, host networking or a dedicated pasta namespace.";
           };
           namespaceKind = lib.mkOption {
             type = lib.types.nullOr (
