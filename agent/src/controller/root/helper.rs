@@ -616,6 +616,19 @@ fn write_run_file(rf: &RunFile) -> std::io::Result<()> {
     f.sync_all()
 }
 
+// A disconnected channel wakes immediately. Retain the polling interval
+// while systemd still owns the job, even if journalctl has already exited.
+fn wait_entry(rx: &mpsc::Receiver<Entry>, wait: Duration) -> Option<Entry> {
+    match rx.recv_timeout(wait) {
+        Ok(entry) => Some(entry),
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            std::thread::sleep(wait);
+            None
+        }
+    }
+}
+
 /// Start the unit, stream its lines, and say how it ended.
 fn run_unit(
     table: &Table,
@@ -698,12 +711,14 @@ fn run_unit(
         listening,
     };
     let exit = loop {
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(e) => {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if !remaining.is_zero() {
+            if let Some(e) = wait_entry(&rx, remaining.min(Duration::from_millis(200))) {
                 relay.take(e);
-                continue;
+                if Instant::now() < deadline {
+                    continue;
+                }
             }
-            Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {}
         }
         match start.try_wait() {
             Ok(Some(status)) => break Some(status),
@@ -872,6 +887,16 @@ mod tests {
             (Outcome::Failed, "the unit failed (Result=timeout)".into())
         );
         assert!(busy("activating") && !busy("inactive") && !busy("failed"));
+    }
+
+    #[test]
+    fn a_closed_journal_does_not_spin_while_the_job_runs() {
+        let (tx, rx) = mpsc::channel();
+        drop(tx);
+        let wait = Duration::from_millis(25);
+        let start = Instant::now();
+        assert!(wait_entry(&rx, wait).is_none());
+        assert!(start.elapsed() >= wait);
     }
 
     #[test]
