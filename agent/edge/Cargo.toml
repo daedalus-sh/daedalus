@@ -15,3 +15,6 @@ daedalus-queries = { path = "../queries" }
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+serde_json = {version="1",features=["raw_value"]}
+sha2 = "0.10"
+subtle = "2"

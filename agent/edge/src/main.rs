@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 mod daily;
 mod ingress;
+mod mcp;
 mod outbound;
 mod service;
 use std::{io, os::unix::net::UnixStream, time::Duration};
@@ -14,6 +15,9 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
+    if role.as_deref() == Some("--check-mcp") {
+        return mcp::check();
+    }
     if matches!(role.as_deref(), Some("--daily-reader" | "--service-reader")) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));

@@ -261,3 +261,39 @@ describe('a write token', () => {
     expect(h.healthReads).toBe(1)
   })
 })
+
+it('serializes the three tools/list contracts', async () => {
+  const { handleMcpRequest } = await import('./http')
+  const { buildAoeServer } = await import('./aoe')
+  const { buildLeagueServer } = await import('./league')
+  const { existsSync, readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const result: Record<string, unknown> = {}
+  for (const [path, build] of [
+    ['/mcp', undefined],
+    ['/mcp/aoe', buildAoeServer],
+    ['/mcp/league', buildLeagueServer],
+  ] as const) {
+    const reply = await handleMcpRequest(
+      new Request(`http://app-daedalus:3000${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          authorization: `Bearer ${READ_TOKEN}`,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/list' }),
+      }),
+      build,
+    )
+    expect(reply.status).toBe(200)
+    result[path] = ((await reply.json()) as { result: { tools: unknown[] } }).result.tools
+  }
+  const path = 'agent/edge/src/tools.json'
+  const fixture = [
+    fileURLToPath(new URL(`../../../../${path}`, import.meta.url)),
+    `/engine/${path}`,
+  ].find((p) => existsSync(p))
+  if (fixture === undefined) throw new Error('missing Rust tool contract')
+  expect(JSON.stringify(result)).toBe(readFileSync(fixture, 'utf8').trim())
+})

@@ -54,6 +54,7 @@ let
         ../../../agent/Cargo.lock
         ../../../agent/core/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
+        ../../../agent/controller-core/catalog/mcp.json
         ../../../agent/store/Cargo.toml
         ../../../agent/edge
         ../../../agent/edge-protocol
