@@ -2714,3 +2714,6 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
     assert!(!doc.policy.claude_remote_control);
     node.stop();
 }
+
+#[cfg(target_os = "linux")]
+mod load;

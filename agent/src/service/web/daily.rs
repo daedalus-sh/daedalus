@@ -20,7 +20,29 @@ const SOCKET: &str = "/run/daedalus-web/web.sock";
 
 // Not serializable or cloneable. Consume the grant in the same bounded
 // call that obtained it. Never pass cookies or the token to the reader.
-struct Authorized(Daily);
+struct Authorized(Daily, Value);
+
+fn compare<T: TimeZone>(zone: &T, legacy: &Value, points: &[Point]) -> Result<()> {
+    let rows = legacy
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing legacy series"))?;
+    ensure!(rows.len() == points.len(), "different sample count");
+    ensure!(
+        !rows.is_empty(),
+        "legacy empty or unavailable, comparison inconclusive"
+    );
+    for (row, point) in rows.iter().zip(points) {
+        let day = label(zone, point).ok_or_else(|| anyhow::anyhow!("invalid site date"))?;
+        ensure!(row["date"] == day.to_string(), "different site date");
+        let matches = match (row.get("requests"), point.requests) {
+            (Some(Value::Null), None) => true,
+            (Some(v), Some(n)) => v.as_f64().is_some_and(|x| (x - n).abs() <= n.abs() * 1e-12),
+            _ => false,
+        };
+        ensure!(matches, "different sample value");
+    }
+    Ok(())
+}
 
 fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Authorized> {
     ensure!(
@@ -36,7 +58,7 @@ fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Authorized> {
             && value["data"]["traffic"]["daily"].is_array(),
         "daily series unavailable"
     );
-    Ok(Authorized(query))
+    Ok(Authorized(query, value["data"]["traffic"]["daily"].clone()))
 }
 
 async fn authorize(
@@ -100,7 +122,7 @@ async fn authorize(
         result=conn=>{result?; receive.await}
     }
 }
-async fn read(grant: Authorized, mut edge: UnixStream) -> Result<Vec<Point>> {
+async fn read(grant: Authorized, mut edge: UnixStream) -> Result<(Vec<Point>, Value)> {
     ensure!(
         Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
         "unexpected query peer"
@@ -113,6 +135,7 @@ async fn read(grant: Authorized, mut edge: UnixStream) -> Result<Vec<Point>> {
     grant
         .0
         .reply(&bytes)
+        .map(|points| (points, grant.1))
         .ok_or_else(|| anyhow::anyhow!("metrics unavailable"))
 }
 fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
@@ -124,8 +147,10 @@ fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
 }
 
 pub fn check_daily(args: &[String]) -> Result<()> {
-    let [dir] = args else {
-        anyhow::bail!("usage: check-daily PRIVATE_DIRECTORY < reader-token")
+    let (dir, parity) = match args {
+        [dir] => (dir, false),
+        [dir, flag] if flag == "--compare" => (dir, true),
+        _ => anyhow::bail!("usage: check-daily PRIVATE_DIRECTORY [--compare] < reader-token"),
     };
     let dir = Path::new(dir);
     let meta = dir.symlink_metadata()?;
@@ -154,12 +179,29 @@ pub fn check_daily(args: &[String]) -> Result<()> {
         let listener = UnixListener::bind(&path)?;
         let result = timeout(Duration::from_secs(18), async {
             let (edge, _) = listener.accept().await?;
+            // Legacy chooses its own epoch second. Only accept a comparison
+            // when the entire tab read fits in one second on the same host.
+            if parity {
+                let elapsed = SystemTime::now().duration_since(UNIX_EPOCH)?;
+                tokio::time::sleep(
+                    Duration::from_secs(1) - Duration::from_nanos(elapsed.subsec_nanos() as u64),
+                )
+                .await;
+            }
+            let started = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             let grant = timeout(
                 Duration::from_secs(5),
                 authorize(UnixStream::connect(SOCKET).await?, &host, revision, token),
             )
             .await??;
-            let points = timeout(Duration::from_secs(3), read(grant, edge)).await??;
+            ensure!(
+                !parity || SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() == started,
+                "legacy window crossed a second, comparison inconclusive"
+            );
+            let (points, legacy) = timeout(Duration::from_secs(3), read(grant, edge)).await??;
+            if parity {
+                compare(&Local, &legacy, &points)?;
+            }
             for p in &points {
                 ensure!(label(&Local, p).is_some(), "invalid site date")
             }
@@ -206,6 +248,24 @@ mod tests {
         let mut off = answer();
         off["value"]["off"] = json!(true);
         assert!(authorized(q, "id", &off).is_err());
+    }
+    #[test]
+    fn parity_preserves_gaps_zero_fractions_and_nulls() {
+        let rows = json!([{"date":"2025-12-28","requests":0},{"date":"2025-12-30","requests":2.5},{"date":"2025-12-31","requests":null}]);
+        let site = FixedOffset::west_opt(10800).unwrap();
+        let points = [(3, Some(0.)), (1, Some(2.5)), (0, None)].map(|(days, requests)| Point {
+            at: 1767225600 - days * 86400,
+            requests,
+        });
+        compare(&site, &rows, &points).unwrap();
+        assert!(compare(&chrono::Utc, &rows, &points).is_err());
+        assert!(compare(&site, &json!([]), &[]).is_err());
+        assert!(compare(&site, &rows, &points[..2]).is_err());
+        for (i, v) in [(0, json!(1e-14)), (1, json!(2)), (2, json!(0))] {
+            let mut bad = rows.clone();
+            bad[i]["requests"] = v;
+            assert!(compare(&site, &bad, &points).is_err());
+        }
     }
     #[test]
     fn site_day_uses_the_offset_at_each_sample() {
@@ -276,9 +336,12 @@ mod tests {
             edge.read_exact(&mut bytes).await.unwrap();
             edge.write_all(b"not metrics").await.unwrap();
         });
-        assert!(read(Authorized(Daily::now(1800000000).unwrap()), core)
-            .await
-            .is_err());
+        assert!(read(
+            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
+            core
+        )
+        .await
+        .is_err());
         job.await.unwrap();
     }
 }
