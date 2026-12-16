@@ -72,7 +72,7 @@ const cache = <T>(load: () => Promise<T>) => swrValue({ ttlMs: 5 * 60_000, retry
 let hcCached: (() => Promise<LokiStream[] | null>) | null = null
 let gfCached: (() => Promise<LokiStream[] | null>) | null = null
 
-async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
+async function grafanaMail(ctx: Reads, delegated: boolean): Promise<GrafanaMail> {
   gfCached ??= cache(() => ctx.loki.streamsOrNull(GF_FAILS, { minutes: WINDOW_MIN, limit: 500 }))
   const [points, fails] = await Promise.all([
     ctx.http.getJson<{ type?: string }[]>(
@@ -83,7 +83,7 @@ async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
         },
       },
     ),
-    gfCached(),
+    delegated ? null : gfCached(),
   ])
   const failures = fails === null ? null : grafanaFailures(fails)
   return {
@@ -93,14 +93,15 @@ async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
   }
 }
 
-export async function loadOwnMailers(ctx: Reads): Promise<OwnMailers> {
+export async function loadOwnMailers(ctx: Reads, delegated = false): Promise<OwnMailers> {
   hcCached ??= cache(() => ctx.loki.streamsOrNull(HC_LINES, { minutes: WINDOW_MIN, limit: 2000 }))
   const [hc, grafana, apps] = await Promise.all([
-    ctx.modules.enabled('healthchecks') ? hcCached() : Promise.resolve(null),
-    ctx.modules.enabled('monitoring') ? grafanaMail(ctx) : Promise.resolve(null),
+    !delegated && ctx.modules.enabled('healthchecks') ? hcCached() : Promise.resolve(null),
+    ctx.modules.enabled('monitoring') ? grafanaMail(ctx, delegated) : Promise.resolve(null),
     listAppsLight().catch(() => []),
   ])
   return {
+    ...(delegated ? { hcEnabled: ctx.modules.enabled('healthchecks') } : {}),
     healthchecks: hc === null ? null : healthchecksMail(hc),
     grafana,
     apps: apps.filter((a) => a.mail).map((a) => a.name),

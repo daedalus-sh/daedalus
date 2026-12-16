@@ -63,6 +63,7 @@ export type AppTabData =
     }
   | {
       kind: 'deployments'
+      logState?: 'pending' | 'available' | 'unavailable' | 'disabled'
       activity: ActivityRow[]
       deployments: DeployRow[]
       /** Box builds, newest first (lib/repo/builds.ts). */
@@ -138,16 +139,24 @@ export async function loadAppTab(
 
   switch (tab) {
     case 'overview': {
-      const selected = ctx.prom.controllerMetric === 'app-overview'
+      const mode = ctx.prom.controllerMetric
+      const selected = mode === 'app-overview' || mode === 'app-complete'
+      const volume = mode === 'app-volume' || mode === 'app-complete'
       const [resources, dbSize, logs1h, build] = await Promise.all([
         selected ? NO_RESOURCES : appResources(ctx, name).catch(() => NO_RESOURCES),
         !selected && record.postgres ? databaseSize(ctx, name) : Promise.resolve(null),
-        logVolume(ctx, name),
+        volume ? null : logVolume(ctx, name),
         // The detection line is not worth the overview.
         overviewBuild(record.id).catch(() => null),
       ])
       return {
         kind: 'overview',
+        ...(volume
+          ? {
+              logState: 'pending' as const,
+              metricsScope: { name: record.name, postgres: record.postgres },
+            }
+          : {}),
         ...(selected
           ? {
               metricsState: 'pending',
@@ -167,14 +176,16 @@ export async function loadAppTab(
       // ingests an app's journal on its own tick while a GitHub Deployment
       // waits for its deploy to land. Ingest is idempotent, so both may run.
       await ingestDeployments(ctx, record.id, name)
+      const delegated = ctx.prom.controllerMetric === 'app-activity'
       const [deploys, activity, deploy, builds] = await Promise.all([
         listDeployments(record.id),
-        activityLog(ctx, name, 60),
+        delegated ? [] : activityLog(ctx, name, 60),
         lastDeploy(name),
         record.sourceMode === 'local' ? Promise.resolve([]) : recentBuilds(record.id, 10),
       ])
       return {
         kind: 'deployments',
+        ...(delegated ? { logState: 'pending' as const, metricsScope: { name: record.name } } : {}),
         builds,
         // `at` is formatted HERE rather than in the component — see
         // `logTime` in lib/format.ts for why.

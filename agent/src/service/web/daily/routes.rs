@@ -7,6 +7,7 @@ enum Reader {
     Instant(instant::Tab),
     Paired(paired::Tab),
     Media(daedalus_queries::loki::media::Page),
+    Mail(relay::Page),
 }
 use daedalus_queries::loki::gaming::Game;
 use Reader::*;
@@ -62,6 +63,20 @@ pub(super) struct Route {
 }
 
 const ROUTES: &[Route] = &[
+    Route::new(
+        "communications",
+        "relay",
+        "relay-logs-",
+        "RELAY_LOGS",
+        Mail(relay::Page::Relay),
+    ),
+    Route::new(
+        "monitoring",
+        "alerts",
+        "alert-mail-",
+        "ALERT_MAIL",
+        Mail(relay::Page::Alerts),
+    ),
     Route::new(
         "media",
         "cleanup",
@@ -252,11 +267,42 @@ impl Route {
 
 #[derive(Clone)]
 pub(super) struct Enabled {
+    mail_scope: Option<[u8; 32]>,
     pub(super) route: &'static Route,
     path: Option<PathBuf>,
     logs: Option<(LogInput, PathBuf, &'static str)>,
 }
 impl Enabled {
+    // The authorization check still runs on every request. Never reuse a
+    // reading across sessions or between a browser and the private reader.
+    pub(super) fn bind_mail(&mut self, headers: &hyper::HeaderMap, nonce: &str) {
+        if !matches!(self.route.reader, Mail(_)) {
+            return;
+        }
+        use sha2::{Digest, Sha256};
+        let mut key = Sha256::new();
+        let mut credential = false;
+        for name in [
+            "host",
+            "x-controller-revision",
+            "x-controller-required",
+            "cookie",
+            "authorization",
+            "x-reader-token",
+        ] {
+            for value in headers.get_all(name) {
+                key.update(name.as_bytes());
+                key.update((value.as_bytes().len() as u64).to_be_bytes());
+                key.update(value.as_bytes());
+                credential |= matches!(name, "cookie" | "authorization" | "x-reader-token")
+                    && !value.is_empty();
+            }
+        }
+        if !credential {
+            key.update(nonce.as_bytes())
+        }
+        self.mail_scope = Some(key.finalize().into());
+    }
     pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Self> {
         ROUTES
             .iter()
@@ -272,7 +318,12 @@ impl Enabled {
                 if path.is_none() && logs.is_none() {
                     return None;
                 }
-                Some(Self { route, path, logs })
+                Some(Self {
+                    route,
+                    path,
+                    logs,
+                    mail_scope: None,
+                })
             })
             .collect()
     }
@@ -305,6 +356,16 @@ impl Enabled {
         match self.route.reader {
             Instant(tab) => tab.populate(data, path, time).await,
             Paired(tab) => tab.populate(data, path, time).await,
+            Mail(page) => {
+                relay::populate(
+                    page,
+                    data,
+                    path,
+                    time,
+                    self.mail_scope.context("unbound mail read")?,
+                )
+                .await
+            }
             Media(page) => media::populate(page, data, path, time).await,
         }
     }

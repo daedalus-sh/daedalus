@@ -68,6 +68,15 @@ it('binds app metrics to the exact validated tab', () => {
   const challenge = 'app-overview-' + 'b'.repeat(32)
   const run = (data: unknown) => directMetricSelection('registry.app_tab', data, challenge)
   expect(run(input)).toBe('app-overview')
+  for (const mode of ['volume', 'complete', 'activity']) {
+    const key = challenge.replace('overview', mode)
+    const tab = mode === 'activity' ? 'deployments' : 'overview'
+    expect(directMetricSelection('registry.app_tab', { ...input, tab }, key)).toBe('app-' + mode)
+    expect(directMetricSelection('registry.app_tab', { ...input, tab: 'vpn' }, key)).toBeUndefined()
+    expect(
+      directMetricSelection('registry.app_tab', { ...input, tab, name: 'a|b' }, key),
+    ).toBeUndefined()
+  }
   const vpn = { ...input, tab: 'vpn' }
   expect(run(vpn)).toBeUndefined()
   expect(directMetricSelection('registry.app_tab', vpn, challenge.replace('overview', 'vpn'))).toBe(
@@ -201,6 +210,14 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : (selected ?? 'original')
     })
+    for (const [module, tab, key] of [
+      ['communications', 'relay', 'relay-logs'],
+      ['monitoring', 'alerts', 'alert-mail'],
+    ] as const) {
+      expect((await load('matrix', true, key + '-', module)).status).toBe(403)
+      expect((await load(tab, true, key + '-', 'network')).status).toBe(403)
+      expect((await (await load(tab, true, key + '-', module)).json()).value).toBe(key)
+    }
     for (const key of ['proton-complete', 'proton-logs']) {
       expect((await load('matrix', true, key + '-', 'communications')).status).toBe(403)
       expect((await load('proton', true, key + '-', 'network')).status).toBe(403)

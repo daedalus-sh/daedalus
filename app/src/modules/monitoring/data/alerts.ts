@@ -1,7 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import { loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
+import { type DeliveryRead, loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
 import { basicAuth, getJson } from '../../../lib/http'
 
 // The Alerts tab: Grafana's ruler (every rule here is Grafana-managed), where
@@ -9,7 +9,7 @@ import { basicAuth, getJson } from '../../../lib/http'
 // delivery path that cannot alert about its own failure (the reader is
 // lib/dashboard/mail-relay.ts, which the Communications page shares).
 
-export type AlertsData = {
+export type AlertsData = DeliveryRead & {
   rules: number | null
   firing: number | null
   pending: number | null
@@ -45,6 +45,7 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
     headers: { Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')) },
   }
 
+  const delegated = ctx.prom.controllerMetric === 'alert-mail'
   const [body, stats, contacts, health, mail] = await Promise.all([
     getJson<{ data?: { groups?: { file?: string; name?: string; rules?: GrafanaRule[] }[] } }>(
       'http://grafana:3000/api/prometheus/grafana/api/v1/rules',
@@ -56,7 +57,7 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
     ),
     getJson<unknown[]>('http://grafana:3000/api/v1/provisioning/contact-points', h),
     getJson<{ version?: string }>('http://grafana:3000/api/health', h),
-    loadMailRelay(ctx),
+    loadMailRelay(ctx, delegated),
   ])
 
   const groups = body?.data?.groups ?? []
@@ -101,6 +102,7 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
       version: health?.version ?? null,
     },
     delivery: { contactPoints: contacts?.length ?? null, mail: true },
+    ...(delegated ? { logState: 'pending' as const } : {}),
     mail,
     mcp: await mcpServer(),
   }

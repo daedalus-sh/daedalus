@@ -22,6 +22,13 @@ export function RelayView({ data: d }: { data: Relay }) {
 
   return (
     <>
+      {(d.logState === 'stale' ||
+        d.senderLogs?.healthchecks.state === 'stale' ||
+        d.senderLogs?.grafana.state === 'stale') && (
+        <p className={EMPTY}>
+          Some delivery logs failed to refresh. Showing their last successful readings.
+        </p>
+      )}
       {sent === null ? (
         <p className={EMPTY}>Loki did not answer, so the relay&rsquo;s deliveries are unknown.</p>
       ) : (

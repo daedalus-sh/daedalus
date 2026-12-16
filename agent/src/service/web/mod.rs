@@ -327,7 +327,7 @@ impl Web {
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
-        if let Some(s) = &selection {
+        if let Some(s) = &mut selection {
             s.attach(&mut request)?;
         }
         let socket = UnixStream::connect(&self.legacy).await?;

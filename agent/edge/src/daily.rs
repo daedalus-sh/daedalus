@@ -104,6 +104,10 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 &fetch(address, Endpoint::Apps(&batch, history)).await?,
             )
         } else if let Some(name) = scope {
+            if let Some(q) = daedalus_queries::loki::apps::Query::decode(frame, now, name) {
+                let upstream = if cfg!(test) { address } else { "loki:3100" };
+                return q.project(&fetch(upstream, Endpoint::AppLog(q)).await?);
+            }
             if let Some(q) = daedalus_queries::history::History::decode_node(frame, now, name) {
                 return q.project(&fetch(address, Endpoint::History(q)).await?);
             }
@@ -142,6 +146,11 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
 
 // Each log family has its own concurrency bound and one deadline for all reads.
 async fn log_page(upstream: &str, frame: [u8; 16], now: u64) -> Option<Vec<u8>> {
+    if let Some(q) = daedalus_queries::loki::relay::Query::decode(frame, now) {
+        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+        let _permit = SLOT.try_acquire().ok()?;
+        return q.project(&fetch(upstream, Endpoint::Relay(q)).await?);
+    }
     if let Some(q) = daedalus_queries::loki::bridge::Query::decode(frame, now) {
         static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
         let _permit = SLOT.try_acquire().ok()?;

@@ -6,8 +6,10 @@ use daedalus_queries::{
     scope::Name,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Target {
+    Volume(Name, Option<PathBuf>),
+    Activity(Name),
     Overview(Name),
     Database(Name),
     Vpn(Name),
@@ -25,6 +27,11 @@ impl Target {
         let name = Name::parse(input["name"].as_str()?)?;
         match input["tab"].as_str()? {
             "vpn" => Some((&inputs.app_vpn, Self::Vpn(name))),
+            "deployments" => Some((&inputs.app_activity, Self::Activity(name))),
+            "overview" if inputs.app_volume.is_some() => Some((
+                &inputs.app_volume,
+                Self::Volume(name, inputs.app_overview.clone()),
+            )),
             "overview" => Some((&inputs.app_overview, Self::Overview(name))),
             "database" => Some((&inputs.app_database, Self::Database(name))),
             _ => None,
@@ -33,6 +40,9 @@ impl Target {
     pub(super) fn prefix(&self) -> &'static str {
         match self {
             Self::Vpn(_) => "app-vpn-",
+            Self::Volume(_, Some(_)) => "app-complete-",
+            Self::Volume(_, None) => "app-volume-",
+            Self::Activity(_) => "app-activity-",
             Self::Overview(_) => "app-overview-",
             Self::Database(_) => "app-database-",
         }
@@ -50,10 +60,21 @@ impl Target {
             .as_object_mut()
             .and_then(|m| m.remove("metricsScope"))
             .context("missing app record")?;
-        let (name, overview) = match self {
+        let (name, overview, path) = match self {
+            Self::Activity(name) => {
+                logs(&mut data, &meta, name, path, time, true).await?;
+                return Ok(data);
+            }
+            Self::Volume(name, metrics) => {
+                logs(&mut data, &meta, name, path, time, false).await?;
+                let Some(metrics) = metrics else {
+                    return Ok(data);
+                };
+                (name, true, metrics)
+            }
             Self::Vpn(name) => return vpn(data, path, time, name, meta).await,
-            Self::Overview(name) => (name, true),
-            Self::Database(name) => (name, false),
+            Self::Overview(name) => (name, true, path),
+            Self::Database(name) => (name, false, path),
         };
         let postgres = meta["postgres"]
             .as_bool()
@@ -99,6 +120,75 @@ impl Target {
         }
         Ok(data)
     }
+}
+
+async fn logs(
+    data: &mut Value,
+    meta: &Value,
+    name: Name,
+    path: PathBuf,
+    time: Daily,
+    events: bool,
+) -> Result<()> {
+    use daedalus_queries::loki::apps::{Query, Report, LIMIT as LOG_LIMIT};
+    ensure!(
+        meta["name"] == name.label()
+            && data["logState"] == "pending"
+            && if events {
+                data["kind"] == "deployments" && data["activity"] == json!([])
+            } else {
+                data["kind"] == "overview" && data.get("logs1h") == Some(&Value::Null)
+            },
+        "unrelated app logs"
+    );
+    let q = Query::new(name, time, events);
+    let disabled = path == Path::new("disabled");
+    let report = if disabled {
+        None
+    } else {
+        timeout(
+            Duration::from_secs(3),
+            read_fixed(path, q.encode(), LOG_LIMIT),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .and_then(|wire| q.parse(&wire))
+    };
+    data["logAsOf"] = json!(time.as_of());
+    data["logState"] = json!(if disabled {
+        "disabled"
+    } else if report.is_some() {
+        "available"
+    } else {
+        "unavailable"
+    });
+    match report {
+        Some(Report::Volume(n)) => data["logs1h"] = json!(n),
+        Some(Report::Activity(rows)) => {
+            let today = Local
+                .timestamp_opt(time.as_of() as i64, 0)
+                .single()
+                .context("reference time")?
+                .date_naive();
+            let mut out = Vec::new();
+            for (at, line) in rows {
+                let dt = Local
+                    .timestamp_millis_opt(at as i64)
+                    .single()
+                    .context("activity timestamp")?;
+                let pattern = if dt.date_naive() == today {
+                    "%H:%M:%S%.3f"
+                } else {
+                    "%b %d %H:%M:%S"
+                };
+                out.push(json!({"ts":dt.to_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"at":dt.format(pattern).to_string(),"line":line}));
+            }
+            data["activity"] = Value::Array(out);
+        }
+        None => {}
+    }
+    Ok(())
 }
 
 async fn vpn(
@@ -173,12 +263,28 @@ fn database(p: &Projection, lines: &Lines) -> Value {
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn app_log_challenge_never_accepts_another_record() {
+        let t = Daily::now(1800000000).unwrap();
+        let target = Target::Activity(Name::parse("demo").unwrap());
+        let mut data = json!({"kind":"deployments","logState":"pending","metricsScope":{"name":"other"},"activity":[]});
+        assert!(target
+            .clone()
+            .populate(data.clone(), "disabled".into(), t)
+            .await
+            .is_err());
+        data["metricsScope"]["name"] = json!("demo");
+        let result = target.populate(data, "disabled".into(), t).await.unwrap();
+        assert_eq!(result["logState"], "disabled");
+        assert!(result.get("metricsScope").is_none());
+    }
+    #[tokio::test]
     async fn reject_crossed_records_and_skip_undeclared_databases() {
         let t = Daily::now(1800000000).unwrap();
         let target = Target::Database(Name::parse("foo").unwrap());
         let missing = json!({"kind":"settings"});
         assert_eq!(
             target
+                .clone()
                 .populate(missing.clone(), "invalid".into(), t)
                 .await
                 .unwrap(),
@@ -186,6 +292,7 @@ mod tests {
         );
         let mut data = json!({"kind":"database","database":database(&Projection::default(),&Lines::new()),"metricsScope":{"name":"wrong","postgres":false},"metricsState":"pending"});
         assert!(target
+            .clone()
             .populate(data.clone(), "invalid".into(), t)
             .await
             .is_err());

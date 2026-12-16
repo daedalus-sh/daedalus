@@ -28,6 +28,9 @@ export function AlertsView({ data: d }: { data: Alerts }) {
 
   return (
     <>
+      {d.logState === 'stale' && (
+        <p className={FOOT}>The relay log refresh failed. Showing the last successful reading.</p>
+      )}
       <ServiceHead
         logo="/icon-grafana.svg"
         name="Grafana"

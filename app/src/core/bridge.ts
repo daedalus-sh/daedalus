@@ -45,6 +45,8 @@ const selections = [
   ['database', 'postgres-', 'postgres', 'postgres'],
   ['system', 'build-', 'build', 'build'],
   ['communications', 'matrix-', 'matrix', 'matrix'],
+  ['communications', 'relay-logs-', 'relay', 'relay-logs'],
+  ['monitoring', 'alert-mail-', 'alerts', 'alert-mail'],
   ['communications', 'proton-logs-', 'proton', 'proton-logs'],
   ['communications', 'proton-complete-', 'proton', 'proton-complete'],
   ['communications', 'proton-', 'proton', 'proton'],
@@ -107,6 +109,11 @@ export function directMetricSelection(id: string, input: unknown, challenge: str
     isAccessWindow(input.accessWindow) &&
     isAppName(input.name)
   ) {
+    if (input.tab === 'overview' && /^app-volume-[0-9a-f]{32}$/.test(challenge)) return 'app-volume'
+    if (input.tab === 'overview' && /^app-complete-[0-9a-f]{32}$/.test(challenge))
+      return 'app-complete'
+    if (input.tab === 'deployments' && /^app-activity-[0-9a-f]{32}$/.test(challenge))
+      return 'app-activity'
     if (input.tab === 'vpn' && /^app-vpn-[0-9a-f]{32}$/.test(challenge)) return 'app-vpn'
     if (input.tab === 'overview' && /^app-overview-[0-9a-f]{32}$/.test(challenge))
       return 'app-overview'

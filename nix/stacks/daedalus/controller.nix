@@ -39,6 +39,8 @@ let
     "communications.matrix.metrics" = "MATRIX_METRICS";
     "communications.proton.metrics" = "PROTON_METRICS";
     "communications.proton.loki" = "PROTON_LOGS";
+    "communications.relay.loki" = "RELAY_LOGS";
+    "monitoring.alerts.loki" = "ALERT_MAIL";
     "monitoring.metrics.tsdb" = "MONITOR_METRICS";
     "monitoring.probes.metrics" = "MONITOR_PROBES";
     "monitoring.logs.metrics" = "MONITOR_LOGS";
@@ -56,6 +58,8 @@ let
     "registry.images.metrics" = "REGISTRY_IMAGES";
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
+    "app.overview.loki" = "APP_VOLUME";
+    "app.deployments.loki" = "APP_ACTIVITY";
     "app.database.metrics" = "APP_DATABASE";
     "app.vpn.metrics" = "APP_VPN";
     "app.status.metrics" = "APP_STATUS";

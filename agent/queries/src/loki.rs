@@ -1,8 +1,10 @@
 //! Only projected counts and events can leave the log reader.
+pub mod apps;
 pub mod bridge;
 pub mod ddns;
 pub mod gaming;
 pub mod media;
+pub mod relay;
 mod stream;
 use crate::{
     prom::{Response, Series},

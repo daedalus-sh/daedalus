@@ -1,6 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { monitoredJobsList } from '../../../host/contract/domains/jobs'
 import {
+  type DeliveryRead,
   loadMailRelay,
   loadRelayLog,
   type MailRelay,
@@ -38,7 +39,11 @@ export type SystemMailers = {
   onFailure: string[]
 }
 
-export type RelayData = {
+export type RelayData = DeliveryRead & {
+  senderLogs?: Record<
+    'healthchecks' | 'grafana',
+    { state: DeliveryRead['logState']; asOf: number | null }
+  >
   /** How far back the log goes, in days. */
   windowDays: number
   relay: MailRelay
@@ -89,14 +94,16 @@ export function relayStats(
 }
 
 export async function loadRelay(ctx: Ctx): Promise<RelayData> {
+  const delegated = ctx.prom.controllerMetric === 'relay-logs'
   const [relay, log, jobs, own] = await Promise.all([
-    loadMailRelay(ctx),
-    loadRelayLog(ctx),
+    loadMailRelay(ctx, delegated),
+    delegated ? null : loadRelayLog(ctx),
     monitoredJobsList(),
-    loadOwnMailers(ctx),
+    loadOwnMailers(ctx, delegated),
   ])
   const stats = relayStats(log?.deliveries ?? [], Date.now())
   return {
+    ...(delegated ? { logState: 'pending' as const } : {}),
     windowDays: RELAY_WINDOW_DAYS,
     relay,
     log,

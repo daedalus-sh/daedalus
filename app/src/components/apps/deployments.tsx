@@ -99,7 +99,12 @@ export function Deployments({
         </ul>
       )}
 
-      {!local && <Activity activity={td.activity} />}
+      {!local &&
+        (td.logState === 'unavailable' || td.logState === 'disabled' ? (
+          <p className={EMPTY}>Deploy activity is {td.logState}.</p>
+        ) : (
+          <Activity activity={td.activity} />
+        ))}
     </>
   )
 }

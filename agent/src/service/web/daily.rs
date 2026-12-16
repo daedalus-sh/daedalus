@@ -31,6 +31,8 @@ pub(super) struct Inputs {
     node_cpu: Option<PathBuf>,
     roster: Option<PathBuf>,
     app_overview: Option<PathBuf>,
+    app_volume: Option<PathBuf>,
+    app_activity: Option<PathBuf>,
     app_database: Option<PathBuf>,
     app_vpn: Option<PathBuf>,
     images: Option<PathBuf>,
@@ -49,6 +51,8 @@ impl Inputs {
             node_cpu: socket("NODE_CPU"),
             roster: socket("APP_STATUS"),
             app_overview: socket("APP_OVERVIEW"),
+            app_volume: socket("APP_VOLUME"),
+            app_activity: socket("APP_ACTIVITY"),
             app_database: socket("APP_DATABASE"),
             app_vpn: socket("APP_VPN"),
             images: socket("REGISTRY_IMAGES"),
@@ -119,7 +123,10 @@ impl Selection {
             query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
         })
     }
-    pub(super) fn attach(&self, request: &mut Request<Body>) -> Result<()> {
+    pub(super) fn attach(&mut self, request: &mut Request<Body>) -> Result<()> {
+        if let Some(route) = &mut self.route {
+            route.bind_mail(request.headers(), &self.nonce);
+        }
         request.headers_mut().insert(CHALLENGE, self.nonce.parse()?);
         Ok(())
     }
@@ -260,6 +267,7 @@ mod media;
 mod monitoring;
 mod network;
 mod paired;
+mod relay;
 mod resources;
 mod roster;
 mod routes;
