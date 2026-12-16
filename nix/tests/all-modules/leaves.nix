@@ -17,6 +17,7 @@
       "database.garage.metrics"
       "system.memory.metrics"
       "system.disks.metrics"
+      "system.host.metrics"
       "network.proxy.daily"
       "network.proxy.summary"
       "network.general.history"

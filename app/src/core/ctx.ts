@@ -109,7 +109,7 @@ export type Ctx = {
     controllerSummary?: boolean
     controllerOutbound?: boolean
     controllerIntercept?: boolean
-    controllerSystem?: 'memory' | 'disks'
+    controllerSystem?: ReturnType<typeof controllerSystem>
     controllerDatabase?: boolean
     controllerInbound?: boolean
     controllerCurrent?: boolean

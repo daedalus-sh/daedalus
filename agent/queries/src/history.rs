@@ -8,6 +8,7 @@ pub const LIMIT: usize = 48 * 1024;
 pub const RESPONSE: usize = 96 * 1024;
 #[derive(Clone, Copy, Debug)]
 pub enum Chart {
+    Host,
     Line,
     Wire,
     Proxy,
@@ -78,6 +79,12 @@ impl Chart {
                     ),
                 ],
             ),
+            Host => (
+                b"CPUHIST\n",
+                21600,
+                120,
+                &[("cpuSpark", super::summary::CPU)],
+            ),
             Proxy => (
                 b"RPM0001\n",
                 21600,
@@ -144,7 +151,7 @@ impl History {
         super::frame(self.0.spec().0, self.1)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        [Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept]
+        [Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept]
             .into_iter()
             .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
     }

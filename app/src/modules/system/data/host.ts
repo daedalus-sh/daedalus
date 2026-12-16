@@ -4,7 +4,10 @@ import { type ControllerData, loadController } from './controller'
 
 /* ── Host ─────────────────────────────────────────────────────────────── */
 
+type State = 'available' | 'disabled' | 'unavailable'
 export type HostData = {
+  metricsState?: 'pending' | { current: State; history: State }
+  metricsAsOf?: number
   cpuPct: number | null
   cpuSpark: number[]
   cores: number | null
@@ -42,6 +45,22 @@ export type HostData = {
 }
 
 export async function loadHost(ctx: Ctx): Promise<HostData> {
+  if (ctx.prom.controllerSystem === 'host') {
+    const [facts, controller] = await Promise.all([hostFacts(), loadController(ctx)])
+    return {
+      metricsState: 'pending',
+      cpuPct: null,
+      cpuSpark: [],
+      cores: null,
+      load: { m1: null, m5: null, m15: null },
+      uptimeSeconds: null,
+      temps: [],
+      pressure: { cpu: null, io: null, memory: null },
+      containers: { total: null, down: [] },
+      failedUnits: null,
+      ...snapshot(facts, controller),
+    }
+  }
   const [vitals, cpuSpark, temps, pressure, containerUp, failedUnits, facts, controller] =
     await Promise.all([
       ctx.prom.scalars({
@@ -75,7 +94,7 @@ export async function loadHost(ctx: Ctx): Promise<HostData> {
     cores: vitals.cores,
     load: { m1: vitals.load1, m5: vitals.load5, m15: vitals.load15 },
     uptimeSeconds: vitals.uptime,
-    kernel: facts.kernel,
+    ...snapshot(facts, controller),
     // Labelled by chip: the sensor names alone (`temp1`, `temp3`) say nothing
     // about what is being measured.
     temps: temps
@@ -94,6 +113,12 @@ export async function loadHost(ctx: Ctx): Promise<HostData> {
       down: containerUp.filter((c) => c.value[1] !== '1').map((c) => c.metric.name ?? '?'),
     },
     failedUnits,
+  }
+}
+
+function snapshot(facts: Awaited<ReturnType<typeof hostFacts>>, controller: ControllerData) {
+  return {
+    kernel: facts.kernel,
     failedUnitsList: facts.failedUnits.map((u) => ({
       unit: u.unit,
       description: u.description,

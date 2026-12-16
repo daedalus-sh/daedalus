@@ -62,7 +62,7 @@ mod tests {
         ] {
             let mut page = json!({"tab":"wireguard","metricsState":"pending","wireguard":{"counts":{},"peers":[],"daily":[]},"tunnel":{"daily":[],"status":"healthy"},"ddns":{"ttl":60}});
             let time = Daily::now(1800000000).unwrap();
-            network::Tab::Inbound
+            paired::Tab::Inbound
                 .populate(&mut page, path.into(), time)
                 .await
                 .unwrap();
@@ -72,7 +72,7 @@ mod tests {
             );
             assert_eq!(page["ddns"]["ttl"], 60);
             assert_eq!(page["tunnel"]["status"], "healthy");
-            assert!(network::Tab::Inbound
+            assert!(paired::Tab::Inbound
                 .populate(&mut page, path.into(), time)
                 .await
                 .is_err());

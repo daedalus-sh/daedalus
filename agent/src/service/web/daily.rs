@@ -32,6 +32,7 @@ pub(super) struct Inputs {
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
     postgres: Option<PathBuf>,
+    host: Option<PathBuf>,
     memory: Option<PathBuf>,
     disks: Option<PathBuf>,
     garage: Option<PathBuf>,
@@ -48,6 +49,7 @@ impl Inputs {
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
             postgres: socket("POSTGRES"),
+            host: socket("HOST_METRICS"),
             memory: socket("MEMORY"),
             disks: socket("DISKS"),
             garage: socket("GARAGE"),
@@ -60,7 +62,7 @@ impl Inputs {
 }
 pub(super) struct Selection {
     instant: Option<(instant::Tab, PathBuf)>,
-    network: Option<(network::Tab, PathBuf)>,
+    paired: Option<(paired::Tab, PathBuf)>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
@@ -77,11 +79,11 @@ impl Selection {
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
-        let network = network::Tab::select(inputs, &msg.input);
+        let paired = paired::Tab::select(inputs, &msg.input);
         let instant = instant::Tab::select(inputs, &msg.input);
         let prefix = if let Some((tab, _)) = &instant {
             tab.prefix()
-        } else if let Some((tab, _)) = &network {
+        } else if let Some((tab, _)) = &paired {
             tab.prefix()
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
@@ -107,7 +109,7 @@ impl Selection {
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
             instant,
-            network,
+            paired,
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
@@ -171,7 +173,9 @@ pub(super) async fn compose(
                 == selected
                     .instant
                     .as_ref()
-                    .map_or("network", |(tab, _)| tab.module()),
+                    .map(|(tab, _)| tab.module())
+                    .or_else(|| selected.paired.as_ref().map(|(tab, _)| tab.module()))
+                    .unwrap_or("network"),
         "stale or unrelated tab"
     );
     if reply["value"]["off"] == true {
@@ -180,7 +184,7 @@ pub(super) async fn compose(
     if let Some((tab, path)) = selected.instant {
         tab.populate(&mut reply["value"]["data"], path, selected.query)
             .await?;
-    } else if let Some((tab, path)) = selected.network {
+    } else if let Some((tab, path)) = selected.paired {
         tab.populate(&mut reply["value"]["data"], path, selected.query)
             .await?;
     } else if selected.history.is_some() || selected.current.is_some() {
@@ -243,6 +247,7 @@ mod history;
 mod inbound;
 mod instant;
 mod network;
+mod paired;
 mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,

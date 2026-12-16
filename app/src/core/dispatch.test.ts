@@ -167,7 +167,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       expect((await load('wireguard', true, tab + '-')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-')).json()).value).toBe(tab)
     }
-    for (const tab of ['memory', 'disks']) {
+    for (const tab of ['host', 'memory', 'disks']) {
       expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)
       expect((await load(tab, true, 'garage-', 'system')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-', 'system')).json()).value).toBe(tab)

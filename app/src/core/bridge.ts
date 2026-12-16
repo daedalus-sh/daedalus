@@ -38,6 +38,7 @@ const selections = [
   ['network', 'intercept-', 'intercept', 'intercept'],
   ['network', 'inbound-', 'wireguard', 'inbound'],
   ['database', 'postgres-', 'postgres', 'postgres'],
+  ['system', 'host-', 'host', 'host'],
   ['system', 'memory-', 'memory', 'memory'],
   ['system', 'disks-', 'disks', 'disks'],
   ['database', 'garage-', 'garage', 'garage'],
@@ -64,7 +65,7 @@ export const controllerInbound = () => metricInputs.getStore() === 'inbound'
 export const controllerCurrent = () => hasInput('current', 'general')
 export function controllerSystem() {
   const tab = metricInputs.getStore()
-  return tab === 'memory' || tab === 'disks' ? tab : undefined
+  return tab === 'host' || tab === 'memory' || tab === 'disks' ? tab : undefined
 }
 export const controllerDatabase = () =>
   metricInputs.getStore() === 'postgres' || metricInputs.getStore() === 'garage'

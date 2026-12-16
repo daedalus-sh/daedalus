@@ -34,9 +34,11 @@ enum Group {
     Intercept,
     Postgres,
     Garage,
+    Host,
     Memory,
     Disks,
 }
+pub(super) const CPU: &str = r#"100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))"#;
 const MEMORY: &[u8; 8] = b"MEMORY1\n";
 const DISKS: &[u8; 8] = b"DISKS01\n";
 const POSTGRES: &[u8; 8] = b"PGSTAT1\n";
@@ -106,9 +108,50 @@ const GENERAL: [(&str, &str); 13] = [
         "sum by (name) (increase(container_network_transmit_bytes_total[24h]))",
     ),
 ];
+const GROUPS: &[Group] = &[
+    Group::Postgres,
+    Group::Garage,
+    Group::Memory,
+    Group::Disks,
+    Group::Proxy,
+    Group::General,
+    Group::Inbound,
+    Group::Outbound,
+    Group::Intercept,
+    Group::Host,
+];
 impl Group {
+    fn tag(self) -> &'static [u8; 8] {
+        match self {
+            Group::Postgres => POSTGRES,
+            Group::Garage => GARAGE,
+            Group::Memory => MEMORY,
+            Group::Disks => DISKS,
+            Group::Proxy => MAGIC,
+            Group::General => CURRENT,
+            Group::Inbound => INBOUND,
+            Group::Outbound => OUTBOUND,
+            Group::Intercept => INTERCEPT,
+            Group::Host => b"HOST001\n",
+        }
+    }
+
     fn queries(self) -> &'static [(&'static str, &'static str)] {
         match self {
+            Group::Host => &[
+                ("cpuPct",CPU),
+                ("m1","node_load1"),
+                ("m5","node_load5"),
+                ("m15","node_load15"),
+                ("uptimeSeconds","node_time_seconds - node_boot_time_seconds"),
+                ("cores","count(count by (cpu) (node_cpu_seconds_total))"),
+                ("cpuWait","100 * rate(node_pressure_cpu_waiting_seconds_total[5m])"),
+                ("ioWait","100 * rate(node_pressure_io_waiting_seconds_total[5m])"),
+                ("memoryWait","100 * rate(node_pressure_memory_waiting_seconds_total[5m])"),
+                ("failedUnits","systemd_failed_units"),
+                LIVENESS,
+                ("thermal",r#"topk(6,label_join(node_hwmon_temp_celsius > 0,"thermal","/","chip","sensor"))"#),
+            ],
             Group::Memory => &[
             ("total","node_memory_MemTotal_bytes"),
             ("available","node_memory_MemAvailable_bytes"),
@@ -202,6 +245,9 @@ impl Summary {
     pub fn new(time: super::Daily) -> Self {
         Self(time.0, Group::Proxy)
     }
+    pub fn host(time: super::Daily) -> Self {
+        Self(time.0, Group::Host)
+    }
     pub fn memory(time: super::Daily) -> Self {
         Self(time.0, Group::Memory)
     }
@@ -230,32 +276,12 @@ impl Summary {
         Projection::parse(bytes, self.1)
     }
     pub fn encode(self) -> [u8; 16] {
-        super::frame(
-            match self.1 {
-                Group::Postgres => POSTGRES,
-                Group::Garage => GARAGE,
-                Group::Memory => MEMORY,
-                Group::Disks => DISKS,
-                Group::Proxy => MAGIC,
-                Group::General => CURRENT,
-                Group::Inbound => INBOUND,
-                Group::Outbound => OUTBOUND,
-                Group::Intercept => INTERCEPT,
-            },
-            self.0,
-        )
+        super::frame(self.1.tag(), self.0)
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
-        super::decode(MAGIC, frame, now)
-            .map(|t| Self(t, Group::Proxy))
-            .or_else(|| super::decode(POSTGRES, frame, now).map(|t| Self(t, Group::Postgres)))
-            .or_else(|| super::decode(MEMORY, frame, now).map(|t| Self(t, Group::Memory)))
-            .or_else(|| super::decode(DISKS, frame, now).map(|t| Self(t, Group::Disks)))
-            .or_else(|| super::decode(GARAGE, frame, now).map(|t| Self(t, Group::Garage)))
-            .or_else(|| super::decode(OUTBOUND, frame, now).map(|t| Self(t, Group::Outbound)))
-            .or_else(|| super::decode(INTERCEPT, frame, now).map(|t| Self(t, Group::Intercept)))
-            .or_else(|| super::decode(INBOUND, frame, now).map(|t| Self(t, Group::Inbound)))
-            .or_else(|| super::decode(CURRENT, frame, now).map(|t| Self(t, Group::General)))
+        GROUPS
+            .iter()
+            .find_map(|&g| super::decode(g.tag(), frame, now).map(|t| Self(t, g)))
     }
     pub fn path(self) -> String {
         let url = format!(
@@ -375,7 +401,17 @@ struct Row {
 fn scalar(key: &str) -> bool {
     matches!(
         key,
-        "total"
+        "cpuPct"
+            | "m1"
+            | "m5"
+            | "m15"
+            | "uptimeSeconds"
+            | "cores"
+            | "cpuWait"
+            | "ioWait"
+            | "memoryWait"
+            | "failedUnits"
+            | "total"
             | "cached"
             | "dirty"
             | "swapTotal"
@@ -429,6 +465,7 @@ fn scalar(key: &str) -> bool {
 fn valid(rows: &[Row], group: Group) -> bool {
     let mut seen = BTreeSet::new();
     rows.len() <= 768
+        && rows.iter().filter(|r|r.field=="thermal").count()<=6
         && rows.iter().filter(|r| r.field == "killed").count() <= 10
         && rows.iter().filter(|r| r.field == "cn").count() <= 64
         && rows.iter().filter(|r| r.field == "service").count() <= 8
@@ -438,6 +475,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && match row.field.as_str(){
                     "hopUp"|"hopRtt"=>matches!(row.label.as_deref(),Some("gateway"|"internet")),
                     "live"|"vpn"|"uptime"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?") && row.value.is_none_or(|n|n<=1.),
+                    "thermal"=>row.label.as_deref().and_then(|s|s.split_once('/')).is_some_and(|(chip,sensor)|!chip.is_empty()&&!sensor.is_empty()&&!sensor.contains('/')) && row.value.is_some_and(|v|v>0.),
                     "smartd"=>row.value.is_none_or(|v|v==0. || v==1.),
                     "readBytes"|"writtenBytes"|"utilPct"|"limit"|"usage"|"killed"|
                     "sizeBytes"|"backends"|"hits"|"reads"|"commits"|"rollbacks"|"deadlocks"|"bytes"|"objects"|"unfinishedUploads"|"unfinishedBytes"|"quotaBytes"|"keys"|"incoming"|"outgoing"|"rx"|"tx"|"handshake"=>row.label.as_deref().is_some_and(|s|!s.is_empty() && s!="?"),
@@ -518,6 +556,14 @@ mod tests {
             &json!({"status":"success","data":{"resultType":"vector","result":rows}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn every_tag_round_trips() {
+        let now = 1800000000;
+        for &g in GROUPS {
+            let q = Summary(now, g);
+            assert_eq!(Summary::decode(q.encode(), now).unwrap().path(), q.path());
+        }
     }
     #[test]
     fn current_is_distinct_from_proxy_and_drops_extra_labels() {

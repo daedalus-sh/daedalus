@@ -48,9 +48,71 @@ pub(super) fn disks(data: &mut Value, p: &Projection) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn host(
+    data: &mut Value,
+    p: &Projection,
+    mut lines: daedalus_queries::history::Lines,
+) -> Result<()> {
+    for key in ["cpuPct", "uptimeSeconds", "cores", "failedUnits"] {
+        data[key] = json!(p.scalar(key));
+    }
+    data["load"] = json!({"m1":p.scalar("m1"),"m5":p.scalar("m5"),"m15":p.scalar("m15")});
+    data["pressure"] =
+        json!({"cpu":p.scalar("cpuWait"),"io":p.scalar("ioWait"),"memory":p.scalar("memoryWait")});
+    let up = p.bars("live");
+    let down: Vec<_> = up
+        .iter()
+        .filter_map(|&(name, state)| (state != 1.).then_some(name))
+        .collect();
+    data["containers"] = json!({"total":(!up.is_empty()).then_some(up.len()),"down":down});
+    let mut temps = Vec::new();
+    for (label, value) in p.bars("thermal") {
+        let (chip, sensor) = label.split_once('/').context("invalid chip and sensor")?;
+        let chip = chip
+            .strip_prefix("platform_")
+            .unwrap_or(chip)
+            .replace('_', " ");
+        temps.push(json!({"label":format!("{chip} {sensor}"),"value":value}));
+    }
+    data["temps"] = Value::Array(temps);
+    data["cpuSpark"] = json!(lines.remove("cpuSpark").unwrap_or_default());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn host_sensors_and_scope() {
+        let q = Summary::host(Daily::now(1800000000).unwrap());
+        assert!(q
+            .reply(br#"[{"field":"thermal","label":"missing","value":8}]"#)
+            .is_none());
+        let p=q.reply(br#"[{"field":"thermal","label":"platform_chip_3/temp2","value":8},{"field":"live","label":"offline","value":0}]"#).unwrap();
+        let mut data = json!({});
+        host(&mut data, &p, Default::default()).unwrap();
+        assert_eq!(data["temps"][0]["label"], "chip 3 temp2");
+        assert_eq!(data["containers"]["down"], json!(["offline"]));
+        assert!(data["cpuPct"].is_null());
+    }
+    #[tokio::test]
+    async fn host_without_monitoring() {
+        let mut data = json!({"tab":"host","controller":{"reachable":true},"cpuSpark":[],"temps":[],"metricsState":"pending"});
+        paired::Tab::Host
+            .populate(
+                &mut data,
+                "disabled".into(),
+                Daily::now(1800000000).unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            data["metricsState"],
+            json!({"current":"disabled","history":"disabled"})
+        );
+        assert!(data["containers"]["total"].is_null());
+        assert_eq!(data["controller"]["reachable"], true);
+    }
     #[test]
     fn ranks_usage_and_keeps_unknowns() {
         let time = Daily::now(1800000000).unwrap();
