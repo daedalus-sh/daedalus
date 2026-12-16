@@ -1,5 +1,6 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
+mod actions;
 mod daily;
 mod diagnostics;
 mod feed;
@@ -19,12 +20,18 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
-    if matches!(role.as_deref(), Some("--check-feed" | "--check-observed")) {
+    if matches!(
+        role.as_deref(),
+        Some("--check-feed" | "--check-observed" | "--check-actions")
+    ) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
         }
         if role.as_deref() == Some("--check-observed") {
             return observed::check();
+        }
+        if role.as_deref() == Some("--check-actions") {
+            return actions::check();
         }
         return feed::check();
     }
