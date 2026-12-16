@@ -47,6 +47,7 @@
       "network.general.history"
       "network.general.current"
       "network.wireguard.metrics"
+      "network.wireguard.loki"
       "network.outbound.metrics"
       "network.intercept.metrics"
     ];

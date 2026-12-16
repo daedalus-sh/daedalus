@@ -211,7 +211,13 @@ function TheAddressOverTimeBoard({ f }: { f: DdnsFacts }) {
           <span className="text-right">Since</span>
         </li>
         {d.history.length === 0 && (
-          <li className={TABLE_EMPTY}>no change recorded in the log window</li>
+          <li className={TABLE_EMPTY}>
+            {d.logState === 'disabled'
+              ? 'Log collection is disabled.'
+              : d.logState === 'unavailable'
+                ? 'Address changes and lookup failures are unavailable.'
+                : 'no change recorded in the log window'}
+          </li>
         )}
         {/* The current address carries the ink; the ones it replaced are
             history and recede. */}

@@ -65,6 +65,7 @@ let
     "network.general.history" = "HISTORY";
     "network.general.current" = "CURRENT";
     "network.wireguard.metrics" = "INBOUND";
+    "network.wireguard.loki" = "DDNS_LOGS";
     "network.outbound.metrics" = "OUTBOUND";
     "network.intercept.metrics" = "INTERCEPT";
   };
@@ -398,7 +399,7 @@ in
         ++ map (
           input:
           "DAEDALUS_${metricInputs.${input}}_SOCKET=${
-            if metricsReader && (input != "monitoring.logs.loki" || config.fleet.modules.logging.enable) then
+            if metricsReader && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable) then
               metricsDir + "/metrics.sock"
             else
               "disabled"

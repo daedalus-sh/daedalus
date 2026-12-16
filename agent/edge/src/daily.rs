@@ -1,7 +1,7 @@
 //! Fixed network queries only. The resident reader and one-shot diagnostic
 //! share the same frame validation, projection and disconnect handling.
 use super::outbound::{fetch, Endpoint};
-use daedalus_queries::{summary::Summary, Daily};
+use daedalus_queries::{loki::ddns, summary::Summary, Daily};
 use std::{
     io,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -62,7 +62,7 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let mut frame = [0; 16];
     let start = tokio::time::Instant::now();
     timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
-    let is_logs = &frame[..8] == daedalus_queries::loki::MAGIC;
+    let is_logs = &frame[..8] == daedalus_queries::loki::MAGIC || &frame[..8] == ddns::MAGIC;
     let budget = if is_logs { 11 } else { 3 };
     tokio::time::timeout_at(
         start + Duration::from_secs(budget),
@@ -95,6 +95,14 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
+        if let Some(q) = ddns::Query::decode(frame, now) {
+            static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+            let _permit = SLOT.try_acquire().ok()?;
+            let upstream = if cfg!(test) { address } else { "loki:3100" };
+            return timeout(Duration::from_secs(10), dns_stats(upstream, q))
+                .await
+                .ok()?;
+        }
         if let Some(q) = daedalus_queries::loki::Logs::decode(frame, now) {
             // One page at a time. Leave the other slots for Prometheus.
             static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
@@ -139,6 +147,18 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
     };
     client.write_all(&reply).await?;
     client.shutdown().await
+}
+
+async fn dns_stats(address: &str, q: ddns::Query) -> Option<Vec<u8>> {
+    use ddns::Read::*;
+    let get = |read| fetch(address, Endpoint::Ddns(q, read));
+    // Two scans at most for this page, one attempt per window.
+    let counts = async { Some([get(Day).await?, get(Week).await?, get(Month).await?]) };
+    let history = async { Some((get(LastRun).await?, get(Changes).await?)) };
+    let (counts, history) = tokio::join!(counts, history);
+    let [day, week, month] = counts?;
+    let (last, changes) = history?;
+    q.project([&day, &week, &month], &changes, &last)
 }
 
 async fn log_stats(address: &str, q: daedalus_queries::loki::Logs) -> Option<Vec<u8>> {

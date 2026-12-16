@@ -203,9 +203,11 @@ impl Enabled {
         ROUTES
             .iter()
             .filter_map(|route| {
-                let logs = matches!(route.reader, Instant(instant::Tab::Logs))
-                    .then(|| socket("LOKI_STATS"))
-                    .flatten();
+                let logs = match route.reader {
+                    Instant(instant::Tab::Logs) => socket("LOKI_STATS"),
+                    Paired(paired::Tab::Inbound) => socket("DDNS_LOGS"),
+                    _ => None,
+                };
                 let path = socket(route.socket);
                 if path.is_none() && logs.is_none() {
                     return None;
@@ -229,16 +231,24 @@ impl Enabled {
     pub(super) fn prefix(&self) -> &'static str {
         if self.logs.is_none() {
             self.route.prefix
-        } else if self.path.is_none() {
-            "loki-stats-"
         } else {
-            "monitor-complete-"
+            match (self.route.reader, self.path.is_some()) {
+                (Paired(paired::Tab::Inbound), true) => "inbound-complete-",
+                (Paired(paired::Tab::Inbound), false) => "ddns-logs-",
+                (Instant(instant::Tab::Logs), true) => "monitor-complete-",
+                (Instant(instant::Tab::Logs), false) => "loki-stats-",
+                _ => unreachable!("registered log route"),
+            }
         }
     }
     pub(super) async fn populate(self, data: &mut Value, time: Daily) -> Result<()> {
         ensure!(data["tab"] == self.route.tab, "unrelated tab response");
         if let Some(logs) = self.logs {
-            return loki::populate(data, self.path, logs, time).await;
+            return match self.route.reader {
+                Paired(paired::Tab::Inbound) => ddns::populate(data, self.path, logs, time).await,
+                Instant(instant::Tab::Logs) => loki::populate(data, self.path, logs, time).await,
+                _ => anyhow::bail!("unknown log reader"),
+            };
         }
         let path = self.path.context("missing selected reader")?;
         match self.route.reader {

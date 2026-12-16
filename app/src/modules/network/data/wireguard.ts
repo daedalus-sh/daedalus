@@ -73,7 +73,12 @@ type TunnelData = {
  * moves. `nix/platform/ddclient` is what keeps a name pointed at it, and this is
  * the page that says whether it is currently pointed at the right one.
  */
+function inboundMetrics(ctx: Ctx) {
+  return ctx.prom.controllerMetric === 'inbound' || ctx.prom.controllerMetric === 'inbound-complete'
+}
 type DdnsData = {
+  logAsOf?: number
+  logState?: 'pending' | MetricState
   version: string | null
   gap: VersionGap
   host: string
@@ -198,7 +203,7 @@ export async function loadInbound(ctx: Ctx): Promise<InboundData> {
     wireguard,
     tunnel,
     ddns,
-    ...(ctx.prom.controllerMetric === 'inbound' ? { metricsState: 'pending' as const } : {}),
+    ...(inboundMetrics(ctx) ? { metricsState: 'pending' as const } : {}),
   }
 }
 
@@ -236,18 +241,18 @@ async function loadWireguard(ctx: Ctx): Promise<WireguardData> {
   const version = await imageTag('wg-easy')
 
   const [counts, peers, peak, publishing] = await Promise.all([
-    ctx.prom.controllerMetric === 'inbound'
+    inboundMetrics(ctx)
       ? { configured: null, enabled: null, connected: null }
       : ctx.prom.scalars({
           configured: 'wireguard_configured_peers',
           enabled: 'wireguard_enabled_peers',
           connected: 'wireguard_connected_peers',
         }),
-    ctx.prom.controllerMetric === 'inbound' ? [] : loadWgPeers(ctx),
+    inboundMetrics(ctx) ? [] : loadWgPeers(ctx),
     // Peak, not average: the question a household asks of a personal VPN is
     // "did anyone use it", and a peer connected for twenty minutes averages
     // to nearly nothing over a day while being the entire answer.
-    ctx.prom.controllerMetric === 'inbound'
+    inboundMetrics(ctx)
       ? []
       : ctx.prom.points(`max_over_time(wireguard_connected_peers[1d])`, DAYS * 24 * 60, 86400),
     publishingFacts(),
@@ -337,22 +342,18 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
     // Per HOUR over six, not per minute over ten: off-LAN traffic to this box
     // is a couple of dozen requests a day, and a per-minute rate of that is
     // indistinguishable from a tunnel carrying nothing at all.
-    ctx.prom.controllerMetric === 'inbound'
+    inboundMetrics(ctx)
       ? null
       : ctx.prom.scalar('sum(rate(cloudflared_tunnel_total_requests[6h])) * 3600'),
-    ctx.prom.controllerMetric === 'inbound'
-      ? null
-      : ctx.prom.scalar('sum(cloudflared_tunnel_request_errors)'),
-    ctx.prom.controllerMetric === 'inbound'
+    inboundMetrics(ctx) ? null : ctx.prom.scalar('sum(cloudflared_tunnel_request_errors)'),
+    inboundMetrics(ctx)
       ? null
       : ctx.prom.scalar('sum(cloudflared_tunnel_concurrent_requests_per_tunnel)'),
     // Smoothed rather than latest: the latest sample is one packet and swings
     // by tens of milliseconds; smoothed is what the connection actually feels
     // like. Averaged across the four connections, which land in two colos.
-    ctx.prom.controllerMetric === 'inbound'
-      ? null
-      : ctx.prom.scalar('avg(quic_client_smoothed_rtt)'),
-    ctx.prom.controllerMetric === 'inbound'
+    inboundMetrics(ctx) ? null : ctx.prom.scalar('avg(quic_client_smoothed_rtt)'),
+    inboundMetrics(ctx)
       ? []
       : ctx.prom.points(
           'sum(increase(cloudflared_tunnel_total_requests[1d]))',
@@ -411,6 +412,8 @@ async function resolvePublic(name: string): Promise<{ ip: string | null; ttl: nu
 }
 
 async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData> {
+  const logs =
+    ctx.prom.controllerMetric === 'ddns-logs' || ctx.prom.controllerMetric === 'inbound-complete'
   const host = ctx.env('DDNS_HOST') ?? ''
   const version = ctx.env('DDCLIENT_VERSION') ?? null
   const interval = /^(\d+)s?$/.exec(ctx.env('DDNS_INTERVAL') ?? '')?.[1]
@@ -425,17 +428,17 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
   const [cf, resolved, day, week, month, gap, changes, runs] = await Promise.all([
     cfP,
     resolvePublic(host),
-    ctx.loki.scalar(`sum(count_over_time(${FAIL} [24h]))`),
-    ctx.loki.scalar(`sum(count_over_time(${FAIL} [7d]))`),
-    ctx.loki.scalar(`sum(count_over_time(${FAIL} [30d]))`),
+    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [24h]))`),
+    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [7d]))`),
+    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [30d]))`),
     versionGap('ddclient/ddclient', version),
     // `SUCCESS: [cloudflare][<wanHost>]> IPv4 address set to 1.2.3.4`,
     // logged only when the record actually changes.
-    ctx.loki.entries('{unit="ddclient.service"} |= "IPv4 address set to"'),
+    logs ? [] : ctx.loki.entries('{unit="ddclient.service"} |= "IPv4 address set to"'),
     // systemd's own line, not ddclient's: a run that changed nothing says
     // nothing, so the service's log cannot answer "did it run". Two hours is
     // ample at a five-minute cadence and keeps the query cheap.
-    ctx.loki.entries('{unit="init.scope"} |= "Finished Dynamic DNS Client"', 120, 1),
+    logs ? [] : ctx.loki.entries('{unit="init.scope"} |= "Finished Dynamic DNS Client"', 120, 1),
   ])
 
   const seconds = interval === undefined ? null : Number(interval)
@@ -468,6 +471,7 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
     // "Finished" line — so last + interval IS the next elapse.
     nextRunAt: lastRunAt === null || seconds === null ? null : lastRunAt + seconds * 1000,
     history,
+    ...(logs ? { logState: 'pending' as const } : {}),
     lookupFailures: { day, week, month },
     // Nothing in fleet.monitoredJobs names it, and the unit exits 0 on the
     // failure above anyway — so an OnFailure hook would not have fired either.

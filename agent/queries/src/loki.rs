@@ -1,4 +1,5 @@
 //! Monitoring aggregates only. Raw lines and selectors never cross the socket.
+pub mod ddns;
 use crate::{
     prom::{Response, Series},
     Daily, DAY,

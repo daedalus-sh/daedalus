@@ -40,6 +40,8 @@ const selections = [
   ['network', 'outbound-', 'outbound', 'outbound'],
   ['network', 'intercept-', 'intercept', 'intercept'],
   ['network', 'inbound-', 'wireguard', 'inbound'],
+  ['network', 'inbound-complete-', 'wireguard', 'inbound-complete'],
+  ['network', 'ddns-logs-', 'wireguard', 'ddns-logs'],
   ['database', 'postgres-', 'postgres', 'postgres'],
   ['system', 'build-', 'build', 'build'],
   ['communications', 'matrix-', 'matrix', 'matrix'],

@@ -1,17 +1,13 @@
 //! The controller receives only typed counts. The shipping panel stays
 //! independent even if the log store is down or slow.
 use super::*;
-use daedalus_queries::loki::{Logs, Report, LIMIT as LOG_LIMIT};
+use daedalus_queries::loki::{Logs, LIMIT as LOG_LIMIT};
 
-async fn collect(path: PathBuf, q: Logs) -> Option<Report> {
-    let bytes = timeout(
-        Duration::from_secs(11),
-        read_fixed(path, q.encode(), LOG_LIMIT),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    q.parse(&bytes)
+pub(super) async fn request(path: PathBuf, frame: [u8; 16]) -> Option<Vec<u8>> {
+    let bytes = timeout(Duration::from_secs(11), read_fixed(path, frame, LOG_LIMIT))
+        .await
+        .ok()?;
+    bytes.ok()
 }
 pub(super) async fn populate(
     data: &mut Value,
@@ -45,10 +41,11 @@ pub(super) async fn populate(
         Ok::<_, anyhow::Error>(())
     };
     let stats = async {
+        let q = Logs::new(time);
         if disabled {
             None
         } else {
-            collect(logs, Logs::new(time)).await
+            q.parse(&request(logs, q.encode()).await?)
         }
     };
     let (_, report) = tokio::try_join!(shipping, async { Ok::<_, anyhow::Error>(stats.await) })?;

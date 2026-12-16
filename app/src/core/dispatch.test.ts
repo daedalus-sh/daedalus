@@ -201,6 +201,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : (selected ?? 'original')
     })
+    for (const key of ['inbound-complete', 'ddns-logs']) {
+      expect((await load('proxy', true, key + '-')).status).toBe(403)
+      expect((await load('wireguard', true, key + '-', 'monitoring')).status).toBe(403)
+      expect((await (await load('wireguard', true, key + '-')).json()).value).toBe(key)
+    }
     expect((await load('proxy', true, 'inbound-')).status).toBe(403)
     expect((await load('wireguard', true, 'general-')).status).toBe(403)
     expect((await (await load('wireguard', true, 'inbound-')).json()).value).toBe('inbound')
