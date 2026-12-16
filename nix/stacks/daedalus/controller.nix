@@ -89,6 +89,22 @@ let
     };
   };
 
+  # The container init forwards SIGTERM. Running the relay itself as PID 1
+  # otherwise delays every switch until Podman escalates to SIGKILL.
+  edgeOptions = check: [
+    "--init"
+    "--cap-drop=ALL"
+    "--read-only"
+    "--read-only-tmpfs=false"
+    "--health-cmd=${
+      builtins.toJSON [
+        (lib.getExe edge)
+        check
+      ]
+    }"
+    "--health-interval=30s"
+    "--health-timeout=5s"
+  ];
   sessionHost = config.fleet.daedalus.sessionHost;
 
   agent = pkgs.callPackage ../../pkgs/daedalus-agent.nix { };
@@ -246,14 +262,7 @@ in
           networkVariant = if privateWeb then "ordinary" else "offline";
           environment = lib.optionalAttrs privateWeb { DAEDALUS_INGRESS = "1"; };
           volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional privateWeb "${webDir}:/run/web:ro";
-          extraOptions = [
-            "--cap-drop=ALL"
-            "--read-only"
-            "--read-only-tmpfs=false"
-            "--health-cmd=[\"${lib.getExe edge}\",\"--check\"]"
-            "--health-interval=30s"
-            "--health-timeout=5s"
-          ];
+          extraOptions = edgeOptions "--check";
         };
 
       }
@@ -264,16 +273,7 @@ in
           cmd = [ "--metrics-reader" ];
           networkVariant = "ordinary";
           volumes = [ "${metricsDir}:/run/queries:rw" ];
-          extraOptions = [
-            # Forward SIGTERM to the reader. A bare PID 1 ignores its default action.
-            "--init"
-            "--cap-drop=ALL"
-            "--read-only"
-            "--read-only-tmpfs=false"
-            "--health-cmd=[\"${lib.getExe edge}\",\"--check-metrics\"]"
-            "--health-interval=30s"
-            "--health-timeout=5s"
-          ];
+          extraOptions = edgeOptions "--check-metrics";
         };
       })
     ];
