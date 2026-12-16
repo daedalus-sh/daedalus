@@ -235,27 +235,30 @@ in
       pinnedIn = "agent/edge/Cargo.toml";
       note = "The private service adapter moves with the engine.";
     };
-    virtualisation.oci-containers.containers.daedalus-edge = mkRootlessContainer {
-      image = "localhost/daedalus-edge:${edgeImage.imageTag}";
-      imageStream = edgeImage;
-      networkVariant = if privateWeb then "ordinary" else "offline";
-      environment = lib.optionalAttrs privateWeb { DAEDALUS_INGRESS = "1"; };
-      volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional privateWeb "${webDir}:/run/web:ro";
-      extraOptions = [
-        "--cap-drop=ALL"
-        "--read-only"
-        "--read-only-tmpfs=false"
-        "--health-cmd=[\"${lib.getExe edge}\",\"--check\"]"
-        "--health-interval=30s"
-        "--health-timeout=5s"
-      ];
-    };
-
-    # No inbound ports or access to the controller, its state or its credentials.
     fleet.networkRuns.daedalus-metrics = lib.mkIf metricsReader { attachments = [ "monitoring" ]; };
-    virtualisation.oci-containers.containers.daedalus-metrics =
-      lib.mkIf metricsReader
-        (mkRootlessContainer {
+    # Keep the condition above each named definition so moduleInventory can
+    # attribute the image to its source without interpreting module directives.
+    virtualisation.oci-containers.containers = lib.mkMerge [
+      {
+        daedalus-edge = mkRootlessContainer {
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          networkVariant = if privateWeb then "ordinary" else "offline";
+          environment = lib.optionalAttrs privateWeb { DAEDALUS_INGRESS = "1"; };
+          volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional privateWeb "${webDir}:/run/web:ro";
+          extraOptions = [
+            "--cap-drop=ALL"
+            "--read-only"
+            "--read-only-tmpfs=false"
+            "--health-cmd=[\"${lib.getExe edge}\",\"--check\"]"
+            "--health-interval=30s"
+            "--health-timeout=5s"
+          ];
+        };
+
+      }
+      (lib.mkIf metricsReader {
+        daedalus-metrics = mkRootlessContainer {
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           cmd = [ "--metrics-reader" ];
@@ -271,7 +274,9 @@ in
             "--health-interval=30s"
             "--health-timeout=5s"
           ];
-        });
+        };
+      })
+    ];
 
     fleet.monitoredJobs.daedalus-controller = { };
 

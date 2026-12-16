@@ -242,6 +242,7 @@
             inventory = self.lib.moduleInventory host;
           in
           assert inventory.missing == [ ];
+          assert inventory.modules.daedalus.runs ? daedalus-metrics;
           assert self.lib.checkAppWorkloads host;
           assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (

@@ -11,6 +11,8 @@
     # The control plane built on the box, through the npm mirror switched on
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
+    daedalus.privateWeb = true;
+    daedalus.rustInputs = [ "network.proxy.daily" ];
     modules = {
       factorio = {
         enable = true;
