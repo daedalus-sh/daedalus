@@ -30,6 +30,16 @@ let
 
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
+  inherit (config.fleet.daedalus) privateWeb;
+  webDir = "/run/daedalus-web";
+  assets = import ../../pkgs/controller-assets.nix {
+    inherit pkgs;
+    root = ../../..;
+  };
+  frame = lib.optionalString (
+    config.fleet.webApps ? grafana
+  ) " https://${config.fleet.webApps.grafana.hostname}";
+  csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'${frame}; frame-ancestors 'none'; form-action 'self' https://github.com; base-uri 'self'; object-src 'none'";
   edgeDir = "/run/daedalus-edge-ipc";
   storeDir = "${config.fleet.machineState}/controller";
   edge = pkgs.rustPlatform.buildRustPackage {
@@ -133,6 +143,7 @@ in
     '';
   };
 
+  options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Unix-only controller web adapter";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
     default = 7788;
@@ -170,7 +181,8 @@ in
       "L+ ${configDir}/config.toml - - - - ${configFile}"
       "d ${edgeDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
-    ];
+    ]
+    ++ lib.optional privateWeb "d ${webDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -";
 
     fleet.networkRuns.daedalus-edge = { };
     fleet.logStacks.daedalus = [ "daedalus-edge" ];
@@ -251,6 +263,13 @@ in
           "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+        ]
+        ++ lib.optionals privateWeb [
+          "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
+          "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
+          "DAEDALUS_WEB_ASSETS=${assets}"
+          "DAEDALUS_WEB_HOST=${config.fleet.webApps.daedalus.hostname}"
+          (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
         ];
         ExecStart = "${lib.getExe agent} run";
         Restart = "always";
@@ -278,7 +297,8 @@ in
           controllerDir
           edgeDir
           storeDir
-        ];
+        ]
+        ++ lib.optional privateWeb webDir;
         RestrictAddressFamilies = [
           "AF_UNIX"
           "AF_INET"

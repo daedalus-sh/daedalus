@@ -96,6 +96,8 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
+      - name: Verify private legacy dispatch through the built server
+        run: node scripts/test-bridge.mjs
 
       - name: Verify browser, MCP and Swift operation contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

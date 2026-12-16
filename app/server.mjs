@@ -13,12 +13,14 @@
 // start.
 
 import { createReadStream } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { chmod, lstat, readdir, stat, unlink } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { extname, join, relative, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { createBrotliCompress, createGzip } from 'node:zlib'
 import { serve } from 'srvx'
+import { toNodeHandler } from 'srvx/node'
 import { runMigrations } from './migrate.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -140,11 +142,31 @@ const started = performance.now()
 await runMigrations()
 const migrated = performance.now()
 
-const [{ default: app, startBackground, stopBackground, closeDb }, files] = await Promise.all([
-  import(SERVER_ENTRY),
-  indexClient(),
-])
+const [{ default: app, controllerFetch, startBackground, stopBackground, closeDb }, files] =
+  await Promise.all([import(SERVER_ENTRY), indexClient()])
 
+// The adapter is optional. A broken private endpoint must never take
+// down the existing listener or block recovery.
+let legacy
+const socket = process.env.CONTROLLER_WEB_LEGACY
+if (socket) {
+  try {
+    const stale = await lstat(socket).catch((e) => {
+      if (e.code !== 'ENOENT') throw e
+    })
+    if (stale) {
+      if (!stale.isSocket() || stale.uid !== process.getuid()) throw Error('unsafe legacy path')
+      await unlink(socket)
+    }
+    legacy = createServer(toNodeHandler(controllerFetch))
+    legacy.on('error', () => console.error('[daedalus] legacy socket unavailable'))
+    legacy.listen(socket, () => {
+      chmod(socket, 0o600).catch(() => legacy.close())
+    })
+  } catch {
+    console.error('[daedalus] cannot initialize legacy socket')
+  }
+}
 const server = serve({
   port: process.env.PORT ?? 3000,
   // The container has no host port; traefik dials it over a private bridge.
@@ -212,6 +234,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     }, FORCE_EXIT_MS)
     force.unref()
     stopBackground()
+    legacy?.close()
     server
       .close()
       .then(() => closeDb())

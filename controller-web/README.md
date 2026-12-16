@@ -4,7 +4,7 @@ With Node 24 and the frozen dependencies installed in app, run
 `node controller-web/build.mjs` from the repository root. The command runs
 the client tests, generates routes, type-checks the browser entry and writes
 `app/dist/controller`. Run it after the production build, which cleans dist.
-No listener, production route or extra dependency is installed.
+The browser build itself starts no server.
 
 The temporary tree reuses the existing pages, router, components and CSS.
 It replaces the document shell and generates browser functions with the
@@ -21,7 +21,7 @@ The fixture answers same-origin GET /operations/bootstrap with version 1,
 revision and an allowed list of operation IDs. A POST to /operations/{id}
 carries id, version, revision, requestId and optional input. A successful
 reply echoes version and requestId with a value. This checks the envelope.
-The real adapter still needs payload validation, origin and session checks,
+The private adapter additionally enforces payload validation, origin and session checks,
 authorization and revision checks before dispatch. Never use the browser
 permission list as proof of access. Never replay an uncertain write.
 
@@ -46,3 +46,25 @@ choice on standard input and returns a closed fixture on standard output.
 It cannot capture arbitrary request bodies, headers or other operations.
 Run from agent with `cargo run -p daedalus-controller-core --example replay
 -- record`, then pass that output to the same example with `-- replay`.
+
+## Private comparison on NixOS
+
+Enable `fleet.daedalus.privateWeb` with the matching local image. The
+controller serves a frozen Nix build on a separate owner-only Unix
+socket. No proxy route or callback is enabled by this option. The build
+directory names the revision. Refresh the pnpm dependency hash in
+`nix/pkgs/controller-assets.nix` when the lock changes.
+
+Rust checks the configured host, origin, request ID, revision, size and
+browser operation before dispatch. It passes integration routes through
+with their existing caller policies. The private Node listener marks its
+own async context. A request header cannot opt into it. The original
+proxy proof and sign-in are still required for protected browser calls.
+The application runs the same server function middleware, including
+validation, audit and the admin guard. The bootstrap list is advisory.
+Missing responses to writes are ambiguous and must never be retried
+automatically.
+
+After the ordinary application build, run `node scripts/test-bridge.mjs`
+from app to exercise the compiled handlers against synthetic requests.
+The agent gate covers the Unix transport, including a dropped connection.

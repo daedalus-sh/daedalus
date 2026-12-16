@@ -42,12 +42,17 @@ required-features = ["tray"]
 default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
-controller = ["dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store"]
+controller = ["dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
 
 [dependencies]
+# Only the controller's local HTTP adapter needs an async runtime.
+hyper = { version = "1", features = ["http1", "server", "client"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros"], optional = true }
 daedalus-controller-core = { path = "controller-core", optional = true }
 daedalus-edge-protocol = { path = "edge-protocol", optional = true }
 daedalus-store = { path = "store", optional = true }

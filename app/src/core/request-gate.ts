@@ -1,6 +1,7 @@
 import { env } from '../host/env'
 import { safeEqual } from '../host/github-app-crypto'
 import { provenByProxy } from './auth'
+import { openControllerRequest } from './bridge'
 
 // The one gate in front of every request this app serves — pages, server
 // functions and `api.*` routes alike — run as request middleware (src/start.ts)
@@ -113,6 +114,7 @@ function logRefusal(request: Request): void {
 export function isOpen(request: Request): boolean {
   const { pathname } = new URL(request.url)
   return (
+    openControllerRequest(pathname, request.method) ||
     pathname === '/login' ||
     pathname.startsWith('/api/auth/') ||
     selfAuthenticating(pathname) ||

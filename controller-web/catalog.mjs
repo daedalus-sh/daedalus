@@ -83,3 +83,27 @@ console.log(
   tools.length,
   'MCP tools',
 )
+const modules = [...new Set(browser.map(([, mod]) => mod))].sort()
+const imports = modules.map((mod, i) => 'import * as m' + i + " from '../server/" + mod + "'")
+const mapping = browser.map(
+  ([id, mod, fn, builder]) =>
+    "  ['" +
+    id +
+    "', { admin: " +
+    (builder === 'adminFn') +
+    ', call: m' +
+    modules.indexOf(mod) +
+    '.' +
+    fn +
+    ' }],',
+)
+generate(
+  'app/src/core/legacy.gen.ts',
+  header +
+    imports.join('\n') +
+    '\n// Inputs are untrusted until the original function middleware validates them.\n' +
+    'type Row = { admin: boolean; call: (options: never) => Promise<unknown> }\n' +
+    'export const legacy = new Map<string, Row>([\n' +
+    mapping.join('\n') +
+    '\n])\n',
+)

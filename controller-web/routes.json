@@ -2,6 +2,7 @@
   "/api/agent/enroll": ["POST", "agent", "enrollment"],
   "/api/app-icon/$name": ["GET", "browser", "image"],
   "/api/auth/$": ["GET", "browser", "auth redirect"],
+  "/api/controller/$": ["GET POST", "internal", "legacy operation adapter"],
   "/api/deploy-shot/$name": ["GET", "browser", "image"],
   "/api/github/webhook": ["ANY", "github", "webhook (POST only)"],
   "/api/grafana-embed": ["GET", "browser", "frame redirect"],

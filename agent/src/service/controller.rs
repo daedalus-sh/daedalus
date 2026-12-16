@@ -105,7 +105,7 @@ pub struct ControllerDoors {
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
     _store: Option<daedalus_store::Store>,
-    _operations: Option<daedalus_controller_core::operations::Catalog>,
+    _web: Option<super::web::Server>,
 }
 
 impl ControllerDoors {
@@ -149,13 +149,16 @@ impl ControllerDoors {
             _metrics: metrics,
             _edge: edge,
             _store: super::store::open(),
-            _operations: match daedalus_controller_core::operations::Catalog::load() {
+            _web: match daedalus_controller_core::operations::Catalog::load() {
                 Ok(catalog) => {
                     tracing::info!(
                         operations = catalog.operation_count(),
                         "legacy dispatch ready"
                     );
-                    Some(catalog)
+                    super::web::Server::start(Arc::new(catalog)).unwrap_or_else(|error| {
+                        tracing::error!(%error, "web adapter unavailable");
+                        None
+                    })
                 }
                 Err(error) => {
                     tracing::error!(%error, "operation catalog unavailable");

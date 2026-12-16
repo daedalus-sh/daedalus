@@ -1,0 +1,342 @@
+//! Controller-only HTTP boundary. One bounded runtime, one request per
+//! connection. No TCP bind, DNS, redirect following or write retries.
+mod routes;
+use anyhow::{ensure, Result};
+use daedalus_controller_core::operations::Catalog;
+use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
+use hyper::{
+    body::{Bytes, Incoming},
+    header,
+    service::service_fn,
+    Request, Response, StatusCode,
+};
+use hyper_util::rt::TokioIo;
+use routes::{route, Route};
+use serde::Deserialize;
+use std::{
+    convert::Infallible,
+    env,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    net::{UnixListener, UnixStream},
+    sync::{oneshot, Semaphore},
+    time::timeout,
+};
+
+type Body = UnsyncBoxBody<Bytes, Box<dyn std::error::Error + Send + Sync>>;
+fn full(bytes: impl Into<Bytes>) -> Body {
+    Full::new(bytes.into())
+        .map_err(|never| match never {})
+        .boxed_unsync()
+}
+fn refuse(status: StatusCode) -> Response<Body> {
+    Response::builder()
+        .status(status)
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(full(""))
+        .unwrap()
+}
+struct Web {
+    catalog: Arc<Catalog>,
+    assets: PathBuf,
+    legacy: PathBuf,
+    host: String,
+    revision: String,
+    csp: String,
+}
+pub(super) struct Server {
+    _stop: oneshot::Sender<()>,
+}
+impl Server {
+    pub(super) fn start(catalog: Arc<Catalog>) -> Result<Option<Self>> {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+        let Some(path) = env::var_os("DAEDALUS_WEB_SOCKET").map(PathBuf::from) else {
+            return Ok(None);
+        };
+        let assets = PathBuf::from(env::var("DAEDALUS_WEB_ASSETS")?);
+        ensure!(
+            assets.join("index.html").is_file(),
+            "missing controller build"
+        );
+        let web = Arc::new(Web {
+            catalog,
+            revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
+            assets,
+            legacy: env::var("DAEDALUS_WEB_LEGACY")?.into(),
+            host: env::var("DAEDALUS_WEB_HOST")?,
+            csp: env::var("DAEDALUS_WEB_CSP")?,
+        });
+        let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
+        let dir = std::fs::symlink_metadata(path.parent().unwrap())?;
+        ensure!(
+            dir.is_dir() && dir.uid() == uid && dir.mode() & 0o077 == 0,
+            "unsafe web socket directory"
+        );
+        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+            ensure!(
+                meta.file_type().is_socket() && meta.uid() == uid,
+                "unsafe web socket"
+            );
+            match std::os::unix::net::UnixStream::connect(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    std::fs::remove_file(&path)?
+                }
+                _ => anyhow::bail!("web socket occupied"),
+            }
+        }
+        let listener = std::os::unix::net::UnixListener::bind(&path)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .max_blocking_threads(4)
+            .build()?;
+        let _enter = runtime.enter();
+        let listener = UnixListener::from_std(listener)?;
+        drop(_enter);
+        let (stop, mut done) = oneshot::channel();
+        std::thread::Builder::new()
+            .name("controller-web".into())
+            .spawn(move || {
+                runtime.block_on(async move {
+                    let slots = Arc::new(Semaphore::new(64));
+                    loop {
+                        let accepted = tokio::select! {_=&mut done =>break, a=listener.accept()=>a};
+                        let Ok((socket, _)) = accepted else {
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                            continue;
+                        };
+                        if socket.peer_cred().map(|c| c.uid()).ok() != Some(uid) {
+                            continue;
+                        }
+                        let Ok(slot) = slots.clone().try_acquire_owned() else {
+                            continue;
+                        };
+                        let web = web.clone();
+                        tokio::spawn(async move {
+                            let _slot = slot;
+                            let service = service_fn(move |request| {
+                                let web = web.clone();
+                                async move {
+                                    let reply =
+                                        timeout(Duration::from_secs(25), web.handle(request))
+                                            .await
+                                            .ok()
+                                            .and_then(Result::ok)
+                                            .unwrap_or_else(|| refuse(StatusCode::BAD_GATEWAY));
+                                    Ok::<_, Infallible>(reply)
+                                }
+                            });
+                            let mut http = hyper::server::conn::http1::Builder::new();
+                            http.keep_alive(false)
+                                .max_buf_size(32768)
+                                .timer(hyper_util::rt::TokioTimer::new())
+                                .header_read_timeout(Duration::from_secs(5));
+                            let _ = timeout(
+                                Duration::from_secs(3600),
+                                http.serve_connection(TokioIo::new(socket), service),
+                            )
+                            .await;
+                        });
+                    }
+                })
+            })?;
+        Ok(Some(Self { _stop: stop }))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Envelope {
+    id: String,
+    version: u32,
+    revision: String,
+    request_id: String,
+    #[serde(default)]
+    input: serde_json::Value,
+}
+fn valid_uuid(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == b'-',
+            14 => c == b'4',
+            19 => matches!(c, b'8' | b'9' | b'a' | b'b'),
+            _ => c.is_ascii_hexdigit(),
+        })
+}
+impl Web {
+    async fn handle(&self, req: Request<Incoming>) -> Result<Response<Body>> {
+        let (mut parts, body) = req.into_parts();
+        let headers = &parts.headers;
+        if parts.uri.authority().is_some()
+            || headers.get_all(header::HOST).iter().count() != 1
+            || headers.get(header::HOST).and_then(|h| h.to_str().ok()) != Some(&self.host)
+        {
+            return Ok(refuse(StatusCode::MISDIRECTED_REQUEST));
+        }
+        let path = parts.uri.path();
+        let route = route(&self.catalog, &parts.method, path);
+        let mut request = match route {
+            Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
+            Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
+            Route::Resource => Request::new(Limited::new(body, 32 * 1024 * 1024).boxed_unsync()),
+            Route::Bootstrap => {
+                if parts.uri.query().is_some() {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                }
+                parts.uri = "/api/controller/bootstrap".parse()?;
+                Request::new(full(""))
+            }
+            Route::Operation(id) => {
+                let origin = format!("https://{}", self.host);
+                if headers.get_all(header::ORIGIN).iter().count() != 1
+                    || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(&origin)
+                    || headers
+                        .get("sec-fetch-site")
+                        .is_some_and(|v| v != "same-origin")
+                {
+                    return Ok(refuse(StatusCode::FORBIDDEN));
+                }
+                if parts.uri.query().is_some()
+                    || headers.get_all(header::CONTENT_TYPE).iter().count() != 1
+                    || headers
+                        .get(header::CONTENT_TYPE)
+                        .is_none_or(|v| v != "application/json")
+                    || headers.contains_key(header::CONTENT_ENCODING)
+                {
+                    return Ok(refuse(StatusCode::UNSUPPORTED_MEDIA_TYPE));
+                }
+                let Ok(bytes) = Limited::new(body, 2 * 1024 * 1024)
+                    .collect()
+                    .await
+                    .map(|b| b.to_bytes())
+                else {
+                    return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
+                };
+                let Ok(msg) = serde_json::from_slice::<Envelope>(&bytes) else {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                };
+                if msg.id != id || !valid_uuid(&msg.request_id) {
+                    return Ok(refuse(StatusCode::BAD_REQUEST));
+                }
+                if msg.version != 1 || msg.revision != self.revision {
+                    return Ok(refuse(StatusCode::PRECONDITION_FAILED));
+                }
+                drop(msg.input);
+                parts.uri = format!("/api/controller/{id}").parse()?;
+                Request::new(full(bytes))
+            }
+        };
+        *request.uri_mut() = parts.uri;
+        *request.method_mut() = parts.method;
+        for (name, value) in headers {
+            if matches!(
+                name.as_str(),
+                "host"
+                    | "x-proxy-proof"
+                    | "cookie"
+                    | "origin"
+                    | "user-agent"
+                    | "accept"
+                    | "content-type"
+                    | "authorization"
+                    | "mcp-session-id"
+                    | "mcp-protocol-version"
+                    | "last-event-id"
+                    | "x-github-event"
+                    | "x-github-delivery"
+                    | "x-hub-signature-256"
+                    | "if-none-match"
+                    | "range"
+                    | "if-modified-since"
+            ) {
+                request.headers_mut().append(name, value.clone());
+            }
+        }
+        request
+            .headers_mut()
+            .insert("x-forwarded-host", self.host.parse()?);
+        request
+            .headers_mut()
+            .insert("x-forwarded-proto", "https".parse()?);
+        request
+            .headers_mut()
+            .insert("x-controller-revision", self.revision.parse()?);
+        let socket = UnixStream::connect(&self.legacy).await?;
+        ensure!(
+            Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
+            "unexpected legacy peer"
+        );
+        let (mut sender, connection) =
+            hyper::client::conn::http1::handshake(TokioIo::new(socket)).await?;
+        tokio::spawn(async move {
+            let _ = timeout(Duration::from_secs(3600), connection).await;
+        });
+        let mut response = sender.send_request(request).await?;
+        for name in [
+            "connection",
+            "keep-alive",
+            "proxy-authenticate",
+            "proxy-authorization",
+            "te",
+            "trailer",
+            "transfer-encoding",
+            "upgrade",
+        ] {
+            response.headers_mut().remove(name);
+        }
+        Ok(response.map(|b| b.map_err(Into::into).boxed_unsync()))
+    }
+    async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {
+        // Assets are a read-only Nix output. Reject links escaping the root
+        // and never return the app shell for missing scripts.
+        let relative = path.trim_start_matches('/');
+        let candidate = self.assets.join(relative);
+        let file = match tokio::fs::canonicalize(&candidate).await {
+            Ok(p) if p.starts_with(&self.assets) && tokio::fs::metadata(&p).await?.is_file() => p,
+            _ if relative.starts_with("assets/") || Path::new(relative).extension().is_some() => {
+                return Ok(refuse(StatusCode::NOT_FOUND))
+            }
+            _ => self.assets.join("index.html"),
+        };
+        let mime = match file.extension().and_then(|e| e.to_str()) {
+            Some("html") => "text/html; charset=utf-8",
+            Some("js") => "text/javascript; charset=utf-8",
+            Some("css") => "text/css; charset=utf-8",
+            Some("svg") => "image/svg+xml",
+            Some("png") => "image/png",
+            Some("webp") => "image/webp",
+            Some("woff2") => "font/woff2",
+            _ => return Ok(refuse(StatusCode::NOT_FOUND)),
+        };
+        let bytes = tokio::fs::read(file).await?;
+        Ok(Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CONTENT_LENGTH, bytes.len())
+            .header(
+                header::CACHE_CONTROL,
+                if relative.starts_with("assets/") {
+                    "public,max-age=31536000,immutable"
+                } else {
+                    "no-cache"
+                },
+            )
+            .header("content-security-policy", &self.csp)
+            .header("x-content-type-options", "nosniff")
+            .header("referrer-policy", "same-origin")
+            .header("x-frame-options", "DENY")
+            .header("cross-origin-opener-policy", "same-origin")
+            .header("cross-origin-resource-policy", "same-origin")
+            .header(
+                "permissions-policy",
+                "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+            )
+            .body(if head { full("") } else { full(bytes) })?)
+    }
+}
+
+#[cfg(test)]
+mod tests;

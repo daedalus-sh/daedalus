@@ -8,10 +8,14 @@ import { withSecurityHeaders } from './core/security-headers'
 // listens and stops it, and the pool, when it is told to stop. Dev mode loads
 // host/background.ts itself (vite.config.ts) and uses only the default export.
 
-export default createServerEntry({
+const app = createServerEntry({
   fetch: async (...args: Parameters<typeof handler.fetch>) =>
     withSecurityHeaders(await handler.fetch(...args)),
 })
 
 export { start as startBackground, stop as stopBackground } from './host/background'
 export { closeDb } from './lib/repo/pool'
+
+import { runOnControllerSocket } from './core/bridge'
+export default app
+export const controllerFetch = (request: Request) => runOnControllerSocket(() => app.fetch(request))

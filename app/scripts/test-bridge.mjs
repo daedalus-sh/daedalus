@@ -1,0 +1,48 @@
+// Exercise the production SSR middleware without credentials, a database or a listener.
+import assert from 'node:assert/strict'
+
+process.env.DATABASE_URL = 'postgres://unused:unused@127.0.0.1/db'
+process.env.PROXY_PROOF = 'fixture'
+const { default: app, controllerFetch } = await import('../dist/server/server.js')
+const call = async (
+  id,
+  fn = controllerFetch,
+  proof = 'fixture',
+  origin = 'https://controller.invalid',
+  input = undefined,
+) => {
+  const url = 'https://controller.invalid/api/controller/' + id
+  const res = await fn(
+    new Request(url, {
+      headers: {
+        'x-proxy-proof': proof,
+        'x-controller-revision': 'one',
+        origin,
+        'content-type': 'application/json',
+      },
+      ...(id === 'bootstrap'
+        ? {}
+        : {
+            method: 'POST',
+            body: JSON.stringify({ version: 1, revision: 'one', requestId: 'a', id, input }),
+          }),
+    }),
+  )
+  const data = await res.json().catch(() => null)
+  return [res.status, data]
+}
+const [status, data] = await call('bootstrap')
+assert.equal(status, 200)
+assert.equal(data.allowed.length, 5)
+assert.equal((await call('bootstrap', app.fetch))[0], 401)
+assert.equal((await call('bootstrap', controllerFetch, ''))[0], 403)
+assert.equal((await call('apps.list'))[0], 401)
+assert.equal((await call('apply'))[0], 401)
+assert.equal(
+  (await call('identity.login', controllerFetch, 'fixture', 'https://outside.invalid'))[0],
+  403,
+)
+const [ok, result] = await call('identity.session')
+assert.equal(ok, 200)
+assert.equal(result.value.signedIn, false)
+assert.equal((await call('identity.login'))[0], 500)

@@ -17,6 +17,8 @@ mod probation;
 #[cfg(feature = "controller")]
 mod store;
 mod watchdog;
+#[cfg(feature = "controller")]
+mod web;
 mod workers;
 
 use std::path::PathBuf;
