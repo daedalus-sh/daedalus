@@ -118,7 +118,8 @@ it('groups Node notices in order across batches and keeps the exact text', () =>
     createElement(LogLine, { row, filter: '42P07', onField: () => {} }),
   )
   expect(html).toContain('match inside')
-  expect(html).toContain('>42P07</mark>')
+  // The potentially large structured view mounts only when opened.
+  expect(html).not.toContain('<pre')
   expect(html).toContain('relation &quot;example&quot; exists')
 })
 it('keeps nested JSON and separate arrays distinct, even with quoted braces', () => {
@@ -156,4 +157,41 @@ it('never swallows malformed, interleaved, truncated or far-apart fragments', ()
   expect(
     groupLogs(valid.map((r) => ({ ...r, atNs: r.id === 2 ? '1700000001000000000' : r.atNs }))),
   ).toHaveLength(3)
+})
+
+import { formatRecord, RecordPanel } from './log-viewer-json'
+import { LogTime } from './log-viewer-row'
+
+it('indents structured entries without changing precision, escapes or duplicate keys', () => {
+  const raw = String.raw`{ "big":9007199254740993, "big":1.2300, obj: [true, false, null, {}], msg: 'a, b: \'hi\'' }`
+  const parts = formatRecord(raw)
+  expect(parts?.map((p) => p.text).join('')).toBe(String.raw`{
+  "big": 9007199254740993,
+  "big": 1.2300,
+  obj: [
+    true,
+    false,
+    null,
+    {}
+  ],
+  msg: 'a, b: \'hi\''
+}`)
+  expect(new Set(parts?.map((p) => p.tone)).size).toBe(6)
+  expect(formatRecord('['.repeat(30) + ']'.repeat(30))).toBeNull()
+  expect(formatRecord('[/* keep */1]')).toBeNull()
+})
+it('renders a safe, colored record and keeps the search match', () => {
+  const raw = "{\n\n  severity: 'NOTICE',\n  message: '<script>',\n code: '42P07'\n}"
+  const html = renderToStaticMarkup(createElement(RecordPanel, { raw, filter: '42P07' }))
+  expect(html).toContain('>42P07</mark>')
+  expect(html).toContain('text-info')
+  expect(html).toContain('text-success')
+  expect(html).toContain('&lt;script&gt;')
+  expect(html).not.toContain('<script>')
+  expect(html).not.toContain('\n\n')
+})
+it('retains the full UTC instant alongside local time with milliseconds', () => {
+  const html = renderToStaticMarkup(createElement(LogTime, { atNs: '1700000000003123456' }))
+  expect(html).toContain('2023-11-14T22:13:20.003123456Z')
+  expect(html).toContain('>.003</span>')
 })
