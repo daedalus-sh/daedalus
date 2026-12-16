@@ -210,3 +210,60 @@ fn reduced_page_is_still_partial_without_a_link_header() {
     assert!(loki.decode(rows(31).as_bytes(), false).is_err());
     assert!(loki.decode(io::repeat(b' '), false).is_err());
 }
+
+#[test]
+fn bounded_history_keeps_order_and_respects_the_budget() {
+    let source = source("loki").unwrap();
+    let page = |n: u8| {
+        let mut page = good().unwrap();
+        page.more = n == 1;
+        if n == 2 {
+            page.releases[0].tag_name = "v1.22.0".into();
+            page.backoff = Some(42);
+        }
+        Ok(page)
+    };
+    let both = source.window(page).unwrap();
+    assert_eq!(both.releases.len(), 2);
+    assert_eq!(both.releases[1].tag_name, "v1.22.0");
+    assert!(!both.more);
+    assert_eq!(both.backoff, Some(42));
+    for failure in [
+        Failure::Revoked,
+        Failure::Invalid,
+        Failure::Unavailable,
+        Failure::Quota(30),
+    ] {
+        let result = source.window(|n| if n == 1 { page(n) } else { Err(failure) });
+        if failure == Failure::Quota(30) {
+            let partial = result.unwrap();
+            assert_eq!(partial.backoff, Some(30));
+            assert!(partial.more);
+        } else {
+            assert_eq!(result.unwrap_err(), failure);
+        }
+    }
+    assert_eq!(source.window(|_| page(1)).unwrap_err(), Failure::Invalid);
+}
+
+#[test]
+fn no_follow_up_after_short_page_full_window_or_last_allowed_request() {
+    for (id, more, backoff) in [
+        ("loki", false, None),
+        ("alloy", true, None),
+        ("loki", true, Some(90)),
+    ] {
+        let result = source(id)
+            .unwrap()
+            .window(|number| {
+                assert_eq!(number, 1);
+                let mut page = good()?;
+                page.more = more;
+                page.backoff = backoff;
+                Ok(page)
+            })
+            .unwrap();
+        assert_eq!(result.more, more);
+        assert_eq!(result.backoff, backoff);
+    }
+}

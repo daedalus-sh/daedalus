@@ -122,15 +122,57 @@ impl Source {
         })
     }
 
+    // One refresh has a single deadline and at most two requests. Never
+    // follow a provider-supplied URL, even when Link announces another page.
     fn fetch(&self) -> Result<Page, Failure> {
+        let deadline = Instant::now() + Duration::from_secs(6);
+        self.window(|number| {
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|duration| !duration.is_zero())
+                .ok_or(Failure::Unavailable)?;
+            self.fetch_page(number, remaining)
+        })
+    }
+
+    fn window(&self, mut read: impl FnMut(u8) -> Result<Page, Failure>) -> Result<Page, Failure> {
+        let mut first = read(1)?;
+        if self.page_size() > MAX_PAGE / 2 || !first.more || first.backoff.is_some() {
+            return Ok(first);
+        }
+        let second = match read(2) {
+            Ok(page) => page,
+            Err(Failure::Quota(delay)) => {
+                first.backoff = Some(delay);
+                return Ok(first);
+            }
+            Err(error) => return Err(error),
+        };
+        // A publication between requests can shift the boundary. Do not
+        // cache a mixed window as a successful refresh.
+        if second.releases.iter().any(|next| {
+            first
+                .releases
+                .iter()
+                .any(|row| row.tag_name == next.tag_name)
+        }) {
+            return Err(Failure::Invalid);
+        }
+        first.releases.extend(second.releases);
+        first.more = second.more;
+        first.backoff = second.backoff;
+        Ok(first)
+    }
+
+    fn fetch_page(&self, number: u8, timeout: Duration) -> Result<Page, Failure> {
         let client = ureq::AgentBuilder::new()
             .https_only(true)
             .try_proxy_from_env(false)
-            .timeout(Duration::from_secs(6))
+            .timeout(timeout)
             .redirects(0)
             .build();
         let url = format!(
-            "https://api.github.com/repos/{}/releases?per_page={}",
+            "https://api.github.com/repos/{}/releases?per_page={}&page={number}",
             self.repo,
             self.page_size()
         );
