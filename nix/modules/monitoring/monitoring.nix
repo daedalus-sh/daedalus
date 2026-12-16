@@ -403,8 +403,10 @@ let
   # the one origin allowed to frame Grafana's panels; read guardedly so a host
   # without the apps platform simply frames nothing.
   controlPlane = config.fleet.webApps.daedalus or null;
-  comparisonFrame = lib.optionalString (config.fleet.daedalus.compareWeb or false
-  ) " https://${config.fleet.webApps.daedalus-compare.hostname}";
+  comparisonFrame = lib.optionalString (lib.elem (config.fleet.daedalus.webStage or "legacy") [
+    "comparison"
+    "primary"
+  ]) " https://${config.fleet.webApps.daedalus-compare.hostname}";
 
   # The key pair behind the embedded panels (see GF_AUTH_JWT_* below): the
   # control plane signs with the private half, Grafana verifies with the

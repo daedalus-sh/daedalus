@@ -49,9 +49,11 @@ Run from agent with `cargo run -p daedalus-controller-core --example replay
 
 ## Private comparison on NixOS
 
-Enable `fleet.daedalus.privateWeb` with the matching local image. The
+Set `fleet.daedalus.webStage = "private"` with the matching local image. The
 controller serves a frozen Nix build on a separate owner-only Unix
-socket. No proxy route or callback is enabled by this option. The build
+socket. No proxy route or callback is enabled by this option. The comparison stage adds a private address and callback. The primary
+stage exchanges the two Host rules without changing the service the
+GitHub webhook calls. Return to comparison to swap back. The build
 directory names the revision. Refresh the pnpm dependency hash in
 `nix/pkgs/controller-assets.nix` when the lock changes.
 

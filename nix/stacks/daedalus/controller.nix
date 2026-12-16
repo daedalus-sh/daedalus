@@ -30,8 +30,14 @@ let
 
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
-  inherit (config.fleet.daedalus) privateWeb;
-  compare = config.fleet.daedalus.compareWeb;
+  inherit (config.fleet.daedalus) webStage;
+  privateWeb = webStage != "legacy";
+  compare = lib.elem webStage [
+    "comparison"
+    "primary"
+  ];
+  primary = webStage == "primary";
+  currentWeb = config.fleet.webApps.daedalus;
   comparisonHost = "daedalus-compare.${config.fleet.baseDomain}";
   webDir = "/run/daedalus-web";
   assets = import ../../pkgs/controller-assets.nix {
@@ -145,8 +151,20 @@ in
     '';
   };
 
-  options.fleet.daedalus.compareWeb = lib.mkEnableOption "the temporary private comparison route";
-  options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Unix-only controller web adapter";
+  options.fleet.daedalus.webStage = lib.mkOption {
+    type = lib.types.enum [
+      "legacy"
+      "private"
+      "comparison"
+      "primary"
+    ];
+    default = "legacy";
+    description = ''
+      Web migration stage. Legacy keeps the original server. Private adds
+      the local socket. Comparison adds a second private hostname.
+      Primary exchanges the two browser host rules, retaining fallback.
+    '';
+  };
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
     default = 7788;
@@ -189,10 +207,28 @@ in
 
     assertions = [
       {
-        assertion = !compare || (privateWeb && config.fleet.daedalus.source == "local");
-        message = "The comparison requires the matched local build and privateWeb.";
+        assertion = !privateWeb || config.fleet.daedalus.source == "local";
+        message = "The private controller needs the matching local image.";
+      }
+      {
+        assertion =
+          !compare
+          || (
+            !currentWeb.exposeRemotely
+            && currentWeb.aliases == [ ]
+            && currentWeb.hostname != comparisonHost
+            && !config.fleet.webApps.daedalus-compare.exposeRemotely
+            && config.fleet.webApps.daedalus-compare.aliases == [ ]
+          );
+        message = "The comparison requires two distinct, private browser names without aliases.";
       }
     ];
+    # Exchange only the Host rules. The signed GitHub webhook follows
+    # daedalus-svc directly and keeps its original handler and Host.
+    fleet.traefikRoutes = lib.mkIf primary {
+      daedalus.host = lib.mkForce comparisonHost;
+      daedalus-compare.host = lib.mkForce currentWeb.hostname;
+    };
     # Parallel private UI only. Use the existing proxy proof so Traefik
     # does not mint a second credential or rotate unrelated applications.
     fleet.webApps.daedalus-compare = lib.mkIf compare {
@@ -297,7 +333,7 @@ in
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
           "DAEDALUS_WEB_ASSETS=${assets}"
-          "DAEDALUS_WEB_HOST=${if compare then comparisonHost else config.fleet.webApps.daedalus.hostname}"
+          "DAEDALUS_WEB_HOST=${if webStage == "comparison" then comparisonHost else currentWeb.hostname}"
           (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
         ];
         ExecStart = "${lib.getExe agent} run";
