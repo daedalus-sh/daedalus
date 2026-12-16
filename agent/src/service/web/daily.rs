@@ -229,6 +229,7 @@ mod network;
 mod paired;
 mod resources;
 mod routes;
+mod storage;
 mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,

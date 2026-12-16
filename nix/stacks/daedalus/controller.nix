@@ -41,6 +41,9 @@ let
     "monitoring.metrics.tsdb" = "MONITOR_METRICS";
     "monitoring.probes.metrics" = "MONITOR_PROBES";
     "monitoring.logs.metrics" = "MONITOR_LOGS";
+    "home.photos.storage" = "PHOTOS_STORAGE";
+    "media.calibre.storage" = "BOOKS_STORAGE";
+    "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";
     "system.build.metrics" = "BUILD_METRICS";
     "network.proxy.daily" = "DAILY";
@@ -291,6 +294,19 @@ in
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           cmd = [ "--metrics-reader" ];
+          # Only the three named storage observations can use paths, never arbitrary mounts.
+          environment =
+            lib.mapAttrs' (name: path: lib.nameValuePair ("DAEDALUS_STORAGE_" + lib.toUpper name) path)
+              (
+                lib.filterAttrs (
+                  name: _:
+                  builtins.elem name [
+                    "photos"
+                    "books"
+                    "tv"
+                  ]
+                ) config.fleet.data
+              );
           networkVariant = "ordinary";
           volumes = [ "${metricsDir}:/run/queries:rw" ];
           extraOptions = edgeOptions "--check-metrics";

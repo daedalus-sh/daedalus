@@ -170,6 +170,15 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
         (await (await load(tab, true, 'monitor-' + tab + '-', 'monitoring')).json()).value,
       ).toBe('monitor-' + tab)
     }
+    for (const [tab, scope, wrong] of [
+      ['photos', 'home', 'media'],
+      ['calibre', 'media', 'home'],
+      ['jellyfin', 'media', 'home'],
+    ] as const) {
+      expect((await load(tab, true, tab + '-', wrong)).status).toBe(403)
+      expect((await load(tab, true, 'host-', scope)).status).toBe(403)
+      expect((await (await load(tab, true, tab + '-', scope)).json()).value).toBe(tab)
+    }
     for (const tab of ['build', 'host', 'memory', 'disks']) {
       expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)
       expect((await load(tab, true, 'garage-', 'system')).status).toBe(403)

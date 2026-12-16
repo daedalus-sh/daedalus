@@ -8,6 +8,7 @@ pub(super) enum Tab {
     Matrix,
     Proton,
     Metrics,
+    Tv,
     Host,
     Inbound,
     Outbound,
@@ -39,6 +40,16 @@ impl Tab {
                     "unexpected monitoring metrics"
                 );
                 (Summary::metrics(time), Chart::Metrics)
+            }
+            Self::Tv => {
+                ensure!(
+                    storage::pending(&data["library"]) && data["library"]["growth"] == json!([]),
+                    "unexpected storage data"
+                );
+                (
+                    Summary::storage(time, daedalus_queries::StorageRoot::Tv),
+                    Chart::Library,
+                )
             }
             Self::Host => {
                 ensure!(
@@ -97,6 +108,11 @@ impl Tab {
                 Ok(())
             }
             Self::Metrics => monitoring::metrics(data, time, &p, lines),
+            Self::Tv => {
+                storage::capacity(&mut data["library"], &p);
+                data["library"]["growth"] = json!(lines.get("growth").cloned().unwrap_or_default());
+                Ok(())
+            }
             Self::Host => system::host(data, &p, lines),
             Self::Inbound => inbound::project(data, time, p, lines),
             Self::Outbound => network::outbound(data, time, &p, &lines),

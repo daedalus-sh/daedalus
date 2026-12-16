@@ -9,13 +9,38 @@ mod resources;
 pub mod service;
 pub mod summary;
 
-fn encoded_group(queries: &[(&str, &str)]) -> String {
+/// Storage roots are resolved by the isolated reader, never by the caller.
+#[derive(Clone, Copy, Debug)]
+pub enum StorageRoot {
+    Photos,
+    Books,
+    Tv,
+}
+fn encoded_group(
+    queries: &[(&str, &str)],
+    root: Option<StorageRoot>,
+    resolve: impl FnOnce(StorageRoot) -> Option<String>,
+) -> Option<String> {
     use std::fmt::Write;
     let query = queries
         .iter()
         .map(|(key, expr)| format!(r#"label_replace(({expr}),"projection","{key}","","")"#))
         .collect::<Vec<_>>()
         .join(" or ");
+    let query = if let Some(root) = root {
+        let mount = resolve(root)?;
+        if !mount.starts_with('/')
+            || mount.len() > 1024
+            || mount.chars().any(char::is_control)
+            || mount.split('/').any(|c| matches!(c, "." | ".."))
+        {
+            return None;
+        }
+        // JSON quoted strings escape quotes and backslashes in PromQL double quotes.
+        query.replace("@mount", &serde_json::to_string(&mount).ok()?)
+    } else {
+        query
+    };
     let mut url = String::new();
     for byte in query.bytes() {
         if byte.is_ascii_alphanumeric() || byte == b'_' {
@@ -24,7 +49,7 @@ fn encoded_group(queries: &[(&str, &str)]) -> String {
             write!(url, "%{byte:02X}").unwrap()
         }
     }
-    url
+    Some(url)
 }
 use serde::{Deserialize, Serialize};
 pub const DAY: u64 = 86_400;

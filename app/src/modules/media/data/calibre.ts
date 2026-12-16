@@ -14,6 +14,8 @@ import { getJson } from '../../../lib/http'
  * rule, rather than beside it.
  */
 export type CalibreData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   version: string | null
   gap: VersionGap
   books: number | null
@@ -26,6 +28,7 @@ export type CalibreData = {
 }
 
 export async function loadCalibre(ctx: Ctx): Promise<CalibreData> {
+  const delegated = ctx.prom.controllerMetric === 'calibre'
   const version = await imageTag('calibre-web')
   const mcpVersion = ctx.env('CALIBRE_WEB_MCP_VERSION') || null
 
@@ -42,10 +45,12 @@ export async function loadCalibre(ctx: Ctx): Promise<CalibreData> {
         },
       },
     ),
-    ctx.prom.scalars({
-      size: 'node_filesystem_size_bytes{mountpoint="/s2/books"}',
-      avail: 'node_filesystem_avail_bytes{mountpoint="/s2/books"}',
-    }),
+    delegated
+      ? { size: null, avail: null }
+      : ctx.prom.scalars({
+          size: 'node_filesystem_size_bytes{mountpoint="/s2/books"}',
+          avail: 'node_filesystem_avail_bytes{mountpoint="/s2/books"}',
+        }),
     imageTag('calibre-web').then((v) =>
       versionGap('crocodilestick/Calibre-Web-Automated', v, {
         tag: /^[Vv]?(\d+\.\d+\.\d+)$/,
@@ -56,6 +61,7 @@ export async function loadCalibre(ctx: Ctx): Promise<CalibreData> {
   ])
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     version,
     gap,
     books: stats?.books ?? null,

@@ -39,6 +39,7 @@ enum Group {
     Metrics,
     Probes,
     Logs,
+    Storage(super::StorageRoot),
     Build,
     Host,
     Memory,
@@ -129,6 +130,9 @@ const GROUPS: &[Group] = &[
     Group::Metrics,
     Group::Probes,
     Group::Logs,
+    Group::Storage(super::StorageRoot::Books),
+    Group::Storage(super::StorageRoot::Photos),
+    Group::Storage(super::StorageRoot::Tv),
     Group::Build,
     Group::Host,
 ];
@@ -149,6 +153,9 @@ impl Group {
             Group::Metrics => b"METRICS\n",
             Group::Logs => b"LOGSHIP\n",
             Group::Probes => b"PROBES1\n",
+            Group::Storage(super::StorageRoot::Books) => b"BOOKS01\n",
+            Group::Storage(super::StorageRoot::Photos) => b"PHOTO01\n",
+            Group::Storage(super::StorageRoot::Tv) => b"TVSTORE\n",
             Group::Build => b"HWBUILD\n",
             Group::Host => b"HOST001\n",
         }
@@ -161,6 +168,10 @@ impl Group {
             Group::Metrics=>super::monitoring::METRICS,
             Group::Probes=>super::monitoring::PROBES,
             Group::Logs=>super::monitoring::LOGS,
+            Group::Storage(_)=>&[
+                ("capacity","node_filesystem_size_bytes{mountpoint=@mount}"),
+                ("free","node_filesystem_avail_bytes{mountpoint=@mount}"),
+            ],
             Group::Build => &[
                 ("temperature","node_hwmon_temp_celsius"),
                 ("fan","node_hwmon_fan_rpm"),
@@ -296,6 +307,9 @@ impl Summary {
     pub fn logs(time: super::Daily) -> Self {
         Self(time.0, Group::Logs)
     }
+    pub fn storage(time: super::Daily, root: super::StorageRoot) -> Self {
+        Self(time.0, Group::Storage(root))
+    }
     pub fn build(time: super::Daily) -> Self {
         Self(time.0, Group::Build)
     }
@@ -337,12 +351,20 @@ impl Summary {
             .iter()
             .find_map(|&g| super::decode(g.tag(), frame, now).map(|t| Self(t, g)))
     }
-    pub fn path(self) -> String {
+    pub fn path(
+        self,
+        resolve: impl FnOnce(super::StorageRoot) -> Option<String>,
+    ) -> Option<String> {
+        let root = if let Group::Storage(root) = self.1 {
+            Some(root)
+        } else {
+            None
+        };
         let url = format!(
             "/api/v1/query?query={}",
-            super::encoded_group(self.1.queries())
+            super::encoded_group(self.1.queries(), root, resolve)?
         );
-        format!("{url}&time={}", self.0)
+        Some(format!("{url}&time={}", self.0))
     }
     pub fn project(self, bytes: &[u8]) -> Option<Vec<u8>> {
         if bytes.len() > MAX_RESPONSE {
@@ -481,7 +503,7 @@ struct Row {
 fn scalar(group: Group, key: &str) -> bool {
     match group {
         Group::Metrics => return key != "scrapes",
-        Group::Logs => return true,
+        Group::Storage(_) | Group::Logs => return true,
         Group::Probes => return matches!(key, "up" | "down" | "uptime24h"),
         _ => {}
     }
@@ -709,11 +731,36 @@ mod tests {
             .is_none());
     }
     #[test]
+    fn storage_selector_is_bound_and_escaped() {
+        use super::super::{Daily, StorageRoot};
+        let q = Summary::storage(Daily::now(1800000000).unwrap(), StorageRoot::Books);
+        for invalid in ["", "relative", "/tmp/../etc", "/test\n"] {
+            assert!(q.path(|_| Some(invalid.into())).is_none());
+        }
+        assert!(q.path(|_| None).is_none());
+        let path = q
+            .path(|root| {
+                assert!(matches!(root, StorageRoot::Books));
+                Some(r#"/data/a"b"#.into())
+            })
+            .unwrap();
+        assert_eq!(
+            path.matches("mountpoint%3D%22%2Fdata%2Fa%5C%22b%22")
+                .count(),
+            2
+        );
+    }
+    #[test]
     fn every_tag_round_trips() {
         let now = 1800000000;
         for &g in GROUPS {
             let q = Summary(now, g);
-            assert_eq!(Summary::decode(q.encode(), now).unwrap().path(), q.path());
+            assert_eq!(
+                Summary::decode(q.encode(), now)
+                    .unwrap()
+                    .path(|_| Some("/test".into())),
+                q.path(|_| Some("/test".into()))
+            );
         }
     }
     #[test]
@@ -741,7 +788,7 @@ mod tests {
             Summary::decode(super::super::Daily::now(q.0).unwrap().encode(), 1800000000).is_none()
         );
         assert!(super::super::Daily::decode(q.encode(), 1800000000).is_none());
-        assert!(q.path().ends_with("&time=1800000000"));
+        assert!(q.path(|_| None).unwrap().ends_with("&time=1800000000"));
         let row = json!({"metric":{"projection":"rpm"},"value":[1800000000,"1"]});
         for rows in [
             json!([row, row]),

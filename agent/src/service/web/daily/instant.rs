@@ -7,6 +7,8 @@ pub(super) enum Tab {
     Build,
     Logs,
     Probes,
+    Photos,
+    Books,
     Memory,
     Disks,
 }
@@ -18,6 +20,8 @@ impl Tab {
             Self::Build => Summary::build(time),
             Self::Logs => Summary::logs(time),
             Self::Probes => Summary::probes(time),
+            Self::Photos => Summary::storage(time, daedalus_queries::StorageRoot::Photos),
+            Self::Books => Summary::storage(time, daedalus_queries::StorageRoot::Books),
             Self::Memory => Summary::memory(time),
             Self::Disks => Summary::disks(time),
         };
@@ -36,6 +40,7 @@ impl Tab {
                         data["worst"] == json!([])
                             && data["failing"] == json!([])
                             && data["slowest"] == json!([]),
+                    Self::Photos | Self::Books => storage::pending(&data["disk"]),
                     Self::Memory =>
                         data["capped"] == json!([])
                             && data["topMemory"] == json!([])
@@ -54,6 +59,7 @@ impl Tab {
             Self::Build => hardware::populate(data, &p),
             Self::Logs => monitoring::logs(data, &p),
             Self::Probes => monitoring::probes(data, &p),
+            Self::Photos | Self::Books => storage::capacity(&mut data["disk"], &p),
             Self::Memory => system::memory(data, &p),
             Self::Disks => system::disks(data, &p)?,
             Self::Garage => database::garage(data, &p, time)?,

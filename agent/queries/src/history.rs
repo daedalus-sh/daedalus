@@ -11,6 +11,7 @@ pub enum Chart {
     Matrix,
     Proton,
     Metrics,
+    Library,
     Host,
     Line,
     Wire,
@@ -38,6 +39,7 @@ impl Chart {
                 3600,
                 &[("seriesTrend", "prometheus_tsdb_head_series")],
             ),
+            Library=>(b"TVMONTH\n",30*86400,43200,&[("growth","node_filesystem_size_bytes{mountpoint=@mount} - node_filesystem_avail_bytes{mountpoint=@mount}")]),
             Outbound => (
                 b"EXITDAY\n",
                 14 * 86400,
@@ -163,19 +165,28 @@ impl History {
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
-            Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept,
+            Library, Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound,
+            Intercept,
         ]
         .into_iter()
-        .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
+        .find_map(|chart| {
+            super::decode(chart.spec().0, frame, now)
+                .filter(|t| *t >= chart.spec().1)
+                .map(|end| Self(chart, end))
+        })
     }
-    pub fn path(self) -> String {
+    pub fn path(
+        self,
+        resolve: impl FnOnce(super::StorageRoot) -> Option<String>,
+    ) -> Option<String> {
         let (_, width, step, queries) = self.0.spec();
-        let query = super::encoded_group(queries);
-        format!(
+        let root = matches!(self.0, Library).then_some(super::StorageRoot::Tv);
+        let query = super::encoded_group(queries, root, resolve)?;
+        Some(format!(
             "/api/v1/query_range?query={query}&start={}&end={}&step={step}",
-            self.1 - width,
+            self.1.checked_sub(width)?,
             self.1
-        )
+        ))
     }
     pub fn project(self, body: &[u8]) -> Option<Vec<u8>> {
         if body.len() > RESPONSE {
@@ -186,7 +197,7 @@ impl History {
             return None;
         }
         let (_, width, step, queries) = self.0.spec();
-        let start = self.1 - width;
+        let start = self.1.checked_sub(width)?;
         let mut result = Lines::new();
         for series in raw.data.result {
             let key = series.metric.get("projection")?;
@@ -259,6 +270,18 @@ impl History {
             }))
         .then_some(result)
     }
+}
+#[test]
+fn library_needs_a_whole_window_and_a_bound_root() {
+    let time = Daily::now(super::WINDOW).unwrap();
+    let q = History::new(Library, time);
+    assert!(History::decode(q.encode(), time.as_of()).is_none());
+    assert!(q.path(|_| Some("/media".into())).is_none());
+    let q = History::new(Library, Daily::now(1800000000).unwrap());
+    assert!(q.path(|_| None).is_none());
+    let path = q.path(|_| Some("/tank/tv".into())).unwrap();
+    assert_eq!(path.matches("%2Ftank%2Ftv").count(), 2);
+    assert!(path.ends_with("start=1797408000&end=1800000000&step=43200"));
 }
 #[cfg(test)]
 mod tests {

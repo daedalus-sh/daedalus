@@ -19,6 +19,27 @@ pub(super) struct Route {
 
 const ROUTES: &[Route] = &[
     Route::new(
+        "home",
+        "photos",
+        "photos-",
+        "PHOTOS_STORAGE",
+        Instant(instant::Tab::Photos),
+    ),
+    Route::new(
+        "media",
+        "calibre",
+        "calibre-",
+        "BOOKS_STORAGE",
+        Instant(instant::Tab::Books),
+    ),
+    Route::new(
+        "media",
+        "jellyfin",
+        "jellyfin-",
+        "TV_STORAGE",
+        Paired(paired::Tab::Tv),
+    ),
+    Route::new(
         "communications",
         "matrix",
         "matrix-",

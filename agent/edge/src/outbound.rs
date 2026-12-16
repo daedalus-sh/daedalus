@@ -5,6 +5,16 @@ use hyper::{body::Bytes, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
+fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
+    use daedalus_queries::StorageRoot;
+    std::env::var(match root {
+        StorageRoot::Books => "DAEDALUS_STORAGE_BOOKS",
+        StorageRoot::Photos => "DAEDALUS_STORAGE_PHOTOS",
+        StorageRoot::Tv => "DAEDALUS_STORAGE_TV",
+    })
+    .ok()
+}
+
 pub(super) enum Endpoint {
     Daily(Daily),
     History(daedalus_queries::history::History),
@@ -24,8 +34,8 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
         MAX_BODY
     };
     let (host, path) = match endpoint {
-        Endpoint::History(q) => ("prometheus:9090", q.path()),
-        Endpoint::Summary(q) => ("prometheus:9090", q.path()),
+        Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
+        Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),

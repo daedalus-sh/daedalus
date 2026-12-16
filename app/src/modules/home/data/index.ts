@@ -182,6 +182,8 @@ function summariseStates(states: HassState[] | null): typeof NO_HOUSE {
 /* ── Photos: Immich ───────────────────────────────────────────────────── */
 
 type PhotosData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   version: string | null
   gap: VersionGap
   photos: number | null
@@ -209,6 +211,7 @@ type ImmichUser = {
 }
 
 async function loadPhotos(ctx: Ctx): Promise<PhotosData> {
+  const delegated = ctx.prom.controllerMetric === 'photos'
   const h = { headers: { 'x-api-key': ctx.secret('IMMICH_API_KEY') } }
   const base = ctx.hosts.base('immich')
 
@@ -226,10 +229,12 @@ async function loadPhotos(ctx: Ctx): Promise<PhotosData> {
     // this key does not carry. The dataset underneath it is the same disk and
     // node_exporter already reports it, so the denominator is real rather
     // than invented.
-    ctx.prom.scalars({
-      size: 'node_filesystem_size_bytes{mountpoint="/s2/immich"}',
-      avail: 'node_filesystem_avail_bytes{mountpoint="/s2/immich"}',
-    }),
+    delegated
+      ? { size: null, avail: null }
+      : ctx.prom.scalars({
+          size: 'node_filesystem_size_bytes{mountpoint="/s2/immich"}',
+          avail: 'node_filesystem_avail_bytes{mountpoint="/s2/immich"}',
+        }),
   ])
 
   const version =
@@ -238,6 +243,7 @@ async function loadPhotos(ctx: Ctx): Promise<PhotosData> {
       : `${String(ver.major)}.${String(ver.minor ?? 0)}.${String(ver.patch ?? 0)}`
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     version,
     gap: await versionGap('immich-app/immich', version),
     photos: stats?.photos ?? null,
