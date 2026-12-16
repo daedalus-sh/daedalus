@@ -16,6 +16,7 @@ fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
 }
 
 pub(super) enum Endpoint<'a> {
+    Viewer(&'a daedalus_queries::loki::viewer::Read<'a>),
     Search(&'a daedalus_queries::loki::diagnostics::Search),
     ErrorCounts(&'a daedalus_queries::loki::diagnostics::Errors, usize),
     Vpn(&'a daedalus_queries::vpn::Bound),
@@ -44,7 +45,9 @@ pub(super) enum Endpoint<'a> {
     Routers,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
-    let limit = if matches!(endpoint, Endpoint::Search(_)) {
+    let limit = if matches!(endpoint, Endpoint::Viewer(_)) {
+        daedalus_queries::loki::viewer::MAX_BODY
+    } else if matches!(endpoint, Endpoint::Search(_)) {
         daedalus_queries::loki::diagnostics::MAX_BODY
     } else if matches!(
         endpoint,
@@ -81,6 +84,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         MAX_BODY
     };
     let (host, path) = match endpoint {
+        Endpoint::Viewer(q) => ("loki:3100", q.path()),
         Endpoint::Search(q) => ("loki:3100", q.path()),
         Endpoint::ErrorCounts(q, i) => ("loki:3100", q.paths().nth(i)?),
         Endpoint::Relay(q) => ("loki:3100", q.path()),

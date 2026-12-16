@@ -300,7 +300,7 @@ async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
         }
     })
 }
-async fn read_fixed<const N: usize>(
+pub(super) async fn read_fixed<const N: usize>(
     socket: PathBuf,
     frame: [u8; N],
     limit: usize,

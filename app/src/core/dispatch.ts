@@ -63,6 +63,12 @@ export async function dispatch(request: Request) {
     publicOperation(key) ||
     (actor.ok && (admin || (!owner && role === 'member' && ownProfile(key))))
   if (request.method === 'GET' && id === 'bootstrap') {
+    // Only the controller can supply this header on its private socket.
+    const check = request.headers.get('x-controller-viewer')
+    if (check !== null) {
+      if (!actor.ok || !admin || !/^[0-9a-f]{32}$/.test(check)) return reject(403)
+      return Response.json({ check, owner: actor.value }, { headers })
+    }
     const ids = Array.from(legacy)
       .filter(([key, row]) => allowed(key, row.admin))
       .map(([key]) => key)

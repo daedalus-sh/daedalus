@@ -266,6 +266,7 @@
                       privateWeb = true;
                       rustInputs = [
                         "network.proxy.daily"
+                        "viewer.loki"
                         "diagnostics.search.loki"
                         "diagnostics.errors.loki"
                       ];
@@ -279,6 +280,7 @@
           assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics);
           assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [
             "DAILY"
+            "VIEWER"
             "LOG_SEARCH"
             "ERROR_SUMMARY"
           ];

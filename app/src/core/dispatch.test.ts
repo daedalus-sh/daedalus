@@ -343,3 +343,27 @@ it('binds the machine CPU scope to the report and its existing boolean flags', (
   }
   expect(directMetricSelection('machines.accessory_system', input, challenge)).toBeUndefined()
 })
+
+it('limits log viewer rechecks to a current owner on the private socket', async () => {
+  const check = 'e'.repeat(32)
+  const request = (value: string) =>
+    dispatch(
+      new Request('https://controller.invalid/api/controller/bootstrap', {
+        headers: { 'x-controller-revision': 'one', 'x-controller-viewer': value },
+      }),
+    )
+  expect((await request(check)).status).toBe(404)
+  const was = state.admin
+  try {
+    state.admin = true
+    expect(await (await runOnControllerSocket(() => request(check))).json()).toEqual({
+      check,
+      owner: 'owner',
+    })
+    expect((await runOnControllerSocket(() => request('invalid'))).status).toBe(403)
+    state.admin = false
+    expect((await runOnControllerSocket(() => request(check))).status).toBe(403)
+  } finally {
+    state.admin = was
+  }
+})

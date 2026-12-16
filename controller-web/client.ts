@@ -61,6 +61,8 @@ export async function bootstrap() {
     !info.allowed.every((k: unknown) => typeof k === 'string')
   )
     throw new ControllerError('invalid')
+  if (typeof document !== 'undefined')
+    document.documentElement.toggleAttribute('data-log-viewer', response.headers.get('x-log-viewer') === '1')
   session = { revision: info.revision, allowed: new Set<string>(info.allowed) }
 }
 

@@ -9,6 +9,7 @@ pub mod media;
 pub mod platform;
 pub mod relay;
 mod stream;
+pub mod viewer;
 use crate::{prom::Series, Daily, DAY};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

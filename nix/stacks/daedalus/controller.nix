@@ -62,6 +62,7 @@ let
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
     "app.overview.loki" = "APP_VOLUME";
+    "viewer.loki" = "VIEWER";
     "diagnostics.search.loki" = "LOG_SEARCH";
     "diagnostics.errors.loki" = "ERROR_SUMMARY";
     "app.access.loki" = "APP_ACCESS";
@@ -86,6 +87,78 @@ let
   selectedInputs = lib.unique config.fleet.daedalus.rustInputs;
   selectedMetrics = builtins.filter (input: builtins.hasAttr input metricInputs) selectedInputs;
   metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
+  viewerEnabled =
+    metricsReader && config.fleet.modules.logging.enable && builtins.elem "viewer.loki" selectedMetrics;
+  # Both ends check the same applied inventory. Private bridge streams
+  # retain their existing Grafana path during the viewer transition.
+  viewerSources =
+    let
+      containers = builtins.attrNames config.virtualisation.oci-containers.containers;
+      visible = name: !(lib.hasPrefix "matrix" name || lib.hasPrefix "proton" name);
+      stacks = lib.filterAttrs (
+        name: members: visible name && members != [ ] && lib.all visible members
+      ) config.fleet.logStacks;
+      units = builtins.filter (name: builtins.hasAttr name config.systemd.services) [
+        "app-db-bootstrap"
+        "app-db-claude-ro"
+        "app-db-mcp-dsn"
+        "claude-mcp-json"
+        "cloudflared-route-sync"
+        "daedalus-boot-quiet"
+        "daedalus-build@"
+        "daedalus-claude-rc"
+        "daedalus-image-snapshot"
+        "daedalus-switch-quiet"
+        "daedalus-system-snapshot"
+        "daedalus-version-update@"
+        "ddclient"
+        "grafana-mcp-litellm-token"
+        "grafana-mcp-token"
+        "ha-dbus-relay"
+        "hc-ping@"
+        "host-liveness-exporter"
+        "intercept-ca"
+        "minecraft-backup"
+        "minecraft-roster"
+        "nextcloud-cron"
+        "nextcloud-image-build"
+        "pihole-ftl"
+        "pocket-id-clients"
+        "registry-config-render"
+        "shotter-image"
+        "shotter-prune"
+        "smartd"
+        "sso-client-secrets"
+        "t3code-projects"
+        "t3code-status"
+        "t3code"
+        "verdaccio-image-build"
+        "zfs-converge"
+        "zfs-scrub"
+        "zfs-zed"
+      ];
+    in
+    builtins.toJSON (
+      map (container: { inherit container; }) (builtins.filter visible containers)
+      ++ map (stack: { inherit stack; }) (
+        builtins.attrNames stacks
+        ++ [
+          "kernel"
+          "lemonade"
+        ]
+      )
+      ++ map (name: { unit = name + ".service"; }) units
+      ++ [ { unit = "init.scope"; } ]
+      ++ lib.optional (config.systemd.services ? "notify-email@") { units = "notify-email@.+"; }
+      ++ lib.optional (stacks ? garage) { units = "garage-.+\\.service"; }
+      ++ lib.optionals (stacks ? hermes-agent) (
+        map (job: { inherit job; }) [
+          "hermes-agent-gateway"
+          "hermes-agent-errors"
+          "hermes-agent-agent"
+        ]
+      )
+    );
   metricsDir = "/run/daedalus-metrics";
   edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
   currentWeb = config.fleet.webApps.daedalus;
@@ -356,6 +429,7 @@ in
                 {
                   DAEDALUS_DIAGNOSTIC_READS = "1";
                 }
+            // lib.optionalAttrs viewerEnabled { DAEDALUS_VIEWER_SOURCES = viewerSources; }
             // lib.optionalAttrs (builtins.elem "app.access.loki" selectedMetrics) {
               # Only the applied primary host of each published app. Neither
               # caller parameters nor aliases can widen the traffic scope.
@@ -448,6 +522,7 @@ in
               "disabled"
           }"
         ) selectedMetrics
+        ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"

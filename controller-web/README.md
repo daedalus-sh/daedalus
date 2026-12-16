@@ -79,3 +79,23 @@ automatically.
 After the ordinary application build, run `node scripts/test-bridge.mjs`
 from app to exercise the compiled handlers against synthetic requests.
 The agent gate covers the Unix transport, including a dropped connection.
+
+### Browser log viewer
+
+Selecting `viewer.loki` separately from historical queries enables the
+controller's POST-only `/api/log-viewer` resource. It is Rust-owned and
+has no Start route. A signed-in administrator with the same origin and
+proxy proof can request one applied source, a literal filter, a fixed
+window and optional live updates. Phone, MCP and automation credentials
+do not authorize this resource. Log text stays out of the URL and cache.
+
+The controller and metrics reader each check the source. Each page has a
+fresh ID and each read checks the current owner before and after fetching.
+The first NDJSON record is a bounded history page. Subsequent records
+carry sequenced events and an explicit gap flag. The stream ends on
+disconnect, failed checks, slow catch-up or after 55 minutes. Live polling
+leaves two seconds for ingestion. Late arrivals can still be missed.
+Use a fresh history read for retrospective investigation.
+
+Removing the selection restores the Grafana frame on reload. Sources
+outside the registry, including private bridge logs, keep their frames.

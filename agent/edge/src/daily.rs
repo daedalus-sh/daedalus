@@ -87,9 +87,13 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         client.read_exact(&mut suffix).await?;
     }
     use daedalus_queries::loki::diagnostics;
+    use daedalus_queries::loki::viewer::wire;
+    let viewer = frame.starts_with(wire::MAGIC);
     let mut ops = [0; diagnostics::INPUT];
     let diagnostic = frame.starts_with(diagnostics::MAGIC);
-    if diagnostic {
+    if viewer {
+        timeout(Duration::from_secs(1), client.read_exact(&mut ops)).await??;
+    } else if diagnostic {
         // No diagnostic reads on deployed sockets until the caller adapters
         // can supply current, request-bound authority.
         if !cfg!(test) && std::env::var("DAEDALUS_DIAGNOSTIC_READS").as_deref() != Ok("1") {
@@ -112,6 +116,10 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         .map_err(io::Error::other)?
         .as_secs();
     let request = async {
+        if viewer {
+            let host = if cfg!(test) { address } else { "loki:3100" };
+            return super::viewer::read(host, frame, &ops, now).await;
+        }
         if diagnostic {
             let host = if cfg!(test) { address } else { "loki:3100" };
             return super::diagnostics::read(host, frame, &ops, now).await;
@@ -422,6 +430,60 @@ mod tests {
             assert!(
                 matches!(req.verify(time,nonce,&out),Some(Reply::Search(lines)) if lines==[(now*1000,"fixture".into())])
             );
+        }
+    }
+    #[tokio::test]
+    async fn viewer_scope_and_reply_are_bound() {
+        use daedalus_queries::loki::viewer::{
+            wire::{Range, Request},
+            Source,
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let req = Request {
+            source: Source::Container("demo".into()),
+            range: Range::Since(now - 3),
+            filter: "fixture".into(),
+        };
+        let allowed = std::collections::BTreeSet::from([req.source.clone()]);
+        let nonce = [7; 16];
+        let frame = req.encode(&allowed, now, nonce).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        for scope in ["other", "demo"] {
+            let address = listener.local_addr().unwrap().to_string();
+            let (mut core, reader) = UnixStream::pair().unwrap();
+            let job = tokio::spawn(async move { serve(reader, &address).await });
+            core.write_all(&frame).await.unwrap();
+            let (mut upstream, _) = timeout(Duration::from_secs(2), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut data = [0; 1024];
+            let n = upstream.read(&mut data).await.unwrap();
+            assert!(std::str::from_utf8(&data[..n])
+                .unwrap()
+                .contains("direction=backward&limit=201"));
+            let body=serde_json::json!({"status":"success","data":{"resultType":"streams","result":[{"stream":{"container":scope},"values":[[format!("{}000000000",now-3),"fixture"]]}]}}).to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            upstream.write_all(response.as_bytes()).await.unwrap();
+            let mut out = vec![];
+            timeout(Duration::from_secs(2), core.read_to_end(&mut out))
+                .await
+                .unwrap()
+                .unwrap();
+            if scope == "other" {
+                assert!(job.await.unwrap().is_err() && out.is_empty());
+                continue;
+            }
+            job.await.unwrap().unwrap();
+            assert!(req.verify(&allowed, now, [8; 16], &out).is_none());
+            let page = req.verify(&allowed, now, nonce, &out).unwrap();
+            assert_eq!(page.entries[0].line, "fixture");
         }
     }
     #[tokio::test]

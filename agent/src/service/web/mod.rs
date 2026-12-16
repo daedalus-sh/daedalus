@@ -2,6 +2,7 @@
 //! connection. No TCP bind, DNS, redirect following or write retries.
 pub(super) mod daily;
 mod routes;
+mod viewer;
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::Catalog;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
@@ -190,8 +191,10 @@ impl Web {
             && !headers.contains_key(header::COOKIE)
             && !headers.contains_key(header::AUTHORIZATION);
         let mut selection = None;
+        let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
+            Route::Viewer => return viewer::handle(self, parts, body).await,
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
             Route::Resource => Request::new(Limited::new(body, 32 * 1024 * 1024).boxed_unsync()),
@@ -350,6 +353,15 @@ impl Web {
             let _ = timeout(Duration::from_secs(3600), connection).await;
         });
         let mut response = sender.send_request(request).await?;
+        response.headers_mut().remove("x-log-viewer");
+        if bootstrap
+            && !reader
+            && env::var_os("DAEDALUS_VIEWER_SOCKET").is_some_and(|s| Path::new(&s).is_absolute())
+        {
+            response
+                .headers_mut()
+                .insert("x-log-viewer", header::HeaderValue::from_static("1"));
+        }
         for name in [
             "connection",
             "keep-alive",

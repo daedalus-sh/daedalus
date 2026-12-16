@@ -1,7 +1,5 @@
-// Log lines, rendered by Grafana rather than by us: search, level filtering,
-// live tail, context around a line — Grafana already has all of it, and a
-// hand-rolled list never catches up.
-//
+// The controller can select a private Rust viewer. Grafana still serves
+// the full investigation link and sources outside the applied viewer list.
 // ── which Grafana URL, and why it matters ─────────────────────────────────
 //
 // `/d-solo` renders ONE PANEL and nothing else. The Logs Drilldown app —
@@ -31,6 +29,7 @@ import { useSite } from '../lib/site-context'
 import { GHOST_BTN } from './apps/shared'
 import { Segmented } from './controls'
 import { LogFrame } from './log-frame'
+import { LogViewer } from './log-viewer'
 import { CAPTION, FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -183,10 +182,7 @@ const SETTLE = new Map<string, number>(RANGES.map((r) => [r.value, r.settle]))
  * starts that cycle with the box at its real size, which is all `LogFrame`
  * needed to work here the way it works everywhere else.
  *
- * A latch rather than the raw open state: once mounted it STAYS mounted through
- * a close, so toggling twice does not re-run a Loki query that is already
- * answered. Loki runs few queries at once here and these are the cheap panels
- * on a page that has already asked it several questions.
+ * Closing unmounts the panel so a live tail releases its reader immediately.
  */
 export function LogDetails({
   summary,
@@ -205,7 +201,7 @@ export function LogDetails({
     <details
       className={SUBLOG}
       onToggle={(e) => {
-        if (e.currentTarget.open) setSeen(true)
+        setSeen(e.currentTarget.open)
       }}
     >
       <summary className={SUBLOG_SUMMARY}>{summary}</summary>
@@ -329,23 +325,31 @@ export function GrafanaLogs({
           history otherwise, and the back button would start walking through
           time ranges instead of pages. It also resets the cover, so a switch
           gets the same skeleton the first load does. */}
-      <LogFrame
-        key={`${from}-${scheme}`}
-        src={grafanaLogsEmbed(source, from, scheme)}
+      <LogViewer
+        key={`${sourceKey(source)}-${from}`}
+        source={source}
+        window={from.slice(4)}
         title={title}
-        settle={SETTLE.get(from) ?? 1_200}
-      />
-      {foot ?? (
-        <>
-          <p className={CAPTION}>
-            Rendered by Grafana from <code>{value(source)}</code>, newest first.
-          </p>
-          <p className={FOOT}>
-            The default is seven days because most services here are quiet between restarts, and a
-            short window shows nothing for a service that is perfectly healthy.
-          </p>
-        </>
-      )}
+        foot={foot}
+      >
+        <LogFrame
+          key={`${from}-${scheme}`}
+          src={grafanaLogsEmbed(source, from, scheme)}
+          title={title}
+          settle={SETTLE.get(from) ?? 1_200}
+        />
+        {foot ?? (
+          <>
+            <p className={CAPTION}>
+              Rendered by Grafana from <code>{value(source)}</code>, newest first.
+            </p>
+            <p className={FOOT}>
+              The default is seven days because most services here are quiet between restarts, and a
+              short window shows nothing for a service that is perfectly healthy.
+            </p>
+          </>
+        )}
+      </LogViewer>
     </div>
   )
 }

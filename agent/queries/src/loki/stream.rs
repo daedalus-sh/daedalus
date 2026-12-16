@@ -48,6 +48,22 @@ pub(super) fn labelled<T>(
     cap: usize,
     parse: impl Fn(&BTreeMap<String, String>, &str) -> Option<T>,
 ) -> Option<Vec<(u64, T)>> {
+    let mut out: Vec<_> = labelled_ns(bytes, t, span, limit, cap, parse)?
+        .into_iter()
+        .map(|(ns, row)| (ns / 1_000_000, row))
+        .collect();
+    out.sort_by_key(|row| std::cmp::Reverse(row.0));
+    Some(out)
+}
+
+pub(super) fn labelled_ns<T>(
+    bytes: &[u8],
+    t: u64,
+    span: u64,
+    limit: usize,
+    cap: usize,
+    parse: impl Fn(&BTreeMap<String, String>, &str) -> Option<T>,
+) -> Option<Vec<(u64, T)>> {
     if bytes.len() > cap {
         return None;
     }
@@ -75,9 +91,9 @@ pub(super) fn labelled<T>(
             {
                 return None;
             }
-            out.push((ns / 1_000_000, parse(&s.stream, &line)?));
+            out.push((ns, parse(&s.stream, &line)?));
         }
     }
-    out.sort_by_key(|row| std::cmp::Reverse(row.0));
+
     Some(out)
 }

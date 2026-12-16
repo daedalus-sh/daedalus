@@ -8,6 +8,7 @@ mod mcp;
 mod observed;
 mod outbound;
 mod service;
+mod viewer;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
     let stream = UnixStream::connect("/run/edge/core.sock")?;

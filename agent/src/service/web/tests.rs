@@ -37,6 +37,8 @@ fn routes_are_closed() {
         assert_eq!(route(&c, &Method::GET, path), Missing, "{path}");
     }
     assert_eq!(route(&c, &Method::POST, "/operations/absent"), Missing);
+    assert_eq!(route(&c, &Method::POST, "/api/log-viewer"), Viewer);
+    assert_eq!(route(&c, &Method::GET, "/api/log-viewer"), Missing);
     assert_eq!(
         route(&c, &Method::POST, "/operations/apply"),
         Operation("apply")
