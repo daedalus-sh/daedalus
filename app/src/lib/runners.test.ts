@@ -111,7 +111,7 @@ describe('plan', () => {
 
   it('starts nothing for a job a waiting runner of its repository covers', () => {
     const idle = [{ name: 'dae-mac-1', repo: 'santree', labels: mac.labels }]
-    expect(plan([job(1)], idle, [mac])).toEqual([])
+    expect(plan([job(1, 'SanTree')], idle, [mac])).toEqual([])
     // One waiting runner covers one job, and only of its own repository.
     expect(plan([job(1), job(2)], idle, [mac]).map((a) => a.jobId)).toEqual([2])
     expect(plan([job(1, 'iris')], idle, [mac]).map((a) => a.repo)).toEqual(['iris'])
@@ -149,7 +149,7 @@ describe('judgeRun', () => {
     expect([
       ...heldRepos([
         { repo: 'santree', trusted: true },
-        { repo: 'iris', trusted: null },
+        { repo: 'IRIS', trusted: null },
         { repo: 'hermes', trusted: false },
       ]),
     ]).toEqual(['iris', 'hermes'])

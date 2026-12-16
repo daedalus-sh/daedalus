@@ -213,7 +213,7 @@ export type Assignment = { jobId: number; repo: string; nodeId: string; labels: 
 export function heldRepos(
   queued: readonly { repo: string; trusted: boolean | null }[],
 ): Set<string> {
-  return new Set(queued.filter((j) => j.trusted !== true).map((j) => j.repo))
+  return new Set(queued.filter((j) => j.trusted !== true).map((j) => j.repo.toLowerCase()))
 }
 
 /**
@@ -233,7 +233,9 @@ export function plan(
   const free = new Map(machines.map((m) => [m.nodeId, m.free]))
   const out: Assignment[] = []
   for (const job of queue) {
-    const covered = spare.findIndex((r) => r.repo === job.repo && labelsCover(r.labels, job.labels))
+    const covered = spare.findIndex(
+      (r) => r.repo.toLowerCase() === job.repo.toLowerCase() && labelsCover(r.labels, job.labels),
+    )
     if (covered !== -1) {
       spare.splice(covered, 1)
       continue

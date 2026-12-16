@@ -7,6 +7,7 @@ import {
   isLabel,
   judgeRun,
   labelsCover,
+  MAX_PARALLEL,
   machineLabels,
   plan,
   type QueuedJob,
@@ -183,7 +184,7 @@ type Machine = {
   doc: NodeRunnersOk | null
 }
 
-async function pass(ctx: Ctx, s: Slot): Promise<void> {
+export async function pass(ctx: Ctx, s: Slot): Promise<void> {
   const { runnersConfigured, registerRunner, removeRunner } = await import(
     '../../host/runners/github'
   )
@@ -250,13 +251,18 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
     const m = machines.get(r.nodeId)
     const age = now - r.createdAt.getTime()
     const end = async (outcome: string): Promise<void> => {
-      if (!(await repo.markEnded(r.name, outcome))) return
+      // Retain the reservation until removal succeeds. GitHub also accepts an already absent runner.
       // A runner that took a job removed itself; one that did not is still
       // listed on the repository.
       if (r.jobId === null) {
         const gone = await removeRunner(ctx, { repo: r.repo, githubId: r.githubId })
-        if (!gone.ok) notes.push(`${r.name} is still registered on ${r.repo}: ${gone.reason}`)
+        if (!gone.ok) {
+          notes.push(`${r.name} is still registered on ${r.repo}: ${gone.reason}`)
+          still.push(r)
+          return
+        }
       }
+      await repo.markEnded(r.name, outcome)
     }
     if (m === undefined) {
       await end('the machine is no longer approved')
@@ -270,7 +276,11 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
     }
     const run = doc.runs.find((x) => x.name === r.name)
     if (run === undefined) {
-      if (age > START_GRACE_MS) await end('the machine has no record of it')
+      const received = Date.parse(m.doc.received_at ?? '')
+      // A cached report that predates delivery cannot disprove a start.
+      if (received <= now && received > r.createdAt.getTime() + START_GRACE_MS)
+        await end('the machine has no record of it')
+      else if (age > AWAY_MAX_MS) await end('the machine did not report back')
       else still.push(r)
       continue
     }
@@ -283,16 +293,24 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
   }
 
   const queue: QueuedJob[] = queuedRows
-    .filter((j) => !held.has(j.repo) && wantsSelfHosted(j.labels) && j.labels.every(isLabel))
+    .filter(
+      (j) =>
+        !held.has(j.repo.toLowerCase()) &&
+        !still.some((r) => r.jobId === j.id) &&
+        wantsSelfHosted(j.labels) &&
+        j.labels.every(isLabel),
+    )
     .map((j) => ({ id: j.id, repo: j.repo, labels: j.labels }))
 
   // ── stop what waits for nothing ──────────────────────────────────────────
   const waiting: typeof live = []
   for (const r of still) {
     if (r.jobId !== null) continue
-    const wanted = queue.some((j) => j.repo === r.repo && labelsCover(r.labels, j.labels))
+    const wanted = queue.some(
+      (j) => j.repo.toLowerCase() === r.repo.toLowerCase() && labelsCover(r.labels, j.labels),
+    )
     // A waiting runner of a held repository would take the job it is held for.
-    if (held.has(r.repo) || (!wanted && now - r.createdAt.getTime() > IDLE_MAX_MS)) {
+    if (held.has(r.repo.toLowerCase()) || (!wanted && now - r.createdAt.getTime() > IDLE_MAX_MS)) {
       try {
         await ctx.controller.call('nodes.runner_stop', { id: r.nodeId, name: r.name })
       } catch (e) {
@@ -310,17 +328,23 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
   for (const m of machines.values()) {
     const doc = m.doc?.runners ?? null
     if (m.labels.length === 0 || m.doc === null || !m.doc.connected || doc === null) continue
+    if (!doc.enabled) continue
     if (doc.blocked !== null) {
       if (queue.some((j) => labelsCover(m.labels, j.labels)))
         notes.push(`${m.name}: ${doc.blocked}`)
       continue
     }
     const going = still.filter((r) => r.nodeId === m.id).length
-    candidates.push({ nodeId: m.id, labels: m.labels, free: Math.max(0, doc.slots - going) })
+    candidates.push({
+      nodeId: m.id,
+      labels: m.labels,
+      free: Math.max(0, Math.min(MAX_PARALLEL, doc.slots) - going),
+    })
   }
 
-  for (const a of plan(queue, idle, candidates)) {
-    if ((s.held.get(a.repo) ?? 0) > now) continue
+  const ready = queue.filter((j) => (s.held.get(j.repo.toLowerCase()) ?? 0) <= now)
+  for (const a of plan(ready, idle, candidates)) {
+    if ((s.held.get(a.repo.toLowerCase()) ?? 0) > now) continue
     const m = machines.get(a.nodeId)
     if (m === undefined) continue
     const name = runnerName(m.name, randomBytes(4).toString('hex'))
@@ -328,7 +352,7 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
     if (run === undefined) continue
     const reg = await registerRunner(ctx, { repo: a.repo, run, name, labels: a.labels })
     if (!reg.ok) {
-      s.held.set(a.repo, now + REFUSED_HOLD_MS)
+      s.held.set(a.repo.toLowerCase(), now + REFUSED_HOLD_MS)
       notes.push(`${a.repo}: ${reg.reason}`)
       continue
     }
@@ -347,12 +371,10 @@ async function pass(ctx: Ctx, s: Slot): Promise<void> {
         repo: a.repo,
         jitconfig: reg.value.jitconfig,
       })
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e)
-      notes.push(`${m.name} did not start ${name}: ${why}`)
-      await repo.markEnded(name, `the machine did not start it: ${why}`)
-      const gone = await removeRunner(ctx, { repo: a.repo, githubId: reg.value.githubId })
-      if (!gone.ok) notes.push(`${name} is still registered on ${a.repo}: ${gone.reason}`)
+    } catch {
+      // The machine may already be running. Keep the durable starting row,
+      // never replay the credential and reconcile against the next report.
+      notes.push(`${m.name} did not confirm ${name}. Waiting for its report.`)
     }
   }
 
