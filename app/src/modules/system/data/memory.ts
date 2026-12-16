@@ -1,10 +1,11 @@
 import type { Ctx } from '../../../core/ctx'
 import { type Hardware, hostFacts } from '../../../lib/dashboard/host-facts'
-import { bytes } from '../../../lib/format'
 
 /* ── Memory ───────────────────────────────────────────────────────────── */
 
 export type MemoryData = {
+  metricsState?: 'pending' | 'available' | 'unavailable' | 'disabled'
+  metricsAsOf?: number
   total: number | null
   used: number | null
   available: number | null
@@ -21,7 +22,7 @@ export type MemoryData = {
   arc: { size: number | null; max: number | null; min: number | null; hitRate: number | null }
   /** zram is this box's only swap — bytes in it are pressure that happened. */
   zram: { used: number | null; total: number | null }
-  topMemory: { label: string; value: number; display: string }[]
+  topMemory: { label: string; value: number }[]
   /** Containers with a cgroup cap, and what it is. */
   capped: { name: string; limitBytes: number; usageBytes: number | null }[]
   uncapped: number | null
@@ -53,6 +54,25 @@ export type MemoryData = {
 }
 
 export async function loadMemory(ctx: Ctx): Promise<MemoryData> {
+  if (ctx.prom.controllerSystem === 'memory') {
+    const facts = await hostFacts()
+    return {
+      metricsState: 'pending',
+      total: null,
+      used: null,
+      available: null,
+      cached: null,
+      dirty: null,
+      arc: { size: null, max: null, min: null, hitRate: null },
+      zram: { used: null, total: null },
+      topMemory: [],
+      capped: [],
+      uncapped: null,
+      oomKills: null,
+      oomKilled: [],
+      modules: facts.hardware.memory,
+    }
+  }
   const [mem, arc, arcHits, topMemory, limits, usage, oom, oomKilled, containers, facts] =
     await Promise.all([
       ctx.prom.scalars({
@@ -94,7 +114,7 @@ export async function loadMemory(ctx: Ctx): Promise<MemoryData> {
       used: mem.swapTotal !== null && mem.swapFree !== null ? mem.swapTotal - mem.swapFree : null,
       total: mem.swapTotal,
     },
-    topMemory: topMemory.map((m) => ({ ...m, display: bytes(m.value) })),
+    topMemory,
     // The series is OMITTED for an uncapped container rather than reported as
     // infinity, so the length of this list IS the count of capped ones.
     capped: limits

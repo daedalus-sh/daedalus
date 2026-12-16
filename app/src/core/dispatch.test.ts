@@ -8,6 +8,7 @@ import {
   controllerIntercept,
   controllerOutbound,
   controllerSummary,
+  controllerSystem,
   runOnControllerSocket,
 } from './bridge'
 import { dispatch } from './dispatch'
@@ -148,6 +149,8 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
+      const system = controllerSystem()
+      if (system) return system
       if (controllerDatabase()) return 'database'
       if (controllerOutbound()) return 'outbound'
       if (controllerIntercept()) return 'intercept'
@@ -163,6 +166,11 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     for (const tab of ['outbound', 'intercept']) {
       expect((await load('wireguard', true, tab + '-')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-')).json()).value).toBe(tab)
+    }
+    for (const tab of ['memory', 'disks']) {
+      expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)
+      expect((await load(tab, true, 'garage-', 'system')).status).toBe(403)
+      expect((await (await load(tab, true, tab + '-', 'system')).json()).value).toBe(tab)
     }
     for (const tab of ['postgres', 'garage']) {
       expect((await load(tab, true, tab + '-')).status).toBe(403)

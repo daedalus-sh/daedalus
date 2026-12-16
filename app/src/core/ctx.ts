@@ -41,6 +41,7 @@ import {
   controllerIntercept,
   controllerOutbound,
   controllerSummary,
+  controllerSystem,
 } from './bridge'
 import type { GhResult } from './github-app'
 
@@ -108,6 +109,7 @@ export type Ctx = {
     controllerSummary?: boolean
     controllerOutbound?: boolean
     controllerIntercept?: boolean
+    controllerSystem?: 'memory' | 'disks'
     controllerDatabase?: boolean
     controllerInbound?: boolean
     controllerCurrent?: boolean
@@ -208,6 +210,7 @@ export async function makeCtx(): Promise<Ctx> {
       controllerSummary: controllerSummary(),
       controllerOutbound: controllerOutbound(),
       controllerIntercept: controllerIntercept(),
+      controllerSystem: controllerSystem(),
       controllerDatabase: controllerDatabase(),
       controllerInbound: controllerInbound(),
       controllerCurrent: controllerCurrent(),

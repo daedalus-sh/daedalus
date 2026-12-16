@@ -34,6 +34,8 @@ let
   metricInputs = {
     "database.postgres.metrics" = "POSTGRES";
     "database.garage.metrics" = "GARAGE";
+    "system.memory.metrics" = "MEMORY";
+    "system.disks.metrics" = "DISKS";
     "network.proxy.daily" = "DAILY";
     "network.proxy.summary" = "SUMMARY";
     "network.general.history" = "HISTORY";

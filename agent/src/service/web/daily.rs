@@ -32,6 +32,8 @@ pub(super) struct Inputs {
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
     postgres: Option<PathBuf>,
+    memory: Option<PathBuf>,
+    disks: Option<PathBuf>,
     garage: Option<PathBuf>,
     outbound: Option<PathBuf>,
     intercept: Option<PathBuf>,
@@ -46,6 +48,8 @@ impl Inputs {
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
             postgres: socket("POSTGRES"),
+            memory: socket("MEMORY"),
+            disks: socket("DISKS"),
             garage: socket("GARAGE"),
             outbound: socket("OUTBOUND"),
             intercept: socket("INTERCEPT"),
@@ -55,7 +59,7 @@ impl Inputs {
     }
 }
 pub(super) struct Selection {
-    database: Option<(database::Tab, PathBuf)>,
+    instant: Option<(instant::Tab, PathBuf)>,
     network: Option<(network::Tab, PathBuf)>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
@@ -74,8 +78,8 @@ impl Selection {
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
         let network = network::Tab::select(inputs, &msg.input);
-        let database = database::Tab::select(inputs, &msg.input);
-        let prefix = if let Some((tab, _)) = &database {
+        let instant = instant::Tab::select(inputs, &msg.input);
+        let prefix = if let Some((tab, _)) = &instant {
             tab.prefix()
         } else if let Some((tab, _)) = &network {
             tab.prefix()
@@ -102,7 +106,7 @@ impl Selection {
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
-            database,
+            instant,
             network,
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
@@ -164,17 +168,16 @@ pub(super) async fn compose(
             && reply["version"] == 1
             && reply["requestId"] == selected.id
             && reply["value"]["kind"]
-                == if selected.database.is_some() {
-                    "database"
-                } else {
-                    "network"
-                },
+                == selected
+                    .instant
+                    .as_ref()
+                    .map_or("network", |(tab, _)| tab.module()),
         "stale or unrelated tab"
     );
     if reply["value"]["off"] == true {
         return Ok(Response::from_parts(parts, full(bytes)));
     }
-    if let Some((tab, path)) = selected.database {
+    if let Some((tab, path)) = selected.instant {
         tab.populate(&mut reply["value"]["data"], path, selected.query)
             .await?;
     } else if let Some((tab, path)) = selected.network {
@@ -238,7 +241,9 @@ mod current;
 mod database;
 mod history;
 mod inbound;
+mod instant;
 mod network;
+mod system;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,
     load: impl FnOnce(PathBuf) -> F,

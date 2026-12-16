@@ -15,6 +15,8 @@
     daedalus.rustInputs = [
       "database.postgres.metrics"
       "database.garage.metrics"
+      "system.memory.metrics"
+      "system.disks.metrics"
       "network.proxy.daily"
       "network.proxy.summary"
       "network.general.history"

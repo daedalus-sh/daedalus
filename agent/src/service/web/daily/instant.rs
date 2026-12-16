@@ -1,0 +1,80 @@
+//! Single-query tabs share the same request and response checks.
+use super::*;
+#[derive(Clone, Copy)]
+pub(super) enum Tab {
+    Postgres,
+    Garage,
+    Memory,
+    Disks,
+}
+impl Tab {
+    pub(super) fn select(inputs: &Inputs, input: &Value) -> Option<(Self, PathBuf)> {
+        [
+            (Self::Postgres, &inputs.postgres),
+            (Self::Memory, &inputs.memory),
+            (Self::Disks, &inputs.disks),
+            (Self::Garage, &inputs.garage),
+        ]
+        .into_iter()
+        .find_map(|(tab, path)| {
+            let path = path.as_ref()?;
+            (input == &json!({"module":tab.module(),"tab":tab.id()})).then(|| (tab, path.clone()))
+        })
+    }
+    pub(super) fn module(self) -> &'static str {
+        match self {
+            Self::Memory | Self::Disks => "system",
+            Self::Garage | Self::Postgres => "database",
+        }
+    }
+    fn id(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::Disks => "disks",
+            Self::Memory => "memory",
+            Self::Garage => "garage",
+        }
+    }
+    pub(super) fn prefix(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres-",
+            Self::Disks => "disks-",
+            Self::Memory => "memory-",
+            Self::Garage => "garage-",
+        }
+    }
+    pub(super) async fn populate(self, data: &mut Value, path: PathBuf, time: Daily) -> Result<()> {
+        let q = match self {
+            Self::Postgres => Summary::postgres(time),
+            Self::Garage => Summary::garage(time),
+            Self::Memory => Summary::memory(time),
+            Self::Disks => Summary::disks(time),
+        };
+        ensure!(
+            data["tab"] == self.id()
+                && data["metricsState"] == "pending"
+                && match self {
+                    Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
+                    Self::Postgres => data["databases"] == json!([]) && data["totals"].is_object(),
+                    Self::Memory =>
+                        data["capped"] == json!([])
+                            && data["topMemory"] == json!([])
+                            && data["oomKilled"] == json!([]),
+                    Self::Disks => data["io"] == json!([]) && data["disks"].is_array(),
+                },
+            "unexpected instant metrics input"
+        );
+        let (state, p) = optional(Some(path), |socket| read_summary(socket, q))
+            .await
+            .expect("selected");
+        data["metricsState"] = json!(state);
+        data["metricsAsOf"] = json!(time.as_of());
+        match self {
+            Self::Postgres => database::postgres(data, &p),
+            Self::Memory => system::memory(data, &p),
+            Self::Disks => system::disks(data, &p)?,
+            Self::Garage => database::garage(data, &p, time)?,
+        }
+        Ok(())
+    }
+}

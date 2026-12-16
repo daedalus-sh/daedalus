@@ -46,7 +46,11 @@ export function MemoryView({ d }: { d: Memory }) {
         <TheModulesBoard d={d} />
 
         <Board title="Heaviest containers" icon="grid" span={8}>
-          <BarList items={d.topMemory} tone="muted" empty="nothing reporting" />
+          <BarList
+            items={d.topMemory.map((m) => ({ ...m, display: bytes(m.value) }))}
+            tone="muted"
+            empty="nothing reporting"
+          />
           <p className={FOOT}>
             This is <span className={MONO}>memory.current</span>, which <b>includes page cache</b>.
             A container doing file I/O sits near its limit forever and is perfectly healthy; the

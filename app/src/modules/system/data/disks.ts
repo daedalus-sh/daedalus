@@ -4,6 +4,8 @@ import { hostFacts, type SmartDisk } from '../../../lib/dashboard/host-facts'
 /* ── Disks ────────────────────────────────────────────────────────────── */
 
 export type DisksData = {
+  metricsState?: 'pending' | 'available' | 'unavailable' | 'disabled'
+  metricsAsOf?: number
   disks: SmartDisk[]
   /** Per device, from node_exporter — SMART says nothing about throughput. */
   io: {
@@ -17,6 +19,10 @@ export type DisksData = {
 }
 
 export async function loadDisks(ctx: Ctx): Promise<DisksData> {
+  if (ctx.prom.controllerSystem === 'disks') {
+    const facts = await hostFacts()
+    return { metricsState: 'pending', io: [], disks: facts.disks, smartdActive: null }
+  }
   const [facts, reads, writes, util, smartd] = await Promise.all([
     hostFacts(),
     ctx.prom.vector('rate(node_disk_read_bytes_total[5m])'),
