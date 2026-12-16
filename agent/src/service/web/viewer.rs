@@ -157,6 +157,12 @@ impl hyper::body::Body for Stream {
     }
 }
 pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Response<Body>> {
+    // Traefik can send headers and a small POST body in separate writes.
+    // Dropping an unread body can reset the relay before it forwards our
+    // 403 or 404. Bound and consume it even on the disabled path.
+    let Ok(bytes) = Limited::new(body, 4096).collect().await else {
+        return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
+    };
     let Some(socket) = env::var_os("DAEDALUS_VIEWER_SOCKET")
         .map(PathBuf::from)
         .filter(|s| s.is_absolute())
@@ -177,9 +183,6 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
     {
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
-    let Ok(bytes) = Limited::new(body, 4096).collect().await else {
-        return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
-    };
     let Ok(input) = serde_json::from_slice::<Input>(&bytes.to_bytes()) else {
         return Ok(refuse(StatusCode::BAD_REQUEST));
     };
