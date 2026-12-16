@@ -9,11 +9,11 @@
     "repo": "wg-easy/wg-easy"
   },
   "gluetun": {
-    "repo": "qdm12/gluetun",
+    "repo": "passteque/gluetun",
     "branch": "master"
   },
   "gluetun-argus": {
-    "repo": "qdm12/gluetun",
+    "repo": "passteque/gluetun",
     "branch": "master"
   },
   "gluetun-exporter": {

@@ -11,6 +11,7 @@ import {
 } from '../../../lib/dashboard/github'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
+import { releases } from '../releases'
 import { DAYS } from './shared'
 
 /** One declared tunnel (fleet.vpnEgress), as the publishing export carries it. */
@@ -113,7 +114,7 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     // this lists what EXISTS and the panel says it cannot tell you which of it
     // is running — which is the true statement, and still tells you a release
     // came out.
-    versionGap('thecfu/gluetun-exporter', null, { notesWhenUnknown: true }),
+    versionGap(releases['gluetun-exporter'].repo, null, releases['gluetun-exporter'].opts),
   ])
 
   return {
@@ -133,7 +134,7 @@ async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
   )
   // `Running version latest built on 2026-07-29T…Z (commit b00279b) on Linux …`
   const commit = /\(commit ([0-9a-f]{7,40})\)/.exec(banner ?? '')?.[1] ?? null
-  return commitsSince('qdm12/gluetun', commit)
+  return commitsSince(releases.gluetun.repo, commit, releases.gluetun.branch)
 }
 
 async function loadTunnel(

@@ -8,6 +8,7 @@ import { Board, BoardGrid, Chip, Columns, Facts, Measures, Pulse } from '../../.
 import { cn } from '../../../lib/cn'
 import { DASH, flag, pct, until } from '../../../lib/format'
 import type { NetworkData } from '../data'
+import feeds from '../feeds.json'
 import {
   AXIS,
   CAPTION,
@@ -94,7 +95,7 @@ export function OutboundView({ data }: { data: Outbound }) {
       />
       <LinkRow
         links={[
-          { label: 'gluetun', href: 'https://github.com/qdm12/gluetun' },
+          { label: 'gluetun', href: `https://github.com/${feeds.gluetun.repo}` },
           { label: 'ProtonVPN account', href: 'https://account.protonvpn.com/downloads' },
         ]}
       />
