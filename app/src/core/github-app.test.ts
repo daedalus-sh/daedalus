@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from './ctx'
 import {
+  actionsReader,
   ghApp,
   listInstallationRepos,
   MIN_BACKOFF_MS,
@@ -67,6 +68,46 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   await rm(dir, { recursive: true, force: true })
+})
+
+it('binds Actions requests to their account and rejects a revoked collection', async () => {
+  const installations = join(dir, 'others.json')
+  const site = {
+    ...ctx,
+    github: { anon: vi.fn() },
+    site: { owner: 'octo' },
+    env: (key: Parameters<Ctx['env']>[0]) =>
+      key === 'GITHUB_INSTALLATIONS_PATH' ? installations : ctx.env(key),
+  } as unknown as Ctx
+  const org = {
+    state: 'ok',
+    installationId: 99,
+    account: { login: 'Org', id: 12 },
+    token: 'other-fixture',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    mintedAt: new Date().toISOString(),
+  }
+  const save = async (rows: unknown[]) =>
+    writeFile(installations, JSON.stringify({ version: 1, installations: rows }))
+  await save([org])
+  answer(() => Response.json({}))
+  const reader = await actionsReader(site)
+  await reader.app('/repos/octo/a/actions/runs')
+  await reader.app('/repos/org/b/actions/workflows')
+  expect(
+    fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('authorization')),
+  ).toEqual([`Bearer ${TOKEN}`, 'Bearer other-fixture'])
+  expect((await reader.app('/repos/missing/x/actions/runs')).error).toBe('no-token')
+  expect((await reader.app('/repos/org/b/contents/../secrets')).error).toBe('invalid-path')
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  await reader.check()
+  await save([{ ...org, state: 'untrusted', token: null }])
+  await expect(reader.check()).rejects.toThrow('changed')
+  const next = await actionsReader(site)
+  expect(next.generation).not.toEqual(reader.generation)
+  expect((await next.app('/repos/org/b/actions/runs')).error).toBe('no-token')
+  await save([org, org])
+  await expect(actionsReader(site)).rejects.toThrow('Ambiguous')
 })
 
 describe('ghApp', () => {

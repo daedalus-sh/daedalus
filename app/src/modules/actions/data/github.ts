@@ -1,4 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
+import type { ActionsReader } from '../../../core/github-app'
 import { listExternalApps } from '../../../core/offbox'
 import { type Decoder, decode } from '../../../lib/contract/decode'
 import { ENGINE_REPO } from '../../../lib/engine'
@@ -48,7 +49,7 @@ export const DONE_TTL = 24 * 60 * MINUTE
 /** An answer anyone could have read is kept longer: the budget it came out of is small. */
 const PUBLIC_TTL = 20 * MINUTE
 
-type Slot = { at: number; ttl: number; answer: Answer<unknown> }
+type Slot = { generation: string; at: number; ttl: number; answer: Answer<unknown> }
 const memory = new Map<string, Slot>()
 
 /**
@@ -74,9 +75,14 @@ function noteAnon(headers: Headers): void {
 }
 
 /** Whether a path is remembered right now, so a caller can read for free. */
-export function remembered(path: string, now: number = Date.now()): boolean {
+export function remembered(reader: ActionsReader, path: string, now: number = Date.now()): boolean {
   const hit = memory.get(path)
-  return hit !== undefined && now - hit.at < hit.ttl
+  return (
+    hit !== undefined &&
+    hit.generation === reader.generation &&
+    now >= hit.at &&
+    now - hit.at < hit.ttl
+  )
 }
 
 /**
@@ -87,17 +93,21 @@ export function remembered(path: string, now: number = Date.now()): boolean {
  * should say so rather than crash.
  */
 export async function ghRead<T>(
-  ctx: Ctx,
+  reader: ActionsReader,
   path: string,
   decoder: Decoder<T>,
   ttl: number = LIST_TTL,
   now: number = Date.now(),
 ): Promise<Answer<T>> {
   const hit = memory.get(path)
-  if (hit !== undefined && now - hit.at < hit.ttl) return hit.answer as Answer<T>
+  if (hit && remembered(reader, path, now)) return hit.answer as Answer<T>
 
   const keep = (answer: Answer<T>, keepFor: number): Answer<T> => {
-    memory.set(path, { at: now, ttl: keepFor, answer })
+    if (memory.size >= 2048 && !memory.has(path)) {
+      const oldest = memory.keys().next().value
+      if (oldest !== undefined) memory.delete(oldest)
+    }
+    memory.set(path, { generation: reader.generation, at: now, ttl: keepFor, answer })
     return answer
   }
   const settle = (status: number | null, body: unknown, access: Access): Answer<T> => {
@@ -109,15 +119,23 @@ export async function ghRead<T>(
     }
   }
 
-  const asApp = await ctx.github.app<unknown>(path)
+  const asApp = await reader.app(path)
+  if (asApp.error === 'invalid-path') return { access: 'denied', value: null, status: null }
   if (asApp.error !== null && asApp.error !== 'no-token') {
     return { access: 'unreachable', value: null, status: null }
   }
   if (asApp.status === 200) return settle(200, asApp.body, 'app')
-  // The App can see the repository and says the path is not there: a
-  // repository with no workflows directory, which is most of the apps. A
-  // permission the App lacks is a 403, never a 404.
-  if (asApp.status === 404) return keep({ access: 'app', value: null, status: 404 }, ttl)
+  // Absence is meaningful only for the optional workflows directory.
+  // A hidden repository or workflow must not count as readable.
+  if (asApp.status === 404)
+    return keep(
+      {
+        access: path.endsWith('/contents/.github/workflows') ? 'app' : 'denied',
+        value: null,
+        status: 404,
+      },
+      ttl,
+    )
   if (asApp.status === 403 || asApp.error === 'no-token') {
     // Remembered until the budget is back (clamped to one to ten minutes), so
     // a page drawn while it is spent costs no round trip per path.
@@ -125,7 +143,7 @@ export async function ghRead<T>(
     if (anonBudget(now).spent) {
       return keep({ access: 'budget', value: null, status: 429 }, untilReset())
     }
-    const asAnyone = await ctx.github.anon<unknown>(path)
+    const asAnyone = await reader.anon<unknown>(path)
     if (asAnyone.error !== null) return { access: 'unreachable', value: null, status: null }
     noteAnon(asAnyone.headers)
     if (asAnyone.status === 200) {

@@ -317,10 +317,11 @@ export async function loadRunners(ctx: Ctx): Promise<RunnersData> {
       }),
   ]
 
+  const reader = await ctx.github.actions()
   const registered: RegisteredRunners[] = await Promise.all(
     repos.map(async (r) => {
       const a = await ghRead(
-        ctx,
+        reader,
         `/repos/${r.repo.fullName}/actions/runners?per_page=100`,
         runnersDecoder,
       )
@@ -339,6 +340,7 @@ export async function loadRunners(ctx: Ctx): Promise<RunnersData> {
     }),
   )
 
+  await reader.check()
   return {
     here,
     machines,

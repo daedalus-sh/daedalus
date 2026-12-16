@@ -121,6 +121,7 @@ export type Ctx = {
    */
   github: {
     app: <T = unknown>(path: string, init?: RequestInit) => Promise<GhResult<T>>
+    actions: () => Promise<import('./github-app').ActionsReader>
     anon: <T = unknown>(path: string) => Promise<GhResult<T>>
   }
   /**
@@ -209,6 +210,7 @@ export async function makeCtx(): Promise<Ctx> {
     // be a runtime cycle).
     github: {
       app: (path, init) => import('./github-app').then((m) => m.ghApp(ctx, path, init)),
+      actions: () => import('./github-app').then((m) => m.actionsReader(ctx)),
       anon: (path) => import('./github-app').then((m) => m.ghAnon(path)),
     },
     hosts,

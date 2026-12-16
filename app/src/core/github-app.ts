@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { readCommittedSite } from '../host/contract/domains/site-doc'
 import type { SnapshotResult } from '../host/contract/snapshot'
 import {
   type GithubInstallation,
   readGithubInstallation,
   readOtherInstallations,
+  tokenUsable,
   usableToken,
 } from '../host/github-token'
 import { runRoot } from '../host/root'
@@ -54,6 +56,71 @@ async function tokenFor(ctx: Ctx, as: number | null): Promise<string | null> {
   const others = await otherInstallations(ctx)
   const entry = others.data.find((i) => i.installationId === as)
   return entry === undefined ? null : usableToken({ ...others, data: entry })
+}
+
+// Capture authority once for a collection. Use the same account mapping for
+// cache lookups and requests, then recheck before returning private data.
+export type ActionsReader = {
+  generation: string
+  app: (path: string) => Promise<GhResult>
+  anon: Ctx['github']['anon']
+  check: () => Promise<void>
+}
+async function actionAccounts(ctx: Ctx) {
+  const [primary, others] = await Promise.all([installationState(ctx), otherInstallations(ctx)])
+  const accounts = new Map<string, number | null>()
+  const revisions: string[] = []
+  for (const entry of [primary.data, ...others.data]) {
+    const own = entry === primary.data
+    const snapshot = own ? primary : { ...others, data: entry }
+    const owner = entry.account?.login.toLowerCase()
+    if (!owner || !entry.account || !entry.installationId || !tokenUsable(snapshot)) continue
+    if (own !== (owner === ctx.site.owner.toLowerCase()) || accounts.has(owner))
+      throw new Error('Ambiguous Actions installation')
+    accounts.set(owner, own ? null : entry.installationId)
+    revisions.push(
+      JSON.stringify([
+        owner,
+        entry.account.id,
+        entry.installationId,
+        entry.mintedAt,
+        entry.expiresAt,
+        entry.repositorySelection,
+        entry.missingPermissions,
+      ]),
+    )
+  }
+  const generation = createHash('sha256')
+    .update(JSON.stringify([ctx.site.owner, revisions.sort()]))
+    .digest('hex')
+  return { accounts, generation }
+}
+export async function actionsReader(ctx: Ctx): Promise<ActionsReader> {
+  const { accounts, generation } = await actionAccounts(ctx)
+  return {
+    generation,
+    anon: ctx.github.anon,
+    app: async (path) => {
+      const match = /^\/repos\/([a-zA-Z0-9._-]+)\/[a-zA-Z0-9._-]+\/(?:actions|contents)\//.exec(
+        path,
+      )
+      if (
+        !match?.[1] ||
+        path
+          .split('?')[0]
+          ?.split('/')
+          .some((s) => s === '..' || s === '.' || /[#%\\]/.test(s))
+      )
+        return none('invalid-path')
+      const as = accounts.get(match[1].toLowerCase())
+      if (as === undefined) return none('no-token')
+      return ghApp(ctx, path, {}, as)
+    },
+    check: async () => {
+      if ((await actionAccounts(ctx)).generation !== generation)
+        throw new Error('Actions installation changed during collection')
+    },
+  }
 }
 
 // On globalThis so a Vite re-evaluation does not reset the debounce.

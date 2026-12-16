@@ -1,4 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
+import type { ActionsReader } from '../../../core/github-app'
 import {
   type Access,
   anonBudget,
@@ -62,13 +63,13 @@ export type RepoActions = {
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10)
 
 async function readRuns(
-  ctx: Ctx,
+  reader: ActionsReader,
   repo: RepoRef,
   now: number,
 ): Promise<{ access: Access; runs: Run[]; total: number }> {
   const since = isoDay(now - WINDOW_DAYS * 86_400_000)
   const a = await ghRead(
-    ctx,
+    reader,
     `/repos/${repo.fullName}/actions/runs?per_page=100&created=%3E%3D${since}`,
     runsPageDecoder,
   )
@@ -90,18 +91,18 @@ function jobPriority(r: Run): number {
 }
 
 async function readJobs(
-  ctx: Ctx,
+  reader: ActionsReader,
   wanted: { repo: RepoRef; run: Run; access: Access }[],
   now: number,
 ): Promise<Map<number, Job[]>> {
   const out = new Map<number, Job[]>()
-  const free = wanted.filter((w) => remembered(jobsPath(w.repo, w.run), now))
+  const free = wanted.filter((w) => remembered(reader, jobsPath(w.repo, w.run), now))
   // A fresh read is only worth issuing where it can answer: as the App where
   // the App read the runs, as anyone where the runs were public and the
   // hour's budget is not spent. Anything else would be sixteen refusals.
   const spent = anonBudget(now).spent
   const fresh = wanted
-    .filter((w) => !remembered(jobsPath(w.repo, w.run), now))
+    .filter((w) => !remembered(reader, jobsPath(w.repo, w.run), now))
     .filter((w) => w.access === 'app' || (w.access === 'public' && !spent))
     .sort(
       (a, b) =>
@@ -112,7 +113,7 @@ async function readJobs(
   await Promise.all(
     [...free, ...fresh].map(async ({ repo, run }) => {
       const a = await ghRead(
-        ctx,
+        reader,
         jobsPath(repo, run),
         jobsPageDecoder,
         run.status === 'completed' ? DONE_TTL : 60_000,
@@ -125,11 +126,11 @@ async function readJobs(
 }
 
 async function readWorkflows(
-  ctx: Ctx,
+  reader: ActionsReader,
   repo: RepoRef,
 ): Promise<{ access: Access; files: Access; workflows: WorkflowInfo[] }> {
   const listed = await ghRead(
-    ctx,
+    reader,
     `/repos/${repo.fullName}/actions/workflows?per_page=100`,
     workflowsPageDecoder,
   )
@@ -137,7 +138,7 @@ async function readWorkflows(
   // directory that is not there is a repository with no workflows, not a
   // refusal.
   const dir = await ghRead(
-    ctx,
+    reader,
     `/repos/${repo.fullName}/contents/.github/workflows`,
     contentsListDecoder,
     10 * 60_000,
@@ -149,7 +150,7 @@ async function readWorkflows(
         .filter((f) => f.type === 'file' && /\.ya?ml$/.test(f.name))
         .map(async (f) => {
           const file = await ghRead(
-            ctx,
+            reader,
             `/repos/${repo.fullName}/contents/${f.path}`,
             contentsFileDecoder,
             10 * 60_000,
@@ -184,18 +185,22 @@ async function readWorkflows(
 }
 
 export async function collect(ctx: Ctx, now: number = Date.now()): Promise<RepoActions[]> {
-  const repos = await knownRepos(ctx)
+  const [repos, reader] = await Promise.all([knownRepos(ctx), ctx.github.actions()])
   const read = await Promise.all(
     repos.map(async (repo) => {
-      const [runs, wf] = await Promise.all([readRuns(ctx, repo, now), readWorkflows(ctx, repo)])
+      const [runs, wf] = await Promise.all([
+        readRuns(reader, repo, now),
+        readWorkflows(reader, repo),
+      ])
       return { repo, runs, wf }
     }),
   )
   const jobs = await readJobs(
-    ctx,
+    reader,
     read.flatMap(({ repo, runs }) => runs.runs.map((run) => ({ repo, run, access: runs.access }))),
     now,
   )
+  await reader.check()
   return read.map(({ repo, runs, wf }) => ({
     repo,
     access: { runs: runs.access, workflows: wf.access, files: wf.files },

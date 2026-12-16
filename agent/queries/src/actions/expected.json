@@ -1,0 +1,57 @@
+[
+  {
+    "total_count": 2,
+    "workflow_runs": [
+      {
+        "id": 1,
+        "repo": "Org/app",
+        "workflow": "workflow 2",
+        "workflowId": 2,
+        "branch": null,
+        "event": "push",
+        "status": "queued",
+        "conclusion": null,
+        "attempt": 1,
+        "actor": null,
+        "sha": "abcd",
+        "createdAt": "2026-12-01T00:00:00Z",
+        "startedAt": null,
+        "updatedAt": "2026-12-01T00:00:01Z",
+        "url": "https://github.com/org/app/actions/runs/1"
+      }
+    ]
+  },
+  {
+    "total_count": 1,
+    "jobs": [
+      {
+        "id": 4,
+        "runId": 1,
+        "name": "Build",
+        "status": "completed",
+        "conclusion": "failure",
+        "startedAt": null,
+        "completedAt": null,
+        "labels": [
+          "macOS"
+        ],
+        "runnerName": null,
+        "runnerGroup": null,
+        "failedStep": "first",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "total_count": 1,
+    "workflows": [
+      {
+        "id": 2,
+        "name": "Check",
+        "path": ".github/workflows/check.yml",
+        "state": "active",
+        "url": "https://github.com/org/app/actions/workflows/check.yml"
+      }
+    ]
+  }
+]

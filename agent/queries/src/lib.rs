@@ -1,6 +1,7 @@
 //! Typed inputs and projections for isolated outbound readers.
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
+pub mod actions;
 pub mod release;
 pub mod service;
 pub mod summary;
