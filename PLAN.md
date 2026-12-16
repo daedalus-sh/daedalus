@@ -207,7 +207,7 @@ into checked manifests. Phase 5 has started with an isolated [React build](contr
 | 4 | Modules | One format for everything the box runs, with its kind, its role and its needs. Outbound VPN, intercept and the AI gateway become engine providers |
 | 4B | Site and peer contracts | One owner-selected Controller, independent machine roles and private service paths |
 | 4C | App manifests | Migrate every app definition, verify runtime parity and track required native behavior |
-| 5 | Web controller | Static React build, private Rust API, browser parity and cutover |
+| 5 | Web controller | Shared React build, Rust controller foundation, private API, browser parity and cutover |
 | 6 | Rust takes over | Migrate operations and phone compatibility, then retire Node.js |
 | 6M | Mac Controller | Prove a standalone site using a model on a Windows Node |
 | 6P | Optional portability trials | Test generic Linux, then WSL 2 independently of release |
@@ -223,11 +223,15 @@ Rust, UI and app line (phases 5 and 6). They meet where a page's calls are
 declared in its module's manifest, and where the new screens edit the data
 of phases 3 and 4.
 
+Phase 5 starts with the standalone React build (5.1). The Rust foundation
+(5.2) adds processes, storage, operation dispatch and the comparison recorder.
+Then serve the UI privately (5.3), compare both builds (5.4), switch the
+existing hostname (5.5) and retire server rendering (5.6).
+
 The areas of phase 6, read-only first:
 
 | Area | What moves to Rust |
 |---|---|
-| 6.0 | The core: processes, the store, operations, the recorder that compares answers with Node |
 | 6.1 | Metrics and log queries, and our own log view with a live tail |
 | 6.2 | Reads from each service's API, through calls the module declares |
 | 6.3 | Outside feeds: changelogs, versions, GitHub Actions |
