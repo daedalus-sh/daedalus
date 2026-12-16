@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 mod daily;
 mod ingress;
+mod outbound;
+mod service;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
     let stream = UnixStream::connect("/run/edge/core.sock")?;
@@ -11,11 +13,16 @@ fn check() -> io::Result<()> {
     daedalus_edge_protocol::probe(stream)
 }
 fn main() -> io::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("--daily-reader") {
+    let role = std::env::args().nth(1);
+    if matches!(role.as_deref(), Some("--daily-reader" | "--service-reader")) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
         }
-        return daily::run();
+        return if role.as_deref() == Some("--daily-reader") {
+            daily::run()
+        } else {
+            service::run()
+        };
     }
     if std::env::args().nth(1).as_deref() == Some("--check") {
         return check();

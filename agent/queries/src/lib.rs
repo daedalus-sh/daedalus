@@ -1,6 +1,7 @@
-//! The Network Proxy daily chart. One site-local Prometheus binding.
+//! Typed Network Proxy inputs for isolated metrics and service readers.
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
+pub mod service;
 use serde::{Deserialize, Serialize};
 pub const DAY: u64 = 86_400;
 pub const WINDOW: u64 = 14 * DAY;

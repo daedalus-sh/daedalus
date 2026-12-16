@@ -1,0 +1,54 @@
+//! Bounded HTTP transport. Only reviewed GETs, never follow redirects.
+use daedalus_queries::{Daily, MAX_BODY};
+use http_body_util::{BodyExt, Empty, Limited};
+use hyper::{body::Bytes, Request, StatusCode};
+use hyper_util::rt::TokioIo;
+use tokio::net::TcpStream;
+
+pub(super) enum Endpoint {
+    Daily(Daily),
+    Version,
+    Overview,
+}
+pub(super) async fn fetch(address: &str, endpoint: Endpoint) -> Option<Bytes> {
+    let (host, path) = match endpoint {
+        Endpoint::Daily(q) => ("prometheus:9090", q.path()),
+        Endpoint::Version => ("traefik:8080", "/api/version".into()),
+        Endpoint::Overview => ("traefik:8080", "/api/overview".into()),
+    };
+    // Only loopback fixtures may substitute a transport address.
+    #[cfg(not(test))]
+    if address != host {
+        return None;
+    }
+    let socket = TcpStream::connect(address).await.ok()?;
+    let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
+        .max_buf_size(16384)
+        .handshake(TokioIo::new(socket))
+        .await
+        .ok()?;
+    let request = Request::get(path)
+        .header("host", host)
+        .header("connection", "close")
+        .body(Empty::<Bytes>::new())
+        .ok()?;
+    // Drive the HTTP exchange in the same task. Dropping the read closes
+    // the upstream immediately, even if it never finishes its headers.
+    let read = async {
+        let response = sender.send_request(request).await.ok()?;
+        if response.status() != StatusCode::OK {
+            return None;
+        }
+        Limited::new(response.into_body(), MAX_BODY)
+            .collect()
+            .await
+            .ok()?
+            .to_bytes()
+            .into()
+    };
+    tokio::pin!(read);
+    tokio::select! {
+        result=&mut read=>result,
+        result=connection=>{result.ok()?; read.await}
+    }
+}

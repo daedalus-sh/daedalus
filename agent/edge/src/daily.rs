@@ -1,16 +1,14 @@
 //! One-shot egress role. Only the private query directory is mounted.
 //! One outstanding request, no inbound port, redirects, retries or credentials.
-use daedalus_queries::{Daily, MAX_BODY};
-use http_body_util::{BodyExt, Empty, Limited};
-use hyper::{body::Bytes, Request, StatusCode};
-use hyper_util::rt::TokioIo;
+use super::outbound::{fetch, Endpoint};
+use daedalus_queries::Daily;
 use std::{
     io,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpStream, UnixStream},
+    net::UnixStream,
     time::timeout,
 };
 
@@ -41,49 +39,17 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     let reply = tokio::select! {
         biased;
         _=client.read_u8()=>return Err(io::Error::other("query cancelled")),
-        response=fetch(q,address)=>response.ok_or_else(||io::Error::other("metrics unavailable"))?,
+        response=fetch(address,Endpoint::Daily(q))=>response.and_then(|bytes|q.project(&bytes)).ok_or_else(||io::Error::other("metrics unavailable"))?,
     };
     client.write_all(&reply).await?;
     client.shutdown().await
 }
 
-async fn fetch(q: Daily, address: &str) -> Option<Vec<u8>> {
-    let socket = TcpStream::connect(address).await.ok()?;
-    let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
-        .max_buf_size(16384)
-        .handshake(TokioIo::new(socket))
-        .await
-        .ok()?;
-    let request = Request::get(q.path())
-        .header("host", SERVICE)
-        .header("connection", "close")
-        .body(Empty::<Bytes>::new())
-        .ok()?;
-    // Drive the HTTP exchange in the same task. Dropping the read closes
-    // the upstream immediately, even if it never finishes its headers.
-    let read = async {
-        let response = sender.send_request(request).await.ok()?;
-        if response.status() != StatusCode::OK {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), MAX_BODY)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes();
-        q.project(&bytes)
-    };
-    tokio::pin!(read);
-    tokio::select! {
-        result=&mut read=>result,
-        result=connection=>{result.ok()?; read.await}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::net::TcpListener;
+    use daedalus_queries::MAX_BODY;
+    use tokio::net::{TcpListener, TcpStream};
     async fn setup() -> (
         UnixStream,
         TcpStream,
