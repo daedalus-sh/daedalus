@@ -244,6 +244,7 @@ pub(super) async fn compose(
 }
 
 mod app;
+mod bridge;
 mod current;
 mod database;
 mod ddns;

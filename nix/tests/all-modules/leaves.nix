@@ -19,6 +19,7 @@
       "system.disks.metrics"
       "communications.matrix.metrics"
       "communications.proton.metrics"
+      "communications.proton.loki"
       "monitoring.metrics.tsdb"
       "monitoring.probes.metrics"
       "monitoring.logs.metrics"

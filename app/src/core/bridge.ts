@@ -45,6 +45,8 @@ const selections = [
   ['database', 'postgres-', 'postgres', 'postgres'],
   ['system', 'build-', 'build', 'build'],
   ['communications', 'matrix-', 'matrix', 'matrix'],
+  ['communications', 'proton-logs-', 'proton', 'proton-logs'],
+  ['communications', 'proton-complete-', 'proton', 'proton-complete'],
   ['communications', 'proton-', 'proton', 'proton'],
   ['monitoring', 'monitor-metrics-', 'metrics', 'monitor-metrics'],
   ['monitoring', 'monitor-logs-', 'logs', 'monitor-logs'],

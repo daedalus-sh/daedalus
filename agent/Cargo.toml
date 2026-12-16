@@ -15,7 +15,7 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store"]
+members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "redact"]
 default-members = [".", "core", "queries", "controller-core", "edge-protocol"]
 
 [lib]
@@ -48,6 +48,7 @@ controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-cor
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
 
 [dependencies]
+daedalus-redact = { path = "redact" }
 daedalus-queries = { path = "queries", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 # Only the controller's local HTTP adapter needs an async runtime.

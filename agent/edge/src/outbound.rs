@@ -18,6 +18,7 @@ fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
 pub(super) enum Endpoint<'a> {
     Vpn(&'a daedalus_queries::vpn::Bound),
     Apps(&'a daedalus_queries::app_status::Batch, bool),
+    Bridge(daedalus_queries::loki::bridge::Query),
     Media(daedalus_queries::loki::media::Query, usize),
     Gaming(daedalus_queries::loki::gaming::Query, bool),
     Ddns(
@@ -33,7 +34,9 @@ pub(super) enum Endpoint<'a> {
     Routers,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
-    let limit = if matches!(
+    let limit = if matches!(endpoint, Endpoint::Bridge(_)) {
+        daedalus_queries::loki::bridge::BODY
+    } else if matches!(
         endpoint,
         Endpoint::Loki(..) | Endpoint::Ddns(..) | Endpoint::Gaming(..) | Endpoint::Media(..)
     ) {
@@ -51,6 +54,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         MAX_BODY
     };
     let (host, path) = match endpoint {
+        Endpoint::Bridge(q) => ("loki:3100", q.path()),
         Endpoint::Media(q, i) => ("loki:3100", q.path(i)?),
         Endpoint::Gaming(q, joins) => ("loki:3100", q.path(joins)?),
         Endpoint::Ddns(q, read) => ("loki:3100", q.path(read)),

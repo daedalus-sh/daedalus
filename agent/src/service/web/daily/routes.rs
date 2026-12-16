@@ -14,6 +14,7 @@ use Reader::*;
 #[derive(Clone, Copy)]
 enum LogInput {
     Monitoring,
+    Proton,
     Ddns,
     Player(Game),
 }
@@ -25,6 +26,12 @@ impl LogInput {
                 "LOKI_STATS",
                 "loki-stats-",
                 "monitor-complete-",
+            ),
+            Paired(paired::Tab::Proton) => (
+                Self::Proton,
+                "PROTON_LOGS",
+                "proton-logs-",
+                "proton-complete-",
             ),
             Paired(paired::Tab::Inbound) => {
                 (Self::Ddns, "DDNS_LOGS", "ddns-logs-", "inbound-complete-")
@@ -289,6 +296,7 @@ impl Enabled {
         if let Some((input, logs, _)) = self.logs {
             return match input {
                 LogInput::Monitoring => loki::populate(data, self.path, logs, time).await,
+                LogInput::Proton => bridge::populate(data, self.path, logs, time).await,
                 LogInput::Ddns => ddns::populate(data, self.path, logs, time).await,
                 LogInput::Player(game) => gaming::populate(game, data, self.path, logs, time).await,
             };

@@ -26,15 +26,19 @@ export type ProtonData = {
   versionFrom: 'bridge' | 'pin'
   resources: AppResources
   /** The last day of Bridge's warnings and errors. Null: Loki did not answer. */
+  logState?: 'pending' | 'available' | 'unavailable' | 'disabled'
+  logAsOf?: number
   logs: BridgeLogs | null
 }
 
 export async function loadProton(ctx: Ctx): Promise<ProtonData> {
-  const delegated = ctx.prom.controllerMetric === 'proton'
+  const mode = ctx.prom.controllerMetric
+  const delegated = mode === 'proton' || mode === 'proton-complete'
+  const controllerLogs = mode === 'proton-logs' || mode === 'proton-complete'
   const [report, resources, logs] = await Promise.all([
     readBridge(ctx),
     delegated ? NO_RESOURCES : containerResources(ctx, CONTAINER),
-    loadBridgeLogs(ctx),
+    controllerLogs ? null : loadBridgeLogs(ctx),
   ])
   const reported = report.reporting ? (report.status?.version ?? '') : ''
   const versionFrom = reported === '' ? 'pin' : 'bridge'
@@ -46,6 +50,7 @@ export async function loadProton(ctx: Ctx): Promise<ProtonData> {
     gap,
     versionFrom,
     resources,
+    ...(controllerLogs ? { logState: 'pending' as const } : {}),
     logs,
   }
 }

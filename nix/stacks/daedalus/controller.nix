@@ -38,6 +38,7 @@ let
     "system.disks.metrics" = "DISKS";
     "communications.matrix.metrics" = "MATRIX_METRICS";
     "communications.proton.metrics" = "PROTON_METRICS";
+    "communications.proton.loki" = "PROTON_LOGS";
     "monitoring.metrics.tsdb" = "MONITOR_METRICS";
     "monitoring.probes.metrics" = "MONITOR_PROBES";
     "monitoring.logs.metrics" = "MONITOR_LOGS";
@@ -105,6 +106,7 @@ let
         ../../../agent/edge
         ../../../agent/edge-protocol
         ../../../agent/queries
+        ../../../agent/redact
       ];
     };
     cargoBuildFlags = [

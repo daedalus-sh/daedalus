@@ -74,6 +74,9 @@ export function ProtonView({ data: d }: { data: Proton }) {
           ),
         )}
         {report.status !== null && <EventsTable events={report.status.events} />}
+        {d.logState === 'unavailable' && (
+          <p className={FOOT}>Bridge warning history is unavailable.</p>
+        )}
         {d.logs !== null && <BridgeLogsTable logs={d.logs} />}
         {s !== null && <SettingsBoard status={s} />}
         <Changelog

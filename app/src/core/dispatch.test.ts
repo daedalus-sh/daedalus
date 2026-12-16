@@ -201,6 +201,13 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
       return controllerDaily() ? 'delegated' : (selected ?? 'original')
     })
+    for (const key of ['proton-complete', 'proton-logs']) {
+      expect((await load('matrix', true, key + '-', 'communications')).status).toBe(403)
+      expect((await load('proton', true, key + '-', 'network')).status).toBe(403)
+      expect((await (await load('proton', true, key + '-', 'communications')).json()).value).toBe(
+        key,
+      )
+    }
     for (const key of ['inbound-complete', 'ddns-logs']) {
       expect((await load('proxy', true, key + '-')).status).toBe(403)
       expect((await load('wireguard', true, key + '-', 'monitoring')).status).toBe(403)

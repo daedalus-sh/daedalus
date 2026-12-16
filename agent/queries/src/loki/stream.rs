@@ -27,7 +27,12 @@ pub(super) fn entries<T>(
     limit: usize,
     parse: impl Fn(&str) -> Option<T>,
 ) -> Option<Vec<(u64, T)>> {
-    if bytes.len() > BODY {
+    let cap = if label == ("stack", "proton-bridge") {
+        super::bridge::BODY
+    } else {
+        BODY
+    };
+    if bytes.len() > cap {
         return None;
     }
     let r: Response = serde_json::from_slice(bytes).ok()?;

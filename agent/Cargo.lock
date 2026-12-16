@@ -632,6 +632,7 @@ dependencies = [
  "daedalus-core",
  "daedalus-edge-protocol",
  "daedalus-queries",
+ "daedalus-redact",
  "daedalus-store",
  "ed25519-dalek",
  "form_urlencoded",
@@ -734,9 +735,14 @@ version = "0.1.0"
 name = "daedalus-queries"
 version = "0.1.0"
 dependencies = [
+ "daedalus-redact",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "daedalus-redact"
+version = "0.1.0"
 
 [[package]]
 name = "daedalus-store"

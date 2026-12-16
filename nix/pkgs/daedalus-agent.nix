@@ -28,6 +28,7 @@ let
       (crate + "/core/src")
       (crate + "/controller-core")
       (crate + "/queries")
+      (crate + "/redact")
       (crate + "/store")
       (crate + "/edge-protocol")
       (crate + "/edge/Cargo.toml")

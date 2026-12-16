@@ -1,5 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
 import type { LokiStream } from '../../../host/loki'
+import { redactSecrets } from '../../../lib/redact'
 
 // Proton Mail Bridge's own warnings and errors, read back from Loki over the
 // last day.
@@ -110,9 +111,12 @@ export function bridgeLogs(streams: LokiStream[]): BridgeLogs {
       if (verdict === 'routine') routine += 1
       else if (line.level === 'warn') warnings += 1
       else errors += 1
+      const safe = (text: string) =>
+        Array.from(redactSecrets(text).trim().replace(/\s+/g, ' ')).slice(0, 512).join('')
+      line.message = safe(line.message)
       const key = `${line.level} ${line.message}`
       const g = groups.get(key)
-      const detail = line.fields.error ?? null
+      const detail = line.fields.error === undefined ? null : safe(line.fields.error)
       if (g === undefined) {
         groups.set(key, {
           level: line.level,
