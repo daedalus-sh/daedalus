@@ -36,8 +36,8 @@ export function registerOpsTools<R>({ read, write, ctx, ok, refuse }: Registrars
   })
 
   read('errors.summary', hoursArg, async (args) => {
-    const { errorSummary } = await import('./ops')
-    return errorSummary(await ctx(), hoursOf(args))
+    const { directErrorSummary } = await import('./ops')
+    return directErrorSummary(await ctx(), hoursOf(args))
   })
 
   read(

@@ -12,6 +12,7 @@ import { redactSecrets } from '../../lib/redact'
 import type { QueueItem } from '../../lib/update-queue'
 import { coveredBy } from '../../lib/update-queue'
 import { readCommittedSite } from '../contract/domains/site-doc'
+import { diagnosticClaim } from '../diagnostics'
 
 // What a daily look at the box reads: the operations half of the MCP tools.
 //
@@ -176,12 +177,25 @@ const quoteLine = (line: string) => lineShape(redactSecrets(line))
  * reset. `samples` false leaves the quoted lines out (`top` empty): five
  * fewer Loki reads, for a caller that shows the counts alone.
  */
-export async function errorSummary(ctx: Ctx, hours: number, opts: { samples?: boolean } = {}) {
+export async function directErrorSummary(ctx: Ctx, hours: number) {
+  const site = await readCommittedSite()
+  const reset = site.ok ? site.value.doc.network.dailyResetAt : ''
+  if (diagnosticClaim({ op: 'errors.summary', hours, reset })) return untrusted(null)
+  return errorSummary(ctx, hours, { reset })
+}
+export async function errorSummary(
+  ctx: Ctx,
+  hours: number,
+  opts: { samples?: boolean; reset?: string } = {},
+) {
   // Require the actual counts and samples. A separate probe cannot
   // establish that a later query succeeded.
   const selector = errorLogQl(ctx.loki.quote)
-  const site = await readCommittedSite()
-  const resetAt = site.ok ? site.value.doc.network.dailyResetAt : ''
+  let resetAt = opts.reset
+  if (resetAt === undefined) {
+    const site = await readCommittedSite()
+    resetAt = site.ok ? site.value.doc.network.dailyResetAt : ''
+  }
 
   const counts = new Map<string, number>()
   const total = await ctx.loki.vector(
@@ -252,6 +266,16 @@ export async function searchLogs(
       `${input.container} carries private messages, so its logs are not readable here.`,
     )
   }
+  if (
+    diagnosticClaim({
+      op: 'logs.search',
+      container: input.container,
+      text: input.text,
+      hours: input.hours,
+      limit: input.limit,
+    })
+  )
+    return untrusted(null)
   const filter = input.text === '' ? '' : ` |= ${ctx.loki.quote(input.text)}`
   const entries = await ctx.loki.entries(
     `{container=${ctx.loki.quote(input.container)}}${filter}`,

@@ -62,6 +62,8 @@ let
     "registry.packages.metrics" = "REGISTRY_PACKAGES";
     "app.overview.metrics" = "APP_OVERVIEW";
     "app.overview.loki" = "APP_VOLUME";
+    "diagnostics.search.loki" = "LOG_SEARCH";
+    "diagnostics.errors.loki" = "ERROR_SUMMARY";
     "app.access.loki" = "APP_ACCESS";
     "app.deployments.loki" = "APP_ACTIVITY";
     "app.database.metrics" = "APP_DATABASE";
@@ -342,6 +344,15 @@ in
             // lib.optionalAttrs (config.fleet.vpnEgress != { }) {
               DAEDALUS_GLUE_BANNER = (builtins.head (builtins.attrValues config.fleet.vpnEgress)).container;
             }
+            //
+              lib.optionalAttrs
+                (lib.any (name: builtins.elem name selectedMetrics) [
+                  "diagnostics.search.loki"
+                  "diagnostics.errors.loki"
+                ])
+                {
+                  DAEDALUS_DIAGNOSTIC_READS = "1";
+                }
             // lib.optionalAttrs (builtins.elem "app.access.loki" selectedMetrics) {
               # Only the applied primary host of each published app. Neither
               # caller parameters nor aliases can widen the traffic scope.

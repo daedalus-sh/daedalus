@@ -330,6 +330,15 @@ impl Web {
         if let Some(s) = &mut selection {
             s.attach(&mut request)?;
         }
+        let pending = if resource && !headers.contains_key("x-reader-token") {
+            daily::diagnostics::attach(
+                &mut request,
+                self.metrics.search.clone(),
+                self.metrics.errors.clone(),
+            )?
+        } else {
+            None
+        };
         let socket = UnixStream::connect(&self.legacy).await?;
         ensure!(
             Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
@@ -354,6 +363,7 @@ impl Web {
             response.headers_mut().remove(name);
         }
         let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
+        let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
         daily::compose(selection, response).await
     }
     async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {

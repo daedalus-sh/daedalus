@@ -9,6 +9,7 @@ import { PRIVATE_CONTAINER } from '../../../lib/dashboard/log-noise'
 import { readCapped } from '../../../lib/read-capped'
 import { errorText } from '../../../lib/redact'
 import { ControllerError } from '../../controller/wire'
+import { confirmation, diagnosticResponse, principal } from '../../diagnostics'
 import type { NodeIdentity } from '../../node-tokens'
 import { BOX } from './views'
 
@@ -204,7 +205,7 @@ export const ROUTES: readonly Route[] = [
   }),
 
   route('GET', '/errors', { query: z.strictObject({ hours }) }, async ({ ctx, query }) =>
-    (await ops()).errorSummary(ctx, query.hours),
+    (await ops()).directErrorSummary(ctx, query.hours),
   ),
 
   route(
@@ -526,6 +527,14 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
     if (node === null || node.state !== 'approved') {
       return errorResponse('unauthorized', 'bad or missing node token')
     }
+    const identity = principal('phone', node.id, node.state)
+    const diagnostics =
+      request.method === 'GET' &&
+      ['/api/v1/logs', '/api/v1/errors'].includes(new URL(request.url).pathname)
+    if (diagnostics) {
+      const check = confirmation(request, identity)
+      if (check) return check
+    }
     deps.stamp(node.id)
 
     const url = new URL(request.url)
@@ -553,8 +562,11 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
       console.info(`[audit] ${actor} (${node.id}) ${r.method} ${PREFIX}${r.path}`)
     }
 
-    const value = await r.run({ ctx: await deps.ctx(), node, actor, params, query, body })
-    return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
+    const run = async () => {
+      const value = await r.run({ ctx: await deps.ctx(), node, actor, params, query, body })
+      return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
+    }
+    return await (diagnostics ? diagnosticResponse(request, identity, run) : run())
   } catch (e) {
     if (e instanceof ApiFail) return errorResponse(e.code, e.message, e.status)
     if (e instanceof ControllerError) {

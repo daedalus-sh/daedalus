@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runOnControllerSocket } from '../../core/bridge'
 import { MCP_TOOLS } from '../../lib/mcp'
 
 // The door in front of daedalus's tools.
@@ -296,4 +297,51 @@ it('serializes the three tools/list contracts', async () => {
   ].find((p) => existsSync(p))
   if (fixture === undefined) throw new Error('missing Rust tool contract')
   expect(JSON.stringify(result)).toBe(readFileSync(fixture, 'utf8').trim())
+})
+
+it('isolates concurrent MCP grants and checks the same scope again without executing a second tool', async () => {
+  const { handleMcpRequest } = await import('./http')
+  const raw = (n: string, confirm = false) =>
+    handleMcpRequest(
+      new Request('http://app-daedalus:3000/mcp', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${READ_TOKEN}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          [confirm ? 'x-controller-log-confirm' : 'x-controller-log-challenge']: confirm
+            ? n
+            : `se-${n}`,
+        },
+        body: confirm
+          ? undefined
+          : JSON.stringify(callTool('logs.search', { container: 'test', text: n })),
+      }),
+    )
+  const run = (n: string, confirm = false) => runOnControllerSocket(() => raw(n, confirm))
+  const nonces = ['1'.repeat(32), '2'.repeat(32)]
+  const tcp = await raw('0'.repeat(32))
+  expect(tcp.headers.has('x-controller-log-grant')).toBe(false)
+  expect(h.stamps.splice(0)).toEqual(['tok-read'])
+  await Promise.all(
+    nonces.map(async (nonce) => {
+      const r = await run(nonce)
+      const payload = await r.json()
+      expect(toolText(payload).isError).toBe(false)
+      expect(JSON.parse(toolText(payload).text)).toMatchObject({ content: null })
+      const g = JSON.parse(
+        Buffer.from(r.headers.get('x-controller-log-grant') ?? '', 'base64url').toString(),
+      )
+      expect(g).toMatchObject({
+        nonce,
+        input: { op: 'logs.search', container: 'test', text: nonce },
+      })
+      expect((await run(nonce, true)).headers.get('x-controller-log-grant')).toBe(
+        `${nonce}.${g.actor}`,
+      )
+    }),
+  )
+  h.tokens.clear()
+  expect((await run('1'.repeat(32), true)).status).toBe(401)
+  expect(h.stamps.length).toBe(2)
 })

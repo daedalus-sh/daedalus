@@ -32,6 +32,14 @@ pub struct Bar {
     label: String,
     value: u64,
 }
+impl Bar {
+    pub fn name(&self) -> &str {
+        &self.label
+    }
+    pub fn count(&self) -> u64 {
+        self.value
+    }
+}
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Report {

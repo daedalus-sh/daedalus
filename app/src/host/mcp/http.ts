@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
+import { confirmation, diagnosticResponse, principal } from '../diagnostics'
 import { identifyMcpToken, type McpIdentity, stampMcpTokenUse } from './tokens'
 
 // The door: HTTP in, MCP out.
@@ -97,6 +98,12 @@ export async function handleMcpRequest(
   const gate = await authenticate(request)
   if (!gate.ok) return gate.response
 
+  const actor = principal('mcp', gate.identity.id, gate.identity.scope)
+  if (!build) {
+    const check = confirmation(request, actor)
+    if (check) return check
+  }
+
   // After the gate, never before: a stamp is a write, and an unauthenticated
   // caller must not be able to make this endpoint write anything at all. Not
   // awaited — the timestamp is an audit convenience and must not add a round
@@ -118,7 +125,8 @@ export async function handleMcpRequest(
 
   await server.connect(transport)
   try {
-    return await transport.handleRequest(request)
+    const run = () => transport.handleRequest(request)
+    return await (build ? run() : diagnosticResponse(request, actor, run))
   } finally {
     // The JSON response is fully buffered by the time handleRequest resolves
     // (enableJsonResponse), so closing here cannot truncate it — and leaving

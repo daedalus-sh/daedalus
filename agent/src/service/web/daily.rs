@@ -1,6 +1,7 @@
 //! Selected inputs on an authorized tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
+pub(super) mod diagnostics;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
 use daedalus_controller_core::operations::{Endpoint, Mode, Owner, Policy};
@@ -28,6 +29,8 @@ const CHALLENGE: &str = "x-controller-daily";
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    pub(super) search: Option<PathBuf>,
+    pub(super) errors: Option<PathBuf>,
     node_cpu: Option<PathBuf>,
     roster: Option<PathBuf>,
     app_overview: Option<PathBuf>,
@@ -51,6 +54,8 @@ impl Inputs {
     pub(super) fn configured() -> Self {
         let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
         Self {
+            search: socket("LOG_SEARCH"),
+            errors: socket("ERROR_SUMMARY"),
             node_cpu: socket("NODE_CPU"),
             roster: socket("APP_STATUS"),
             app_overview: socket("APP_OVERVIEW"),
@@ -149,12 +154,12 @@ async fn series(socket: PathBuf, grant: Authorized) -> Result<Vec<Value>> {
         .collect()
 }
 
-async fn tab_bytes(mut body: Body) -> Result<Vec<u8>> {
+async fn bounded_bytes(mut body: Body, limit: usize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|_| anyhow::anyhow!("invalid tab reply"))?;
         if let Some(data) = frame.data_ref() {
-            ensure!(data.len() <= 2 * 1024 * 1024 - bytes.len(), "oversized tab");
+            ensure!(data.len() <= limit - bytes.len(), "oversized reply");
             bytes.extend_from_slice(data);
         }
     }
@@ -178,7 +183,7 @@ pub(super) async fn compose(
         !parts.headers.contains_key(header::CONTENT_ENCODING),
         "encoded tab"
     );
-    let bytes = timeout(Duration::from_secs(3), tab_bytes(body)).await??;
+    let bytes = timeout(Duration::from_secs(3), bounded_bytes(body, 2 * 1024 * 1024)).await??;
     let mut reply: Value = serde_json::from_slice(&bytes)?;
     ensure!(
         selected.start.elapsed() < Duration::from_secs(8)
@@ -752,7 +757,8 @@ mod tests {
             .unwrap();
         let r = compose(Some(s), r).await.unwrap();
         let mut v: Value =
-            serde_json::from_slice(&tab_bytes(r.into_body()).await.unwrap()).unwrap();
+            serde_json::from_slice(&bounded_bytes(r.into_body(), 2 * 1024 * 1024).await.unwrap())
+                .unwrap();
         let data = &mut v["value"]["data"];
         assert_eq!(data["traffic"]["summaryState"], "disabled");
         assert_eq!(data["traffic"]["daily"][0]["requests"], 3);
