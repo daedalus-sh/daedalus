@@ -7,6 +7,7 @@ use daedalus_queries::history::Chart;
 pub(super) enum Tab {
     Matrix,
     Proton,
+    Metrics,
     Host,
     Inbound,
     Outbound,
@@ -18,6 +19,7 @@ impl Tab {
         [
             (Self::Matrix, &inputs.matrix),
             (Self::Proton, &inputs.proton),
+            (Self::Metrics, &inputs.metrics),
             (Self::Host, &inputs.host),
             (Self::Inbound, &inputs.inbound),
             (Self::Outbound, &inputs.outbound),
@@ -31,6 +33,7 @@ impl Tab {
     }
     pub(super) fn module(self) -> &'static str {
         match self {
+            Self::Metrics => "monitoring",
             Self::Matrix | Self::Proton => "communications",
             Self::Host => "system",
             Self::Inbound | Self::Outbound | Self::Intercept => "network",
@@ -40,6 +43,7 @@ impl Tab {
         match self {
             Self::Matrix => "matrix",
             Self::Proton => "proton",
+            Self::Metrics => "metrics",
             Self::Host => "host",
             Self::Inbound => "wireguard",
             Self::Outbound => "outbound",
@@ -50,6 +54,7 @@ impl Tab {
         match self {
             Self::Matrix => "matrix-",
             Self::Proton => "proton-",
+            Self::Metrics => "monitor-metrics-",
             Self::Host => "host-",
             Self::Inbound => "inbound-",
             Self::Outbound => "outbound-",
@@ -74,6 +79,15 @@ impl Tab {
             Self::Proton => {
                 ensure!(resources::pending(data), "unexpected proton metrics");
                 (Summary::proton(time), Chart::Proton)
+            }
+            Self::Metrics => {
+                ensure!(
+                    data["seriesTrend"] == json!([])
+                        && data["slowestScrapes"] == json!([])
+                        && data["down"].is_array(),
+                    "unexpected monitoring metrics"
+                );
+                (Summary::metrics(time), Chart::Metrics)
             }
             Self::Host => {
                 ensure!(
@@ -131,6 +145,7 @@ impl Tab {
                 data["resources"] = resources::gauges("proton", &p, &lines);
                 Ok(())
             }
+            Self::Metrics => monitoring::metrics(data, time, &p, lines),
             Self::Host => system::host(data, &p, lines),
             Self::Inbound => inbound::project(data, time, p, lines),
             Self::Outbound => network::outbound(data, time, &p, &lines),

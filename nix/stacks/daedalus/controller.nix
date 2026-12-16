@@ -38,6 +38,9 @@ let
     "system.disks.metrics" = "DISKS";
     "communications.matrix.metrics" = "MATRIX_METRICS";
     "communications.proton.metrics" = "PROTON_METRICS";
+    "monitoring.metrics.tsdb" = "MONITOR_METRICS";
+    "monitoring.probes.metrics" = "MONITOR_PROBES";
+    "monitoring.logs.metrics" = "MONITOR_LOGS";
     "system.host.metrics" = "HOST_METRICS";
     "system.build.metrics" = "BUILD_METRICS";
     "network.proxy.daily" = "DAILY";

@@ -6,6 +6,7 @@ import {
   controllerHistory,
   controllerInbound,
   controllerIntercept,
+  controllerMonitoring,
   controllerOutbound,
   controllerResources,
   controllerSummary,
@@ -152,6 +153,8 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       await Promise.resolve()
       const resources = controllerResources()
       if (resources) return resources
+      const monitor = controllerMonitoring()
+      if (monitor) return monitor
       const system = controllerSystem()
       if (system) return system
       if (controllerDatabase()) return 'database'
@@ -174,6 +177,13 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
       expect((await load(tab, true, tab + '-', 'system')).status).toBe(403)
       expect((await load(tab, true, 'host-', 'communications')).status).toBe(403)
       expect((await (await load(tab, true, tab + '-', 'communications')).json()).value).toBe(tab)
+    }
+    for (const tab of ['metrics', 'probes', 'logs']) {
+      expect((await load(tab, true, 'monitor-' + tab + '-', 'system')).status).toBe(403)
+      expect((await load(tab, true, 'host-', 'monitoring')).status).toBe(403)
+      expect(
+        (await (await load(tab, true, 'monitor-' + tab + '-', 'monitoring')).json()).value,
+      ).toBe(tab)
     }
     for (const tab of ['build', 'host', 'memory', 'disks']) {
       expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)

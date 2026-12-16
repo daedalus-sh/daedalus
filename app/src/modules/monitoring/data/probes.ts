@@ -6,6 +6,8 @@ import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images
 // now, the worst 7-day uptimes, the slowest endpoints, the soonest cert.
 
 export type ProbesData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   up: number | null
   down: number | null
   uptime24h: number | null
@@ -13,7 +15,7 @@ export type ProbesData = {
   failing: string[]
   /** Lowest 7-day uptime — ascending, because the bottom is the point. */
   worst: { name: string; uptime: number }[]
-  slowest: { label: string; value: number; display: string }[]
+  slowest: { label: string; value: number }[]
   /** Soonest certificate expiry, and which hostname it belongs to. */
   cert: { days: number | null; host: string | null }
   /**
@@ -29,6 +31,19 @@ export type ProbesData = {
 
 export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
   const running = await imageVersion('gatus')
+  if (ctx.prom.controllerMonitoring === 'probes')
+    return {
+      metricsState: 'pending',
+      running,
+      gap: await versionGap('TwiN/gatus', running.version),
+      up: null,
+      down: null,
+      uptime24h: null,
+      failing: [],
+      worst: [],
+      slowest: [],
+      cert: { days: null, host: null },
+    }
   const [totals, current, worst, slowest, certs, gap] = await Promise.all([
     ctx.prom.scalars({
       up: 'count(gatus_results_endpoint_success == 1) or vector(0)',
@@ -57,7 +72,7 @@ export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
       .map((r) => ({ name: r.metric.name ?? '?', uptime: Number(r.value[1]) }))
       .filter((r) => Number.isFinite(r.uptime))
       .sort((a, b) => a.uptime - b.uptime),
-    slowest: slowest.map((s) => ({ ...s, display: `${(s.value * 1000).toFixed(0)} ms` })),
+    slowest,
     cert: {
       days: soonest === undefined ? null : Number(soonest.value[1]) / 86400,
       host: soonest?.metric.name ?? null,

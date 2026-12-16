@@ -93,7 +93,9 @@ export function ProbesView({ data: d }: { data: Probes }) {
             {d.slowest.map((s) => (
               <li key={s.label} className={cn(RANK_GRID, TABLE_ROW_DENSE)}>
                 <span className="text-foreground [overflow-wrap:anywhere]">{s.label}</span>
-                <span className="text-right text-subdued tabular-nums">{s.display}</span>
+                <span className="text-right text-subdued tabular-nums">
+                  {(s.value * 1000).toFixed(0)} ms
+                </span>
               </li>
             ))}
           </ul>

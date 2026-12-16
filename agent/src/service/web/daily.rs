@@ -34,6 +34,9 @@ pub(super) struct Inputs {
     postgres: Option<PathBuf>,
     matrix: Option<PathBuf>,
     proton: Option<PathBuf>,
+    metrics: Option<PathBuf>,
+    logs: Option<PathBuf>,
+    probes: Option<PathBuf>,
     host: Option<PathBuf>,
     build: Option<PathBuf>,
     memory: Option<PathBuf>,
@@ -54,6 +57,9 @@ impl Inputs {
             postgres: socket("POSTGRES"),
             matrix: socket("MATRIX_METRICS"),
             proton: socket("PROTON_METRICS"),
+            metrics: socket("MONITOR_METRICS"),
+            logs: socket("MONITOR_LOGS"),
+            probes: socket("MONITOR_PROBES"),
             host: socket("HOST_METRICS"),
             build: socket("BUILD_METRICS"),
             memory: socket("MEMORY"),
@@ -253,6 +259,7 @@ mod hardware;
 mod history;
 mod inbound;
 mod instant;
+mod monitoring;
 mod network;
 mod paired;
 mod resources;

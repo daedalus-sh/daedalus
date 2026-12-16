@@ -5,6 +5,8 @@ pub(super) enum Tab {
     Postgres,
     Garage,
     Build,
+    Logs,
+    Probes,
     Memory,
     Disks,
 }
@@ -13,6 +15,8 @@ impl Tab {
         [
             (Self::Postgres, &inputs.postgres),
             (Self::Build, &inputs.build),
+            (Self::Logs, &inputs.logs),
+            (Self::Probes, &inputs.probes),
             (Self::Memory, &inputs.memory),
             (Self::Disks, &inputs.disks),
             (Self::Garage, &inputs.garage),
@@ -25,6 +29,8 @@ impl Tab {
     }
     pub(super) fn module(self) -> &'static str {
         match self {
+            Self::Probes => "monitoring",
+            Self::Logs => "monitoring",
             Self::Build | Self::Memory | Self::Disks => "system",
             Self::Garage | Self::Postgres => "database",
         }
@@ -34,6 +40,8 @@ impl Tab {
             Self::Postgres => "postgres",
             Self::Disks => "disks",
             Self::Build => "build",
+            Self::Logs => "logs",
+            Self::Probes => "probes",
             Self::Memory => "memory",
             Self::Garage => "garage",
         }
@@ -43,6 +51,8 @@ impl Tab {
             Self::Postgres => "postgres-",
             Self::Disks => "disks-",
             Self::Build => "build-",
+            Self::Logs => "monitor-logs-",
+            Self::Probes => "monitor-probes-",
             Self::Memory => "memory-",
             Self::Garage => "garage-",
         }
@@ -52,6 +62,8 @@ impl Tab {
             Self::Postgres => Summary::postgres(time),
             Self::Garage => Summary::garage(time),
             Self::Build => Summary::build(time),
+            Self::Logs => Summary::logs(time),
+            Self::Probes => Summary::probes(time),
             Self::Memory => Summary::memory(time),
             Self::Disks => Summary::disks(time),
         };
@@ -66,6 +78,11 @@ impl Tab {
                             && ["temps", "volts", "fans"]
                                 .iter()
                                 .all(|key| data[*key] == json!([])),
+                    Self::Logs => data["ship"].is_object() && data["loki"].is_object(),
+                    Self::Probes =>
+                        data["worst"] == json!([])
+                            && data["failing"] == json!([])
+                            && data["slowest"] == json!([]),
                     Self::Memory =>
                         data["capped"] == json!([])
                             && data["topMemory"] == json!([])
@@ -82,6 +99,8 @@ impl Tab {
         match self {
             Self::Postgres => database::postgres(data, &p),
             Self::Build => hardware::populate(data, &p),
+            Self::Logs => monitoring::logs(data, &p),
+            Self::Probes => monitoring::probes(data, &p),
             Self::Memory => system::memory(data, &p),
             Self::Disks => system::disks(data, &p)?,
             Self::Garage => database::garage(data, &p, time)?,

@@ -39,6 +39,7 @@ import {
   controllerHistory,
   controllerInbound,
   controllerIntercept,
+  controllerMonitoring,
   controllerOutbound,
   controllerResources,
   controllerSummary,
@@ -111,6 +112,7 @@ export type Ctx = {
     controllerOutbound?: boolean
     controllerIntercept?: boolean
     controllerResources?: ReturnType<typeof controllerResources>
+    controllerMonitoring?: ReturnType<typeof controllerMonitoring>
     controllerSystem?: ReturnType<typeof controllerSystem>
     controllerDatabase?: boolean
     controllerInbound?: boolean
@@ -213,6 +215,7 @@ export async function makeCtx(): Promise<Ctx> {
       controllerOutbound: controllerOutbound(),
       controllerIntercept: controllerIntercept(),
       controllerResources: controllerResources(),
+      controllerMonitoring: controllerMonitoring(),
       controllerSystem: controllerSystem(),
       controllerDatabase: controllerDatabase(),
       controllerInbound: controllerInbound(),

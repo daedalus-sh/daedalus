@@ -36,6 +36,9 @@ enum Group {
     Garage,
     Proton,
     Matrix,
+    Metrics,
+    Probes,
+    Logs,
     Build,
     Host,
     Memory,
@@ -123,6 +126,9 @@ const GROUPS: &[Group] = &[
     Group::Intercept,
     Group::Proton,
     Group::Matrix,
+    Group::Metrics,
+    Group::Probes,
+    Group::Logs,
     Group::Build,
     Group::Host,
 ];
@@ -140,6 +146,9 @@ impl Group {
             Group::Intercept => INTERCEPT,
             Group::Proton => b"PROTON1\n",
             Group::Matrix => b"MATRIX1\n",
+            Group::Metrics => b"METRICS\n",
+            Group::Logs => b"LOGSHIP\n",
+            Group::Probes => b"PROBES1\n",
             Group::Build => b"HWBUILD\n",
             Group::Host => b"HOST001\n",
         }
@@ -149,6 +158,9 @@ impl Group {
         match self {
             Group::Matrix=>super::resources::MATRIX.current,
             Group::Proton=>super::resources::PROTON.current,
+            Group::Metrics=>super::monitoring::METRICS,
+            Group::Probes=>super::monitoring::PROBES,
+            Group::Logs=>super::monitoring::LOGS,
             Group::Build => &[
                 ("temperature","node_hwmon_temp_celsius"),
                 ("fan","node_hwmon_fan_rpm"),
@@ -275,6 +287,15 @@ impl Summary {
     pub fn proton(time: super::Daily) -> Self {
         Self(time.0, Group::Proton)
     }
+    pub fn metrics(time: super::Daily) -> Self {
+        Self(time.0, Group::Metrics)
+    }
+    pub fn probes(time: super::Daily) -> Self {
+        Self(time.0, Group::Probes)
+    }
+    pub fn logs(time: super::Daily) -> Self {
+        Self(time.0, Group::Logs)
+    }
     pub fn build(time: super::Daily) -> Self {
         Self(time.0, Group::Build)
     }
@@ -359,7 +380,8 @@ impl Summary {
                             | "quotaBytes" | "keys" => "bucket",
                             "readBytes" | "writtenBytes" | "utilPct" => "device",
                             "limit" | "usage" | "killed" => "name",
-                            "vpn" | "uptime" => "job",
+                            "failing" | "slowest" | "worst" | "expiry" => "name",
+                            "scrapes" | "vpn" | "uptime" => "job",
                             "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
                             _ => field.as_str(),
@@ -457,6 +479,12 @@ struct Row {
     value: Option<f64>,
 }
 fn scalar(group: Group, key: &str) -> bool {
+    match group {
+        Group::Metrics => return key != "scrapes",
+        Group::Logs => return true,
+        Group::Probes => return matches!(key, "up" | "down" | "uptime24h"),
+        _ => {}
+    }
     if matches!(group, Group::Proton | Group::Matrix) {
         return true;
     }
@@ -548,6 +576,8 @@ fn valid_sensor(row: &Row) -> bool {
 fn valid(rows: &[Row], group: Group) -> bool {
     let mut seen = BTreeSet::new();
     rows.len() <= 768
+        && rows.iter().filter(|r|r.field=="expiry").count()<=1
+        && ["scrapes","slowest","worst"].iter().all(|k|rows.iter().filter(|r|r.field==*k).count()<=8)
         && rows.iter().filter(|r|r.field=="engine").count()<=1
         && rows.iter().filter(|r|r.field=="thermal").count()<=6
         && rows.iter().filter(|r| r.field == "killed").count() <= 10
@@ -570,12 +600,12 @@ fn valid(rows: &[Row], group: Group) -> bool {
                     .label
                     .as_ref()
                     .is_none_or(|s| s.len() <= 256 && !s.chars().any(char::is_control))
-                && row.value.is_none_or(|n| n.is_finite() && (n >= 0. || matches!(row.field.as_str(),"temperature"|"voltage")))
+                && row.value.is_none_or(|n| n.is_finite() && (n >= 0. || matches!(row.field.as_str(),"expiry"|"lagSeconds"|"temperature"|"voltage")))
                 && (row.field=="rx")==row.peer.is_some()
                 && (row.field=="cn")==row.sans.is_some()
                 && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)
                 // Two certs for the same names may coexist during renewal.
-                && (row.field=="cn" || seen.insert((&row.field,&row.chip,&row.label)))
+                && (matches!(row.field.as_str(),"cn"|"scrapes"|"slowest"|"failing"|"worst") || seen.insert((&row.field,&row.chip,&row.label)))
         })
 }
 #[derive(Default)]

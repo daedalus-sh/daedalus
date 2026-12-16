@@ -77,7 +77,14 @@ export function MetricsView({ data: d }: { data: Metrics }) {
         </Board>
 
         <Board title="Slowest scrapes" icon="⏱" span={4}>
-          <BarList items={d.slowestScrapes} tone="muted" empty="nothing measured" />
+          <BarList
+            items={d.slowestScrapes.map((s) => ({
+              ...s,
+              display: `${(s.value * 1000).toFixed(0)} ms`,
+            }))}
+            tone="muted"
+            empty="nothing measured"
+          />
           <p className={FOOT}>
             A scrape that approaches its interval is a target about to start missing samples.
           </p>

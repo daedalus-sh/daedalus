@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 pub mod actions;
 pub mod history;
+mod monitoring;
 pub mod release;
 mod resources;
 pub mod service;

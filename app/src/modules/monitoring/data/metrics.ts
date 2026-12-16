@@ -6,6 +6,13 @@ import { getJson } from '../../../lib/http'
 // ones are dead), the TSDB's size and reach, and the binary's own version.
 
 export type MetricsData = {
+  metricsState?:
+    | 'pending'
+    | {
+        current: 'available' | 'disabled' | 'unavailable'
+        history: 'available' | 'disabled' | 'unavailable'
+      }
+  metricsAsOf?: number
   targetsUp: number | null
   targetsDown: number | null
   /** The targets that are not answering, with whatever they said about it. */
@@ -14,7 +21,7 @@ export type MetricsData = {
   samplesPerSec: number | null
   storageBytes: number | null
   seriesTrend: number[]
-  slowestScrapes: { label: string; value: number; display: string }[]
+  slowestScrapes: { label: string; value: number }[]
   /** How much of the retention window is actually in the TSDB. */
   retention: { days: number | null; oldestDays: number | null }
   /** What the running binary says it is, from `/api/v1/status/buildinfo`. */
@@ -23,19 +30,22 @@ export type MetricsData = {
 }
 
 export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
+  const delegated = ctx.prom.controllerMonitoring === 'metrics'
   const [targets, tsdb, seriesTrend, slowestScrapes, oldest, build] = await Promise.all([
     loadTargets(ctx),
-    ctx.prom.scalars({
-      series: 'prometheus_tsdb_head_series',
-      // Only the float stream: the histogram appender is a second series that
-      // is flat zero here and would double the headline for no reason.
-      samples: 'sum(rate(prometheus_tsdb_head_samples_appended_total{type="float"}[10m]))',
-      storage: 'sum(prometheus_tsdb_storage_blocks_bytes)',
-      retention: 'prometheus_tsdb_retention_limit_seconds',
-    }),
-    ctx.prom.series('prometheus_tsdb_head_series', 7 * 24 * 60, 3600),
-    ctx.prom.bars('topk(8, scrape_duration_seconds)', 'job'),
-    ctx.prom.scalar('prometheus_tsdb_lowest_timestamp_seconds'),
+    delegated
+      ? { series: null, samples: null, storage: null, retention: null }
+      : ctx.prom.scalars({
+          series: 'prometheus_tsdb_head_series',
+          // Only the float stream: the histogram appender is a second series that
+          // is flat zero here and would double the headline for no reason.
+          samples: 'sum(rate(prometheus_tsdb_head_samples_appended_total{type="float"}[10m]))',
+          storage: 'sum(prometheus_tsdb_storage_blocks_bytes)',
+          retention: 'prometheus_tsdb_retention_limit_seconds',
+        }),
+    delegated ? [] : ctx.prom.series('prometheus_tsdb_head_series', 7 * 24 * 60, 3600),
+    delegated ? [] : ctx.prom.bars('topk(8, scrape_duration_seconds)', 'job'),
+    delegated ? null : ctx.prom.scalar('prometheus_tsdb_lowest_timestamp_seconds'),
     // The HTTP API again: the binary's own version is not a metric.
     getJson<{ data?: { version?: string } }>(`${ctx.prom.url()}/api/v1/status/buildinfo`),
   ])
@@ -43,6 +53,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
   const version = build?.data?.version ?? null
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     version,
     // No sameMajor. Prometheus also maintains an LTS line — v3.5.x releases
     // land between the 3.13.x ones — but both are major 3, so the filter would
@@ -56,10 +67,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     samplesPerSec: tsdb.samples,
     storageBytes: tsdb.storage,
     seriesTrend,
-    slowestScrapes: slowestScrapes.map((s) => ({
-      ...s,
-      display: `${(s.value * 1000).toFixed(0)} ms`,
-    })),
+    slowestScrapes,
     retention: {
       days: tsdb.retention === null ? null : tsdb.retention / 86400,
       // How far back data ACTUALLY goes, which is the number that says whether

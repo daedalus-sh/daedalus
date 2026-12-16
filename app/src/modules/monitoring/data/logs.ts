@@ -8,6 +8,8 @@ import { getJson } from '../../../lib/http'
 // — the half that keeps talking when shipping stops.
 
 export type LogsData = {
+  metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
+  metricsAsOf?: number
   lines1h: number | null
   ingestRate: number | null
   byLevel: { label: string; value: number }[]
@@ -63,6 +65,7 @@ function loadLogVolume(ctx: Ctx): Promise<number | null> {
 }
 
 export async function loadLogs(ctx: Ctx): Promise<LogsData> {
+  const delegated = ctx.prom.controllerMonitoring === 'logs'
   const alloyRunning = await imageVersion('alloy')
 
   const [
@@ -79,7 +82,7 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
     alloyGap,
   ] = await Promise.all([
     loadLogVolume(ctx),
-    ctx.prom.scalar('sum(rate(loki_distributor_bytes_received_total[10m]))'),
+    delegated ? null : ctx.prom.scalar('sum(rate(loki_distributor_bytes_received_total[10m]))'),
     ctx.loki.vector('sum by (level) (count_over_time({level=~".+"}[1h]))', 'level'),
     ctx.loki.series('sum(count_over_time({level=~".+"}[1h]))', 24 * 60, 3600),
     ctx.loki.series('sum(count_over_time({level="error"}[1h]))', 24 * 60, 3600),
@@ -89,17 +92,27 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
     ),
     ctx.loki.vector('topk(10, sum by (stack) (count_over_time({stack=~".+"}[24h])))', 'stack'),
     ctx.loki.scalar('sum(count_over_time({stack="adhoc"}[24h])) or vector(0)'),
-    ctx.prom.scalars({
-      lag:
-        'sum(rate(loki_write_entry_propagation_latency_seconds_sum[10m]))' +
-        ' / sum(rate(loki_write_entry_propagation_latency_seconds_count[10m]))',
-      sent: 'sum(rate(loki_write_sent_entries_total[10m]))',
-      journal: 'sum(rate(loki_source_journal_target_lines_total[10m]))',
-      filtered: 'sum(rate(loki_process_dropped_lines_total[10m])) or vector(0)',
-      dropped: 'sum(increase(loki_write_dropped_entries_total[24h]))',
-      retries: 'sum(increase(loki_write_batch_retries_total[24h]))',
-      configOk: 'min(alloy_config_last_load_successful)',
-    }),
+    delegated
+      ? {
+          lag: null,
+          sent: null,
+          journal: null,
+          filtered: null,
+          dropped: null,
+          retries: null,
+          configOk: null,
+        }
+      : ctx.prom.scalars({
+          lag:
+            'sum(rate(loki_write_entry_propagation_latency_seconds_sum[10m]))' +
+            ' / sum(rate(loki_write_entry_propagation_latency_seconds_count[10m]))',
+          sent: 'sum(rate(loki_write_sent_entries_total[10m]))',
+          journal: 'sum(rate(loki_source_journal_target_lines_total[10m]))',
+          filtered: 'sum(rate(loki_process_dropped_lines_total[10m])) or vector(0)',
+          dropped: 'sum(increase(loki_write_dropped_entries_total[24h]))',
+          retries: 'sum(increase(loki_write_batch_retries_total[24h]))',
+          configOk: 'min(alloy_config_last_load_successful)',
+        }),
     getJson<{ version?: string }>(`${ctx.loki.url()}/loki/api/v1/status/buildinfo`),
     versionGap('grafana/alloy', alloyRunning.version),
   ])
@@ -107,6 +120,7 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
   const lokiVersion = lokiBuild?.version ?? null
 
   return {
+    ...(delegated ? { metricsState: 'pending' as const } : {}),
     loki: {
       version: lokiVersion,
       // Same interleaved release lines as Grafana's own repo — 3.7.x and

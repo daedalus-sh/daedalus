@@ -41,6 +41,9 @@ const selections = [
   ['system', 'build-', 'build', 'build'],
   ['communications', 'matrix-', 'matrix', 'matrix'],
   ['communications', 'proton-', 'proton', 'proton'],
+  ['monitoring', 'monitor-metrics-', 'metrics', 'monitor-metrics'],
+  ['monitoring', 'monitor-logs-', 'logs', 'monitor-logs'],
+  ['monitoring', 'monitor-probes-', 'probes', 'monitor-probes'],
   ['system', 'host-', 'host', 'host'],
   ['system', 'memory-', 'memory', 'memory'],
   ['system', 'disks-', 'disks', 'disks'],
@@ -69,6 +72,16 @@ export const controllerCurrent = () => hasInput('current', 'general')
 export function controllerResources() {
   const tab = metricInputs.getStore()
   return tab === 'matrix' || tab === 'proton' ? tab : undefined
+}
+export function controllerMonitoring() {
+  const tab = metricInputs.getStore()
+  return tab === 'monitor-metrics'
+    ? 'metrics'
+    : tab === 'monitor-probes'
+      ? 'probes'
+      : tab === 'monitor-logs'
+        ? 'logs'
+        : undefined
 }
 export function controllerSystem() {
   const tab = metricInputs.getStore()

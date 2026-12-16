@@ -10,6 +10,7 @@ pub const RESPONSE: usize = 96 * 1024;
 pub enum Chart {
     Matrix,
     Proton,
+    Metrics,
     Host,
     Line,
     Wire,
@@ -31,6 +32,12 @@ impl Chart {
         match self {
             Matrix => (b"MTRXHST\n", 3600, 120, super::resources::MATRIX.history),
             Proton => (b"PRTNHST\n", 3600, 120, super::resources::PROTON.history),
+            Metrics => (
+                b"SERIES7\n",
+                604800,
+                3600,
+                &[("seriesTrend", "prometheus_tsdb_head_series")],
+            ),
             Outbound => (
                 b"EXITDAY\n",
                 14 * 86400,
@@ -156,7 +163,7 @@ impl History {
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
-            Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept,
+            Metrics, Proton, Matrix, Host, Line, Wire, Proxy, Hops, Inbound, Outbound, Intercept,
         ]
         .into_iter()
         .find_map(|chart| super::decode(chart.spec().0, frame, now).map(|end| Self(chart, end)))
