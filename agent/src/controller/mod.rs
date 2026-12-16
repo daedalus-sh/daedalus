@@ -11,5 +11,6 @@ pub mod machines;
 pub mod metrics_page;
 pub mod providers;
 pub mod root;
+pub mod roster;
 pub mod rotation;
 pub mod session_host;

@@ -753,7 +753,7 @@ fn checked_name(id: &str, name: &str) -> Result<(), ApiError> {
 /// runner release is one of GitHub's (runners/ `check_pin`). An approved
 /// entry without a policy gets `Policy::default()`; a revoked one's policy
 /// is kept unused.
-fn desired_entries(
+pub(super) fn desired_entries(
     set: wire::SetDesired,
 ) -> Result<Vec<crate::controller::link::DesiredEntry>, ApiError> {
     let mut seen = std::collections::HashSet::new();

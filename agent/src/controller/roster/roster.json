@@ -1,0 +1,734 @@
+{
+  "now": 1800000000000,
+  "records": [
+    {
+      "id": "72cd6e8422c407fb",
+      "publicKey": "0101010101010101010101010101010101010101010101010101010101010101",
+      "os": "macos",
+      "hostname": "Alex’s MacBook Pro (2)",
+      "arch": "arm64",
+      "device": null,
+      "policy": {
+        "displayName": "  Laptop  ",
+        "santree": true,
+        "claudeWorkdir": "  /example  ",
+        "runners": true,
+        "runnersParallel": 9,
+        "providers": {
+          "lemonade": {
+            "offer": true,
+            "port": 1234
+          }
+        }
+      },
+      "state": "approved",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "lanIp": "192.0.2.5",
+      "firstSeenAt": "2027-01-15T07:53:21.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "agentVersion": "1.0",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policyChangedBy": null,
+      "policyChangedAt": null
+    },
+    {
+      "id": "75877bb41d393b5f",
+      "publicKey": "0202020202020202020202020202020202020202020202020202020202020202",
+      "os": "ios",
+      "hostname": "Phone",
+      "arch": "arm64",
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null
+      },
+      "policy": {
+        "name": "phone",
+        "runners": true,
+        "awakeHold": true,
+        "santree": true,
+        "providers": {
+          "lemonade": {
+            "offer": true
+          }
+        }
+      },
+      "state": "approved",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:22.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "agentVersion": "1.0",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policyChangedBy": null,
+      "policyChangedAt": null
+    },
+    {
+      "id": "648aa5c579fb30f3",
+      "publicKey": "0303030303030303030303030303030303030303030303030303030303030303",
+      "os": "ipados",
+      "hostname": "Tablet",
+      "arch": "arm64",
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": [
+          {
+            "kind": "watch",
+            "name": "Watch",
+            "model": null,
+            "osVersion": "10",
+            "osBuild": null,
+            "battery": {
+              "percent": 52,
+              "charging": false
+            },
+            "storage": null,
+            "at": "2027-01-15T07:56:40.000Z"
+          }
+        ]
+      },
+      "policy": {},
+      "state": "approved",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:23.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "agentVersion": "1.0",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policyChangedBy": null,
+      "policyChangedAt": null
+    },
+    {
+      "id": "9f4fb68f3e1dac82",
+      "publicKey": "0404040404040404040404040404040404040404040404040404040404040404",
+      "os": "windows",
+      "hostname": "PC",
+      "arch": "arm64",
+      "device": null,
+      "policy": {},
+      "state": "revoked",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:24.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "agentVersion": "1.0",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": "2027-01-15T07:59:58.000Z",
+      "policyChangedBy": null,
+      "policyChangedAt": null
+    }
+  ],
+  "live": {
+    "id": "72cd6e8422c407fb",
+    "connected": true,
+    "agent_version": "2.0",
+    "lan_ip": "192.0.2.1",
+    "last_seen": "2027-01-15T07:59:58.750Z"
+  },
+  "desired": [
+    {
+      "id": "648aa5c579fb30f3",
+      "public_key": "0303030303030303030303030303030303030303030303030303030303030303",
+      "state": "approved",
+      "policy": {
+        "policy": {
+          "awake_hold": false,
+          "claude_remote_control": false,
+          "santree": false,
+          "providers": {
+            "lemonade": {
+              "port": 13305,
+              "allowed_origins": [
+                "http://tablet.home.arpa:13305",
+                "https://lemonade-tablet.example.test"
+              ]
+            }
+          }
+        },
+        "offer_lemonade": false,
+        "alert_link": false
+      },
+      "kind": "light"
+    },
+    {
+      "id": "72cd6e8422c407fb",
+      "public_key": "0101010101010101010101010101010101010101010101010101010101010101",
+      "state": "approved",
+      "policy": {
+        "policy": {
+          "awake_hold": true,
+          "claude_remote_control": true,
+          "claude_workdir": "/example",
+          "santree": true,
+          "providers": {
+            "lemonade": {
+              "port": 1234,
+              "allowed_origins": [
+                "http://alexs-macbook-pro-2.home.arpa:1234",
+                "http://192.0.2.5:1234",
+                "https://lemonade-alexs-macbook-pro-2.example.test"
+              ]
+            }
+          },
+          "runners": {
+            "enabled": true,
+            "parallel": 4
+          }
+        },
+        "offer_lemonade": true,
+        "alert_link": true
+      },
+      "name": "Laptop"
+    },
+    {
+      "id": "75877bb41d393b5f",
+      "public_key": "0202020202020202020202020202020202020202020202020202020202020202",
+      "state": "approved",
+      "policy": {
+        "policy": {
+          "awake_hold": false,
+          "claude_remote_control": false,
+          "santree": false,
+          "providers": {
+            "lemonade": {
+              "port": 13305,
+              "allowed_origins": [
+                "http://phone.home.arpa:13305",
+                "https://lemonade-phone.example.test"
+              ]
+            }
+          }
+        },
+        "offer_lemonade": false,
+        "alert_link": false
+      },
+      "kind": "light"
+    },
+    {
+      "id": "9f4fb68f3e1dac82",
+      "public_key": "0404040404040404040404040404040404040404040404040404040404040404",
+      "state": "revoked"
+    }
+  ],
+  "offline": [
+    {
+      "id": "72cd6e8422c407fb",
+      "publicKey": "0101010101010101010101010101010101010101010101010101010101010101",
+      "fingerprint": "72cd:6e84:22c4:07fb:6d09:8690:f113:0b7d:ed7e:c2f7:f5e1:d30b:d9d5:21f0:1536:3793",
+      "state": "approved",
+      "hostname": "Alex’s MacBook Pro (2)",
+      "name": "Laptop",
+      "netName": "alexs-macbook-pro-2",
+      "namedByHousehold": true,
+      "os": "macos",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "lanIp": "192.0.2.5",
+      "firstSeenAt": "2027-01-15T07:53:21.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "displayName": "  Laptop  ",
+        "santree": true,
+        "claudeWorkdir": "  /example  ",
+        "runners": true,
+        "runnersParallel": 9,
+        "providers": {
+          "lemonade": {
+            "offer": true,
+            "port": 1234
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": null,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": false,
+      "device": null
+    },
+    {
+      "id": "75877bb41d393b5f",
+      "publicKey": "0202020202020202020202020202020202020202020202020202020202020202",
+      "fingerprint": "7587:7bb4:1d39:3b5f:b845:5ce6:0ecd:8dda:001d:0631:6496:b14d:fa7f:8956:56ee:ca4a",
+      "state": "approved",
+      "hostname": "Phone",
+      "name": "Phone",
+      "netName": "phone",
+      "namedByHousehold": false,
+      "os": "ios",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:22.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "name": "phone",
+        "runners": true,
+        "awakeHold": true,
+        "santree": true,
+        "providers": {
+          "lemonade": {
+            "offer": true
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": null,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": []
+      }
+    },
+    {
+      "id": "648aa5c579fb30f3",
+      "publicKey": "0303030303030303030303030303030303030303030303030303030303030303",
+      "fingerprint": "648a:a5c5:79fb:30f3:8af7:44d9:7d6e:c840:c7a9:1277:a499:a0d7:80f3:e731:4eca:090b",
+      "state": "approved",
+      "hostname": "Tablet",
+      "name": "Tablet",
+      "netName": "tablet",
+      "namedByHousehold": false,
+      "os": "ipados",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:23.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": null,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": [
+          {
+            "kind": "watch",
+            "name": "Watch",
+            "model": null,
+            "osVersion": "10",
+            "osBuild": null,
+            "battery": {
+              "percent": 52,
+              "charging": false
+            },
+            "storage": null,
+            "at": "2027-01-15T07:56:40.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "9f4fb68f3e1dac82",
+      "publicKey": "0404040404040404040404040404040404040404040404040404040404040404",
+      "fingerprint": "9f4f:b68f:3e1d:ac82:202f:9aa5:81ce:0bbf:1f76:5df0:e9ac:3c8c:57e2:0f68:5aba:b8ed",
+      "state": "revoked",
+      "hostname": "PC",
+      "name": "PC",
+      "netName": "pc",
+      "namedByHousehold": false,
+      "os": "windows",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:24.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": "2027-01-15T07:59:58.000Z",
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": null,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": false,
+      "device": null
+    }
+  ],
+  "empty": [
+    {
+      "id": "72cd6e8422c407fb",
+      "publicKey": "0101010101010101010101010101010101010101010101010101010101010101",
+      "fingerprint": "72cd:6e84:22c4:07fb:6d09:8690:f113:0b7d:ed7e:c2f7:f5e1:d30b:d9d5:21f0:1536:3793",
+      "state": "approved",
+      "hostname": "Alex’s MacBook Pro (2)",
+      "name": "Laptop",
+      "netName": "alexs-macbook-pro-2",
+      "namedByHousehold": true,
+      "os": "macos",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "lanIp": "192.0.2.5",
+      "firstSeenAt": "2027-01-15T07:53:21.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "displayName": "  Laptop  ",
+        "santree": true,
+        "claudeWorkdir": "  /example  ",
+        "runners": true,
+        "runnersParallel": 9,
+        "providers": {
+          "lemonade": {
+            "offer": true,
+            "port": 1234
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": false,
+      "device": null
+    },
+    {
+      "id": "75877bb41d393b5f",
+      "publicKey": "0202020202020202020202020202020202020202020202020202020202020202",
+      "fingerprint": "7587:7bb4:1d39:3b5f:b845:5ce6:0ecd:8dda:001d:0631:6496:b14d:fa7f:8956:56ee:ca4a",
+      "state": "approved",
+      "hostname": "Phone",
+      "name": "Phone",
+      "netName": "phone",
+      "namedByHousehold": false,
+      "os": "ios",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:22.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "name": "phone",
+        "runners": true,
+        "awakeHold": true,
+        "santree": true,
+        "providers": {
+          "lemonade": {
+            "offer": true
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": []
+      }
+    },
+    {
+      "id": "648aa5c579fb30f3",
+      "publicKey": "0303030303030303030303030303030303030303030303030303030303030303",
+      "fingerprint": "648a:a5c5:79fb:30f3:8af7:44d9:7d6e:c840:c7a9:1277:a499:a0d7:80f3:e731:4eca:090b",
+      "state": "approved",
+      "hostname": "Tablet",
+      "name": "Tablet",
+      "netName": "tablet",
+      "namedByHousehold": false,
+      "os": "ipados",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:23.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": [
+          {
+            "kind": "watch",
+            "name": "Watch",
+            "model": null,
+            "osVersion": "10",
+            "osBuild": null,
+            "battery": {
+              "percent": 52,
+              "charging": false
+            },
+            "storage": null,
+            "at": "2027-01-15T07:56:40.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "9f4fb68f3e1dac82",
+      "publicKey": "0404040404040404040404040404040404040404040404040404040404040404",
+      "fingerprint": "9f4f:b68f:3e1d:ac82:202f:9aa5:81ce:0bbf:1f76:5df0:e9ac:3c8c:57e2:0f68:5aba:b8ed",
+      "state": "revoked",
+      "hostname": "PC",
+      "name": "PC",
+      "netName": "pc",
+      "namedByHousehold": false,
+      "os": "windows",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:24.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": "2027-01-15T07:59:58.000Z",
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": false,
+      "device": null
+    }
+  ],
+  "online": [
+    {
+      "id": "72cd6e8422c407fb",
+      "publicKey": "0101010101010101010101010101010101010101010101010101010101010101",
+      "fingerprint": "72cd:6e84:22c4:07fb:6d09:8690:f113:0b7d:ed7e:c2f7:f5e1:d30b:d9d5:21f0:1536:3793",
+      "state": "approved",
+      "hostname": "Alex’s MacBook Pro (2)",
+      "name": "Laptop",
+      "netName": "alexs-macbook-pro-2",
+      "namedByHousehold": true,
+      "os": "macos",
+      "arch": "arm64",
+      "agentVersion": "2.0",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "lanIp": "192.0.2.1",
+      "firstSeenAt": "2027-01-15T07:53:21.000Z",
+      "lastSeenAt": "2027-01-15T07:59:58.750Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "displayName": "  Laptop  ",
+        "santree": true,
+        "claudeWorkdir": "  /example  ",
+        "runners": true,
+        "runnersParallel": 9,
+        "providers": {
+          "lemonade": {
+            "offer": true,
+            "port": 1234
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": true,
+      "claude": null,
+      "lastSeenAgo": 1.25,
+      "light": false,
+      "device": null
+    },
+    {
+      "id": "75877bb41d393b5f",
+      "publicKey": "0202020202020202020202020202020202020202020202020202020202020202",
+      "fingerprint": "7587:7bb4:1d39:3b5f:b845:5ce6:0ecd:8dda:001d:0631:6496:b14d:fa7f:8956:56ee:ca4a",
+      "state": "approved",
+      "hostname": "Phone",
+      "name": "Phone",
+      "netName": "phone",
+      "namedByHousehold": false,
+      "os": "ios",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:22.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {
+        "name": "phone",
+        "runners": true,
+        "awakeHold": true,
+        "santree": true,
+        "providers": {
+          "lemonade": {
+            "offer": true
+          }
+        }
+      },
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": []
+      }
+    },
+    {
+      "id": "648aa5c579fb30f3",
+      "publicKey": "0303030303030303030303030303030303030303030303030303030303030303",
+      "fingerprint": "648a:a5c5:79fb:30f3:8af7:44d9:7d6e:c840:c7a9:1277:a499:a0d7:80f3:e731:4eca:090b",
+      "state": "approved",
+      "hostname": "Tablet",
+      "name": "Tablet",
+      "netName": "tablet",
+      "namedByHousehold": false,
+      "os": "ipados",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:23.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": null,
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": true,
+      "device": {
+        "at": "2027-01-15T07:57:30.000Z",
+        "model": "Phone",
+        "osVersion": "18",
+        "appVersion": null,
+        "storage": null,
+        "battery": null,
+        "memoryBytes": null,
+        "accessories": [
+          {
+            "kind": "watch",
+            "name": "Watch",
+            "model": null,
+            "osVersion": "10",
+            "osBuild": null,
+            "battery": {
+              "percent": 52,
+              "charging": false
+            },
+            "storage": null,
+            "at": "2027-01-15T07:56:40.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "9f4fb68f3e1dac82",
+      "publicKey": "0404040404040404040404040404040404040404040404040404040404040404",
+      "fingerprint": "9f4f:b68f:3e1d:ac82:202f:9aa5:81ce:0bbf:1f76:5df0:e9ac:3c8c:57e2:0f68:5aba:b8ed",
+      "state": "revoked",
+      "hostname": "PC",
+      "name": "PC",
+      "netName": "pc",
+      "namedByHousehold": false,
+      "os": "windows",
+      "arch": "arm64",
+      "agentVersion": "1.0",
+      "mac": null,
+      "lanIp": null,
+      "firstSeenAt": "2027-01-15T07:53:24.000Z",
+      "lastSeenAt": "2027-01-15T07:58:20.000Z",
+      "approvedAt": "2027-01-15T07:55:00.000Z",
+      "approvedBy": "owner",
+      "revokedAt": "2027-01-15T07:59:58.000Z",
+      "policy": {},
+      "policyChangedBy": null,
+      "policyChangedAt": null,
+      "connected": false,
+      "claude": null,
+      "lastSeenAgo": 100,
+      "light": false,
+      "device": null
+    }
+  ]
+}
