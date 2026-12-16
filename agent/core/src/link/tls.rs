@@ -385,6 +385,12 @@ pub struct Tls {
     meter: Option<Arc<dyn Meter>>,
 }
 
+// A signal can interrupt a socket read at any point, including after the
+// handshake. Yield to the caller's deadline check with the TLS state intact.
+fn transient_read(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::Interrupted || is_timeout(e)
+}
+
 fn is_timeout(e: &io::Error) -> bool {
     matches!(
         e.kind(),
@@ -449,7 +455,7 @@ impl Tls {
                 // A signal that interrupted the read (a child of this
                 // process ending) is not the peer's failure: the deadline
                 // above still holds.
-                Err(e) if is_timeout(&e) || e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) if transient_read(&e) => continue,
                 Err(e) => return Err(e),
             }
             if let Err(e) = conn.process_new_packets() {
@@ -557,7 +563,7 @@ impl Tls {
             match self.conn.read_tls(&mut self.sock) {
                 Ok(0) => return Ok(Recv::Closed),
                 Ok(_) => {}
-                Err(e) if is_timeout(&e) => return Ok(Recv::Idle),
+                Err(e) if transient_read(&e) => return Ok(Recv::Idle),
                 Err(e) => return Err(e),
             }
             self.conn.process_new_packets().map_err(invalid)?;
@@ -646,6 +652,17 @@ impl Tls {
 mod tests {
     use super::*;
     use std::net::{TcpListener, TcpStream};
+
+    #[test]
+    fn a_signal_during_a_read_yields_without_disconnecting() {
+        use io::ErrorKind::*;
+        for kind in [Interrupted, WouldBlock, TimedOut] {
+            assert!(transient_read(&kind.into()));
+        }
+        for kind in [ConnectionReset, UnexpectedEof, InvalidData] {
+            assert!(!transient_read(&kind.into()));
+        }
+    }
 
     /// A connected client and server over loopback; `pin` is what the
     /// client expects of the server's key.

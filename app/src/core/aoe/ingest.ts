@@ -117,6 +117,18 @@ export async function held(key: string): Promise<Held | undefined> {
   return g
 }
 
+// The node numbers operations consecutively within each batch. In
+// particular, reject malformed resets before deleting a saved recording.
+export function validBatch(first: number, ops: Op[]): boolean {
+  return (
+    Number.isInteger(first) &&
+    first >= 0 &&
+    ops.length > 0 &&
+    first + ops.length <= 2_147_483_647 &&
+    ops.every((op, i) => op?.i === first + i)
+  )
+}
+
 async function handle(id: string, f: AoeFrame): Promise<void> {
   const r = await repo()
   const s = slot()
@@ -148,18 +160,17 @@ async function handle(id: string, f: AoeFrame): Promise<void> {
   if (f.kind === 'ops') {
     const first = typeof body.first === 'number' ? body.first : null
     const ops = Array.isArray(body.ops) ? (body.ops as Op[]) : null
-    if (first === null || ops === null || ops.length === 0) return
+    if (first === null || ops === null || !validBatch(first, ops)) return
     // The game's row first: a batch can outrun its `game` frame's write.
     if ((await r.getGame(f.key)) === undefined) await r.putGame(f.key, { nodeId: id })
     const g = await held(f.key)
     await r.putOps(f.key, first, ops)
     if (g === undefined) return
-    if (first === 0) g.ops = []
-    // A batch sent twice (a reconnect mid-batch) replaces its first sending.
-    let keep = g.ops.length
-    while (keep > 0 && (g.ops[keep - 1]?.i ?? -1) >= first) keep--
-    g.ops.length = keep
-    g.ops.push(...ops)
+    // On a nonzero replay Postgres replaces only the matching row. Reload
+    // that rare case so later persisted batches stay visible in memory too.
+    if (first === 0) g.ops = ops
+    else if ((g.ops.at(-1)?.i ?? -1) >= first) g.ops = (await r.opsOf(f.key)) as Op[]
+    else g.ops.push(...ops)
     g.heardAt = Date.now()
     return
   }

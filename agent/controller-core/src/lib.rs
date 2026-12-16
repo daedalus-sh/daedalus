@@ -76,6 +76,7 @@ mod tests {
     }
 }
 
+pub mod games;
 pub mod gateway;
 pub mod operations;
 pub mod placement;

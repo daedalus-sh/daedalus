@@ -55,13 +55,23 @@ export function apply(base: unknown, d: Diff): unknown {
       continue
     }
     const parent = reach(root, path.slice(0, -1))
-    if (parent !== undefined)
-      (parent as Record<string | number, unknown>)[path[path.length - 1] as string | number] =
-        structuredClone(value)
+    const key = path.at(-1)
+    if (Array.isArray(parent) && typeof key === 'number' && Object.hasOwn(parent, key)) {
+      parent[key] = structuredClone(value)
+    } else if (isObject(parent) && typeof key === 'string') {
+      // JSON keys are data, including keys otherwise handled by inherited setters.
+      Object.defineProperty(parent, key, {
+        value: structuredClone(value),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
   }
   for (const path of d.del) {
     const parent = reach(root, path.slice(0, -1))
-    if (isObject(parent)) delete parent[String(path[path.length - 1])]
+    const key = path.at(-1)
+    if (isObject(parent) && typeof key === 'string') delete parent[key]
   }
   return root
 }
@@ -69,7 +79,8 @@ export function apply(base: unknown, d: Diff): unknown {
 function reach(root: unknown, path: Path): unknown {
   let at: unknown = root
   for (const k of path) {
-    if (typeof at !== 'object' || at === null) return undefined
+    if (typeof at !== 'object' || at === null || !Object.hasOwn(at, k)) return undefined
+    if (Array.isArray(at) !== (typeof k === 'number')) return undefined
     at = (at as Record<string | number, unknown>)[k]
   }
   return typeof at === 'object' && at !== null ? at : undefined

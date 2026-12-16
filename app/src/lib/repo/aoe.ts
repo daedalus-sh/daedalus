@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
-import { db } from '../../host/db'
+import { db, type Executor } from '../../host/db'
 import { aoeClients, aoeGames, aoeNames, aoeOps } from '../../host/schema'
 
 // The Age of Empires tables' rows (host/schema.ts says what each keeps;
@@ -59,11 +59,19 @@ export async function listGames(limit: number) {
  * second sending with other batch boundaries leaves no stale rows.
  */
 export async function putOps(key: string, first: number, ops: unknown[]): Promise<void> {
-  if (first === 0) await db.delete(aoeOps).where(eq(aoeOps.key, key))
-  await db
-    .insert(aoeOps)
-    .values({ key, first, count: ops.length, ops })
-    .onConflictDoUpdate({ target: [aoeOps.key, aoeOps.first], set: { count: ops.length, ops } })
+  const save = (executor: Executor) =>
+    executor
+      .insert(aoeOps)
+      .values({ key, first, count: ops.length, ops })
+      .onConflictDoUpdate({ target: [aoeOps.key, aoeOps.first], set: { count: ops.length, ops } })
+  if (first === 0) {
+    await db.transaction(async (tx) => {
+      await tx.delete(aoeOps).where(eq(aoeOps.key, key))
+      await save(tx)
+    })
+  } else {
+    await save(db)
+  }
 }
 
 /** Every operation of a game, in order. */

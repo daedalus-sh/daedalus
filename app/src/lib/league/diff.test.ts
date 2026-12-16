@@ -36,6 +36,15 @@ describe('league diff', () => {
     expect(a.gameData.gameTime).toBe(61.2)
   })
 
+  it('round trips reserved JSON keys as ordinary data', () => {
+    const target: unknown = JSON.parse('{"__proto__":{"n":1},"constructor":2}')
+    const result = apply({}, diff({}, target))
+    expect(result).toStrictEqual(target)
+    expect(Object.getPrototypeOf(result as object)).toBe(Object.prototype)
+    expect(apply([], { set: [[['length'], 900]], del: [] })).toEqual([])
+    expect(apply({ a: [1] }, { set: [[['a', 1], 2]], del: [] })).toEqual({ a: [1] })
+  })
+
   it('names only what moved', () => {
     const d = diff(a, b)
     expect(d.set.map(([p]) => p.join('.'))).toEqual([
