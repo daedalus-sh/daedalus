@@ -141,7 +141,11 @@ export function ApplyBar({
         <div className="min-w-0 flex-[1_1_20rem] text-[0.87rem] max-[40rem]:basis-full">
           {running ? (
             <>
-              <strong>Applying…</strong>
+              <strong aria-live="polite">
+                {status.state === 'running' && status.phase === 'waiting'
+                  ? 'Queued for the server. Apply will start automatically when the configuration is free.'
+                  : 'Applying…'}
+              </strong>
               <ol className="ml-3.5 inline-flex max-w-full list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-muted-foreground text-xs max-[40rem]:mt-1 max-[40rem]:ml-0 max-[40rem]:flex">
                 {phases.map((p, i) => (
                   <li
