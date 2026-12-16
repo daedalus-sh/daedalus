@@ -28,6 +28,7 @@ const CHALLENGE: &str = "x-controller-daily";
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    node_cpu: Option<PathBuf>,
     roster: Option<PathBuf>,
     app_overview: Option<PathBuf>,
     app_database: Option<PathBuf>,
@@ -45,6 +46,7 @@ impl Inputs {
     pub(super) fn configured() -> Self {
         let socket = |name: &str| env::var_os(format!("DAEDALUS_{name}_SOCKET")).map(PathBuf::from);
         Self {
+            node_cpu: socket("NODE_CPU"),
             roster: socket("APP_STATUS"),
             app_overview: socket("APP_OVERVIEW"),
             app_database: socket("APP_DATABASE"),

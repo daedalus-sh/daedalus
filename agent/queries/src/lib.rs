@@ -22,7 +22,7 @@ pub enum StorageRoot {
 }
 fn encoded_group(
     queries: &[(&str, &str)],
-    app: Option<scope::Name>,
+    label: Option<scope::Name>,
     root: Option<StorageRoot>,
     resolve: impl FnOnce(StorageRoot) -> Option<String>,
 ) -> Option<String> {
@@ -32,8 +32,8 @@ fn encoded_group(
         .map(|(key, expr)| format!(r#"label_replace(({expr}),"projection","{key}","","")"#))
         .collect::<Vec<_>>()
         .join(" or ");
-    let query = match (app, query.contains("@app")) {
-        (Some(name), true) => query.replace("@app", name.label()),
+    let query = match (label, query.contains("@scope")) {
+        (Some(name), true) => query.replace("@scope", name.label()),
         (None, false) => query,
         _ => return None,
     };

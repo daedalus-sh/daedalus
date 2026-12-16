@@ -12,6 +12,7 @@ pub enum Chart {
     Hermes,
     Proton,
     Metrics,
+    Node(super::scope::Name),
     App(super::scope::Name),
     AppDb(super::scope::Name),
     Players,
@@ -44,8 +45,9 @@ impl Chart {
                 3600,
                 &[("seriesTrend", "prometheus_tsdb_head_series")],
             ),
+            Node(_)=>(b"NODECPU\n",21600,120,&[("cpu",r#"daedalus_agent_cpu_usage_percent{node="@scope"}"#)]),
             App(_)=>(b"APP:USE\n",3600,120,super::resources::APP.history),
-            AppDb(_)=>(b"APP:DBH\n",30*86400,43200,&[("sizeTrend",r#"pg_database_size_bytes{datname="@app"}"#)]),
+            AppDb(_)=>(b"APP:DBH\n",30*86400,43200,&[("sizeTrend",r#"pg_database_size_bytes{datname="@scope"}"#)]),
             Players=>(b"PLAYERS\n",86400,300,&[("online","max(minecraft_status_players_online_count)")]),
             Library=>(b"TVMONTH\n",30*86400,43200,&[("growth","node_filesystem_size_bytes{mountpoint=@mount} - node_filesystem_avail_bytes{mountpoint=@mount}")]),
             Outbound => (
@@ -173,9 +175,14 @@ impl History {
     }
     pub fn scope(self) -> Option<super::scope::Name> {
         match self.0 {
-            App(name) | AppDb(name) => Some(name),
+            Node(name) | App(name) | AppDb(name) => Some(name),
             _ => None,
         }
+    }
+    pub fn decode_node(frame: [u8; 16], now: u64, name: super::scope::Name) -> Option<Self> {
+        let id = super::scope::Name::node(name.label())?;
+        let chart = Node(id);
+        Some(Self(chart, super::decode(chart.spec().0, frame, now)?))
     }
     pub fn decode_app(frame: [u8; 16], now: u64, name: super::scope::Name) -> Option<Self> {
         [App(name), AppDb(name)].into_iter().find_map(|chart| {
@@ -200,6 +207,9 @@ impl History {
         self,
         resolve: impl FnOnce(super::StorageRoot) -> Option<String>,
     ) -> Option<String> {
+        if let Node(name) = self.0 {
+            super::scope::Name::node(name.label())?;
+        }
         let (_, width, step, queries) = self.0.spec();
         let root = matches!(self.0, Library).then_some(super::StorageRoot::Tv);
         let query = super::encoded_group(queries, self.scope(), root, resolve)?;

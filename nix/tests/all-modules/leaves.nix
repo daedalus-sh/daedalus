@@ -36,6 +36,7 @@
       "app.database.metrics"
       "app.vpn.metrics"
       "app.status.metrics"
+      "machine.cpu.history"
       "shell.status.metrics"
       "media.jellyfin.storage"
       "system.host.metrics"

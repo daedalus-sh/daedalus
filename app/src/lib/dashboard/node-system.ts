@@ -80,11 +80,14 @@ export async function loadNodeSystem(
   // One read: the machine, its status, its full telemetry and its providers.
   // The spark does not need the machine: it is what the box has scraped,
   // and a machine that is asleep still has a history.
+  const selected = ctx.prom.controllerMetric === 'node-cpu'
   const [read, cpuSpark] = await Promise.all([
     readNode(ctx, id, true),
-    ctx.prom
-      .series(`daedalus_agent_cpu_usage_percent{node=${ctx.prom.quote(id)}}`, 6 * 60, 120)
-      .catch(() => []),
+    selected
+      ? []
+      : ctx.prom
+          .series(`daedalus_agent_cpu_usage_percent{node=${ctx.prom.quote(id)}}`, 6 * 60, 120)
+          .catch(() => []),
   ])
   const node = await getNode(id, read)
   if (node === null) return null
@@ -107,6 +110,7 @@ export async function loadNodeSystem(
     ios,
     accessories,
     cpuSpark,
+    ...(selected ? { metricsState: 'pending' } : {}),
   }
   if (d === null) return { ...none, error: read.error }
   if (d.status === null) {

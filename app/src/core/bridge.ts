@@ -60,7 +60,20 @@ const selections = [
   ['system', 'disks-', 'disks', 'disks'],
   ['database', 'garage-', 'garage', 'garage'],
 ] as const
-export function registrySelection(id: string, input: unknown, challenge: string) {
+export function directMetricSelection(id: string, input: unknown, challenge: string) {
+  if (
+    id === 'machine.report' &&
+    isRecord(input) &&
+    typeof input.id === 'string' &&
+    /^[0-9a-f]{16}$/.test(input.id) &&
+    Object.entries(input).every(
+      ([key, v]) =>
+        key === 'id' ||
+        (['board', 'browsers', 'macos', 'ios'].includes(key) && typeof v === 'boolean'),
+    ) &&
+    /^node-cpu-[0-9a-f]{32}$/.test(challenge)
+  )
+    return 'node-cpu'
   if (
     id === 'apps.list' &&
     (input === undefined || input === null) &&
@@ -97,7 +110,7 @@ export function registrySelection(id: string, input: unknown, challenge: string)
 }
 type MetricInputs =
   | (typeof selections)[number][3]
-  | NonNullable<ReturnType<typeof registrySelection>>
+  | NonNullable<ReturnType<typeof directMetricSelection>>
 export function metricSelection(challenge: string, module: unknown, tab: unknown) {
   if (!/^[a-f0-9]{32}$/.test(challenge.slice(-32))) return undefined
   const prefix = challenge.slice(0, -32)

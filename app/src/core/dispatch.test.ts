@@ -5,7 +5,7 @@ import {
   controllerHistory,
   controllerMetric,
   controllerSummary,
-  registrySelection,
+  directMetricSelection,
   runOnControllerSocket,
 } from './bridge'
 import { dispatch } from './dispatch'
@@ -43,34 +43,34 @@ function call(id: string, revision = 'one', required = 'owner') {
 
 it('requires exact no-argument registry operations and distinct challenges', () => {
   const challenge = 'registry-images-' + 'a'.repeat(32)
-  expect(registrySelection('registry.images_tab', undefined, challenge)).toBe('registry-images')
-  expect(registrySelection('registry.packages_tab', null, challenge)).toBeUndefined()
-  expect(registrySelection('registry.images_tab', {}, challenge)).toBeUndefined()
-  expect(registrySelection('tab.read', null, challenge)).toBeUndefined()
+  expect(directMetricSelection('registry.images_tab', undefined, challenge)).toBe('registry-images')
+  expect(directMetricSelection('registry.packages_tab', null, challenge)).toBeUndefined()
+  expect(directMetricSelection('registry.images_tab', {}, challenge)).toBeUndefined()
+  expect(directMetricSelection('tab.read', null, challenge)).toBeUndefined()
   expect(
-    registrySelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
+    directMetricSelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
   ).toBe('registry-packages')
 })
 it('keeps registry lists and single app scopes distinct', () => {
   const nonce = 'b'.repeat(32)
   const list = 'apps-list-' + nonce
   const detail = 'apps-get-' + nonce
-  expect(registrySelection('apps.list', undefined, list)).toBe('apps-list')
-  expect(registrySelection('apps.list', {}, list)).toBeUndefined()
-  expect(registrySelection('apps.list', undefined, detail)).toBeUndefined()
-  expect(registrySelection('apps.get', { name: 'demo' }, detail)).toBe('apps-get')
-  expect(registrySelection('apps.get', { name: 'demo' }, list)).toBeUndefined()
-  expect(registrySelection('apps.get', { name: 'other|demo' }, detail)).toBeUndefined()
-  expect(registrySelection('apps.get', { name: 'demo', extra: true }, detail)).toBeUndefined()
+  expect(directMetricSelection('apps.list', undefined, list)).toBe('apps-list')
+  expect(directMetricSelection('apps.list', {}, list)).toBeUndefined()
+  expect(directMetricSelection('apps.list', undefined, detail)).toBeUndefined()
+  expect(directMetricSelection('apps.get', { name: 'demo' }, detail)).toBe('apps-get')
+  expect(directMetricSelection('apps.get', { name: 'demo' }, list)).toBeUndefined()
+  expect(directMetricSelection('apps.get', { name: 'other|demo' }, detail)).toBeUndefined()
+  expect(directMetricSelection('apps.get', { name: 'demo', extra: true }, detail)).toBeUndefined()
 })
 it('binds app metrics to the exact validated tab', () => {
   const input = { tab: 'overview', name: 'demo', accessWindow: '7d' }
   const challenge = 'app-overview-' + 'b'.repeat(32)
-  const run = (data: unknown) => registrySelection('registry.app_tab', data, challenge)
+  const run = (data: unknown) => directMetricSelection('registry.app_tab', data, challenge)
   expect(run(input)).toBe('app-overview')
   const vpn = { ...input, tab: 'vpn' }
   expect(run(vpn)).toBeUndefined()
-  expect(registrySelection('registry.app_tab', vpn, challenge.replace('overview', 'vpn'))).toBe(
+  expect(directMetricSelection('registry.app_tab', vpn, challenge.replace('overview', 'vpn'))).toBe(
     'app-vpn',
   )
   for (const patch of [
@@ -81,7 +81,7 @@ it('binds app metrics to the exact validated tab', () => {
   ])
     expect(run({ ...input, ...patch })).toBeUndefined()
   expect(
-    registrySelection(
+    directMetricSelection(
       'registry.app_tab',
       { ...input, tab: 'database' },
       challenge.replace('overview', 'database'),
@@ -268,4 +268,21 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
     state.admin = true
     invoke.mockReset()
   }
+})
+
+it('binds the machine CPU scope to the report and its existing boolean flags', () => {
+  const challenge = 'node-cpu-' + 'c'.repeat(32)
+  const input = { id: '0123456789abcdef', board: false, macos: true, browsers: false, ios: false }
+  const select = (value: unknown) => directMetricSelection('machine.report', value, challenge)
+  expect(select(input)).toBe('node-cpu')
+  expect(select({ id: input.id })).toBe('node-cpu')
+  for (const patch of [
+    { id: '0123456789abcdeF' },
+    { board: 'true' },
+    { id: '0123456789abcd.*' },
+    { watch: true },
+  ]) {
+    expect(select({ ...input, ...patch })).toBeUndefined()
+  }
+  expect(directMetricSelection('machines.accessory_system', input, challenge)).toBeUndefined()
 })

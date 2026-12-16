@@ -54,6 +54,7 @@ let
     "app.database.metrics" = "APP_DATABASE";
     "app.vpn.metrics" = "APP_VPN";
     "app.status.metrics" = "APP_STATUS";
+    "machine.cpu.history" = "NODE_CPU";
     "shell.status.metrics" = "STATUS_METRICS";
     "media.jellyfin.storage" = "TV_STORAGE";
     "system.host.metrics" = "HOST_METRICS";

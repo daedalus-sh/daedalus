@@ -2,6 +2,7 @@
 use super::*;
 
 pub(super) enum Target {
+    Node(daedalus_queries::scope::Name),
     Roster(roster::Target),
     Status(status::Target),
     App(app::Target),
@@ -11,6 +12,24 @@ pub(super) enum Target {
 impl Target {
     pub(super) fn select(inputs: &Inputs, msg: &Envelope) -> Option<(PathBuf, Self)> {
         let (path, target) = match msg.id.as_str() {
+            "machine.report"
+                if msg
+                    .input
+                    .as_object()?
+                    .iter()
+                    .all(|(key, value)| match key.as_str() {
+                        "id" => true,
+                        "ios" | "board" | "browsers" | "macos" => value.is_boolean(),
+                        _ => false,
+                    }) =>
+            {
+                (
+                    &inputs.node_cpu,
+                    Self::Node(daedalus_queries::scope::Name::node(
+                        msg.input["id"].as_str()?,
+                    )?),
+                )
+            }
             "apps.list" if msg.input.is_null() => {
                 (&inputs.roster, Self::Roster(roster::Target::List))
             }
@@ -32,6 +51,7 @@ impl Target {
     }
     pub(super) fn prefix(&self) -> &'static str {
         match self {
+            Self::Node(_) => "node-cpu-",
             Self::Roster(roster) => roster.prefix(),
             Self::Status(status) => status.prefix(),
             Self::App(app) => app.prefix(),
@@ -46,6 +66,27 @@ impl Target {
         time: Daily,
     ) -> Result<Value> {
         let q = match self {
+            Self::Node(id) => {
+                if data.is_null() {
+                    return Ok(data);
+                }
+                ensure!(
+                    data["node"]["id"] == id.label()
+                        && data["metricsState"] == "pending"
+                        && data["cpuSpark"] == json!([]),
+                    "unrelated node report"
+                );
+                if data["node"]["state"] != "approved" {
+                    data["metricsState"] = json!("disabled");
+                    return Ok(data);
+                }
+                let (state, mut lines) =
+                    history::chart(&path, time, daedalus_queries::history::Chart::Node(id)).await;
+                data["metricsAsOf"] = json!(time.as_of());
+                data["metricsState"] = json!(state);
+                data["cpuSpark"] = json!(lines.remove("cpu").unwrap_or_default());
+                return Ok(data);
+            }
             Self::Roster(roster) => return roster.populate(data, path, time).await,
             Self::Status(status) => return status.populate(data, path, time).await,
             Self::App(app) => return app.populate(data, path, time).await,
@@ -124,5 +165,52 @@ mod tests {
         assert_eq!(result["version"], "v1");
         assert_eq!(result["repositories"], json!(["sample"]));
         assert!(result["storageBytes"].is_null());
+    }
+}
+#[cfg(test)]
+mod node_tests {
+    use super::*;
+    use daedalus_queries::{
+        history::{Chart, History},
+        scope::Name,
+    };
+    #[tokio::test]
+    async fn cpu_read_requires_matching_approved_record() {
+        let id = "0123456789abcdef";
+        let time = Daily::now(1800000000).unwrap();
+        let name = Name::node(id).unwrap();
+        for bad in [
+            "",
+            "0123456789abcdeF",
+            "0123456789abcde0a",
+            "0123456789abcd.*",
+            "0123456789abcdeg",
+        ] {
+            assert!(Name::node(bad).is_none());
+        }
+        let query = History::new(Chart::Node(name), time);
+        let q = History::decode_node(query.encode(), time.as_of(), name).unwrap();
+        let path = q.path(|_| None).unwrap();
+        assert!(
+            path.contains(id) && path.contains("step=120") && path.contains("start=1799978400")
+        );
+        assert!(
+            History::decode_node(query.encode(), time.as_of(), Name::parse("other").unwrap())
+                .is_none()
+        );
+        assert!(History::decode_app(query.encode(), time.as_of(), name).is_none());
+        let read = |value| Target::Node(name).populate(value, "disabled".into(), time);
+        assert!(read(Value::Null).await.unwrap().is_null());
+        let mut value =
+            json!({"node":{"id":"bad","state":"approved"},"metricsState":"pending","cpuSpark":[]});
+        assert!(read(value.clone()).await.is_err());
+        value["node"]["id"] = json!(id);
+        value["node"]["state"] = json!("pending");
+        let result = read(value.clone()).await.unwrap();
+        assert!(result.get("metricsAsOf").is_none());
+        value["node"]["state"] = json!("approved");
+        let result = read(value).await.unwrap();
+        assert_eq!(result["metricsState"], "disabled");
+        assert_eq!(result["cpuSpark"], json!([]));
     }
 }

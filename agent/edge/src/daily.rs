@@ -69,12 +69,12 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     if rows {
         client.read_exact(&mut suffix).await?;
     }
-    let app = if frame.starts_with(b"APP:") {
+    let scope = if frame.starts_with(b"APP:") || &frame[..8] == b"NODECPU\n" {
         let mut bytes = [0; daedalus_queries::scope::SIZE];
         client.read_exact(&mut bytes).await?;
         Some(
             daedalus_queries::scope::Name::decode(bytes)
-                .ok_or_else(|| io::Error::other("invalid app scope"))?,
+                .ok_or_else(|| io::Error::other("invalid query scope"))?,
         )
     } else {
         None
@@ -90,7 +90,10 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
                 history,
                 &fetch(address, Endpoint::Apps(&batch, history)).await?,
             )
-        } else if let Some(name) = app {
+        } else if let Some(name) = scope {
+            if let Some(q) = daedalus_queries::history::History::decode_node(frame, now, name) {
+                return q.project(&fetch(address, Endpoint::History(q)).await?);
+            }
             if let Some(q) = daedalus_queries::vpn::Query::decode(frame, now, name) {
                 let bound = q.bind(&std::env::var("DAEDALUS_VPN_OWNERS").ok()?)?;
                 bound.project(&fetch(address, Endpoint::Vpn(&bound)).await?)

@@ -30,9 +30,9 @@ pub(crate) const MATRIX: ResourceQueries = resources!(
     "whatsapp"=>"matrix-whatsapp",
     "linkedin"=>"matrix-linkedin",
 );
-pub(crate) const APP: ResourceQueries = resources!("app"=>"app-@app");
+pub(crate) const APP: ResourceQueries = resources!("app"=>"app-@scope");
 pub(crate) const APP_PG: ResourceQueries =
-    resources!("app"=>"app-@app";("dbSize",r#"pg_database_size_bytes{datname="@app"}"#));
+    resources!("app"=>"app-@scope";("dbSize",r#"pg_database_size_bytes{datname="@scope"}"#));
 pub(crate) const PROTON: ResourceQueries = resources!("proton"=>"proton-bridge");
 
 pub(crate) const HERMES: ResourceQueries = resources!("hermes"=>"hermes-agent";

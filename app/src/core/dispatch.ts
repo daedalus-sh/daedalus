@@ -1,10 +1,10 @@
 import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
 import {
+  directMetricSelection,
   metricSelection,
   onControllerSocket,
   publicOperation,
-  registrySelection,
   withMetricInputs,
 } from './bridge'
 import { legacy } from './legacy.gen'
@@ -101,7 +101,7 @@ async function invoke(
         const selection =
           id === 'tab.read' && isRecord(body.input) && Object.keys(body.input).length === 2
             ? metricSelection(challenge, body.input.module, body.input.tab)
-            : registrySelection(id, body.input, challenge)
+            : directMetricSelection(id, body.input, challenge)
         if (!selection) return reject(403)
         value = await withMetricInputs(selection, call)
       }
