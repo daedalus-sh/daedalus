@@ -1,6 +1,7 @@
 //! Dormant, operator-only public release check. No web route, installation
 //! token, arbitrary destination or update decision. One bounded cache cell
 //! per registered source and credential generation. Run on a blocking worker.
+use daedalus_queries::release::{self, Numeric};
 use serde::Deserialize;
 use std::{
     io::{self, Read},
@@ -66,7 +67,10 @@ impl Source {
                     || r.tag_name.chars().any(char::is_control)
                     || r.html_url.len() > 2048
                     || !r.html_url.strip_prefix(&prefix).is_some_and(|tag| {
-                        !tag.is_empty()
+                        tag == r.tag_name
+                            && !tag.is_empty()
+                            && !tag.contains('%')
+                            && !tag.chars().any(char::is_control)
                             && !tag.contains(['?', '#', '\\'])
                             && !tag.chars().any(char::is_whitespace)
                             && !tag.split('/').any(|seg| matches!(seg, "." | ".."))
@@ -239,6 +243,18 @@ impl Cache {
 }
 
 pub fn check() -> io::Result<()> {
+    let args: Vec<_> = std::env::args().skip(2).collect();
+    if !matches!(args.len(), 0 | 1 | 3) {
+        return Err(io::Error::other(
+            "usage: --check-feed [VERSION [PIN RUNNING]]",
+        ));
+    }
+    if let [_, pin, live] = args.as_slice() {
+        if !pin.starts_with("docker.io/grafana/alloy@sha256:") {
+            return Err(io::Error::other("unexpected component"));
+        }
+        println!("artifact={:?}", release::artifact(pin, Some(live), None));
+    }
     let cache = Cache::default();
     let start = Instant::now();
     let read = || {
@@ -250,6 +266,38 @@ pub fn check() -> io::Result<()> {
     let warm = read()?;
     if !Arc::ptr_eq(&cold.page, &warm.page) || warm.failed_refresh.is_some() {
         return Err(io::Error::other("invalid cache hit"));
+    }
+    if let Some(installed) = args.first() {
+        // Operator-only evidence, never accepted as a URL or a source.
+        let running = installed.strip_prefix('v').unwrap_or(installed);
+        let range = Numeric {
+            prefix: "v",
+            segments: 3,
+            same_major: false,
+        }
+        .range(
+            warm.page.releases.iter().map(|row| release::Release {
+                tag: &row.tag_name,
+                link: &row.html_url,
+                prerelease: row.prerelease,
+                notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
+            }),
+            Some(running),
+            warm.page.more,
+            warm.failed_refresh.is_some(),
+        )
+        .map_err(io::Error::other)?;
+        if range.stale || !range.running_known {
+            return Err(io::Error::other("release comparison unavailable"));
+        }
+        println!(
+            "range coverage={:?} latest={} newer={} installed={} notes={}",
+            range.coverage,
+            range.latest_seen.map_or("-", |r| r.tag),
+            range.newer.len(),
+            range.installed.is_some(),
+            range.installed.is_some_and(|r| r.notes.is_some())
+        );
     }
     let stable = warm.page.releases.iter().filter(|r| !r.prerelease).count();
     let notes = warm

@@ -13,6 +13,8 @@ fn projection() {
         ROW.replace("github.com", "example.org"),
         ROW.replace("grafana/", "other/"),
         ROW.replace("tag_name", "unknown"),
+        ROW.replace("tag/v1.23.0", "tag/v1.22.0"),
+        ROW.replace("tag/v1.23.0", "tag/%2e%2e"),
         ROW.replace("tag/v", "tag/../v"),
         "{}".into(),
         " ".repeat(MAX_BODY + 1),

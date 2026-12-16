@@ -1,6 +1,7 @@
-//! Typed Network Proxy inputs for isolated metrics and service readers.
+//! Typed inputs and projections for isolated outbound readers.
 //! No arbitrary URL, selector, range, credential or display label crosses IPC.
 #![forbid(unsafe_code)]
+pub mod release;
 pub mod service;
 pub mod summary;
 use serde::{Deserialize, Serialize};
