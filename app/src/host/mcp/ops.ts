@@ -261,6 +261,12 @@ export async function searchLogs(
   ctx: Ctx,
   input: { container: string; text: string; hours: number; limit: number },
 ) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(input.container)) {
+    throw new Error('Invalid container name.')
+  }
+  if (input.text.length > 200 || input.text.includes('\0')) {
+    throw new Error('Search text must be at most 200 characters and contain no NUL.')
+  }
   if (PRIVATE_CONTAINER.test(input.container)) {
     throw new Error(
       `${input.container} carries private messages, so its logs are not readable here.`,

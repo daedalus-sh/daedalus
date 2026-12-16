@@ -299,6 +299,20 @@ it('serializes the three tools/list contracts', async () => {
   expect(JSON.stringify(result)).toBe(readFileSync(fixture, 'utf8').trim())
 })
 
+it('explains invalid search bounds without logging or echoing user input', async () => {
+  for (const [container, text, expected] of [
+    ['test', 'x'.repeat(201), '200 characters'],
+    ['test', 'x\0y', 'no NUL'],
+    ['invalid/target', '', 'Invalid container name'],
+  ] as const) {
+    const r = await call(callTool('logs.search', { container, text }), READ_TOKEN)
+    const result = toolText(await r.json())
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain(expected)
+    expect(result.text).not.toContain(container)
+  }
+})
+
 it('isolates concurrent MCP grants and checks the same scope again without executing a second tool', async () => {
   const { handleMcpRequest } = await import('./http')
   const raw = (n: string, confirm = false) =>

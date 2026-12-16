@@ -214,7 +214,11 @@ export const ROUTES: readonly Route[] = [
     {
       query: z.strictObject({
         container,
-        text: z.string().max(200).default(''),
+        text: z
+          .string()
+          .max(200)
+          .refine((s) => !s.includes('\0'), 'Search text must contain no NUL.')
+          .default(''),
         hours,
         limit: z.coerce.number().int().min(1).max(200).default(50),
       }),
