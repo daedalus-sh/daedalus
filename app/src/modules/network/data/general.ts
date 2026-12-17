@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { getJson, getJsonResult, getText } from '../../../lib/http'
@@ -158,7 +159,9 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
       : ctx.prom.scalar('sum(rate(traefik_service_requests_total[10m])) * 60'),
     // One number wanted out of it — the router count — and it is a call to a container on the same private bridge, so it costs
     // less than the prometheus query that would half-answer it.
-    getJson<{ http?: { routers?: { total?: number } } }>('http://traefik:8080/api/overview'),
+    controllerInput('network.general.routers')
+      ? null
+      : getJson<{ http?: { routers?: { total?: number } } }>('http://traefik:8080/api/overview'),
     ctx.prom.controllerHistory
       ? []
       : ctx.prom.series('sum(rate(traefik_service_requests_total[5m])) * 60', 6 * 60, 120),

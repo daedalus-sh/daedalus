@@ -155,6 +155,16 @@ pub(super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(built(data, path, Build::Prometheus, "")),
     },
     Spec {
+        id: "network.general.routers",
+        module: "network",
+        tab: "general",
+        tag: "GENERAL_ROUTERS",
+        fields: &["/proxy/routers"],
+        source: "metrics",
+        moves: &[],
+        fill: |data, path| Box::pin(routers(data, path)),
+    },
+    Spec {
         id: "network.proxy.traefik",
         module: "network",
         tab: "proxy",
@@ -496,6 +506,20 @@ fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
         (Some(x), Some(y), Some(by)) => (x - y).abs() <= by,
         _ => a == b,
     }
+}
+
+/// Network › General's router count (`network/data/general.ts`):
+/// `overview?.http?.routers?.total ?? null`, from Traefik's `/api/overview`.
+async fn routers(data: &mut Value, path: &Path) -> Result<()> {
+    use daedalus_queries::traefik::{OVERVIEW, REPLY};
+    let overview: Value =
+        serde_json::from_slice(&read_fixed(path.to_owned(), OVERVIEW, REPLY).await?)?;
+    put(
+        data,
+        "/proxy/routers",
+        overview["http"]["routers"]["total"].clone(),
+    );
+    Ok(())
 }
 
 /// Traefik's version, codename, gap, uptime and table counts

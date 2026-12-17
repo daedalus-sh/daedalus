@@ -176,6 +176,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'monitoring.metrics.version': ['monitoring', 'metrics'],
   'monitoring.probes.version': ['monitoring', 'probes'],
   'network.dns.registration': ['network', 'dns'],
+  'network.general.routers': ['network', 'general'],
   'network.proxy.traefik': ['network', 'proxy'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */

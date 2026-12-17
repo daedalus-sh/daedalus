@@ -48,6 +48,7 @@
   "network.dns.registration": "DNS_REGISTRATION",
   "network.general.current": "CURRENT",
   "network.general.history": "HISTORY",
+  "network.general.routers": "GENERAL_ROUTERS",
   "network.intercept.metrics": "INTERCEPT",
   "network.outbound.metrics": "OUTBOUND",
   "network.proxy.daily": "DAILY",

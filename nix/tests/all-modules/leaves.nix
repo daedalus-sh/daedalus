@@ -64,6 +64,7 @@
         "database.postgres.version" = "both";
         "database.postgres.mcp" = "both";
         "network.proxy.traefik" = "both";
+        "network.general.routers" = "both";
         "monitoring.jobs.version" = "both";
         "monitoring.alerts.mcp" = "both";
         "monitoring.probes.version" = "both";

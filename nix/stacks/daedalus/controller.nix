@@ -86,7 +86,12 @@ let
   # What the metrics reader dials for an input: Traefik's API for the proxy's
   # own reads, Loki for a `.loki` input, Prometheus for the rest. An input
   # whose upstream this host does not run is disabled, never given a socket.
-  readsTraefik = input: lib.hasPrefix "network.proxy.traefik" input;
+  readsTraefik =
+    input:
+    builtins.elem input [
+      "network.general.routers"
+      "network.proxy.traefik"
+    ];
   reachable =
     input:
     readsMetrics input

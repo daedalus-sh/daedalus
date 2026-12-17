@@ -299,6 +299,8 @@ in
     # The proxy tab's version, codename, uptime and router counts
     # (Traefik's API, read by the metrics reader) and the release gap.
     fleet.daedalus.metricInputs."network.proxy.traefik" = "TRAEFIK";
+    # Network › General's router count, from the same overview.
+    fleet.daedalus.metricInputs."network.general.routers" = "GENERAL_ROUTERS";
     # Pinned so TRUSTED_PROXIES-style consumers can reference it (see
     # bridgeSubnets in platform/podman.nix).
     fleet.bridgeSubnets.traefik = config.fleet.allocations.subnet "traefik" "10.89.7.0/24";
