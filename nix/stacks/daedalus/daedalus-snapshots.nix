@@ -16,6 +16,7 @@ let
     registryApps
     envDir
     imageDir
+    systemDir
     repoDir
     workspaceRoot
     workspacesDir
@@ -245,6 +246,11 @@ in
         ExecStart = "${systemSnapshotScript}/bin/daedalus-system-snapshot";
       };
     };
+    # The controller answers `machines.box_head` beside the app from the same
+    # file (the app reads it as HOST_FACTS_PATH); it runs as the operator, who
+    # owns the file.
+    systemd.services.daedalus-controller.environment.DAEDALUS_CONTROLLER_HOST_FACTS =
+      "${systemDir}/system.json";
 
     # Same argument as the image snapshot: it fails silently from the reader's
     # side. A stale file does not blank the Disks tab, it shows yesterday's
