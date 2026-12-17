@@ -815,3 +815,144 @@ fn restore_keeps_reservation_and_never_reports_original_success() -> Result<()> 
     ));
     Ok(())
 }
+
+mod machine_registry {
+    use super::super::machines::{digest, Image, FAMILY};
+    use super::*;
+    use serde_json::json;
+
+    const LEGACY: Fence = Fence {
+        family: FAMILY,
+        epoch: "external-1",
+        executor: Executor::Legacy,
+        generation: 1,
+    };
+    fn image(id: &str, policy: serde_json::Value) -> Image {
+        json!({"id": id, "public_key": format!("key-{id}"), "state": "approved",
+               "hostname": "pc", "os": "windows", "policy": policy})
+        .as_object()
+        .unwrap()
+        .clone()
+    }
+    const A: &str = "0123456789abcdef";
+    const B: &str = "fedcba9876543210";
+    fn policy_write(id: &str) -> Request<'_> {
+        Request {
+            principal: "admin",
+            operation: "machine.policy",
+            target: id,
+            key: "turn-1",
+            intent: &[7; 32],
+        }
+    }
+    /// Postgres as the mirror leaves it: the journal applied in order.
+    fn replay(rows: &mut Vec<Image>, journal: &[super::super::machines::Entry]) {
+        for (_, id, image) in journal {
+            rows.retain(|r| r["id"] != json!(id));
+            rows.extend(image.clone());
+        }
+    }
+
+    /// Node → Rust at a checkpoint, one policy write, the mirror, and back:
+    /// the old worker is fenced off at every step.
+    #[test]
+    fn handoff_one_policy_write_and_back() -> Result<()> {
+        let dir = Fixture::new("machines");
+        let mut store = Store::open(&dir.file())?;
+        store.enroll_family(LEGACY)?;
+        let postgres = vec![image(B, json!({})), image(A, json!({"santree": false}))];
+        // Nothing is imported under a running owner.
+        assert!(store.import_machines(LEGACY, &postgres).is_err());
+        store.pause(LEGACY)?;
+        let replica = store.import_machines(LEGACY, &postgres)?;
+        assert_eq!(
+            replica,
+            digest(&postgres.iter().rev().cloned().collect::<Vec<_>>())?
+        );
+        let rust = store.transfer(LEGACY, Executor::Rust, &digest(&postgres)?, &replica)?;
+        store.resume(rust, &replica)?;
+
+        // The legacy worker of generation 1 writes nothing now.
+        assert!(store.admit(LEGACY, policy_write(A), true).is_err());
+        let Admission::New(run) = store.admit(rust, policy_write(A), true)? else {
+            panic!()
+        };
+        let changed = image(A, json!({"santree": false, "awakeHold": true}));
+        // Not before it is begun, never by the old owner.
+        assert!(store
+            .write_machines(rust, run, &[(A.into(), Some(changed.clone()))])
+            .is_err());
+        store.begin_effect(rust, run, policy_write(A), true)?;
+        assert!(store
+            .write_machines(LEGACY, run, &[(A.into(), Some(changed.clone()))])
+            .is_err());
+        store.write_machines(rust, run, &[(A.into(), Some(changed.clone()))])?;
+        store.observe(rust, run, Observation::Applied)?;
+        // A settled run writes nothing more.
+        assert!(store
+            .write_machines(rust, run, &[(A.into(), None)])
+            .is_err());
+        assert_eq!(store.machine(A)?, Some(changed.clone()));
+
+        // The mirror: in order, no gap, no repeat.
+        let journal = store.machine_journal(0, 64)?;
+        assert_eq!(journal.len(), 1);
+        assert!(store.ack_mirror(2, 2).is_err());
+        assert!(store.ack_mirror(1, 2).is_err());
+        let mut copy = postgres.clone();
+        replay(&mut copy, &journal);
+
+        // The way back waits for the mirror, then Postgres must match.
+        store.pause(rust)?;
+        assert!(store.machines_handback(rust).is_err());
+        store.ack_mirror(1, 1)?;
+        assert!(store.ack_mirror(1, 1).is_err());
+        let source = store.machines_handback(rust)?;
+        assert_eq!(source, digest(&copy)?);
+        assert!(store
+            .transfer(rust, Executor::Legacy, &source, &digest(&postgres)?)
+            .is_err());
+        let back = store.transfer(rust, Executor::Legacy, &source, &digest(&copy)?)?;
+        store.resume(back, &source)?;
+        // A late Rust worker after the transfer back is refused.
+        assert!(store.admit(rust, policy_write(B), true).is_err());
+        assert_eq!(back.generation, 3);
+        Ok(())
+    }
+
+    /// A deletion journals as none; an image under another id, a bad id or a
+    /// set naming one machine twice is refused whole.
+    #[test]
+    fn writes_are_checked_and_whole() -> Result<()> {
+        let dir = Fixture::new("machines-checked");
+        let mut store = Store::open(&dir.file())?;
+        store.enroll_family(LEGACY)?;
+        store.pause(LEGACY)?;
+        let rows = vec![image(A, json!({})), image(B, json!({}))];
+        assert!(store
+            .import_machines(LEGACY, &[image(A, json!({})), image(A, json!({}))])
+            .is_err());
+        let sum = store.import_machines(LEGACY, &rows)?;
+        let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum)?;
+        store.resume(rust, &sum)?;
+        let Admission::New(bad) = store.admit(rust, policy_write(A), true)? else {
+            panic!()
+        };
+        store.begin_effect(rust, bad, policy_write(A), true)?;
+        assert!(store
+            .write_machines(
+                rust,
+                bad,
+                &[(B.into(), None), (A.into(), Some(image(B, json!({}))))]
+            )
+            .is_err());
+        // Nothing of the refused run landed, and the run may still write.
+        assert_eq!(store.machines()?.len(), 2);
+        assert_eq!(store.machine_journal(0, 64)?, vec![]);
+        store.write_machines(rust, bad, &[(B.into(), None)])?;
+        assert_eq!(store.machines()?, vec![image(A, json!({}))]);
+        assert_eq!(store.machine_journal(0, 64)?, vec![(1, B.into(), None)]);
+        assert_eq!(store.mirror_position()?, (0, 1));
+        Ok(())
+    }
+}

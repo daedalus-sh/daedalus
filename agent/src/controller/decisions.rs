@@ -951,5 +951,6 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
     })
 }
 
+pub mod exec;
 #[cfg(test)]
 mod tests;
