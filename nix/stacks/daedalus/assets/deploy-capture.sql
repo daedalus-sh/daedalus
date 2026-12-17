@@ -3,7 +3,8 @@
 -- superuser on every start; every statement is idempotent. Never by hand.
 --
 -- Node's six tables of area 6.8 (apps, app_env_vars, app_tasks, deployments,
--- builds, github_deliveries) stay authoritative and untouched; this adds a
+-- builds, github_deliveries), and its deploy rows of `settings` (below), stay
+-- authoritative and untouched; this adds a
 -- `deploy_history` schema beside them. The protocol is the game history's
 -- (history-capture.sql), with its own writer lock, so a deploy write never
 -- waits on a game write or the other way round:
@@ -111,8 +112,29 @@ BEGIN
     RETURN total;
 END $$;
 
+-- The `settings` rows the deploy platform keeps (lib/repo/settings.ts): the
+-- build sweep's and reporter's records and the GitHub App's creation and
+-- pending Apply (sops ciphertext and the App's public identity). Only these
+-- rows are captured, and the reader sees only these: every other key, the
+-- local session secret among them, stays out.
+CREATE OR REPLACE FUNCTION deploy_history.settings_keys() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT ARRAY['builds.lastSweep', 'builds.reportFailures', 'github.app.creation',
+                 'github.app.pendingApply']
+$$;
+
+-- The snapshot's and the verify's read of those rows, for a role granted
+-- nothing on `settings` itself.
+CREATE OR REPLACE FUNCTION deploy_history.settings_images() RETURNS SETOF text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    SET TimeZone = 'UTC' SET extra_float_digits = 1 AS $$
+    SELECT to_jsonb(s)::text FROM public.settings s
+        WHERE s.key = ANY (deploy_history.settings_keys())
+$$;
+
 -- One image per changed row, in the UTC rendering the snapshot uses. Every
--- captured table is keyed by its `id` alone.
+-- captured table is keyed by its `id` alone, but `settings`, by its `key`
+-- (and only its deploy rows: a write to any other key leaves no batch).
 CREATE OR REPLACE FUNCTION deploy_history.record() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     SET TimeZone = 'UTC' SET extra_float_digits = 1 AS $$
@@ -124,7 +146,22 @@ DECLARE
     image_bytes bigint := 0;
     batch_bytes bigint;
     batch_events int;
+    key_column text := CASE WHEN TG_TABLE_NAME = 'settings' THEN 'key' ELSE 'id' END;
+    keep_old boolean := TG_OP <> 'INSERT';
+    keep_new boolean := TG_OP <> 'DELETE';
 BEGIN
+    IF TG_TABLE_NAME = 'settings' THEN
+        -- Each record is read only where it exists (OLD in an INSERT is not).
+        IF keep_old THEN
+            keep_old := OLD.key = ANY (deploy_history.settings_keys());
+        END IF;
+        IF keep_new THEN
+            keep_new := NEW.key = ANY (deploy_history.settings_keys());
+        END IF;
+        IF NOT (keep_old OR keep_new) THEN
+            RETURN NULL;
+        END IF;
+    END IF;
     SELECT position INTO p FROM deploy_history.head WHERE singleton AND writer = tx;
     IF NOT FOUND THEN
         UPDATE deploy_history.head SET writer = tx, position = position + 1
@@ -135,7 +172,7 @@ BEGIN
         -- This transaction already went over a cap: it stays a gap.
         RETURN NULL;
     END IF;
-    IF TG_OP <> 'DELETE' THEN
+    IF keep_new THEN
         image_new := to_jsonb(NEW);
         image_bytes := octet_length(image_new::text);
         IF image_bytes > 8388608 THEN
@@ -145,8 +182,8 @@ BEGIN
     END IF;
     -- A same-key update overwrites in place; only a deletion or a key
     -- change needs a tombstone for the old key.
-    IF TG_OP <> 'INSERT' THEN
-        old_key := jsonb_build_object('id', OLD.id);
+    IF keep_old THEN
+        old_key := jsonb_build_object(key_column, to_jsonb(OLD) -> key_column);
         IF image_new @> old_key THEN
             old_key := NULL;
         ELSE
@@ -229,7 +266,7 @@ DECLARE
     added boolean := false;
 BEGIN
     FOREACH name IN ARRAY ARRAY['apps', 'app_env_vars', 'app_tasks', 'deployments', 'builds',
-                                'github_deliveries']
+                                'github_deliveries', 'settings']
     LOOP
         added := added OR NOT EXISTS (SELECT 1 FROM pg_trigger
             WHERE tgrelid = format('public.%I', name)::regclass AND tgname = 'deploy_history_record');

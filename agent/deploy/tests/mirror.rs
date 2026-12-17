@@ -224,11 +224,25 @@ fn the_digest_is_free_of_order() {
     let one = digest([(Table::Apps, APP.into()), (Table::Builds, BUILD.into())]);
     let two = digest([(Table::Builds, BUILD.into()), (Table::Apps, APP.into())]);
     assert_eq!(one, two);
-    assert_eq!(one.len(), 6);
+    assert_eq!(one.len(), Table::ALL.len());
     assert!(one.iter().any(|(t, n, _)| *t == Table::Apps && *n == 1));
     let _ = Change {
         table: Table::Apps,
         json: APP,
         delete: false,
     };
+}
+
+#[test]
+fn of_settings_the_copy_takes_the_deploy_keys_only() {
+    let mut m = Mirror::open(&store("settings")).unwrap();
+    let ok = r#"{"key":"builds.lastSweep","value":{},"updated_at":"2026-12-01T00:00:00+00:00"}"#;
+    let secret =
+        r#"{"key":"auth.localSessionSecret","value":"x","updated_at":"2026-12-01T00:00:00+00:00"}"#;
+    assert!(m
+        .follow(&mut snap(A, vec![(Table::Settings, secret)]))
+        .is_err());
+    m.follow(&mut snap(A, vec![(Table::Settings, ok)])).unwrap();
+    let (_, rows) = m.rows(Table::Settings).unwrap().unwrap();
+    assert_eq!(rows, [ok]);
 }

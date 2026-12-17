@@ -165,6 +165,7 @@
         vmtest-observe = import ./nix/tests/observe-vm.nix { inherit pkgs; };
         vmtest-exit-move = import ./nix/tests/exit-move-vm.nix { inherit pkgs; };
         vmtest-exit = import ./nix/tests/exit-vm { inherit pkgs; };
+        vmtest-deploy-capture = import ./nix/tests/deploy-capture-vm.nix { inherit pkgs; };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };

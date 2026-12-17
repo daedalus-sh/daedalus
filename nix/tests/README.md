@@ -41,3 +41,15 @@ Each uses its own rootless Podman instance.
 The last test pulls public images by digest during the build. Compare both
 digests in `exit-vm/default.nix` with the target deployment before relying on
 the result. All VPN keys are generated inside the VM and disappear with it.
+
+## The deploy platform's change stream
+
+`nix build --no-link -L .#vmtest-deploy-capture` applies
+`nix/stacks/daedalus/assets/deploy-capture.sql` to a disposable PostgreSQL
+17 in a VM. It checks that a write to a `settings` key that is not the
+deploy platform's (the local session secret among them) leaves no capture
+row, that each deploy key's change is one batch, and that the reader's role
+gets exactly the four deploy keys through `settings_images()` and nothing
+from `settings` itself. It prints a settings write's execution time before
+and after the capture is armed (on its first run: 0.2 ms, then 2–3 ms).
+Run it after any change to the capture.

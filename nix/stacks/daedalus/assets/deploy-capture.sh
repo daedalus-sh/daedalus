@@ -3,7 +3,8 @@
 # control plane's database, and the read-only role its passive mirror reads
 # it with (wave 6.8.2). MODE=install applies the capture, mints the role's
 # password into PASSFILE (libpq's pgpass format) the first time, and grants
-# the role exactly the six captured tables and the reader's functions.
+# the role exactly the six captured tables and the reader's functions; of
+# `settings` it reads only the deploy rows, through settings_images().
 # MODE=remove drops the capture (the triggers go with their functions) and
 # takes the role's login away; with nothing installed it changes nothing.
 # Parameters: MODE, DB, ROLE, PASSFILE, SQL.
@@ -21,12 +22,12 @@ if [ "$MODE" = remove ]; then
   exit 0
 fi
 
-# Node's migrations make the six tables when the app starts: until then
+# Node's migrations make the seven tables when the app starts: until then
 # there is nothing to capture, and the unit fails and is started again.
 tables=$(echo "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN
-  ('apps','app_env_vars','app_tasks','deployments','builds','github_deliveries')" | psql_db)
-if [ "$tables" != 6 ]; then
-  echo "deploy-capture: $tables of the 6 captured tables exist; waiting for the app's migrations" >&2
+  ('apps','app_env_vars','app_tasks','deployments','builds','github_deliveries','settings')" | psql_db)
+if [ "$tables" != 7 ]; then
+  echo "deploy-capture: $tables of the 7 captured tables exist; waiting for the app's migrations" >&2
   exit 1
 fi
 
@@ -60,6 +61,6 @@ GRANT USAGE ON SCHEMA public, deploy_history TO $ROLE;
 GRANT SELECT ON public.apps, public.app_env_vars, public.app_tasks, public.deployments,
   public.builds, public.github_deliveries TO $ROLE;
 GRANT EXECUTE ON FUNCTION deploy_history.current(), deploy_history.meta(bigint),
-  deploy_history.next(uuid, bigint) TO $ROLE;
+  deploy_history.next(uuid, bigint), deploy_history.settings_images() TO $ROLE;
 SQL
 echo "deploy-capture: converged"

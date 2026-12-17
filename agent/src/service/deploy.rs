@@ -486,9 +486,17 @@ fn uuid(epoch: &[u8; 16]) -> String {
 fn scan() -> String {
     Table::ALL
         .iter()
-        .map(|t| {
-            let n = t.name();
-            format!("SELECT '{n}' AS name, to_jsonb(t)::text AS image FROM public.{n} t")
+        .map(|t| match t {
+            // The deploy rows alone, through the function: the role holds no
+            // grant on `settings` itself.
+            Table::Settings => {
+                "SELECT 'settings' AS name, image FROM deploy_history.settings_images() image"
+                    .to_owned()
+            }
+            _ => {
+                let n = t.name();
+                format!("SELECT '{n}' AS name, to_jsonb(t)::text AS image FROM public.{n} t")
+            }
         })
         .collect::<Vec<_>>()
         .join(" UNION ALL ")
@@ -669,12 +677,15 @@ mod tests {
     fn the_scan_names_every_table_once() {
         let scan = scan();
         for t in Table::ALL {
-            assert_eq!(
-                scan.matches(&format!("FROM public.{} t", t.name())).count(),
-                1
-            );
+            let from = match t {
+                Table::Settings => "FROM deploy_history.settings_images()".to_owned(),
+                _ => format!("FROM public.{} t", t.name()),
+            };
+            assert_eq!(scan.matches(&from).count(), 1, "{}", t.name());
         }
-        assert_eq!(Table::from_name("settings"), None);
+        // `settings` is never read whole: its other keys hold secrets.
+        assert!(!scan.contains("FROM public.settings"));
+        assert_eq!(Table::from_name("nodes"), None);
     }
 
     #[test]
