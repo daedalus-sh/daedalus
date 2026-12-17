@@ -66,6 +66,44 @@ impl OJson {
         out
     }
 
+    /// `JSON.stringify(v)`: what a server function's reply carries.
+    pub fn compact(&self) -> String {
+        let mut out = String::new();
+        self.write_compact(&mut out);
+        out
+    }
+
+    fn write_compact(&self, out: &mut String) {
+        match self {
+            OJson::Null => out.push_str("null"),
+            OJson::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            OJson::Number(n) => out.push_str(&number(n)),
+            OJson::String(s) => out.push_str(&quote(s)),
+            OJson::Array(a) => {
+                out.push('[');
+                for (i, v) in a.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    v.write_compact(out);
+                }
+                out.push(']');
+            }
+            OJson::Object(p) => {
+                out.push('{');
+                for (i, (k, v)) in p.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&quote(k));
+                    out.push(':');
+                    v.write_compact(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+
     fn write(&self, out: &mut String, depth: usize) {
         let pad = |out: &mut String, d: usize| {
             out.push('\n');

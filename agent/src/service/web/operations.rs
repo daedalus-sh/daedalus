@@ -75,6 +75,10 @@ fn absolute(name: &str) -> Option<PathBuf> {
 /// same ids (a test holds them equal): it is what `site/dispatch.json` is checked
 /// against when the configuration evaluates.
 const HANDLERS: &[(&str, Handler)] = &[
+    // The deploy platform (card 6.8): beside Node, from the passive copy.
+    ("builds.list", super::deploy::builds_list_entry),
+    ("builds.builder_now", super::deploy::builder_now_entry),
+    ("builds.build_app", super::deploy::build_app_entry),
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),

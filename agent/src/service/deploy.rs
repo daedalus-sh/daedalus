@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -31,6 +31,7 @@ use anyhow::{bail, ensure, Context, Result};
 use daedalus_deploy::mirror::{
     self, Batch, Checkpoint, Mirror, Next, Progress, Snapshot, Source, Table,
 };
+use daedalus_deploy::projection;
 
 const POLL: Duration = Duration::from_secs(5);
 const VERIFY: Duration = Duration::from_secs(3600);
@@ -88,11 +89,24 @@ impl Follower {
     fn start(config: Config) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);
+        let door = Arc::new(Door {
+            store: config.store.clone(),
+            state: Mutex::new((0, 0)),
+            served: Condvar::new(),
+            thread: Mutex::new(None),
+        });
+        let shared = Arc::clone(&door);
         let thread = std::thread::Builder::new()
             .name("deploy-mirror".into())
-            .spawn(move || follow(&config, &flag))
+            .spawn(move || follow(&config, &flag, &shared))
             .map_err(|error| tracing::error!(%error, "deploy mirror thread"))
             .ok();
+        if let Some(t) = &thread {
+            if let Ok(mut slot) = door.thread.lock() {
+                *slot = Some(t.thread().clone());
+            }
+        }
+        let _ = DOOR.set(door);
         Self { stop, thread }
     }
 }
@@ -185,9 +199,11 @@ impl Status {
     }
 }
 
-fn pause(stop: &AtomicBool, wait: Duration) {
+/// Sleep `wait`, or less: a stop, or (after a turn that worked) a handler's
+/// ask for a pass, ends it. A failing source keeps its backoff.
+fn pause(stop: &AtomicBool, door: &Door, wait: Duration, wake: bool) {
     let until = Instant::now() + wait;
-    while !stop.load(Ordering::Relaxed) {
+    while !stop.load(Ordering::Relaxed) && (!wake || !door.pending()) {
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
@@ -196,7 +212,7 @@ fn pause(stop: &AtomicBool, wait: Duration) {
     }
 }
 
-fn follow(config: &Config, stop: &AtomicBool) {
+fn follow(config: &Config, stop: &AtomicBool, door: &Door) {
     let mut status = Status {
         state: "starting",
         ..Status::default()
@@ -208,6 +224,7 @@ fn follow(config: &Config, stop: &AtomicBool) {
     let mut backoff = POLL;
     while !stop.load(Ordering::Relaxed) {
         let mut reset = false;
+        let ticket = door.asked();
         let turn = (|| -> Result<bool> {
             let copy = match copy.as_mut() {
                 Some(c) => c,
@@ -246,6 +263,7 @@ fn follow(config: &Config, stop: &AtomicBool) {
                     }
                     Progress::Current(at) => {
                         status.at(at);
+                        door.serve(ticket);
                         if verify_due || last_verify.elapsed() >= VERIFY {
                             last_verify = Instant::now();
                             let result = match copy.verify(psql) {
@@ -297,6 +315,7 @@ fn follow(config: &Config, stop: &AtomicBool) {
         if reset {
             source = None;
         }
+        let worked = turn.is_ok();
         let wait = match turn {
             Ok(idle) => {
                 status.state = if idle { "current" } else { "following" };
@@ -322,7 +341,7 @@ fn follow(config: &Config, stop: &AtomicBool) {
             }
         };
         status.write(&config.status);
-        pause(stop, wait);
+        pause(stop, door, wait, worked);
     }
 }
 
@@ -558,6 +577,75 @@ impl Psql {
         }
         self.end()?;
         Ok(Next::Transaction(batch))
+    }
+}
+
+/// The web front's door to the copy (web/deploy.rs): where it lives, and a
+/// bounded catch-up with the follower, so that a `both` comparison answers
+/// from a copy at least as new as the read Node just made.
+pub(super) struct Door {
+    store: PathBuf,
+    /// Passes asked for, and the newest ask a pass that reached the source's
+    /// head has served.
+    state: Mutex<(u64, u64)>,
+    served: Condvar,
+    thread: Mutex<Option<std::thread::Thread>>,
+}
+
+static DOOR: OnceLock<Arc<Door>> = OnceLock::new();
+
+/// The door, when nix configured the copy and its follower runs.
+pub(super) fn door() -> Option<Arc<Door>> {
+    DOOR.get().cloned()
+}
+
+impl Door {
+    /// Ask the follower for a pass that reaches the source's head, and wait
+    /// for it at most `within`. False when none did in time.
+    pub(super) fn catch_up(&self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        state.0 += 1;
+        let ticket = state.0;
+        if let Some(thread) = self.thread.lock().ok().and_then(|t| t.clone()) {
+            thread.unpark();
+        }
+        while state.1 < ticket {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            state = match self.served.wait_timeout(state, left) {
+                Ok((state, _)) => state,
+                Err(_) => return false,
+            };
+        }
+        true
+    }
+
+    /// The copy as the crate's records, at its checkpoint; None before the
+    /// first snapshot.
+    pub(super) fn copy(&self) -> Result<Option<projection::Copy>> {
+        let mut mirror = Mirror::open(&self.store)?;
+        Ok(projection::read(&mut mirror)?)
+    }
+
+    fn asked(&self) -> u64 {
+        self.state.lock().map_or(0, |s| s.0)
+    }
+
+    fn pending(&self) -> bool {
+        self.state.lock().is_ok_and(|s| s.0 > s.1)
+    }
+
+    /// A pass that began once `ticket` asks were in reached the head.
+    fn serve(&self, ticket: u64) {
+        if let Ok(mut state) = self.state.lock() {
+            state.1 = state.1.max(ticket);
+            self.served.notify_all();
+        }
     }
 }
 

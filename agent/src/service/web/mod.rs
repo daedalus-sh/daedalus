@@ -2,6 +2,7 @@
 //! connection. No TCP bind, DNS, redirect following or write retries.
 mod access;
 pub(super) mod daily;
+mod deploy;
 mod dispatch;
 mod feeds;
 pub(super) mod frames;
@@ -235,6 +236,11 @@ const AUTHORIZE_ONLY: &str = "x-controller-authorize-only";
 /// The largest app reply a `both` comparison reads; above it the request
 /// fails rather than reaching the browser cut short.
 const COMPARE_LIMIT: usize = 8 * 1024 * 1024;
+tokio::task_local! {
+    /// Set while a handler runs as a `both` comparison, holding whether it
+    /// answered from a stale copy (deploy.rs `comparing`, `mark_stale`).
+    pub(super) static COMPARING: std::cell::Cell<bool>;
+}
 /// The `both` comparison, after Node's reply has gone: the handler on the
 /// same input, and one logged verdict.
 async fn compared(
@@ -243,14 +249,25 @@ async fn compared(
     msg: Envelope,
     reply: Bytes,
 ) {
-    let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
-        .await
-        .unwrap_or(Err(operations::OpError::Failed));
+    // Under COMPARING: the deploy write handlers plan only here, and refuse
+    // anywhere else; one that answered from a copy behind Node says so.
+    let (rust, stale) = COMPARING
+        .scope(std::cell::Cell::new(false), async {
+            let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
+                .await
+                .unwrap_or(Err(operations::OpError::Failed));
+            (rust, COMPARING.with(std::cell::Cell::get))
+        })
+        .await;
     let body = rust
         .as_ref()
         .ok()
         .and_then(|value| operations::envelope(&msg.request_id, value).ok());
-    let verdict = operations::verdict(&msg.id, &reply, &msg.request_id, rust);
+    let verdict = if stale {
+        "stale"
+    } else {
+        operations::verdict(&msg.id, &reply, &msg.request_id, rust)
+    };
     crate::service::comparisons::record(&msg.id, verdict);
     if verdict == "match" {
         tracing::info!(operation = %msg.id, verdict, "dispatch comparison");

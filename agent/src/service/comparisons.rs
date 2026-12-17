@@ -12,7 +12,15 @@ use std::sync::Mutex;
 
 /// Every verdict `web/operations.rs` `verdict` can return, so each series
 /// exists from the first comparison of an operation, at zero.
-pub const VERDICTS: [&str; 4] = ["match", "mismatch", "rust-refused-input", "rust-failed"];
+/// `stale`: the handler answered from a copy still behind Node after its
+/// bounded catch-up (the deploy platform, wave 6.8.2), so no verdict on it.
+pub const VERDICTS: [&str; 5] = [
+    "match",
+    "mismatch",
+    "rust-refused-input",
+    "rust-failed",
+    "stale",
+];
 
 static COUNTS: Mutex<BTreeMap<String, [u64; VERDICTS.len()]>> = Mutex::new(BTreeMap::new());
 
@@ -75,7 +83,7 @@ mod tests {
         let mut counts = BTreeMap::new();
         let mut add = |op: &str, v: &str| {
             let i = VERDICTS.iter().position(|x| *x == v).unwrap();
-            counts.entry(op.to_owned()).or_insert([0; 4])[i] += 1;
+            counts.entry(op.to_owned()).or_insert([0; VERDICTS.len()])[i] += 1;
         };
         add("updates.changelog", "match");
         add("updates.changelog", "match");

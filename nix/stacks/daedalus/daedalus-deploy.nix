@@ -23,6 +23,8 @@ let
   role = "daedalus_deploy_history";
   dir = "${config.fleet.machineState}/controller-deploy";
   passFile = "${dir}/pgpass";
+  # Every stack's env for the control plane, merged as container.nix does.
+  dashboardEnv = lib.foldl' (env: d: env // d.env) { } (lib.attrValues config.fleet.dashboard);
   psql = pkgs.postgresql;
   capture = pkgs.writeShellApplication {
     name = "daedalus-deploy-capture";
@@ -109,6 +111,12 @@ in
                 DAEDALUS_DEPLOY_PSQL = "${psql}/bin/psql";
                 DAEDALUS_DEPLOY_PASSFILE = passFile;
                 DAEDALUS_DEPLOY_STATUS = "${controllerDir}/deploy-mirror.json";
+                # The box's identity as the app reads it (container.nix, the
+                # registry module's fleet.dashboard): the deploy reads beside
+                # Node answer with the same hostnames.
+                DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;
+                DAEDALUS_DEPLOY_GITHUB_OWNER = config.fleet.github.owner;
+                DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
                 DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
                   "host=postgres.${config.fleet.baseDomain}"
                   "port=5432"
