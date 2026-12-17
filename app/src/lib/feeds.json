@@ -60,7 +60,8 @@
     "repo": "nodejs/node"
   },
   "cpython": {
-    "repo": "python/cpython"
+    "repo": "python/cpython",
+    "kind": "python"
   },
   "catatonit": {
     "repo": "openSUSE/catatonit"
@@ -79,5 +80,13 @@
   "daedalus-edge": {
     "repo": "daedalus-sh/daedalus",
     "branch": "main"
+  },
+  "postgresql": {
+    "repo": "postgres/postgres",
+    "kind": "postgres"
+  },
+  "pgvector": {
+    "repo": "pgvector/pgvector",
+    "kind": "tags"
   }
 }

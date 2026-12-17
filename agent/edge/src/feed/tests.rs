@@ -272,7 +272,7 @@ fn no_follow_up_after_short_page_full_window_or_last_allowed_request() {
 #[test]
 fn catalog_and_release_link_encoding() {
     let catalog = catalog::inventory().unwrap();
-    assert_eq!(catalog.len(), 89);
+    assert_eq!(catalog.len(), 92);
     assert_eq!(catalog.values().filter(|s| s.branch.is_some()).count(), 9);
     for (id, tag) in [("n8n", "n8n@2.4.0"), ("mcp-hevy", "hevy-mcp@1.0.0")] {
         let s = source(id).unwrap();
@@ -290,6 +290,68 @@ fn catalog_and_release_link_encoding() {
                 .is_err());
         }
     }
+}
+
+#[test]
+fn python_and_tag_lists_become_releases() {
+    let python = source("cpython").unwrap();
+    assert_eq!(python.page_url(1), catalog::PYTHON);
+    let list = br#"[
+        {"name":"Python 3.14.2","slug":"python-3142","release_date":"2025-12-05T00:00:00Z","pre_release":false,"is_published":true},
+        {"name":"Python 3.15.0a1","slug":"python-3150a1","pre_release":true,"is_published":true},
+        {"name":"Python install manager 25.0","slug":"pymanager-250","is_published":true},
+        {"name":"Python 3.13.9","slug":"../x","is_published":true},
+        {"name":"Python 3.12.1","slug":"python-3121","is_published":false}
+    ]"#;
+    let page = python.decode(list.as_slice(), false).unwrap();
+    assert!(!page.more);
+    let tags: Vec<_> = page.releases.iter().map(|r| r.tag_name.as_str()).collect();
+    assert_eq!(tags, ["3.14.2", "3.15.0a1"]);
+    assert_eq!(
+        page.releases[0].html_url,
+        "https://www.python.org/downloads/release/python-3142/"
+    );
+    assert!(page.releases[1].prerelease);
+    assert!(python.decode(b"{}".as_slice(), false).is_err());
+
+    let tagged = source("pgvector").unwrap();
+    assert_eq!(
+        tagged.page_url(1),
+        "https://api.github.com/repos/pgvector/pgvector/tags?per_page=60&page=1"
+    );
+    let page = tagged
+        .decode(
+            br#"[{"name":"v0.8.7","commit":{"sha":"abc"}}]"#.as_slice(),
+            false,
+        )
+        .unwrap();
+    assert_eq!(
+        page.releases[0].html_url,
+        "https://github.com/pgvector/pgvector/releases/tag/v0.8.7"
+    );
+    assert!(page.releases[0].body.is_none());
+    for bad in [r#"[{"name":"v 1"}]"#, r#"[{"name":"../x"}]"#, r#"[{}]"#] {
+        assert!(tagged.decode(bad.as_bytes(), false).is_err());
+    }
+
+    for (pin, number) in [
+        ("3.14.11-slim", "3.14.11"),
+        ("v0.8.7", "0.8.7"),
+        ("26.15.0", "26.15.0"),
+        ("19.0-alpine", "19.0"),
+        ("1.2.", "1.2"),
+        ("v", "v"),
+        ("7", "7"),
+        ("vx1.2", "vx1.2"),
+        ("2026.11.3-1", "2026.11.3"),
+    ] {
+        assert_eq!(super::live::release_number(pin), number);
+    }
+
+    // A postgres binding is read by the vendor query, never as a list.
+    let pg = source("postgresql").unwrap();
+    assert!(pg.decode(b"[]".as_slice(), false).is_err());
+    assert!(pg.fetch().is_err());
 }
 
 #[test]

@@ -113,8 +113,15 @@ pub(super) fn forge(repo: &str) -> Forge {
     }
 }
 
-pub(super) fn unanswered(repo: &str, running: Option<&str>) -> VersionGap {
-    let where_ = forge(repo);
+pub(super) fn unanswered(source: &Source, repo: &str, running: Option<&str>) -> VersionGap {
+    let where_ = if source.kind == super::super::Kind::Python {
+        Forge {
+            name: "python.org".into(),
+            github: false,
+        }
+    } else {
+        forge(repo)
+    };
     VersionGap {
         installed: running.map(str::to_owned),
         latest: None,

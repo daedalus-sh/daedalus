@@ -107,6 +107,20 @@ fn plain(s: &str, most: usize) -> bool {
 }
 
 impl Live {
+    /// `postgresGap(version)` for a binding of the `postgres` kind: the same
+    /// answer, through the same cache, as the vendor query, less `partial`,
+    /// which only the PostgreSQL tab reads.
+    pub(super) fn postgres_gap(
+        &self,
+        version: Option<&str>,
+    ) -> Result<daedalus_queries::release::wire::VersionGap, ()> {
+        let mut gap = self.postgres(version).ok_or(())?;
+        if let Some(fields) = gap.as_object_mut() {
+            fields.remove("partial");
+        }
+        serde_json::from_value(gap).map_err(|_| ())
+    }
+
     /// The body of one reply, or `None` for any failure: the feed modules
     /// read a missing body as that source not answering.
     fn body(&self, url: &str, deadline: Instant) -> Option<Vec<u8>> {

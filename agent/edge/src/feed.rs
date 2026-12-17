@@ -29,7 +29,7 @@ mod notes;
 mod postgres;
 mod public;
 mod update;
-use catalog::{source, valid_repo, Source, GARAGE};
+use catalog::{source, valid_repo, Kind, Source, GARAGE, PYTHON};
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Release {
@@ -47,6 +47,25 @@ struct Page {
     more: bool,
     backoff: Option<u64>,
 }
+/// One release as python.org lists it.
+#[derive(Deserialize)]
+struct PythonRelease {
+    name: Option<String>,
+    slug: Option<String>,
+    release_date: Option<String>,
+    #[serde(default)]
+    pre_release: bool,
+    #[serde(default)]
+    is_published: bool,
+}
+/// One tag as GitHub lists it.
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+}
+/// python.org has published a few hundred releases; ten times that is not a
+/// release list.
+const MAX_PYTHON: usize = 4000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 enum Failure {
     Revoked,
@@ -57,14 +76,76 @@ enum Failure {
 impl Source {
     fn decode(&self, reader: impl Read, more: bool) -> Result<Page, Failure> {
         let bytes = bounded(reader)?;
-        let mut rows: Vec<Release> =
-            serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
+        let mut rows: Vec<Release> = match self.kind {
+            Kind::Python => return Self::python(&bytes),
+            Kind::Tags => serde_json::from_slice::<Vec<Tag>>(&bytes)
+                .map_err(|_| Failure::Invalid)?
+                .into_iter()
+                .map(|tag| Release {
+                    html_url: format!("https://github.com/{}/releases/tag/{}", self.repo, tag.name),
+                    tag_name: tag.name,
+                    name: None,
+                    body: None,
+                    published_at: None,
+                    draft: false,
+                    prerelease: false,
+                })
+                .collect(),
+            Kind::Releases => serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?,
+            Kind::Postgres => return Err(Failure::Invalid),
+        };
         self.validate(&rows, self.page_size())?;
         let more = more || rows.len() == self.page_size();
         rows.retain(|r| !r.draft);
         Ok(Page {
             releases: rows,
             more,
+            backoff: None,
+        })
+    }
+
+    /// python.org's list as releases, as `fromPython` in github.ts makes
+    /// them: `Python 3.14.2` is tag `3.14.2`, its page python.org's own. A
+    /// name that is not a release number is dropped here, where Node drops it
+    /// at the version pattern; an unpublished one is a draft.
+    fn python(bytes: &[u8]) -> Result<Page, Failure> {
+        let rows: Vec<PythonRelease> =
+            serde_json::from_slice(bytes).map_err(|_| Failure::Invalid)?;
+        if rows.len() > MAX_PYTHON {
+            return Err(Failure::Invalid);
+        }
+        let number = |s: &str| {
+            s.len() <= 64
+                && s.bytes().next().is_some_and(|b| b.is_ascii_digit())
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')
+        };
+        let slug = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                && !matches!(s, "." | "..")
+        };
+        let releases = rows
+            .into_iter()
+            .filter(|r| r.is_published)
+            .filter_map(|r| {
+                let tag = r.name.as_deref()?.strip_prefix("Python ")?;
+                let page = r.slug.as_deref().filter(|s| slug(s))?;
+                number(tag).then(|| Release {
+                    tag_name: tag.to_owned(),
+                    html_url: format!("https://www.python.org/downloads/release/{page}/"),
+                    name: r.name.clone(),
+                    body: None,
+                    published_at: r.release_date.filter(|d| d.len() <= 64),
+                    draft: false,
+                    prerelease: r.pre_release,
+                })
+            })
+            .collect();
+        Ok(Page {
+            releases,
+            more: false,
             backoff: None,
         })
     }
@@ -100,7 +181,7 @@ impl Source {
     // One refresh has a single deadline and at most two requests. Never
     // follow a provider-supplied URL, even when Link announces another page.
     fn fetch(&self) -> Result<Page, Failure> {
-        if self.branch.is_some() {
+        if self.branch.is_some() || self.kind == Kind::Postgres {
             return Err(Failure::Invalid);
         }
         let deadline = Instant::now() + Duration::from_secs(6);
@@ -143,7 +224,15 @@ impl Source {
     }
 
     fn page_url(&self, number: u8) -> String {
-        if self.repo == GARAGE {
+        if self.kind == Kind::Python {
+            PYTHON.to_owned()
+        } else if self.kind == Kind::Tags {
+            format!(
+                "https://api.github.com/repos/{}/tags?per_page={}&page={number}",
+                self.repo,
+                self.page_size()
+            )
+        } else if self.repo == GARAGE {
             "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50".to_owned()
         } else {
             format!(
@@ -193,6 +282,8 @@ fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64
                 "application/vnd.github+json"
             } else if url.starts_with("https://1.1.1.1/dns-query?") {
                 "application/dns-json"
+            } else if url == PYTHON {
+                "application/json"
             } else {
                 "*/*"
             },

@@ -115,6 +115,17 @@ let
   # Updates. A patch or minor is this edit; a MAJOR also moves `pgMajor`,
   # after the README's dump/restore into the new dir.
   pgBase = "docker.io/library/postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa";
+  # The pgvector tag the Containerfile clones, for its Updates row.
+  pgvectorVersion =
+    let
+      found = builtins.match ".*--branch v([0-9]+[.][0-9]+[.][0-9]+) .*" (
+        builtins.readFile ./assets/pg-image/Containerfile
+      );
+    in
+    if found == null then
+      throw "app-db: the pg image's Containerfile names no pgvector tag"
+    else
+      builtins.head found;
   pgImageBuild = mkLocalImage {
     name = "pg-pgvector";
     bases.BASE = pgBase;
@@ -322,7 +333,20 @@ in
     fleet.manualPins = lib.mkMerge [
       pgImageBuild.pins
       {
-        pg-pgvector.note = "A major is a dump/restore into a new data dir (README); any bump restarts pg, which pocket-id does not survive.";
+        pg-pgvector = {
+          # Read from postgresql.org: the running major's minors.
+          upstream = "postgres/postgres";
+          note = "A major is a dump/restore into a new data dir (README); any bump restarts pg, which pocket-id does not survive.";
+        };
+        # The extension compiled into that image, its own row: one row is
+        # one gap, and pgvector's tags are not PostgreSQL's minors.
+        pgvector = {
+          version = pgvectorVersion;
+          upstream = "pgvector/pgvector";
+          containers = [ "pg" ];
+          pinnedIn = "nix/modules/app-db/assets/pg-image/Containerfile";
+          note = "The `--branch` tag in the Containerfile; a bump rebuilds the image and restarts pg, which every tenant feels.";
+        };
       }
     ];
 

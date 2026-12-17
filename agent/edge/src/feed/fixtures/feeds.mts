@@ -10,7 +10,7 @@
 // replies recorded below (an unrecorded URL is a network failure), the
 // clock is fixed, and image-repos' Vite-only module glob is the same table
 // built here (feeds.sh says how).
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const NOW = '2026-11-16T09:30:00.000Z'
 const REQUEST_ID = '5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90'
@@ -66,6 +66,41 @@ function releases(webRepo: string, rows: Rel[]): Reply {
   )
 }
 const gh = (repo: string) => `https://api.github.com/repos/${repo}/releases?per_page=60`
+const tagsOf = (repo: string) => `https://api.github.com/repos/${repo}/tags?per_page=60`
+const tagList = (names: string[]): Reply =>
+  json(names.map((name) => ({ name, commit: { sha: 'a'.repeat(40), url: 'https://api.example/ignored' } })))
+const PYTHON = 'https://www.python.org/api/v2/downloads/release/?is_published=true'
+const py = (name: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  slug: name.toLowerCase().replace(/[ .]/g, (c) => (c === ' ' ? '-' : '')),
+  version: 3,
+  is_published: true,
+  is_latest: false,
+  release_date: '2026-10-07T13:00:00Z',
+  pre_release: false,
+  release_page: null,
+  release_notes_url: 'https://docs.python.org/release/x/whatsnew/changelog.html',
+  show_on_download_page: true,
+  resource_uri: 'https://www.python.org/api/v2/downloads/release/1/',
+  ...extra,
+})
+// Unordered, as python.org answers it.
+const pythonList = json([
+  py('Python 3.13.9'),
+  py('Python 3.15.1', { release_date: '2026-12-02T10:00:00Z' }),
+  py('Python install manager 25.0'),
+  py('Python 3.14.11'),
+  py('Python 3.15.0a1', { pre_release: true }),
+  py('Python 3.14.12', { release_date: '2026-12-02T09:00:00Z' }),
+  py('Python 3.16.0', { is_published: false }),
+  py('Python 3.15.0', { release_date: null }),
+  py('Python 2.7.18'),
+])
+const vendorFile = (name: string): Reply => ({
+  status: 200,
+  body: readFileSync(`/w/agent/edge/src/feed/fixtures/vendors/${name}`, 'utf8'),
+})
+const PG = 'https://www.postgresql.org'
 const web = (repo: string) => `https://github.com/${repo}`
 
 const grafanaList = releases(web('grafana/grafana'), [
@@ -279,6 +314,20 @@ const CASES: Case[] = [
     'https://api.github.com/repos/searxng/searxng/compare/0123456...master': searxCompare,
   }),
   notes('manual pin with no source', 'orphan', {}),
+  notes('manual pin, python.org', 'python-base', { [PYTHON]: pythonList }),
+  notes('manual pin, python.org down', 'python-base', { [PYTHON]: down }),
+  notes('manual pin, GitHub tags', 'pgvector-tag', {
+    [tagsOf('pgvector/pgvector')]: tagList(['v0.8.8', 'v0.8.7', 'v0.8.6', 'v0.8.5', 'latest']),
+  }),
+  notes('manual pin, GitHub tags down', 'pgvector-tag', { [tagsOf('pgvector/pgvector')]: quota }),
+  // From 18.6: the reader drops a minor the next one's notes say was never
+  // released (vendors.mts records that divergence on 18.5), Node does not.
+  notes('manual pin, postgresql.org', 'pg-base', {
+    [`${PG}/versions.json`]: vendorFile('pg-versions.json'),
+    [`${PG}/docs/release/18.7/`]: vendorFile('pg-18.7.html'),
+    [`${PG}/docs/release/18.6/`]: vendorFile('pg-18.6.html'),
+  }),
+  notes('manual pin, postgresql.org down', 'pg-base', {}),
   notes('manual pin borrowing nothing', 'uncurated-base', {}),
   notes('manual id shadows a container', 'loki', { [gh('grafana/loki')]: lokiList }),
   notes('image label source', 'labelled', {

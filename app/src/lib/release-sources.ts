@@ -1,4 +1,4 @@
-import type { GapOptions } from './dashboard/github'
+import type { GapOptions, ReleaseKind } from './dashboard/github'
 import type { ReleaseSource } from './dashboard/image-repos'
 import { ARR_TAG, CALENDAR_TAG, TWO_OR_THREE } from './release-tags'
 
@@ -8,6 +8,12 @@ type Feed = {
   sameMajor?: boolean
   notesWhenUnknown?: boolean
   branch?: string
+  kind?: string
+}
+
+function kindOf(kind: string | undefined): ReleaseKind | undefined {
+  if (kind === undefined || kind === 'python' || kind === 'tags' || kind === 'postgres') return kind
+  throw new Error('Unknown release kind')
 }
 
 function options(format: string | undefined): GapOptions {
@@ -43,8 +49,11 @@ export function releaseSources<T extends Record<string, Feed>>(
       const opts = options(feed.format)
       if (feed.sameMajor) opts.sameMajor = true
       if (feed.notesWhenUnknown) opts.notesWhenUnknown = true
+      const kind = kindOf(feed.kind)
+      if (kind === 'python' || kind === 'tags') opts.kind = kind
       const source: ReleaseSource = { repo: feed.repo }
       if (feed.branch) source.branch = feed.branch
+      if (kind !== undefined) source.kind = kind
       if (Object.keys(opts).length) source.opts = opts
       return [id, source]
     }),

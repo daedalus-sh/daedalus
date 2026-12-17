@@ -132,12 +132,31 @@ const cache = swrCache({ ttlMs: TTL_MS, retryMs: RETRY_MS })
  * Forgejo or Gitea forge — Garage publishes on its own, mirroring only tags
  * to GitHub — whose `/api/v1/…/releases` answers the same JSON shape, with no
  * key and no rate limit worth a token.
+ *
+ * Two kinds read somewhere else and are turned into the same shape. `python`
+ * is python.org's own release list: CPython cuts no GitHub Releases, and its
+ * notes live there. `tags` is a GitHub project that tags its versions without
+ * publishing releases (pgvector): a version and a link, never a note.
  */
-function forge(repo: string): { api: string; web: string; name: string; github: boolean } {
+function forge(
+  repo: string,
+  kind?: ReleaseKind,
+): { api: string; web: string; name: string; github: boolean } {
+  if (kind === 'python') {
+    return {
+      api: 'https://www.python.org/api/v2/downloads/release/?is_published=true',
+      web: 'https://www.python.org/downloads/',
+      name: 'python.org',
+      github: false,
+    }
+  }
   const [host, owner, name] = repo.split('/')
   if (name === undefined) {
     return {
-      api: `https://api.github.com/repos/${repo}/releases?per_page=60`,
+      api:
+        kind === 'tags'
+          ? `https://api.github.com/repos/${repo}/tags?per_page=60`
+          : `https://api.github.com/repos/${repo}/releases?per_page=60`,
       web: `https://github.com/${repo}/releases`,
       name: 'GitHub',
       github: true,
@@ -151,16 +170,63 @@ function forge(repo: string): { api: string; web: string; name: string; github: 
   }
 }
 
+/** A python.org release, as `/api/v2/downloads/release/` lists it. */
+type PythonRelease = {
+  name?: string
+  slug?: string
+  release_date?: string
+  pre_release?: boolean
+  is_published?: boolean
+}
+
+/** python.org's list as releases: `Python 3.14.2` is tag `3.14.2`. */
+function fromPython(rows: PythonRelease[]): GhRelease[] {
+  return rows.flatMap((r) => {
+    const tag = r.name?.startsWith('Python ') === true ? r.name.slice('Python '.length) : undefined
+    if (tag === undefined || r.slug === undefined) return []
+    return [
+      {
+        tag_name: tag,
+        name: r.name,
+        html_url: `https://www.python.org/downloads/release/${r.slug}/`,
+        published_at: r.release_date,
+        draft: r.is_published !== true,
+        prerelease: r.pre_release === true,
+      },
+    ]
+  })
+}
+
+/** A GitHub tag list as releases with no notes and no date. */
+function fromTags(repo: string, rows: { name?: string }[]): GhRelease[] {
+  return rows.flatMap((r) =>
+    r.name === undefined
+      ? []
+      : [{ tag_name: r.name, html_url: `https://github.com/${repo}/releases/tag/${r.name}` }],
+  )
+}
+
 /** A repo's published releases, newest first, at most once per `TTL_MS`. */
-export async function releases(repo: string): Promise<GhRelease[] | null> {
-  return cache.get(`releases:${repo}`, async (): Promise<GhRelease[] | null> => {
-    const where = forge(repo)
+export async function releases(repo: string, kind?: ReleaseKind): Promise<GhRelease[] | null> {
+  const key =
+    kind === undefined
+      ? `releases:${repo}`
+      : kind === 'python'
+        ? 'releases:python.org'
+        : `${kind}:${repo}`
+  return cache.get(key, async (): Promise<GhRelease[] | null> => {
+    const where = forge(repo, kind)
     try {
       const res = await fetch(where.api, {
         headers: where.github ? await githubHeaders() : { Accept: 'application/json' },
         signal: AbortSignal.timeout(6_000),
       })
-      if (res.ok) return (await res.json()) as GhRelease[]
+      if (res.ok) {
+        const body = (await res.json()) as unknown[]
+        if (kind === 'python') return fromPython(body as PythonRelease[])
+        if (kind === 'tags') return fromTags(repo, body as { name?: string }[])
+        return body as GhRelease[]
+      }
     } catch {
       // Falls through to the same place a non-ok status does.
     }
@@ -194,7 +260,16 @@ export function cmp(a: string, b: string): number {
   return 0
 }
 
+/**
+ * Where a binding's versions are read, when it is not a forge's release list:
+ * python.org's list, a GitHub tag list, or PostgreSQL's own release pages
+ * (`postgresGap`, read by the caller: a gap of majors, not of releases).
+ */
+export type ReleaseKind = 'python' | 'tags' | 'postgres'
+
 export type GapOptions = {
+  /** Not a forge release list; see `ReleaseKind`. */
+  kind?: 'python' | 'tags'
   /**
    * Tag → version. n8n publishes `n8n@2.33.4`, everyone else `v1.2.3`, and
    * both repos also carry moving tags (`stable`, `beta`) that are not versions
@@ -253,8 +328,8 @@ export async function versionGap(
   running: string | null,
   opts: GapOptions = {},
 ): Promise<VersionGap> {
-  const list = await releases(repo)
-  const where = forge(repo)
+  const list = await releases(repo, opts.kind)
+  const where = forge(repo, opts.kind)
   if (list === null) {
     return {
       ...EMPTY_GAP,

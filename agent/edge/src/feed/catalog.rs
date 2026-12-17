@@ -17,6 +17,21 @@ enum Format {
     Hermes,
 }
 
+/// Where a binding's versions are read when it is not a forge's release
+/// list (`ReleaseKind` in `app/src/lib/dashboard/github.ts`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Kind {
+    #[default]
+    Releases,
+    /// python.org's release list: CPython cuts no GitHub Releases.
+    Python,
+    /// A GitHub tag list: a version and a link, never a note.
+    Tags,
+    /// PostgreSQL's own pages, as the vendor `postgres` query reads them.
+    Postgres,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Source {
@@ -31,7 +46,13 @@ pub(super) struct Source {
     // Some feeds include large asset lists. Reduce the request size there
     // without weakening the response byte limit for every source.
     page_size: Option<usize>,
+    #[serde(default)]
+    pub(super) kind: Kind,
 }
+
+/// python.org's list, one request, every release CPython has published.
+pub(super) const PYTHON: &str =
+    "https://www.python.org/api/v2/downloads/release/?is_published=true";
 
 pub(super) const GARAGE: &str = "git.deuxfleurs.fr/Deuxfleurs/garage";
 
@@ -97,6 +118,16 @@ pub(super) fn valid_repo(repo: &str) -> bool {
 }
 
 impl Source {
+    /// One cache cell per list read: python.org's is one list for every
+    /// binding of that kind.
+    pub(super) fn cache_key(&self) -> String {
+        match self.kind {
+            Kind::Python => "python.org".into(),
+            Kind::Tags => format!("tags:{}", self.repo),
+            Kind::Releases | Kind::Postgres => self.repo.clone(),
+        }
+    }
+
     pub(super) fn page_size(&self) -> usize {
         self.page_size
             .unwrap_or(if self.repo == GARAGE { 50 } else { MAX_PAGE })
@@ -258,8 +289,10 @@ pub(super) fn manual_binding<'a>(
             && s.format == Format::Standard
             && !s.notes_when_unknown
     });
-    match (matches.next(), matches.next()) {
-        (Some((id, _)), None) => Ok(id),
+    // A project bound twice the same way (a service and the container that
+    // runs it) is one source; bound two ways, it is ambiguous.
+    match matches.next() {
+        Some((id, first)) if matches.all(|(_, s)| s.kind == first.kind) => Ok(id),
         _ => Err(io::Error::other("unknown or ambiguous manual upstream")),
     }
 }
@@ -317,7 +350,27 @@ mod manual_tests {
         ] {
             assert!(manual_binding(&all, repo, branch).is_err());
         }
-        all.insert("duplicate".into(), source("node-runtime").unwrap());
+        // Bound the same way twice is one source; two ways, ambiguous.
+        assert_eq!(
+            manual_binding(&all, "python/cpython", None).unwrap(),
+            "cpython"
+        );
+        assert_eq!(all["lemonade-logs"].kind, Kind::Python);
+        for (repo, id, kind) in [
+            ("postgres/postgres", "postgresql", Kind::Postgres),
+            ("pgvector/pgvector", "pgvector", Kind::Tags),
+        ] {
+            assert_eq!(manual_binding(&all, repo, None).unwrap(), id);
+            assert_eq!(all[id].kind, kind);
+        }
+        let mut duplicate = source("node-runtime").unwrap();
+        all.insert("same".into(), source("node-runtime").unwrap());
+        assert_eq!(
+            manual_binding(&all, "nodejs/node", None).unwrap(),
+            "node-runtime"
+        );
+        duplicate.kind = Kind::Tags;
+        all.insert("duplicate".into(), duplicate);
         assert!(manual_binding(&all, "nodejs/node", None).is_err());
     }
 }

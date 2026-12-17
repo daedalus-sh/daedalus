@@ -5,8 +5,14 @@ import {
   type PinnedIn,
 } from '../../host/contract/domains/images'
 import { type CommitGap, commitsSince, EMPTY_GAP, type VersionGap, versionGap } from './github'
-import { curatedReleaseSource, type ReleaseSource, releaseSourceFor } from './image-repos'
+import {
+  curatedReleaseSource,
+  type ReleaseSource,
+  releaseSourceFor,
+  upstreamSource,
+} from './image-repos'
 import { type ImageFreshness, imageFreshness, imageVersion, type RunningVersion } from './images'
+import { postgresGap } from './postgres'
 
 // One pin as an update decision: what runs, what the registry has, and — for
 // a container's digest pin — what the button would move it to.
@@ -183,9 +189,7 @@ export async function updateRows(containers?: readonly string[]): Promise<Contai
  * first container it builds has explicitly registered. A pin with neither has no notes.
  */
 async function manualSource(pin: ManualPin): Promise<ReleaseSource | null> {
-  if (pin.upstream !== null) {
-    return pin.branch === null ? { repo: pin.upstream } : { repo: pin.upstream, branch: pin.branch }
-  }
+  if (pin.upstream !== null) return upstreamSource(pin.upstream, pin.branch)
   const first = pin.containers[0]
   return first === undefined ? null : curatedReleaseSource(first)
 }
@@ -277,7 +281,13 @@ export async function loadUpdateNotes(container: string): Promise<UpdateNotes> {
       manual.upstream !== null
         ? manual.version
         : (await imageVersion(manual.containers[0] ?? container)).revision
-    return notesFrom(container, source, manual.version, revision)
+    // An upstream's release is compared as its number: a pin written as an
+    // image tag (`3.14.11-slim`) names the release `3.14.11`.
+    const version =
+      manual.upstream !== null && manual.branch === null
+        ? (/^v?(\d+(?:\.\d+)+)/.exec(manual.version)?.[1] ?? manual.version)
+        : manual.version
+    return notesFrom(container, source, version, revision)
   }
 
   const source = await releaseSourceFor(container)
@@ -299,6 +309,10 @@ async function notesFrom(
       build: await commitsSince(source.repo, revision, source.branch),
       repo: source.repo,
     }
+  }
+
+  if (source.kind === 'postgres') {
+    return { container, gap: await postgresGap(version), build: null, repo: source.repo }
   }
 
   return {

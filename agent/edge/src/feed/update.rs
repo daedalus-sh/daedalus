@@ -57,7 +57,11 @@ fn project(input: Input) -> io::Result<Value> {
                         repo,
                         pin.branch.as_deref(),
                     )?),
-                    pinned,
+                    // A release is compared as its number, as `notes` does.
+                    match pin.branch {
+                        None => Some(super::live::release_number(&pin.version)),
+                        Some(_) => pinned,
+                    },
                     pinned,
                 ),
                 None => (
@@ -75,6 +79,12 @@ fn project(input: Input) -> io::Result<Value> {
     let mut failed = false;
     if let Some(src) = source {
         row["repo"] = json!(src.repo);
+        if src.kind == catalog::Kind::Postgres {
+            // Several pages per row: the vendor replay covers it.
+            return Err(io::Error::other(
+                "a postgres binding is replayed as a vendor query",
+            ));
+        }
         if src.branch.is_some() {
             let running = revision.filter(|s| !s.is_empty());
             failed = running.is_some() && response.is_null();
@@ -88,7 +98,9 @@ fn project(input: Input) -> io::Result<Value> {
             );
         } else if response.is_null() {
             failed = true;
-            let note = if src.repo == catalog::GARAGE {
+            let note = if src.kind == catalog::Kind::Python {
+                "python.org did not answer"
+            } else if src.repo == catalog::GARAGE {
                 "git.deuxfleurs.fr did not answer"
             } else {
                 "GitHub did not answer — its unauthenticated rate limit is 60 requests an hour"

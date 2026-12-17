@@ -35,13 +35,15 @@ struct Case {
 /// Node asks GitHub for one page of sixty; the reader asks pages of the
 /// binding's size. The same rows, cut where the reader cuts them.
 fn node_url(url: &str) -> (String, Option<(usize, usize)>) {
-    if let Some((base, query)) = url.split_once("/releases?per_page=") {
-        if let Some((size, page)) = query.split_once("&page=") {
-            let (size, page): (usize, usize) = (size.parse().unwrap(), page.parse().unwrap());
-            return (
-                format!("{base}/releases?per_page=60"),
-                Some((size * (page - 1), size)),
-            );
+    for list in ["releases", "tags"] {
+        if let Some((base, query)) = url.split_once(&format!("/{list}?per_page=")) {
+            if let Some((size, page)) = query.split_once("&page=") {
+                let (size, page): (usize, usize) = (size.parse().unwrap(), page.parse().unwrap());
+                return (
+                    format!("{base}/{list}?per_page=60"),
+                    Some((size * (page - 1), size)),
+                );
+            }
         }
     }
     (url.to_owned(), None)

@@ -1,6 +1,7 @@
+import serviceFeeds from '../feeds.json'
 import { releaseSources } from '../release-sources'
 import feeds from './feeds.json'
-import type { GapOptions } from './github'
+import type { GapOptions, ReleaseKind } from './github'
 import { imageLabels } from './images'
 
 // Which project's release notes belong to which container.
@@ -42,6 +43,8 @@ export type ReleaseSource = {
    * downgrade into a known port-forwarding deadlock. See `commitsSince`.
    */
   branch?: string
+  /** Not a forge release list: see `ReleaseKind`. */
+  kind?: ReleaseKind
 }
 
 /**
@@ -78,6 +81,35 @@ const RELEASE_SOURCES: Record<string, ReleaseSource> = releaseSources(feeds)
 // identifies the image publisher's repository, not the versioned dependency.
 export function curatedReleaseSource(container: string): ReleaseSource | null {
   return MODULE_SOURCES[container] ?? RELEASE_SOURCES[container] ?? null
+}
+
+const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
+
+/**
+ * A manual pin's explicit upstream, read as the binding registered for it:
+ * the one plain binding of that project and branch (identical definitions
+ * count as one), which may name where its versions are read. The Rust
+ * reader resolves the same way (`catalog::manual_binding`); a project
+ * registered no such way keeps its bare release list here.
+ */
+export function upstreamSource(repo: string, branch: string | null): ReleaseSource {
+  const bare: ReleaseSource = branch === null ? { repo } : { repo, branch }
+  const plain = [
+    ...Object.values(MODULE_SOURCES),
+    ...Object.values(RELEASE_SOURCES),
+    ...Object.values(SERVICE_SOURCES),
+  ].filter(
+    (s) =>
+      s.repo.toLowerCase() === repo.toLowerCase() &&
+      (s.branch ?? null) === branch &&
+      Object.keys(s.opts ?? {}).every((k) => k === 'kind'),
+  )
+  const kinds = new Set(plain.map((s) => s.kind))
+  const [kind] = [...kinds]
+  if (kinds.size !== 1 || kind === undefined) return bare
+  return kind === 'python' || kind === 'tags'
+    ? { ...bare, kind, opts: { kind } }
+    : { ...bare, kind }
 }
 
 /**

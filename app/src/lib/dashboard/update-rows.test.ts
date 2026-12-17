@@ -33,6 +33,21 @@ vi.mock('./image-repos', () => ({
     container === 'edge' ? { repo: 'example/engine' } : { repo: 'example/postgres-notes' },
   curatedReleaseSource: (container: string) =>
     container === 'pg' ? { repo: 'example/postgres-notes' } : null,
+  // The registry's kind for an upstream: postgres/postgres is read from
+  // postgresql.org, as app/src/lib/feeds.json registers it.
+  upstreamSource: (repo: string, branch: string | null) =>
+    repo === 'postgres/postgres'
+      ? { repo, kind: 'postgres' }
+      : branch === null
+        ? { repo }
+        : { repo, branch },
+}))
+
+vi.mock('./postgres', () => ({
+  postgresGap: async (installed: string | null) => {
+    h.asked.push({ kind: 'postgres', installed })
+    return { installed, latest: null, behind: [], releases: [], note: null }
+  },
 }))
 
 vi.mock('./github', () => ({
@@ -202,6 +217,30 @@ describe('loadUpdateNotes for a manual pin', () => {
     const n = await loadUpdateNotes('railpack')
     expect(h.asked).toEqual([{ kind: 'releases', repo: 'example/railpack', installed: '0.39.0' }])
     expect(n.repo).toBe('example/railpack')
+    expect(n.build).toBeNull()
+  })
+
+  it('reads an image-tag version as the release number it starts with', async () => {
+    h.manual = {
+      'python-base': pin({ upstream: 'python/cpython', version: '3.14.11-slim' }),
+      pgvector: pin({ upstream: 'pgvector/pgvector', version: 'v0.8.7' }),
+      odd: pin({ upstream: 'example/odd', version: 'latest' }),
+    }
+    await loadUpdateNotes('python-base')
+    await loadUpdateNotes('pgvector')
+    await loadUpdateNotes('odd')
+    expect(h.asked).toEqual([
+      { kind: 'releases', repo: 'python/cpython', installed: '3.14.11' },
+      { kind: 'releases', repo: 'pgvector/pgvector', installed: '0.8.7' },
+      { kind: 'releases', repo: 'example/odd', installed: 'latest' },
+    ])
+  })
+
+  it('an upstream registered as postgres reads the PostgreSQL gap of its number', async () => {
+    h.manual = { 'pg-pgvector': pin({ upstream: 'postgres/postgres', version: '19.0-alpine' }) }
+    const n = await loadUpdateNotes('pg-pgvector')
+    expect(h.asked).toEqual([{ kind: 'postgres', installed: '19.0' }])
+    expect(n.repo).toBe('postgres/postgres')
     expect(n.build).toBeNull()
   })
 

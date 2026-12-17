@@ -68,9 +68,10 @@ pub(super) enum Provider {
     Msi,
     Apple,
     Doh,
+    Python,
 }
 impl Provider {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -85,6 +86,7 @@ impl Provider {
         Self::Msi,
         Self::Apple,
         Self::Doh,
+        Self::Python,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -107,6 +109,8 @@ impl Provider {
             // Cloudflare's resolver by address, as Node asks it: never this
             // box's own, which answers the base domain with the LAN address.
             Self::Doh => &["1.1.1.1"],
+            // One list, every CPython release (`catalog::PYTHON`).
+            Self::Python => &["www.python.org"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -116,7 +120,7 @@ impl Provider {
     fn hourly(self) -> u32 {
         match self {
             Self::GitHub => 50,
-            Self::Calendar | Self::Postgres | Self::Mojang | Self::Wube => 30,
+            Self::Calendar | Self::Postgres | Self::Mojang | Self::Wube | Self::Python => 30,
             Self::Paper => 60,
             Self::Chrome | Self::Edge => 20,
             Self::Registry => 10,
@@ -390,11 +394,17 @@ impl Live {
                         manual.branch.as_deref(),
                     )
                     .map_err(|_| ())?;
+                    // A release is compared as its number: a pin written as
+                    // an image tag (`3.14.11-slim`) names release `3.14.11`.
+                    let version = match manual.branch {
+                        None => release_number(&manual.version),
+                        Some(_) => &manual.version,
+                    };
                     (
                         &self.inventory[id],
                         upstream.clone(),
                         manual.branch.clone(),
-                        Some(manual.version.clone()),
+                        Some(version.to_owned()),
                         Some(manual.version.clone()),
                     )
                 }
@@ -437,12 +447,15 @@ impl Live {
                 repo: Some(repo),
             });
         }
-        let gap = if version.is_none() && !source.notes_when_unknown {
+        let gap = if source.kind == catalog::Kind::Postgres {
+            // `postgresGap(version)`: the major's minors, from postgresql.org.
+            self.postgres_gap(version.as_deref())?
+        } else if version.is_none() && !source.notes_when_unknown {
             gap::channel()
         } else {
             match self.release_list(source) {
                 Some(list) => gap::version_gap(source, &repo, &list, version.as_deref()),
-                None => gap::unanswered(&repo, version.as_deref()),
+                None => gap::unanswered(source, &repo, version.as_deref()),
             }
         };
         Ok(UpdateNotes {
@@ -456,13 +469,16 @@ impl Live {
     /// `versionGap(repo, running, opts)` of one catalog binding.
     pub(super) fn gap(&self, q: &GapQuery) -> Result<VersionGap, ()> {
         let source = self.inventory.get(&q.binding).ok_or(())?;
-        if source.branch.is_some() || q.running.as_ref().is_some_and(|r| r.len() > 128) {
+        if source.branch.is_some()
+            || source.kind == catalog::Kind::Postgres
+            || q.running.as_ref().is_some_and(|r| r.len() > 128)
+        {
             return Err(());
         }
         let running = q.running.as_deref();
         Ok(match self.release_list(source) {
             Some(list) => gap::version_gap(source, &source.repo, &list, running),
-            None => gap::unanswered(&source.repo, running),
+            None => gap::unanswered(source, &source.repo, running),
         })
     }
 
@@ -470,7 +486,7 @@ impl Live {
     fn release_list(&self, source: &Source) -> Option<Arc<Vec<Release>>> {
         let deadline = Instant::now() + RELEASES;
         self.releases
-            .get(&source.repo, &self.now, || {
+            .get(&source.cache_key(), &self.now, || {
                 let page: Result<Page, Failure> = source.window(|number| {
                     let fetched = self.fetch(&source.page_url(number), deadline)?;
                     let mut page = source.decode(&fetched.body[..], fetched.more)?;
@@ -582,6 +598,24 @@ impl nixos::Upstream for NixosReads<'_> {
             .ok()
             .flatten()
             .map(|n| (*n).clone())
+    }
+}
+
+/// `/^v?(\d+(?:\.\d+)+)/` in update-rows.ts: the release number a pin's
+/// version starts with, or the version as it is when it starts with none.
+pub(super) fn release_number(version: &str) -> &str {
+    let bare = version.strip_prefix('v').unwrap_or(version);
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let mut end = digits(bare);
+    let mut segments = usize::from(end > 0);
+    while end > 0 && bare[end..].starts_with('.') && digits(&bare[end + 1..]) > 0 {
+        end += 1 + digits(&bare[end + 1..]);
+        segments += 1;
+    }
+    if segments >= 2 {
+        &bare[..end]
+    } else {
+        version
     }
 }
 
