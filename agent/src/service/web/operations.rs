@@ -114,14 +114,70 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
 /// `both`: Node's reply, as it went to the browser, against the reply the
 /// handler makes for the same request. Byte for byte, since the Rust reply
 /// must be indistinguishable. Only this word is ever logged.
-pub(super) fn verdict(legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
+pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
     match rust.and_then(|value| envelope(request_id, &value)) {
-        Ok(body) if body == legacy => "match",
+        Ok(body) if body == legacy || on_their_clocks(id, &body, legacy) => "match",
         Ok(_) => "mismatch",
         Err(OpError::Invalid) => "rust-refused-input",
         Err(OpError::Failed) => "rust-failed",
     }
 }
+/// Fields of an operation's value that are each side's own clock when it
+/// answered (`updates.nixos_release`'s `checkedAt`: Node's `new Date()`, the
+/// feed reader's `now`): two separate reads a moment apart never agree to the
+/// millisecond.
+const CLOCKS: &[(&str, &str)] = &[("updates.nixos_release", "checkedAt")];
+/// How far apart two clock readings of one request may be: Node's is taken
+/// as its handler starts, the handler's after Node replied, within the
+/// comparison's ten seconds.
+const CLOCK_SKEW_MS: i64 = 30_000;
+
+/// The handler's body with each clock field of `id` set to Node's reading,
+/// when both are timestamps within `CLOCK_SKEW_MS`, is Node's byte for byte.
+/// Everything else, key order included, is still compared as sent.
+fn on_their_clocks(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    let fields: Vec<&str> = CLOCKS
+        .iter()
+        .filter(|(op, _)| *op == id)
+        .map(|(_, field)| *field)
+        .collect();
+    if fields.is_empty() {
+        return false;
+    }
+    let (Ok(ours), Ok(theirs)) = (
+        serde_json::from_slice::<Value>(rust),
+        serde_json::from_slice::<Value>(legacy),
+    ) else {
+        return false;
+    };
+    let mut body = rust.to_vec();
+    for field in fields {
+        let (Some(a), Some(b)) = (
+            ours["value"][field].as_str(),
+            theirs["value"][field].as_str(),
+        ) else {
+            return false;
+        };
+        let (Ok(at), Ok(bt)) = (
+            chrono::DateTime::parse_from_rfc3339(a),
+            chrono::DateTime::parse_from_rfc3339(b),
+        ) else {
+            return false;
+        };
+        if (at - bt).num_milliseconds().abs() > CLOCK_SKEW_MS {
+            return false;
+        }
+        // Both are plain timestamps: serialized as written, no escapes.
+        let from = format!("\"{field}\":\"{a}\"");
+        let to = format!("\"{field}\":\"{b}\"");
+        let Some(at) = body.windows(from.len()).position(|w| w == from.as_bytes()) else {
+            return false;
+        };
+        body.splice(at..at + from.len(), to.bytes());
+    }
+    body == legacy
+}
+
 fn changelog_entry(
     ctx: &Context,
     input: Value,
@@ -304,16 +360,54 @@ mod tests {
     fn comparison_is_byte_for_byte() {
         let value = || output(&["UTC"]);
         let node = br#"{"version":1,"requestId":"r","value":["UTC"]}"#;
-        assert_eq!(verdict(node, "r", value()), "match");
-        assert_eq!(verdict(node, "other", value()), "mismatch");
+        let id = "settings.timezones";
+        assert_eq!(verdict(id, node, "r", value()), "match");
+        assert_eq!(verdict(id, node, "other", value()), "mismatch");
         // Same value, another key order: the browser could tell them apart.
         let reordered = br#"{"requestId":"r","version":1,"value":["UTC"]}"#;
-        assert_eq!(verdict(reordered, "r", value()), "mismatch");
+        assert_eq!(verdict(id, reordered, "r", value()), "mismatch");
         assert_eq!(
-            verdict(node, "r", Err(OpError::Invalid)),
+            verdict(id, node, "r", Err(OpError::Invalid)),
             "rust-refused-input"
         );
-        assert_eq!(verdict(node, "r", Err(OpError::Failed)), "rust-failed");
+        assert_eq!(verdict(id, node, "r", Err(OpError::Failed)), "rust-failed");
+    }
+
+    #[test]
+    fn clock_fields_are_each_sides_own() {
+        let id = "updates.nixos_release";
+        let rust = |at: &str, note: &str| {
+            Ok(RawValue::from_string(format!(
+                r#"{{"checkedAt":"{at}","running":null,"note":"{note}"}}"#
+            ))
+            .unwrap())
+        };
+        let node = br#"{"version":1,"requestId":"r","value":{"checkedAt":"2026-12-17T17:34:01.507Z","running":null,"note":"x"}}"#;
+        assert_eq!(
+            verdict(id, node, "r", rust("2026-12-17T17:34:09.912Z", "x")),
+            "match"
+        );
+        // Another field differs: still a mismatch.
+        assert_eq!(
+            verdict(id, node, "r", rust("2026-12-17T17:34:09.912Z", "y")),
+            "mismatch"
+        );
+        // Readings too far apart, or not a time.
+        assert_eq!(
+            verdict(id, node, "r", rust("2026-12-17T17:40:01.507Z", "x")),
+            "mismatch"
+        );
+        assert_eq!(verdict(id, node, "r", rust("soon", "x")), "mismatch");
+        // Another operation has no clock field.
+        assert_eq!(
+            verdict(
+                "updates.changelog",
+                node,
+                "r",
+                rust("2026-12-17T17:34:09.912Z", "x")
+            ),
+            "mismatch"
+        );
     }
 
     #[tokio::test]

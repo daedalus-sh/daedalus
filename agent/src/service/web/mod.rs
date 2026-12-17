@@ -217,7 +217,7 @@ async fn compared(
     let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
         .await
         .unwrap_or(Err(operations::OpError::Failed));
-    let verdict = operations::verdict(&reply, &msg.request_id, rust);
+    let verdict = operations::verdict(&msg.id, &reply, &msg.request_id, rust);
     crate::service::comparisons::record(&msg.id, verdict);
     if verdict == "match" {
         tracing::info!(operation = %msg.id, verdict, "dispatch comparison");
