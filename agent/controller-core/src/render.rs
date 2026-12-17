@@ -3,6 +3,7 @@
 //! No filesystem, wall clock, deployment decisions or vault access here.
 //! Callers must authorize and validate edits separately. This module only
 //! describes bytes to compare with a planned write.
+pub mod nodes;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::{cmp::Ordering, collections::BTreeMap};

@@ -733,7 +733,17 @@ mod tests {
         assert!(try_lock_exclusive(&path).unwrap().is_none());
         assert!(lock_exclusive(&path).is_none());
         drop(held);
-        assert!(try_lock_exclusive(&path).unwrap().is_some());
+        // A parallel test can fork while we hold the descriptor. Close-on-exec
+        // releases the child's copy only once exec runs. Retry contention
+        // alone, and still fail immediately on an unexpected I/O error.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while try_lock_exclusive(&path).unwrap().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "lock was never released"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert!(try_lock_exclusive(&dir.join("missing").join("agent.lock")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
