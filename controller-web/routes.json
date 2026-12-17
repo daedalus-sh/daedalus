@@ -3,6 +3,7 @@
   "/api/app-icon/$name": ["GET", "browser", "image"],
   "/api/auth/$": ["GET", "browser", "auth redirect"],
   "/api/controller/$": ["GET POST", "internal", "legacy operation adapter"],
+  "/api/controller/apply-inputs": ["GET", "internal", "Apply inputs for the controller (6.5.4)"],
   "/api/deploy-shot/$name": ["GET", "browser", "image"],
   "/api/github/webhook": ["ANY", "github", "webhook (POST only)"],
   "/api/healthz": ["GET", "probe", "health"],
