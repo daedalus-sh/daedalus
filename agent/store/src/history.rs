@@ -3,6 +3,7 @@
 //! uninterrupted order. A database sequence assigned before commit does
 //! not satisfy that contract. Never run network code under this transaction.
 use super::*;
+pub mod follow;
 use rusqlite::params;
 use serde_json::Value;
 enum Write {
