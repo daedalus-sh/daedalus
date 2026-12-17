@@ -147,6 +147,8 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 let q = daedalus_queries::history::History::decode_app(frame, now, name)?;
                 q.project(&fetch(address, Endpoint::History(q)).await?)
             }
+        } else if frame == daedalus_queries::targets::FRAME {
+            daedalus_queries::targets::project(&fetch(address, Endpoint::Targets).await?)
         } else if let Some(q) = Daily::decode(frame, now) {
             q.project(&fetch(address, Endpoint::Daily(q)).await?)
         } else if let Some(q) = daedalus_queries::history::History::decode(frame, now) {
@@ -353,6 +355,47 @@ mod tests {
             );
             drop(core);
             assert!(job.await.unwrap().is_err());
+        })
+        .await
+        .unwrap()
+    }
+    #[tokio::test]
+    async fn targets_frame_reads_one_fixed_path_and_projects() {
+        timeout(Duration::from_secs(3), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let (mut core, reader) = UnixStream::pair().unwrap();
+            let job = tokio::spawn(async move { serve(reader, &address).await });
+            core.write_all(&daedalus_queries::targets::FRAME)
+                .await
+                .unwrap();
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            assert!(head.starts_with("GET /api/v1/targets?state=active HTTP/1.1\r\n"));
+            assert!(head.contains("host: prometheus:9090"));
+            let body = br#"{"data":{"activeTargets":[{"health":"down","labels":{"job":"a","instance":"b"},"scrapeUrl":"http://private.invalid"}]}}"#;
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            socket.write_all(body).await.unwrap();
+            let mut reply = Vec::new();
+            core.read_to_end(&mut reply).await.unwrap();
+            job.await.unwrap().unwrap();
+            assert_eq!(
+                reply,
+                br#"{"down":1,"list":[{"error":"no error reported","instance":"b","job":"a"}],"up":0}"#
+            );
         })
         .await
         .unwrap()

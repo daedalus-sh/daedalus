@@ -16,7 +16,9 @@
 #   actions.runners.host)
 #     node  the app computes it
 #     rust  the controller fills it inside the app's reply
-#     both  refused: no input has a comparison path yet
+#     both  the app computes it; the controller reads its own beside it
+#           and logs whether the two match. Only for an input listed in
+#           agent/controller-core/catalog/compared-inputs.json
 #
 # Anything else is refused at evaluation with its path in the file, and the
 # controller refuses the table again at start. The table is temporary: it
@@ -43,6 +45,9 @@ let
       "identity.session"
       "shell.login_shell"
     ];
+  compared = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/compared-inputs.json
+  );
   isInput = id: config.fleet.daedalus.metricInputs ? ${id} || id == "actions.runners.host";
   refusal =
     id: value:
@@ -58,11 +63,58 @@ let
       else
         null
     else if isInput id then
-      if value == "both" then "an input has no comparison path yet: use node or rust" else null
+      if value == "both" && !(builtins.elem id compared) then
+        "this input has no comparison path (agent/controller-core/catalog/compared-inputs.json): use node or rust"
+      else
+        null
     else
       "unknown operation: neither a browser operation nor an input an enabled module provides";
   refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
   moved = lib.filterAttrs (_: value: value != "node") table;
+
+  # The host path of a file the app reads through a stack's dashboard
+  # contribution (`fleet.dashboard.<id>`: an env var naming a path inside one
+  # of its read-only directory mounts). Null when no enabled stack hands the
+  # app that file: the handler then answers as the app does with the variable
+  # unset. Never a second declaration of where a stack keeps its files.
+  dashboard = lib.attrValues config.fleet.dashboard;
+  dashboardFile =
+    name:
+    let
+      value = lib.findFirst (v: v != null) null (map (d: d.env.${name} or null) dashboard);
+      mounts = map (
+        volume:
+        let
+          parts = lib.splitString ":" volume;
+        in
+        {
+          host = builtins.elemAt parts 0;
+          inner = builtins.elemAt parts 1;
+        }
+      ) (lib.concatMap (d: d.volumes) dashboard);
+      mount = lib.findFirst (m: value != null && lib.hasPrefix (m.inner + "/") value) null mounts;
+    in
+    if mount == null then null else mount.host + lib.removePrefix mount.inner value;
+  # Operation id -> [the controller's variable, the app's variable]: the
+  # status files a moved handler reads, handed over only while it runs.
+  files = {
+    "communications.bridge_report" = [
+      "DAEDALUS_PROTON_BRIDGE_STATUS_FILE"
+      "PROTON_BRIDGE_STATUS_FILE"
+    ];
+    "communications.matrix_report" = [
+      "DAEDALUS_MATRIX_STATUS_FILE"
+      "MATRIX_STATUS_FILE"
+    ];
+  };
+  fileEnv = lib.concatMap (
+    id:
+    let
+      pair = files.${id};
+      path = dashboardFile (builtins.elemAt pair 1);
+    in
+    lib.optional (path != null) "${builtins.elemAt pair 0}=${path}"
+  ) (builtins.filter (id: files ? ${id}) (builtins.attrNames moved));
 in
 {
   options.fleet.daedalus.dispatch = lib.mkOption {
@@ -99,8 +151,11 @@ in
           message = "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them.";
         }
       ];
-    systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) [
-      (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
-    ];
+    systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) (
+      [
+        (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
+      ]
+      ++ fileEnv
+    );
   };
 }

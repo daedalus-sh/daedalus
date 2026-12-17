@@ -558,6 +558,8 @@ mod tests {
                 zoneinfo: dir().join("absent"),
                 labels: Some(dir().join("labels.json")),
                 feeds: Some(socket.clone()),
+                bridge_status: None,
+                matrix_status: None,
             };
             let input = match case.op.as_str() {
                 "notes" => serde_json::json!({ "container": case.container, "ignored": 1 }),
@@ -602,6 +604,8 @@ mod tests {
             zoneinfo: dir().join("absent"),
             labels: None,
             feeds: Some(dir().join("absent.sock")),
+            bridge_status: None,
+            matrix_status: None,
         };
         let changelog = handler("updates.changelog").unwrap();
         for bad in [
@@ -629,6 +633,8 @@ mod tests {
         .await;
         let ctx = Context {
             feeds: Some(socket.clone()),
+            bridge_status: None,
+            matrix_status: None,
             ..ctx
         };
         let input = serde_json::json!({ "container": "grafana" });

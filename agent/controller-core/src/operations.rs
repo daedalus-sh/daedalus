@@ -35,6 +35,15 @@ pub enum Owner {
 /// `site/dispatch.json` is checked against this file at evaluation time,
 /// and the controller checks its registry matches it.
 pub const RUST_HANDLERS: &str = include_str!("../catalog/rust-handlers.json");
+/// The tab inputs that may run at `both`: each has a comparison in the
+/// controller (`src/service/web/daily/compare.rs`, which a test holds equal
+/// to this file), and the evaluation checks `site/dispatch.json` against it.
+pub const COMPARED_INPUTS: &str = include_str!("../catalog/compared-inputs.json");
+/// Whether `id` is a tab input with a comparison path.
+pub fn compared_input(id: &str) -> bool {
+    serde_json::from_str::<Vec<String>>(COMPARED_INPUTS)
+        .is_ok_and(|ids| ids.iter().any(|i| i == id))
+}
 /// One entry of the host's `site/dispatch.json`: who serves the operation
 /// while it moves to Rust (Phase 6, until 6.10.1).
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -276,7 +285,7 @@ impl Catalog {
     }
     /// Applies the dispatch table to the browser channels. Fails closed: a
     /// sign-in door, an operation with no handler, a write at `both` or a
-    /// tab input at `both` (none has a comparison path) refuses the whole
+    /// tab input at `both` with no comparison path refuses the whole
     /// table, and nothing is reassigned. An id that is not a browser
     /// operation is a tab input: the controller fills it through its query
     /// socket, which the host wires from the same table, so it is not routed
@@ -293,7 +302,7 @@ impl Catalog {
         let mut owners = Vec::new();
         for (id, dispatch) in table {
             let Some(adapter) = browser.get(id) else {
-                if *dispatch == Dispatch::Both {
+                if *dispatch == Dispatch::Both && !compared_input(id) {
                     return Err(format!("no comparison path for input {id}"));
                 }
                 continue;
@@ -398,6 +407,18 @@ mod tests {
         ] {
             assert!(parse_dispatch(bad).is_err(), "{bad}");
         }
+    }
+    #[test]
+    fn a_compared_input_may_run_beside_the_app() {
+        let ids: Vec<String> = serde_json::from_str(COMPARED_INPUTS).unwrap();
+        assert!(!ids.is_empty());
+        for id in &ids {
+            let table = parse_dispatch(&format!(r#"{{"{id}":"both"}}"#)).unwrap();
+            let mut catalog = Catalog::load().unwrap();
+            assert!(catalog.lookup(&Endpoint::Browser, id).is_none(), "{id}");
+            catalog.assign(&table, |_| false).unwrap();
+        }
+        assert!(!compared_input("system.memory.metrics"));
     }
     #[test]
     fn dispatch_fails_closed() {

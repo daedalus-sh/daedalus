@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 3,
+  "phase": "running",
+  "startedAt": "2026-12-17T08:00:00Z",
+  "updatedAt": "2026-12-17T09:59:45.123456789Z",
+  "version": "3.21.2-dup",
+  "online": true,
+  "imap": {
+    "port": 1143,
+    "ssl": false,
+    "extra": "dropped"
+  },
+  "smtp": {
+    "port": 1025.0,
+    "ssl": true
+  },
+  "settings": {
+    "earlyAccess": false,
+    "keychain": "pass-app",
+    "unknown": 1,
+    "allMailVisible": true
+  },
+  "disk": {
+    "measuredAt": "2026-12-17T09:00:00Z",
+    "indexBytes": 1E+21,
+    "messageStoreBytes": 123456789.0
+  },
+  "users": [
+    {
+      "id": "u1",
+      "username": "owner",
+      "state": "connected",
+      "splitMode": false,
+      "addresses": [
+        "a@example.invalid",
+        "b@example.invalid"
+      ],
+      "usedBytes": 1.5E+9,
+      "totalBytes": -0,
+      "sync": {
+        "state": "syncing",
+        "progress": 0.30000000000000004,
+        "elapsedMs": 5E-7,
+        "remainingMs": 1000,
+        "startedAt": "2026-12-17T09:00:00Z",
+        "finishedAt": null
+      },
+      "mailbox": {
+        "readAt": "2026-12-17T09:59:00Z",
+        "folders": [
+          {
+            "name": "INBOX",
+            "kind": "system",
+            "messages": 12,
+            "unseen": -0
+          },
+          {
+            "name": "Ünïcödé 📬 \"quoted\" \\ /slash\u0007",
+            "kind": "label",
+            "messages": 0,
+            "unseen": 0
+          }
+        ],
+        "days": null,
+        "windowCapped": true,
+        "topSenders": [
+          {
+            "address": "s@example.invalid",
+            "count": 3
+          }
+        ],
+        "recent": [
+          {
+            "date": "2026-12-17T09:58:00Z",
+            "subject": "line\nbreak\ttab sep 😀 lone � end",
+            "unread": true,
+            "flagged": false,
+            "attachments": true,
+            "secret": "dropped"
+          }
+        ]
+      }
+    },
+    {
+      "id": "u2",
+      "username": "second",
+      "state": "signed-out",
+      "splitMode": true,
+      "addresses": null,
+      "usedBytes": 0,
+      "totalBytes": 100,
+      "mailbox": null,
+      "sync": {
+        "state": "idle",
+        "progress": 1,
+        "elapsedMs": 0,
+        "remainingMs": 0,
+        "startedAt": null,
+        "finishedAt": "2026-12-17T09:30:00Z",
+        "lastDurationMs": 123.456
+      }
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-17T09:00:00Z",
+      "kind": "future-kind"
+    },
+    {
+      "at": "x",
+      "kind": "y",
+      "detail": "z"
+    }
+  ]
+}

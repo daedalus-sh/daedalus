@@ -47,6 +47,11 @@ pub(super) struct Context {
     pub(super) labels: Option<PathBuf>,
     /// The feed reader's socket, when the host runs one.
     pub(super) feeds: Option<PathBuf>,
+    /// The status file Proton Mail Bridge's supervisor writes, as the host
+    /// path of the file the app reads as `PROTON_BRIDGE_STATUS_FILE`.
+    pub(super) bridge_status: Option<PathBuf>,
+    /// The Matrix stack helper's, as the app's `MATRIX_STATUS_FILE`.
+    pub(super) matrix_status: Option<PathBuf>,
 }
 impl Context {
     pub(super) fn configured() -> Self {
@@ -55,8 +60,15 @@ impl Context {
             zoneinfo: "/etc/zoneinfo".into(),
             labels: std::env::var_os("DAEDALUS_CONTROLLER_IMAGE_LABELS").map(PathBuf::from),
             feeds: std::env::var_os("DAEDALUS_FEED_SOCKET").map(PathBuf::from),
+            bridge_status: absolute("DAEDALUS_PROTON_BRIDGE_STATUS_FILE"),
+            matrix_status: absolute("DAEDALUS_MATRIX_STATUS_FILE"),
         }
     }
+}
+fn absolute(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 /// Every handler, by operation id. `catalog/rust-handlers.json` lists the
@@ -66,6 +78,8 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
+    ("communications.bridge_report", bridge_report_entry),
+    ("communications.matrix_report", matrix_report_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
@@ -119,6 +133,42 @@ fn nixos_release_entry(
     input: Value,
 ) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
     Box::pin(super::feeds::nixos_release(ctx, input))
+}
+
+fn bridge_report_entry(
+    ctx: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
+    Box::pin(report(
+        ctx.bridge_status.as_deref(),
+        super::reports::Report::Bridge,
+        input,
+    ))
+}
+fn matrix_report_entry(
+    ctx: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
+    Box::pin(report(
+        ctx.matrix_status.as_deref(),
+        super::reports::Report::Matrix,
+        input,
+    ))
+}
+/// `communications.bridge_report` and `communications.matrix_report`
+/// (`app/src/server/communications.ts`): the status file, read now. Node
+/// declares no input, as for the time zones.
+async fn report(
+    path: Option<&std::path::Path>,
+    which: super::reports::Report,
+    value: Value,
+) -> Reply {
+    let () = input(value)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| OpError::Failed)?
+        .as_millis() as f64;
+    super::reports::read(which, path, now).await
 }
 
 fn timezones_entry(
@@ -211,6 +261,8 @@ mod tests {
             zoneinfo: dir.join("absent"),
             labels: None,
             feeds: None,
+            bridge_status: None,
+            matrix_status: None,
         };
         let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -226,6 +278,8 @@ mod tests {
             zoneinfo: dir.join("absent"),
             labels: None,
             feeds: None,
+            bridge_status: None,
+            matrix_status: None,
         };
         let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -237,6 +291,8 @@ mod tests {
             zoneinfo: dir.join("export"),
             labels: None,
             feeds: None,
+            bridge_status: None,
+            matrix_status: None,
         };
         let fallback = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -267,6 +323,8 @@ mod tests {
             zoneinfo: "/nonexistent".into(),
             labels: None,
             feeds: None,
+            bridge_status: None,
+            matrix_status: None,
         };
         let run = handler("settings.timezones").unwrap();
         for value in [

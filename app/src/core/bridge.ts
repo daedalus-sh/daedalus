@@ -52,6 +52,8 @@ const selections = [
   ['communications', 'proton-complete-', 'proton', 'proton-complete'],
   ['communications', 'proton-', 'proton', 'proton'],
   ['monitoring', 'monitor-metrics-', 'metrics', 'monitor-metrics'],
+  ['monitoring', 'monitor-targets-', 'metrics', 'monitor-targets'],
+  ['monitoring', 'monitor-metrics-targets-', 'metrics', 'monitor-metrics-targets'],
   ['monitoring', 'monitor-logs-', 'logs', 'monitor-logs'],
   ['monitoring', 'loki-stats-', 'logs', 'loki-stats'],
   ['monitoring', 'monitor-complete-', 'logs', 'monitor-complete'],

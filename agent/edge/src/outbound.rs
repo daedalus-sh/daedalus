@@ -43,6 +43,8 @@ pub(super) enum Endpoint<'a> {
     Version,
     Overview,
     Routers,
+    /// Monitoring › Metrics' scrape targets (`daedalus_queries::targets`).
+    Targets,
     TcpRouters,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
@@ -74,6 +76,8 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         daedalus_queries::loki::BODY
     } else if matches!(endpoint, Endpoint::Routers | Endpoint::TcpRouters) {
         daedalus_queries::service::ROUTER_BODY
+    } else if matches!(endpoint, Endpoint::Targets) {
+        daedalus_queries::targets::BODY
     } else if matches!(endpoint, Endpoint::History(_)) {
         daedalus_queries::history::RESPONSE
     } else if matches!(
@@ -102,6 +106,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
+        Endpoint::Targets => ("prometheus:9090", daedalus_queries::targets::PATH.into()),
         Endpoint::TcpRouters => ("traefik:8080", "/api/tcp/routers".into()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
         Endpoint::Observed(component, time) => (component.address(), component.path(time)?),

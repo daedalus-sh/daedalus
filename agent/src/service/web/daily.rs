@@ -1,6 +1,7 @@
 //! Selected inputs on an authorized tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
+pub(super) mod compare;
 pub(super) mod diagnostics;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
@@ -48,6 +49,8 @@ pub(super) struct Inputs {
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
     enabled: Vec<routes::Enabled>,
+    /// The inputs at `both` (`compare.rs`).
+    pub(super) compare: Vec<compare::Compared>,
     current: Option<PathBuf>,
 }
 impl Inputs {
@@ -73,6 +76,7 @@ impl Inputs {
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
             enabled: routes::Enabled::configured(socket),
+            compare: compare::configured(socket),
             current: socket("CURRENT"),
         }
     }
@@ -291,6 +295,7 @@ mod routes;
 mod status;
 mod storage;
 mod system;
+mod targets;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,
     load: impl FnOnce(PathBuf) -> F,

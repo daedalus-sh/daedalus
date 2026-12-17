@@ -40,7 +40,16 @@ let
       input: owner: owner == "rust" && builtins.hasAttr input metricInputs
     ) config.fleet.daedalus.dispatch
   );
-  metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
+  # The inputs at `both`: the app still computes them, and the controller
+  # reads its own beside it to compare (dispatch.nix admits only those in
+  # agent/controller-core/catalog/compared-inputs.json).
+  comparedMetrics = builtins.attrNames (
+    lib.filterAttrs (
+      input: owner: owner == "both" && builtins.hasAttr input metricInputs
+    ) config.fleet.daedalus.dispatch
+  );
+  metricsReader =
+    (selectedMetrics != [ ] || comparedMetrics != [ ]) && config.fleet.modules.monitoring.enable;
   viewerEnabled =
     metricsReader && config.fleet.modules.logging.enable && builtins.elem "viewer.loki" selectedMetrics;
   # Both ends check the same applied inventory. Private bridge streams
@@ -361,6 +370,7 @@ in
       "communications.relay.loki" = "RELAY_LOGS";
       "monitoring.alerts.loki" = "ALERT_MAIL";
       "monitoring.metrics.tsdb" = "MONITOR_METRICS";
+      "monitoring.metrics.targets" = "MONITOR_TARGETS";
       "monitoring.probes.metrics" = "MONITOR_PROBES";
       "monitoring.logs.metrics" = "MONITOR_LOGS";
       "monitoring.logs.loki" = "LOKI_STATS";
@@ -687,6 +697,16 @@ in
               "disabled"
           }"
         ) selectedMetrics
+        # A compared input: the controller's own read, beside the app's.
+        ++ map (
+          input:
+          "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${
+            if metricsReader && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable) then
+              metricsDir + "/metrics.sock"
+            else
+              "disabled"
+          }"
+        ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [

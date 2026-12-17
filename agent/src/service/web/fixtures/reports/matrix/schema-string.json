@@ -1,0 +1,47 @@
+{
+  "schema": "1",
+  "generatedAt": "2026-12-17T09:59:30Z",
+  "homeserver": {
+    "serverName": "example.invalid",
+    "healthy": true,
+    "version": "1.144.0",
+    "error": "",
+    "pid": 7
+  },
+  "operator": {
+    "mxid": "@op:example.invalid",
+    "signedIn": true,
+    "joinedRooms": 42,
+    "error": ""
+  },
+  "whatsapp": {
+    "ready": true,
+    "bot": "@wa:example.invalid",
+    "commandPrefix": "!wa",
+    "logins": [
+      {
+        "id": "l1",
+        "name": "Phone",
+        "phone": "+00000",
+        "state": "CONNECTED",
+        "error": "",
+        "message": "",
+        "since": 1765900000
+      },
+      {
+        "id": "l2",
+        "state": "TRANSIENT_DISCONNECT",
+        "error": "wa-phone-offline",
+        "message": "Phone offline — \"check\"",
+        "since": null,
+        "token": "dropped"
+      }
+    ],
+    "error": ""
+  },
+  "linkedin": {
+    "ready": false,
+    "logins": null,
+    "error": "not linked"
+  }
+}

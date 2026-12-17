@@ -14,6 +14,8 @@ export type MetricsData = {
         history: 'available' | 'disabled' | 'unavailable'
       }
   metricsAsOf?: number
+  /** Set when the controller reads the targets (`monitoring.metrics.targets`). */
+  targetsState?: 'pending' | 'disabled' | 'available' | 'unavailable'
   targetsUp: number | null
   targetsDown: number | null
   /** The targets that are not answering, with whatever they said about it. */
@@ -31,9 +33,12 @@ export type MetricsData = {
 }
 
 export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
-  const delegated = ctx.prom.controllerMetric === 'monitor-metrics'
+  const mode = ctx.prom.controllerMetric
+  const delegated = mode === 'monitor-metrics' || mode === 'monitor-metrics-targets'
+  // The controller fills the three target fields after this answer.
+  const controllerTargets = mode === 'monitor-targets' || mode === 'monitor-metrics-targets'
   const [targets, tsdb, seriesTrend, slowestScrapes, oldest, build] = await Promise.all([
-    loadTargets(ctx),
+    controllerTargets ? { up: null, down: null, list: [] } : loadTargets(ctx),
     delegated
       ? { series: null, samples: null, storage: null, retention: null }
       : ctx.prom.scalars({
@@ -55,6 +60,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
 
   return {
     ...(delegated ? { metricsState: 'pending' as const } : {}),
+    ...(controllerTargets ? { targetsState: 'pending' as const } : {}),
     version,
     // No sameMajor. Prometheus also maintains an LTS line — v3.5.x releases
     // land between the 3.13.x ones — but both are major 3, so the filter would

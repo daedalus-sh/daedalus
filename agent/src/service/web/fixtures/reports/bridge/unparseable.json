@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2, "phase": "running", "startedAt": "2026-12-17T08:00:00Z",
+  "updatedAt": "2026-12-17T09:59:45.123456789Z", "version": "3.21.2", "online": true,
+  "imap": {"port": 1143, "ssl": f

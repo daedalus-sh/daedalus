@@ -14,8 +14,12 @@ use daedalus_queries::loki::gaming::Game;
 use Reader::*;
 
 #[derive(Clone, Copy)]
+/// The second input of a tab with two (its metrics are the first), each its
+/// own reader, selection and state.
 enum LogInput {
     Monitoring,
+    /// Not a log: Monitoring › Metrics' scrape targets.
+    Targets,
     Proton,
     Ddns,
     Player(Game),
@@ -49,6 +53,12 @@ impl LogInput {
                 "GAME_LOGS",
                 "factorio-logs-",
                 "factorio-complete-",
+            ),
+            Paired(paired::Tab::Metrics) => (
+                Self::Targets,
+                "MONITOR_TARGETS",
+                "monitor-targets-",
+                "monitor-metrics-targets-",
             ),
             _ => return None,
         })
@@ -355,6 +365,7 @@ impl Enabled {
         if let Some((input, logs, _)) = self.logs {
             return match input {
                 LogInput::Monitoring => loki::populate(data, self.path, logs, time).await,
+                LogInput::Targets => targets::populate(data, self.path, logs, time).await,
                 LogInput::Proton => bridge::populate(data, self.path, logs, time).await,
                 LogInput::Ddns => ddns::populate(data, self.path, logs, time).await,
                 LogInput::Player(game) => gaming::populate(game, data, self.path, logs, time).await,

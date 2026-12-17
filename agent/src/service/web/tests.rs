@@ -177,6 +177,8 @@ fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
             zoneinfo: fixtures.join("absent"),
             labels: None,
             feeds: None,
+            bridge_status: None,
+            matrix_status: None,
         },
         legacy,
         metrics: daily::Inputs::default(),

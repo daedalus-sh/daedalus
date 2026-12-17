@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 2,
+  "phase": "running",
+  "startedAt": "2026-12-17T08:00:00Z",
+  "updatedAt": "2026-12-17T10:05:00Z",
+  "version": "3.21.2-dup",
+  "online": true,
+  "imap": {
+    "port": 1143,
+    "ssl": false,
+    "extra": "dropped"
+  },
+  "smtp": {
+    "port": 1025.0,
+    "ssl": true
+  },
+  "settings": null,
+  "users": null,
+  "events": null
+}

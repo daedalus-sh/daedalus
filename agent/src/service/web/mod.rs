@@ -4,6 +4,7 @@ pub(super) mod daily;
 mod dispatch;
 mod feeds;
 mod operations;
+mod reports;
 mod routes;
 mod viewer;
 use anyhow::{ensure, Context, Result};
@@ -280,6 +281,8 @@ impl Web {
         let mut rust = None;
         // A `both` operation: Node serves it, the controller compares after.
         let mut compare = None;
+        // Tab inputs at `both`: Node computes them, the controller compares after.
+        let mut compared = (Vec::new(), String::new());
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
@@ -320,7 +323,13 @@ impl Web {
                 match self.owner(id) {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
-                    Owner::Legacy => selection = daily::Selection::new(&self.metrics, &msg),
+                    Owner::Legacy => {
+                        selection = daily::Selection::new(&self.metrics, &msg);
+                        compared = (
+                            daily::compare::select(&self.metrics.compare, &msg),
+                            msg.request_id.clone(),
+                        );
+                    }
                 }
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut r = Request::new(full(""));
@@ -365,7 +374,13 @@ impl Web {
                 match self.owner(id) {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
-                    Owner::Legacy => selection = daily::Selection::new(&self.metrics, &msg),
+                    Owner::Legacy => {
+                        selection = daily::Selection::new(&self.metrics, &msg);
+                        compared = (
+                            daily::compare::select(&self.metrics.compare, &msg),
+                            msg.request_id.clone(),
+                        );
+                    }
                 }
                 let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
@@ -484,7 +499,8 @@ impl Web {
             return self.compare(msg, response).await;
         }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
-        daily::compose(selection, response).await
+        let response = daily::compose(selection, response).await?;
+        daily::compare::compose(compared.0, compared.1, response).await
     }
     fn owner(&self, id: &str) -> Owner {
         self.catalog

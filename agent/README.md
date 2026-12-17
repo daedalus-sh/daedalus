@@ -930,8 +930,10 @@ must have a handler in `src/service/web/operations.rs` (the ids with one are
 `controller-core/catalog/rust-handlers.json`, which the evaluation checks the
 file against), and at `both` it must be a read. Any other id is a tab input,
 which the controller fills through its `DAEDALUS_<TAG>_SOCKET` (the host sets
-one for each input at `rust`); an input at `both` has no comparison path and
-is refused. A malformed table, a duplicate id or any refusal stops the
+one for each input at `rust`); an input may be at `both` only when
+`controller-core/catalog/compared-inputs.json` lists it ("Tab inputs at
+`both`" below), and any other is refused. A malformed table, a duplicate id
+or any refusal stops the
 controller at start: it never serves part of a table.
 
 **`both`.** The app serves the request exactly as for `node`, with no
@@ -990,3 +992,34 @@ replies; the reader's test and the controller's hold their bytes and
 requests to it. Two differences are deliberate: a container no feed
 module names gets no notes (the app falls back to the image's source
 label), and a reader's cached answer is not served past a day.
+
+**Tab inputs at `both`.** The app computes the input as for `node` (the
+controller sends it no challenge for it) and its reply reaches the browser
+unchanged. On a 200 for the tab the input belongs to, the controller reads the
+same input through its own reader, off the request's path, from
+`DAEDALUS_<TAG>_COMPARE_SOCKET`, and logs `dispatch comparison` with the
+input's id and one verdict, `match`, `mismatch` or `rust-failed`, counted in
+`daedalus_dispatch_comparisons_total`. The two reads are a moment apart, so a
+field that moves between them is a mismatch the reader did not cause. The
+comparisons are `src/service/web/daily/compare.rs` (a test holds its list
+equal to `compared-inputs.json`).
+
+`communications.bridge_report` and `communications.matrix_report` read the
+status file each stack writes (Proton Bridge's supervisor, the Matrix
+bridges' poller). While either is at `both` or `rust`, the evaluation passes
+its host path, taken from the stack's own `fleet.dashboard` volume, as
+`DAEDALUS_PROTON_BRIDGE_STATUS_FILE` or `DAEDALUS_MATRIX_STATUS_FILE`. No
+file, or none bound, is the app's `{"status":null,"reporting":false,
+"error":null}`; a file over 8 MiB is a 500. `src/service/web/reports.rs`
+decodes the file with the same rules as the app's `readSnapshot` and its
+decoders: key order, duplicate keys, number formatting, escapes and error
+text. Its parity test replays `fixtures/reports/{bridge,matrix}/*` against
+`fixtures/reports.json`, which `fixtures/reports.sh` writes by running the
+app's `readBridge` and `readMatrix` with a fixed clock.
+
+Monitoring › Metrics has a second input, `monitoring.metrics.targets`
+(`DAEDALUS_MONITOR_TARGETS_SOCKET`, or `_COMPARE_SOCKET` at `both`). The
+metrics reader asks Prometheus for `/api/v1/targets?state=active` with the
+fixed frame `PROMTARGETS`. `daedalus_queries::targets::project` keeps the
+app's `loadTargets` shape, `{up, down, list}`, with each `lastError` redacted
+and cut to 2048 characters. `fixtures/targets.sh` records the app's answers.
