@@ -155,6 +155,77 @@ impl Source {
         ))
     }
 
+    pub(super) fn same_major(&self) -> bool {
+        self.same_major
+    }
+
+    /// Node's `GapOptions.tag` (`app/src/lib/release-sources.ts`) applied to
+    /// a tag: the version it captures. JavaScript's `\d` is ASCII and its
+    /// `$` the end of input, so each is a plain scan.
+    pub(super) fn node_tag<'a>(&self, tag: &'a str) -> Option<&'a str> {
+        let bare = |s: &'a str| s.strip_prefix('v').unwrap_or(s);
+        let (rest, min, max) = match self.format {
+            Format::Standard => (bare(tag), 3, 3),
+            Format::Short => (bare(tag), 2, 3),
+            Format::Build => (bare(tag), 4, 4),
+            Format::N8n => (tag.strip_prefix("n8n@")?, 3, 3),
+            Format::Hevy => (tag.strip_prefix("hevy-mcp@")?, 3, 3),
+            Format::Torrent => (tag.strip_prefix("release-")?, 3, 3),
+            Format::Date => {
+                let b = tag.as_bytes();
+                let shape = b.len() == 10
+                    && b.iter().enumerate().all(|(i, c)| match i {
+                        4 | 7 => *c == b'.',
+                        _ => c.is_ascii_digit(),
+                    });
+                return shape.then_some(tag);
+            }
+            Format::Hermes => {
+                // `^v(\d{4}\.\d{1,2}\.\d+)$`
+                let rest = tag.strip_prefix('v')?;
+                let mut parts = rest.split('.');
+                let ok = matches!(
+                    (parts.next(), parts.next(), parts.next(), parts.next()),
+                    (Some(y), Some(w), Some(n), None)
+                        if y.len() == 4 && (1..=2).contains(&w.len()) && !n.is_empty()
+                            && [y, w, n].iter().all(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                );
+                return ok.then_some(rest);
+            }
+        };
+        let parts = rest.split('.').collect::<Vec<_>>();
+        ((min..=max).contains(&parts.len())
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+        .then_some(rest)
+    }
+
+    /// Node's `GapOptions.byName`: `Some` for the format ordered by release
+    /// title, holding what `^Hermes Agent v(\d+\.\d+\.\d+)` captures.
+    pub(super) fn node_by_name<'a>(&self, name: &'a str) -> Option<Option<&'a str>> {
+        if self.format != Format::Hermes {
+            return None;
+        }
+        let capture = || {
+            let rest = name.strip_prefix("Hermes Agent v")?;
+            let mut end = 0;
+            for segment in 0..3 {
+                let digits = rest[end..].bytes().take_while(u8::is_ascii_digit).count();
+                if digits == 0 {
+                    return None;
+                }
+                end += digits;
+                if segment < 2 {
+                    rest[end..].strip_prefix('.')?;
+                    end += 1;
+                }
+            }
+            Some(&rest[..end])
+        };
+        Some(capture())
+    }
+
     pub(super) fn running<'a>(&self, installed: &'a str, rows: &'a [Release]) -> Option<&'a str> {
         let bare = installed.strip_prefix('v').unwrap_or(installed);
         if self.format != Format::Hermes {

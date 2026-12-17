@@ -1,6 +1,9 @@
-//! Dormant, operator-only public release check. No web route, installation
-//! token, arbitrary destination or update decision. One bounded cache cell
-//! per registered source and credential generation. Run on a blocking worker.
+//! Public release feeds. The operator-only check (`--check-feed`): no web
+//! route, installation token, arbitrary destination or update decision; one
+//! bounded cache cell per registered source and credential generation; run
+//! on a blocking worker. The live reader the controller asks for the Updates
+//! rows and the NixOS card is `live` (`--feed-reader`), on the same catalog
+//! and the same client.
 use daedalus_queries::release;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,6 +23,7 @@ mod browser;
 mod catalog;
 mod games;
 mod installers;
+pub mod live;
 mod nixos;
 mod notes;
 mod postgres;
@@ -138,8 +142,8 @@ impl Source {
         Ok(first)
     }
 
-    fn fetch_page(&self, number: u8, timeout: Duration) -> Result<Page, Failure> {
-        let url = if self.repo == GARAGE {
+    fn page_url(&self, number: u8) -> String {
+        if self.repo == GARAGE {
             "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50".to_owned()
         } else {
             format!(
@@ -147,7 +151,11 @@ impl Source {
                 self.repo,
                 self.page_size()
             )
-        };
+        }
+    }
+
+    fn fetch_page(&self, number: u8, timeout: Duration) -> Result<Page, Failure> {
+        let url = self.page_url(number);
         let (response, more, backoff) = get(&url, timeout)?;
         let mut page = self.decode(response.into_reader(), more)?;
         page.backoff = backoff;

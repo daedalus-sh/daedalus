@@ -46,6 +46,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-indexer") {
         return UnixStream::connect(indexer::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-feeds") {
+        return feed::live::check();
+    }
     if role.as_deref() == Some("--check-metrics") {
         return UnixStream::connect(daily::SOCKET).map(drop);
     }
@@ -60,6 +63,7 @@ fn main() -> io::Result<()> {
                 | "--sonarr-reader"
                 | "--radarr-reader"
                 | "--metrics-reader"
+                | "--feed-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -75,6 +79,8 @@ fn main() -> io::Result<()> {
             wanted::run(wanted::App::Radarr)
         } else if role.as_deref() == Some("--indexer-daemon") {
             indexer::daemon()
+        } else if role.as_deref() == Some("--feed-reader") {
+            feed::live::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {

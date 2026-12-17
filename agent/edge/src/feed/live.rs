@@ -1,0 +1,449 @@
+//! The live feed reader (`daedalus-edge --feed-reader`): the two Updates
+//! reads the controller serves once `updates.changelog` and
+//! `updates.nixos_release` are Rust-owned.
+//!
+//! The controller resolves what this box runs (the export, the image
+//! labels, the site) and sends one typed request over a private socket. The
+//! reader holds no file of the box and no credential: it resolves the row
+//! against its compiled catalog, asks a fixed public host, and answers with
+//! the value Node computes for the same upstream reply (`gap.rs`,
+//! `nixos.rs`). Every request is anonymous. Destinations are four hosts,
+//! https only, no redirects, no proxy; every reply is size-bounded and every
+//! request has a deadline. Answers are cached as Node caches them, bounded
+//! in keys and in staleness, and each provider has an hourly allowance that
+//! a quota reply pauses.
+use super::{bounded, catalog, get, Failure, Page, Release, Source};
+use daedalus_queries::release::wire::{
+    NixosQuery, NixosRelease, NotesQuery, Request, Section, UpdateNotes, MAX_REPLY, MAX_REQUEST,
+};
+use std::{
+    collections::BTreeMap,
+    io,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+mod gap;
+mod nixos;
+mod swr;
+#[cfg(test)]
+mod tests;
+use swr::Swr;
+
+pub const SOCKET: &str = "/run/feeds/feed.sock";
+const CAPACITY: usize = 8;
+/// Longest a request may take end to end; the controller waits a little more.
+const BUDGET: Duration = Duration::from_secs(30);
+/// Node's budgets: six seconds a release list or comparison, eight a NixOS
+/// read. A NixOS card makes at most two rounds of two reads and one more.
+const RELEASES: Duration = Duration::from_secs(6);
+const NIXOS_READ: Duration = Duration::from_secs(8);
+const NIXOS_ALL: Duration = Duration::from_secs(25);
+/// Node's clocks (`lib/dashboard/github.ts`, `core/settings/nixos.ts`), with
+/// a bound Node does not have: a value older than a day is not served.
+const FEED_TTL: u64 = 15 * 60;
+const FEED_RETRY: u64 = 90;
+const NIXOS_TTL: u64 = 60 * 60;
+const NIXOS_RETRY: u64 = 5 * 60;
+const STALE: u64 = 24 * 60 * 60;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Provider {
+    GitHub,
+    Garage,
+    Calendar,
+    Raw,
+}
+impl Provider {
+    const ALL: [Self; 4] = [Self::GitHub, Self::Garage, Self::Calendar, Self::Raw];
+    fn host(self) -> &'static str {
+        match self {
+            Self::GitHub => "api.github.com",
+            Self::Garage => "git.deuxfleurs.fr",
+            Self::Calendar => "endoflife.date",
+            Self::Raw => "raw.githubusercontent.com",
+        }
+    }
+    /// Requests an hour. GitHub's anonymous limit is 60 per address.
+    fn hourly(self) -> u32 {
+        match self {
+            Self::GitHub => 50,
+            Self::Calendar => 30,
+            Self::Garage | Self::Raw => 60,
+        }
+    }
+    fn of(url: &str) -> Option<Self> {
+        let rest = url.strip_prefix("https://")?;
+        Self::ALL.into_iter().find(|p| {
+            rest.strip_prefix(p.host())
+                .is_some_and(|r| r.starts_with('/'))
+        })
+    }
+}
+
+#[derive(Default)]
+struct Allowance {
+    window: u64,
+    used: u32,
+    paused_until: u64,
+}
+
+/// One GET. The real one is `super::get` with the body bounded.
+pub(super) trait Net: Send + Sync {
+    fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure>;
+}
+pub(super) struct Fetched {
+    pub(super) body: Vec<u8>,
+    pub(super) more: bool,
+    pub(super) backoff: Option<u64>,
+}
+struct Https;
+impl Net for Https {
+    fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure> {
+        let (response, more, backoff) = get(url, timeout)?;
+        Ok(Fetched {
+            body: bounded(response.into_reader())?,
+            more,
+            backoff,
+        })
+    }
+}
+
+type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
+type Wall = Box<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
+
+pub(super) struct Live {
+    net: Box<dyn Net>,
+    now: Clock,
+    wall: Wall,
+    inventory: BTreeMap<String, Source>,
+    curated: BTreeMap<String, Source>,
+    allowance: Mutex<[Allowance; 4]>,
+    releases: Swr<Vec<Release>>,
+    compares: Swr<gap::Comparison>,
+    cycles: Swr<Vec<daedalus_queries::release::wire::NixosCycle>>,
+    heads: Swr<daedalus_queries::release::wire::Head>,
+    newer: Swr<u64>,
+    manuals: Swr<(Vec<Section>, bool)>,
+}
+
+fn epoch() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl Live {
+    pub(super) fn new(net: Box<dyn Net>, now: Clock, wall: Wall) -> io::Result<Self> {
+        Ok(Self {
+            net,
+            now,
+            wall,
+            inventory: catalog::inventory()?,
+            curated: catalog::curated()?,
+            allowance: Mutex::new(Default::default()),
+            releases: Swr::new(FEED_TTL, FEED_RETRY, STALE, 256),
+            compares: Swr::new(FEED_TTL, FEED_RETRY, STALE, 256),
+            cycles: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 1),
+            heads: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
+            newer: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 64),
+            manuals: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
+        })
+    }
+
+    /// One request to a fixed host, within the provider's allowance and
+    /// before `deadline`. A quota reply pauses the provider; so does a
+    /// successful one that spent the last request of GitHub's window.
+    fn fetch(&self, url: &str, deadline: Instant) -> Result<Fetched, Failure> {
+        let provider = Provider::of(url).ok_or(Failure::Invalid)?;
+        let timeout = deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or(Failure::Unavailable)?;
+        let index = Provider::ALL
+            .iter()
+            .position(|p| *p == provider)
+            .unwrap_or(0);
+        let now = (self.now)();
+        {
+            let mut all = self.allowance.lock().map_err(|_| Failure::Unavailable)?;
+            let a = &mut all[index];
+            if now < a.paused_until {
+                return Err(Failure::Quota(a.paused_until - now));
+            }
+            if now.saturating_sub(a.window) >= 3600 {
+                a.window = now;
+                a.used = 0;
+            }
+            if a.used >= provider.hourly() {
+                return Err(Failure::Quota(3600 - now.saturating_sub(a.window)));
+            }
+            a.used += 1;
+        }
+        let result = self.net.fetch(url, timeout);
+        let pause = match &result {
+            Err(Failure::Quota(seconds)) => Some(*seconds),
+            Ok(fetched) => fetched.backoff,
+            Err(_) => None,
+        };
+        if let Some(seconds) = pause {
+            if let Ok(mut all) = self.allowance.lock() {
+                let a = &mut all[index];
+                a.paused_until = a.paused_until.max(now.saturating_add(seconds));
+            }
+        }
+        result
+    }
+
+    /// The bytes of the reply for one request, or `None`: the controller
+    /// answers that row's read with an error.
+    pub(super) fn answer(&self, request: &[u8]) -> Option<Vec<u8>> {
+        if request.len() > MAX_REQUEST {
+            return None;
+        }
+        let reply = match serde_json::from_slice::<Request>(request).ok()? {
+            Request::Notes(query) => serde_json::to_vec(&self.notes(&query).ok()?),
+            Request::Nixos(query) => serde_json::to_vec(&self.nixos(&query).ok()?),
+        }
+        .ok()?;
+        (reply.len() <= MAX_REPLY).then_some(reply)
+    }
+
+    /// `loadUpdateNotes(container)` once the controller has read the box.
+    pub(super) fn notes(&self, q: &NotesQuery) -> Result<UpdateNotes, ()> {
+        let none = || UpdateNotes {
+            container: q.container.clone(),
+            gap: None,
+            build: None,
+            repo: None,
+        };
+        // (binding, the repo the row names, branch, version, revision)
+        let (source, repo, branch, version, revision) = match &q.manual {
+            Some(manual) => match &manual.upstream {
+                // An explicit upstream is read with no policy of its own, and
+                // only when the catalog registers it as such.
+                Some(upstream) => {
+                    let id = catalog::manual_binding(
+                        &self.inventory,
+                        upstream,
+                        manual.branch.as_deref(),
+                    )
+                    .map_err(|_| ())?;
+                    (
+                        &self.inventory[id],
+                        upstream.clone(),
+                        manual.branch.clone(),
+                        Some(manual.version.clone()),
+                        Some(manual.version.clone()),
+                    )
+                }
+                None => match manual.containers.first().and_then(|c| self.curated.get(c)) {
+                    Some(source) => (
+                        source,
+                        source.repo.clone(),
+                        source.branch.clone(),
+                        Some(manual.version.clone()),
+                        q.revision.clone(),
+                    ),
+                    None => return Ok(none()),
+                },
+            },
+            // An uncurated container gets no notes: the reader never takes
+            // a repository from an image label.
+            None => match self.curated.get(&q.container) {
+                Some(source) => (
+                    source,
+                    source.repo.clone(),
+                    source.branch.clone(),
+                    q.version.clone(),
+                    q.revision.clone(),
+                ),
+                None => return Ok(none()),
+            },
+        };
+        if let Some(branch) = branch {
+            let build = match revision.as_deref() {
+                None | Some("") => gap::EMPTY_COMMITS,
+                Some(sha) => {
+                    let body = self.compare(source, sha, &branch);
+                    gap::commit_gap(&repo, sha, body.as_deref())
+                }
+            };
+            return Ok(UpdateNotes {
+                container: q.container.clone(),
+                gap: None,
+                build: Some(build),
+                repo: Some(repo),
+            });
+        }
+        let gap = if version.is_none() && !source.notes_when_unknown {
+            gap::channel()
+        } else {
+            match self.release_list(source) {
+                Some(list) => gap::version_gap(source, &repo, &list, version.as_deref()),
+                None => gap::unanswered(&repo, version.as_deref()),
+            }
+        };
+        Ok(UpdateNotes {
+            container: q.container.clone(),
+            gap: Some(gap),
+            build: None,
+            repo: Some(repo),
+        })
+    }
+
+    /// A registered repo's releases, drafts dropped, at most once per TTL.
+    fn release_list(&self, source: &Source) -> Option<Arc<Vec<Release>>> {
+        let deadline = Instant::now() + RELEASES;
+        self.releases
+            .get(&source.repo, &self.now, || {
+                let page: Result<Page, Failure> = source.window(|number| {
+                    let fetched = self.fetch(&source.page_url(number), deadline)?;
+                    let mut page = source.decode(&fetched.body[..], fetched.more)?;
+                    page.backoff = fetched.backoff;
+                    Ok(page)
+                });
+                Ok(page.ok().map(|p| p.releases))
+            })
+            .ok()
+            .flatten()
+    }
+
+    /// `compare/<sha>...<branch>` of a registered repo. A revision that is
+    /// not a plain path segment is never sent: it reads as no answer.
+    fn compare(&self, source: &Source, sha: &str, branch: &str) -> Option<Arc<gap::Comparison>> {
+        if !nixos::segment(sha) || !nixos::segment(branch) || source.repo == catalog::GARAGE {
+            return None;
+        }
+        let deadline = Instant::now() + RELEASES;
+        let url = format!(
+            "https://api.github.com/repos/{}/compare/{sha}...{branch}",
+            source.repo
+        );
+        self.compares
+            .get(
+                &format!("{}@{sha}...{branch}", source.repo),
+                &self.now,
+                || {
+                    Ok(self
+                        .fetch(&url, deadline)
+                        .ok()
+                        .and_then(|f| gap::Comparison::decode(&f.body)))
+                },
+            )
+            .ok()
+            .flatten()
+    }
+
+    /// `nixosRelease(facts)`.
+    pub(super) fn nixos(&self, q: &NixosQuery) -> Result<NixosRelease, ()> {
+        let reads = NixosReads {
+            live: self,
+            deadline: Instant::now() + NIXOS_ALL,
+        };
+        nixos::assemble(&q.release, q.revision.as_deref(), (self.wall)(), &reads)
+    }
+}
+
+struct NixosReads<'a> {
+    live: &'a Live,
+    deadline: Instant,
+}
+impl NixosReads<'_> {
+    fn read(&self, url: &str) -> Option<Vec<u8>> {
+        let deadline = self.deadline.min(Instant::now() + NIXOS_READ);
+        self.live.fetch(url, deadline).ok().map(|f| f.body)
+    }
+}
+impl nixos::Upstream for NixosReads<'_> {
+    fn cycles(&self) -> Result<Option<Vec<daedalus_queries::release::wire::NixosCycle>>, ()> {
+        Ok(self
+            .live
+            .cycles
+            .get("eol", &self.live.now, || match self.read(nixos::CYCLES) {
+                Some(bytes) => nixos::parse_cycles(&bytes),
+                None => Ok(None),
+            })?
+            .map(|c| (*c).clone()))
+    }
+    fn head(&self, branch: &str) -> Option<daedalus_queries::release::wire::Head> {
+        if !nixos::segment(branch) {
+            return None;
+        }
+        self.live
+            .heads
+            .get(branch, &self.live.now, || {
+                Ok(self
+                    .read(&nixos::branch_url(branch))
+                    .and_then(|b| nixos::parse_head(&b)))
+            })
+            .ok()
+            .flatten()
+            .map(|h| (*h).clone())
+    }
+    fn newer(&self, base: &str, head: &str) -> Option<u64> {
+        if !nixos::segment(base) || !nixos::segment(head) {
+            return None;
+        }
+        self.live
+            .newer
+            .get(&format!("{base}...{head}"), &self.live.now, || {
+                Ok(self
+                    .read(&nixos::compare_url(base, head))
+                    .and_then(|b| nixos::parse_newer(&b)))
+            })
+            .ok()
+            .flatten()
+            .map(|n| *n)
+    }
+    fn notes(&self, release: &str, file: &str) -> Option<(Vec<Section>, bool)> {
+        self.live
+            .manuals
+            .get(release, &self.live.now, || {
+                Ok(self
+                    .read(&nixos::notes_url(release, file))
+                    .and_then(|b| String::from_utf8(b).ok())
+                    .map(|md| nixos::parse_notes(&md)))
+            })
+            .ok()
+            .flatten()
+            .map(|n| (*n).clone())
+    }
+}
+
+/// `--feed-reader`: serve the socket the controller asks.
+pub fn daemon() -> io::Result<()> {
+    let live = Arc::new(Live::new(
+        Box::new(Https),
+        Box::new(epoch),
+        Box::new(chrono::Utc::now),
+    )?);
+    crate::listener::listen(SOCKET, CAPACITY, BUDGET, move |client| {
+        serve(live.clone(), client)
+    })
+}
+
+async fn serve(live: Arc<Live>, mut client: tokio::net::UnixStream) -> io::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut request = Vec::new();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        (&mut client)
+            .take(MAX_REQUEST as u64 + 1)
+            .read_to_end(&mut request),
+    )
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    let reply = tokio::task::spawn_blocking(move || live.answer(&request))
+        .await
+        .map_err(io::Error::other)?;
+    if let Some(reply) = reply {
+        client.write_all(&reply).await?;
+    }
+    client.shutdown().await
+}
+
+/// `--check-feeds`: the health check, a connect.
+pub fn check() -> io::Result<()> {
+    std::os::unix::net::UnixStream::connect(SOCKET).map(drop)
+}
