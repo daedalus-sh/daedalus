@@ -54,6 +54,9 @@ let
   # the lock at run time, never from nix.
   pinScript = mkAgent {
     name = "daedalus-claude-code-pin";
+    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
+    # host/update-trace.sh), as in build-agent.nix.
+    excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
       pkgs.git
@@ -90,6 +93,9 @@ let
   };
   updateScript = mkAgent {
     name = "daedalus-engine-update";
+    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
+    # host/update-trace.sh), as in build-agent.nix.
+    excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
       pkgs.git

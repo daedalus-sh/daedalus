@@ -49,6 +49,9 @@ let
 
   updateScript = mkAgent {
     name = "daedalus-version-update";
+    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
+    # host/update-trace.sh), as in build-agent.nix.
+    excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
       pkgs.git
