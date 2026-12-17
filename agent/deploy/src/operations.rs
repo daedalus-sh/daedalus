@@ -106,8 +106,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "settings.github_app_status",
         Read,
-        Open,
-        "GitHub App manifest flow",
+        Decided,
+        "github_app::status",
     ),
     // Writes (21)
     op("build.cancel", Write, Decided, "actions::cancel_build"),
@@ -168,14 +168,54 @@ pub const SURFACE: &[Op] = &[
         Validated,
         "registry::secret_key_error; secret-set verb open",
     ),
-    op("settings.discard_github_pending_apply", Write, Open, ""),
-    op("settings.github_install_landed", Write, Open, ""),
-    op("settings.paste_app_key", Write, Open, ""),
-    op("settings.retry_github_apply", Write, Open, ""),
-    op("settings.start_github_app", Write, Open, ""),
-    op("settings.trust_account", Write, Open, ""),
-    op("settings.trust_installation", Write, Open, ""),
-    op("settings.untrust_account", Write, Open, ""),
+    op(
+        "settings.discard_github_pending_apply",
+        Write,
+        Decided,
+        "github_app::discard",
+    ),
+    op(
+        "settings.github_install_landed",
+        Write,
+        Decided,
+        "github_app::install_landed",
+    ),
+    op(
+        "settings.paste_app_key",
+        Write,
+        Decided,
+        "github_app::key_input + paste_key",
+    ),
+    op(
+        "settings.retry_github_apply",
+        Write,
+        Decided,
+        "github_app::retry",
+    ),
+    op(
+        "settings.start_github_app",
+        Write,
+        Decided,
+        "github_app::start_input + start",
+    ),
+    op(
+        "settings.trust_account",
+        Write,
+        Decided,
+        "github_app::trust_account",
+    ),
+    op(
+        "settings.trust_installation",
+        Write,
+        Decided,
+        "github_app::trust_installation",
+    ),
+    op(
+        "settings.untrust_account",
+        Write,
+        Decided,
+        "github_app::untrust_account",
+    ),
     // Routes
     op(
         "POST /api/github/webhook",
@@ -183,7 +223,12 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "edge verifies; webhook::handle decides with the ledger",
     ),
-    op("GET /api/github/callback", Route, Open, ""),
+    op(
+        "GET /api/github/callback",
+        Route,
+        Decided,
+        "github_app::callback (finish + the redirect)",
+    ),
     op("GET app icon", Route, Open, ""),
     op("GET screenshot (two routes)", Route, Open, ""),
     // Verbs

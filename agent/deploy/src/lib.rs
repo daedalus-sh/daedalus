@@ -14,6 +14,8 @@ pub mod actions;
 pub mod builds;
 pub mod decode;
 pub mod dispatch;
+pub mod github_app;
+pub mod js;
 pub mod ledger;
 pub mod operations;
 pub mod push;
