@@ -233,19 +233,21 @@ const CALENDAR_DAYS = 14
 export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrData> {
   const cfg = ARRS[app]
   const base = `${ctx.hosts.service(app)}/api/v3`
-  const k = `apikey=${ctx.secret(cfg.keyName)}`
+  const auth = { headers: { 'X-Api-Key': ctx.secret(cfg.keyName) } }
   const now = Date.now()
   const day = 86_400_000
 
   const [status, health, items, wanted, queue, calendar, history, disk] = await Promise.all([
-    getJson<{ version?: string }>(`${base}/system/status?${k}`),
+    getJson<{ version?: string }>(`${base}/system/status`, auth),
     getJson<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
-      `${base}/health?${k}`,
+      `${base}/health`,
+      auth,
     ),
     getJson<{ monitored?: boolean; statistics?: { sizeOnDisk?: number } }[]>(
-      `${base}/${cfg.items}?${k}`,
+      `${base}/${cfg.items}`,
+      auth,
     ),
-    getJson<{ totalRecords?: number }>(`${base}/wanted/missing?pageSize=1&${k}`),
+    getJson<{ totalRecords?: number }>(`${base}/wanted/missing?pageSize=1`, auth),
     getJson<{
       totalRecords?: number
       records?: {
@@ -257,7 +259,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
         statusMessages?: { title?: string }[]
         errorMessage?: string
       }[]
-    }>(`${base}/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true&${k}`),
+    }>(`${base}/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true`, auth),
     getJson<
       {
         title?: string
@@ -276,7 +278,8 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
       // The window is the box's days, not UTC's: a bare UTC date past 21:00
       // here is already tomorrow, and the evening's own airings then drop out
       // of "what is coming" at exactly the hour someone is looking at it.
-      `${base}/calendar?start=${localDay(now)}&end=${localDay(now + CALENDAR_DAYS * day)}&includeSeries=true&${k}`,
+      `${base}/calendar?start=${localDay(now)}&end=${localDay(now + CALENDAR_DAYS * day)}&includeSeries=true`,
+      auth,
     ),
     getJson<{
       records?: {
@@ -287,8 +290,11 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
         movie?: { title?: string }
         series?: { title?: string }
       }[]
-    }>(`${base}/history?pageSize=12&sortKey=date&sortDirection=descending&${k}`),
-    getJson<{ path?: string; freeSpace?: number; totalSpace?: number }[]>(`${base}/diskspace?${k}`),
+    }>(`${base}/history?pageSize=12&sortKey=date&sortDirection=descending`, auth),
+    getJson<{ path?: string; freeSpace?: number; totalSpace?: number }[]>(
+      `${base}/diskspace`,
+      auth,
+    ),
   ])
 
   const version = status?.version ?? null

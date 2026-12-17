@@ -27,12 +27,13 @@ export type ProwlarrData = {
 
 export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
   const base = `${ctx.hosts.service('prowlarr')}/api/v1`
-  const k = `apikey=${ctx.secret('PROWLARR_API_KEY')}`
+  const auth = { headers: { 'X-Api-Key': ctx.secret('PROWLARR_API_KEY') } }
 
   const [status, health, stats, indexers] = await Promise.all([
-    getJson<{ version?: string }>(`${base}/system/status?${k}`),
+    getJson<{ version?: string }>(`${base}/system/status`, auth),
     getJson<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
-      `${base}/health?${k}`,
+      `${base}/health`,
+      auth,
     ),
     getJson<{
       indexers?: {
@@ -43,8 +44,8 @@ export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
         numberOfFailedGrabs?: number
         averageResponseTime?: number
       }[]
-    }>(`${base}/indexerstats?${k}`),
-    getJson<{ name?: string; enable?: boolean; protocol?: string }[]>(`${base}/indexer?${k}`),
+    }>(`${base}/indexerstats`, auth),
+    getJson<{ name?: string; enable?: boolean; protocol?: string }[]>(`${base}/indexer`, auth),
   ])
 
   const version = status?.version ?? null
