@@ -28,9 +28,9 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 mod tools;
 
-/// The tool lists, as `tools/list` answers them: edge's copy, which 6.9.1's
+/// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
 /// check holds equal to Node's.
-const LISTS: &str = include_str!("../../../edge/src/tools.json");
+const LISTS: &str = include_str!("../../../controller-core/catalog/mcp-tools.json");
 /// Each endpoint's `initialize` result but its protocol version, as Node
 /// answers it (`mcp/protocol.json`, recorded from the app, holds it).
 const SERVERS: &str = include_str!("mcp/servers.json");
@@ -55,7 +55,7 @@ struct Server {
 }
 static DOOR: LazyLock<BTreeMap<&'static str, Server>> = LazyLock::new(|| {
     let lists: BTreeMap<String, Box<RawValue>> =
-        serde_json::from_str(LISTS).expect("edge/src/tools.json");
+        serde_json::from_str(LISTS).expect("catalog/mcp-tools.json");
     let servers: BTreeMap<String, Box<RawValue>> =
         serde_json::from_str(SERVERS).expect("mcp/servers.json");
     PATHS

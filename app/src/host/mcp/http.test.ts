@@ -290,7 +290,7 @@ it('serializes the three tools/list contracts', async () => {
     expect(reply.status).toBe(200)
     result[path] = ((await reply.json()) as { result: { tools: unknown[] } }).result.tools
   }
-  const path = 'agent/edge/src/tools.json'
+  const path = 'agent/controller-core/catalog/mcp-tools.json'
   const fixture = [
     fileURLToPath(new URL(`../../../../${path}`, import.meta.url)),
     `/engine/${path}`,

@@ -419,6 +419,7 @@ let
         ../../../agent/core/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
         ../../../agent/controller-core/catalog/mcp.json
+        ../../../agent/controller-core/catalog/mcp-tools.json
         ../../../agent/store/Cargo.toml
         ../../../agent/people/Cargo.toml
         ../../../agent/edge

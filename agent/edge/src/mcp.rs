@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io};
 use subtle::ConstantTimeEq;
 
-const SCHEMAS: &str = include_str!("tools.json");
+const SCHEMAS: &str = include_str!("../../controller-core/catalog/mcp-tools.json");
 const OPERATIONS: &str = include_str!("../../controller-core/catalog/mcp.json");
 
 struct Operation {
