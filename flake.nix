@@ -298,10 +298,12 @@
             reader = feeds.virtualisation.oci-containers.containers.daedalus-feeds;
           in
           assert builtins.elem "DAEDALUS_RUST_OPERATIONS=updates.changelog,updates.nixos_release" feedsEnv;
-          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds/feed.sock" feedsEnv;
+          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" feedsEnv;
+          assert builtins.elem "DAEDALUS_FEEDS_UID=164003" feedsEnv;
+          assert reader.user == "64004:64004";
           assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_CONTROLLER_IMAGE_LABELS=") feedsEnv;
           assert reader.cmd == [ "--feed-reader" ];
-          assert reader.volumes == [ "/run/daedalus-feeds:/run/feeds:rw" ];
+          assert reader.volumes == [ "/run/daedalus-feeds-ipc:/run/feeds:rw" ];
           assert builtins.attrNames reader.environment == [ "TZ" ];
           assert reader.environmentFiles == [ ];
           assert feeds.fleet.networkRuns.daedalus-feeds.attachments == [ ];
