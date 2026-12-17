@@ -30,6 +30,8 @@ let
       (crate + "/queries")
       (crate + "/redact")
       (crate + "/store")
+      (crate + "/updates/Cargo.toml")
+      (crate + "/updates/src")
       (crate + "/edge-protocol")
       (crate + "/edge/Cargo.toml")
     ];
