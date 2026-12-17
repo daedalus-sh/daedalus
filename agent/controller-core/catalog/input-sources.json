@@ -25,5 +25,6 @@
   "network.general.clients": "host",
   "network.general.domains": "host",
   "network.general.router": "host",
-  "network.proxy.traefik": "metrics+feed"
+  "network.proxy.traefik": "metrics+feed",
+  "network.wireguard.resolved": "feed"
 }

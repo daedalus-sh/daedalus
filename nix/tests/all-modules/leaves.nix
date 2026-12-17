@@ -78,6 +78,8 @@
         "network.general.router" = "both";
         "network.dhcp.counters" = "both";
         "network.dhcp.devices" = "both";
+        "network.wireguard.resolved" = "both";
+        "network.dns.served" = "both";
         "monitoring.jobs.version" = "both";
         "monitoring.alerts.mcp" = "both";
         "monitoring.probes.version" = "both";

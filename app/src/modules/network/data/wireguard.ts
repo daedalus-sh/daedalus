@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
@@ -345,7 +346,9 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
   // is the controller's to fill: `logState: 'pending'` marks it.
   const [cf, resolved, gap] = await Promise.all([
     cfP,
-    resolvePublic(host),
+    // The controller asks 1.1.1.1 through its feed reader once it owns the
+    // answer (`network.wireguard.resolved`).
+    controllerInput('network.wireguard.resolved') ? { ip: null, ttl: null } : resolvePublic(host),
     versionGap(serviceFeeds['ddclient'].repo, version),
   ])
 

@@ -167,6 +167,17 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                     fetch(upstream, Endpoint::Overview).await.as_deref(),
                 )
             })
+        } else if frame == daedalus_queries::traefik::SERVED {
+            // Both router tables, on Traefik's bridge; either missing is `null`.
+            let upstream = if cfg!(test) { address } else { "traefik:8080" };
+            let (http, tcp) = tokio::join!(
+                fetch(upstream, Endpoint::Routers),
+                fetch(upstream, Endpoint::TcpRouters)
+            );
+            Some(daedalus_queries::traefik::served(
+                http.as_deref(),
+                tcp.as_deref(),
+            ))
         } else if let Some(build) = daedalus_queries::buildinfo::Build::decode(frame) {
             // Prometheus's or Loki's own API; no answer is the app's `null`.
             let upstream = match build {
@@ -426,6 +437,49 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+    #[tokio::test]
+    async fn served_reads_both_router_tables() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let job = tokio::spawn(async move { serve(reader, &address).await });
+        core.write_all(&daedalus_queries::traefik::SERVED)
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            let (mut socket, _) = timeout(Duration::from_secs(3), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            assert!(head.contains("host: traefik:8080"), "{head}");
+            let body: &[u8] = if head.starts_with("GET /api/http/routers HTTP/1.1") {
+                br#"[{"name":"a","rule":"Host(`a.example`)","service":"s"}]"#
+            } else {
+                assert!(head.starts_with("GET /api/tcp/routers HTTP/1.1"), "{head}");
+                br#"[{"rule":"HostSNI(`pg.example`)"}]"#
+            };
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            socket.write_all(body).await.unwrap();
+        }
+        let mut reply = Vec::new();
+        core.read_to_end(&mut reply).await.unwrap();
+        job.await.unwrap().unwrap();
+        assert_eq!(reply, br#"["a.example","pg.example"]"#);
     }
     #[tokio::test]
     async fn traefik_and_build_frames_read_their_own_api() {

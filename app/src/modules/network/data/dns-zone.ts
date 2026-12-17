@@ -40,7 +40,9 @@ async function fetchZone(ctx: Ctx, domain: string) {
     getJson<{ result?: CfRecord[] }>(`${CF_API}/zones/${zoneId}/dns_records?per_page=500`, auth),
     networkFacts().then((n) => n.lanHosts),
     publishingFacts(),
-    servedHosts(),
+    // The controller reads both router tables once it owns the served names
+    // (`network.dns.served`) and fills `lan[].served` and `lanWithoutRoute`.
+    controllerInput('network.dns.served') ? null : servedHosts(),
     lanIp(),
   ])
   const dnssec = await getJson<{ result?: { status?: string } }>(

@@ -182,6 +182,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.dns.ftl': ['network', 'dns'],
   'network.dns.history': ['network', 'dns'],
   'network.dns.registration': ['network', 'dns'],
+  'network.dns.served': ['network', 'dns'],
   'network.dns.store': ['network', 'dns'],
   'network.dns.summary': ['network', 'dns'],
   'network.dns.types': ['network', 'dns'],
@@ -191,6 +192,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.general.router': ['network', 'general'],
   'network.general.routers': ['network', 'general'],
   'network.proxy.traefik': ['network', 'proxy'],
+  'network.wireguard.resolved': ['network', 'wireguard'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */
 export function tabInputSelection(header: string, module: unknown, tab: unknown) {

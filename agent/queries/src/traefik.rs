@@ -7,6 +7,11 @@ use serde_json::{json, Map, Value};
 
 pub const VERSION: [u8; 16] = *b"TRAEFIK\nversion\0";
 pub const OVERVIEW: [u8; 16] = *b"TRAEFIK\noverview";
+/// Every host name either router table serves (`servedHosts`,
+/// `network/data/dns-zone.ts`).
+pub const SERVED: [u8; 16] = *b"TRAEFIK\nserved\0\0";
+/// The served names' reply, at most.
+pub const SERVED_REPLY: usize = crate::service::ROUTER_REPLY;
 /// What crosses the reader's socket, at most.
 pub const REPLY: usize = 4 * 1024;
 /// A string longer than this is not one these fields hold.
@@ -58,9 +63,44 @@ pub fn overview(bytes: Option<&[u8]>) -> Vec<u8> {
     serde_json::to_vec(&reply).unwrap_or_else(|_| b"null".to_vec())
 }
 
+/// The names in `Host(...)` and `HostSNI(...)` across the HTTP and TCP
+/// tables, sorted; `null` when either table is missing or holds a router
+/// without a rule, as `servedHosts` gives (a claim about what is NOT served
+/// is never made from an empty list).
+pub fn served(http: Option<&[u8]>, tcp: Option<&[u8]>) -> Vec<u8> {
+    use crate::service::host_names;
+    let reply = match (http.and_then(host_names), tcp.and_then(host_names)) {
+        (Some(mut names), Some(other)) => {
+            names.extend(other);
+            json!(names)
+        }
+        _ => Value::Null,
+    };
+    match serde_json::to_vec(&reply) {
+        Ok(bytes) if bytes.len() <= SERVED_REPLY => bytes,
+        _ => b"null".to_vec(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn served_is_both_tables_names_or_nothing() {
+        let http =
+            br#"[{"name":"a@file","rule":"Host(`b.example`) || Host(`a.example`)","service":"x"}]"#;
+        let tcp = br#"[{"rule":"HostSNI(`pg.example`)"}]"#;
+        assert_eq!(
+            served(Some(http), Some(tcp)),
+            br#"["a.example","b.example","pg.example"]"#
+        );
+        assert_eq!(served(Some(http), None), b"null");
+        assert_eq!(
+            served(Some(http), Some(br#"[{"name":"no rule"}]"#)),
+            b"null"
+        );
+        assert_eq!(served(Some(b"[]"), Some(b"[]")), b"[]");
+    }
     #[test]
     fn projections_are_closed_and_null_without_an_answer() {
         assert_eq!(version(None), b"null");

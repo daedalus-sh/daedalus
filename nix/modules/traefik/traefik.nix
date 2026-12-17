@@ -301,6 +301,8 @@ in
     fleet.daedalus.metricInputs."network.proxy.traefik" = "TRAEFIK";
     # Network › General's router count, from the same overview.
     fleet.daedalus.metricInputs."network.general.routers" = "GENERAL_ROUTERS";
+    # Network › DNS's served hosts, from both router tables.
+    fleet.daedalus.metricInputs."network.dns.served" = "DNS_SERVED";
     # Pinned so TRUSTED_PROXIES-style consumers can reference it (see
     # bridgeSubnets in platform/podman.nix).
     fleet.bridgeSubnets.traefik = config.fleet.allocations.subnet "traefik" "10.89.7.0/24";

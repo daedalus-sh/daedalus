@@ -100,6 +100,7 @@ let
   readsTraefik =
     input:
     builtins.elem input [
+      "network.dns.served"
       "network.general.routers"
       "network.proxy.traefik"
     ];
@@ -478,6 +479,8 @@ in
       "network.outbound.metrics" = "OUTBOUND";
       # The base domain's registry record (daily/inputs/vendors.rs).
       "network.dns.registration" = "DNS_REGISTRATION";
+      # The dynamic DNS name as 1.1.1.1 answers it (daily/inputs.rs).
+      "network.wireguard.resolved" = "DDNS_RESOLVED";
       # Versions and their release gaps (daily/inputs.rs).
       "monitoring.jobs.version" = "JOBS_VERSION";
       "monitoring.alerts.mcp" = "GRAFANA_MCP";

@@ -318,6 +318,27 @@ pub(super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(host::devices(data, path)),
     },
     Spec {
+        id: "network.wireguard.resolved",
+        module: "network",
+        tab: "wireguard",
+        tag: "DDNS_RESOLVED",
+        fields: &["/ddns/resolved", "/ddns/ttl"],
+        source: "feed",
+        // A cached answer's TTL counts down between the two reads.
+        moves: &[("/ddns/ttl", 300.0)],
+        fill: |data, path| Box::pin(resolved(data, path)),
+    },
+    Spec {
+        id: "network.dns.served",
+        module: "network",
+        tab: "dns",
+        tag: "DNS_SERVED",
+        fields: &["/lan", "/zone/drift/lanWithoutRoute"],
+        source: "metrics",
+        moves: &[],
+        fill: |data, path| Box::pin(served(data, path)),
+    },
+    Spec {
         id: "network.proxy.traefik",
         module: "network",
         tab: "proxy",
@@ -653,6 +674,24 @@ async fn built(data: &mut Value, path: &Path, build: Build, at: &str) -> Result<
     Ok(())
 }
 
+/// The dynamic DNS name as public DNS has it (`resolvePublic(host)`,
+/// `network/data/wireguard.ts`): the feed reader asks 1.1.1.1 over HTTPS.
+/// No name is asked nothing.
+async fn resolved(data: &mut Value, _socket: &Path) -> Result<()> {
+    let name = data["ddns"]["host"].as_str().unwrap_or_default().to_owned();
+    let answer = if name.is_empty() {
+        json!({"ip": null, "ttl": null})
+    } else {
+        feed(&daedalus_queries::release::wire::Request::Vendor(
+            daedalus_queries::release::wire::VendorQuery::Resolve { name },
+        ))
+        .await?
+    };
+    put(data, "/ddns/resolved", answer["ip"].clone());
+    put(data, "/ddns/ttl", answer["ttl"].clone());
+    Ok(())
+}
+
 /// Equal, or for a field that moves, two numbers within its allowance.
 fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
     let Some(by) = moves else { return a == b };
@@ -687,6 +726,39 @@ async fn routers(data: &mut Value, path: &Path) -> Result<()> {
         overview["http"]["routers"]["total"].clone(),
     );
     Ok(())
+}
+
+/// DNS's served hosts (`servedHosts`, `network/data/dns-zone.ts`): which
+/// LAN names pointing at this box Traefik routes, from both router tables.
+async fn served(data: &mut Value, path: &Path) -> Result<()> {
+    use daedalus_queries::traefik::{SERVED, SERVED_REPLY};
+    let names: Value =
+        serde_json::from_slice(&read_fixed(path.to_owned(), SERVED, SERVED_REPLY).await?)?;
+    lan_served(data, &names);
+    Ok(())
+}
+/// `loadDns`'s `lan[].served` and `zoneDrift`'s `lanWithoutRoute` from the
+/// served names (`null`: a table missing, and no claim made).
+fn lan_served(data: &mut Value, names: &Value) {
+    let served: Option<std::collections::BTreeSet<&str>> = names
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect());
+    let mut missing = vec![];
+    for name in data["lan"].as_array_mut().into_iter().flatten() {
+        let host = name["fqdn"].as_str().unwrap_or_default().to_owned();
+        let here = name["elsewhere"] != true;
+        name["served"] = match &served {
+            Some(set) if here => {
+                if !set.contains(host.as_str()) {
+                    missing.push(host.clone());
+                }
+                json!(set.contains(host.as_str()))
+            }
+            _ => Value::Null,
+        };
+    }
+    missing.sort();
+    put(data, "/zone/drift/lanWithoutRoute", json!(missing));
 }
 
 /// Traefik's version, codename, gap, uptime and table counts
@@ -815,6 +887,40 @@ mod tests {
             running(&images, &labels, "absent"),
             json!({"version": null, "source": "unknown", "revision": null})
         );
+    }
+    #[test]
+    fn lan_names_are_served_or_unknown() {
+        let mut data = json!({
+            "lan": [
+                {"fqdn": "b.example", "elsewhere": false, "served": null},
+                {"fqdn": "a.example", "elsewhere": false, "served": null},
+                {"fqdn": "nas.example", "elsewhere": true, "served": null},
+                {"fqdn": "c.example", "elsewhere": false, "served": null}
+            ],
+            "zone": {"drift": {"publishedWithoutLan": ["x"], "lanWithoutRoute": []}}
+        });
+        lan_served(&mut data, &json!(["c.example", "nas.example"]));
+        let served: Vec<_> = data["lan"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["served"].clone())
+            .collect();
+        assert_eq!(
+            served,
+            [json!(false), json!(false), Value::Null, json!(true)]
+        );
+        assert_eq!(
+            data["zone"]["drift"],
+            json!({"publishedWithoutLan": ["x"], "lanWithoutRoute": ["a.example", "b.example"]})
+        );
+        lan_served(&mut data, &Value::Null);
+        assert!(data["lan"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["served"].is_null()));
+        assert_eq!(data["zone"]["drift"]["lanWithoutRoute"], json!([]));
     }
     #[test]
     fn proxy_fields_are_load_traefik_s() {
