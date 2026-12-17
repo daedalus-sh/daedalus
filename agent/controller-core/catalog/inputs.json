@@ -66,6 +66,7 @@
   "network.general.router": "ROUTER_STAMP",
   "network.general.routers": "GENERAL_ROUTERS",
   "network.intercept.metrics": "INTERCEPT",
+  "network.intercept.state": "INTERCEPT_STATE",
   "network.outbound.exits": "OUTBOUND_EXITS",
   "network.outbound.metrics": "OUTBOUND",
   "network.proxy.daily": "DAILY",

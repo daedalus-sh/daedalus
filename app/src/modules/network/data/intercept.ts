@@ -1,4 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { localDay } from '../../../lib/format'
@@ -100,8 +100,12 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
 
   // The controller fills the flows, the failures and each tenant's liveness
   // (`network.intercept.metrics`).
+  // Once the controller owns the addon's state (`network.intercept.state`) it
+  // reads it and merges the tenants itself.
   const [state, gap] = await Promise.all([
-    api === undefined ? null : ctx.http.getJson<State>(`${api}/api/state`),
+    api === undefined || controllerInput('network.intercept.state')
+      ? null
+      : ctx.http.getJson<State>(`${api}/api/state`),
     version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
   ])
 

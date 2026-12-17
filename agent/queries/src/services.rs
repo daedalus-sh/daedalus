@@ -3,7 +3,9 @@
 //! bridge with that service's own key (`app/src/modules/monitoring/data/`:
 //! `jobs.ts`, `alerts.ts`; `app/src/core/identity/pocket-id.ts`), and each
 //! VPN exit's control server on its control link (`network/data/outbound.ts`:
-//! the exit address and the forwarded port; no credential). A fixed
+//! the exit address and the forwarded port; no credential), and the
+//! intercept proxy's own state (`network/data/intercept.ts`; no credential,
+//! on a pair bridge with the proxy). A fixed
 //! frame per read, a fixed service, path and credential kind, and a closed
 //! projection cut to the fields the app reads. An answer that is missing,
 //! not JSON or of another shape is `null`, as `getJson` gives.
@@ -11,7 +13,7 @@ use crate::host::{keep, Shape, Shape::*};
 use serde_json::Value;
 
 /// The reply crossing the reader's socket, at most.
-pub const REPLY: usize = 256 * 1024;
+pub const REPLY: usize = 1024 * 1024;
 /// One service's answer, at most.
 pub const BODY: usize = 4 * 1024 * 1024;
 
@@ -24,6 +26,9 @@ pub enum Service {
     /// A VPN exit's control server, by its place in the reader's list of
     /// exits (`DAEDALUS_SERVICES_EXITS`), on that exit's control link.
     Exit(u8),
+    /// The intercept proxy's addon API, at the address the host names
+    /// (`DAEDALUS_INTERCEPT_ADDRESS`).
+    Intercept,
 }
 
 /// The exits one reader may know, at most.
@@ -39,7 +44,7 @@ impl Service {
             Self::Healthchecks => Some("healthchecks:8000"),
             Self::Grafana => Some("grafana:3000"),
             Self::PocketId => Some("pocket-id:1411"),
-            Self::Exit(_) => None,
+            Self::Exit(_) | Self::Intercept => None,
         }
     }
 }
@@ -88,11 +93,16 @@ pub enum Read {
     PublicIp(u8),
     /// An exit's forwarded port.
     PortForward(u8),
+    /// The intercept addon's `/api/state` (`loadIntercept`).
+    InterceptState,
 }
+
+/// The last requests the intercept tab shows (`recent.slice(0, 150)`).
+pub const RECENT: usize = 150;
 
 pub const AUDIT_PAGES: u8 = 6;
 
-pub const ALL: [Read; 23] = [
+pub const ALL: [Read; 24] = [
     Read::Checks,
     Read::Rules,
     Read::Stats,
@@ -116,6 +126,7 @@ pub const ALL: [Read; 23] = [
     Read::PortForward(1),
     Read::PortForward(2),
     Read::PortForward(3),
+    Read::InterceptState,
 ];
 
 /// The settings the app reads (`signin.ts`: `signups`).
@@ -170,6 +181,59 @@ const EVENT: Shape = Obj(&[
     ("data", Obj(&[("clientName", Str)])),
 ]);
 
+/// One request the addon recorded, as the tab passes it through.
+const FLOW: Shape = Obj(&[
+    ("t", Num),
+    ("tenant", Str),
+    ("method", Str),
+    ("scheme", Str),
+    ("host", Prose),
+    ("path", Prose),
+    ("status", Opt(&Num)),
+    ("outcome", Str),
+    ("rule", Opt(&Str)),
+    ("ms", Opt(&Num)),
+    ("reqBytes", Num),
+    ("respBytes", Num),
+    ("error", Opt(&Prose)),
+]);
+const INTERCEPT: Shape = Obj(&[
+    ("version", Str),
+    ("startedAt", Num),
+    (
+        "rules",
+        List(&Obj(&[
+            ("id", Str),
+            ("match", Str),
+            ("action", Prose),
+            ("hits", Num),
+        ])),
+    ),
+    (
+        "tenants",
+        Map(&Obj(&[
+            ("note", Prose),
+            ("flows", Num),
+            ("errors", Num),
+            ("lastSeen", Opt(&Num)),
+            ("avgMs", Opt(&Num)),
+            ("sent", Num),
+            ("received", Num),
+        ])),
+    ),
+    ("hosts", List(&Obj(&[("host", Prose), ("flows", Num)]))),
+    (
+        "ca",
+        Opt(&Obj(&[
+            ("subject", Prose),
+            ("fingerprint", Str),
+            ("notBefore", Num),
+            ("notAfter", Num),
+        ])),
+    ),
+    ("recent", List(&FLOW)),
+]);
+
 impl Read {
     pub fn frame(self) -> [u8; 16] {
         let mut frame = *b"SVC\n\0\0\0\0\0\0\0\0\0\0\0\0";
@@ -186,6 +250,7 @@ impl Read {
             Self::Audit(_) => b"audit",
             Self::PublicIp(_) => b"publicip",
             Self::PortForward(_) => b"portforward",
+            Self::InterceptState => b"intercept",
         };
         frame[4..4 + name.len()].copy_from_slice(name);
         if let Self::Audit(n) | Self::PublicIp(n) | Self::PortForward(n) = self {
@@ -201,6 +266,7 @@ impl Read {
             Self::Checks => Service::Healthchecks,
             Self::Rules | Self::Stats | Self::Contacts | Self::Health => Service::Grafana,
             Self::PublicIp(n) | Self::PortForward(n) => Service::Exit(n),
+            Self::InterceptState => Service::Intercept,
             _ => Service::PocketId,
         }
     }
@@ -223,6 +289,7 @@ impl Read {
             ),
             Self::PublicIp(_) => "/v1/publicip/ip".into(),
             Self::PortForward(_) => "/v1/portforward".into(),
+            Self::InterceptState => "/api/state".into(),
         }
     }
     const fn shape(self) -> Shape {
@@ -249,6 +316,7 @@ impl Read {
                 ("timezone", Str),
             ]),
             Self::PortForward(_) => Obj(&[("port", Num)]),
+            Self::InterceptState => INTERCEPT,
         }
     }
     /// The reply for this read's answer (`None`: no answer).
@@ -266,6 +334,12 @@ impl Read {
                         })
                         .collect(),
                 ),
+                (Self::InterceptState, Value::Object(mut state)) => {
+                    if let Some(Value::Array(recent)) = state.get_mut("recent") {
+                        recent.truncate(RECENT);
+                    }
+                    Value::Object(state)
+                }
                 (_, v) => v,
             })
             .unwrap_or(Value::Null);
@@ -335,6 +409,34 @@ mod tests {
             Read::PortForward(1).project(Some(br#"{"port":51413}"#)),
             br#"{"port":51413}"#
         );
+    }
+
+    #[test]
+    fn the_intercept_state_keeps_nulls_and_cuts_the_recent_requests() {
+        let flow = |n: u32| {
+            json!({"t": n, "tenant": "ryot", "method": "GET", "scheme": "https", "host": "api.example",
+                                    "path": "/x?token=[redacted]", "status": null, "outcome": "error", "rule": null,
+                                    "ms": null, "reqBytes": 0, "respBytes": 0, "error": "boom"})
+        };
+        let state = json!({"version": "12.1", "startedAt": 1.5, "now": 9, "mode": "regular",
+            "rules": [{"id": "r", "match": "rules/r.py", "action": "Answers", "hits": 2}],
+            "tenants": {"ryot": {"declared": true, "note": "n", "flows": 3, "errors": 1, "lastSeen": null,
+                                  "avgMs": 12.5, "sent": 10, "received": 20}},
+            "hosts": [{"host": "api.example", "flows": 3}], "ca": null,
+            "recent": (0..200).map(flow).collect::<Vec<_>>()});
+        let kept: Value = serde_json::from_slice(
+            &Read::InterceptState.project(Some(state.to_string().as_bytes())),
+        )
+        .unwrap();
+        assert_eq!(kept["recent"].as_array().unwrap().len(), RECENT);
+        assert_eq!(kept["recent"][0], flow(0));
+        assert_eq!(kept["ca"], Value::Null);
+        assert!(kept.get("now").is_none() && kept.get("mode").is_none());
+        assert_eq!(
+            kept["tenants"]["ryot"],
+            json!({"note": "n", "flows": 3, "errors": 1, "lastSeen": null, "avgMs": 12.5, "sent": 10, "received": 20})
+        );
+        assert_eq!(Read::InterceptState.service(), Service::Intercept);
     }
 
     #[test]

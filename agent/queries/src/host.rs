@@ -69,6 +69,11 @@ pub(crate) enum Shape {
     First(&'static Shape),
     /// An array, kept as its length alone (`contacts?.length`).
     Len,
+    /// `null` kept as `null`, or the shape (a field the app passes through
+    /// whole, where an explicit `null` and an absent key differ).
+    Opt(&'static Shape),
+    /// An object of this shape under any key (a record by name).
+    Map(&'static Shape),
 }
 use Shape::*;
 
@@ -251,6 +256,14 @@ pub(crate) fn keep(value: &Value, shape: &Shape) -> Option<Value> {
                 .collect(),
         )),
         (Len, Value::Array(items)) => Some(items.len().into()),
+        (Opt(_), Value::Null) => Some(Value::Null),
+        (Opt(shape), _) => keep(value, shape),
+        (Map(shape), Value::Object(o)) => Some(Value::Object(
+            o.iter()
+                .filter(|(k, _)| k.len() <= TEXT)
+                .filter_map(|(k, v)| Some((k.clone(), keep(v, shape)?)))
+                .collect(),
+        )),
         (Counts, Value::Object(o)) => Some(Value::Object(
             o.iter()
                 .filter(|(k, v)| k.len() <= TEXT && v.is_number())

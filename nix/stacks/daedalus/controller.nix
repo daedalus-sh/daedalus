@@ -194,6 +194,8 @@ let
     && (
       if input == "network.outbound.exits" then
         exitNames != [ ]
+      else if input == "network.intercept.state" then
+        interceptReader != null
       else
         servicesOf ? ${input}
         && config.fleet.modules.${servicesOf.${input}.module}.enable
@@ -221,7 +223,20 @@ let
   exitLinks = map (
     e: "${e}-control:ip=${config.fleet.allocations.peer "${e}-control" "controllerReader"}"
   ) exitNames;
-  servicesReader = servicesRead != [ ] || readsExits;
+  # The intercept addon's state API, where the host says it is: a pair
+  # bridge with the proxy, its name there and the port.
+  interceptReader = config.fleet.daedalus.interceptReader;
+  readsIntercept = builtins.elem "network.intercept.state" activeInputs && interceptReader != null;
+  bridgeMembers =
+    bridge:
+    lib.sort builtins.lessThan (
+      lib.attrNames (
+        lib.filterAttrs (
+          _: run: builtins.elem bridge (map (a: lib.head (lib.splitString ":" a)) (run.attachments or [ ]))
+        ) config.fleet.networkPlan
+      )
+    );
+  servicesReader = servicesRead != [ ] || readsExits || readsIntercept;
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -482,6 +497,33 @@ let
   };
 in
 {
+  options.fleet.daedalus.interceptReader = lib.mkOption {
+    type = lib.types.nullOr (
+      lib.types.submodule {
+        options = {
+          bridge = lib.mkOption {
+            type = lib.types.str;
+            description = "A bridge the host attaches the proxy to for this read alone; the reader joins it, as an internal bridge.";
+          };
+          host = lib.mkOption {
+            type = lib.types.str;
+            description = "The proxy's container name on that bridge.";
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            description = "The addon API's port.";
+          };
+        };
+      }
+    );
+    default = null;
+    description = ''
+      Where the intercept addon's state API is read for Network › Intercept
+      (`network.intercept.state`). The services reader joins the bridge and
+      sends `GET /api/state` there, with no credential; the bridge must hold
+      the reader and the proxy alone.
+    '';
+  };
   options.fleet.daedalus.indexerComparison = lib.mkEnableOption "the isolated Prowlarr comparison reader on its dedicated private exit link";
   options.fleet.daedalus.statusPort = lib.mkOption {
     type = lib.types.port;
@@ -637,6 +679,8 @@ in
       # reader with each one's key (daily/inputs/services.rs), and the
       # proxy's routing table with Pocket ID's clients (inputs/routes.rs).
       "network.proxy.routes" = "PROXY_ROUTES";
+      # The intercept addon's state (inputs/intercept.rs).
+      "network.intercept.state" = "INTERCEPT_STATE";
       # Each VPN exit's address and forwarded port (inputs/exits.rs).
       "network.outbound.exits" = "OUTBOUND_EXITS";
       "monitoring.jobs.checks" = "HEALTHCHECKS_CHECKS";
@@ -707,6 +751,23 @@ in
 
     assertions = [
       {
+        # The intercept API's bridge holds the reader and the proxy alone:
+        # the API answers whoever reaches it.
+        assertion =
+          readsIntercept
+          -> (
+            builtins.match "[a-z][a-z0-9-]{0,62}" interceptReader.host != null
+            &&
+              bridgeMembers interceptReader.bridge == lib.sort builtins.lessThan [
+                "daedalus-services"
+                interceptReader.host
+              ]
+          );
+        message = "fleet.daedalus.interceptReader: ${interceptReader.bridge or ""} must be a bridge holding the services reader and ${
+          interceptReader.host or "the proxy"
+        } alone.";
+      }
+      {
         assertion =
           let
             uids = lib.attrValues config.fleet.daedalus.adapterUids;
@@ -749,7 +810,9 @@ in
     fleet.internalBridges =
       lib.optional privateWeb "iso-daedalus-compare"
       ++ lib.optional metricsReader "daedalus-metrics"
-      ++ servicesBridges;
+      ++ servicesBridges
+      # Named, it is internal whether or not the read is on.
+      ++ lib.optional (interceptReader != null) interceptReader.bridge;
     # The healthchecks pair bridge's pin: its subnet is guarded, so it is
     # named (site/network.json, allocations.daedalus-services-hc).
     fleet.bridgeSubnets.daedalus-services-hc = lib.mkIf (readsService "healthchecks") (
@@ -813,7 +876,10 @@ in
       # The services reader's bridge: each service an active input reads
       # joins it, after its own memberships (joining recreates it once).
       (lib.mkIf servicesReader {
-        daedalus-services.attachments = servicesBridges ++ lib.optionals readsExits exitLinks;
+        daedalus-services.attachments =
+          servicesBridges
+          ++ lib.optionals readsExits exitLinks
+          ++ lib.optional readsIntercept interceptReader.bridge;
       })
       (lib.mkIf (readsService "healthchecks") {
         healthchecks.attachments = lib.mkAfter [ (servicesBridge "healthchecks") ];
@@ -869,6 +935,9 @@ in
           }
           // lib.optionalAttrs readsExits {
             DAEDALUS_SERVICES_EXITS = lib.concatStringsSep "," exitNames;
+          }
+          // lib.optionalAttrs readsIntercept {
+            DAEDALUS_INTERCEPT_ADDRESS = "${interceptReader.host}:${toString interceptReader.port}";
           };
           volumes = [
             "${servicesDir}:/run/queries:rw"

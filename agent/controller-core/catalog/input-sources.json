@@ -27,6 +27,7 @@
   "network.general.clients": "host",
   "network.general.domains": "host",
   "network.general.router": "host",
+  "network.intercept.state": "services",
   "network.outbound.exits": "services",
   "network.proxy.routes": "metrics+services",
   "network.proxy.traefik": "metrics+feed",

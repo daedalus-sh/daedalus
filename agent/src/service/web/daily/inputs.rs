@@ -16,6 +16,7 @@ use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
 mod exits;
 mod host;
+mod intercept;
 mod routes;
 mod services;
 mod vendors;
@@ -333,6 +334,25 @@ pub(super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(routes::routes(data, path)),
     },
     Spec {
+        id: "network.intercept.state",
+        module: "network",
+        tab: "intercept",
+        tag: "INTERCEPT_STATE",
+        fields: &[
+            "/reachable",
+            "/startedAt",
+            "/rules",
+            "/tenants",
+            "/hosts",
+            "/ca",
+            "/caExpires",
+            "/recent",
+        ],
+        source: "services",
+        moves: &[("/rules", 60.0), ("/tenants", 60.0), ("/hosts", 60.0)],
+        fill: |data, path| Box::pin(intercept::intercept(data, path)),
+    },
+    Spec {
         id: "network.outbound.exits",
         module: "network",
         tab: "outbound",
@@ -482,8 +502,9 @@ pub(super) fn header(selected: &[Enabled]) -> String {
 
 /// The inputs that fill before the tab's route kinds: they give the rows a
 /// route kind joins on (the proxy's routing table and its router names,
-/// which the summary's request counts are joined to).
-const BEFORE_ROUTES: &[&str] = &["network.proxy.routes"];
+/// which the summary's request counts are joined to; the intercept tenants,
+/// which their liveness is joined to).
+const BEFORE_ROUTES: &[&str] = &["network.proxy.routes", "network.intercept.state"];
 
 /// `selected`, as (the inputs that fill before the route kinds, the rest).
 pub(super) fn before_routes(selected: Vec<Enabled>) -> (Vec<Enabled>, Vec<Enabled>) {

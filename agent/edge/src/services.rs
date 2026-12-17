@@ -3,7 +3,9 @@
 //! alone: healthchecks, which is isolated, on a pair bridge of its own
 //! (`nix/stacks/daedalus/controller.nix`); and each VPN exit's control
 //! server, without a credential, on that exit's control link (the exits are
-//! named by `DAEDALUS_SERVICES_EXITS`, and dialled on port 8000). The services are
+//! named by `DAEDALUS_SERVICES_EXITS`, and dialled on port 8000); and the
+//! intercept proxy's state API, without a credential, at the address
+//! `DAEDALUS_INTERCEPT_ADDRESS` names, on a pair bridge with the proxy. The services are
 //! fixed (`daedalus_queries::services::Service`: a container name and port);
 //! each key is a file the host renders into `/run/binding`, read once at
 //! start; a service without one answers `null` without being dialled. Each
@@ -38,6 +40,15 @@ struct Binding {
     pocket_id: Option<String>,
     /// The VPN exits' container names, in the controller's order.
     exits: Vec<String>,
+    /// The intercept addon's API, `name:port`.
+    intercept: Option<String>,
+}
+
+/// `name:port`: a container name on a bridge and a port, nothing else.
+fn container_address(text: &str) -> Option<String> {
+    let (name, port) = text.split_once(':')?;
+    (daedalus_queries::services::exit_name(name) && port.parse::<u16>().is_ok_and(|p| p > 0))
+        .then(|| text.to_owned())
 }
 
 /// One key file: its single line, of key characters only.
@@ -71,9 +82,17 @@ fn binding() -> io::Result<Binding> {
         &std::env::var("DAEDALUS_SERVICES_EXITS").unwrap_or_default(),
     )
     .ok_or_else(|| io::Error::other("invalid DAEDALUS_SERVICES_EXITS"))?;
+    let intercept = match std::env::var("DAEDALUS_INTERCEPT_ADDRESS") {
+        Ok(text) => Some(
+            container_address(&text)
+                .ok_or_else(|| io::Error::other("invalid DAEDALUS_INTERCEPT_ADDRESS"))?,
+        ),
+        Err(_) => None,
+    };
     Ok(Binding {
         peer,
         exits,
+        intercept,
         healthchecks: key(dir, "healthchecks"),
         healthchecks_host,
         grafana: key(dir, "grafana"),
@@ -86,17 +105,19 @@ pub(super) fn daemon() -> io::Result<()> {
     super::listener::listen(SOCKET, 4, Duration::from_secs(8), move |client| {
         let binding = binding.clone();
         async move {
-            let exits = binding.exits.clone();
-            serve(client, &binding, move |s| address(&exits, s)).await
+            let at = binding.clone();
+            serve(client, &binding, move |s| address(&at, s)).await
         }
     })
 }
 
-/// Where a service is dialled: its fixed address, or an exit's control
-/// server by its place in the list (none past its end).
-fn address(exits: &[String], service: Service) -> Option<String> {
+/// Where a service is dialled: its fixed address, an exit's control server
+/// by its place in the list (none past its end), or the intercept API.
+fn address(binding: &Binding, service: Service) -> Option<String> {
     match service {
-        Service::Exit(n) => exits
+        Service::Intercept => binding.intercept.clone(),
+        Service::Exit(n) => binding
+            .exits
             .get(usize::from(n))
             .map(|e| format!("{e}:{}", daedalus_queries::services::EXIT_PORT)),
         s => s.address().map(str::to_owned),
@@ -128,8 +149,9 @@ async fn answer(read: Read, binding: &Binding, address: Option<String>) -> Vec<u
         return read.project(None);
     };
     let (credential, host) = match read.service() {
-        // Gluetun's control server takes no key: the request is the bare GET.
-        Service::Exit(_) => {
+        // Gluetun's control server and the intercept API take no key: the
+        // request is the bare GET.
+        Service::Exit(_) | Service::Intercept => {
             let body = outbound::get(&address, &address, read.path(), BODY, None).await;
             return read.project(body.as_deref());
         }
@@ -186,6 +208,7 @@ mod tests {
             grafana: Some("dXNlcjpwYXNz".into()),
             pocket_id: Some("pid-key".into()),
             exits: vec!["gluetun".into()],
+            intercept: Some("intercept:8082".into()),
         }
     }
 
@@ -236,7 +259,7 @@ mod tests {
             let expected: &[&str] = match read.service() {
                 Service::Grafana => &["host", "connection", "authorization"],
                 // An exit's control server: no credential at all.
-                Service::Exit(_) => &["host", "connection"],
+                Service::Exit(_) | Service::Intercept => &["host", "connection"],
                 _ => &["host", "connection", "x-api-key"],
             };
             assert_eq!(names, expected, "{read:?}: {head}");
@@ -294,15 +317,29 @@ mod tests {
         core.read_to_end(&mut reply).await.unwrap();
         assert_eq!(reply, b"null");
         // An exit past the list: null, nothing dialled.
-        assert_eq!(address(&bound().exits, Service::Exit(1)), None);
+        assert_eq!(address(&bound(), Service::Exit(1)), None);
         assert_eq!(
-            address(&bound().exits, Service::Exit(0)).as_deref(),
+            address(&bound(), Service::Exit(0)).as_deref(),
             Some("gluetun:8000")
         );
+        assert_eq!(
+            address(&bound(), Service::Intercept).as_deref(),
+            Some("intercept:8082")
+        );
+        assert_eq!(address(&Binding::default(), Service::Intercept), None);
+        for bad in [
+            "intercept",
+            "intercept:0",
+            "a.b:80",
+            "intercept:8082/x",
+            "user@h:1",
+        ] {
+            assert_eq!(container_address(bad), None, "{bad}");
+        }
         let (mut core, reader) = UnixStream::pair().unwrap();
         core.write_all(&Read::PublicIp(1).frame()).await.unwrap();
-        let exits = bound().exits;
-        serve(reader, &bound(), move |s| address(&exits, s))
+        let at = bound();
+        serve(reader, &bound(), move |s| address(&at, s))
             .await
             .unwrap();
         let mut reply = Vec::new();
