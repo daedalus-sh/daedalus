@@ -130,6 +130,8 @@ let
       root = ../../..;
       fileset = lib.fileset.unions [
         (lib.fileset.fileFilter (file: file.name == "feeds.json") ../../../app/src)
+        # The queries tests check every catalog manifest's declared reads.
+        (lib.fileset.fileFilter (file: file.name == "module.json") ../../../nix/modules)
         ../../../agent/Cargo.toml
         ../../../agent/Cargo.lock
         ../../../agent/core/Cargo.toml
