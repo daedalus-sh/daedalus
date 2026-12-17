@@ -566,6 +566,25 @@ impl Ledger {
         )
     }
 
+    /// Every queued and running build, oldest asked first: the Builder's
+    /// Now board (`builderNow`).
+    pub fn live_builds(&self) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            &format!("WHERE state = 'queued' OR state IN {ACTIVE} ORDER BY created_at, id"),
+            [],
+        )
+    }
+
+    /// An app's newest builds (`listBuilds(appId, limit)`).
+    pub fn recent_builds(&self, app_id: &str, limit: i64) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE app_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            params![app_id, limit],
+        )
+    }
+
     pub fn latest_succeeded(
         &self,
         app_id: &str,

@@ -667,3 +667,29 @@ fn ordering_is_per_repository_and_branch() {
         .unwrap();
     assert!(!l.older_than_live("a1", Lane::Main, &late).unwrap());
 }
+
+/// The builds pages' two lists: the Now board (queued and running, oldest
+/// asked first) and an app's newest builds.
+#[test]
+fn the_builder_lists_read_the_live_and_the_newest() {
+    let mut l = Ledger::in_memory().unwrap();
+    l.insert_or_supersede_queued(&new(1, &sha('a')), T0)
+        .unwrap();
+    l.claim_queued(&id(1), T0 + 1).unwrap().unwrap();
+    l.insert_or_supersede_queued(&new(2, &sha('b')), T0 + 2)
+        .unwrap();
+    let mut pr = new(3, &sha('c'));
+    pr.intent.lane = Lane::Pr;
+    pr.intent.pr_number = Some(4);
+    l.insert_or_supersede_queued(&pr, T0 + 3).unwrap();
+    let live: Vec<String> = l.live_builds().unwrap().into_iter().map(|b| b.id).collect();
+    assert_eq!(live, [id(1), id(2), id(3)]);
+    let recent: Vec<String> = l
+        .recent_builds("a1", 2)
+        .unwrap()
+        .into_iter()
+        .map(|b| b.id)
+        .collect();
+    assert_eq!(recent, [id(3), id(2)]);
+    assert!(l.recent_builds("other", 10).unwrap().is_empty());
+}
