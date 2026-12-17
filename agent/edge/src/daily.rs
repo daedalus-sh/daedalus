@@ -18,30 +18,8 @@ const SERVICE: &str = "prometheus:9090";
 pub const SOCKET: &str = "/run/queries/metrics.sock";
 
 pub fn daemon() -> io::Result<()> {
-    use std::{
-        fs,
-        os::unix::fs::{FileTypeExt, PermissionsExt},
-        sync::Arc,
-    };
-    use tokio::{net::UnixListener, sync::Semaphore};
-    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-        if let Ok(meta)=fs::symlink_metadata(SOCKET) {
-            if !meta.file_type().is_socket() || !matches!(UnixStream::connect(SOCKET).await,Err(e) if e.kind()==io::ErrorKind::ConnectionRefused) {
-                return Err(io::Error::from(io::ErrorKind::AddrInUse));
-            }
-            fs::remove_file(SOCKET)?;
-        }
-        let listener=UnixListener::bind(SOCKET)?;
-        fs::set_permissions(SOCKET,fs::Permissions::from_mode(0o600))?;
-        let slots=Arc::new(Semaphore::new(8));
-        loop {
-            let (client,_)=listener.accept().await?;
-            let Ok(slot)=slots.clone().try_acquire_owned() else {continue};
-            tokio::spawn(async move {
-                let _slot=slot;
-                let _=timeout(Duration::from_secs(12),serve(client,SERVICE)).await;
-            });
-        }
+    super::listener::listen(SOCKET, 8, Duration::from_secs(12), |client| {
+        serve(client, SERVICE)
     })
 }
 

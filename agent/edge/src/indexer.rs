@@ -1,4 +1,4 @@
-//! One shot, one service, no inbound listener. Only the trusted launcher
+//! One service, no inbound network listener. Only the trusted launcher
 //! mounts the private peer and credential. Requests have no arguments.
 use super::outbound::{indexer, IndexerRead};
 use std::{
@@ -35,15 +35,31 @@ fn binding(peer: &str, key: &str) -> io::Result<SocketAddrV4> {
     Ok(addr)
 }
 
-pub(super) fn run() -> io::Result<()> {
+pub(super) const SOCKET: &str = "/run/queries/indexer.sock";
+
+fn config() -> io::Result<(SocketAddrV4, String)> {
     let key = mounted("/run/binding/prowlarr-key")?;
     let addr = binding(&mounted("/run/binding/prowlarr-peer")?, &key)?;
+    Ok((addr, key))
+}
+
+pub(super) fn daemon() -> io::Result<()> {
+    let (addr, key) = config()?;
+    let key = std::sync::Arc::new(key);
+    super::listener::listen(SOCKET, 2, Duration::from_secs(5), move |client| {
+        let key = key.clone();
+        async move { serve(client, addr, &key).await }
+    })
+}
+
+pub(super) fn run() -> io::Result<()> {
+    let (addr, key) = config()?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(async {
             timeout(Duration::from_secs(5), async {
-                let client = UnixStream::connect("/run/queries/indexer.sock").await?;
+                let client = UnixStream::connect(SOCKET).await?;
                 serve(client, addr, &key).await
             })
             .await

@@ -41,7 +41,37 @@ in
 {
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
-    sops.secrets."daedalus-service-keys" = lib.mkIf (storeFile != null) (mkDotenvSecret storeFile);
+    sops.secrets."daedalus-service-keys" = lib.mkIf (storeFile != null) (
+      lib.mkMerge [
+        (mkDotenvSecret storeFile)
+        (lib.mkIf config.fleet.daedalus.indexerComparison {
+          restartUnits = [
+            "daedalus-indexer-key.service"
+            "podman-daedalus-indexer.service"
+          ];
+        })
+      ]
+    );
+
+    # This reader can reach exactly one API. No shared env file enters it.
+    systemd.services.daedalus-indexer-key =
+      lib.mkIf config.fleet.daedalus.indexerComparison
+        (mkSecretRender {
+          description = "Render the single Prowlarr comparison credential";
+          gates = [ "podman-daedalus-indexer.service" ];
+          dir = "/run/daedalus-indexer-binding";
+          file = "/run/daedalus-indexer-binding/key";
+          prep = ''
+            key=$(grep '^PROWLARR_API_KEY=' ${config.sops.secrets.daedalus-service-keys.path})
+            key=''${key#PROWLARR_API_KEY=}
+            [[ "$key" =~ ^[a-fA-F0-9]{32}$ ]] || exit 1
+          '';
+          content = "$key";
+        });
+    systemd.services.podman-daedalus-indexer = lib.mkIf config.fleet.daedalus.indexerComparison {
+      requires = [ "daedalus-indexer-key.service" ];
+      after = [ "daedalus-indexer-key.service" ];
+    };
 
     # A rotation of the Cloudflare token (site/vault, rendered by
     # platform/site.nix): re-render the keys, then restart the app that reads

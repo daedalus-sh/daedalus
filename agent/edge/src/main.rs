@@ -6,6 +6,7 @@ mod diagnostics;
 mod feed;
 mod indexer;
 mod ingress;
+mod listener;
 mod mcp;
 mod observed;
 mod outbound;
@@ -40,6 +41,9 @@ fn main() -> io::Result<()> {
         }
         return feed::check();
     }
+    if role.as_deref() == Some("--check-indexer") {
+        return UnixStream::connect(indexer::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-metrics") {
         return UnixStream::connect(daily::SOCKET).map(drop);
     }
@@ -48,13 +52,21 @@ fn main() -> io::Result<()> {
     }
     if matches!(
         role.as_deref(),
-        Some("--indexer-reader" | "--metrics-reader" | "--daily-reader" | "--service-reader")
+        Some(
+            "--indexer-daemon"
+                | "--indexer-reader"
+                | "--metrics-reader"
+                | "--daily-reader"
+                | "--service-reader"
+        )
     ) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
         }
         return if role.as_deref() == Some("--indexer-reader") {
             indexer::run()
+        } else if role.as_deref() == Some("--indexer-daemon") {
+            indexer::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {

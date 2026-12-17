@@ -160,7 +160,16 @@ let
       )
     );
   metricsDir = "/run/daedalus-metrics";
-  edgeContainers = [ "daedalus-edge" ] ++ lib.optional metricsReader "daedalus-metrics";
+  inherit (config.fleet.daedalus) indexerComparison;
+  indexerDir = "/run/daedalus-indexer";
+  indexerPlan = config.fleet.networkPlan.daedalus-indexer;
+  indexerPeer = indexerPlan.peers.prowlarr.address;
+  indexerAddress = config.fleet.allocations.peer indexerPeer.bridge "exit";
+  edgeContainers = [
+    "daedalus-edge"
+  ]
+  ++ lib.optional metricsReader "daedalus-metrics"
+  ++ lib.optional indexerComparison "daedalus-indexer";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -287,6 +296,7 @@ let
   };
 in
 {
+  options.fleet.daedalus.indexerComparison = lib.mkEnableOption "the isolated Prowlarr comparison reader on its dedicated private exit link";
   options.fleet.daedalus.statusPort = lib.mkOption {
     type = lib.types.port;
     default = 7787;
@@ -356,10 +366,22 @@ in
       "d ${edgeDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ]
+    ++ lib.optional indexerComparison "d ${indexerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ++ lib.optional metricsReader "d ${metricsDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ++ lib.optional privateWeb "d ${webDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -";
 
     assertions = [
+      {
+        assertion =
+          !indexerComparison
+          || (
+            builtins.attrNames indexerPlan.peers == [ "prowlarr" ]
+            && builtins.length indexerPlan.attachments == 1
+            && (config.fleet.privateExitLinks.${indexerPeer.bridge}.reader or null) == "daedalus-indexer"
+            && (config.sops.secrets ? daedalus-service-keys)
+          );
+        message = "Indexer comparison requires its own private Prowlarr link and dashboard key store.";
+      }
       {
         assertion = selectedInputs == [ ] || privateWeb;
         message = "Rust tab inputs require privateWeb.";
@@ -409,6 +431,19 @@ in
         };
 
       }
+      (lib.mkIf indexerComparison {
+        daedalus-indexer = mkRootlessContainer {
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--indexer-daemon" ];
+          volumes = [
+            "${indexerDir}:/run/queries:rw"
+            "/run/daedalus-indexer-binding/key:/run/binding/prowlarr-key:ro"
+            "${pkgs.writeText "prowlarr-peer" "${indexerAddress}:${toString indexerPeer.port}"}:/run/binding/prowlarr-peer:ro"
+          ];
+          extraOptions = edgeOptions "--check-indexer";
+        };
+      })
       (lib.mkIf metricsReader {
         daedalus-metrics = mkRootlessContainer {
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
