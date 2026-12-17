@@ -104,7 +104,7 @@ pub struct ControllerDoors {
     _api: Option<crate::os::LocalSocket>,
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
-    _store: Option<daedalus_store::Store>,
+    _store: super::history::Held,
     _web: Option<super::web::Server>,
 }
 
@@ -143,7 +143,9 @@ impl ControllerDoors {
                 None
             }
         };
-        let store = super::store::open();
+        // The store, and the game history's passive mirror following its
+        // source into it where nix configured one (history.rs).
+        let store = super::history::start(super::store::open());
         // Where nix names a web socket, the private UI is behind it: a
         // controller that cannot serve it is a failed controller, ended here
         // (and started again by systemd), never a green unit behind a 502.

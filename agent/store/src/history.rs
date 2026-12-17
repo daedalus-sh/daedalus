@@ -24,6 +24,22 @@ pub enum Table {
     AoeNames,
 }
 impl Table {
+    pub const ALL: [Table; 7] = [
+        Self::LeagueGames,
+        Self::LeagueFrames,
+        Self::LeagueLatest,
+        Self::AoeClients,
+        Self::AoeGames,
+        Self::AoeOps,
+        Self::AoeNames,
+    ];
+    /// The source table's name, as PostgreSQL and the change stream spell it.
+    pub fn name(self) -> &'static str {
+        self.spec().0
+    }
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.name() == name)
+    }
     fn spec(self) -> (&'static str, &'static [&'static str]) {
         match self {
             Self::LeagueLatest => ("league_latest", &["node_id", "kind", "key"]),
@@ -102,6 +118,32 @@ impl Store {
             at.epoch != [0; 16] && at.position >= 0,
             "invalid history checkpoint"
         );
+        Ok(Some(at))
+    }
+
+    /// Every row of the copy, as its source table and image, and the
+    /// checkpoint they stand at, in one read. `None` before the first seed.
+    pub fn history_scan(&mut self, mut each: impl FnMut(&str, &str)) -> Result<Option<Checkpoint>> {
+        let Some(at) = self.history_checkpoint()? else {
+            return Ok(None);
+        };
+        let tx = self.0.transaction()?;
+        ensure!(
+            tx.query_row(
+                "SELECT epoch=? AND position=? FROM game_history_position WHERE singleton=1",
+                params![at.epoch, at.position],
+                |r| r.get::<_, bool>(0),
+            )?,
+            "history moved during scan"
+        );
+        {
+            let mut query = tx.prepare("SELECT source,image FROM game_history_rows")?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                each(row.get_ref(0)?.as_str()?, row.get_ref(1)?.as_str()?);
+            }
+        }
+        tx.commit()?;
         Ok(Some(at))
     }
 

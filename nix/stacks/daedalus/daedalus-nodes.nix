@@ -1,8 +1,10 @@
 # daedalus-nodes — the control plane's side of the machines that run the
 # agent: their LAN names, handed to the resolver by the root helper's
 # `nodes-dhcp` from what the controller reports (no rebuild). Their metrics
-# are the controller's (controller.nix scrapes its /nodes/metrics). Part of
-# the daedalus stack (daedalus.nix holds the switch); never imports its
+# are the controller's (controller.nix scrapes its /nodes/metrics). And the
+# games the machines report: the change stream a passive mirror of the game
+# history reads (`fleet.daedalus.historyMirror`, below). Part of the
+# daedalus stack (daedalus.nix holds the switch); never imports its
 # siblings.
 {
   config,
@@ -21,6 +23,7 @@ let
     operatorVars
     operatorHomeVars
     commitVars
+    controllerDir
     ;
 
   # Who writes site/nodes.json (wave 6.3.3, the option below).
@@ -105,9 +108,51 @@ let
       runDir
     ];
   };
+
+  # The game history's change stream (wave 6.3.2). Node's seven game tables
+  # stay the authority; assets/history-capture.sql adds triggers that queue
+  # every committed change, in commit order, in a bounded `history` schema
+  # beside them, and the controller follows that queue into its own store:
+  # a passive copy, compared with the source at its checkpoint
+  # (agent/src/service/history.rs). Off by default. Turning it off drops the
+  # capture again, on the next start of the unit.
+  mirror = config.fleet.daedalus.historyMirror.enable;
+  historyDb = config.fleet.appDatabases.daedalus or null;
+  historyRole = "daedalus_history";
+  historyDir = "${config.fleet.machineState}/controller-history";
+  historyPassFile = "${historyDir}/pgpass";
+  psql = pkgs.postgresql;
+  capture = pkgs.writeShellApplication {
+    name = "daedalus-history-capture";
+    runtimeInputs = [
+      pkgs.podman
+      pkgs.coreutils
+      pkgs.gnugrep
+    ];
+    runtimeEnv = {
+      MODE = if mirror then "install" else "remove";
+      DB = "daedalus";
+      ROLE = historyRole;
+      PASSFILE = historyPassFile;
+      SQL = "${./assets/history-capture.sql}";
+    };
+    text = builtins.readFile ./assets/history-capture.sh;
+  };
 in
 
 {
+  options.fleet.daedalus.historyMirror.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = false;
+    description = ''
+      Capture every change to the app's game tables (League and Age of
+      Empires) into a bounded, ordered queue on the shared cluster, and keep
+      a passive copy of that history in the controller's store, compared
+      with the source at its checkpoint. Postgres stays the authority. Off
+      removes the capture.
+    '';
+  };
+
   options.fleet.daedalus.nodesWriter = lib.mkOption {
     type = lib.types.enum [
       "legacy"
@@ -127,6 +172,69 @@ in
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
+      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
+        assertions = [
+          {
+            assertion = lib.versionAtLeast psql.version "17";
+            message = "fleet.daedalus.historyMirror needs libpq 17 or later for the cluster's direct-TLS door.";
+          }
+        ];
+        # Every start of the cluster runs it again: a crash empties the
+        # queue (it is unlogged), and the bootstrap starts a new epoch.
+        systemd.services.daedalus-history-capture = {
+          description = "Converge the game history change stream on the control plane's database";
+          requires = [ "podman-pg.service" ];
+          after = [
+            "podman-pg.service"
+            "state-paths.service"
+            "app-db-daedalus-bootstrap.service"
+            "podman-app-daedalus.service"
+          ];
+          wantedBy = [
+            "multi-user.target"
+            "podman-pg.service"
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            User = config.fleet.operator.user;
+            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+            ExecStart = lib.getExe capture;
+            Restart = "on-failure";
+            RestartSec = "15s";
+          };
+          unitConfig.StartLimitIntervalSec = 0;
+        };
+        # The pgpass's directory, the operator's and no one else's.
+        fleet.statePaths.${historyDir}.mode = "0700";
+        fleet.monitoredJobs.daedalus-history-capture = { };
+        fleet.daedalus.viewer.units = [ "daedalus-history-capture" ];
+      })
+
+      # The controller's half: a psql child, as the read-only role, over the
+      # cluster's TLS door (verify-full against the system trust store), its
+      # password in a pgpass file only the child is pointed at.
+      (lib.mkIf (mirror && config.fleet.modules.app-db.enable && historyDb != null) {
+        systemd.services.daedalus-controller.environment = {
+          DAEDALUS_HISTORY_PSQL = "${psql}/bin/psql";
+          DAEDALUS_HISTORY_PASSFILE = historyPassFile;
+          DAEDALUS_HISTORY_STATUS = "${controllerDir}/history-mirror.json";
+          DAEDALUS_HISTORY_DSN = lib.concatStringsSep " " [
+            "host=postgres.${config.fleet.baseDomain}"
+            "port=5432"
+            "dbname=daedalus"
+            "user=${historyRole}"
+            "sslmode=verify-full"
+            "sslnegotiation=direct"
+            "sslrootcert=${config.security.pki.caBundle}"
+            "connect_timeout=10"
+            "keepalives_idle=30"
+            "tcp_user_timeout=30000"
+            "application_name=daedalus-history"
+          ];
+        };
+      })
+
       {
         systemd.tmpfiles.rules = [ "d ${runDir} 0755 root root -" ];
 
