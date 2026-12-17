@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod checkout;
 pub mod files;
 pub mod prerequisites;
+pub mod receipts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Change {

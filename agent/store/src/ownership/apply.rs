@@ -2,6 +2,11 @@
 //! The ownership row, compile-time plan type and sequence number prevent
 //! stale workers from acknowledging or repeating another run's step.
 use super::*;
+use daedalus_controller_core::apply::{receipts::Receipt, Step};
+enum Entry<'a> {
+    Event(Event),
+    Receipt(Receipt<'a>),
+}
 use daedalus_controller_core::apply::{Check, Decision, Event, Plan, Progress};
 
 pub(super) const FAMILY: &str = "site.apply";
@@ -162,6 +167,35 @@ impl Store {
         event: Event,
         check: Check,
     ) -> Result<()> {
+        ensure!(
+            !matches!(
+                event,
+                Event::Verified(Step::Activate | Step::Test | Step::Verify | Step::Push, _)
+            ),
+            "typed evidence required"
+        );
+        self.append_apply(f, id, expected, Entry::Event(event), check)
+    }
+
+    pub fn confirm_apply(
+        &mut self,
+        f: Fence,
+        id: i64,
+        expected: u64,
+        receipt: Receipt<'_>,
+        check: Check,
+    ) -> Result<()> {
+        self.append_apply(f, id, expected, Entry::Receipt(receipt), check)
+    }
+
+    fn append_apply(
+        &mut self,
+        f: Fence,
+        id: i64,
+        expected: u64,
+        entry: Entry<'_>,
+        check: Check,
+    ) -> Result<()> {
         ensure!(check.authorized, "not authorized");
         let tx = self
             .0
@@ -171,6 +205,12 @@ impl Store {
             seq == expected && matches!(state.as_str(), "pending" | "uncertain"),
             "stale Apply worker"
         );
+        let event = match entry {
+            Entry::Event(event) => event,
+            Entry::Receipt(receipt) => progress
+                .reconcile(check, id, seq, receipt)
+                .context("unconfirmed Apply receipt")?,
+        };
         match event {
             Event::Started(step) => {
                 require(&tx, f, false)?;

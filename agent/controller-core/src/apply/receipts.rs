@@ -1,0 +1,236 @@
+//! Compare independently observed effects to a reserved operation. A failed
+//! command, a timeout and a missing observation never prove non-application.
+use super::{Check, Event, Progress, Step};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+/// Fixed upstream identity and branch come from the approved checkout.
+/// An in-flight transport may still change the remote after a read.
+#[derive(Clone, Copy, Serialize)]
+pub struct Remote<'a> {
+    pub upstream: &'a str,
+    pub branch: &'a str,
+    pub revision: &'a str,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct System<'a> {
+    pub running: &'a str,
+    pub boot: &'a str,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub enum Evidence<'a> {
+    Push {
+        expected: Remote<'a>,
+        observed: Remote<'a>,
+    },
+    Activate {
+        output: &'a str,
+        observed: System<'a>,
+    },
+    Test {
+        output: &'a str,
+        previous_boot: &'a str,
+        observed: System<'a>,
+    },
+    /// Only a separate readiness check can acknowledge Verify.
+    Ready {
+        target: &'a str,
+        revision: &'a str,
+        observed_target: &'a str,
+        observed_revision: &'a str,
+        proof: [u8; 32],
+    },
+}
+
+/// The backend has already matched the authenticated job, run and target.
+/// A job still running or with unknown status must stay in inspection.
+#[derive(Serialize)]
+pub struct Receipt<'a> {
+    pub run: i64,
+    pub sequence: u64,
+    pub evidence: Evidence<'a>,
+}
+
+fn identity(s: &str) -> bool {
+    !s.trim().is_empty() && !s.chars().any(char::is_control)
+}
+
+impl Progress {
+    /// For a settled job only. The store rechecks the reservation and
+    /// sequence when appending the event. None keeps the attempt uncertain.
+    pub fn reconcile(
+        &self,
+        check: Check,
+        run: i64,
+        sequence: u64,
+        receipt: Receipt<'_>,
+    ) -> Option<Event> {
+        if run <= 0
+            || receipt.run != run
+            || sequence == 0
+            || receipt.sequence != sequence
+            || !self.started
+        {
+            return None;
+        }
+        let step = *self.sequence.get(self.done)?;
+        match (step, receipt.evidence) {
+            (Step::Push, Evidence::Push { expected, observed }) => {
+                if !super::checkout::oid(expected.revision)
+                    || !identity(expected.upstream)
+                    || !identity(expected.branch)
+                    || expected.upstream != observed.upstream
+                    || expected.branch != observed.branch
+                    || expected.revision != observed.revision
+                {
+                    return None;
+                }
+            }
+            (Step::Activate, Evidence::Activate { output, observed })
+                if identity(output) && observed.running == output && observed.boot == output => {}
+            (
+                Step::Test,
+                Evidence::Test {
+                    output,
+                    previous_boot,
+                    observed,
+                },
+            ) if identity(output)
+                && identity(previous_boot)
+                && observed.running == output
+                && observed.boot == previous_boot => {}
+            (
+                Step::Verify,
+                Evidence::Ready {
+                    target,
+                    revision,
+                    observed_target,
+                    observed_revision,
+                    proof,
+                },
+            ) if target == observed_target
+                && revision == observed_revision
+                && identity(target)
+                && identity(revision)
+                && proof != [0; 32] => {}
+            _ => return None,
+        }
+        let digest = Sha256::new()
+            .chain_update(b"daedalus/site.apply/receipt/v1\0")
+            .chain_update(self.digest)
+            .chain_update(serde_json::to_vec(&receipt).ok()?)
+            .finalize()
+            .into();
+        self.verified(check, digest)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::apply::Requirement;
+    fn accepts(step: Step, evidence: Evidence<'_>) -> bool {
+        let p = Progress {
+            sequence: vec![step],
+            done: 0,
+            started: true,
+            reboot: false,
+            digest: [2; 32],
+        };
+        let check = Check {
+            digest: p.digest,
+            writer: true,
+            authorized: true,
+            matches: true,
+            requirement: Requirement::Satisfied,
+        };
+        p.reconcile(
+            check,
+            1,
+            1,
+            Receipt {
+                run: 1,
+                sequence: 1,
+                evidence,
+            },
+        )
+        .is_some()
+    }
+    #[test]
+    fn a_different_remote_or_branch_cannot_acknowledge_a_push() {
+        let expected = Remote {
+            upstream: "origin",
+            branch: "main",
+            revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        };
+        for observed in [
+            Remote {
+                upstream: "mirror",
+                ..expected
+            },
+            Remote {
+                branch: "other",
+                ..expected
+            },
+            Remote {
+                revision: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                ..expected
+            },
+        ] {
+            assert!(!accepts(Step::Push, Evidence::Push { expected, observed }));
+        }
+        let short = Remote {
+            revision: "aaaaaaaa",
+            ..expected
+        };
+        assert!(!accepts(
+            Step::Push,
+            Evidence::Push {
+                expected: short,
+                observed: short
+            }
+        ));
+    }
+    #[test]
+    fn temporary_activation_preserves_boot_and_cannot_prove_readiness() {
+        for running in ["old", "new"] {
+            for boot in ["old", "new"] {
+                let observed = System { running, boot };
+                let active = Evidence::Activate {
+                    output: "new",
+                    observed,
+                };
+                let test = Evidence::Test {
+                    output: "new",
+                    previous_boot: "old",
+                    observed,
+                };
+                assert_eq!(
+                    accepts(Step::Activate, active),
+                    running == "new" && boot == "new"
+                );
+                assert_eq!(accepts(Step::Test, test), running == "new" && boot == "old");
+                assert!(!accepts(Step::Verify, active));
+                assert!(!accepts(Step::Activate, test));
+            }
+        }
+        for (observed_target, observed_revision, proof) in [
+            ("other", "new", [1; 32]),
+            ("box", "old", [1; 32]),
+            ("box", "new", [0; 32]),
+        ] {
+            assert!(!accepts(
+                Step::Verify,
+                Evidence::Ready {
+                    target: "box",
+                    revision: "new",
+                    observed_target,
+                    observed_revision,
+                    proof
+                }
+            ));
+        }
+    }
+}

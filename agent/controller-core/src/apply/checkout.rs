@@ -39,6 +39,13 @@ pub struct Observation<'a> {
     pub generation: &'a str,
 }
 
+pub(super) fn oid(s: &str) -> bool {
+    matches!(s.len(), 40 | 64)
+        && s.bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        && s.bytes().any(|c| c != b'0')
+}
+
 impl Base<'_> {
     /// Narrow an existing check. This never grants authorization, obtains
     /// a lease, or clears a failed backend or ownership check.
@@ -49,13 +56,7 @@ impl Base<'_> {
         generation: &str,
         seen: Observation<'_>,
     ) -> Check {
-        let valid = |s: &str| {
-            matches!(s.len(), 40 | 64)
-                && s.len() == self.head.len()
-                && s.bytes()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                && s.bytes().any(|c| c != b'0')
-        };
+        let valid = |s: &str| oid(s) && s.len() == self.head.len();
         let base = seen.head == self.head && seen.head_tree == self.tree;
         check.matches &= valid(self.head)
             && valid(self.tree)

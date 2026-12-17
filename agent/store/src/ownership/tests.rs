@@ -417,7 +417,64 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
             recovery.record_apply(f, id, seq, start, check)?;
             seq += 1;
         }
-        recovery.record_apply(f, id, seq, verified, check)?;
+        use daedalus_controller_core::apply::receipts::{Evidence, Receipt, Remote, System};
+        let remote = Remote {
+            upstream: "fixture",
+            branch: "main",
+            revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        };
+        let evidence = match step {
+            Step::Push => Some(Evidence::Push {
+                expected: remote,
+                observed: remote,
+            }),
+            Step::Activate => Some(Evidence::Activate {
+                output: "output",
+                observed: System {
+                    running: "output",
+                    boot: "output",
+                },
+            }),
+            Step::Verify => Some(Evidence::Ready {
+                target: "box",
+                revision: "output",
+                observed_target: "box",
+                observed_revision: "output",
+                proof: [1; 32],
+            }),
+            _ => None,
+        };
+        if let Some(evidence) = evidence {
+            assert!(recovery.record_apply(f, id, seq, verified, check).is_err());
+            for (run, sequence) in [(id + 1, seq), (id, seq - 1)] {
+                assert!(recovery
+                    .confirm_apply(
+                        f,
+                        id,
+                        seq,
+                        Receipt {
+                            run,
+                            sequence,
+                            evidence
+                        },
+                        check
+                    )
+                    .is_err());
+            }
+            recovery.confirm_apply(
+                f,
+                id,
+                seq,
+                Receipt {
+                    run: id,
+                    sequence: seq,
+                    evidence,
+                },
+                check,
+            )?;
+        } else {
+            recovery.record_apply(f, id, seq, verified, check)?;
+        }
         seq += 1;
     }
     assert_eq!(
