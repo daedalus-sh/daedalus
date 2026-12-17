@@ -94,9 +94,9 @@ pub const SURFACE: &[Op] = &[
         Open,
         "off-box sites; outside the build path",
     ),
-    op("registry.app_preflight", Read, Open, ""),
+    op("registry.app_preflight", Read, Decided, "create::preflight, create::gated_reference"),
     op("registry.app_tab", Read, Open, ""),
-    op("registry.new_app_options", Read, Open, ""),
+    op("registry.new_app_options", Read, Decided, "create::new_app_options"),
     op("registry.offbox_site", Read, Open, ""),
     op(
         "settings.github_app_status",
@@ -139,8 +139,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "registry.create_app",
         Write,
-        Validated,
-        "registry::validate_new_app; register verb open",
+        Decided,
+        "create::create_app (validate, create, link, register, first build)",
     ),
     op(
         "registry.delete_app",
