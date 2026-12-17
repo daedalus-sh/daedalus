@@ -2,6 +2,7 @@
 //! identity. Gaps here never authorize an install or imply a digest match.
 use std::collections::BTreeMap;
 pub mod notes;
+pub mod wire;
 
 #[derive(Clone, Copy)]
 pub struct Numeric<'a> {

@@ -1,0 +1,228 @@
+//! The live feed reader's private socket, and the two values it answers
+//! with. The reader (`daedalus-edge --feed-reader`) fetches; the controller
+//! asks it for one row or the NixOS card and re-encodes the reply through
+//! these types before a browser sees it, so the key order is always the one
+//! Node writes and nothing the reader adds reaches the page.
+//!
+//! Node's shapes: `UpdateNotes`, `VersionGap`, `ReleaseNote` and `CommitGap`
+//! (`app/src/lib/dashboard/{update-rows,github}.ts`), `NixosRelease`
+//! (`app/src/core/settings/types.ts`) with `NixosCycle`, `Support` and
+//! `NixosNotes` (`app/src/lib/nixos.ts`). Field order below IS the wire.
+use serde::{Deserialize, Serialize};
+
+/// One request, at most this long. A container name, two version strings
+/// and a manual pin's few fields fit many times over.
+pub const MAX_REQUEST: usize = 16 * 1024;
+/// One reply. Eight releases of eight items of 400 characters, or two NixOS
+/// manuals of twelve items per section, stay far below it.
+pub const MAX_REPLY: usize = 2 * 1024 * 1024;
+
+/// What the controller may ask. No URL, repository, host or credential:
+/// the reader resolves a container against its compiled catalog.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+pub enum Request {
+    Notes(NotesQuery),
+    Nixos(NixosQuery),
+}
+
+/// `loadUpdateNotes(container)`'s local half, already resolved by the
+/// controller from the export and the image labels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotesQuery {
+    pub container: String,
+    /// What runs, as `imageVersion` reads it; for a manual pin, its version.
+    pub version: Option<String>,
+    /// The short commit the image was built from; for a manual pin that
+    /// borrows a container's binding, that container's.
+    pub revision: Option<String>,
+    /// The manual pin of this id, when there is one: manual ids win.
+    pub manual: Option<ManualQuery>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManualQuery {
+    pub upstream: Option<String>,
+    pub branch: Option<String>,
+    pub containers: Vec<String>,
+    pub version: String,
+}
+
+/// `nixosRelease(site.data.nixos)`: the two facts it reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NixosQuery {
+    pub release: String,
+    pub revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateNotes {
+    pub container: String,
+    pub gap: Option<VersionGap>,
+    pub build: Option<CommitGap>,
+    pub repo: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VersionGap {
+    pub installed: Option<String>,
+    pub latest: Option<String>,
+    pub behind: Vec<String>,
+    pub releases: Vec<ReleaseNote>,
+    pub note: Option<String>,
+}
+
+/// A release's notes; the NixOS manual's take the same shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseNote {
+    pub version: String,
+    pub date: String,
+    pub url: String,
+    pub sections: Vec<Section>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub name: String,
+    pub items: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CommitGap {
+    pub running: Option<String>,
+    pub built_on: Option<String>,
+    pub behind: Vec<Commit>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Commit {
+    pub sha: String,
+    pub date: String,
+    pub subject: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NixosRelease {
+    pub checked_at: String,
+    pub running: Option<NixosCycle>,
+    pub support: Option<Support>,
+    pub latest: Option<NixosCycle>,
+    pub latest_support: Option<Support>,
+    pub channel: Channel,
+    pub notes: Vec<ReleaseNote>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NixosCycle {
+    pub cycle: String,
+    pub codename: String,
+    pub release_date: String,
+    pub eol: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Support {
+    pub state: String,
+    pub eol: String,
+    pub days: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Channel {
+    pub branch: String,
+    pub head: Option<Head>,
+    pub newer: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Head {
+    pub sha: String,
+    pub date: String,
+}
+
+impl NixosRelease {
+    /// Node's answer while the site export is missing: no request is made.
+    pub fn export_missing(checked_at: String) -> Self {
+        Self {
+            checked_at,
+            running: None,
+            support: None,
+            latest: None,
+            latest_support: None,
+            channel: Channel {
+                branch: String::new(),
+                head: None,
+                newer: None,
+            },
+            notes: Vec::new(),
+            note: Some("the site export is missing, so the release is unknown".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_are_tagged_and_closed() {
+        let notes: Request = serde_json::from_str(
+            r#"{"op":"notes","container":"alloy","version":"1.2.3","revision":null,"manual":null}"#,
+        )
+        .unwrap();
+        assert!(matches!(notes, Request::Notes(ref q) if q.container == "alloy"));
+        assert_eq!(
+            serde_json::to_string(&notes).unwrap(),
+            r#"{"op":"notes","container":"alloy","version":"1.2.3","revision":null,"manual":null}"#
+        );
+        for bad in [
+            r#"{"op":"notes","container":"a","version":null,"revision":null,"manual":null,"url":"x"}"#,
+            r#"{"op":"fetch","url":"https://example.org"}"#,
+            r#"{"op":"nixos","release":"26.05","revision":null,"repo":"x"}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn values_keep_node_key_order() {
+        let row = UpdateNotes {
+            container: "c".into(),
+            gap: None,
+            build: Some(CommitGap {
+                running: Some("abcdef0".into()),
+                built_on: None,
+                behind: vec![],
+                note: None,
+            }),
+            repo: Some("o/r".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&row).unwrap(),
+            r#"{"container":"c","gap":null,"build":{"running":"abcdef0","builtOn":null,"behind":[],"note":null},"repo":"o/r"}"#
+        );
+        let card = NixosRelease::export_missing("2026-01-01T00:00:00.000Z".into());
+        assert_eq!(
+            serde_json::to_string(&card).unwrap(),
+            r#"{"checkedAt":"2026-01-01T00:00:00.000Z","running":null,"support":null,"latest":null,"latestSupport":null,"channel":{"branch":"","head":null,"newer":null},"notes":[],"note":"the site export is missing, so the release is unknown"}"#
+        );
+    }
+}
