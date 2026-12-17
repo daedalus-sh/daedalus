@@ -2,6 +2,7 @@ import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
+import serviceFeeds from '../../../lib/feeds.json'
 import { localDay } from '../../../lib/format'
 import { getJson, getJsonResult, type JsonResult } from '../../../lib/http'
 import { CF_TUNNEL_READ, type CfTunnel, cfReadError, DAYS } from './shared'
@@ -431,7 +432,7 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
     logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [24h]))`),
     logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [7d]))`),
     logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [30d]))`),
-    versionGap('ddclient/ddclient', version),
+    versionGap(serviceFeeds['ddclient'].repo, version),
     // `SUCCESS: [cloudflare][<wanHost>]> IPv4 address set to 1.2.3.4`,
     // logged only when the record actually changes.
     logs ? [] : ctx.loki.entries('{unit="ddclient.service"} |= "IPv4 address set to"'),

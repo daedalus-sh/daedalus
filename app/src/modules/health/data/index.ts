@@ -1,4 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
+import serviceFeeds from '../../../lib/feeds.json'
 // The Health module's data half: a person's record and the services that feed
 // it, a tab per subject. The tab order and the rule on it are ../manifest.ts's;
 // Pantry's loader is ./pantry.ts.
@@ -71,9 +72,17 @@ async function loadRecord(ctx: Ctx): Promise<RecordData> {
   const relayVersion = await imageTag('getbased-relay')
   const ragUrl = ctx.hosts.base('getbased-rag')
   const [build, relayGap, agentsBuild, ragHealth] = await Promise.all([
-    commitsSince('elkimek/get-based', ctx.env('GETBASED_REV') || null, 'main'),
-    versionGap('elkimek/getbased-relay', relayVersion),
-    commitsSince('elkimek/getbased-agents', ctx.env('GETBASED_AGENTS_REV') || null, 'main'),
+    commitsSince(
+      serviceFeeds['getbased'].repo,
+      ctx.env('GETBASED_REV') || null,
+      serviceFeeds['getbased'].branch,
+    ),
+    versionGap(serviceFeeds['getbased-relay'].repo, relayVersion),
+    commitsSince(
+      serviceFeeds['getbased-agents'].repo,
+      ctx.env('GETBASED_AGENTS_REV') || null,
+      serviceFeeds['getbased-agents'].branch,
+    ),
     getJson<{ rag_ready?: boolean; chunks?: number }>(`${ragUrl}/health`),
   ])
   return {
@@ -117,8 +126,8 @@ async function loadNutrition(ctx: Ctx): Promise<NutritionData> {
   const version = ctx.env('YAZIO_MCP_VERSION') || null
   const supergateway = ctx.env('SUPERGATEWAY_VERSION') || null
   const [gap, sgGap] = await Promise.all([
-    versionGap('fliptheweb/yazio-mcp', version),
-    versionGap('supercorp-ai/supergateway', supergateway),
+    versionGap(serviceFeeds['mcp-yazio'].repo, version),
+    versionGap(serviceFeeds['supergateway'].repo, supergateway),
   ])
   return { version, gap, supergateway: { version: supergateway, gap: sgGap } }
 }

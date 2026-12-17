@@ -40,6 +40,7 @@ import type { ControllerClient } from '../../host/controller/client'
 import type { Banner, Report, Roster, Settings } from '../../host/controller/generated'
 import { ControllerError } from '../../host/controller/wire'
 import { type ClaudeSession, withStats } from '../agent/roster'
+import serviceFeeds from '../feeds.json'
 import { type VersionGap, versionGap } from './github'
 
 /* ── the facts the page draws ──────────────────────────────────────────── */
@@ -261,7 +262,7 @@ export async function loadClaude(
 
   // No cache of its own: `versionGap` already holds one, for the rate limit.
   const [gap, log] = await Promise.all([
-    versionGap('anthropics/claude-code', installed),
+    versionGap(serviceFeeds['claude-code'].repo, installed),
     delegated ? [] : events(ctx),
   ])
 

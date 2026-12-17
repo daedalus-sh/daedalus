@@ -1,4 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
+import serviceFeeds from '../../../lib/feeds.json'
 // The Home module's data half: the household's own things, a tab per service,
 // each answering what version is running, whether that is current, and what
 // the service itself says is wrong. The tab order and the rule on it are
@@ -101,7 +102,7 @@ async function loadHouse(ctx: Ctx): Promise<HouseData> {
     version,
     // Calendar-versioned (`2026.7.4`), so the default three-segment tag
     // pattern matches and the comparison is ordinary.
-    gap: await versionGap('home-assistant/core', version),
+    gap: await versionGap(serviceFeeds['home-assistant'].repo, version),
     ...summariseStates(states),
     place: {
       name: config?.location_name ?? null,
@@ -356,7 +357,7 @@ async function loadFiles(ctx: Ctx): Promise<FilesData> {
     // Nextcloud reports four segments (`34.0.2.1`); GitHub tags three
     // (`v34.0.2`). `cmp` walks as many segments as the longer side, so the
     // extra one is a tiebreak rather than a mismatch.
-    gap: await versionGap('nextcloud/server', version),
+    gap: await versionGap(serviceFeeds['nextcloud'].repo, version),
     freeBytes: nc?.system?.freespace ?? null,
     numFiles: nc?.storage?.num_files ?? null,
     storages: nc?.storage?.num_storages ?? null,

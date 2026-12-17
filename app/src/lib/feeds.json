@@ -1,0 +1,59 @@
+{
+  "claude-code": {
+    "repo": "anthropics/claude-code"
+  },
+  "playwright": {
+    "repo": "microsoft/playwright"
+  },
+  "t3code": {
+    "repo": "pingdotgg/t3code"
+  },
+  "verdaccio": {
+    "repo": "verdaccio/verdaccio"
+  },
+  "pihole-ftl": {
+    "repo": "pi-hole/FTL"
+  },
+  "ddclient": {
+    "repo": "ddclient/ddclient"
+  },
+  "home-assistant": {
+    "repo": "home-assistant/core"
+  },
+  "nextcloud": {
+    "repo": "nextcloud/server"
+  },
+  "mcp-calibre-web": {
+    "repo": "daedalus-sh/calibre-web-mcp"
+  },
+  "mcp-ryot": {
+    "repo": "daedalus-sh/ryot-mcp"
+  },
+  "mcp-seerr": {
+    "repo": "daedalus-sh/seerr-mcp"
+  },
+  "mcp-shelfmark": {
+    "repo": "daedalus-sh/shelfmark-mcp"
+  },
+  "getbased-relay": {
+    "repo": "elkimek/getbased-relay"
+  },
+  "mcp-yazio": {
+    "repo": "fliptheweb/yazio-mcp"
+  },
+  "supergateway": {
+    "repo": "supercorp-ai/supergateway"
+  },
+  "getbased": {
+    "repo": "elkimek/get-based",
+    "branch": "main"
+  },
+  "getbased-agents": {
+    "repo": "elkimek/getbased-agents",
+    "branch": "main"
+  },
+  "litellm-pgvector": {
+    "repo": "BerriAI/litellm-pgvector",
+    "branch": "main"
+  }
+}

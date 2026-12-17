@@ -1,6 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { networkFacts } from '../../../host/contract/domains/network'
 import { versionGap } from '../../../lib/dashboard/github'
+import serviceFeeds from '../../../lib/feeds.json'
 import { getJson } from '../../../lib/http'
 import type { ResolverData, Upstream } from './dns'
 
@@ -67,7 +68,10 @@ export async function loadResolver(ctx: Ctx, base: string): Promise<ResolverData
 
   const declared = (await networkFacts()).dnsUpstreams
 
-  const [gap, r] = await Promise.all([versionGap('pi-hole/FTL', version), fetchResolver(base)])
+  const [gap, r] = await Promise.all([
+    versionGap(serviceFeeds['pihole-ftl'].repo, version),
+    fetchResolver(base),
+  ])
   const { summary, ftl, blocking } = r
   const rows = r.sources?.upstreams ?? []
   const total = r.sources?.total_queries ?? null

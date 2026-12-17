@@ -3,6 +3,7 @@ import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { tenantTunnel } from '../../../lib/contract/vpn-egress'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag, imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
+import serviceFeeds from '../../../lib/feeds.json'
 import { ATTEMPT_MS, getJson, getText } from '../../../lib/http'
 
 /* ── Downloads ────────────────────────────────────────────────────────── */
@@ -207,7 +208,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       ? versionGap('calibrain/shelfmark', shelfmark.version, { notesWhenUnknown: true })
       : EMPTY_GAP,
     // Our own repository; its Updates row (fleet.manualPins) names the same.
-    connector ? versionGap('daedalus-sh/shelfmark-mcp', mcpVer) : EMPTY_GAP,
+    connector ? versionGap(serviceFeeds['mcp-shelfmark'].repo, mcpVer) : EMPTY_GAP,
   ])
 
   const done = metubeHistory?.done ?? []

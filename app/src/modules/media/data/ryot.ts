@@ -1,5 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import serviceFeeds from '../../../lib/feeds.json'
 
 /* ── Ryot ─────────────────────────────────────────────────────────────── */
 
@@ -26,7 +27,7 @@ export async function loadRyot(ctx: Ctx): Promise<RyotData> {
   const mcpVersion = ctx.env('RYOT_MCP_VERSION') || null
   const [gap, mcpGap] = await Promise.all([
     versionGap('IgnisDa/ryot', version),
-    versionGap('daedalus-sh/ryot-mcp', mcpVersion),
+    versionGap(serviceFeeds['mcp-ryot'].repo, mcpVersion),
   ])
   return { version, gap, mcp: { version: mcpVersion, gap: mcpGap } }
 }

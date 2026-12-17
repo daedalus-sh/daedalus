@@ -18,6 +18,7 @@
 import type { Ctx } from '../../core/ctx'
 import { type VersionGap, versionGap } from '../dashboard/github'
 import { imageVersion, type RunningVersion } from '../dashboard/images'
+import serviceFeeds from '../feeds.json'
 
 // One shared Verdaccio cache scan takes about six seconds when cold.
 // A short retry restarts the HTTP request while the same scan is running.
@@ -141,7 +142,7 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
     // tag nix pinned rather than anything the container reports.
     imageVersion('verdaccio').then(async (running) => ({
       running,
-      gap: await versionGap('verdaccio/verdaccio', running.version),
+      gap: await versionGap(serviceFeeds['verdaccio'].repo, running.version),
     })),
   ])
 

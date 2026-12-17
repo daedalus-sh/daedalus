@@ -8,6 +8,7 @@ import {
   versionGap,
 } from '../../../lib/dashboard/github'
 import { type ImageFreshness, imageFreshness } from '../../../lib/dashboard/images'
+import serviceFeeds from '../../../lib/feeds.json'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
 import { DAYS } from './shared'
@@ -397,7 +398,11 @@ async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
 
   const [searxBanner, pgvectorBuild] = await Promise.all([
     ctx.loki.latest('{container="searxng"} |~ "^SearXNG [0-9]"'),
-    commitsSince('BerriAI/litellm-pgvector', pgvectorRev, 'main'),
+    commitsSince(
+      serviceFeeds['litellm-pgvector'].repo,
+      pgvectorRev,
+      serviceFeeds['litellm-pgvector'].branch,
+    ),
   ])
 
   // `SearXNG 2026.7.30-afdfd8161` — the date is the build, the suffix is the
@@ -421,7 +426,7 @@ async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
       label: 'pgvector connector',
       role: 'the RAG store behind /vector_store',
       note: 'Fronts pgvector in the shared pg cluster for LiteLLM’s vector-store API. Ingest failures land here rather than in the gateway’s log, which only sees the connector’s answer.',
-      repo: 'BerriAI/litellm-pgvector',
+      repo: serviceFeeds['litellm-pgvector'].repo,
       version: pgvectorRev,
       gap: null,
       build: pgvectorBuild,

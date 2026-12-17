@@ -1,6 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
+import serviceFeeds from '../../../lib/feeds.json'
 import { getJson } from '../../../lib/http'
 
 /* ── Calibre ──────────────────────────────────────────────────────────── */
@@ -57,7 +58,7 @@ export async function loadCalibre(ctx: Ctx): Promise<CalibreData> {
       }),
     ),
     // Our own repository; its Updates row (fleet.manualPins) names the same.
-    versionGap('daedalus-sh/calibre-web-mcp', mcpVersion),
+    versionGap(serviceFeeds['mcp-calibre-web'].repo, mcpVersion),
   ])
 
   return {

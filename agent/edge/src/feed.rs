@@ -14,7 +14,10 @@ const MAX_PAGE: usize = 60;
 const FRESH: u64 = 180;
 const STALE: u64 = 3600;
 
+mod apple;
+mod browser;
 mod catalog;
+mod games;
 use catalog::{source, valid_repo, Source, GARAGE};
 
 #[derive(Debug, Deserialize)]
@@ -163,7 +166,14 @@ fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64
     let response = match client
         .get(url)
         .set("User-Agent", "daedalus-release-reader")
-        .set("Accept", "application/vnd.github+json")
+        .set(
+            "Accept",
+            if url.starts_with("https://api.github.com/") {
+                "application/vnd.github+json"
+            } else {
+                "*/*"
+            },
+        )
         .call()
     {
         Ok(r) | Err(ureq::Error::Status(_, r)) => r,
@@ -302,6 +312,15 @@ impl Cache {
 
 pub fn check() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(2).collect();
+    if args.first().is_some_and(|a| a == "--game") {
+        return game_check(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "--browsers") {
+        return browser::check(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "--apple") {
+        return apple::check(&args[1..]);
+    }
     let (component, args) = match args.as_slice() {
         [flag, id, rest @ ..] if flag == "--component" => (id.as_str(), rest),
         [flag] if flag == "--component" => return Err(io::Error::other("missing component")),
@@ -391,3 +410,28 @@ pub fn check() -> io::Result<()> {
 }
 #[cfg(test)]
 mod tests;
+
+fn game_check(args: &[String]) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let fetch = |url: &str| {
+        let left = deadline.checked_duration_since(Instant::now())?;
+        if left.is_zero() {
+            return None;
+        }
+        bounded(
+            get(url, left.min(Duration::from_secs(6)))
+                .ok()?
+                .0
+                .into_reader(),
+        )
+        .ok()
+    };
+    let result = match args {
+        [kind, pin, build] if kind == "minecraft" => games::minecraft(pin, build, fetch),
+        [kind, pin] if kind == "factorio" => games::factorio(pin, fetch),
+        _ => return Err(io::Error::other("expected game and installed version")),
+    }
+    .ok_or_else(|| io::Error::other("game release unavailable"))?;
+    println!("{result}");
+    Ok(())
+}

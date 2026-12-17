@@ -38,6 +38,7 @@ pub(super) const GARAGE: &str = "git.deuxfleurs.fr/Deuxfleurs/garage";
 // Compile the same module manifests as the existing Updates reader. No
 // hostname, project, credential or request path comes from the caller.
 const FEEDS: &[&str] = &[
+    include_str!("../../../../app/src/lib/feeds.json"),
     include_str!("../../../../app/src/lib/dashboard/feeds.json"),
     include_str!("../../../../app/src/modules/ai/feeds.json"),
     include_str!("../../../../app/src/modules/communications/feeds.json"),

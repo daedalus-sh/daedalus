@@ -25,6 +25,7 @@ import {
   optional,
   str,
 } from '../contract/decode'
+import serviceFeeds from '../feeds.json'
 import { type VersionGap, versionGap } from './github'
 
 export type T3ThreadState = 'running' | 'waiting' | 'idle'
@@ -362,7 +363,10 @@ export async function loadT3Code(ctx: Ctx): Promise<T3CodeData> {
   //
   // The default tag pattern is anchored (vX.Y.Z), which is what keeps the
   // project's nightly tags (vX.Y.Z-nightly.…) out of the release list.
-  const gap = await versionGap('pingdotgg/t3code', reading.status?.server?.version ?? installed)
+  const gap = await versionGap(
+    serviceFeeds['t3code'].repo,
+    reading.status?.server?.version ?? installed,
+  )
   return {
     url: ctx.hosts.base('t3code'),
     installed,

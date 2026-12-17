@@ -21,6 +21,7 @@ import type {
   UpdatesStatus,
 } from '../../../lib/api-v1'
 import type { AppleOsReleases } from '../../../lib/dashboard/ios-releases'
+import serviceFeeds from '../../../lib/feeds.json'
 import type { NodeRow } from '../../../lib/repo/nodes'
 import type { Report, Roster, StatusDocument, Summary, Telemetry } from '../../controller/generated'
 
@@ -427,7 +428,7 @@ const AGENT_ID = /^[0-9a-f]{8}$/
 
 async function claudeGap(installed: string | null): Promise<ClaudeMachine['update']> {
   const { versionGap } = await import('../../../lib/dashboard/github')
-  const g = await versionGap('anthropics/claude-code', installed).catch(() => null)
+  const g = await versionGap(serviceFeeds['claude-code'].repo, installed).catch(() => null)
   return g === null || g.latest === null
     ? null
     : { installed: g.installed, latest: g.latest, behind: g.behind.length }
