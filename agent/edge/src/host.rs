@@ -64,7 +64,9 @@ async fn answer(read: Read, binding: &Binding, ftl: &str) -> Vec<u8> {
         match binding.gateway {
             Some(gateway) => {
                 let address = format!("{gateway}:80");
-                outbound::get(&address, &address, read.path().into(), read.limit(), None).await
+                outbound::get(&address, &address, read.path().into(), read.limit(), None)
+                    .await
+                    .and_then(|page| inflate(&page, read.limit()))
             }
             None => None,
         }
@@ -86,6 +88,22 @@ async fn answer(read: Read, binding: &Binding, ftl: &str) -> Vec<u8> {
         .await
     };
     read.project(body.as_deref())
+}
+
+/// The page as a browser reads it: the router sends it gzip-encoded
+/// whether asked or not (`content-encoding: gzip`, no `accept-encoding`
+/// sent), which `fetch` inflates. At most `limit` bytes, or none.
+fn inflate(page: &[u8], limit: usize) -> Option<hyper::body::Bytes> {
+    use std::io::Read as _;
+    if !page.starts_with(&[0x1f, 0x8b]) {
+        return Some(hyper::body::Bytes::copy_from_slice(page));
+    }
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(page)
+        .take(limit as u64 + 1)
+        .read_to_end(&mut out)
+        .ok()?;
+    (out.len() <= limit).then(|| out.into())
 }
 
 #[cfg(test)]
@@ -186,6 +204,22 @@ mod tests {
         let mut reply = Vec::new();
         core.read_to_end(&mut reply).await.unwrap();
         assert_eq!(reply, b"null");
+    }
+
+    #[test]
+    fn a_gzip_page_is_inflated_within_its_limit() {
+        use std::io::Write as _;
+        let page = br#"<meta name="version" content="AXE75v1_1.2.0_2024-01-02 10:11:12" />"#;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(page).unwrap();
+        let gz = gz.finish().unwrap();
+        assert_eq!(inflate(&gz, 1024).as_deref(), Some(&page[..]));
+        assert_eq!(inflate(page, 1024).as_deref(), Some(&page[..]));
+        assert_eq!(inflate(&gz, 10), None);
+        assert_eq!(
+            Read::Router.project(inflate(&gz, 1024).as_deref()),
+            br#"["AXE75v1","1.2.0","2024-01-02 10:11:12"]"#
+        );
     }
 
     fn own_uid() -> u32 {
