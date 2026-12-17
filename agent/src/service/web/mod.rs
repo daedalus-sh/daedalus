@@ -1,6 +1,7 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 pub(super) mod daily;
+mod feeds;
 mod operations;
 mod routes;
 mod viewer;

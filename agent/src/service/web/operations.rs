@@ -40,12 +40,19 @@ pub(super) struct Context {
     pub(super) export: Option<PathBuf>,
     /// The host's tzdata.
     pub(super) zoneinfo: PathBuf,
+    /// The image labels snapshot (`/run/daedalus-images/labels.json`), the
+    /// file the app reads as `IMAGE_LABELS_PATH`.
+    pub(super) labels: Option<PathBuf>,
+    /// The feed reader's socket, when the host runs one.
+    pub(super) feeds: Option<PathBuf>,
 }
 impl Context {
     pub(super) fn configured() -> Self {
         Self {
             export: std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(PathBuf::from),
             zoneinfo: "/etc/zoneinfo".into(),
+            labels: std::env::var_os("DAEDALUS_CONTROLLER_IMAGE_LABELS").map(PathBuf::from),
+            feeds: std::env::var_os("DAEDALUS_FEED_SOCKET").map(PathBuf::from),
         }
     }
 }
@@ -53,7 +60,11 @@ impl Context {
 /// Every handler, by operation id. `catalog/rust-handlers.json` lists the
 /// same ids (a test holds them equal): it is what the host list is checked
 /// against when the configuration evaluates.
-const HANDLERS: &[(&str, Handler)] = &[("settings.timezones", timezones_entry)];
+const HANDLERS: &[(&str, Handler)] = &[
+    ("settings.timezones", timezones_entry),
+    ("updates.changelog", changelog_entry),
+    ("updates.nixos_release", nixos_release_entry),
+];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
     HANDLERS.iter().find(|(key, _)| *key == id).map(|(_, h)| *h)
@@ -82,6 +93,19 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
         value,
     })
     .map_err(|_| OpError::Failed)
+}
+
+fn changelog_entry(
+    ctx: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
+    Box::pin(super::feeds::changelog(ctx, input))
+}
+fn nixos_release_entry(
+    ctx: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
+    Box::pin(super::feeds::nixos_release(ctx, input))
 }
 
 fn timezones_entry(
@@ -172,6 +196,8 @@ mod tests {
         let ctx = Context {
             export: Some(dir.join("export")),
             zoneinfo: dir.join("absent"),
+            labels: None,
+            feeds: None,
         };
         let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -185,6 +211,8 @@ mod tests {
         let ctx = Context {
             export: None,
             zoneinfo: dir.join("absent"),
+            labels: None,
+            feeds: None,
         };
         let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -194,6 +222,8 @@ mod tests {
         let ctx = Context {
             export: Some(dir.join("absent")),
             zoneinfo: dir.join("export"),
+            labels: None,
+            feeds: None,
         };
         let fallback = handler("settings.timezones").unwrap()(&ctx, Value::Null)
             .await
@@ -206,6 +236,8 @@ mod tests {
         let ctx = Context {
             export: None,
             zoneinfo: "/nonexistent".into(),
+            labels: None,
+            feeds: None,
         };
         let run = handler("settings.timezones").unwrap();
         for value in [

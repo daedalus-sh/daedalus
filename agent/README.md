@@ -948,3 +948,23 @@ test against the app's own output: `settings.timezones`, the first, against
 `src/service/web/fixtures/timezones.json`, which
 `src/service/web/fixtures/timezones.sh` writes by running the app's
 TypeScript in a throwaway node:24.
+
+`updates.changelog` and `updates.nixos_release` need the network, which
+the controller does not get. The controller reads what the box runs as the
+app reads it (the export's `images.json` and `site.json`, the image
+labels) and asks the feed reader, `daedalus-edge --feed-reader` in its own
+container (`daedalus-feeds`, started when either id is Rust-owned), over
+`/run/daedalus-feeds/feed.sock` with one typed request
+(`queries/src/release/wire.rs`). The reader holds no file of the box and
+no credential: it resolves the row against the compiled feed catalog, asks
+GitHub's API, Garage's forge, endoflife.date or raw.githubusercontent.com
+anonymously (https, no redirects, a deadline and a byte limit per request,
+an hourly allowance per provider that a quota reply pauses), caches as the
+app does (a day at most), and answers with the app's value
+(`edge/src/feed/live/`). The controller decodes that into the wire types
+and encodes it again. A reader that is down fails that read alone. Parity:
+`edge/src/feed/fixtures/feeds.sh` runs the app's own loaders over recorded
+replies; the reader's test and the controller's hold their bytes and
+requests to it. Two differences are deliberate: a container no feed
+module names gets no notes (the app falls back to the image's source
+label), and a reader's cached answer is not served past a day.

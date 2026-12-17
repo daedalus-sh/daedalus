@@ -173,6 +173,8 @@ fn rust_fixture(legacy: PathBuf) -> Arc<Web> {
         handlers: operations::Context {
             export: Some(fixtures.join("export")),
             zoneinfo: fixtures.join("absent"),
+            labels: None,
+            feeds: None,
         },
         legacy,
         metrics: daily::Inputs::default(),
