@@ -667,3 +667,151 @@ fn rejected_backup_does_not_repeat_activation_or_hide_a_reboot() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn restore_keeps_reservation_and_never_reports_original_success() -> Result<()> {
+    use daedalus_controller_core::apply::{
+        receipts::{Evidence, Receipt, System},
+        Change, Check, Decision, Event, History, Plan, Requirement, Step,
+    };
+    let dir = Fixture::new("restore");
+    let open = || Store::open(&dir.file());
+    let f = Fence {
+        family: "site.apply",
+        ..ORIGINAL
+    };
+    open()?.enroll_family(f)?;
+    let plan = Plan {
+        digest: [1; 32],
+        prerequisites_digest: None,
+        change: Change::Topology,
+        history: History::LocalOnly,
+        test_only: false,
+        publication: false,
+    };
+    let intent = plan.intent()?;
+    let r = Request {
+        operation: f.family,
+        target: "site.checkout",
+        intent: &intent,
+        ..REQUEST
+    };
+    let Admission::New(id) = open()?.admit_apply(f, r, &plan, true)? else {
+        panic!()
+    };
+    let check = Check {
+        authorized: true,
+        writer: true,
+        matches: true,
+        digest: plan.digest,
+        requirement: Requirement::Satisfied,
+    };
+    let restore = Check {
+        digest: [2; 32],
+        ..check
+    };
+    let other = Request { key: "other", ..r };
+    let mut seq = 0;
+    let old = System {
+        running: "old",
+        boot: "old",
+    };
+    for current in [check, restore] {
+        for step in [Step::Stage, Step::Build] {
+            open()?.record_apply(f, id, seq, Event::Started(step), current)?;
+            open()?.record_apply(f, id, seq + 1, Event::Verified(step, [1; 32]), current)?;
+            seq += 2;
+        }
+        if current.digest == check.digest {
+            for _ in 0..2 {
+                open()?.record_apply(f, id, seq, Event::Started(Step::Activate), current)?;
+                open()?.confirm_apply(
+                    f,
+                    id,
+                    seq + 1,
+                    Receipt {
+                        run: id,
+                        sequence: seq + 1,
+                        evidence: Evidence::RefusedBeforeActivation {
+                            output: "new",
+                            previous: old,
+                            observed: old,
+                            proof: [4; 32],
+                        },
+                    },
+                    current,
+                )?;
+                seq += 2;
+            }
+            assert_eq!(
+                open()?.inspect_apply(f, id, check)?,
+                (seq, Decision::ReviewRestore)
+            );
+            assert!(open()?
+                .record_apply(f, id, seq, Event::Started(Step::Activate), check)
+                .is_err());
+            for denied in [
+                check,
+                Check {
+                    authorized: false,
+                    ..restore
+                },
+                Check {
+                    matches: false,
+                    ..restore
+                },
+            ] {
+                assert!(open()?
+                    .approve_apply_restore(f, id, seq, check, denied)
+                    .is_err());
+            }
+            open()?.approve_apply_restore(f, id, seq, check, restore)?;
+            seq += 1;
+            assert_eq!(open()?.inspect_apply(f, id, check)?.1, Decision::Refresh);
+            assert!(open()?.admit_apply(f, other, &plan, true).is_err());
+        }
+    }
+    for (step, evidence) in [
+        (
+            Step::Activate,
+            Evidence::Activate {
+                output: "old",
+                observed: old,
+            },
+        ),
+        (
+            Step::Verify,
+            Evidence::Ready {
+                target: "host",
+                revision: "prior",
+                observed_target: "host",
+                observed_revision: "prior",
+                proof: [5; 32],
+            },
+        ),
+    ] {
+        open()?.record_apply(f, id, seq, Event::Started(step), restore)?;
+        assert!(open()?.admit_apply(f, other, &plan, true).is_err());
+        open()?.confirm_apply(
+            f,
+            id,
+            seq + 1,
+            Receipt {
+                run: id,
+                sequence: seq + 1,
+                evidence,
+            },
+            restore,
+        )?;
+        seq += 2;
+    }
+    assert_eq!(
+        open()?.inspect_apply(f, id, check)?,
+        (seq, Decision::Restored)
+    );
+    assert!(matches!(
+        open()?.admit_apply(f, other, &plan, true)?,
+        Admission::New(_)
+    ));
+    Ok(())
+}

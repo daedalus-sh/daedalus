@@ -55,7 +55,7 @@ fn require(db: &Connection, f: Fence, paused: bool) -> Result<()> {
             "SELECT max(version) FROM migrations WHERE area='ownership'",
             [],
             |r| r.get::<_, Option<i64>>(0)
-        )? == Some(1),
+        )? == Some(2),
         "incompatible ownership schema"
     );
     ensure!(db.query_row("SELECT EXISTS(SELECT 1 FROM owners WHERE family=? AND epoch=? AND executor=? AND generation=? AND paused=?)",
@@ -83,7 +83,7 @@ impl Store {
         )?;
         match schema {
             None => tx.execute_batch(include_str!("ownership.sql"))?,
-            Some(1) => (),
+            Some(2) => (),
             _ => anyhow::bail!("incompatible ownership schema"),
         }
         tx.execute(

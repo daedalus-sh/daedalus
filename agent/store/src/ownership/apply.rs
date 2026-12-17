@@ -8,6 +8,7 @@ use daedalus_controller_core::apply::{
 };
 enum Entry<'a> {
     Event(Event),
+    Restore(Check),
     Receipt(Receipt<'a>),
     Retry(Remote<'a>),
 }
@@ -35,9 +36,9 @@ fn schema(tx: &Connection) -> Result<()> {
        repeats INTEGER NOT NULL DEFAULT 1 CHECK(repeats>=1),
        PRIMARY KEY(run,seq)
      ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('apply',3);",
+     INSERT INTO migrations(area,version) VALUES('apply',4);",
         )?,
-        Some(3) => (),
+        Some(4) => (),
         _ => anyhow::bail!("incompatible Apply schema"),
     }
     Ok(())
@@ -51,7 +52,7 @@ fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u64, String)
             "SELECT max(version) FROM migrations WHERE area='apply'",
             [],
             |r| r.get::<_, i64>(0)
-        )? == 3,
+        )? == 4,
         "incompatible Apply schema"
     );
     let (bytes, digest, state, last): (Vec<u8>, Vec<u8>, String, u64) = db.query_row(
@@ -164,7 +165,8 @@ impl Store {
         ensure!(state != "cancelled", "cancelled Apply");
         let decision = progress.next(check);
         ensure!(
-            (state == "applied") == (decision == Decision::Complete),
+            (state == "applied") == (decision == Decision::Complete)
+                && (state == "restored") == (decision == Decision::Restored),
             "inconsistent completion"
         );
         if matches!(decision, Decision::Start(_)) {
@@ -185,11 +187,27 @@ impl Store {
             !matches!(
                 event,
                 Event::PushRejected(_)
+                    | Event::ActivationRefused(_)
+                    | Event::RestoreApproved(_)
+                    | Event::NotApplied(Step::Activate | Step::Test)
                     | Event::Verified(Step::Activate | Step::Test | Step::Verify | Step::Push, _)
             ),
             "typed evidence required"
         );
         self.append_apply(f, id, expected, Entry::Event(event), check)
+    }
+
+    /// Admit a separately authorized restore while retaining the checkout
+    /// reservation. Both views are checked under the same host writer lease.
+    pub fn approve_apply_restore(
+        &mut self,
+        f: Fence,
+        id: i64,
+        expected: u64,
+        failed: Check,
+        restore: Check,
+    ) -> Result<()> {
+        self.append_apply(f, id, expected, Entry::Restore(restore), failed)
     }
 
     pub fn confirm_apply(
@@ -234,6 +252,19 @@ impl Store {
             "stale Apply worker"
         );
         let event = match entry {
+            Entry::Restore(restore) => {
+                require(&tx, f, false)?;
+                ensure!(
+                    progress.next(check) == Decision::ReviewRestore
+                        && restore.authorized
+                        && restore.writer
+                        && restore.matches
+                        && restore.requirement
+                            == daedalus_controller_core::apply::Requirement::Satisfied,
+                    "restore not approved"
+                );
+                Event::RestoreApproved(restore.digest)
+            }
             Entry::Retry(remote) => {
                 ensure!(
                     progress.accepts_push_target(Some(remote)),
@@ -264,8 +295,12 @@ impl Store {
                 progress.verified(check, proof) == Some(event),
                 "stale observation"
             ),
-            Event::PushRejected(_) | Event::NotApplied(_) | Event::RebootRequired => {
-                // Both outcomes change what the next worker can attempt.
+            Event::RestoreApproved(_)
+            | Event::ActivationRefused(_)
+            | Event::PushRejected(_)
+            | Event::NotApplied(_)
+            | Event::RebootRequired => {
+                // These outcomes change what the next worker can attempt.
                 // A timeout or a stale observation must leave Inspect intact.
                 ensure!(
                     check.writer && check.matches && check.digest == progress.digest(),
@@ -276,10 +311,10 @@ impl Store {
         progress
             .record(event)
             .context("unexpected Apply transition")?;
-        let next = if progress.next(check) == Decision::Complete {
-            "applied"
-        } else {
-            "uncertain"
+        let next = match progress.next(check) {
+            Decision::Complete => "applied",
+            Decision::Restored => "restored",
+            _ => "uncertain",
         };
         let bytes = serde_json::to_vec(&event)?;
         // A verified non-application permits a retry. Identical failed

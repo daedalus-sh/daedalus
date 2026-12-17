@@ -32,6 +32,14 @@ pub enum Evidence<'a> {
         previous: &'a str,
         observed: Remote<'a>,
     },
+    /// The authenticated executor proved it stopped before any effects.
+    /// Matching links alone cannot rule out a partial service restart.
+    RefusedBeforeActivation {
+        output: &'a str,
+        previous: System<'a>,
+        observed: System<'a>,
+        proof: [u8; 32],
+    },
     Activate {
         output: &'a str,
         observed: System<'a>,
@@ -113,6 +121,23 @@ impl Progress {
         let step = *self.sequence.get(self.done)?;
         match (step, receipt.evidence) {
             (
+                Step::Activate | Step::Test,
+                Evidence::RefusedBeforeActivation {
+                    output,
+                    previous,
+                    observed,
+                    proof,
+                },
+            ) if check.writer
+                && !self.reboot
+                && proof != [0; 32]
+                && identity(output)
+                && identity(previous.running)
+                && identity(previous.boot)
+                && previous.running != output
+                && observed.running == previous.running
+                && observed.boot == previous.boot => {}
+            (
                 Step::Push,
                 Evidence::RejectedPush {
                     expected,
@@ -178,7 +203,14 @@ impl Progress {
             .chain_update(serde_json::to_vec(&receipt).ok()?)
             .finalize()
             .into();
-        self.verified(check, digest)
+        let verified = self.verified(check, digest)?;
+        Some(
+            if matches!(receipt.evidence, Evidence::RefusedBeforeActivation { .. }) {
+                Event::ActivationRefused(digest)
+            } else {
+                verified
+            },
+        )
     }
 }
 
@@ -192,6 +224,8 @@ mod tests {
             done: 0,
             started: true,
             reboot: false,
+            refusals: 0,
+            restoring: false,
             retry_target: None,
             digest: [2; 32],
         };

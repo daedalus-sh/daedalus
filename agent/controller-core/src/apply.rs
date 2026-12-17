@@ -78,6 +78,11 @@ pub enum Decision {
     Start(Step),
     Inspect(Step),
     AwaitReboot,
+    /// Two settled refusals. Keep the reservation until a separately
+    /// checked recovery plan is available. Never dispatch a third attempt.
+    ReviewRestore,
+    RecoveryBlocked,
+    Restored,
     Complete,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +93,10 @@ pub enum Event {
     Verified(Step, [u8; 32]),
     /// Requires proof that no work remains running and no effect occurred.
     NotApplied(Step),
+    ActivationRefused([u8; 32]),
+    /// A separate approval binds the recovery tree, failed revision,
+    /// generation, target, actor and policy. Preserve the original run.
+    RestoreApproved([u8; 32]),
     /// The first push was definitively rejected. Continue local work
     /// and retry the same revision after verification or at reboot wait.
     /// A timeout must stay in Inspect until the remote is reconciled.
@@ -101,6 +110,8 @@ pub struct Progress {
     done: usize,
     started: bool,
     reboot: bool,
+    refusals: u8,
+    restoring: bool,
     retry_target: Option<[u8; 32]>,
     digest: [u8; 32],
 }
@@ -153,6 +164,8 @@ impl Plan {
             done: 0,
             started: false,
             reboot: false,
+            refusals: 0,
+            restoring: false,
             retry_target: None,
             digest: self.digest,
         })
@@ -160,6 +173,8 @@ impl Plan {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
+    /// When true these effects describe the compensating plan only.
+    pub restoring: bool,
     pub backup: EffectStatus,
     pub activation: EffectStatus,
 }
@@ -170,6 +185,9 @@ pub enum EffectStatus {
     Pending,
     Inspect,
     AwaitReboot,
+    /// Two settled refusals. Keep the reservation until a separately
+    /// checked recovery plan is available. Never dispatch a third attempt.
+    ReviewRestore,
     Confirmed,
 }
 
@@ -183,11 +201,13 @@ impl Progress {
                 None => NotRequested,
                 Some(i) if i < self.done => Confirmed,
                 Some(i) if self.reboot && self.sequence[i] == Step::Activate => AwaitReboot,
+                Some(i) if i == self.done && self.refusals >= 2 => ReviewRestore,
                 Some(i) if i == self.done && self.started => Inspect,
                 _ => Pending,
             }
         };
         Status {
+            restoring: self.restoring,
             backup: status(&[Step::Push]),
             activation: status(&[Step::Test, Step::Activate]),
         }
@@ -200,6 +220,38 @@ impl Progress {
     /// The journal is indexed by run and sequence number. Reject missing,
     /// duplicate or out-of-order outcomes when reconstructing the cursor.
     pub fn record(&mut self, event: Event) -> Option<()> {
+        if let Event::RestoreApproved(digest) = event {
+            if self.refusals != 2
+                || self.restoring
+                || digest == self.digest
+                || self.status().backup == EffectStatus::Pending
+            {
+                return None;
+            }
+            // Reuse the activation mode and Git policy. Never publish the
+            // failed change or recursively compensate a failed recovery.
+            let history = if self.sequence.contains(&Step::Push) {
+                History::CommitAndPush
+            } else if self.sequence.contains(&Step::Commit) {
+                History::Commit
+            } else {
+                History::LocalOnly
+            };
+            *self = Plan {
+                digest,
+                prerequisites_digest: None,
+                change: Change::Topology,
+                history,
+                test_only: self.sequence.contains(&Step::Test),
+                publication: false,
+            }
+            .begin()?;
+            self.restoring = true;
+            return Some(());
+        }
+        if self.refusals >= 2 {
+            return None;
+        }
         let next = *self.sequence.get(self.done)?;
         match event {
             Event::Started(s)
@@ -225,8 +277,20 @@ impl Progress {
                 self.sequence[self.done..].rotate_left(1);
                 self.started = false;
             }
+            Event::ActivationRefused(proof)
+                if self.started
+                    && !self.reboot
+                    && matches!(next, Step::Activate | Step::Test)
+                    && proof != [0; 32] =>
+            {
+                self.refusals += 1;
+                self.started = false;
+            }
             Event::NotApplied(s)
-                if self.started && s == next && (!self.reboot || s == Step::Push) =>
+                if !matches!(s, Step::Activate | Step::Test)
+                    && self.started
+                    && s == next
+                    && (!self.reboot || s == Step::Push) =>
             {
                 self.started = false
             }
@@ -247,7 +311,7 @@ impl Progress {
             return Refuse;
         }
         let Some(&step) = self.sequence.get(self.done) else {
-            return Complete;
+            return if self.restoring { Restored } else { Complete };
         };
         // Even a stale preview must reconcile an outstanding attempt. Inspect
         // cannot start a new effect or infer failure from a missing response.
@@ -267,6 +331,13 @@ impl Progress {
         }
         if !check.writer && step != Step::Verify {
             return WaitForWriter;
+        }
+        if self.refusals >= 2 {
+            return if self.restoring || self.status().backup == EffectStatus::Pending {
+                RecoveryBlocked
+            } else {
+                ReviewRestore
+            };
         }
         Start(step)
     }
@@ -381,7 +452,12 @@ mod tests {
                     }),
                     Decision::Refuse
                 );
-                uncertain.record(Event::NotApplied(step)).unwrap();
+                if matches!(step, Activate | Test) {
+                    assert!(uncertain.record(Event::NotApplied(step)).is_none());
+                    uncertain.record(Event::ActivationRefused([3; 32])).unwrap();
+                } else {
+                    uncertain.record(Event::NotApplied(step)).unwrap();
+                }
                 assert_eq!(uncertain.next(READY), Decision::Start(step));
                 let uncertain = replay(&plan, &events);
                 events.push(uncertain.verified(READY, [2; 32]).unwrap());
