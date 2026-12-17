@@ -1,0 +1,9 @@
+{
+  "searxng": { "version": null, "revision": "0123456789abcdef0123456789abcdef01234567", "source": "https://github.com/searxng/searxng", "created": "2026-11-01T00:00:00Z" },
+  "grafana": { "version": "12.1.0", "revision": "fedcba9", "configVersion": "12.1.0.1" },
+  "nextcloud-redis": { "configVersion": "8.2.3" },
+  "bazarr": { "version": "v1.5.2-ls3", "revision": "𝒜bcdefgh" },
+  "alloy": { "version": "main", "configVersion": "edge" },
+  "labelled": { "version": "1.4.0", "source": "https://github.com/example-org/example-tool.git" },
+  "immich-postgres": {}
+}

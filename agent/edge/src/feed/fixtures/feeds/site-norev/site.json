@@ -1,0 +1,22 @@
+{
+  "daedalusExport": 1,
+  "schemaVersion": 1,
+  "domain": "site",
+  "revision": "0000000",
+  "data": {
+    "hostname": "host",
+    "baseDomain": "example.org",
+    "nixos": {
+      "version": "25.11.20261101.aaaaaaa",
+      "release": "25.11",
+      "codeName": "Xantusia",
+      "revision": null,
+      "kernel": "6.18.1",
+      "stateVersion": "25.11"
+    },
+    "operator": { "user": "op", "group": "users", "uid": 1000 },
+    "mail": { "sender": "box@example.org", "smtpPort": 587, "tls": true, "notifiers": { "smartd": null } },
+    "controlPlane": { "label": "control", "previousLabel": null, "hostname": null, "aliases": [] },
+    "git": { "box": { "name": "box", "email": "box@example.org" }, "operator": { "name": "op", "email": "op@example.org" } }
+  }
+}

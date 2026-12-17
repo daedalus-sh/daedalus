@@ -1,0 +1,1194 @@
+[
+ {
+  "name": "release list",
+  "op": "notes",
+  "container": "grafana",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v13.0.0\",\"name\":\"v13.0.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v13.0.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v12.3.0-beta.1\",\"name\":\"v12.3.0-beta.1\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.3.0-beta.1\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":true,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v12.2.0\",\"name\":\"v12.2.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v12.2.0-draft\",\"name\":\"v12.2.0-draft\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0-draft\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":true,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1004,\"tag_name\":\"v12.1.1\",\"name\":null,\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":null,\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1005,\"tag_name\":\"nightly\",\"name\":\"nightly\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/nightly\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1006,\"tag_name\":\"v12.1.0\",\"name\":\"v12.1.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1007,\"tag_name\":\"v12.0.2\",\"name\":\"v12.0.2\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.0.2\",\"body\":\"\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1008,\"tag_name\":\"v11.6.1\",\"name\":\"v11.6.1\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v11.6.1\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "grafana",
+   "version": "12.1.0.1",
+   "revision": "fedcba9",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":\"12.2.0\",\"behind\":[\"12.1.1\",\"12.2.0\"],\"releases\":[{\"version\":\"12.2.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"sections\":[],\"truncated\":false},{\"version\":\"12.1.1\",\"date\":\"\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":\"12.2.0\",\"behind\":[\"12.1.1\",\"12.2.0\"],\"releases\":[{\"version\":\"12.2.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"sections\":[],\"truncated\":false},{\"version\":\"12.1.1\",\"date\":\"\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "release list unavailable",
+  "op": "notes",
+  "container": "grafana",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 503,
+    "body": ""
+   }
+  },
+  "query": {
+   "container": "grafana",
+   "version": "12.1.0.1",
+   "revision": "fedcba9",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "release list over quota",
+  "op": "notes",
+  "container": "grafana",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 403,
+    "headers": {
+     "x-ratelimit-remaining": "0",
+     "x-ratelimit-reset": "1763289000"
+    },
+    "body": "{\"message\":\"API rate limit exceeded\"}"
+   }
+  },
+  "query": {
+   "container": "grafana",
+   "version": "12.1.0.1",
+   "revision": "fedcba9",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "release list not json",
+  "op": "notes",
+  "container": "grafana",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 200,
+    "body": "<html>"
+   }
+  },
+  "query": {
+   "container": "grafana",
+   "version": "12.1.0.1",
+   "revision": "fedcba9",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"GitHub did not answer — its unauthenticated rate limit is 60 requests an hour\"},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "release list empty",
+  "op": "notes",
+  "container": "grafana",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 200,
+    "body": "[]"
+   }
+  },
+  "query": {
+   "container": "grafana",
+   "version": "12.1.0.1",
+   "revision": "fedcba9",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana\",\"gap\":{\"installed\":\"12.1.0.1\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "pinned, but named by no feed",
+  "op": "notes",
+  "container": "grafana-old",
+  "upstream": {},
+  "query": {
+   "container": "grafana-old",
+   "version": "11.6.0",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana-old\",\"gap\":null,\"build\":null,\"repo\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana-old\",\"gap\":null,\"build\":null,\"repo\":null}}"
+ },
+ {
+  "name": "two pages, more than eight behind",
+  "op": "notes",
+  "container": "loki",
+  "upstream": {
+   "https://api.github.com/repos/grafana/loki/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v3.44.0\",\"name\":\"v3.44.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v3.43.0\",\"name\":\"v3.43.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v3.42.0\",\"name\":\"v3.42.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v3.41.0\",\"name\":\"v3.41.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1004,\"tag_name\":\"v3.40.0\",\"name\":\"v3.40.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1005,\"tag_name\":\"v3.39.0\",\"name\":\"v3.39.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1006,\"tag_name\":\"v3.38.0\",\"name\":\"v3.38.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1007,\"tag_name\":\"v3.37.0\",\"name\":\"v3.37.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"body\":\"\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1008,\"tag_name\":\"v3.36.0\",\"name\":\"v3.36.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.36.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1009,\"tag_name\":\"v3.35.0\",\"name\":\"v3.35.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.35.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1010,\"tag_name\":\"v3.34.0\",\"name\":\"v3.34.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.34.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1011,\"tag_name\":\"v3.33.0\",\"name\":\"v3.33.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.33.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1012,\"tag_name\":\"v3.32.0\",\"name\":\"v3.32.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.32.0\",\"body\":\"\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1013,\"tag_name\":\"v3.31.0\",\"name\":\"v3.31.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.31.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1014,\"tag_name\":\"v3.30.0\",\"name\":\"v3.30.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.30.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1015,\"tag_name\":\"v3.29.0\",\"name\":\"v3.29.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.29.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1016,\"tag_name\":\"v3.28.0\",\"name\":\"v3.28.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.28.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1017,\"tag_name\":\"v3.27.0\",\"name\":\"v3.27.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.27.0\",\"body\":\"\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1018,\"tag_name\":\"v3.26.0\",\"name\":\"v3.26.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.26.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1019,\"tag_name\":\"v3.25.0\",\"name\":\"v3.25.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.25.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1020,\"tag_name\":\"v3.24.0\",\"name\":\"v3.24.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.24.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1021,\"tag_name\":\"v3.23.0\",\"name\":\"v3.23.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.23.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1022,\"tag_name\":\"v3.22.0\",\"name\":\"v3.22.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.22.0\",\"body\":\"\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1023,\"tag_name\":\"v3.21.0\",\"name\":\"v3.21.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.21.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1024,\"tag_name\":\"v3.20.0\",\"name\":\"v3.20.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.20.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1025,\"tag_name\":\"v3.19.0\",\"name\":\"v3.19.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.19.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1026,\"tag_name\":\"v3.18.0\",\"name\":\"v3.18.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.18.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1027,\"tag_name\":\"v3.17.0\",\"name\":\"v3.17.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.17.0\",\"body\":\"\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1028,\"tag_name\":\"v3.16.0\",\"name\":\"v3.16.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.16.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1029,\"tag_name\":\"v3.15.0\",\"name\":\"v3.15.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.15.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1030,\"tag_name\":\"v3.14.0\",\"name\":\"v3.14.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.14.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1031,\"tag_name\":\"v3.13.0\",\"name\":\"v3.13.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.13.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1032,\"tag_name\":\"v3.12.0\",\"name\":\"v3.12.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.12.0\",\"body\":\"\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1033,\"tag_name\":\"v3.11.0\",\"name\":\"v3.11.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.11.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1034,\"tag_name\":\"v3.10.0\",\"name\":\"v3.10.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.10.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1035,\"tag_name\":\"v3.9.0\",\"name\":\"v3.9.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.9.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1036,\"tag_name\":\"v3.8.0\",\"name\":\"v3.8.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.8.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1037,\"tag_name\":\"v3.7.0\",\"name\":\"v3.7.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.7.0\",\"body\":\"\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1038,\"tag_name\":\"v3.6.0\",\"name\":\"v3.6.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.6.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1039,\"tag_name\":\"v3.5.0\",\"name\":\"v3.5.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.5.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1040,\"tag_name\":\"v3.4.0\",\"name\":\"v3.4.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.4.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1041,\"tag_name\":\"v3.3.0\",\"name\":\"v3.3.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.3.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1042,\"tag_name\":\"v3.2.0\",\"name\":\"v3.2.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.2.0\",\"body\":\"\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1043,\"tag_name\":\"v3.1.0\",\"name\":\"v3.1.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.1.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1044,\"tag_name\":\"v3.0.0\",\"name\":\"v3.0.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.0.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "loki",
+   "version": "2.9.0",
+   "revision": null,
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [
+     "loki"
+    ],
+    "version": "2.9.0"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/loki/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"loki\",\"gap\":{\"installed\":\"2.9.0\",\"latest\":\"3.44.0\",\"behind\":[\"3.0.0\",\"3.1.0\",\"3.2.0\",\"3.3.0\",\"3.4.0\",\"3.5.0\",\"3.6.0\",\"3.7.0\",\"3.8.0\",\"3.9.0\",\"3.10.0\",\"3.11.0\",\"3.12.0\",\"3.13.0\",\"3.14.0\",\"3.15.0\",\"3.16.0\",\"3.17.0\",\"3.18.0\",\"3.19.0\",\"3.20.0\",\"3.21.0\",\"3.22.0\",\"3.23.0\",\"3.24.0\",\"3.25.0\",\"3.26.0\",\"3.27.0\",\"3.28.0\",\"3.29.0\",\"3.30.0\",\"3.31.0\",\"3.32.0\",\"3.33.0\",\"3.34.0\",\"3.35.0\",\"3.36.0\",\"3.37.0\",\"3.38.0\",\"3.39.0\",\"3.40.0\",\"3.41.0\",\"3.42.0\",\"3.43.0\",\"3.44.0\"],\"releases\":[{\"version\":\"3.44.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.43.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.42.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"sections\":[],\"truncated\":false},{\"version\":\"3.41.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true},{\"version\":\"3.40.0\",\"date\":\"2026-06-05\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"3.39.0\",\"date\":\"2026-05-06\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.38.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.37.0\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/loki\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"loki\",\"gap\":{\"installed\":\"2.9.0\",\"latest\":\"3.44.0\",\"behind\":[\"3.0.0\",\"3.1.0\",\"3.2.0\",\"3.3.0\",\"3.4.0\",\"3.5.0\",\"3.6.0\",\"3.7.0\",\"3.8.0\",\"3.9.0\",\"3.10.0\",\"3.11.0\",\"3.12.0\",\"3.13.0\",\"3.14.0\",\"3.15.0\",\"3.16.0\",\"3.17.0\",\"3.18.0\",\"3.19.0\",\"3.20.0\",\"3.21.0\",\"3.22.0\",\"3.23.0\",\"3.24.0\",\"3.25.0\",\"3.26.0\",\"3.27.0\",\"3.28.0\",\"3.29.0\",\"3.30.0\",\"3.31.0\",\"3.32.0\",\"3.33.0\",\"3.34.0\",\"3.35.0\",\"3.36.0\",\"3.37.0\",\"3.38.0\",\"3.39.0\",\"3.40.0\",\"3.41.0\",\"3.42.0\",\"3.43.0\",\"3.44.0\"],\"releases\":[{\"version\":\"3.44.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.43.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.42.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"sections\":[],\"truncated\":false},{\"version\":\"3.41.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true},{\"version\":\"3.40.0\",\"date\":\"2026-06-05\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"3.39.0\",\"date\":\"2026-05-06\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.38.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.37.0\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/loki\"}}"
+ },
+ {
+  "name": "forge release list",
+  "op": "notes",
+  "container": "garage",
+  "upstream": {
+   "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v2.1.0\",\"name\":\"v2.1.0\",\"html_url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.1.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v2.0.0\",\"name\":\"v2.0.0\",\"html_url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.0.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v1.3.0\",\"name\":\"v1.3.0\",\"html_url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v1.3.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "garage",
+   "version": "2.0.0",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"garage\",\"gap\":{\"installed\":\"2.0.0\",\"latest\":\"2.1.0\",\"behind\":[\"2.1.0\"],\"releases\":[{\"version\":\"2.1.0\",\"date\":\"2026-10-01\",\"url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.1.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"2.0.0\",\"date\":\"2026-09-02\",\"url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.0.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"git.deuxfleurs.fr/Deuxfleurs/garage\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"garage\",\"gap\":{\"installed\":\"2.0.0\",\"latest\":\"2.1.0\",\"behind\":[\"2.1.0\"],\"releases\":[{\"version\":\"2.1.0\",\"date\":\"2026-10-01\",\"url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.1.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"2.0.0\",\"date\":\"2026-09-02\",\"url\":\"https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.0.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"git.deuxfleurs.fr/Deuxfleurs/garage\"}}"
+ },
+ {
+  "name": "forge unavailable",
+  "op": "notes",
+  "container": "garage",
+  "upstream": {},
+  "query": {
+   "container": "garage",
+   "version": "2.0.0",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://git.deuxfleurs.fr/api/v1/repos/Deuxfleurs/garage/releases?limit=50"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"garage\",\"gap\":{\"installed\":\"2.0.0\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"git.deuxfleurs.fr did not answer\"},\"build\":null,\"repo\":\"git.deuxfleurs.fr/Deuxfleurs/garage\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"garage\",\"gap\":{\"installed\":\"2.0.0\",\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"git.deuxfleurs.fr did not answer\"},\"build\":null,\"repo\":\"git.deuxfleurs.fr/Deuxfleurs/garage\"}}"
+ },
+ {
+  "name": "branch comparison",
+  "op": "notes",
+  "container": "searxng",
+  "upstream": {
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master": {
+    "status": 200,
+    "body": "{\"status\":\"ahead\",\"ahead_by\":300,\"behind_by\":0,\"total_commits\":300,\"base_commit\":{\"sha\":\"0123456\",\"commit\":{\"author\":{\"date\":\"2026-10-30T08:00:00Z\"}}},\"commits\":[{\"sha\":\"1111111111111111111111111111111111111111\",\"html_url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\",\"commit\":{\"author\":{\"date\":\"2026-11-01T10:00:00Z\"},\"message\":\"First change\\n\\nDiscard this body\"}},{\"sha\":\"2222222222222222222222222222222222222222\",\"commit\":{\"message\":\"\"}},{\"commit\":{\"author\":{},\"message\":\"No sha\\r\\nsecond\"}}]}"
+   }
+  },
+  "query": {
+   "container": "searxng",
+   "version": null,
+   "revision": "0123456",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"searxng\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":\"2026-10-30\",\"behind\":[{\"sha\":\"1111111\",\"date\":\"2026-11-01\",\"subject\":\"First change\",\"url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\"},{\"sha\":\"2222222\",\"date\":\"\",\"subject\":\"\",\"url\":\"https://github.com/searxng/searxng/commit/2222222222222222222222222222222222222222\"},{\"sha\":\"\",\"date\":\"\",\"subject\":\"No sha\\r\",\"url\":\"https://github.com/searxng/searxng/commit/\"}],\"note\":null},\"repo\":\"searxng/searxng\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"searxng\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":\"2026-10-30\",\"behind\":[{\"sha\":\"1111111\",\"date\":\"2026-11-01\",\"subject\":\"First change\",\"url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\"},{\"sha\":\"2222222\",\"date\":\"\",\"subject\":\"\",\"url\":\"https://github.com/searxng/searxng/commit/2222222222222222222222222222222222222222\"},{\"sha\":\"\",\"date\":\"\",\"subject\":\"No sha\\r\",\"url\":\"https://github.com/searxng/searxng/commit/\"}],\"note\":null},\"repo\":\"searxng/searxng\"}}"
+ },
+ {
+  "name": "branch comparison refused",
+  "op": "notes",
+  "container": "searxng",
+  "upstream": {
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master": {
+    "status": 404,
+    "body": "{\"message\":\"Not Found\"}"
+   }
+  },
+  "query": {
+   "container": "searxng",
+   "version": null,
+   "revision": "0123456",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"searxng\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":null,\"behind\":[],\"note\":\"GitHub would not answer\"},\"repo\":\"searxng/searxng\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"searxng\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":null,\"behind\":[],\"note\":\"GitHub would not answer\"},\"repo\":\"searxng/searxng\"}}"
+ },
+ {
+  "name": "branch with no revision",
+  "op": "notes",
+  "container": "gluetun",
+  "upstream": {},
+  "query": {
+   "container": "gluetun",
+   "version": null,
+   "revision": null,
+   "manual": null
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"gluetun\",\"gap\":null,\"build\":{\"running\":null,\"builtOn\":null,\"behind\":[],\"note\":null},\"repo\":\"passteque/gluetun\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"gluetun\",\"gap\":null,\"build\":{\"running\":null,\"builtOn\":null,\"behind\":[],\"note\":null},\"repo\":\"passteque/gluetun\"}}"
+ },
+ {
+  "name": "release named by its title",
+  "op": "notes",
+  "container": "hermes-agent",
+  "upstream": {
+   "https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v0.21.7\",\"name\":\"Hermes Agent v0.21.7\",\"html_url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.7\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v0.21.6\",\"name\":\"Hermes Agent v0.21.6\",\"html_url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.6\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v2026.11.3\",\"name\":\"Hermes Agent v0.21.5 (v2026.11.3)\",\"html_url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v2026.11.3\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v2026.10.20\",\"name\":\"Hermes Agent v0.21.4 (v2026.10.20)\",\"html_url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v2026.10.20\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "hermes-agent",
+   "version": "2026.11.3",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"hermes-agent\",\"gap\":{\"installed\":\"0.21.5\",\"latest\":\"0.21.7\",\"behind\":[\"0.21.6\",\"0.21.7\"],\"releases\":[{\"version\":\"0.21.7\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.7\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"0.21.6\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.6\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"0.21.5\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v2026.11.3\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"NousResearch/hermes-agent\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"hermes-agent\",\"gap\":{\"installed\":\"0.21.5\",\"latest\":\"0.21.7\",\"behind\":[\"0.21.6\",\"0.21.7\"],\"releases\":[{\"version\":\"0.21.7\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.7\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"0.21.6\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.6\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"0.21.5\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v2026.11.3\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"NousResearch/hermes-agent\"}}"
+ },
+ {
+  "name": "release title not found",
+  "op": "notes",
+  "container": "hermes-agent",
+  "upstream": {
+   "https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v0.21.7\",\"name\":\"Hermes Agent v0.21.7\",\"html_url\":\"https://github.com/NousResearch/hermes-agent/releases/tag/v0.21.7\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "hermes-agent",
+   "version": "2026.11.3",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"hermes-agent\",\"gap\":{\"installed\":null,\"latest\":\"0.21.7\",\"behind\":[],\"releases\":[],\"note\":\"2026.11.3 is not among NousResearch/hermes-agent's releases — cannot say how far behind\"},\"build\":null,\"repo\":\"NousResearch/hermes-agent\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"hermes-agent\",\"gap\":{\"installed\":null,\"latest\":\"0.21.7\",\"behind\":[],\"releases\":[],\"note\":\"2026.11.3 is not among NousResearch/hermes-agent's releases — cannot say how far behind\"},\"build\":null,\"repo\":\"NousResearch/hermes-agent\"}}"
+ },
+ {
+  "name": "scoped tags, same major",
+  "op": "notes",
+  "container": "n8n",
+  "upstream": {
+   "https://api.github.com/repos/n8n-io/n8n/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"n8n@2.1.0\",\"name\":\"n8n@2.1.0\",\"html_url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%402.1.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"n8n@1.102.0\",\"name\":\"n8n@1.102.0\",\"html_url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.102.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"n8n@1.101.1\",\"name\":\"n8n@1.101.1\",\"html_url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.101.1\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":true,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"n8n@1.100.0\",\"name\":\"n8n@1.100.0\",\"html_url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.100.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "n8n",
+   "version": "1.100.0",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/n8n-io/n8n/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"n8n\",\"gap\":{\"installed\":\"1.100.0\",\"latest\":\"1.102.0\",\"behind\":[\"1.102.0\"],\"releases\":[{\"version\":\"1.102.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.102.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"1.100.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.100.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true}],\"note\":null},\"build\":null,\"repo\":\"n8n-io/n8n\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"n8n\",\"gap\":{\"installed\":\"1.100.0\",\"latest\":\"1.102.0\",\"behind\":[\"1.102.0\"],\"releases\":[{\"version\":\"1.102.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.102.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"1.100.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/n8n-io/n8n/releases/tag/n8n%401.100.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true}],\"note\":null},\"build\":null,\"repo\":\"n8n-io/n8n\"}}"
+ },
+ {
+  "name": "unknown version, newest notes",
+  "op": "notes",
+  "container": "immich-postgres",
+  "upstream": {
+   "https://api.github.com/repos/immich-app/base-images/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v1.2.0\",\"name\":\"v1.2.0\",\"html_url\":\"https://github.com/immich-app/base-images/releases/tag/v1.2.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v1.1.0\",\"name\":\"v1.1.0\",\"html_url\":\"https://github.com/immich-app/base-images/releases/tag/v1.1.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "immich-postgres",
+   "version": null,
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/immich-app/base-images/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"immich-postgres\",\"gap\":{\"installed\":null,\"latest\":\"1.2.0\",\"behind\":[],\"releases\":[{\"version\":\"1.2.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/immich-app/base-images/releases/tag/v1.2.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"1.1.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/immich-app/base-images/releases/tag/v1.1.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"immich-app/base-images\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"immich-postgres\",\"gap\":{\"installed\":null,\"latest\":\"1.2.0\",\"behind\":[],\"releases\":[{\"version\":\"1.2.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/immich-app/base-images/releases/tag/v1.2.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"1.1.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/immich-app/base-images/releases/tag/v1.1.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"immich-app/base-images\"}}"
+ },
+ {
+  "name": "channel pin",
+  "op": "notes",
+  "container": "alloy",
+  "upstream": {},
+  "query": {
+   "container": "alloy",
+   "version": null,
+   "revision": null,
+   "manual": null
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"alloy\",\"gap\":{\"installed\":null,\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"this pin names a channel, so there is no version to compare against\"},\"build\":null,\"repo\":\"grafana/alloy\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"alloy\",\"gap\":{\"installed\":null,\"latest\":null,\"behind\":[],\"releases\":[],\"note\":\"this pin names a channel, so there is no version to compare against\"},\"build\":null,\"repo\":\"grafana/alloy\"}}"
+ },
+ {
+  "name": "refined by the build config",
+  "op": "notes",
+  "container": "nextcloud-redis",
+  "upstream": {
+   "https://api.github.com/repos/redis/redis/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"8.4.0\",\"name\":\"8.4.0\",\"html_url\":\"https://github.com/redis/redis/releases/tag/8.4.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"8.2.3\",\"name\":\"8.2.3\",\"html_url\":\"https://github.com/redis/redis/releases/tag/8.2.3\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"8.2.2\",\"name\":\"8.2.2\",\"html_url\":\"https://github.com/redis/redis/releases/tag/8.2.2\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "nextcloud-redis",
+   "version": "8.2.3",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/redis/redis/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"nextcloud-redis\",\"gap\":{\"installed\":\"8.2.3\",\"latest\":\"8.4.0\",\"behind\":[\"8.4.0\"],\"releases\":[{\"version\":\"8.4.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/redis/redis/releases/tag/8.4.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"8.2.3\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/redis/redis/releases/tag/8.2.3\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"redis/redis\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"nextcloud-redis\",\"gap\":{\"installed\":\"8.2.3\",\"latest\":\"8.4.0\",\"behind\":[\"8.4.0\"],\"releases\":[{\"version\":\"8.4.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/redis/redis/releases/tag/8.4.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"8.2.3\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/redis/redis/releases/tag/8.2.3\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"redis/redis\"}}"
+ },
+ {
+  "name": "version from the label, revision cut",
+  "op": "notes",
+  "container": "bazarr",
+  "upstream": {
+   "https://api.github.com/repos/morpheus65535/bazarr/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v1.5.3\",\"name\":\"v1.5.3\",\"html_url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.3\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v1.5.2\",\"name\":\"v1.5.2\",\"html_url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.2\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "bazarr",
+   "version": "1.5.2",
+   "revision": "𝒜bcdef",
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/morpheus65535/bazarr/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"bazarr\",\"gap\":{\"installed\":\"1.5.2\",\"latest\":\"1.5.3\",\"behind\":[\"1.5.3\"],\"releases\":[{\"version\":\"1.5.3\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.3\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"1.5.2\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.2\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"morpheus65535/bazarr\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"bazarr\",\"gap\":{\"installed\":\"1.5.2\",\"latest\":\"1.5.3\",\"behind\":[\"1.5.3\"],\"releases\":[{\"version\":\"1.5.3\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.3\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"1.5.2\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/morpheus65535/bazarr/releases/tag/v1.5.2\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"morpheus65535/bazarr\"}}"
+ },
+ {
+  "name": "two-segment tags",
+  "op": "notes",
+  "container": "jellyfin",
+  "upstream": {
+   "https://api.github.com/repos/jellyfin/jellyfin/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v10.12\",\"name\":\"v10.12\",\"html_url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.12\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v10.11.3\",\"name\":\"v10.11.3\",\"html_url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.3\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v10.11.2\",\"name\":\"v10.11.2\",\"html_url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.2\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "jellyfin",
+   "version": "10.11.2",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/jellyfin/jellyfin/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"jellyfin\",\"gap\":{\"installed\":\"10.11.2\",\"latest\":\"10.12\",\"behind\":[\"10.11.3\",\"10.12\"],\"releases\":[{\"version\":\"10.12\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.12\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"10.11.3\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.3\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"10.11.2\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.2\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"jellyfin/jellyfin\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"jellyfin\",\"gap\":{\"installed\":\"10.11.2\",\"latest\":\"10.12\",\"behind\":[\"10.11.3\",\"10.12\"],\"releases\":[{\"version\":\"10.12\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.12\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"10.11.3\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.3\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"10.11.2\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/jellyfin/jellyfin/releases/tag/v10.11.2\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"jellyfin/jellyfin\"}}"
+ },
+ {
+  "name": "build-number tags",
+  "op": "notes",
+  "container": "radarr",
+  "upstream": {
+   "https://api.github.com/repos/Radarr/Radarr/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v6.1.0.10400\",\"name\":\"v6.1.0.10400\",\"html_url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.1.0.10400\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v6.0.4.10291\",\"name\":\"v6.0.4.10291\",\"html_url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.0.4.10291\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "radarr",
+   "version": "6.0.4.10291",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/Radarr/Radarr/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"radarr\",\"gap\":{\"installed\":\"6.0.4.10291\",\"latest\":\"6.1.0.10400\",\"behind\":[\"6.1.0.10400\"],\"releases\":[{\"version\":\"6.1.0.10400\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.1.0.10400\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"6.0.4.10291\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.0.4.10291\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"Radarr/Radarr\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"radarr\",\"gap\":{\"installed\":\"6.0.4.10291\",\"latest\":\"6.1.0.10400\",\"behind\":[\"6.1.0.10400\"],\"releases\":[{\"version\":\"6.1.0.10400\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.1.0.10400\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"6.0.4.10291\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/Radarr/Radarr/releases/tag/v6.0.4.10291\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"Radarr/Radarr\"}}"
+ },
+ {
+  "name": "not in the catalog",
+  "op": "notes",
+  "container": "not-in-catalog",
+  "upstream": {},
+  "query": {
+   "container": "not-in-catalog",
+   "version": null,
+   "revision": null,
+   "manual": null
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"not-in-catalog\",\"gap\":null,\"build\":null,\"repo\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"not-in-catalog\",\"gap\":null,\"build\":null,\"repo\":null}}"
+ },
+ {
+  "name": "manual pin, explicit upstream, suffixed version",
+  "op": "notes",
+  "container": "node-base",
+  "upstream": {
+   "https://api.github.com/repos/nodejs/node/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v27.0.0\",\"name\":\"v27.0.0\",\"html_url\":\"https://github.com/nodejs/node/releases/tag/v27.0.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v26.16.0\",\"name\":\"v26.16.0\",\"html_url\":\"https://github.com/nodejs/node/releases/tag/v26.16.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v26.15.0\",\"name\":\"v26.15.0\",\"html_url\":\"https://github.com/nodejs/node/releases/tag/v26.15.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v24.11.0\",\"name\":\"v24.11.0\",\"html_url\":\"https://github.com/nodejs/node/releases/tag/v24.11.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "node-base",
+   "version": "26.15.0-slim",
+   "revision": "26.15.0-slim",
+   "manual": {
+    "upstream": "nodejs/node",
+    "branch": null,
+    "containers": [],
+    "version": "26.15.0-slim"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/nodejs/node/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"node-base\",\"gap\":{\"installed\":\"26.15.0-slim\",\"latest\":\"27.0.0\",\"behind\":[\"26.16.0\",\"27.0.0\"],\"releases\":[{\"version\":\"27.0.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/nodejs/node/releases/tag/v27.0.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"26.16.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/nodejs/node/releases/tag/v26.16.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"nodejs/node\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"node-base\",\"gap\":{\"installed\":\"26.15.0-slim\",\"latest\":\"27.0.0\",\"behind\":[\"26.16.0\",\"27.0.0\"],\"releases\":[{\"version\":\"27.0.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/nodejs/node/releases/tag/v27.0.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"26.16.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/nodejs/node/releases/tag/v26.16.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"nodejs/node\"}}"
+ },
+ {
+  "name": "manual pin, explicit upstream",
+  "op": "notes",
+  "container": "catatonit",
+  "upstream": {
+   "https://api.github.com/repos/openSUSE/catatonit/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v0.2.2\",\"name\":\"v0.2.2\",\"html_url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.2\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v0.2.1\",\"name\":\"v0.2.1\",\"html_url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.1\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "catatonit",
+   "version": "0.2.1",
+   "revision": "0.2.1",
+   "manual": {
+    "upstream": "openSUSE/catatonit",
+    "branch": null,
+    "containers": [
+     "netns"
+    ],
+    "version": "0.2.1"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/openSUSE/catatonit/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"catatonit\",\"gap\":{\"installed\":\"0.2.1\",\"latest\":\"0.2.2\",\"behind\":[\"0.2.2\"],\"releases\":[{\"version\":\"0.2.2\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.2\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"0.2.1\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.1\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"openSUSE/catatonit\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"catatonit\",\"gap\":{\"installed\":\"0.2.1\",\"latest\":\"0.2.2\",\"behind\":[\"0.2.2\"],\"releases\":[{\"version\":\"0.2.2\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.2\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"0.2.1\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/openSUSE/catatonit/releases/tag/v0.2.1\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"openSUSE/catatonit\"}}"
+ },
+ {
+  "name": "manual pin, explicit branch",
+  "op": "notes",
+  "container": "pgvector-src",
+  "upstream": {
+   "https://api.github.com/repos/BerriAI/litellm-pgvector/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main": {
+    "status": 200,
+    "body": "{\"ahead_by\":1,\"base_commit\":{\"commit\":{\"author\":{\"date\":null}}},\"commits\":[{\"sha\":\"3333333333333333333333333333333333333333\",\"html_url\":\"https://github.com/BerriAI/litellm-pgvector/commit/3333333333333333333333333333333333333333\",\"commit\":{\"author\":{\"date\":\"2026-11-12T00:00:00Z\"},\"message\":\"Bump\"}}]}"
+   }
+  },
+  "query": {
+   "container": "pgvector-src",
+   "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
+   "revision": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
+   "manual": {
+    "upstream": "BerriAI/litellm-pgvector",
+    "branch": "main",
+    "containers": [
+     "litellm-pgvector"
+    ],
+    "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/BerriAI/litellm-pgvector/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"pgvector-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/BerriAI/litellm-pgvector/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"BerriAI/litellm-pgvector\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"pgvector-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/BerriAI/litellm-pgvector/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"BerriAI/litellm-pgvector\"}}"
+ },
+ {
+  "name": "manual pin borrowing a release binding",
+  "op": "notes",
+  "container": "grafana-base",
+  "upstream": {
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v13.0.0\",\"name\":\"v13.0.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v13.0.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v12.3.0-beta.1\",\"name\":\"v12.3.0-beta.1\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.3.0-beta.1\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":true,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v12.2.0\",\"name\":\"v12.2.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v12.2.0-draft\",\"name\":\"v12.2.0-draft\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0-draft\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":true,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1004,\"tag_name\":\"v12.1.1\",\"name\":null,\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":null,\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1005,\"tag_name\":\"nightly\",\"name\":\"nightly\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/nightly\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1006,\"tag_name\":\"v12.1.0\",\"name\":\"v12.1.0\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1007,\"tag_name\":\"v12.0.2\",\"name\":\"v12.0.2\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v12.0.2\",\"body\":\"\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1008,\"tag_name\":\"v11.6.1\",\"name\":\"v11.6.1\",\"html_url\":\"https://github.com/grafana/grafana/releases/tag/v11.6.1\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "grafana-base",
+   "version": "12.0.0",
+   "revision": "fedcba9",
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [
+     "grafana"
+    ],
+    "version": "12.0.0"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/grafana/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"grafana-base\",\"gap\":{\"installed\":\"12.0.0\",\"latest\":\"12.2.0\",\"behind\":[\"12.0.2\",\"12.1.0\",\"12.1.1\",\"12.2.0\"],\"releases\":[{\"version\":\"12.2.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"sections\":[],\"truncated\":false},{\"version\":\"12.1.1\",\"date\":\"\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"12.1.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"12.0.2\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.0.2\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"grafana-base\",\"gap\":{\"installed\":\"12.0.0\",\"latest\":\"12.2.0\",\"behind\":[\"12.0.2\",\"12.1.0\",\"12.1.1\",\"12.2.0\"],\"releases\":[{\"version\":\"12.2.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.2.0\",\"sections\":[],\"truncated\":false},{\"version\":\"12.1.1\",\"date\":\"\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.1\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"12.1.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.1.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"12.0.2\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/grafana/releases/tag/v12.0.2\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/grafana\"}}"
+ },
+ {
+  "name": "manual pin borrowing a branch binding",
+  "op": "notes",
+  "container": "searxng-base",
+  "upstream": {
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master": {
+    "status": 200,
+    "body": "{\"status\":\"ahead\",\"ahead_by\":300,\"behind_by\":0,\"total_commits\":300,\"base_commit\":{\"sha\":\"0123456\",\"commit\":{\"author\":{\"date\":\"2026-10-30T08:00:00Z\"}}},\"commits\":[{\"sha\":\"1111111111111111111111111111111111111111\",\"html_url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\",\"commit\":{\"author\":{\"date\":\"2026-11-01T10:00:00Z\"},\"message\":\"First change\\n\\nDiscard this body\"}},{\"sha\":\"2222222222222222222222222222222222222222\",\"commit\":{\"message\":\"\"}},{\"commit\":{\"author\":{},\"message\":\"No sha\\r\\nsecond\"}}]}"
+   }
+  },
+  "query": {
+   "container": "searxng-base",
+   "version": "2026.11.1",
+   "revision": "0123456",
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [
+     "searxng",
+     "grafana"
+    ],
+    "version": "2026.11.1"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/searxng/searxng/compare/0123456...master"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"searxng-base\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":\"2026-10-30\",\"behind\":[{\"sha\":\"1111111\",\"date\":\"2026-11-01\",\"subject\":\"First change\",\"url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\"},{\"sha\":\"2222222\",\"date\":\"\",\"subject\":\"\",\"url\":\"https://github.com/searxng/searxng/commit/2222222222222222222222222222222222222222\"},{\"sha\":\"\",\"date\":\"\",\"subject\":\"No sha\\r\",\"url\":\"https://github.com/searxng/searxng/commit/\"}],\"note\":null},\"repo\":\"searxng/searxng\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"searxng-base\",\"gap\":null,\"build\":{\"running\":\"0123456\",\"builtOn\":\"2026-10-30\",\"behind\":[{\"sha\":\"1111111\",\"date\":\"2026-11-01\",\"subject\":\"First change\",\"url\":\"https://github.com/searxng/searxng/commit/1111111111111111111111111111111111111111\"},{\"sha\":\"2222222\",\"date\":\"\",\"subject\":\"\",\"url\":\"https://github.com/searxng/searxng/commit/2222222222222222222222222222222222222222\"},{\"sha\":\"\",\"date\":\"\",\"subject\":\"No sha\\r\",\"url\":\"https://github.com/searxng/searxng/commit/\"}],\"note\":null},\"repo\":\"searxng/searxng\"}}"
+ },
+ {
+  "name": "manual pin with no source",
+  "op": "notes",
+  "container": "orphan",
+  "upstream": {},
+  "query": {
+   "container": "orphan",
+   "version": "1.2.3",
+   "revision": null,
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [],
+    "version": "1.2.3"
+   }
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"orphan\",\"gap\":null,\"build\":null,\"repo\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"orphan\",\"gap\":null,\"build\":null,\"repo\":null}}"
+ },
+ {
+  "name": "manual pin borrowing nothing",
+  "op": "notes",
+  "container": "uncurated-base",
+  "upstream": {},
+  "query": {
+   "container": "uncurated-base",
+   "version": "3.14.11-slim",
+   "revision": null,
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [
+     "not-in-catalog"
+    ],
+    "version": "3.14.11-slim"
+   }
+  },
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"uncurated-base\",\"gap\":null,\"build\":null,\"repo\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"uncurated-base\",\"gap\":null,\"build\":null,\"repo\":null}}"
+ },
+ {
+  "name": "manual id shadows a container",
+  "op": "notes",
+  "container": "loki",
+  "upstream": {
+   "https://api.github.com/repos/grafana/loki/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v3.44.0\",\"name\":\"v3.44.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1001,\"tag_name\":\"v3.43.0\",\"name\":\"v3.43.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1002,\"tag_name\":\"v3.42.0\",\"name\":\"v3.42.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"body\":\"\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1003,\"tag_name\":\"v3.41.0\",\"name\":\"v3.41.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1004,\"tag_name\":\"v3.40.0\",\"name\":\"v3.40.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1005,\"tag_name\":\"v3.39.0\",\"name\":\"v3.39.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1006,\"tag_name\":\"v3.38.0\",\"name\":\"v3.38.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1007,\"tag_name\":\"v3.37.0\",\"name\":\"v3.37.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"body\":\"\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1008,\"tag_name\":\"v3.36.0\",\"name\":\"v3.36.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.36.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1009,\"tag_name\":\"v3.35.0\",\"name\":\"v3.35.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.35.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1010,\"tag_name\":\"v3.34.0\",\"name\":\"v3.34.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.34.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1011,\"tag_name\":\"v3.33.0\",\"name\":\"v3.33.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.33.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1012,\"tag_name\":\"v3.32.0\",\"name\":\"v3.32.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.32.0\",\"body\":\"\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1013,\"tag_name\":\"v3.31.0\",\"name\":\"v3.31.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.31.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1014,\"tag_name\":\"v3.30.0\",\"name\":\"v3.30.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.30.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1015,\"tag_name\":\"v3.29.0\",\"name\":\"v3.29.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.29.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1016,\"tag_name\":\"v3.28.0\",\"name\":\"v3.28.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.28.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1017,\"tag_name\":\"v3.27.0\",\"name\":\"v3.27.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.27.0\",\"body\":\"\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1018,\"tag_name\":\"v3.26.0\",\"name\":\"v3.26.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.26.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1019,\"tag_name\":\"v3.25.0\",\"name\":\"v3.25.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.25.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1020,\"tag_name\":\"v3.24.0\",\"name\":\"v3.24.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.24.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1021,\"tag_name\":\"v3.23.0\",\"name\":\"v3.23.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.23.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1022,\"tag_name\":\"v3.22.0\",\"name\":\"v3.22.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.22.0\",\"body\":\"\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1023,\"tag_name\":\"v3.21.0\",\"name\":\"v3.21.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.21.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1024,\"tag_name\":\"v3.20.0\",\"name\":\"v3.20.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.20.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1025,\"tag_name\":\"v3.19.0\",\"name\":\"v3.19.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.19.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1026,\"tag_name\":\"v3.18.0\",\"name\":\"v3.18.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.18.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1027,\"tag_name\":\"v3.17.0\",\"name\":\"v3.17.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.17.0\",\"body\":\"\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1028,\"tag_name\":\"v3.16.0\",\"name\":\"v3.16.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.16.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1029,\"tag_name\":\"v3.15.0\",\"name\":\"v3.15.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.15.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1030,\"tag_name\":\"v3.14.0\",\"name\":\"v3.14.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.14.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1031,\"tag_name\":\"v3.13.0\",\"name\":\"v3.13.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.13.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1032,\"tag_name\":\"v3.12.0\",\"name\":\"v3.12.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.12.0\",\"body\":\"\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1033,\"tag_name\":\"v3.11.0\",\"name\":\"v3.11.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.11.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1034,\"tag_name\":\"v3.10.0\",\"name\":\"v3.10.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.10.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1035,\"tag_name\":\"v3.9.0\",\"name\":\"v3.9.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.9.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1036,\"tag_name\":\"v3.8.0\",\"name\":\"v3.8.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.8.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1037,\"tag_name\":\"v3.7.0\",\"name\":\"v3.7.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.7.0\",\"body\":\"\",\"published_at\":\"2026-09-02T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1038,\"tag_name\":\"v3.6.0\",\"name\":\"v3.6.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.6.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-08-03T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1039,\"tag_name\":\"v3.5.0\",\"name\":\"v3.5.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.5.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-07-04T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1040,\"tag_name\":\"v3.4.0\",\"name\":\"v3.4.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.4.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-06-05T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1041,\"tag_name\":\"v3.3.0\",\"name\":\"v3.3.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.3.0\",\"body\":\"### Bug fixes\\r\\n- one\\r\\n  - nested\\r\\n- two &amp; three\\r\\n\\r\\n**Full Changelog**: https://github.com/o/r/compare/v1...v2\",\"published_at\":\"2026-05-06T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1042,\"tag_name\":\"v3.2.0\",\"name\":\"v3.2.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.2.0\",\"body\":\"\",\"published_at\":\"2026-04-07T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1043,\"tag_name\":\"v3.1.0\",\"name\":\"v3.1.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.1.0\",\"body\":\"<!-- hidden -->\\n# Big release\\n\\nIntro paragraph with [a link](https://example.org) and _emphasis_.\\n\\n## Features\\n- Feature 0 — ünïcödé ✓\\n- Feature 1 — ünïcödé ✓\\n- Feature 2 — ünïcödé ✓\\n- Feature 3 — ünïcödé ✓\\n- Feature 4 — ünïcödé ✓\\n- Feature 5 — ünïcödé ✓\\n- Feature 6 — ünïcödé ✓\\n- Feature 7 — ünïcödé ✓\\n- Feature 8 — ünïcödé ✓\\n- Feature 9 — ünïcödé ✓\\n- Feature 10 — ünïcödé ✓\\n- Feature 11 — ünïcödé ✓\\n- Feature 12 — ünïcödé ✓\\n- Feature 13 — ünïcödé ✓\",\"published_at\":\"2026-03-08T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]},{\"url\":\"https://api.example/ignored\",\"id\":1044,\"tag_name\":\"v3.0.0\",\"name\":\"v3.0.0\",\"html_url\":\"https://github.com/grafana/loki/releases/tag/v3.0.0\",\"body\":\"Plain text only, no headings at all.\\nSecond line.\",\"published_at\":\"2026-02-09T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "query": {
+   "container": "loki",
+   "version": "2.9.0",
+   "revision": null,
+   "manual": {
+    "upstream": null,
+    "branch": null,
+    "containers": [
+     "loki"
+    ],
+    "version": "2.9.0"
+   }
+  },
+  "asked": [
+   "https://api.github.com/repos/grafana/loki/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"loki\",\"gap\":{\"installed\":\"2.9.0\",\"latest\":\"3.44.0\",\"behind\":[\"3.0.0\",\"3.1.0\",\"3.2.0\",\"3.3.0\",\"3.4.0\",\"3.5.0\",\"3.6.0\",\"3.7.0\",\"3.8.0\",\"3.9.0\",\"3.10.0\",\"3.11.0\",\"3.12.0\",\"3.13.0\",\"3.14.0\",\"3.15.0\",\"3.16.0\",\"3.17.0\",\"3.18.0\",\"3.19.0\",\"3.20.0\",\"3.21.0\",\"3.22.0\",\"3.23.0\",\"3.24.0\",\"3.25.0\",\"3.26.0\",\"3.27.0\",\"3.28.0\",\"3.29.0\",\"3.30.0\",\"3.31.0\",\"3.32.0\",\"3.33.0\",\"3.34.0\",\"3.35.0\",\"3.36.0\",\"3.37.0\",\"3.38.0\",\"3.39.0\",\"3.40.0\",\"3.41.0\",\"3.42.0\",\"3.43.0\",\"3.44.0\"],\"releases\":[{\"version\":\"3.44.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.43.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.42.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"sections\":[],\"truncated\":false},{\"version\":\"3.41.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true},{\"version\":\"3.40.0\",\"date\":\"2026-06-05\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"3.39.0\",\"date\":\"2026-05-06\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.38.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.37.0\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/loki\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"loki\",\"gap\":{\"installed\":\"2.9.0\",\"latest\":\"3.44.0\",\"behind\":[\"3.0.0\",\"3.1.0\",\"3.2.0\",\"3.3.0\",\"3.4.0\",\"3.5.0\",\"3.6.0\",\"3.7.0\",\"3.8.0\",\"3.9.0\",\"3.10.0\",\"3.11.0\",\"3.12.0\",\"3.13.0\",\"3.14.0\",\"3.15.0\",\"3.16.0\",\"3.17.0\",\"3.18.0\",\"3.19.0\",\"3.20.0\",\"3.21.0\",\"3.22.0\",\"3.23.0\",\"3.24.0\",\"3.25.0\",\"3.26.0\",\"3.27.0\",\"3.28.0\",\"3.29.0\",\"3.30.0\",\"3.31.0\",\"3.32.0\",\"3.33.0\",\"3.34.0\",\"3.35.0\",\"3.36.0\",\"3.37.0\",\"3.38.0\",\"3.39.0\",\"3.40.0\",\"3.41.0\",\"3.42.0\",\"3.43.0\",\"3.44.0\"],\"releases\":[{\"version\":\"3.44.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.44.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.43.0\",\"date\":\"2026-09-02\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.43.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.42.0\",\"date\":\"2026-08-03\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.42.0\",\"sections\":[],\"truncated\":false},{\"version\":\"3.41.0\",\"date\":\"2026-07-04\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.41.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"# Big release\",\"Intro paragraph with a link and emphasis.\"]},{\"name\":\"Features\",\"items\":[\"Feature 0 — ünïcödé ✓\",\"Feature 1 — ünïcödé ✓\",\"Feature 2 — ünïcödé ✓\",\"Feature 3 — ünïcödé ✓\",\"Feature 4 — ünïcödé ✓\",\"Feature 5 — ünïcödé ✓\",\"Feature 6 — ünïcödé ✓\",\"Feature 7 — ünïcödé ✓\"]}],\"truncated\":true},{\"version\":\"3.40.0\",\"date\":\"2026-06-05\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.40.0\",\"sections\":[{\"name\":\"Summary\",\"items\":[\"Plain text only, no headings at all.\",\"Second line.\"]}],\"truncated\":false},{\"version\":\"3.39.0\",\"date\":\"2026-05-06\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.39.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false},{\"version\":\"3.38.0\",\"date\":\"2026-04-07\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.38.0\",\"sections\":[{\"name\":\"Bug fixes\",\"items\":[\"one\",\"nested\",\"two &amp; three\"]}],\"truncated\":false},{\"version\":\"3.37.0\",\"date\":\"2026-03-08\",\"url\":\"https://github.com/grafana/loki/releases/tag/v3.37.0\",\"sections\":[],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"grafana/loki\"}}"
+ },
+ {
+  "name": "image label source",
+  "op": "notes",
+  "container": "labelled",
+  "upstream": {
+   "https://api.github.com/repos/example-org/example-tool/releases?per_page=60": {
+    "status": 200,
+    "body": "[{\"url\":\"https://api.example/ignored\",\"id\":1000,\"tag_name\":\"v1.5.0\",\"name\":\"v1.5.0\",\"html_url\":\"https://github.com/example-org/example-tool/releases/tag/v1.5.0\",\"body\":\"## What's Changed\\n* Fix the **thing** by @someone in https://github.com/o/r/pull/1\\n* Add `flag` <br> support\\n\\n## New Contributors\\n* @new made their first contribution\",\"published_at\":\"2026-10-01T12:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]"
+   }
+  },
+  "divergence": "label",
+  "query": {
+   "container": "labelled",
+   "version": "1.4.0",
+   "revision": null,
+   "manual": null
+  },
+  "asked": [
+   "https://api.github.com/repos/example-org/example-tool/releases?per_page=60"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"container\":\"labelled\",\"gap\":{\"installed\":\"1.4.0\",\"latest\":\"1.5.0\",\"behind\":[\"1.5.0\"],\"releases\":[{\"version\":\"1.5.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/example-org/example-tool/releases/tag/v1.5.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"example-org/example-tool\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"labelled\",\"gap\":{\"installed\":\"1.4.0\",\"latest\":\"1.5.0\",\"behind\":[\"1.5.0\"],\"releases\":[{\"version\":\"1.5.0\",\"date\":\"2026-10-01\",\"url\":\"https://github.com/example-org/example-tool/releases/tag/v1.5.0\",\"sections\":[{\"name\":\"What's Changed\",\"items\":[\"Fix the thing\",\"Add flag support\"]}],\"truncated\":false}],\"note\":null},\"build\":null,\"repo\":\"example-org/example-tool\"}}"
+ },
+ {
+  "name": "nixos, every source answers",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}}"
+ },
+ {
+  "name": "nixos, running the newest release",
+  "op": "nixos",
+  "site": "site-current",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-26.05": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   }
+  },
+  "query": {
+   "release": "26.05",
+   "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-26.05",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"support\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-26.05\",\"head\":{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"date\":\"2026-11-15\"},\"newer\":0},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true}],\"note\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"support\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-26.05\",\"head\":{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"date\":\"2026-11-15\"},\"newer\":0},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true}],\"note\":null}}"
+ },
+ {
+  "name": "nixos, calendar unavailable",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 503,
+    "body": ""
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"endoflife.date did not answer, so the support dates are missing\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"endoflife.date did not answer, so the support dates are missing\"}}"
+ },
+ {
+  "name": "nixos, calendar not a list",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "{\"cycle\":\"25.11\"}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"endoflife.date did not answer, so the support dates are missing\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"endoflife.date did not answer, so the support dates are missing\"}}"
+ },
+ {
+  "name": "nixos, branch unavailable",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 403,
+    "headers": {
+     "x-ratelimit-remaining": "0",
+     "x-ratelimit-reset": "1763289000"
+    },
+    "body": "{\"message\":\"API rate limit exceeded\"}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":null,\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"GitHub did not answer for nixos-25.11\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":null,\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"GitHub did not answer for nixos-25.11\"}}"
+ },
+ {
+  "name": "nixos, comparison unavailable",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 503,
+    "body": ""
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}}"
+ },
+ {
+  "name": "nixos, a manual missing",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 404,
+    "body": "{\"message\":\"Not Found\"}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"some release notes could not be read\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":42},\"notes\":[{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":\"some release notes could not be read\"}}"
+ },
+ {
+  "name": "nixos, no locked revision",
+  "op": "nixos",
+  "site": "site-norev",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": null
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json",
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md",
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},\"support\":{\"state\":\"ended\",\"eol\":\"2026-06-30\",\"days\":-139},\"latest\":{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\"},\"latestSupport\":{\"state\":\"ending\",\"eol\":\"2026-12-31\",\"days\":45},\"channel\":{\"branch\":\"nixos-25.11\",\"head\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"date\":\"2026-11-15\"},\"newer\":null},\"notes\":[{\"version\":\"26.05\",\"date\":\"2026-05-31\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"The default kernel is now 6.18, with boot.kernelPackages unchanged. Read the kernel notes for linux details.\",\"Item with emphasis and snake_case_name kept.\",\"A sentence first.\",\"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long …\",\"Ünïcödé 🎉 item with text.\"]},{\"name\":\"Backward Incompatibilities\",\"items\":[\"Change number 0.\",\"Change number 1.\",\"Change number 2.\",\"Change number 3.\",\"Change number 4.\",\"Change number 5.\",\"Change number 6.\",\"Change number 7.\",\"Change number 8.\",\"Change number 9.\",\"Change number 10.\",\"Change number 11.\"]},{\"name\":\"Other notable changes\",\"items\":[\"Final item with code and link\"]}],\"truncated\":true},{\"version\":\"25.11\",\"date\":\"2025-11-30\",\"url\":\"https://github.com/NixOS/nixpkgs/blob/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md\",\"sections\":[{\"name\":\"Highlights\",\"items\":[\"Old highlight one.\",\"Old highlight two, ending with a colon:\"]}],\"truncated\":false}],\"note\":null}}"
+ },
+ {
+  "name": "nixos, release unknown",
+  "op": "nixos",
+  "site": "site-blank",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": null,
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"\",\"head\":null,\"newer\":null},\"notes\":[],\"note\":\"the site export is missing, so the release is unknown\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"\",\"head\":null,\"newer\":null},\"notes\":[],\"note\":\"the site export is missing, so the release is unknown\"}}"
+ },
+ {
+  "name": "nixos, no export",
+  "op": "nixos",
+  "site": "absent",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[{\"cycle\":\"26.11\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-11-30\",\"eol\":\"2027-06-30\",\"lts\":false},{\"cycle\":\"26.05\",\"codename\":\"Yarara\",\"releaseDate\":\"2026-05-31\",\"eol\":\"2026-12-31\",\"lts\":false},{\"cycle\":\"25.11\",\"codename\":\"Xantusia\",\"releaseDate\":\"2025-11-30\",\"eol\":\"2026-06-30\"},{\"cycle\":\"25.05\",\"codename\":\"Warbler\",\"releaseDate\":\"2025-05-23\",\"eol\":false},{\"cycle\":\"\",\"codename\":\"blank\"},{\"cycle\":24.11,\"releaseDate\":\"2024-11-30\",\"eol\":\"2025-06-30\"},{\"cycle\":\"24.05\",\"releaseDate\":null,\"eol\":\"2025-02-30\"},\"not an object\"]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": null,
+  "asked": [],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": "{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"\",\"head\":null,\"newer\":null},\"notes\":[],\"note\":\"the site export is missing, so the release is unknown\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"checkedAt\":\"2026-11-16T09:30:00.000Z\",\"running\":null,\"support\":null,\"latest\":null,\"latestSupport\":null,\"channel\":{\"branch\":\"\",\"head\":null,\"newer\":null},\"notes\":[],\"note\":\"the site export is missing, so the release is unknown\"}}"
+ },
+ {
+  "name": "nixos, calendar row null",
+  "op": "nixos",
+  "site": "export",
+  "upstream": {
+   "https://endoflife.date/api/nixos.json": {
+    "status": 200,
+    "body": "[null]"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/branches/nixos-25.11": {
+    "status": 200,
+    "body": "{\"name\":\"x\",\"commit\":{\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"commit\":{\"committer\":{\"date\":\"2026-11-15T21:04:05Z\"}}}}"
+   },
+   "https://api.github.com/repos/NixOS/nixpkgs/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc?per_page=1": {
+    "status": 200,
+    "body": "{\"ahead_by\":42,\"total_commits\":42}"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-26.05/nixos/doc/manual/release-notes/rl-2605.section.md": {
+    "status": 200,
+    "body": "# Release 26.05 (\"Yarara\", 2026.05/??) {#sec-release-26.05}\n\n<!-- To avoid merge conflicts, consider adding your item at an arbitrary place in the list instead. -->\n\n## Highlights {#sec-release-26.05-highlights}\n\n- The default kernel is now 6.18, with [](#opt-boot.kernelPackages) unchanged.\n  Read the [kernel notes](https://kernel.org) for `linux` **details**.\n\n- Item with _emphasis_ and snake_case_name kept.\n  - nested bullet dropped\n  continuation after nested is ignored\n\n- A sentence first. For example:\n\n  ```nix\n  services.foo.enable = true;\n  - not an item\n  ```\n\n- Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long end.\n- Ünïcödé 🎉 item with <!-- inline comment --> text.\n\n## Backward Incompatibilities {#sec-release-26.05-incompatibilities}\n\n- Change number 0.\n- Change number 1.\n- Change number 2.\n- Change number 3.\n- Change number 4.\n- Change number 5.\n- Change number 6.\n- Change number 7.\n- Change number 8.\n- Change number 9.\n- Change number 10.\n- Change number 11.\n- Change number 12.\n\n##   Other notable changes\n\n- Final item with `code` and [link](x)\n* star bullets are not items\n\n## Empty {#sec-empty}\n\nJust a paragraph.\n"
+   },
+   "https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-25.11/nixos/doc/manual/release-notes/rl-2511.section.md": {
+    "status": 200,
+    "body": "# Release 25.11\n\n## Highlights\n\n- Old highlight one.\n- Old highlight two, ending with a colon:\n"
+   }
+  },
+  "query": {
+   "release": "25.11",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "asked": [
+   "https://endoflife.date/api/nixos.json"
+  ],
+  "now": "2026-11-16T09:30:00.000Z",
+  "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
+  "value": null,
+  "reply": null
+ }
+]

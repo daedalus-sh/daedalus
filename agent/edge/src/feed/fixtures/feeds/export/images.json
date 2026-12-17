@@ -1,0 +1,116 @@
+{
+  "daedalusExport": 1,
+  "schemaVersion": 2,
+  "domain": "images",
+  "generatedAt": "2026-11-16T09:00:00Z",
+  "data": {
+    "tags": {
+      "grafana": "12.1.0",
+      "loki": "3.0.0",
+      "garage": "v2.0.0",
+      "searxng": "latest",
+      "hermes-agent": "v2026.11.3",
+      "n8n": "1.100.0",
+      "immich-postgres": "latest",
+      "alloy": "latest",
+      "nextcloud-redis": "8.2-alpine",
+      "bazarr": "latest",
+      "jellyfin": "10.11.2ubu2404-ls12",
+      "radarr": "6.0.4.10291-ls290",
+      "labelled": "latest",
+      "grafana-old": "11.6.0"
+    },
+    "pins": {
+      "grafana": {
+        "image": "docker.io/grafana/grafana:12.1.0",
+        "repo": "docker.io/grafana/grafana",
+        "tag": "12.1.0",
+        "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "lockstep": [],
+        "ceremony": null
+      }
+    },
+    "manual": {
+      "node-base": {
+        "image": "docker.io/library/node:26.15.0-slim",
+        "repo": "docker.io/library/node",
+        "tag": "26.15.0-slim",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "version": "26.15.0-slim",
+        "upstream": "nodejs/node",
+        "containers": [],
+        "pinnedIn": { "repo": "engine", "path": "Dockerfile" }
+      },
+      "catatonit": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "0.2.1",
+        "upstream": "openSUSE/catatonit",
+        "branch": null,
+        "parts": { "a": "1" },
+        "containers": ["netns"],
+        "note": "init",
+        "pinnedIn": { "repo": "config", "path": "modules/x/x.nix" },
+        "updatable": true
+      },
+      "pgvector-src": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
+        "upstream": "BerriAI/litellm-pgvector",
+        "branch": "main",
+        "containers": ["litellm-pgvector"],
+        "pinnedIn": { "repo": "config", "path": "modules/y/y.nix" }
+      },
+      "grafana-base": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "12.0.0",
+        "containers": ["grafana"],
+        "pinnedIn": { "repo": "engine", "path": "nix/modules/monitoring/x.nix" }
+      },
+      "searxng-base": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "2026.11.1",
+        "upstream": null,
+        "containers": ["searxng", "grafana"],
+        "pinnedIn": { "repo": "engine", "path": "x" }
+      },
+      "orphan": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "1.2.3",
+        "pinnedIn": { "repo": "engine", "path": "x" }
+      },
+      "uncurated-base": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "3.14.11-slim",
+        "containers": ["not-in-catalog"],
+        "pinnedIn": { "repo": "engine", "path": "x" }
+      },
+      "loki": {
+        "image": null,
+        "repo": null,
+        "tag": null,
+        "digest": null,
+        "version": "2.9.0",
+        "containers": ["loki"],
+        "pinnedIn": { "repo": "engine", "path": "x" }
+      }
+    }
+  }
+}
