@@ -496,6 +496,150 @@ register_run "$(printf '%s\n' '{"schemaVersion":2,"apps":{"iris":{"stage":"live"
 check "an awaiting entry may go again; with commits off it is staged, not committed" \
   '[ "$rc" -eq 0 ] && [ "$(git -C "$S" rev-parse HEAD)" = "$head1" ] && [ "$(git -C "$S" show :site/apps.json | jq -r ".apps | keys | join(\",\")")" = iris ]'
 
+# ── 15. nodes-file: the controller is the one writer of site/nodes.json ────
+# Wave 6.3.3. The bytes are the real renderer's (the fixture the
+# controller-core parity test holds: the app's renderNodesFile, which the Rust
+# render matches byte for byte); git is real. Each case is one of the card's:
+# a concurrent policy commit, a pin update in between, a stale Apply and a
+# draft held open across a policy edit, an interrupted commit, and an
+# unexpected dirty path.
+echo "# nodes-file"
+N="$T/nodesconf"
+NP="$T/nodesprev"
+mkdir -p "$N/site" "$N/creds" "$N/verbs" "$NP"
+git init -q "$N"
+fixture() { jq -j --arg k "$1" '.[$k].bytes' "$NODES_FIXTURE" >"$T/nodes-$1.json"; }
+for k in empty hostnames states policies; do fixture "$k"; done
+V1="$T/nodes-policies.json" V2="$T/nodes-states.json" V3="$T/nodes-hostnames.json" V4="$T/nodes-empty.json"
+sha() { sha256sum <"$1" | cut -d' ' -f1; }
+committed_sha() { git -C "$N" show HEAD:site/nodes.json | sha256sum | cut -d' ' -f1; }
+cp "$V1" "$N/site/nodes.json"
+printf '%s\n' '{"schemaVersion":2,"apps":{"iris":{"stage":"live"}}}' >"$N/site/apps.json"
+printf '%s\n' '{"images":{"pg":{"tag":"17.1"}}}' >"$N/site/images.lock.json"
+echo "{ }" >"$N/other.nix"
+git -C "$N" add -A
+git -C "$N" commit -qm init
+echo "{ edited = true; }" >"$N/other.nix"
+agent "$T/nodes-file.sh" "PREV_DIR=$NP SITE_DIR=$N/site LOCKFILE=$T/rebuild.lock SITE_LOCK=$T/site.lock" \
+  lib.sh site-lib.sh nodes-file.sh
+# nf_run FILE BASE: one run of the verb; its outcome entry in $T/nf.outcome.
+nf_run() {
+  jq -n --rawfile f "$1" --arg s "$(sha "$1")" --arg b "$2" \
+    '{id: "n1", verb: "nodes-file", selectors: {}, payload: ({actor: "test", summary: "desk: lemonade on", base: $b, sha256: $s, file: $f} | tojson)}' \
+    >"$N/creds/request"
+  : >"$LOGGED"
+  local rc=0
+  CREDENTIALS_DIRECTORY="$N/creds" bash "$T/nodes-file.sh" >"$T/nf.out" 2>&1 || rc=$?
+  sed -n 's/^DAEDALUS_OUTCOME=//p; s/^DAEDALUS_DETAIL=//p' "$LOGGED" | paste -sd' ' >"$T/nf.outcome"
+  return "$rc"
+}
+said() { grep -q -- "$1" "$T/nf.outcome"; }
+
+h0="$(git -C "$N" rev-parse HEAD)"
+nf_run "$V2" "$(sha "$V1")"
+check "a policy change is committed, its outcome names the commit" \
+  'said "^done committed $(git -C "$N" rev-parse HEAD)$" && [ "$(committed_sha)" = "$(sha "$V2")" ]'
+check "the commit holds site/nodes.json alone; the unrelated edit is untouched" \
+  '[ "$(git -C "$N" diff --name-only "$h0" HEAD)" = site/nodes.json ] && [ "$(git -C "$N" log -1 --format=%s)" = "nodes: desk: lemonade on" ] && [ "$(cat "$N/other.nix")" = "{ edited = true; }" ]'
+h1="$(git -C "$N" rev-parse HEAD)"
+nf_run "$V2" "$(sha "$V2")"
+check "the same bytes again: unchanged, no commit" 'said "^done unchanged$" && [ "$(git -C "$N" rev-parse HEAD)" = "$h1" ]'
+
+# Two policy edits read the same base; the first commits, the second is stale
+# and, read again, commits on top. Nothing of the first is lost.
+base="$(sha "$V2")"
+nf_run "$V3" "$base"
+h2="$(git -C "$N" rev-parse HEAD)"
+nf_run "$V1" "$base"
+check "a concurrent policy commit: the second writer is refused stale, the first's bytes stand" \
+  'said "^refused stale:" && [ "$(git -C "$N" rev-parse HEAD)" = "$h2" ] && [ "$(committed_sha)" = "$(sha "$V3")" ] && cmp -s "$N/site/nodes.json" "$V3"'
+nf_run "$V1" "$(sha "$V3")"
+check "read again, it commits on top" 'said "^done committed" && [ "$(git -C "$N" rev-parse HEAD~1)" = "$h2" ] && [ "$(committed_sha)" = "$(sha "$V1")" ]'
+
+# A pin update (image-update's commit) lands between the base read and the
+# write: it is another file, so the base still holds, and the pin stays.
+printf '%s\n' '{"images":{"pg":{"tag":"17.2"}}}' >"$N/site/images.lock.json"
+git -C "$N" commit -qm "images: pg 17.2" -- site/images.lock.json
+nf_run "$V2" "$(sha "$V1")"
+check "a pin update in between: the policy commits, the pin stays" \
+  'said "^done committed" && [ "$(git -C "$N" show HEAD:site/images.lock.json | jq -r .images.pg.tag)" = 17.2 ] && [ "$(git -C "$N" log -2 --format=%s | tail -1)" = "images: pg 17.2" ]'
+
+# A stale Apply: a draft rendered before the last two policy edits, so its
+# nodes.json is the old one. With the controller as the writer the Apply
+# never writes it: the newer revision survives, and the rest of the draft
+# lands.
+stub nixos-rebuild <<'EOF'
+echo "$1" >>"$CALLS"
+EOF
+: >"$CALLS"
+AN="$T/applynodes"
+mkdir -p "$AN/creds"
+jq -n --rawfile n "$V3" '{id: "an1", verb: "apply", selectors: {}, payload: ({commit: true, summary: "iris: lab", actor: "test", files: {"apps.json": "{\"schemaVersion\":2,\"apps\":{\"iris\":{\"stage\":\"lab\"}}}\n", "nodes.json": $n}} | tojson)}' \
+  >"$AN/creds/request"
+agent "$T/apply-core.sh" 'VAULT_APP_SECRETS=() NODES_WRITER=core; quiet_begin() { :; }; quiet_end() { :; }' lib.sh site-lib.sh apply.sh
+newest="$(committed_sha)"
+h3="$(git -C "$N" rev-parse HEAD)"
+rc=0
+CREDENTIALS_DIRECTORY="$AN/creds" VERBS_DIR="$AN" PREV_DIR="$NP" FLAKE="$N" SITE_DIR="$N/site" ENGINE_CLONE="$T/none" \
+  LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-core.sh" >"$T/apply-core.out" 2>&1 || rc=$?
+check "a stale Apply completes, saying the payload's nodes.json was not written" \
+  '[ "$rc" -eq 0 ] && jq -e ".state == \"done\" and .phase == \"complete\"" "$AN/apply-status.json" >/dev/null && grep -q "nodes.json in the payload is not written" "$T/apply-core.out"'
+check "the newer policy revision survives; the Apply's commit holds apps.json alone" \
+  '[ "$(committed_sha)" = "$newest" ] && cmp -s "$N/site/nodes.json" "$V2" && [ "$(git -C "$N" diff --name-only "$h3" HEAD)" = site/apps.json ] && [ "$(git -C "$N" log -1 --format=%s)" = "apps: iris: lab" ]'
+# And the policy edit that comes after it still has its base.
+ha="$(git -C "$N" rev-parse HEAD)"
+nf_run "$V4" "$newest"
+check "the next policy edit commits on top of the Apply" 'said "^done committed" && [ "$(git -C "$N" rev-parse HEAD~1)" = "$ha" ] && [ "$(committed_sha)" = "$(sha "$V4")" ]'
+
+# An interrupted write: killed between writing the file and committing it.
+# The same bytes asked again are finished; other bytes put the old back.
+cp "$N/site/nodes.json" "$NP/nodes.json"
+rm -f "$NP/nodes.json.absent"
+cp "$V3" "$N/site/nodes.json"
+printf '%s' "$(sha "$V3")" >"$NP/nodes-file.pending"
+h4="$(git -C "$N" rev-parse HEAD)"
+nf_run "$V3" "$(sha "$V4")"
+check "an interrupted write of the same bytes is finished, the marker gone" \
+  'said "^done committed" && [ "$(committed_sha)" = "$(sha "$V3")" ] && [ ! -e "$NP/nodes-file.pending" ] && git -C "$N" diff --quiet HEAD -- site'
+cp "$N/site/nodes.json" "$NP/nodes.json"
+cp "$V1" "$N/site/nodes.json"
+printf '%s' "$(sha "$V1")" >"$NP/nodes-file.pending"
+nf_run "$V2" "$(sha "$V3")"
+check "an interrupted write of other bytes is put back, then these are committed" \
+  'said "^done committed" && grep -q "putting back" "$T/nf.out" && [ "$(committed_sha)" = "$(sha "$V2")" ] && [ ! -e "$NP/nodes-file.pending" ]'
+
+# What is not the verb's own is refused, and left as it was.
+h5="$(git -C "$N" rev-parse HEAD)"
+refused_as() {
+  said "^refused $1" && [ "$(git -C "$N" rev-parse HEAD)" = "$h5" ]
+}
+cp "$V1" "$N/site/nodes.json"
+nf_run "$V3" "$(sha "$V2")"
+check "a hand edit of nodes.json is refused and kept" 'refused_as "site/nodes.json has changes no writer committed" && cmp -s "$N/site/nodes.json" "$V1"'
+git -C "$N" checkout -q -- site/nodes.json
+echo '{"apps":"hand"}' >"$N/site/apps.json"
+nf_run "$V3" "$(sha "$V2")"
+check "an unexpected dirty path under site/ is refused, nothing written" \
+  'refused_as "unexpected changes under site/ (site/apps.json)" && cmp -s "$N/site/nodes.json" "$V2" && [ "$(cat "$N/site/apps.json")" = "{\"apps\":\"hand\"}" ]'
+git -C "$N" add site/apps.json
+nf_run "$V3" "$(sha "$V2")"
+check "staged, too" 'refused_as "unexpected changes under site/"'
+git -C "$N" reset -q -- site/apps.json
+git -C "$N" checkout -q -- site/apps.json
+: >"$N/.git/index.lock"
+nf_run "$V3" "$(sha "$V2")"
+check "a git operation in progress is refused" 'refused_as "a git operation is in progress"'
+rm -f "$N/.git/index.lock"
+jq -n --rawfile f "$V3" --arg b "$(sha "$V2")" \
+  '{id: "n2", verb: "nodes-file", selectors: {}, payload: ({actor: "test", base: $b, sha256: ("0" * 64), file: $f} | tojson)}' >"$N/creds/request"
+: >"$LOGGED"
+CREDENTIALS_DIRECTORY="$N/creds" bash "$T/nodes-file.sh" >"$T/nf.out" 2>&1
+check "bytes that are not their digest are refused" 'grep -q "^DAEDALUS_DETAIL=the file is not the digest" "$LOGGED" && [ "$(git -C "$N" rev-parse HEAD)" = "$h5" ]'
+nf_run "$V3" "$(sha "$V2")"
+check "with the tree clean again, it commits" 'said "^done committed" && git -C "$N" diff --quiet HEAD -- site'
+check "every nodes commit holds site/nodes.json alone" \
+  '[ -z "$(git -C "$N" log --format=%H --grep="^nodes: " | while read -r c; do git -C "$N" diff-tree --no-commit-id --name-only -r "$c"; done | grep -vx site/nodes.json)" ]'
+
 # Exercise the real minter, narrow grant and revocation code with stubbed
 # signing and HTTP. Never let this test reach a key or the network.
 actions_case() (
@@ -571,6 +715,7 @@ done
 
 if [ "$fails" -ne 0 ]; then
   cat "$T/register.out" 2>/dev/null || true
+  cat "$T/nf.out" "$T/apply-core.out" 2>/dev/null || true
   cat "$T/apply.out"
   echo "$fails check(s) failed"
   exit 1

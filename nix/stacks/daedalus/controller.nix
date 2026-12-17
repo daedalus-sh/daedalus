@@ -215,6 +215,10 @@ let
       metrics_listen = "${config.fleet.lanIp}:${toString statusPort}";
       advertise = [ "${config.fleet.wanHost}:${toString port}" ];
     }
+    // lib.optionalAttrs (config.fleet.daedalus.nodesWriter == "core") {
+      # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
+      nodes_file = true;
+    }
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).
       session_host = {

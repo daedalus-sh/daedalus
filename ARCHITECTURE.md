@@ -209,6 +209,7 @@ command, name a path, or choose a unit to start.
 | `build` + payload, detached | `daedalus-build@<run>` | build an app's image and start its deploy; status `/verbs/build-status.json`, followed by the scheduler (BUILDS.md) |
 | `apply` + payload, detached | `daedalus-apply@<run>` | write the managed files, commit, build, switch (or `test` under an engine override), roll back keeping the first error; the Apply loop, below |
 | `register` + payload, detached | `daedalus-register@<run>` | commit apps.json entries that await their first image, and nothing else (every other entry must stay as it is); no rebuild |
+| `nodes-file` + payload | `daedalus-nodes-file@<run>` | only with `fleet.daedalus.nodesWriter = "core"`, and asked only by the controller's `nodes.write_file` (refused to `root.run`): commit the site/nodes.json the controller rendered from the nodes table, under the rebuild lock, if HEAD's file is still the base the rows were read after; that one path, nothing else; no rebuild |
 | `image-update` + payload, detached | `daedalus-image-update@<run>` | move image pins: one commit, one rebuild, verify, revert on failure |
 | `version-update` + payload, detached | `daedalus-version-update@<run>` | move a stack's version strings, snapshot its dataset, switch, verify, roll both back on failure |
 | `engine-update` + payload, detached | `daedalus-engine-update@<run>` | fast-forward the engine clone, move the lock onto it, build, switch, verify the control plane answers, revert if not, push |

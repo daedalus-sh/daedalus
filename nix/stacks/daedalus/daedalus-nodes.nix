@@ -14,10 +14,61 @@
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     verbsDir
+    prevDir
+    siteLock
     mkAgent
     mkRootVerb
     operatorVars
+    operatorHomeVars
+    commitVars
     ;
+
+  # Who writes site/nodes.json (wave 6.3.3, the option below).
+  writer = config.fleet.daedalus.nodesWriter;
+
+  # The committed file as this generation reads it (platform/site.nix), for
+  # the Apply bar: with the controller as the writer a policy change is a
+  # commit, and it runs only after a rebuild (app host/apply-flow.ts).
+  nodesFile = "${config.fleet.site.source}/nodes.json";
+  builtNodes =
+    if builtins.pathExists nodesFile then
+      {
+        sha256 = builtins.hashFile "sha256" nodesFile;
+        nodes = (builtins.fromJSON (builtins.readFile nodesFile)).nodes or [ ];
+      }
+    else
+      {
+        sha256 = null;
+        nodes = [ ];
+      };
+
+  # Root, writing bytes the controller rendered: host/nodes-file.sh. Every
+  # write and git call drops to the operator (host/site-lib.sh).
+  nodesFileScript = mkAgent {
+    name = "daedalus-nodes-file";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.git
+      pkgs.gnugrep
+      pkgs.jq
+      pkgs.openssh # git push over ssh, as the operator
+      pkgs.util-linux # setpriv, flock
+    ];
+    vars =
+      operatorHomeVars
+      // commitVars
+      // {
+        PREV_DIR = prevDir;
+        SITE_LOCK = siteLock;
+        SITE_DIR = config.fleet.site.path;
+        LOCKFILE = config.fleet.rebuildLock;
+      };
+    files = [
+      ./host/lib.sh
+      ./host/site-lib.sh
+      ./host/nodes-file.sh
+    ];
+  };
 
   # The resolver's directory: pi-hole reads it as `dhcp-hostsdir`
   # (modules/pihole).
@@ -57,10 +108,34 @@ let
 in
 
 {
+  options.fleet.daedalus.nodesWriter = lib.mkOption {
+    type = lib.types.enum [
+      "legacy"
+      "core"
+    ];
+    default = "legacy";
+    description = ''
+      Who writes `site/nodes.json`. `legacy`: every Apply renders it from the
+      app's nodes table and writes it with the rest. `core` (Daedalus 1.0 wave
+      6.3.3): the controller renders it on every policy change and the root
+      helper's `nodes-file` verb commits that one path under the rebuild
+      lock, at once; an Apply never writes it, and rebuilds when it moved
+      since the running generation. Switch back to `legacy` together with the
+      file as the table renders it: the two are never on at once.
+    '';
+  };
+
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
       {
         systemd.tmpfiles.rules = [ "d ${runDir} 0755 root root -" ];
+
+        # Who writes site/nodes.json, and the file this generation was built
+        # from (app host/contract/domains/nodes.ts).
+        fleet.export.domains.nodes.data = {
+          inherit writer;
+          built = builtNodes;
+        };
 
         # Once at boot, after the resolver, so the lines the last run kept are
         # in place when the first lease asks: the kept copy (in verbsDir, which
@@ -104,6 +179,28 @@ in
         unitAttrs.after = lib.optional config.fleet.modules.pihole.enable "pihole-ftl.service";
         serviceConfig = sandbox;
       })
+
+      # site/nodes.json, committed as the controller rendered it
+      # (host/nodes-file.sh): only with the controller as its writer, and
+      # asked only by the controller's `nodes.write_file`, which refuses the
+      # verb to `root.run`. Root for the lock under /run/lock; the writes drop
+      # to the operator. A refusal is the app's to retry, so it does not mail.
+      (lib.mkIf (writer == "core") (mkRootVerb {
+        verb = "nodes-file";
+        unit = "daedalus-nodes-file";
+        description = "Commit site/nodes.json as the controller rendered it";
+        verbDescription = "Commit the machines' site/nodes.json; no rebuild";
+        script = nodesFileScript;
+        # The rebuild lock's 20-minute wait, a commit and a push.
+        timeoutStartSec = 25 * 60;
+        # The file and its digests: a few hundred bytes a machine.
+        payloadMax = 131072;
+        monitored = false;
+        unitAttrs = {
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+        };
+      }))
     ]
   );
 }

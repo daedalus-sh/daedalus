@@ -147,6 +147,19 @@ jq -e '.files | type == "object"' "$PAYLOAD_COPY" >/dev/null 2>&1 || fail writin
 # It goes after the vault root entries and before README.md, so both
 # orderings the subject below relies on still hold.
 MANAGED=(apps.json nodes.json site.json vault/cloudflare-api-token.sops vault/github-app.sops vault/vercel-api-token.sops "${VAULT_APP_SECRETS[@]}" README.md daedalus.json)
+# With the controller as the writer of nodes.json (fleet.daedalus.nodesWriter
+# = "core", wave 6.3.3) an Apply never writes it: the nodes-file verb commits
+# each policy change at once, and an Apply rendered before one (a stale draft,
+# an older app) would put the older machines back. Such a payload's copy is
+# skipped like any unmanaged key, and the rebuild below reads the committed one.
+if [ "${NODES_WRITER:-legacy}" = core ]; then
+  for i in "${!MANAGED[@]}"; do
+    [ "${MANAGED[$i]}" != nodes.json ] || unset "MANAGED[$i]"
+  done
+  if [ "$(jq -r 'if (.files["nodes.json"] | type) == "string" then "yes" else "no" end' "$PAYLOAD_COPY")" = yes ]; then
+    echo "apply: nodes.json in the payload is not written: the controller writes it"
+  fi
+fi
 WRITTEN=()
 for f in "${MANAGED[@]}"; do
   [ "$(jq -r --arg f "$f" 'if (.files[$f] | type) == "string" then "yes" else "no" end' "$PAYLOAD_COPY")" = "yes" ] || continue
@@ -214,16 +227,17 @@ WRITTEN_PATHS=()
 for w in "${WRITTEN[@]}"; do WRITTEN_PATHS+=("$SITE_DIR/$w"); done
 
 # An app secret written from the page is committed at once by secret-set.sh,
+# and so is nodes.json by the nodes-file verb when the controller writes it,
 # so nothing this Apply writes moves, and yet the running generation does not
-# carry it: true when site/vault/apps differs between the revision the running
-# system was built from and HEAD. An unknown revision counts as pending, since
-# a rebuild with nothing to do costs only time.
+# carry it: true when site/vault/apps or site/nodes.json differs between the
+# revision the running system was built from and HEAD. An unknown revision
+# counts as pending, since a rebuild with nothing to do costs only time.
 secrets_pending() {
   local rev
   rev="$(/run/current-system/sw/bin/nixos-version --configuration-revision 2>/dev/null || true)"
   rev="${rev%-dirty}"
   [ -n "$rev" ] || return 0
-  ! git_op "$SITE_DIR" diff --quiet "$rev" HEAD -- "$SITE_DIR/vault/apps" 2>/dev/null
+  ! git_op "$SITE_DIR" diff --quiet "$rev" HEAD -- "$SITE_DIR/vault/apps" "$SITE_DIR/nodes.json" 2>/dev/null
 }
 
 if [ -n "$(site_toplevel)" ] && git_op "$SITE_DIR" diff --quiet HEAD -- "${WRITTEN_PATHS[@]}" 2>/dev/null &&

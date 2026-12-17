@@ -15,6 +15,8 @@ pkgs.runCommand "host-scripts"
       pkgs.util-linux
     ];
     HOST = ../../stacks/daedalus/host;
+    # The real renderer's bytes, from the controller-core parity fixture.
+    NODES_FIXTURE = ../../../agent/controller-core/src/nodes_file/resolve.json;
   }
   ''
     bash ${./test.sh}

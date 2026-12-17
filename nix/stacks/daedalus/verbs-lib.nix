@@ -156,6 +156,9 @@ let
         # site_engine_override): nix's fact, never the document's.
         ENGINE_CLONE = engineRoot;
         VAULT_APP_SECRETS = vaultAppSecrets;
+        # `core`: nodes.json is the nodes-file verb's, never an Apply's
+        # (daedalus-nodes.nix).
+        NODES_WRITER = config.fleet.daedalus.nodesWriter;
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
       };
