@@ -889,7 +889,7 @@ in
                   `fleet.traefikRawRules`, so the policy and the reason
                   for it live in one file.
                 '';
-                example = [ "grafana-embed@file" ];
+                example = [ "frame-policy@file" ];
               };
               isolated = lib.mkOption {
                 type = lib.types.bool;

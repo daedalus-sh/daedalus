@@ -141,12 +141,6 @@ export const SCHEMA = {
     source: 'stacks/monitoring fleet.dashboard.monitoring.env',
     reader: 'host/site.ts',
   },
-  GRAFANA_EMBED_KEY: {
-    kind: 'string',
-    secret: true,
-    about: 'Signs the sign-in token an embedded Grafana panel loads with.',
-    source: 'stacks/monitoring fleet.dashboard.monitoring.envFiles (grafana-embed-key)',
-  },
 
   // ── where the host's read-only mounts are ────────────────────────────────
   EXPORT_DIR: {
@@ -272,11 +266,6 @@ export const SCHEMA = {
     kind: 'path',
     about: 'The host builder’s redacted logs.',
     source: `${DAEDALUS}, once the GitHub App exists`,
-  },
-  RUNNER_HOST_FACTS: {
-    kind: 'string',
-    about: 'Use the local Rust controller for the Actions host identity during migration.',
-    source: DAEDALUS,
   },
   CONTROLLER_SOCKET: {
     kind: 'path',

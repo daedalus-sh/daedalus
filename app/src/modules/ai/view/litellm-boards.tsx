@@ -1,4 +1,4 @@
-import { GrafanaLogs } from '../../../components/logs'
+import { ServiceLogs } from '../../../components/logs'
 import { Changelog } from '../../../components/release-notes'
 import { Board, Columns, Measures, Pulse } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
@@ -133,7 +133,7 @@ export function NeighbourPair({ n }: { n: NeighbourData }) {
         span={span}
         aside={<span className={NOTE}>{n.role}</span>}
       >
-        <GrafanaLogs source={{ container: n.container }} title={`${n.label} logs`} />
+        <ServiceLogs source={{ container: n.container }} title={`${n.label} logs`} />
       </Board>
     </>
   )

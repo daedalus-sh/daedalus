@@ -1,4 +1,4 @@
-import { GrafanaLogs } from '../../../components/logs'
+import { ServiceLogs } from '../../../components/logs'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
@@ -85,7 +85,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
         <Changelog gap={gap} span={12} />
 
         <Board title="Logs" icon="logs" span={12}>
-          <GrafanaLogs source={{ container: 'litellm' }} title="LiteLLM logs" />
+          <ServiceLogs source={{ container: 'litellm' }} title="LiteLLM logs" />
         </Board>
 
         {/* The containers the gateway dials, each as a pair: what a re-pull

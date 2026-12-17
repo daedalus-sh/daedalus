@@ -162,12 +162,6 @@ h2 {
   }
 }
 
-@keyframes embed-reveal {
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes sk-sweep {
   from {
     background-position: 120% 0;

@@ -35,9 +35,8 @@
 #   fleet.grafanaDashboardsByFolder.System.*          its own dashboards — the ones that
 #                                          know its pools and layout (the engine ships the
 #                                          generic set: cpu, memory, network, containers,
-#                                          security, app access, about, container logs)
-# Requires the shared cluster (Grafana's database) and the proxy; the embed
-# policy for the control plane's panels appears only with the apps platform.
+#                                          security, app access, about)
+# Requires the shared cluster (Grafana's database) and the proxy.
 
 {
   config,
@@ -399,28 +398,6 @@ let
     cp ${./assets/provisioning/alerting/policies.yaml} $out/policies.yaml
     cp ${contactPointsYaml} $out/contact-points.yaml
   '';
-  # The control plane's published entry, which the apps stack creates. It is
-  # the one origin allowed to frame Grafana's panels; read guardedly so a host
-  # without the apps platform simply frames nothing.
-  controlPlane = config.fleet.webApps.daedalus or null;
-
-  # The key pair behind the embedded panels (see GF_AUTH_JWT_* below): the
-  # control plane signs with the private half, Grafana verifies with the
-  # public one. Minted on the box, like every credential it makes for itself.
-  embedKeyDir = "${config.fleet.machineState}/monitoring/embed-key";
-  embedKey = pkgs.writeShellApplication {
-    name = "grafana-embed-key";
-    runtimeInputs = [
-      pkgs.openssl
-      pkgs.coreutils
-    ];
-    text = ''
-      DIR=${lib.escapeShellArg embedKeyDir}
-      OWNER=${lib.escapeShellArg config.fleet.operator.user}
-      GROUP=${lib.escapeShellArg config.fleet.operator.group}
-      ${builtins.readFile ./assets/embed-key.sh}
-    '';
-  };
 in
 {
   options.fleet.modules.monitoring = {
@@ -493,7 +470,7 @@ in
       config.fleet.site.moduleVault + "/monitoring/env.sops"
     );
 
-    # Where the control plane's Grafana links and embeds point
+    # Where the control plane's Grafana links point
     # (fleet.dashboard; read at run time and handed to the client bundle too).
     # Absent when this stack is off — the engine then falls back to the
     # conventional name, which is the honest answer for a link to nothing.
@@ -503,8 +480,6 @@ in
         # Liveness, traffic and database sizes, read container-direct.
         PROMETHEUS_URL = "http://prometheus:9090";
       };
-      # GRAFANA_EMBED_KEY, what the embedded panels' tokens are signed with.
-      envFiles = [ "${embedKeyDir}/env" ];
       bridges = [ "monitoring" ];
       # A Grafana login the dashboard reads with (the host's service-keys file).
       serviceKeys = [
@@ -529,22 +504,6 @@ in
 
     # 1-min liveness sweep. Runs as the operator so it can talk to the rootless
     # podman socket; writes the .prom file node-exporter serves.
-    systemd.services.grafana-embed-key = {
-      description = "Mint the key the control plane signs Grafana embed tokens with";
-      before = [
-        "podman-grafana.service"
-      ]
-      ++ lib.optional (controlPlane != null) "podman-app-daedalus.service";
-      requiredBy = [ "podman-grafana.service" ];
-      wantedBy = lib.optional (controlPlane != null) "podman-app-daedalus.service";
-      after = [ "local-fs.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = lib.getExe embedKey;
-      };
-    };
-
     systemd.services.host-liveness-exporter = {
       description = "Export container_up{name} liveness to node-exporter textfile";
       after = [ "systemd-tmpfiles-setup.service" ];
@@ -566,26 +525,6 @@ in
         OnUnitActiveSec = "1min";
       };
     };
-
-    # The narrow replacement for grafana's `X-Frame-Options: deny`.
-    #
-    # `frame-ancestors` is the modern, per-origin form of the same control,
-    # and unlike X-Frame-Options it takes a list — so grafana stays
-    # unframable by everything except itself and daedalus, which embeds
-    # /d-solo panels on each app's access tab. Browsers that understand CSP
-    # ignore X-Frame-Options entirely when frame-ancestors is present, so
-    # there is no ordering subtlety between the two.
-    #
-    # Lives here rather than in the entrypoint-default sec-headers because
-    # it grants an exception. Every other app on this box should keep the
-    # stricter posture it has by default.
-    fleet.traefikRawRules."grafana-embed.yml" = lib.mkIf (controlPlane != null) ''
-      http:
-        middlewares:
-          grafana-embed:
-            headers:
-              contentSecurityPolicy: "frame-ancestors 'self' https://${controlPlane.hostname}"
-    '';
 
     # Grafana's database on the shared app-db cluster (see
     # modules/app-db). Dashboards, datasources and alert rules stay
@@ -641,9 +580,6 @@ in
       grafana = {
         serviceName = "grafana";
         port = 3000;
-        # Replaces the blanket `X-Frame-Options: deny` that
-        # GF_SECURITY_ALLOW_EMBEDDING turns off (see the container env).
-        extraMiddlewares = lib.optional (controlPlane != null) "grafana-embed@file";
       };
     };
     # Consent screen and Pocket ID's My Apps page.
@@ -695,8 +631,6 @@ in
         "${./assets/provisioning/dashboards}:/etc/grafana/provisioning/dashboards:ro"
         "${alertingDir}:/etc/grafana/provisioning/alerting:ro"
         "${dashboardsDir}:/var/lib/grafana/dashboards:ro"
-        # The embed tokens' public key (the directory: a rotation renames).
-        "${embedKeyDir}/pub:/etc/grafana/embed-key:ro"
       ];
 
       environment = {
@@ -732,18 +666,6 @@ in
         GF_SERVER_ROOT_URL = "https://${config.fleet.webApps.grafana.hostname}";
         GF_SERVER_SERVE_FROM_SUB_PATH = "false";
 
-        # Lets daedalus embed panels with /d-solo (the control plane's app
-        # access tab). Grafana's default is to send `X-Frame-Options: deny`
-        # on every response, which is a blanket refusal with no way to name
-        # an exception — turning it off is the ONLY way to frame a panel.
-        #
-        # Off on its own would make grafana framable by any site on the
-        # internet, so the narrower policy that replaces it is the
-        # `grafana-embed` middleware (traefikRawRules above): a frame-ancestors CSP naming
-        # daedalus and nothing else. The two belong together — do not set
-        # this without it.
-        GF_SECURITY_ALLOW_EMBEDDING = "true";
-
         # SMTP alert delivery via the same relay msmtp uses. Password
         # read from the bind-mounted mail secret through Grafana's __FILE
         # convention (grafana runs --user=0:0 → the operator, who owns it).
@@ -775,27 +697,6 @@ in
         # Link by email instead of erroring if an existing account shares
         # the address (single-user box; "insecure" is fine here).
         GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP = "true";
-
-        # The embedded panels' sign-in. A framed panel cannot follow the
-        # Pocket ID redirect (the IdP refuses to be framed), so without a live
-        # Grafana session in the browser every embed came back as that
-        # refusal. Instead the control plane signs a short-lived token
-        # (app/src/host/grafana-embed.ts) and sends the frame to
-        # `/d-solo/…?auth_token=<jwt>`: Grafana verifies it against the
-        # public key and serves the panel as `daedalus-embed`, an org Viewer
-        # (the default role for a signed-up user; the OAuth path alone maps
-        # to Admin). Only a holder of the private key can mint one, and only
-        # the control plane is handed it.
-        GF_AUTH_JWT_ENABLED = "true";
-        GF_AUTH_JWT_URL_LOGIN = "true";
-        GF_AUTH_JWT_HEADER_NAME = "X-JWT-Assertion";
-        GF_AUTH_JWT_USERNAME_CLAIM = "sub";
-        GF_AUTH_JWT_KEY_FILE = "/etc/grafana/embed-key/key.pem";
-        GF_AUTH_JWT_AUTO_SIGN_UP = "true";
-        GF_AUTH_JWT_EXPECT_CLAIMS = builtins.toJSON {
-          iss = "daedalus";
-          aud = "grafana-embed";
-        };
       };
 
       # GF_SECURITY_ADMIN_USER + GF_SECURITY_ADMIN_PASSWORD.

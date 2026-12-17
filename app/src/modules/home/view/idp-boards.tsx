@@ -2,7 +2,7 @@
 // against live, the logs. Who and the devices are in ./idp-who.tsx.
 
 import { Fragment } from 'react'
-import { GrafanaLogs, LogDetails } from '../../../components/logs'
+import { LogDetails, ServiceLogs } from '../../../components/logs'
 import { SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
 import { CELL_MONO, TABLE, TABLE_HEAD, TABLE_ROW, TableGroup } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
@@ -208,7 +208,7 @@ export function DeclaredSection({ d }: { d: IdpData }) {
 export function LogsBoard() {
   return (
     <Board title="Logs" icon="logs" span={12}>
-      <GrafanaLogs source={{ container: 'pocket-id' }} title="Pocket ID logs" />
+      <ServiceLogs source={{ container: 'pocket-id' }} title="Pocket ID logs" />
       {/* The two units that WRITE the client list above. Neither is a
           container and neither has anywhere else on this dashboard to be
           read, which is the bar — and when a redirect URI is wrong after a

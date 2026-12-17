@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cn } from '../../../lib/cn'
 
 import { saveApp } from '../../../server/registry'
-import { GrafanaLogs } from '../../logs'
+import { ServiceLogs } from '../../logs'
 import { CAPTION } from '../../tokens'
 import { Alert, AlertDescription } from '../../ui/alert'
 import { Button } from '../../ui/button'
@@ -248,7 +248,7 @@ function TaskLogs({ tasks }: { tasks: TaskRow[] }) {
           lines with that unit and with no container at all. Asking for
           `container="app-<name>"` here would show the app's own log and
           silently omit every line the task wrote. */}
-      <GrafanaLogs source={{ unit: `${shown.unit}.service` }} title={`${shown.id} output`} />
+      <ServiceLogs source={{ unit: `${shown.unit}.service` }} title={`${shown.id} output`} />
     </>
   )
 }

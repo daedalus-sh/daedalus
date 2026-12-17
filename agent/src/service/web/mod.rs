@@ -406,10 +406,7 @@ impl Web {
                 || ["/api/app-icon/", "/api/deploy-shot/", "/api/shot-run/"]
                     .iter()
                     .any(|prefix| parts.uri.path().starts_with(prefix))
-                || matches!(
-                    parts.uri.path(),
-                    "/api/grafana-embed" | "/api/profile-picture"
-                ))
+                || parts.uri.path() == "/api/profile-picture")
         {
             request
                 .headers_mut()

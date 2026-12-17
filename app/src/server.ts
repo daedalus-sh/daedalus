@@ -11,7 +11,7 @@ import { withSecurityHeaders } from './core/security-headers'
 // host/background.ts itself (vite.config.ts) and uses only the default export.
 
 const privateResource =
-  /^\/(?:api\/(?:controller\/[^/]+|auth\/.+|app-icon\/[^/]+|deploy-shot\/[^/]+|shot-run\/[^/]+\/[^/]+|grafana-embed|profile-picture)|settings\/github\/callback)$/
+  /^\/(?:api\/(?:controller\/[^/]+|auth\/.+|app-icon\/[^/]+|deploy-shot\/[^/]+|shot-run\/[^/]+\/[^/]+|profile-picture)|settings\/github\/callback)$/
 
 const app = createServerEntry({
   fetch: async (...args: Parameters<typeof handler.fetch>) => {

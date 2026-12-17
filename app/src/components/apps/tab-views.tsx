@@ -3,7 +3,7 @@ import type { AccessWindow } from '../../lib/access-window'
 import type { AppPatch } from '../../lib/apps/validate'
 import type { AppTabData } from '../../server/registry'
 import { GuardedAwait } from '../error'
-import { GrafanaLogs } from '../logs'
+import { ServiceLogs } from '../logs'
 import { BlockSkeleton, BoardsSkeleton, StripSkeleton } from '../skeleton'
 import { Access } from './access'
 import { Database } from './database'
@@ -145,7 +145,7 @@ export const APP_TAB_VIEWS: { [K in Kind]: K extends Inlined ? Inline : Streamed
   logs: {
     fallback: null,
     render: ({ frame }) => (
-      <GrafanaLogs
+      <ServiceLogs
         source={{ container: `app-${frame.app.name}` }}
         title={`${frame.app.name} logs`}
       />

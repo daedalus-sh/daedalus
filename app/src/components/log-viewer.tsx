@@ -18,9 +18,8 @@ type Props = {
   window: string
   title: string
   foot?: ReactNode
-  children: ReactNode
 }
-type State = 'Loading…' | 'Live' | 'Paused' | 'Unavailable' | 'Ended' | 'Frame'
+type State = 'Loading…' | 'Live' | 'Paused' | 'Unavailable' | 'Ended' | 'Unlisted'
 const limit = 200
 
 export async function readPages(
@@ -75,12 +74,16 @@ export async function readPages(
   }
 }
 
+// What the viewer says instead of lines: a host without the reader, or a
+// stream outside the applied sources (Search still opens it in Grafana).
+const NOTICE = 'rounded-xl border border-hairline px-4 py-3 text-muted-foreground text-xs'
 export function LogViewer(props: Props) {
-  if (typeof document === 'undefined' || !document.documentElement.hasAttribute('data-log-viewer'))
-    return <>{props.children}</>
+  if (typeof document === 'undefined') return null
+  if (!document.documentElement.hasAttribute('data-log-viewer'))
+    return <p className={NOTICE}>This host has no log reader.</p>
   return <Viewer {...props} />
 }
-function Viewer({ source, window: range, title, foot, children }: Props) {
+function Viewer({ source, window: range, title, foot }: Props) {
   const [text, setText] = useState('')
   const [filter, setFilter] = useState('')
   const [mode, setMode] = useState<'history' | 'live' | 'freeze'>('live')
@@ -125,7 +128,7 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
       })
       if (abort.signal.aborted) return
       if (res.status === 404) {
-        setState('Frame')
+        setState('Unlisted')
         return
       }
       if (
@@ -165,7 +168,8 @@ function Viewer({ source, window: range, title, foot, children }: Props) {
     const el = viewport.current
     if (el && follow && last !== undefined && state !== 'Loading…') el.scrollTop = el.scrollHeight
   }, [last, follow, state])
-  if (state === 'Frame') return <>{children}</>
+  if (state === 'Unlisted')
+    return <p className={NOTICE}>This stream is not in the viewer. Search opens it in Grafana.</p>
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-xs">
