@@ -84,6 +84,36 @@ fn decode(repo: &str, sha: &str, bytes: &[u8]) -> Result<Comparison, Failure> {
     Ok(result)
 }
 
+/// Keep the UI's seven-character labels distinct from the full revision used
+/// to verify the response. An unavailable comparison never means "current".
+pub(super) fn project(
+    src: &Source,
+    running: Option<&str>,
+    body: &serde_json::Value,
+    more: bool,
+) -> io::Result<(serde_json::Value, bool)> {
+    use serde_json::json;
+    let mut out = json!({"running":running, "builtOn":null, "behind":[], "note":null});
+    let Some(sha) = running else {
+        return Ok((out, false));
+    };
+    if url(src, sha).is_err() {
+        return Err(io::Error::other("invalid branch binding"));
+    }
+    if body.is_null() {
+        out["note"] = json!("GitHub would not answer");
+        return Ok((out, false));
+    }
+    let gap = decode(&src.repo, sha, &serde_json::to_vec(body)?)
+        .map_err(|_| io::Error::other("invalid commit comparison"))?;
+    let partial = more || gap.total_commits != gap.commits.len();
+    out["builtOn"] = json!(gap.base_commit.commit.author.date);
+    out["behind"] = serde_json::Value::Array(gap.commits.into_iter().map(|r| json!({
+        "sha":r.sha[..7],"date":r.commit.author.date,"url":r.html_url,"subject":r.commit.message
+    })).collect());
+    Ok((out, partial))
+}
+
 pub(super) fn check(source: &Source, sha: &str) -> io::Result<()> {
     let read = || {
         let (response, more, _) = get(&url(source, sha)?, Duration::from_secs(6))?;

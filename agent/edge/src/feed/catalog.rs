@@ -37,8 +37,10 @@ pub(super) const GARAGE: &str = "git.deuxfleurs.fr/Deuxfleurs/garage";
 
 // Compile the same module manifests as the existing Updates reader. No
 // hostname, project, credential or request path comes from the caller.
-const FEEDS: &[&str] = &[
-    include_str!("../../../../app/src/lib/feeds.json"),
+// A service dependency is eligible by explicit upstream only. Its ID does
+// not prove that a container of the same name runs that dependency.
+const SERVICES: &str = include_str!("../../../../app/src/lib/feeds.json");
+const CONTAINERS: &[&str] = &[
     include_str!("../../../../app/src/lib/dashboard/feeds.json"),
     include_str!("../../../../app/src/modules/ai/feeds.json"),
     include_str!("../../../../app/src/modules/communications/feeds.json"),
@@ -52,8 +54,18 @@ const FEEDS: &[&str] = &[
 ];
 
 pub(super) fn inventory() -> io::Result<std::collections::BTreeMap<String, Source>> {
+    bindings(CONTAINERS.iter().copied().chain([SERVICES]))
+}
+
+pub(super) fn curated() -> io::Result<std::collections::BTreeMap<String, Source>> {
+    bindings(CONTAINERS.iter().copied())
+}
+
+fn bindings(
+    docs: impl Iterator<Item = &'static str>,
+) -> io::Result<std::collections::BTreeMap<String, Source>> {
     let mut sources = std::collections::BTreeMap::new();
-    for doc in FEEDS {
+    for doc in docs {
         for (id, source) in serde_json::from_str::<std::collections::BTreeMap<String, Source>>(doc)?
         {
             if id.is_empty()
@@ -163,7 +175,7 @@ impl Source {
 // An explicit manual upstream describes the build dependency. Its pin ID
 // can also name an unrelated service. Never substitute that service, fall
 // through to a label or construct a request from the supplied strings.
-fn manual_binding<'a>(
+pub(super) fn manual_binding<'a>(
     catalog: &'a std::collections::BTreeMap<String, Source>,
     repo: &str,
     branch: Option<&str>,

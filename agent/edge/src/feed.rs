@@ -24,6 +24,7 @@ mod nixos;
 mod notes;
 mod postgres;
 mod public;
+mod update;
 use catalog::{source, valid_repo, Source, GARAGE};
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -353,6 +354,7 @@ pub fn check() -> io::Result<()> {
     if let Some((flag, rest)) = args.split_first() {
         match flag.as_str() {
             "--manual" => return catalog::check_manual(rest),
+            "--replay-update" if rest.is_empty() => return update::replay(),
             "--batch" => return public::check(rest, false),
             "--scheduled" => return public::check(rest, true),
             "--notes" => return notes::check(rest),

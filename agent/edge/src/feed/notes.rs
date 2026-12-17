@@ -7,7 +7,11 @@ use std::{io, sync::Arc};
 
 const DISPLAY: usize = 8;
 
-fn project(source: &Source, view: &Snapshot, version: Option<&str>) -> io::Result<Value> {
+pub(super) fn project(
+    source: &Source,
+    view: &Snapshot,
+    version: Option<&str>,
+) -> io::Result<Value> {
     let range = view
         .range(source, version.unwrap_or_default())
         .map_err(io::Error::other)?;
