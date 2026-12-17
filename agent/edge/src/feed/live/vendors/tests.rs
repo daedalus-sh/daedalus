@@ -76,6 +76,13 @@ impl Net for Recorded {
     fn fetch(&self, url: &str, _timeout: Duration) -> Result<Fetched, Failure> {
         // Node asks GitHub for one page of sixty, the installer reader for
         // pages of thirty: the same rows, cut where the reader cuts them.
+        // The notes reader asks Node's page of sixty as page 1.
+        let url = url
+            .strip_suffix("/releases?per_page=60&page=1")
+            .map_or_else(
+                || url.to_owned(),
+                |base| format!("{base}/releases?per_page=60"),
+            );
         let (key, window) = match url.split_once("/releases?per_page=30&page=") {
             Some((base, page)) => {
                 let page: usize = page.parse().unwrap();
@@ -84,7 +91,7 @@ impl Net for Recorded {
                     Some(30 * (page - 1)),
                 )
             }
-            None => (url.to_owned(), None),
+            None => (url, None),
         };
         self.asked.lock().unwrap().push(key.clone());
         let (status, body, _) = self.replies.get(&key).ok_or(Failure::Unavailable)?;

@@ -136,6 +136,8 @@ const resolve = (name: string, host: string, upstream: Record<string, Reply>): C
 
 const GH = (repo: string) => `https://api.github.com/repos/${repo}/releases?per_page=60`
 const RUNNER = { [GH('actions/runner')]: file('gh-runner.json') }
+// gh-lemonade.json is trimmed to the fields the readers use; each row keeps
+// GitHub's own html_url (releases/tag/<tag>), which the notes link to.
 const LEMONADE = { [GH('lemonade-sdk/lemonade')]: file('gh-lemonade.json') }
 const runner = (os: string, arch: string, upstream: Record<string, Reply> = RUNNER): Case => ({
   name: `runner, ${os} ${arch}${upstream === RUNNER ? '' : ', GitHub down'}`,
@@ -152,6 +154,14 @@ const lemonade = (
   name: `lemonade, ${name}`,
   feed: 'installer',
   args: { provider: 'lemonade', os_name: '', os_version: '', ...target, version: version ?? null },
+  upstream,
+})
+
+// Lemonade's notes (lemonadeNotes): the same release list, read by calendar tag.
+const notes = (name: string, installed: string | null, upstream: Record<string, Reply> = LEMONADE): Case => ({
+  name: `lemonade notes, ${name}`,
+  feed: 'lemonade',
+  args: { installed },
   upstream,
 })
 
@@ -352,6 +362,13 @@ const CASES: Case[] = [
   resolve('1.1.1.1 down', 'example.com', { [DOH('example.com')]: down }),
   resolve('not JSON', 'example.com', { [DOH('example.com')]: { status: 200, body: '<html>' } }),
   resolve('an empty name', '', {}),
+
+  notes('behind', '2026.50.4'),
+  notes('newest', '2026.51.5'),
+  notes('v-prefixed', 'v2026.50.4'),
+  notes('not a release', '2025.1.0'),
+  notes('unknown', null),
+  notes('GitHub down', '2026.50.4', {}),
 ]
 
 // ── one case ──────────────────────────────────────────────────────────────
@@ -495,6 +512,11 @@ switch (c.feed) {
   case 'registration': {
     const { rdap } = await import('/tmp/app/src/modules/network/data/dns-registration.ts')
     value = await rdap(args.domain)
+    break
+  }
+  case 'lemonade': {
+    const { lemonadeNotes } = await import('/tmp/app/src/host/providers/lemonade-release.ts')
+    value = await lemonadeNotes(args.installed)
     break
   }
   case 'resolve': {

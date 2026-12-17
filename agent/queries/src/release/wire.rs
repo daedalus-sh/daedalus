@@ -124,6 +124,10 @@ pub enum VendorQuery {
     /// SiegeEngineers datasets as the tables `parseNames` reads, with `whole`
     /// false when the reference data or the tree did not answer.
     Aoe,
+    /// `lemonadeNotes(installed)` (`app/src/host/providers/lemonade-release.ts`):
+    /// Lemonade's releases between what runs and the newest, a `VersionGap`
+    /// read by calendar tag (`v2026.40.0`). The repository is the reader's own.
+    Lemonade { installed: Option<String> },
     /// `resolvePublic(name)` (`network/data/wireguard.ts`): the name's first
     /// A record as 1.1.1.1 answers it over HTTPS, `{ip, ttl}`, both `null`
     /// when it has none or does not answer. An empty name is asked nothing.

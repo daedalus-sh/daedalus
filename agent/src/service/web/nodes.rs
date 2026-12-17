@@ -1238,6 +1238,9 @@ pub(super) fn accessory_system_entry(ctx: &super::operations::Context, v: Value)
 pub(super) fn provider_models_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
     Box::pin(async move { models::provider_models(&Env::of(ctx), v).await })
 }
+pub(super) fn provider_notes_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { models::provider_notes(&Env::of(ctx), v).await })
+}
 
 // ── what each side answers from its own source ─────────────────────────────
 

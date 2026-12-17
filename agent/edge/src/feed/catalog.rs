@@ -15,6 +15,8 @@ enum Format {
     Torrent,
     Date,
     Hermes,
+    /// `CALENDAR_TAG` alone, no title: Lemonade's releases.
+    Calendar,
 }
 
 /// Where a binding's versions are read when it is not a forge's release
@@ -107,6 +109,19 @@ pub(super) fn source(component: &str) -> io::Result<Source> {
         .ok_or_else(|| io::Error::other("unknown release source"))
 }
 
+/// Lemonade's own releases (`LEMONADE_REPO`, `CALENDAR_TAG`), for its notes:
+/// a fixed repository, never a binding a caller names.
+pub(super) fn lemonade() -> Source {
+    Source {
+        repo: "lemonade-sdk/lemonade".into(),
+        same_major: false,
+        format: Format::Calendar,
+        branch: None,
+        notes_when_unknown: false,
+        page_size: None,
+        kind: Kind::Releases,
+    }
+}
 pub(super) fn valid_repo(repo: &str) -> bool {
     let valid = |s: &str| {
         !matches!(s, "" | "." | "..")
@@ -139,7 +154,7 @@ impl Source {
                 Format::N8n => Some("n8n@"),
                 Format::Torrent => Some("release-"),
                 Format::Hevy => Some("hevy-mcp@"),
-                Format::Date | Format::Hermes => Some(""),
+                Format::Date | Format::Hermes | Format::Calendar => Some(""),
                 _ => None,
             },
             segments: if self.format == Format::Build { 4 } else { 3 },
@@ -211,7 +226,7 @@ impl Source {
                     });
                 return shape.then_some(tag);
             }
-            Format::Hermes => {
+            Format::Hermes | Format::Calendar => {
                 // `^v(\d{4}\.\d{1,2}\.\d+)$`
                 let rest = tag.strip_prefix('v')?;
                 let mut parts = rest.split('.');

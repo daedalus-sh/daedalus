@@ -284,6 +284,40 @@ pub(in crate::service::web) async fn provider_models(_env: &Env, value: Value) -
     reply(&answer(read, policies))
 }
 
+// ── providers.provider_notes ─────────────────────────────────────────────────
+
+/// `obj({ installed: nullable(strMax(64)) })`: the key must be there (absent
+/// is `undefined`, which `strMax` refuses), a string counted in UTF-16 units.
+fn notes_input(value: &Value) -> Result<Option<String>, OpError> {
+    match value.as_object().map(|o| o.get("installed")) {
+        Some(Some(Value::Null)) => Ok(None),
+        Some(Some(Value::String(s))) if s.encode_utf16().count() <= 64 => Ok(Some(s.clone())),
+        _ => Err(OpError::Invalid),
+    }
+}
+
+/// `providers.provider_notes` (`fetchProviderNotesFn`, server/providers.ts):
+/// `lemonadeNotes(installed)`, Lemonade's releases past the one that runs.
+/// The feed reader reads the list from Lemonade's own repository, a fixed
+/// one; the reply is its `VersionGap`, whose field order is Node's.
+pub(super) async fn provider_notes(env: &Env, v: Value) -> Reply {
+    use daedalus_queries::release::wire::{Request, VendorQuery, VersionGap};
+    let installed = notes_input(&v)?;
+    let request = Request::Vendor(VendorQuery::Lemonade { installed });
+    #[cfg(test)]
+    if let Ok(answer) = super::super::machines::FAKE.try_with(|f| (f.vendor)(&request)) {
+        let gap: VersionGap = answer
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .ok_or(OpError::Failed)?;
+        return super::super::operations::output(&gap);
+    }
+    let socket = env.feeds.as_deref().ok_or(OpError::Failed)?;
+    let gap: VersionGap = super::super::feeds::ask(socket, &request)
+        .await
+        .ok_or(OpError::Failed)?;
+    super::super::operations::output(&gap)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,5 +362,75 @@ mod tests {
                 .unwrap()
                 .reachable
         );
+    }
+
+    /// What Node's `lemonadeNotes('2026.51.5')` answered over the releases
+    /// recorded 2026-12-17 (the feed reader's `lemonade notes, newest` case,
+    /// edge/src/feed/fixtures/vendors.json), as `JSON.stringify` wrote it.
+    const NEWEST: &str = r#"{"installed":"2026.51.5","latest":"2026.51.5","behind":[],"releases":[{"version":"2026.51.5","date":"2026-12-16","url":"https://github.com/lemonade-sdk/lemonade/releases/tag/v2026.51.5","sections":[],"truncated":false}],"note":null}"#;
+
+    #[tokio::test]
+    async fn the_notes_are_the_readers_gap_in_nodes_order() {
+        use super::super::super::machines::{Fake, FAKE};
+        use daedalus_queries::release::wire::{Request, VendorQuery};
+        use serde_json::json;
+        let env = Env {
+            site: None,
+            export: None,
+            dhcp: None,
+            can_pair: false,
+            feeds: None,
+            boards: None,
+        };
+        let run = |input: Value, answer: Option<String>| {
+            let fake = Fake {
+                answer: Box::new(|r| panic!("an unexpected call: {r:?}")),
+                vendor: Box::new(move |r| match r {
+                    Request::Vendor(VendorQuery::Lemonade { installed }) => {
+                        assert_eq!(installed.as_deref(), Some("2026.51.5"));
+                        answer.clone()
+                    }
+                    other => panic!("an unexpected question: {other:?}"),
+                }),
+                store: std::env::temp_dir().join("unused.sqlite"),
+            };
+            let env = &env;
+            async move {
+                FAKE.scope(fake, provider_notes(env, input))
+                    .await
+                    .map(|raw| raw.get().to_owned())
+            }
+        };
+        // The reader's own serialization is not Node's order: the reply is.
+        let shuffled =
+            serde_json::to_string(&serde_json::from_str::<Value>(NEWEST).unwrap()).unwrap();
+        assert_ne!(shuffled, NEWEST);
+        let asked = json!({"installed": "2026.51.5", "extra": 1});
+        assert_eq!(run(asked.clone(), Some(shuffled)).await.unwrap(), NEWEST);
+        // No answer from the reader, or one that is not a gap: Node's 500.
+        assert_eq!(run(asked.clone(), None).await, Err(OpError::Failed));
+        assert_eq!(
+            run(asked, Some(r#"{"installed":null}"#.into())).await,
+            Err(OpError::Failed)
+        );
+        // `obj({installed: nullable(strMax(64))})`; nothing is asked.
+        let long = "é".repeat(64);
+        for input in [
+            json!({}),
+            json!(null),
+            json!([]),
+            json!({"installed": 5}),
+            json!({"installed": "x".repeat(65)}),
+        ] {
+            assert_eq!(run(input, None).await, Err(OpError::Invalid));
+        }
+        assert_eq!(
+            notes_input(&json!({ "installed": long }))
+                .unwrap()
+                .unwrap()
+                .len(),
+            128
+        );
+        assert_eq!(notes_input(&json!({"installed": null})), Ok(None));
     }
 }

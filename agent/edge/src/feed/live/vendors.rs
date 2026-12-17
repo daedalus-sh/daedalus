@@ -178,8 +178,23 @@ impl Live {
             VendorQuery::Resolve { name } => self.resolve(name),
             VendorQuery::League { patch, locale } => self.league(patch.as_deref(), locale),
             VendorQuery::Aoe => self.aoe(),
+            VendorQuery::Lemonade { installed } => self.lemonade(installed.as_deref()),
         };
         value.ok_or(())
+    }
+
+    /// `lemonadeNotes(installed)`: `versionGap` over Lemonade's own release
+    /// list, read by calendar tag. An unreasonable version is not asked.
+    fn lemonade(&self, installed: Option<&str>) -> Option<Value> {
+        if installed.is_some_and(|i| i.len() > 128) {
+            return None;
+        }
+        let source = crate::feed::catalog::lemonade();
+        let gap = match self.release_list(&source) {
+            Some(list) => super::gap::version_gap(&source, &source.repo, &list, installed),
+            None => super::gap::unanswered(&source, &source.repo, installed),
+        };
+        serde_json::to_value(gap).ok()
     }
 
     /// `resolvePublic(name)`. A name that is not a plain hostname is not
