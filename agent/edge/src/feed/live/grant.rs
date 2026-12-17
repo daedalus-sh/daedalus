@@ -22,7 +22,11 @@
 //! with no grant directory (no GitHub App) reads anonymously by design and
 //! says nothing. The token is sent to `api.github.com` alone, and never
 //! leaves this module but as that one header.
-use super::{bounded, catalog::GARAGE, Allowance, Failure, Fetched, Live, Provider};
+use super::{
+    bounded,
+    catalog::{Kind, GARAGE},
+    Allowance, Failure, Fetched, Live, Provider,
+};
 use daedalus_queries::release::wire::UpdateNotes;
 use serde::Deserialize;
 use std::{
@@ -351,16 +355,20 @@ impl Live {
 
     /// An Updates row, saying why its GitHub reads go without the grant when
     /// they do. Only a row read from GitHub: a registered source of that repo
-    /// whose releases or commits `api.github.com` serves.
+    /// whose releases, tags or commits `api.github.com` serves. A python.org
+    /// or postgresql.org binding names a GitHub repo but never reads it.
     pub(super) fn noted(&self, mut notes: UpdateNotes) -> UpdateNotes {
         let github = notes.repo.as_deref().is_some_and(|repo| {
-            repo != GARAGE
-                && self
-                    .inventory
-                    .values()
-                    .chain(self.curated.values())
-                    .filter(|s| s.repo == repo)
-                    .any(|s| Provider::of(&s.page_url(1)) == Some(Provider::GitHub))
+            self.inventory
+                .values()
+                .chain(self.curated.values())
+                .filter(|s| s.repo == repo)
+                .any(|s| match s.kind {
+                    Kind::Releases | Kind::Tags => {
+                        s.repo != GARAGE && Provider::of(&s.page_url(1)) == Some(Provider::GitHub)
+                    }
+                    Kind::Python | Kind::Postgres => false,
+                })
         });
         if github {
             notes.anonymous = self.anonymous();
@@ -608,18 +616,34 @@ mod tests {
             repo: repo.map(str::to_owned),
             anonymous: None,
         };
-        let github = live
-            .inventory
-            .values()
-            .find(|s| s.repo != GARAGE)
-            .map(|s| s.repo.clone())
-            .unwrap();
+        let of_kind = |kind: Kind| {
+            live.inventory
+                .values()
+                .find(|s| s.kind == kind && s.repo != GARAGE)
+                .map(|s| s.repo.clone())
+                .unwrap()
+        };
+        let github = of_kind(Kind::Releases);
         let said = live.noted(row(Some(&github))).anonymous.unwrap();
         assert_eq!(
             said,
             "Read from GitHub anonymously, on the box's shared 60 requests an hour: the feed grant has expired."
         );
         assert_eq!(live.noted(row(Some(GARAGE))).anonymous, None);
+        // A tag list is GitHub's too; python.org and postgresql.org are not,
+        // though their bindings name a GitHub repo.
+        assert!(live
+            .noted(row(Some(&of_kind(Kind::Tags))))
+            .anonymous
+            .is_some());
+        assert_eq!(
+            live.noted(row(Some(&of_kind(Kind::Python)))).anonymous,
+            None
+        );
+        assert_eq!(
+            live.noted(row(Some(&of_kind(Kind::Postgres)))).anonymous,
+            None
+        );
         assert_eq!(live.noted(row(None)).anonymous, None);
         assert_eq!(live.noted(row(Some("not/registered"))).anonymous, None);
         *slot.lock().unwrap() = ready(1, NOW + 3600);
