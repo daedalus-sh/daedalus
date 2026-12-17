@@ -56,8 +56,9 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
             method == Method::GET
         }
         ["api", "auth", action, ..] if !action.is_empty() => method == Method::GET,
-        ["api", "profile-picture" | "healthz"]
-        | ["settings", "github", "callback"] => method == Method::GET,
+        ["api", "profile-picture" | "healthz"] | ["settings", "github", "callback"] => {
+            method == Method::GET
+        }
         ["api", "v1", first, ..] if !first.is_empty() => {
             matches!(*method, Method::GET | Method::POST)
         }
