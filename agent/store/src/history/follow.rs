@@ -1,6 +1,7 @@
 //! Catch up a passive mirror one committed transaction at a time. A source
 //! owns its transport and credentials. Only complete, bounded pages cross
 //! this boundary. The cursor in SQLite is the only restart position.
+pub use super::snapshot::Snapshot;
 use super::{Change, Checkpoint, Store, Table, CAP};
 use anyhow::{ensure, Result};
 
@@ -74,7 +75,7 @@ pub enum Next {
 
 pub trait Source {
     /// Capture all seven tables and their head in one consistent read.
-    fn snapshot(&mut self) -> Result<Batch>;
+    fn snapshot(&mut self, sink: &mut Snapshot<'_>) -> Result<()>;
     fn next(&mut self, after: Checkpoint) -> Result<Next>;
 }
 
@@ -91,9 +92,7 @@ impl Store {
     /// and backoff. No SQLite transaction spans an external read.
     pub fn follow_history(&mut self, source: &mut impl Source) -> Result<Progress> {
         let Some(cursor) = self.history_checkpoint()? else {
-            let batch = source.snapshot()?;
-            self.seed_history(batch.at, &batch.changes()?)?;
-            return Ok(Progress::Seeded(batch.at));
+            return self.load_snapshot(source, None).map(Progress::Seeded);
         };
         match source.next(cursor)? {
             Next::Current(head) => {
@@ -119,13 +118,8 @@ impl Store {
                         && (cursor.epoch != head.epoch || head.position > cursor.position),
                     "invalid history gap"
                 );
-                let batch = source.snapshot()?;
-                ensure!(
-                    batch.at.epoch == head.epoch && batch.at.position >= head.position,
-                    "history changed during recovery"
-                );
-                self.replace_history(cursor, batch.at, &batch.changes()?)?;
-                Ok(Progress::Replaced(batch.at))
+                self.load_snapshot(source, Some((cursor, head)))
+                    .map(Progress::Replaced)
             }
         }
     }
@@ -133,8 +127,7 @@ impl Store {
     /// A racing writer makes comparison inconclusive, never a successful
     /// proof. Do not seed, repair or advance the store during this read.
     pub fn verify_history(&mut self, source: &mut impl Source) -> Result<bool> {
-        let batch = source.snapshot()?;
-        self.compare_history(batch.at, &batch.changes()?)
+        self.compare_snapshot(source)
     }
 }
 
@@ -167,8 +160,13 @@ mod tests {
                 None => bail!("offline"),
             }
         }
-        fn snapshot(&mut self) -> Result<Batch> {
-            Ok(self.1.take().expect("unexpected snapshot request"))
+        fn snapshot(&mut self, sink: &mut Snapshot<'_>) -> Result<()> {
+            let b = self.1.take().expect("unexpected snapshot request");
+            sink.begin(b.at, b.count, b.rows.iter().map(|r| r.2.len()).sum())?;
+            for (i, row) in b.changes()?.iter().enumerate() {
+                sink.push(i, row.table, row.json)?;
+            }
+            Ok(())
         }
     }
 

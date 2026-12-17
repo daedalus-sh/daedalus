@@ -4,6 +4,7 @@
 //! not satisfy that contract. Never run network code under this transaction.
 use super::*;
 pub mod follow;
+mod snapshot;
 use rusqlite::params;
 use serde_json::Value;
 enum Write {
@@ -188,54 +189,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let version: Option<i64> = tx.query_row(
-            "SELECT max(version) FROM migrations WHERE area='game_history'",
-            [],
-            |r| r.get(0),
-        )?;
-        if let Write::Replace(old) = write {
-            ensure!(version == Some(1), "history missing or incompatible");
-            ensure!(
-                tx.execute(
-                    "UPDATE game_history_position SET epoch=?,position=?
-                 WHERE singleton=1 AND epoch=? AND position=?",
-                    params![at.epoch, at.position, old.epoch, old.position],
-                )? == 1,
-                "history advanced during snapshot"
-            );
-            tx.execute("DELETE FROM game_history_rows", [])?;
-        } else if seed {
-            ensure!(version.is_none(), "history already initialized");
-            tx.execute_batch(
-                "CREATE TABLE game_history_position(
-                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-                    epoch BLOB NOT NULL CHECK(length(epoch)=16),
-                    position INTEGER NOT NULL CHECK(position>=0)
-                 ) STRICT;
-                 CREATE TABLE game_history_rows(
-                    source TEXT NOT NULL,
-                    identity TEXT NOT NULL,
-                    image TEXT NOT NULL,
-                    PRIMARY KEY(source,identity)
-                 ) STRICT, WITHOUT ROWID;
-                 INSERT INTO migrations(area,version) VALUES('game_history',1);",
-            )?;
-            tx.execute(
-                "INSERT INTO game_history_position VALUES(1,?,?)",
-                params![at.epoch, at.position],
-            )?;
-        } else {
-            ensure!(version == Some(1), "history missing or incompatible");
-            let changed = tx.execute(
-                "UPDATE game_history_position SET position=?
-                 WHERE singleton=1 AND epoch=? AND position=?",
-                params![at.position, at.epoch, at.position - 1],
-            )?;
-            ensure!(
-                changed == 1,
-                "stale, duplicate or missing history transaction"
-            );
-        }
+        prepare_write(&tx, at, write)?;
         {
             let insert = if seed {
                 "INSERT INTO game_history_rows VALUES(?,?,?)"
@@ -261,6 +215,57 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+}
+fn prepare_write(tx: &rusqlite::Transaction<'_>, at: Checkpoint, write: Write) -> Result<()> {
+    let version: Option<i64> = tx.query_row(
+        "SELECT max(version) FROM migrations WHERE area='game_history'",
+        [],
+        |r| r.get(0),
+    )?;
+    if let Write::Replace(old) = write {
+        ensure!(version == Some(1), "history missing or incompatible");
+        ensure!(
+            tx.execute(
+                "UPDATE game_history_position SET epoch=?,position=?
+                 WHERE singleton=1 AND epoch=? AND position=?",
+                params![at.epoch, at.position, old.epoch, old.position],
+            )? == 1,
+            "history advanced during snapshot"
+        );
+        tx.execute("DELETE FROM game_history_rows", [])?;
+    } else if matches!(write, Write::Seed) {
+        ensure!(version.is_none(), "history already initialized");
+        tx.execute_batch(
+            "CREATE TABLE game_history_position(
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    epoch BLOB NOT NULL CHECK(length(epoch)=16),
+                    position INTEGER NOT NULL CHECK(position>=0)
+                 ) STRICT;
+                 CREATE TABLE game_history_rows(
+                    source TEXT NOT NULL,
+                    identity TEXT NOT NULL,
+                    image TEXT NOT NULL,
+                    PRIMARY KEY(source,identity)
+                 ) STRICT, WITHOUT ROWID;
+                 INSERT INTO migrations(area,version) VALUES('game_history',1);",
+        )?;
+        tx.execute(
+            "INSERT INTO game_history_position VALUES(1,?,?)",
+            params![at.epoch, at.position],
+        )?;
+    } else {
+        ensure!(version == Some(1), "history missing or incompatible");
+        let changed = tx.execute(
+            "UPDATE game_history_position SET position=?
+                 WHERE singleton=1 AND epoch=? AND position=?",
+            params![at.position, at.epoch, at.position - 1],
+        )?;
+        ensure!(
+            changed == 1,
+            "stale, duplicate or missing history transaction"
+        );
+    }
+    Ok(())
 }
 #[cfg(test)]
 mod tests {
