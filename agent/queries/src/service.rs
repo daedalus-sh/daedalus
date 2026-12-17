@@ -1,5 +1,7 @@
-//! Registered service reads for the network proxy. The caller has no
-//! transport parameters. One binding per isolated role, no credential slot.
+//! Registered service projections. Credentials and destinations stay in the outbound role.
+mod arr;
+pub mod indexer;
+pub mod wanted;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, Serialize, PartialEq)]
