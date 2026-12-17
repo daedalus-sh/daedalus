@@ -1,6 +1,7 @@
 //! Sample the most recent security-table release of a named family.
 //! No inventory or model identifier leaves the reader.
 mod docc;
+pub(super) mod releases;
 mod security;
 
 use serde::Deserialize;
@@ -15,8 +16,8 @@ use ureq::rustls::{
     pki_types::{pem::PemObject, CertificateDer},
 };
 
-const TABLE: &str = "https://support.apple.com/en-us/100100";
-const PMV: &str = "https://gdmf.apple.com/v2/pmv";
+pub(super) const TABLE: &str = "https://support.apple.com/en-us/100100";
+pub(super) const PMV: &str = "https://gdmf.apple.com/v2/pmv";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -76,7 +77,7 @@ fn select<'a>(rows: &'a [Build], os: &str, v: &str, model: Option<&str>) -> Opti
 
 // Same pinned Apple root as the legacy reader. Never use this trust
 // store for the public support or developer endpoints.
-fn pinned(timeout: Duration) -> Option<Vec<u8>> {
+pub(super) fn pinned(url: &str, timeout: Duration) -> Option<Vec<u8>> {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(CertificateDer::from_pem_slice(include_bytes!("apple/apple-root.pem")).ok()?)
@@ -91,7 +92,8 @@ fn pinned(timeout: Duration) -> Option<Vec<u8>> {
         .timeout(timeout)
         .tls_config(Arc::new(config))
         .build()
-        .get(PMV)
+        .get(url)
+        .set("User-Agent", "daedalus-release-reader")
         .call()
         .ok()?;
     if response.status() != 200 {
@@ -126,7 +128,7 @@ pub(super) fn check(args: &[String]) -> io::Result<()> {
         .as_str()
         .ok_or_else(|| io::Error::other("missing Apple version"))?;
     let feed = remaining()
-        .and_then(pinned)
+        .and_then(|t| pinned(PMV, t))
         .and_then(|body| builds(os, &body));
     let matched = feed.as_ref().and_then(|b| select(b, os, version, None));
     let normalized = if version.contains('.') {

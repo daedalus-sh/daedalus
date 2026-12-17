@@ -66,9 +66,10 @@ pub(super) enum Provider {
     Edge,
     Registry,
     Msi,
+    Apple,
 }
 impl Provider {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -81,6 +82,7 @@ impl Provider {
         Self::Edge,
         Self::Registry,
         Self::Msi,
+        Self::Apple,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -98,6 +100,8 @@ impl Provider {
             // download.msi.com redirects every file to download-2, the one hop
             // the reader follows (`Live::msi`).
             Self::Msi => &["download.msi.com", "download-2.msi.com"],
+            // gdmf is read only through `Live::pinned`, over Apple's own root.
+            Self::Apple => &["support.apple.com", "developer.apple.com", "gdmf.apple.com"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -114,6 +118,9 @@ impl Provider {
             // A cold list is up to 108 probes and a note read per release, each
             // through the redirect: Node's own read of a long-lived board.
             Self::Msi => 400,
+            // A cold list is the table, the version feed and up to three
+            // pages per release listed: 26 for a phone, 23 for a Mac.
+            Self::Apple => 200,
             Self::Garage | Self::Raw => 60,
         }
     }
@@ -141,6 +148,12 @@ pub(super) trait Net: Send + Sync {
     /// the MSI reader asks for one.
     fn raw(&self, method: Method, url: &str, timeout: Duration) -> Result<Raw, Failure> {
         let _ = (method, url, timeout);
+        Err(Failure::Invalid)
+    }
+    /// A GET whose chain must end at Apple's own root, which no public
+    /// store carries: only Apple's version feed asks for one.
+    fn pinned(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, Failure> {
+        let _ = (url, timeout);
         Err(Failure::Invalid)
     }
 }
@@ -216,6 +229,12 @@ impl Net for Https {
             body,
         })
     }
+    fn pinned(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, Failure> {
+        if url != super::apple::PMV {
+            return Err(Failure::Invalid);
+        }
+        super::apple::pinned(url, timeout).ok_or(Failure::Unavailable)
+    }
 }
 
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
@@ -288,6 +307,12 @@ impl Live {
     fn raw(&self, method: Method, url: &str, deadline: Instant) -> Result<Raw, Failure> {
         let (_, _, timeout) = self.admit(url, deadline)?;
         self.net.raw(method, url, timeout)
+    }
+
+    /// A GET over Apple's pinned root (`Net::pinned`), on the same terms.
+    fn pinned(&self, url: &str, deadline: Instant) -> Result<Vec<u8>, Failure> {
+        let (_, _, timeout) = self.admit(url, deadline)?;
+        self.net.pinned(url, timeout)
     }
 
     /// Charges one request to `url`'s provider: its index, the clock read and
@@ -551,6 +576,21 @@ impl nixos::Upstream for NixosReads<'_> {
             .flatten()
             .map(|n| (*n).clone())
     }
+}
+
+/// `--check-feed --ask REQUEST`: one request, as the controller would send
+/// it, answered by a fresh reader over the network and printed: the live
+/// half of a parity check against Node.
+pub(super) fn ask(args: &[String]) -> io::Result<()> {
+    let [request] = args else {
+        return Err(io::Error::other("expected one request"));
+    };
+    let live = Live::new(Box::new(Https), Box::new(epoch), Box::new(chrono::Utc::now))?;
+    let reply = live
+        .answer(request.as_bytes())
+        .ok_or_else(|| io::Error::other("no reply"))?;
+    println!("{}", String::from_utf8_lossy(&reply));
+    Ok(())
 }
 
 /// `--feed-reader`: serve the socket the controller asks.

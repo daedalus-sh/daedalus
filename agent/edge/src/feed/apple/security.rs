@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 const MAX_PAGE: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 512;
 
-fn text(html: &str) -> String {
+pub(super) fn text(html: &str) -> String {
     let mut plain = String::new();
     let mut tag = false;
     for c in html.chars() {

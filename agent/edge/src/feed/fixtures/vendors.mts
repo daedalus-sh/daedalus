@@ -15,6 +15,10 @@
 // (real replies of 2026-12-17, trimmed to what the readers use; an
 // unrecorded URL is a network failure), and the clock is fixed.
 import { readFileSync } from 'node:fs'
+import https from 'node:https'
+import { EventEmitter } from 'node:events'
+import { syncBuiltinESMExports } from 'node:module'
+import { Readable } from 'node:stream'
 
 const NOW = '2026-12-17T15:00:00.000Z'
 const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
@@ -22,7 +26,7 @@ const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
 type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
 type Case = {
   name: string
-  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board'
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board' | 'apple'
   args: unknown
   upstream: Record<string, Reply>
   /** Node's value differs from Rust's on purpose; the parity test names how. */
@@ -180,7 +184,95 @@ const board = (name: string, args: { vendor: string | null; product: string | nu
 })
 const MSI_BOARD = { vendor: 'Micro-Star International Co., Ltd.', product: 'MAG Z790 TOMAHAWK WIFI (MS-7D98)' }
 
+// ── Apple ─────────────────────────────────────────────────────────────────
+
+const APPLE_TABLE = 'https://support.apple.com/en-us/100100'
+const APPLE_FEED = 'https://gdmf.apple.com/v2/pmv'
+const applePages: Record<string, Reply> = {
+  [APPLE_TABLE]: file('apple/table.html'),
+  [APPLE_FEED]: file('apple/pmv.json'),
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-26_7-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-26-release-notes.json"]: file("apple/notes/ios-ipados-26-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27_0-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27_1-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27_2-release-notes.json"]: file("apple/notes/ios-ipados-27_2-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27_3-release-notes.json"]: file("apple/notes/ios-ipados-27_3-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes.json"]: file("apple/notes/ios-ipados-27-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-15_7-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-15_8-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-15-release-notes.json"]: file("apple/notes/macos-15-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-26_6-release-notes.json"]: file("apple/notes/macos-26_6-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-26_7-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-26-release-notes.json"]: file("apple/notes/macos-26-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-27_2-release-notes.json"]: file("apple/notes/macos-27_2-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/macos-release-notes/macos-27_3-release-notes.json"]: file("apple/notes/macos-27_3-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/watchos-release-notes/watchos-26_6-release-notes.json"]: file("apple/notes/watchos-26_6-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/watchos-release-notes/watchos-27_0-release-notes.json"]: { status: 404, body: "" },
+  ["https://developer.apple.com/tutorials/data/documentation/watchos-release-notes/watchos-27_2-release-notes.json"]: file("apple/notes/watchos-27_2-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/watchos-release-notes/watchos-27_3-release-notes.json"]: file("apple/notes/watchos-27_3-release-notes.json"),
+  ["https://developer.apple.com/tutorials/data/documentation/watchos-release-notes/watchos-27-release-notes.json"]: file("apple/notes/watchos-27-release-notes.json"),
+  ["https://support.apple.com/en-us/148171"]: file("apple/security/148171.html"),
+  ["https://support.apple.com/en-us/148281"]: file("apple/security/148281.html"),
+  ["https://support.apple.com/en-us/149034"]: file("apple/security/149034.html"),
+  ["https://support.apple.com/en-us/149037"]: file("apple/security/149037.html"),
+  ["https://support.apple.com/en-us/149042"]: file("apple/security/149042.html"),
+  ["https://support.apple.com/en-us/149043"]: file("apple/security/149043.html"),
+  ["https://support.apple.com/en-us/149227"]: file("apple/security/149227.html"),
+  ["https://support.apple.com/en-us/149228"]: file("apple/security/149228.html"),
+  ["https://support.apple.com/en-us/149229"]: file("apple/security/149229.html"),
+  ["https://support.apple.com/en-us/149230"]: file("apple/security/149230.html"),
+  ["https://support.apple.com/en-us/149521"]: file("apple/security/149521.html"),
+  ["https://support.apple.com/en-us/149522"]: file("apple/security/149522.html"),
+  ["https://support.apple.com/en-us/149523"]: file("apple/security/149523.html"),
+  ["https://support.apple.com/en-us/149525"]: file("apple/security/149525.html"),
+  ["https://support.apple.com/en-us/149715"]: file("apple/security/149715.html"),
+  ["https://support.apple.com/en-us/149716"]: file("apple/security/149716.html"),
+  ["https://support.apple.com/en-us/149718"]: file("apple/security/149718.html"),
+  ["https://support.apple.com/en-us/149719"]: file("apple/security/149719.html"),
+  ["https://support.apple.com/en-us/149720"]: file("apple/security/149720.html"),
+  ["https://support.apple.com/en-us/149722"]: file("apple/security/149722.html"),
+  ["https://support.apple.com/en-us/149723"]: file("apple/security/149723.html"),
+  ["https://support.apple.com/en-us/150141"]: file("apple/security/150141.html"),
+  ["https://support.apple.com/en-us/150142"]: file("apple/security/150142.html"),
+  ["https://support.apple.com/en-us/150143"]: file("apple/security/150143.html"),
+  ["https://support.apple.com/en-us/150144"]: file("apple/security/150144.html"),
+  ["https://support.apple.com/en-us/150145"]: file("apple/security/150145.html"),
+  ["https://support.apple.com/en-us/150147"]: file("apple/security/150147.html"),
+
+}
+const apple = (name: string, args: { os: string; os_version: string; model: string | null }, upstream = applePages, divergence?: string): Case => ({
+  name: `apple, ${name}`,
+  feed: 'apple',
+  args,
+  upstream,
+  divergence,
+})
+const without = (url: string): Record<string, Reply> => {
+  const { [url]: _, ...rest } = applePages
+  return rest
+}
+
 const CASES: Case[] = [
+  apple('a Mac three behind on its line, the next major out', { os: 'macos', os_version: '26.7.1 (25H120)', model: null }),
+  apple('a Mac on an older minor, by its board', { os: 'macos', os_version: '26.6', model: 'J414sAP' }),
+  apple('a Mac on the newest major', { os: 'macos', os_version: '27', model: null }, applePages,
+    'Node drops a row whose title is a paragraph with a note beside it (macOS Golden Gate 27.0.1, no CVE entries); Rust lists it, as iosReleases does'),
+  apple('a Mac two majors behind', { os: 'macos', os_version: '15.7', model: null }),
+  apple('a current Mac', { os: 'macos', os_version: '27.3', model: null }),
+  apple('a Mac, the table down', { os: 'macos', os_version: '26.7.1', model: null }, without(APPLE_TABLE)),
+  apple('a Mac, the version feed down', { os: 'macos', os_version: '26.7.1', model: null }, without(APPLE_FEED)),
+  apple('a Mac, a security page down', { os: 'macos', os_version: '26.7.1', model: null }, without('https://support.apple.com/en-us/150144')),
+  apple('a phone one minor behind', { os: 'ios', os_version: '27.2', model: 'iPhone17,1' }),
+  apple('a phone a major behind', { os: 'ios', os_version: '26.7.3 (23H131)', model: null }),
+  apple('a phone, a security page down', { os: 'ios', os_version: '26.7.3', model: null }, without('https://support.apple.com/en-us/150141')),
+  apple('a tablet on the older line', { os: 'ipados', os_version: '26.7.3', model: 'iPad11,1' }),
+  apple('an old tablet', { os: 'ipados', os_version: '18.7.10', model: null }),
+  apple('a watch', { os: 'watchos', os_version: '27', model: 'Watch7,1' }),
+  apple('an older watch', { os: 'watchos', os_version: '26.6', model: null }),
+  apple('a phone, the table down', { os: 'ios', os_version: '27.2', model: null }, without(APPLE_TABLE)),
+  apple('a phone, the feed and notes down', { os: 'ios', os_version: '26.5', model: null },
+    Object.fromEntries(Object.entries(applePages).filter(([u]) => u.startsWith('https://support.apple.com/')))),
+
   board('two behind', { ...MSI_BOARD, bios_version: '1.H0' }),
   board('current', { ...MSI_BOARD, bios_version: '1.J0' }),
   board('a version MSI never names', { ...MSI_BOARD, bios_version: 'F7' }),
@@ -285,8 +377,30 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   })
 }) as typeof fetch
 
+// Apple's version feed is read with node:https over a pinned root
+// (macos-releases.ts getPinned), not fetch: answered from the same replies.
+;(https as unknown as { request: unknown }).request = (url: string, _opts: unknown, cb: (res: unknown) => void) => {
+  const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: (e: Error) => void }
+  req.destroy = (e) => req.emit('error', e)
+  req.end = () => {
+    asked.push(`GET ${url}`)
+    const reply = c.upstream[url]
+    if (reply === undefined) {
+      setImmediate(() => req.emit('error', new Error('connect ECONNREFUSED')))
+      return
+    }
+    const body = reply.file !== undefined ? readFileSync(`${FIXTURES}/${reply.file}`) : Buffer.from(reply.body ?? '')
+    const res = Object.assign(Readable.from([body]), { statusCode: reply.status })
+    cb(res)
+  }
+  return req
+}
+syncBuiltinESMExports()
+
 const args = c.args as Record<string, never>
 let value: unknown
+let thrown: string | undefined
+try {
 switch (c.feed) {
   case 'postgres': {
     const { postgresGap } = await import('/tmp/app/src/lib/dashboard/postgres.ts')
@@ -351,10 +465,25 @@ switch (c.feed) {
     value = await boardReleases({ vendor: args.vendor, product: args.product, biosVersion: args.bios_version })
     break
   }
+  case 'apple': {
+    if (args.os === 'macos') {
+      const { macosReleases } = await import('/tmp/app/src/lib/dashboard/macos-releases.ts')
+      value = await macosReleases(args.os_version, args.model)
+    } else {
+      const { iosReleases } = await import('/tmp/app/src/lib/dashboard/ios-releases.ts')
+      value = await iosReleases(args.os, args.os_version, args.model)
+    }
+    break
+  }
   case 'registration': {
     const { rdap } = await import('/tmp/app/src/modules/network/data/dns-registration.ts')
     value = await rdap(args.domain)
     break
   }
 }
-process.stdout.write(`${JSON.stringify({ ...c, now: NOW, asked, value })}\n`)
+} catch (e) {
+  // A collector that throws: the parity test expects no reply.
+  value = null
+  thrown = e instanceof Error ? e.message : String(e)
+}
+process.stdout.write(`${JSON.stringify({ ...c, now: NOW, asked, value, ...(thrown === undefined ? {} : { thrown }) })}\n`)

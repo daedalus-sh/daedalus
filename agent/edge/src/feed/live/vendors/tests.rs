@@ -70,6 +70,9 @@ impl Net for Recorded {
             body: body.iter().copied().take(limit).collect(),
         })
     }
+    fn pinned(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, Failure> {
+        self.fetch(url, timeout).map(|f| f.body)
+    }
     fn fetch(&self, url: &str, _timeout: Duration) -> Result<Fetched, Failure> {
         // Node asks GitHub for one page of sixty, the installer reader for
         // pages of thirty: the same rows, cut where the reader cuts them.
@@ -106,6 +109,9 @@ impl Net for Shared {
     }
     fn raw(&self, method: Method, url: &str, timeout: Duration) -> Result<Raw, Failure> {
         self.0.raw(method, url, timeout)
+    }
+    fn pinned(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, Failure> {
+        self.0.pinned(url, timeout)
     }
 }
 
@@ -180,6 +186,8 @@ fn allowed(name: &str) -> &'static [&'static str] {
         "postgres, three minors behind, one never released" => &["/behind"],
         // Node falls through to the Windows feeds for a Linux node.
         "browsers, linux" => &["/0/latest", "/0/source", "/1/latest", "/1/publishedAt"],
+        // Node drops a release whose title is a paragraph beside a note.
+        "apple, a Mac on the newest major" => &["/line"],
         _ => &[],
     }
 }
@@ -203,6 +211,11 @@ fn answers_what_node_answers() {
         }
         let entry = tally.entry(case.feed.clone()).or_default();
         entry.0 += 1;
+        // Node's collector threw: the reader answers nothing.
+        if case.value.is_null() && reply.is_none() {
+            entry.1 += 1;
+            continue;
+        }
         let Some(mut value) = reply else {
             failures.push(format!("{}: the reader answered nothing", case.name));
             continue;
@@ -236,7 +249,7 @@ fn answers_what_node_answers() {
         if case.divergence.is_some() == allow.is_empty() {
             failures.push(format!("{}: divergence not listed in allowed()", case.name));
         }
-        if differs.is_empty() && (extra.is_empty() || case.name == "browsers, linux") {
+        if differs.is_empty() && (extra.is_empty() || case.divergence.is_some()) {
             entry.1 += 1;
         } else {
             failures.push(format!(

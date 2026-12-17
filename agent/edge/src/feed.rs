@@ -373,6 +373,7 @@ pub fn check() -> io::Result<()> {
             "--game" => return game_check(rest),
             "--browsers" => return browser::check(rest),
             "--apple" => return apple::check(rest),
+            "--ask" => return live::ask(rest),
             _ => {}
         }
     }

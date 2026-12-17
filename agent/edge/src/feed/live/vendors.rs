@@ -10,13 +10,19 @@
 //! - `factorio`: the Factorio tab's `fetchFeed`, `chain`, `fetchChangelog`
 //!   and `factorioOptions`: Wube's release API, update graph, blog and wiki.
 //! - `registration`: `rdap(domain)`, the `.me` registry's RDAP record.
+//! - `apple`: `macosReleases(osVersion, target)` and `iosReleases(os,
+//!   osVersion, model)`: Apple's security table and pages, its version feed
+//!   (over Apple's pinned root) and its developer release notes.
 //!
 //! Every request goes through `Live::fetch`: fixed hosts, https only, no
 //! redirect, the body bounded, the provider's hourly allowance, and one
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
-use crate::feed::{board, browser, games, installers, postgres};
+use crate::feed::{
+    apple::{self, releases},
+    board, browser, games, installers, postgres,
+};
 use chrono::{DateTime, FixedOffset, Utc};
 use daedalus_queries::release::wire::{InstallerQuery, VendorQuery};
 use serde_json::{json, Value};
@@ -43,6 +49,13 @@ const BOARD_DEADLINE: Duration = Duration::from_secs(25);
 const INSTALLER_TTL: u64 = 15 * 60;
 const INSTALLER_DEADLINE: Duration = Duration::from_secs(15);
 
+/// A cold Apple list: the table, the feed and three pages per release, read
+/// a release to a thread as Node reads them together.
+const APPLE_DEADLINE: Duration = Duration::from_secs(20);
+/// `macosReleases` lists six of the running line, `iosReleases` eight.
+const MAC_LINE: usize = 6;
+const IOS_LISTED: usize = 8;
+
 const PG_DEADLINE: Duration = Duration::from_secs(15);
 const BROWSER_DEADLINE: Duration = Duration::from_secs(10);
 const GAMES_DEADLINE: Duration = Duration::from_secs(25);
@@ -59,6 +72,10 @@ pub(super) struct Caches {
     rdap: Swr<Vec<u8>>,
     installers: Swr<Value>,
     boards: Swr<(Vec<Value>, Option<String>, String)>,
+    apple_table: Swr<Vec<u8>>,
+    apple_feed: Swr<Vec<u8>>,
+    apple_notes: Swr<(String, Value)>,
+    apple_security: Swr<(Option<usize>, Option<String>)>,
 }
 
 impl Caches {
@@ -71,6 +88,10 @@ impl Caches {
             rdap: Swr::new(RDAP_TTL, RDAP_RETRY, STALE, 4),
             installers: Swr::new(INSTALLER_TTL, GAMES_RETRY, STALE, 32),
             boards: Swr::new(BOARD_TTL, PG_RETRY, STALE, 4),
+            apple_table: Swr::new(SIX_HOURS, PG_RETRY, STALE, 1),
+            apple_feed: Swr::new(SIX_HOURS, PG_RETRY, STALE, 1),
+            apple_notes: Swr::new(SIX_HOURS, PG_RETRY, STALE, 64),
+            apple_security: Swr::new(SIX_HOURS, PG_RETRY, STALE, 128),
         }
     }
 }
@@ -108,6 +129,11 @@ impl Live {
                 domain,
                 offset_minutes,
             } => self.registration(domain, *offset_minutes),
+            VendorQuery::Apple {
+                os,
+                os_version,
+                model,
+            } => self.apple(os, os_version, model.as_deref()),
         };
         value.ok_or(())
     }
@@ -302,6 +328,295 @@ impl Live {
             }))
         });
         value.ok().flatten().map(|v| (*v).clone()).ok_or(())
+    }
+}
+
+/// One release Apple's table lists, with what the reader adds to it.
+struct Enriched {
+    /// False when the security page did not answer: `macosReleases` then
+    /// throws, `iosReleases` reads it as nothing counted.
+    answered: bool,
+    notes_url: Option<String>,
+    notes: Value,
+    cves: Option<usize>,
+    note: Option<String>,
+}
+
+impl Live {
+    /// `macosReleases` or `iosReleases`, by the system the machine runs.
+    fn apple(&self, os: &str, os_version: &str, model: Option<&str>) -> Option<Value> {
+        let name = match os {
+            "macos" => "macOS",
+            "ios" => "iOS",
+            "ipados" => "iPadOS",
+            "watchos" => "watchOS",
+            _ => return None,
+        };
+        if os_version.len() > 64 || model.is_some_and(|m| m.len() > 64) {
+            return None;
+        }
+        let deadline = Instant::now() + APPLE_DEADLINE;
+        let checked = (self.wall)().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        let (version, build) = releases::split_running(os_version);
+        let rows = self.apple_rows(os, name, deadline);
+        if os == "macos" {
+            self.macos(rows, version, build, model, checked, deadline)
+        } else {
+            Some(self.ios(os, rows, version, build, model, checked, deadline))
+        }
+    }
+
+    /// The table's rows for one system, or why Node's read throws.
+    fn apple_rows(&self, os: &str, name: &str, deadline: Instant) -> Result<Vec<Value>, String> {
+        let why = std::sync::Mutex::new(None);
+        let html = self
+            .vendors
+            .apple_table
+            .get("", &self.now, || {
+                Ok(match self.fetch(apple::TABLE, deadline) {
+                    Ok(f) => Some(f.body),
+                    Err(e) => {
+                        *why.lock().map_err(|_| ())? = Some(failed(&e, "support.apple.com"));
+                        None
+                    }
+                })
+            })
+            .map_err(|()| "fetch failed".to_owned())?;
+        let Some(html) = html else {
+            let why = why.into_inner().ok().flatten();
+            return Err(why.unwrap_or_else(|| "fetch failed".to_owned()));
+        };
+        std::str::from_utf8(&html)
+            .ok()
+            .and_then(|h| releases::table(os, h))
+            .ok_or_else(|| format!("the security table had no {name} rows"))
+    }
+
+    /// The version feed's set, or `None`: Node goes on without builds.
+    fn apple_feed(&self, set: &str, deadline: Instant) -> Option<releases::Feed> {
+        let bytes = self
+            .vendors
+            .apple_feed
+            .get("", &self.now, || Ok(self.pinned(apple::PMV, deadline).ok()))
+            .ok()??;
+        releases::feed(&bytes, set)
+    }
+
+    /// The release notes of a version's minor, else its major's.
+    fn apple_notes(&self, os: &str, version: &str, deadline: Instant) -> Option<(String, Value)> {
+        let pages = releases::notes_pages(os, version)?;
+        let key = pages.first()?.request.clone();
+        let notes = self
+            .vendors
+            .apple_notes
+            .get(&key, &self.now, || {
+                Ok(pages.iter().find_map(|page| {
+                    let body = self.body(&page.request, deadline)?;
+                    Some((page.url.clone(), releases::notes(&body)?))
+                }))
+            })
+            .ok()??;
+        Some((*notes).clone())
+    }
+
+    /// The security page's count and line; `None` where the read failed.
+    fn apple_security(
+        &self,
+        url: &str,
+        deadline: Instant,
+    ) -> Option<(Option<usize>, Option<String>)> {
+        let page = self
+            .vendors
+            .apple_security
+            .get(url, &self.now, || {
+                Ok(self
+                    .body(url, deadline)
+                    .and_then(|b| String::from_utf8(b).ok())
+                    .map(|h| releases::security_page(&h)))
+            })
+            .ok()??;
+        Some((*page).clone())
+    }
+
+    /// Notes and security for each row, a row to a thread.
+    fn enrich(&self, os: &str, rows: &[&Value], deadline: Instant) -> Vec<Enriched> {
+        std::thread::scope(|s| {
+            let handles: Vec<_> = rows
+                .iter()
+                .map(|r| {
+                    s.spawn(move || {
+                        let version = r["version"].as_str().unwrap_or_default();
+                        let notes =
+                            self.apple_notes(os, &releases::feed_version(version), deadline);
+                        let security = match r["url"].as_str() {
+                            Some(url) => self.apple_security(url, deadline),
+                            None => Some((None, None)),
+                        };
+                        let answered = security.is_some();
+                        let (cves, note) = security.unwrap_or((None, None));
+                        let (notes_url, notes) = match notes {
+                            Some((u, n)) => (Some(u), n),
+                            None => (None, json!([])),
+                        };
+                        Enriched {
+                            answered,
+                            notes_url,
+                            notes,
+                            cves,
+                            note,
+                        }
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join().unwrap_or(Enriched {
+                        answered: false,
+                        notes_url: None,
+                        notes: json!([]),
+                        cves: None,
+                        note: None,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn macos(
+        &self,
+        rows: Result<Vec<Value>, String>,
+        version: String,
+        build: Option<String>,
+        target: Option<&str>,
+        checked: String,
+        deadline: Instant,
+    ) -> Option<Value> {
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(why) => {
+                return Some(json!({
+                    "running":{"version":version,"build":build,"name":null},
+                    "line":[],"next":null,"checkedAt":checked,"source":apple::TABLE,
+                    "error":format!("Apple\u{2019}s release table did not answer: {why}"),
+                }))
+            }
+        };
+        let feed = self.apple_feed("macOS", deadline);
+        let major = |v: &Value| releases::parts(v["version"].as_str().unwrap_or_default())[0];
+        let mine = releases::parts(&version)[0];
+        let name = rows
+            .iter()
+            .find(|r| major(r) == mine)
+            .map(|r| r["name"].clone());
+        let newer: Vec<&Value> = rows
+            .iter()
+            .filter(|r| {
+                releases::compare(r["version"].as_str().unwrap_or_default(), &version).is_gt()
+            })
+            .collect();
+        let desc = |of: i64| {
+            let mut v: Vec<&Value> = newer.iter().copied().filter(|r| major(r) == of).collect();
+            v.sort_by(|a, b| {
+                releases::compare(
+                    b["version"].as_str().unwrap_or_default(),
+                    a["version"].as_str().unwrap_or_default(),
+                )
+            });
+            v
+        };
+        let mut wanted: Vec<&Value> = desc(mine).into_iter().take(MAC_LINE).collect();
+        let line_len = wanted.len();
+        let next = desc(mine + 1).into_iter().next();
+        wanted.extend(next);
+        // Node's Promise.all: one security page that does not answer and
+        // the whole answer throws.
+        let enriched = self.enrich("macos", &wanted, deadline);
+        if enriched.iter().any(|e| !e.answered) {
+            return None;
+        }
+        let out: Vec<Value> = wanted
+            .iter()
+            .zip(enriched)
+            .map(|(r, e)| {
+                let v = r["version"].as_str().unwrap_or_default();
+                let build = feed.as_ref().and_then(|f| {
+                    let b: Vec<_> = releases::builds(f, v)?.iter().collect();
+                    releases::build_for(&b, target)
+                });
+                json!({"version":v,"name":r["name"],"build":build,"date":r["date"],
+                    "securityUrl":r["url"],"cves":e.cves,
+                    "securityNote":e.note.map_or_else(|| r["note"].clone(), Value::from),
+                    "notesUrl":e.notes_url,"notes":e.notes})
+            })
+            .collect();
+        let (line, next) = out.split_at(line_len);
+        Some(json!({
+            "running":{"version":version,"build":build,"name":name},
+            "line":line,"next":next.first(),"checkedAt":checked,"source":apple::TABLE,"error":null,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ios(
+        &self,
+        os: &str,
+        rows: Result<Vec<Value>, String>,
+        version: String,
+        build: Option<String>,
+        model: Option<&str>,
+        checked: String,
+        deadline: Instant,
+    ) -> Value {
+        let mut rows = match rows {
+            Ok(rows) => rows,
+            Err(why) => {
+                return json!({
+                    "os":os,"current":{"version":version,"build":build},"latest":null,
+                    "behind":0,"releases":[],"checkedAt":checked,"source":apple::TABLE,
+                    "error":format!("Apple\u{2019}s release table did not answer: {why}"),
+                })
+            }
+        };
+        let v = |r: &Value| r["version"].as_str().unwrap_or_default().to_owned();
+        rows.sort_by(|a, b| releases::compare(&v(b), &v(a)));
+        let newer: Vec<&Value> = rows
+            .iter()
+            .filter(|r| releases::compare(&v(r), &version).is_gt())
+            .collect();
+        let feed = self.apple_feed("iOS", deadline);
+        let listed: Vec<&Value> = newer.iter().copied().take(IOS_LISTED).collect();
+        let out: Vec<Value> = listed
+            .iter()
+            .zip(self.enrich(os, &listed, deadline))
+            .map(|(r, e)| {
+                let version = v(r);
+                let build = releases::ios_build_for(
+                    feed.as_ref().and_then(|f| releases::builds(f, &version)),
+                    os,
+                    model,
+                );
+                let note = e.note.or_else(|| r["note"].as_str().map(str::to_owned));
+                json!({"version":version,"build":build,"date":r["date"],"notesUrl":e.notes_url,
+                    "securityUrl":r["url"],"cves":e.cves,
+                    "summary":releases::summary(e.cves, note),"notes":e.notes})
+            })
+            .collect();
+        json!({
+            "os":os,"current":{"version":version,"build":build},
+            "latest":rows.first().map(v),"behind":newer.len(),"releases":out,
+            "checkedAt":checked,"source":apple::TABLE,"error":null,
+        })
+    }
+}
+
+/// Why a read failed, as Node's error reads: undici's "fetch failed", or
+/// the reader's own allowance.
+fn failed(f: &super::Failure, host: &str) -> String {
+    match f {
+        super::Failure::Quota(_) => format!("the reader's allowance for {host} is spent"),
+        _ => "fetch failed".to_owned(),
     }
 }
 

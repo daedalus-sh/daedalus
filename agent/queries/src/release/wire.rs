@@ -97,6 +97,15 @@ pub enum VendorQuery {
         product: Option<String>,
         bios_version: Option<String>,
     },
+    /// `macosReleases(osVersion, target)` for `macos`, `iosReleases(os,
+    /// osVersion, model)` for `ios`, `ipados` and `watchos`: what the machine
+    /// reports, its version (with the build in parentheses or not) and its
+    /// board target or device model.
+    Apple {
+        os: String,
+        os_version: String,
+        model: Option<String>,
+    },
     /// `rdap(domain)`: the applied base domain.
     Registration {
         domain: String,
