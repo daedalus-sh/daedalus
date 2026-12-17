@@ -97,6 +97,12 @@ CREATE TABLE IF NOT EXISTS deploy_deployments (
   image_created_at INTEGER
 ) STRICT;
 CREATE INDEX IF NOT EXISTS deploy_deployments_app ON deploy_deployments (app_id, started_at);
+-- Named locks: one holder at a time, taken over once its time is up.
+CREATE TABLE IF NOT EXISTS deploy_locks (
+  name TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  taken_at INTEGER NOT NULL
+) STRICT;
 ";
 
 /// The queue's ledger over one connection the controller owns.
@@ -506,6 +512,63 @@ impl Ledger {
             "UPDATE deploy_requests SET outcome = ?5
              WHERE principal = ?1 AND operation = ?2 AND target = ?3 AND key = ?4",
             params![key.principal, key.operation, key.target, key.key, outcome],
+        )?;
+        Ok(())
+    }
+
+    /// Take the lock `name` for `holder` when it is free, or when its holder
+    /// has had it for `limit_ms` or longer (the holder then finds it gone at
+    /// its next `holds_lock`). None: taken. Some: the current hold's start.
+    /// One IMMEDIATE transaction, so two connections cannot both take it.
+    pub fn take_lock(
+        &mut self,
+        name: &str,
+        holder: &str,
+        now: i64,
+        limit_ms: i64,
+    ) -> Result<Option<i64>> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let held: Option<i64> = tx
+            .query_row(
+                "SELECT taken_at FROM deploy_locks WHERE name = ?1",
+                params![name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let answer = match held {
+            Some(taken_at) if now - taken_at < limit_ms => Some(taken_at),
+            _ => {
+                tx.execute(
+                    "INSERT INTO deploy_locks (name, holder, taken_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (name) DO UPDATE SET holder = ?2, taken_at = ?3",
+                    params![name, holder, now],
+                )?;
+                None
+            }
+        };
+        tx.commit()?;
+        Ok(answer)
+    }
+
+    pub fn holds_lock(&self, name: &str, holder: &str) -> Result<bool> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT 1 FROM deploy_locks WHERE name = ?1 AND holder = ?2",
+                params![name, holder],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// Release `name` if `holder` still has it; a taken-over hold is left.
+    pub fn release_lock(&mut self, name: &str, holder: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM deploy_locks WHERE name = ?1 AND holder = ?2",
+            params![name, holder],
         )?;
         Ok(())
     }

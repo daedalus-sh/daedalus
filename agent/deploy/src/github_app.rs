@@ -15,10 +15,12 @@
 //! The private key, the two secrets and the code pass through here only on
 //! their way to the seal: no answer, error or log line carries them.
 //!
-//! Node serializes finishing with an in-process lock that a waiter may take
-//! over after two minutes. Core is the one writer, so the controller runs one
-//! finish at a time and there is no lock to take over (`unknown`, Node's
-//! answer for a superseded holder, does not arise).
+//! Finishing runs one at a time, as Node's in-process lock makes it: read,
+//! compare and consume the creation record must not interleave between two
+//! callbacks. The lock is the ledger's (`deploy_locks`, `FINISH_LOCK`), so it
+//! holds across connections too. A holder gets `FINISH_LOCK_MS`; after that a
+//! waiting callback takes it over, and the old holder, checking before each
+//! side effect, stops with `unknown` instead of acting on what it had.
 use crate::decode::{self, js_len, DecodeError};
 use crate::js;
 use serde::{Deserialize, Serialize};
@@ -33,6 +35,12 @@ const PEM_HEAD: &str = "-----BEGIN RSA PRIVATE KEY-----";
 const PEM_FOOT: &str = "-----END RSA PRIVATE KEY-----";
 const PEM_MAX: usize = 16_384;
 const REASON_MAX: usize = 240;
+/// Node's `FINISH_LOCK_MS`: how long a finish may hold the lock.
+pub const FINISH_LOCK_MS: i64 = 120_000;
+/// The ledger lock's name.
+pub const FINISH_LOCK: &str = "github-app-finish";
+/// A waiter looks again this often (Node wakes on the release itself).
+pub const FINISH_POLL_MS: i64 = 100;
 
 /// lib/github-app.ts `GITHUB_APP_PERMISSIONS`, in its order.
 pub const PERMISSIONS: [(&str, &str); 8] = [
@@ -177,6 +185,14 @@ pub trait GithubAppHost {
     ) -> Result<Result<String, String>, Threw>;
     fn installation(&mut self) -> Done<Snapshot>;
     fn log(&mut self, line: &str);
+    /// `Ledger::take_lock(FINISH_LOCK, holder, now, FINISH_LOCK_MS)`.
+    fn take_finish(&mut self, holder: &str, now: i64) -> Done<Option<i64>>;
+    /// `Ledger::holds_lock(FINISH_LOCK, holder)`.
+    fn holds_finish(&mut self, holder: &str) -> Done<bool>;
+    /// `Ledger::release_lock(FINISH_LOCK, holder)`.
+    fn release_finish(&mut self, holder: &str) -> Done<()>;
+    /// Block for `ms` milliseconds.
+    fn sleep(&mut self, ms: i64);
 }
 
 /// `Result<T>` as lib/result.ts writes it.
@@ -854,8 +870,48 @@ fn apply_app(
         .unwrap_or_else(|Threw| Err("The Apply could not be requested.".into())))
 }
 
-/// The callback's work, once the gate named the actor.
+fn superseded() -> Finish {
+    failed(
+        "unknown",
+        "held the finish lock past its time limit; a later callback took it over",
+    )
+}
+
+/// Wait for the finish lock and take it; the answer is the holder's token.
+fn acquire_finish(host: &mut dyn GithubAppHost) -> Done<String> {
+    let holder = host.random_state();
+    loop {
+        let now = host.now();
+        match host.take_finish(&holder, now)? {
+            None => return Ok(holder),
+            // Bounded both ways, as Node's: never a spin, never past a hold.
+            Some(taken_at) => host.sleep(
+                (taken_at + FINISH_LOCK_MS - now)
+                    .clamp(1, FINISH_LOCK_MS)
+                    .min(FINISH_POLL_MS),
+            ),
+        }
+    }
+}
+
+/// The callback's work, once the gate named the actor: under the finish
+/// lock (`finishAppCreation`).
 pub fn finish(host: &mut dyn GithubAppHost, actor: &str, code: &str, state: &str) -> Done<Finish> {
+    let holder = acquire_finish(host)?;
+    let result = finish_held(host, actor, code, state, &holder);
+    let released = host.release_finish(&holder);
+    let result = result?;
+    released?;
+    Ok(result)
+}
+
+fn finish_held(
+    host: &mut dyn GithubAppHost,
+    actor: &str,
+    code: &str,
+    state: &str,
+    holder: &str,
+) -> Done<Finish> {
     let Some(record) = host.read(Key::Creation)?.as_ref().and_then(creation_of) else {
         return Ok(failed(
             "state-mismatch",
@@ -881,6 +937,9 @@ pub fn finish(host: &mut dyn GithubAppHost, actor: &str, code: &str, state: &str
         ));
     }
     // A match, and only a match, consumes it, before the code is exchanged.
+    if !host.holds_finish(holder)? {
+        return Ok(superseded());
+    }
     host.delete(Key::Creation)?;
     if !code_shape(code) {
         return Ok(failed("conversion-failed", "GitHub sent no usable code"));
@@ -893,6 +952,9 @@ pub fn finish(host: &mut dyn GithubAppHost, actor: &str, code: &str, state: &str
         ));
     }
     let prior = existing.map(|e| e.id);
+    if !host.holds_finish(holder)? {
+        return Ok(superseded());
+    }
     let c = match convert(host, code) {
         Ok(c) => c,
         Err((code, reason)) => return Ok(failed(code, reason)),
@@ -921,12 +983,18 @@ pub fn finish(host: &mut dyn GithubAppHost, actor: &str, code: &str, state: &str
         Ok(s) => s,
         Err(reason) => return Ok(failed("seal-failed", format!("{}: {reason}", c.app.slug))),
     };
+    if !host.holds_finish(holder)? {
+        return Ok(superseded());
+    }
     match apply_app(host, actor, &ciphertext, &c.app, prior)? {
         Ok(id) => {
             host.delete(Key::PendingApply)?;
             Ok(Finish::Created { id })
         }
         Err(reason) => {
+            if !host.holds_finish(holder)? {
+                return Ok(superseded());
+            }
             let pending = PendingApply {
                 ciphertext,
                 github: c.app,

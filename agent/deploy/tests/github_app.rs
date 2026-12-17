@@ -8,7 +8,10 @@ use daedalus_deploy::github_app::{
     SiteGithub, Snapshot, Threw, TrustHost, TrustedAccount,
 };
 use daedalus_deploy::js;
+use daedalus_deploy::ledger::Ledger;
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier, Mutex};
 
 fn exchanges() -> Vec<Value> {
     let raw = include_str!("../fixtures/github-app.json")
@@ -62,11 +65,21 @@ fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
 }
 
+type DuringConvert = Box<dyn FnMut(&mut Ledger) + Send>;
+
 struct Fake {
     w: Value,
     store: Map<String, Value>,
     calls: Vec<Value>,
     log: Vec<String>,
+    /// For the lock tests: a store several callbacks share, the ledger
+    /// (its own connection) that holds the finish lock, this callback's
+    /// holder token, and what to do while GitHub converts the code.
+    shared: Option<Arc<Mutex<Map<String, Value>>>>,
+    ledger: Option<Ledger>,
+    holder: Option<String>,
+    during_convert: Option<DuringConvert>,
+    converts: Arc<AtomicUsize>,
 }
 
 fn key(k: Key) -> String {
@@ -84,6 +97,11 @@ impl Fake {
             store: w["store"].as_object().unwrap().clone(),
             calls: Vec::new(),
             log: Vec::new(),
+            shared: None,
+            ledger: None,
+            holder: None,
+            during_convert: None,
+            converts: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
@@ -93,6 +111,9 @@ impl GithubAppHost for Fake {
         self.w["now"].as_i64().unwrap()
     }
     fn random_state(&mut self) -> String {
+        if let Some(h) = &self.holder {
+            return h.clone();
+        }
         URL_SAFE_NO_PAD.encode([self.w["seed"].as_u64().unwrap() as u8; 32])
     }
     fn site_owner(&mut self) -> String {
@@ -105,16 +126,25 @@ impl GithubAppHost for Fake {
         if self.w["storeThrows"] == true {
             return Err(Threw);
         }
+        if let Some(s) = &self.shared {
+            return Ok(s.lock().unwrap().get(&key(k)).cloned());
+        }
         Ok(self.store.get(&key(k)).cloned())
     }
     fn write(&mut self, k: Key, value: Value) -> Done<()> {
         self.calls.push(json!({ "write": key(k) }));
-        self.store.insert(key(k), value);
+        match &self.shared {
+            Some(s) => s.lock().unwrap().insert(key(k), value),
+            None => self.store.insert(key(k), value),
+        };
         Ok(())
     }
     fn delete(&mut self, k: Key) -> Done<()> {
         self.calls.push(json!({ "delete": key(k) }));
-        self.store.remove(&key(k));
+        match &self.shared {
+            Some(s) => s.lock().unwrap().remove(&key(k)),
+            None => self.store.remove(&key(k)),
+        };
         Ok(())
     }
     fn committed_site(&mut self) -> Done<Option<SiteGithub>> {
@@ -150,6 +180,10 @@ impl GithubAppHost for Fake {
         })
     }
     fn convert(&mut self, code: &str) -> Conversion {
+        self.converts.fetch_add(1, Ordering::SeqCst);
+        if let (Some(f), Some(l)) = (&mut self.during_convert, &mut self.ledger) {
+            f(l);
+        }
         self.calls.push(json!({
             "post": format!(
                 "https://api.github.com/app-manifests/{}/conversions",
@@ -204,6 +238,30 @@ impl GithubAppHost for Fake {
     }
     fn log(&mut self, line: &str) {
         self.log.push(line.to_owned());
+    }
+    // Without a ledger (the recorded replays) the lock is always free.
+    fn take_finish(&mut self, holder: &str, now: i64) -> Done<Option<i64>> {
+        match &mut self.ledger {
+            Some(l) => l
+                .take_lock(gh::FINISH_LOCK, holder, now, gh::FINISH_LOCK_MS)
+                .map_err(|_| Threw),
+            None => Ok(None),
+        }
+    }
+    fn holds_finish(&mut self, holder: &str) -> Done<bool> {
+        match &self.ledger {
+            Some(l) => l.holds_lock(gh::FINISH_LOCK, holder).map_err(|_| Threw),
+            None => Ok(true),
+        }
+    }
+    fn release_finish(&mut self, holder: &str) -> Done<()> {
+        match &mut self.ledger {
+            Some(l) => l.release_lock(gh::FINISH_LOCK, holder).map_err(|_| Threw),
+            None => Ok(()),
+        }
+    }
+    fn sleep(&mut self, ms: i64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms as u64));
     }
 }
 
@@ -380,4 +438,167 @@ fn the_key_input_holds_nodes_limits() {
         gh::key_input(&json!({"pem": "p", "webhookSecret": "w".repeat(1025), "clientSecret": "c"}));
     assert_eq!(secret.unwrap_err().path, "webhookSecret");
     assert!(gh::key_input(&json!({"pem": "p", "webhookSecret": "w"})).is_err());
+}
+
+// ── the finish lock ──────────────────────────────────────────────────────
+
+fn created_world() -> (Value, String) {
+    let x = exchanges()
+        .into_iter()
+        .find(|x| x["op"] == "callback" && x["case"] == "creates")
+        .unwrap();
+    (
+        x["input"]["world"].clone(),
+        x["input"]["args"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// A ledger file several connections open, as the controller's would be.
+fn ledger_file(name: &str) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join(format!(
+        "deploy-lock-{name}-{}-{:?}.sqlite",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_file(&p);
+    p
+}
+
+fn racer(
+    w: &Value,
+    store: &Arc<Mutex<Map<String, Value>>>,
+    db: &std::path::Path,
+    holder: &str,
+    converts: &Arc<AtomicUsize>,
+) -> Fake {
+    let mut f = Fake::new(w);
+    f.shared = Some(store.clone());
+    f.ledger = Some(Ledger::open(rusqlite::Connection::open(db).unwrap()).unwrap());
+    f.holder = Some(holder.into());
+    f.converts = converts.clone();
+    // Hold the lock long enough for the other callback to arrive.
+    f.during_convert = Some(Box::new(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(300))
+    }));
+    f
+}
+
+/// Two callbacks for the one creation at the same moment, each on its own
+/// connection: one completes, the other finds the record consumed, and
+/// GitHub's code is exchanged once.
+#[test]
+fn two_concurrent_finishes_complete_once() {
+    let (w, query) = created_world();
+    let db = ledger_file("race");
+    let store = Arc::new(Mutex::new(w["store"].as_object().unwrap().clone()));
+    let converts = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(Barrier::new(2));
+    let actor = w["gate"]["value"].as_str().unwrap().to_owned();
+    let runs: Vec<_> = ["one", "two"]
+        .into_iter()
+        .map(|holder| {
+            let mut h = racer(&w, &store, &db, holder, &converts);
+            let (gate, query, actor) = (gate.clone(), query.clone(), actor.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                let location = gh::callback(&mut h, Some(&actor), &query);
+                (location, h.log)
+            })
+        })
+        .collect();
+    let mut got: Vec<_> = runs.into_iter().map(|r| r.join().unwrap()).collect();
+    got.sort();
+    assert_eq!(
+        got.iter().map(|g| g.0.as_str()).collect::<Vec<_>>(),
+        [
+            "/settings?tab=integrations&github=created",
+            "/settings?tab=integrations&github=failed&reason=state-mismatch",
+        ],
+        "{got:?}"
+    );
+    assert!(got[1].1[0].contains("no creation record"), "{got:?}");
+    assert_eq!(converts.load(Ordering::SeqCst), 1);
+    // Both released: the next finish takes the lock at once.
+    let l = Ledger::open(rusqlite::Connection::open(&db).unwrap()).unwrap();
+    assert!(!l.holds_lock(gh::FINISH_LOCK, "one").unwrap());
+    assert!(!l.holds_lock(gh::FINISH_LOCK, "two").unwrap());
+    let _ = std::fs::remove_file(&db);
+}
+
+/// A hold past FINISH_LOCK_MS is taken over; one still inside it is waited on.
+#[test]
+fn a_stale_hold_is_taken_over() {
+    let (w, query) = created_world();
+    let now = w["now"].as_i64().unwrap();
+    let mut l = Ledger::in_memory().unwrap();
+    assert_eq!(
+        l.take_lock(
+            gh::FINISH_LOCK,
+            "old",
+            now - gh::FINISH_LOCK_MS,
+            gh::FINISH_LOCK_MS
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        l.take_lock(gh::FINISH_LOCK, "x", now - 1, gh::FINISH_LOCK_MS)
+            .unwrap(),
+        Some(now - gh::FINISH_LOCK_MS)
+    );
+    let mut h = Fake::new(&w);
+    h.ledger = Some(l);
+    h.holder = Some("new".into());
+    let actor = w["gate"]["value"].as_str().unwrap().to_owned();
+    assert_eq!(
+        gh::callback(&mut h, Some(&actor), &query),
+        "/settings?tab=integrations&github=created"
+    );
+    let l = h.ledger.as_ref().unwrap();
+    assert!(!l.holds_lock(gh::FINISH_LOCK, "old").unwrap());
+    assert!(!l.holds_lock(gh::FINISH_LOCK, "new").unwrap());
+}
+
+/// A holder whose lock was taken over while GitHub answered stops before
+/// its next effect: no Apply and no pending record (the seal, as in Node,
+/// changes nothing and runs before the check), `unknown` in the log.
+#[test]
+fn a_superseded_holder_stops() {
+    let (w, query) = created_world();
+    let now = w["now"].as_i64().unwrap();
+    let mut h = Fake::new(&w);
+    h.ledger = Some(Ledger::in_memory().unwrap());
+    h.holder = Some("slow".into());
+    h.during_convert = Some(Box::new(move |l| {
+        let later = now + gh::FINISH_LOCK_MS;
+        assert_eq!(
+            l.take_lock(gh::FINISH_LOCK, "later", later, gh::FINISH_LOCK_MS)
+                .unwrap(),
+            None
+        );
+    }));
+    let actor = w["gate"]["value"].as_str().unwrap().to_owned();
+    assert_eq!(
+        gh::callback(&mut h, Some(&actor), &query),
+        "/settings?tab=integrations&github=failed&reason=unknown"
+    );
+    assert!(
+        h.log[0].contains("a later callback took it over"),
+        "{:?}",
+        h.log
+    );
+    assert!(
+        !h.calls
+            .iter()
+            .any(|c| c.get("apply").is_some() || c.get("write").is_some()),
+        "{:?}",
+        h.calls
+    );
+    // The new holder keeps its lock: the old one released only its own.
+    assert!(h
+        .ledger
+        .as_ref()
+        .unwrap()
+        .holds_lock(gh::FINISH_LOCK, "later")
+        .unwrap());
 }
