@@ -144,8 +144,24 @@ pub struct Preview {
 /// the caller. A rejected input yields no replacement bytes, even on an
 /// unrelated Apply.
 pub fn preview(rows: &Value, committed: Option<&[u8]>) -> Option<Preview> {
-    let wanted = Document::desired(rows)?;
-    let text = String::from_utf8(wanted.bytes()?).ok()?;
+    compare(rows, committed).ok()
+}
+
+/// Separate bad resolved inputs (no comparison possible) from a committed
+/// file that cannot be replaced (report a blocker in the combined preview).
+pub(super) enum Invalid {
+    Desired,
+    Committed,
+}
+
+pub(super) fn compare(rows: &Value, committed: Option<&[u8]>) -> Result<Preview, Invalid> {
+    let wanted = Document::desired(rows).ok_or(Invalid::Desired)?;
+    let text =
+        String::from_utf8(wanted.bytes().ok_or(Invalid::Desired)?).map_err(|_| Invalid::Desired)?;
+    diff(wanted, text, committed).ok_or(Invalid::Committed)
+}
+
+fn diff(wanted: Document, text: String, committed: Option<&[u8]>) -> Option<Preview> {
     if committed == Some(text.as_bytes()) || (committed.is_none() && wanted.nodes.is_empty()) {
         return Some(Preview {
             text,

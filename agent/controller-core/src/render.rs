@@ -482,6 +482,66 @@ mod tests {
         "cloudflare":{"accountId":"one","zoneId":"two","tunnelId":"three"}})
     }
     #[test]
+    fn combined_preview_keeps_busy_first_and_never_echoes_invalid_inputs() {
+        use preview::{apply, NodesFile, Snapshot};
+        let mut draft = fixture();
+        draft["mail"]["sender"] = json!("private-draft");
+        let before = fixture();
+        let empty = json!([]);
+        let moved = Default::default();
+        let snapshot = || Snapshot {
+            committed: Some(&before),
+            desired: &draft,
+            records: &empty,
+            manifest: &empty,
+            secrets_moved: &moved,
+            machines: &empty,
+            nodes_file: NodesFile::Read(b"private-machine"),
+            running: Some("building"),
+        };
+        let result = apply(snapshot()).unwrap();
+        assert_eq!(result.site, ["mail.sender"]);
+        assert_eq!(result.changed.len(), 2);
+        assert_eq!(result.changed[0].name, "site");
+        assert_eq!(result.changed[1].name, "nodes");
+        assert!(result.changed[1].fields[0].starts_with("Invalid or unsupported"));
+        assert_eq!(
+            result.blocked.as_deref(),
+            Some("an apply is already running (building)")
+        );
+        for phase in [None, Some("private-status")] {
+            let result = apply(Snapshot {
+                running: phase,
+                ..snapshot()
+            })
+            .unwrap();
+            assert!(result.blocked.is_some());
+            assert!(!serde_json::to_string(&result).unwrap().contains("private-"));
+        }
+        assert!(apply(Snapshot {
+            desired: &Value::Null,
+            ..snapshot()
+        })
+        .is_none());
+        assert!(apply(Snapshot {
+            records: &json!([{}]),
+            ..snapshot()
+        })
+        .is_none());
+        assert!(apply(Snapshot {
+            manifest: &json!([{"name":"a"},{"name":"a"}]),
+            ..snapshot()
+        })
+        .is_none());
+        assert!(apply(Snapshot {
+            machines: &json!([{}]),
+            nodes_file: NodesFile::Unreadable,
+            ..snapshot()
+        })
+        .is_none());
+    }
+
+    #[test]
     fn preview_compares_decoded_values_before_output_normalization() {
         let mut before = fixture();
         before["modules"] = json!({"hiddenProjects":{"demo":["a","b"]}});

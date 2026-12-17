@@ -1,12 +1,18 @@
 //! Site preview uses decoded values before rendering sorts or deduplicates
 //! arrays. Keys in a map have no order. The result follows the existing UI.
-use super::{decode_site, Value};
+use super::{decode_site, nodes, registry, Site, Value};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod labels;
 
 /// Report only editable field names. No access, validation of business
 /// rules or authority to replace a file is implied by this comparison.
 pub fn changes(committed: &Value, desired: &Value) -> Option<Vec<&'static str>> {
-    let a = decode_site(committed)?;
-    let b = decode_site(desired)?;
+    Some(fields(&decode_site(committed)?, &decode_site(desired)?))
+}
+
+fn fields(a: &Site, b: &Site) -> Vec<&'static str> {
     let mut changed = Vec::new();
     macro_rules! compare {
         ($label:literal, $($part:ident).+) => {
@@ -46,5 +52,133 @@ pub fn changes(committed: &Value, desired: &Value) -> Option<Vec<&'static str>> 
     compare!("modules.players", modules.players);
     compare!("modules.hiddenProjects", modules.hidden_projects);
     compare!("github.trustedAccounts", github.trusted_accounts);
-    Some(changed)
+    changed
+}
+
+/// A read error is distinct from confirmed absence, including on empty sites.
+pub enum NodesFile<'a> {
+    Missing,
+    Read(&'a [u8]),
+    Unreadable,
+}
+
+/// Resolved inputs to the comparison. App rows use the registry renderer's
+/// projection. The adapter supplies only names for the separate secrets diff.
+/// A missing site means no committed baseline, as in siteEdit. Invalid
+/// documents and failed reads must never be passed as an absent baseline.
+pub struct Snapshot<'a> {
+    pub committed: Option<&'a Value>,
+    pub desired: &'a Value,
+    pub records: &'a Value,
+    pub manifest: &'a Value,
+    pub secrets_moved: &'a BTreeSet<String>,
+    pub machines: &'a Value,
+    pub nodes_file: NodesFile<'a>,
+    /// Phase from an already reconciled running status, None otherwise.
+    pub running: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+pub struct Change {
+    pub name: String,
+    pub fields: Vec<String>,
+}
+
+/// The public Apply preview. The browser bar uses just changed, plus the
+/// separately read status. Do not log previews or use them as write authority.
+#[derive(Serialize)]
+pub struct Preview {
+    pub changed: Vec<Change>,
+    pub site: Vec<&'static str>,
+    pub blocked: Option<String>,
+}
+
+const UNREADABLE: &str = "Cannot read nodes.json. Check file access before applying.";
+const INVALID: &str =
+    "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
+
+/// None means the comparison failed. Do not substitute an empty preview.
+pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
+    let mut manifest = BTreeMap::new();
+    for entry in input.manifest.as_array()? {
+        let name = entry["name"].as_str()?;
+        if manifest.insert(name, entry).is_some() {
+            return None;
+        }
+    }
+    let mut changed = Vec::new();
+    let mut seen = BTreeSet::new();
+    for row in input.records.as_array()? {
+        if row["managedInNix"].as_bool()? {
+            continue;
+        }
+        let name = row["name"].as_str()?;
+        if name.is_empty() || !seen.insert(name) {
+            return None;
+        }
+        let fields = registry::changes(
+            row,
+            manifest.get(name).copied(),
+            input.secrets_moved.contains(name),
+        )?;
+        if !fields.is_empty() {
+            changed.push(Change {
+                name: name.into(),
+                fields: fields.into_iter().map(String::from).collect(),
+            });
+        }
+    }
+
+    let desired = decode_site(input.desired)?;
+    let mut site = Vec::new();
+    if let Some(committed) = input.committed {
+        let before = decode_site(committed)?;
+        site = fields(&before, &desired);
+        if !site.is_empty() {
+            changed.push(Change {
+                name: "site".into(),
+                fields: labels::bar(&before, &desired, &site),
+            });
+        }
+    }
+
+    let file = match input.nodes_file {
+        NodesFile::Read(bytes) => Some(bytes),
+        NodesFile::Missing | NodesFile::Unreadable => None,
+    };
+    let comparison = nodes::compare(input.machines, file);
+    let warning = match comparison {
+        Err(nodes::Invalid::Desired) => return None,
+        _ if matches!(input.nodes_file, NodesFile::Unreadable) => Some(UNREADABLE),
+        Err(nodes::Invalid::Committed) => Some(INVALID),
+        Ok(diff) => {
+            if diff.changed {
+                changed.push(Change {
+                    name: "nodes".into(),
+                    fields: diff.fields,
+                });
+            }
+            None
+        }
+    };
+    if let Some(reason) = warning {
+        changed.push(Change {
+            name: "nodes".into(),
+            fields: vec![reason.into()],
+        });
+    }
+    // Only echo known host phases. Never expose arbitrary status text.
+    let blocked = match input.running {
+        Some(
+            phase @ ("" | "waiting" | "validating" | "writing" | "committing" | "building"
+            | "switching" | "testing" | "pushing" | "rebuilding"),
+        ) => Some(format!("an apply is already running ({phase})")),
+        Some(_) => Some("an apply is already running".into()),
+        None => warning.map(String::from),
+    };
+    Some(Preview {
+        changed,
+        site,
+        blocked,
+    })
 }
