@@ -28,6 +28,9 @@ let
     claudeUnit
     imageDir
     rootSocket
+    mkAgent
+    haveGithubApp
+    githubAppField
     ;
 
   # The adapter cannot inherit any controller or root code. Keep its
@@ -191,6 +194,33 @@ let
       "updates.nixos_release"
     ];
   feedsDir = "/run/daedalus-feeds-ipc";
+  # The reader's GitHub grant (host/feeds-grant.sh): read-only, one public
+  # repository, its own directory, mounted into daedalus-feeds alone. Only
+  # where the App's key is on the box; elsewhere the reader is anonymous.
+  feedGrant = feedReader && haveGithubApp;
+  feedGrantDir = "/run/daedalus-feeds-grant";
+  feedGrantScript = mkAgent {
+    name = "daedalus-feeds-grant";
+    runtimeInputs = [
+      pkgs.openssl
+      pkgs.curl
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.gnused # gh_redact
+    ];
+    vars = {
+      PEM = config.sops.secrets."github-app-pem".path;
+      CLIENT_ID = githubAppField "clientId";
+      OWNER = githubAppField "owner";
+      OWNER_ID = config.fleet.github.expectedOwnerId;
+      OUT_DIR = feedGrantDir;
+      READER_UID = feedsUser.host;
+    };
+    files = [
+      ./host/github-lib.sh
+      ./host/feeds-grant.sh
+    ];
+  };
   inherit (config.fleet.daedalus) indexerComparison;
   indexerDir = "/run/daedalus-indexer-ipc";
   indexerPlan = config.fleet.networkPlan.daedalus-indexer;
@@ -547,6 +577,8 @@ in
     ++ lib.optional indexerComparison (serverDir indexerUser indexerDir)
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
     ++ lib.optional feedReader (serverDir feedsUser feedsDir)
+    # Root's alone to write; the reader traverses it to its one file.
+    ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
 
     assertions = [
@@ -748,13 +780,63 @@ in
           cmd = [ "--feed-reader" ];
           inherit (feedsUser) user;
           networkVariant = "ordinary";
-          volumes = [ "${feedsDir}:/run/feeds:rw" ];
+          volumes = [
+            "${feedsDir}:/run/feeds:rw"
+          ]
+          ++ lib.optional feedGrant "${feedGrantDir}:/run/grant:ro";
           extraOptions = edgeOptions "--check-feeds";
         };
       })
     ];
 
     fleet.monitoredJobs.daedalus-controller = { };
+
+    # The feed reader's grant (host/feeds-grant.sh opens with what it is and
+    # why). Root, because the key is root's; never ordered before the reader,
+    # which reads anonymously until a grant is there.
+    systemd.services.daedalus-feeds-grant = lib.mkIf feedGrant {
+      description = "Mint the feed reader's read-only GitHub grant";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      serviceConfig = (import ../../platform/lib/hardening-lib.nix).hardening // {
+        Type = "oneshot";
+        ExecStart = "${feedGrantScript}/bin/daedalus-feeds-grant";
+        # Four GitHub calls at 15 s each, and two revocations.
+        TimeoutStartSec = "3min";
+        UMask = "0077";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ReadWritePaths = [ feedGrantDir ];
+        PrivateDevices = true;
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+          "AF_INET6"
+        ];
+        RestrictNamespaces = true;
+        SystemCallArchitectures = "native";
+        # CHOWN hands the file to the reader; DAC_READ_SEARCH reads it back
+        # (the throttle, the token kept through an outage, the revocation).
+        CapabilityBoundingSet = [
+          "CAP_CHOWN"
+          "CAP_DAC_READ_SEARCH"
+        ];
+      };
+    };
+    # A grant lives GitHub's hour; every 20 minutes leaves the reader one
+    # with 40 left. Monotonic, so never on the hour.
+    systemd.timers.daedalus-feeds-grant = lib.mkIf feedGrant {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "2min";
+        OnUnitActiveSec = "20min";
+      };
+    };
+    # A rotated key mints the next grant at once.
+    sops.secrets = lib.mkIf feedGrant {
+      "github-app-pem".restartUnits = [ "daedalus-feeds-grant.service" ];
+    };
+    fleet.monitoredJobs.daedalus-feeds-grant = lib.mkIf feedGrant { };
 
     # Every machine's metrics, through the controller: one target, each
     # series labelled with its machine.

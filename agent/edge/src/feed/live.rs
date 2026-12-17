@@ -25,6 +25,7 @@ use std::{
 };
 
 mod gap;
+mod grant;
 mod nixos;
 mod swr;
 #[cfg(test)]
@@ -167,6 +168,16 @@ pub(super) trait Net: Send + Sync {
         let _ = (url, timeout);
         Err(Failure::Invalid)
     }
+    /// A GET to `api.github.com` with the feed grant's token (`grant.rs`).
+    fn fetch_as(
+        &self,
+        url: &str,
+        timeout: Duration,
+        token: &str,
+    ) -> Result<Fetched, grant::Refusal> {
+        let _ = (url, timeout, token);
+        Err(grant::Refusal::Failed(Failure::Invalid))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Method {
@@ -246,6 +257,14 @@ impl Net for Https {
         }
         super::apple::pinned(url, timeout).ok_or(Failure::Unavailable)
     }
+    fn fetch_as(
+        &self,
+        url: &str,
+        timeout: Duration,
+        token: &str,
+    ) -> Result<Fetched, grant::Refusal> {
+        grant::get(url, timeout, token)
+    }
 }
 
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
@@ -265,6 +284,7 @@ pub(super) struct Live {
     newer: Swr<u64>,
     manuals: Swr<(Vec<Section>, bool)>,
     vendors: vendors::Caches,
+    grant: grant::Grants,
 }
 
 fn epoch() -> u64 {
@@ -289,6 +309,7 @@ impl Live {
             newer: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 64),
             manuals: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
             vendors: vendors::Caches::new(),
+            grant: grant::Grants::disk(),
         })
     }
 
@@ -296,6 +317,9 @@ impl Live {
     /// before `deadline`. A quota reply pauses the provider; so does a
     /// successful one that spent the last request of GitHub's window.
     fn fetch(&self, url: &str, deadline: Instant) -> Result<Fetched, Failure> {
+        if let Some(result) = self.granted(url, deadline) {
+            return result;
+        }
         let (index, now, timeout) = self.admit(url, deadline)?;
         let result = self.net.fetch(url, timeout);
         let pause = match &result {
@@ -364,7 +388,7 @@ impl Live {
             return None;
         }
         let reply = match serde_json::from_slice::<Request>(request).ok()? {
-            Request::Notes(query) => serde_json::to_vec(&self.notes(&query).ok()?),
+            Request::Notes(query) => serde_json::to_vec(&self.noted(self.notes(&query).ok()?)),
             Request::Nixos(query) => serde_json::to_vec(&self.nixos(&query).ok()?),
             Request::Vendor(query) => serde_json::to_vec(&self.vendor(&query).ok()?),
             Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
@@ -381,6 +405,7 @@ impl Live {
             gap: None,
             build: None,
             repo: None,
+            anonymous: None,
         };
         // (binding, the repo the row names, branch, version, revision)
         let (source, repo, branch, version, revision) = match &q.manual {
@@ -445,6 +470,7 @@ impl Live {
                 gap: None,
                 build: Some(build),
                 repo: Some(repo),
+                anonymous: None,
             });
         }
         let gap = if source.kind == catalog::Kind::Postgres {
@@ -463,6 +489,7 @@ impl Live {
             gap: Some(gap),
             build: None,
             repo: Some(repo),
+            anonymous: None,
         })
     }
 

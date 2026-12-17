@@ -267,6 +267,11 @@ export type UpdateNotes = {
   build: CommitGap | null
   /** The repo the notes came from, for the "we read this" line. */
   repo: string | null
+  /**
+   * Set by the Rust feed reader alone: why this row's GitHub reads went
+   * without its read-only grant (agent/edge/src/feed/live/grant.rs).
+   */
+  anonymous?: string
 }
 
 /** `container` is a container name or a manual pin's id; manual ids win. */

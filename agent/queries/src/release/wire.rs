@@ -157,6 +157,12 @@ pub struct UpdateNotes {
     pub gap: Option<VersionGap>,
     pub build: Option<CommitGap>,
     pub repo: Option<String>,
+    /// Why the GitHub reads behind this row go without the feed reader's
+    /// grant (refused, expired, revoked, its allowance spent). Absent when
+    /// the grant carries them, and on a box that gives the reader none; Node
+    /// never sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anonymous: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,11 +312,20 @@ mod tests {
                 note: None,
             }),
             repo: Some("o/r".into()),
+            anonymous: None,
         };
         assert_eq!(
             serde_json::to_string(&row).unwrap(),
             r#"{"container":"c","gap":null,"build":{"running":"abcdef0","builtOn":null,"behind":[],"note":null},"repo":"o/r"}"#
         );
+        // Only a row whose GitHub reads went without the grant says so.
+        let said = UpdateNotes {
+            anonymous: Some("why".into()),
+            ..row
+        };
+        let bytes = serde_json::to_string(&said).unwrap();
+        assert!(bytes.ends_with(r#","repo":"o/r","anonymous":"why"}"#));
+        assert_eq!(serde_json::from_str::<UpdateNotes>(&bytes).unwrap(), said);
         let card = NixosRelease::export_missing("2026-01-01T00:00:00.000Z".into());
         assert_eq!(
             serde_json::to_string(&card).unwrap(),

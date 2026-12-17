@@ -713,6 +713,132 @@ for scenario in ok reader-failed revoke-failed; do
   check "Actions always cleans up and propagates status ($scenario)" 'actions_case "$scenario" "GET POST GET READ DELETE"'
 done
 
+
+# The feed reader's grant (host/feeds-grant.sh), the real script with
+# stubbed signing and HTTP: what it publishes, what it refuses and revokes.
+# GitHub answers by scenario; `trace` records each call, DELETEs by the
+# token they carry.
+echo "# feeds-grant"
+fg_case() (
+  local scenario="$1"
+  local run="$T/fg-$scenario"
+  rm -rf -- "$run"
+  mkdir -p "$run/tmp" "$run/out"
+  : >"$run/trace"
+  : >"$run/pem"
+  if [ -n "${2-}" ]; then
+    printf '%s' "$2" >"$run/out/feeds.json"
+    chmod 0400 "$run/out/feeds.json"
+  fi
+  cat >"$run/stubs.sh" <<EOF
+RUN='$run'
+SCENARIO='$scenario'
+EOF
+  cat >>"$run/stubs.sh" <<'EOF'
+gh_jwt() { printf 'mock.jwt.signature'; }
+gh_api() {
+  local who=app
+  grep -q 'Bearer probe-secret' "$3" && who=probe
+  grep -q 'Bearer grant-secret' "$3" && who=grant
+  grep -q 'Bearer old-secret' "$3" && who=old
+  printf '%s:%s:%s\n' "$1" "$2" "$who" >>"$RUN/trace"
+  GH_STATUS=200
+  case "$1 $2 $who" in
+  'GET /app/installations?per_page=100 app')
+    jq -n --arg s "$SCENARIO" '[{id:99, account:{login:"Example",id:12}, permissions:{metadata:"read",contents:"read",checks:"write"}}]
+      | if $s=="suspended" then .[0].suspended_at="today" else . end' >"$GH_TMP/body"
+    ;;
+  'POST /app/installations/99/access_tokens app')
+    GH_STATUS=201
+    if jq -e '. == {permissions:{metadata:"read"}}' "$4" >/dev/null; then
+      jq -n '{token:"probe-secret",expires_at:(now+3600|todateiso8601),permissions:{metadata:"read"}}' >"$GH_TMP/body"
+      return 0
+    fi
+    jq -e '. == {repository_ids:[45],permissions:{contents:"read",metadata:"read"}}' "$4" >/dev/null || return 1
+    if [ "$SCENARIO" = outage ]; then GH_STATUS=502; echo '{"message":"bad gateway"}' >"$GH_TMP/body"; return 0; fi
+    jq --arg s "$SCENARIO" '{token:"grant-secret",expires_at:(now+3600|todateiso8601),permissions,
+        repository_selection:"selected",repositories:[{id:45,private:false}]}
+      | if $s=="write" then .permissions.checks="write"
+        elif $s=="private" then .repositories[0].private=true
+        elif $s=="short" then .expires_at=(now+60|todateiso8601) else . end' "$4" >"$GH_TMP/body"
+    ;;
+  'GET /installation/repositories?per_page=100 probe')
+    jq -n --arg s "$SCENARIO" '{total_count:3,repositories:[
+        {id:40,private:true,owner:{id:12}},{id:50,private:false,owner:{id:12}},
+        {id:45,private:false,owner:{id:12}},{id:41,private:false,owner:{id:13}}]}
+      | if $s=="no-public" then .repositories |= map(.private=true) else . end' >"$GH_TMP/body"
+    ;;
+  'GET /installation/repositories?per_page=2 grant')
+    jq -n --arg s "$SCENARIO" '{total_count:1,repositories:[{id:45,private:false,owner:{id:12}}]}
+      | if $s=="reach" then .total_count=2 else . end' >"$GH_TMP/body"
+    ;;
+  'DELETE /installation/token '*) GH_STATUS=204 ;;
+  *) return 1 ;;
+  esac
+}
+EOF
+  agent "$run/fg.sh" "$(printf 'PEM=%q\nCLIENT_ID=c\nOWNER=Example\nOWNER_ID=12\nOUT_DIR=%q\nREADER_UID=%q' \
+    "$run/pem" "$run/out" "$(id -u)")" github-lib.sh
+  cat "$run/stubs.sh" "$HOST/feeds-grant.sh" >>"$run/fg.sh"
+  local rc=0
+  TMPDIR="$run/tmp" bash "$run/fg.sh" >"$run/log" 2>&1 || rc=$?
+  echo "$rc" >"$run/rc"
+)
+fg_trace() { tr '\n' ' ' <"$T/fg-$1/trace" | sed 's/ $//'; }
+fg_file() { jq -e "$2" "$T/fg-$1/out/feeds.json" >/dev/null 2>&1; }
+# Nothing secret in a log, nothing left in the temp dir, no stray file.
+fg_clean() {
+  ! grep -Eq 'secret|mock.jwt' "$T/fg-$1/log" && [ -z "$(ls -A "$T/fg-$1/tmp")" ] &&
+    [ "$(ls -A "$T/fg-$1/out")" = feeds.json ] && [ "$(stat -c %a "$T/fg-$1/out/feeds.json")" = 400 ]
+}
+LIST='GET:/app/installations?per_page=100:app POST:/app/installations/99/access_tokens:app GET:/installation/repositories?per_page=100:probe DELETE:/installation/token:probe POST:/app/installations/99/access_tokens:app'
+
+fg_case ok
+check "feeds-grant publishes a read-only grant on the lowest public repository" \
+  '[ "$(fg_trace ok)" = "$LIST GET:/installation/repositories?per_page=2:grant" ] && fg_clean ok &&
+   fg_file ok ".state==\"ok\" and .token==\"grant-secret\" and .repository=={id:45,private:false}
+     and .permissions=={contents:\"read\",metadata:\"read\"} and .expiresAt>now and .generation>0 and .installation==99" &&
+   [ "$(cat "$T/fg-ok/rc")" = 0 ] && [ "$(stat -c %u "$T/fg-ok/out/feeds.json")" = "$(id -u)" ]'
+
+for scenario in write private short; do
+  fg_case "$scenario"
+  check "feeds-grant revokes and refuses a $scenario grant" \
+    '[ "$(fg_trace "$scenario")" = "$LIST DELETE:/installation/token:grant" ] && fg_clean "$scenario" &&
+     fg_file "$scenario" ".state==\"refused\" and (has(\"token\")|not)" && [ "$(cat "$T/fg-$scenario/rc")" = 0 ]'
+done
+fg_case reach
+check "feeds-grant refuses a grant that reaches more than its repository" \
+  '[ "$(fg_trace reach)" = "$LIST GET:/installation/repositories?per_page=2:grant DELETE:/installation/token:grant" ] &&
+   fg_clean reach && fg_file reach ".state==\"refused\" and (.reason|test(\"more than one\")) and (has(\"token\")|not)"'
+fg_case no-public
+check "feeds-grant mints nothing without a public repository to bind to" \
+  '[ "$(fg_trace no-public)" = "GET:/app/installations?per_page=100:app POST:/app/installations/99/access_tokens:app GET:/installation/repositories?per_page=100:probe DELETE:/installation/token:probe" ] &&
+   fg_clean no-public && fg_file no-public ".state==\"refused\" and (.reason|test(\"no public repository\"))"'
+
+OLD_OK="$(jq -nc '{version:1,state:"ok",token:"old-secret",expiresAt:(now+3000|floor),generation:1,mintedAt:((now-1200)|todateiso8601)}')"
+OLD_SHORT="$(jq -nc '{version:1,state:"ok",token:"old-secret",expiresAt:(now+120|floor),generation:1,mintedAt:((now-3480)|todateiso8601)}')"
+fg_case ok "$OLD_OK"
+mv "$T/fg-ok" "$T/fg-rotate"
+check "feeds-grant revokes the previous grant once the next is published" \
+  '[ "$(fg_trace rotate)" = "$LIST GET:/installation/repositories?per_page=2:grant DELETE:/installation/token:old" ] &&
+   fg_clean rotate && fg_file rotate ".token==\"grant-secret\""'
+fg_case suspended "$OLD_OK"
+check "feeds-grant revokes the grant of a suspended installation" \
+  '[ "$(fg_trace suspended)" = "GET:/app/installations?per_page=100:app DELETE:/installation/token:old" ] &&
+   fg_clean suspended && fg_file suspended ".state==\"not-installed\" and (has(\"token\")|not)"'
+fg_case outage "$OLD_OK"
+check "an outage keeps a grant with time left, and records why" \
+  'fg_clean outage && fg_file outage ".state==\"ok\" and .token==\"old-secret\" and (.lastError.reason|test(\"502\"))" &&
+   ! grep -q "DELETE:/installation/token:old" "$T/fg-outage/trace"'
+mv "$T/fg-outage" "$T/fg-outage-kept"
+fg_case outage "$OLD_SHORT"
+check "an outage with no time left publishes the error, the old token revoked" \
+  'fg_clean outage && fg_file outage ".state==\"error\" and (has(\"token\")|not)" && grep -q "DELETE:/installation/token:old" "$T/fg-outage/trace"'
+THROTTLED="$(jq -nc '{version:1,state:"ok",token:"old-secret",expiresAt:(now+3000|floor),generation:1,mintedAt:(now|todateiso8601)}')"
+fg_case throttled "$THROTTLED"
+check "feeds-grant asks GitHub at most once a minute" \
+  '[ -z "$(fg_trace throttled)" ] && fg_file throttled ".token==\"old-secret\"" && [ "$(cat "$T/fg-throttled/rc")" = 0 ]'
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/register.out" 2>/dev/null || true
   cat "$T/nf.out" "$T/apply-core.out" 2>/dev/null || true

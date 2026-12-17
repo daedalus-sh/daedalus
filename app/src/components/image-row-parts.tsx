@@ -86,5 +86,10 @@ export function NotesPanel({ notes, hasNotes }: { notes: Notes | null; hasNotes:
     return <p className={EMPTY}>Reading the release notes…</p>
   }
 
-  return <Changelog gap={notes.data.gap} build={notes.data.build} span={12} />
+  return (
+    <>
+      {notes.data.anonymous !== undefined && <p className={NOTE}>{notes.data.anonymous}</p>}
+      <Changelog gap={notes.data.gap} build={notes.data.build} span={12} />
+    </>
+  )
 }
