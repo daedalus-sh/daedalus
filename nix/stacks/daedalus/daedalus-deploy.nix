@@ -117,6 +117,8 @@ in
                 DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;
                 DAEDALUS_DEPLOY_GITHUB_OWNER = config.fleet.github.owner;
                 DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
+                # The box builds' logs, which the app reads through its mount.
+                DAEDALUS_DEPLOY_BUILD_LOGS = config.fleet.builder.logDir;
                 DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
                   "host=postgres.${config.fleet.baseDomain}"
                   "port=5432"

@@ -27,6 +27,9 @@ pub struct Copy {
     /// Every build whose app is still registered, with deploys, in a ledger
     /// of its own (in memory: the copy stays the one record).
     pub ledger: Ledger,
+    /// The deploy platform's `settings` values by key (mirror.rs
+    /// `SETTINGS_KEYS`), as `ctx.store.read` returns them.
+    pub settings: HashMap<String, Value>,
 }
 
 impl Copy {
@@ -43,11 +46,12 @@ pub fn read(mirror: &mut Mirror) -> Result<Option<Copy>> {
         Table::AppTasks,
         Table::Builds,
         Table::Deployments,
+        Table::Settings,
     ];
     let Some((at, all)) = mirror.tables(&tables)? else {
         return Ok(None);
     };
-    let [apps, env, tasks, builds, deploys]: [Vec<String>; 5] = all
+    let [apps, env, tasks, builds, deploys, settings]: [Vec<String>; 6] = all
         .try_into()
         .map_err(|_| Error::source("projection: a table is missing"))?;
     let apps = registry(&apps, &env, &tasks)?;
@@ -60,7 +64,20 @@ pub fn read(mirror: &mut Mirror) -> Result<Option<Copy>> {
         .map(|text| deployment(&image(Table::Deployments, text)?))
         .collect::<Result<Vec<_>>>()?;
     ledger.insert_deployments(&deploys).map_err(Error::from)?;
-    Ok(Some(Copy { at, apps, ledger }))
+    let settings = settings
+        .iter()
+        .map(|text| {
+            let m = image(Table::Settings, text)?;
+            let r = Row(Table::Settings, &m);
+            Ok((r.text("key")?, r.get("value").clone()))
+        })
+        .collect::<Result<HashMap<_, _>>>()?;
+    Ok(Some(Copy {
+        at,
+        apps,
+        ledger,
+        settings,
+    }))
 }
 
 /// `listApps`: every app with its env and task rows by position, by name.

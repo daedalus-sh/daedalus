@@ -79,6 +79,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("builds.list", super::deploy::builds_list_entry),
     ("builds.builder_now", super::deploy::builder_now_entry),
     ("builds.build_app", super::deploy::build_app_entry),
+    ("builds.get", super::deploy::builds_get_entry),
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),

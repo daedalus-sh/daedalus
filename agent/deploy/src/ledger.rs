@@ -773,6 +773,31 @@ impl Ledger {
         rows.collect()
     }
 
+    /// The newest deploy of a digest (`deploymentOfDigest`): result, start
+    /// and HTTP code. The digest is matched as `sha256Digest` writes it. A
+    /// tie on the start is broken by id, where PostgreSQL leaves it open.
+    pub fn deployment_of_digest(
+        &self,
+        app_id: &str,
+        digest: &str,
+    ) -> Result<Option<crate::views::Deployment>> {
+        self.db
+            .query_row(
+                "SELECT result, started_at, http_code FROM deploy_deployments
+                 WHERE app_id = ?1 AND digest = ?2
+                 ORDER BY started_at DESC, id DESC LIMIT 1",
+                params![app_id, crate::deployments::sha256_digest(digest)],
+                |r| {
+                    Ok(crate::views::Deployment {
+                        result: r.get(0)?,
+                        started_at: crate::builds::iso(r.get(1)?),
+                        http_code: r.get(2)?,
+                    })
+                },
+            )
+            .optional()
+    }
+
     /// Delete deploys started before `older_than` (`pruneDeployments`).
     pub fn prune_deployments(&mut self, older_than: i64) -> Result<usize> {
         self.db.execute(
