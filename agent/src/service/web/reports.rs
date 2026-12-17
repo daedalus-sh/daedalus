@@ -297,7 +297,7 @@ pub(super) fn stringify(v: Option<&J>) -> String {
     }
     out
 }
-fn index_key(key: &[u16]) -> Option<u32> {
+pub(super) fn index_key(key: &[u16]) -> Option<u32> {
     let s = String::from_utf16(key).ok()?;
     let n: u32 = s.parse().ok()?;
     (n != u32::MAX && n.to_string() == s).then_some(n)

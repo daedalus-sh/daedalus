@@ -516,16 +516,26 @@ pub(super) fn aoe_history_entry(ctx: &Context, v: Value) -> Entry<'_> {
 pub(super) fn aoe_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move { aoe::aoe_match(ctx.feeds.as_deref(), aoe_key(v)?).await })
 }
-/// `obj({ key: str })`: other members are let through.
+/// A member of an `obj({...})` input: anything but an object is refused,
+/// and other members are let through.
+fn member_of<'a>(v: &'a Value, key: &str) -> Result<&'a Value, OpError> {
+    v.as_object()
+        .and_then(|o| o.get(key))
+        .ok_or(OpError::Invalid)
+}
+/// `obj({ key: str })`.
 fn aoe_key(v: Value) -> Result<String, OpError> {
-    #[derive(Deserialize)]
-    struct In {
-        key: Value,
-    }
-    match input::<In>(v)?.key {
-        Value::String(k) => Ok(k),
+    match member_of(&v, "key")? {
+        Value::String(k) => Ok(k.clone()),
         _ => Err(OpError::Invalid),
     }
+}
+pub(super) fn league_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(async move {
+        // `obj({ gameId: int })`.
+        let id = league::game_id(member_of(&v, "gameId")?).ok_or(OpError::Invalid)?;
+        league::league_match(ctx.feeds.as_deref(), id).await
+    })
 }
 pub(super) fn league_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
@@ -634,18 +644,26 @@ mod tests {
             .map(|t| t.as_str().unwrap().to_owned())
             .collect();
         let vendor = f["vendor"].as_str().unwrap().to_owned();
+        let strings = |name: &str| -> Vec<String> {
+            f[name]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let (games, frames) = (strings("gameImages"), strings("frameImages"));
         let changes: Vec<Change<'_>> = images
             .iter()
-            .map(|json| Change {
-                table: Table::LeagueLatest,
+            .map(|json| (Table::LeagueLatest, json))
+            .chain(nodes.iter().map(|json| (Table::Nodes, json)))
+            .chain(games.iter().map(|json| (Table::LeagueGames, json)))
+            .chain(frames.iter().map(|json| (Table::LeagueFrames, json)))
+            .map(|(table, json)| Change {
+                table,
                 json,
                 delete: false,
             })
-            .chain(nodes.iter().map(|json| Change {
-                table: Table::Nodes,
-                json,
-                delete: false,
-            }))
             .collect();
         daedalus_store::Store::open(&file)
             .unwrap()
@@ -695,6 +713,11 @@ mod tests {
                         "league.league_key" => league_key(input).await,
                         "league.screen" => league_screen(input).await,
                         "league.now" => league::league_now(None).await,
+                        "league.match" => {
+                            let id = league::game_id(member_of(&input, "gameId")?)
+                                .ok_or(OpError::Invalid)?;
+                            league::league_match(None, id).await
+                        }
                         other => panic!("{other}"),
                     }
                 })
@@ -708,6 +731,12 @@ mod tests {
                 &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
             )
             .unwrap();
+            // `keys` is each side's own, compared as `both` compares it.
+            if op == "league.match"
+                && super::super::machines::own_fields(op, &rust, node.as_bytes())
+            {
+                continue;
+            }
             assert_eq!(String::from_utf8_lossy(&rust), node, "{op} {name}");
         }
         let _ = std::fs::remove_dir_all(&dir);

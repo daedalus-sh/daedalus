@@ -8,9 +8,12 @@ use super::super::nodes::{all_rows, locale_cmp, prop, NodeRec};
 use super::super::operations::{OpError, Reply};
 use super::super::reports::{number, parse, stringify, J};
 use super::{vendor, Latest, Screen};
+
+mod game;
 use daedalus_queries::release::wire::VendorQuery;
 use daedalus_store::history::read::{Field, Reader};
 use daedalus_store::history::Table;
+pub(super) use game::{game_id, league_match};
 use serde_json::value::RawValue;
 use std::cmp::Ordering;
 use std::collections::HashMap;

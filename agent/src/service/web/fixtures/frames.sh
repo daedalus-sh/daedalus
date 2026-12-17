@@ -35,7 +35,10 @@ const data = (src: string) => ({ url: `data:text/javascript,${encodeURIComponent
 // The tables are the copy's: league_latest is read once, every write is dropped.
 const repo = `export const readLatest=async()=>globalThis.__latestRows
 export const putLatest=async()=>{}, ensureGame=async()=>({summary:{},startedAt:null}), updateGame=async()=>{}
-export const nextFrame=async()=>0, insertFrames=async()=>{}, prune=async()=>({frames:0,games:0})`
+export const nextFrame=async()=>0, insertFrames=async()=>{}, prune=async()=>({frames:0,games:0})
+export const getGame=async(id)=>globalThis.__games.find((r)=>r.gameId===id)
+export const framesOf=async(id,kind,key)=>globalThis.__frames.filter((f)=>f.gameId===id&&(kind===undefined||f.kind===kind)&&(key===undefined||f.key===key)).sort((a,b)=>a.n-b.n)
+export const frameKeys=async(id)=>{const m=new Map();for(const f of globalThis.__frames.filter((f)=>f.gameId===id)){const k=f.kind+"\\u0000"+f.key;const e=m.get(k)??{kind:f.kind,key:f.key,count:0,bytes:null};e.count++;if(f.body!==null)e.bytes=(e.bytes??0)+JSON.stringify(f.body).length;m.set(k,e)}return [...m.values()].reverse()}`
 const byParent: Record<string, Record<string, string>> = {
   '/core/league/ingest.ts': { './track': 'export const observe=()=>{}' },
   '/server/league.ts': {
@@ -198,6 +201,94 @@ for (const [name, input] of Object.entries(screenCases)) {
   cases.push({ op: 'league.screen', name, input, reply: await run(fetchLeagueScreenFn as never, input) })
 }
 cases.push({ op: 'league.now', name: 'all', input: null, reply: await run(fetchLeagueLiveFn as never, null) })
-process.stdout.write(`${JSON.stringify({ requestId, images, nodes, vendor, lines, connected: [A, B], cases }, null, 1)}\n`)
+
+// ── league.match: `readGame` over league_games and league_frames ──
+const { diff } = await import('/w/app/src/lib/league/diff.ts')
+const LIVE_KEY = '/liveclientdata/allgamedata'
+const player = (riotId: string, champ: string, team: string, kills: number, items: unknown[]) => ({
+  riotId, championName: champ, team, level: 6, scores: { kills, deaths: 1, assists: 2, creepScore: 40 + kills },
+  items, summonerSpells: {},
+})
+const live = (t: number, extra: number) => ({
+  activePlayer: { riotId: 'Zed#EUW', currentGold: 500 + t, level: 7 },
+  allPlayers: [
+    player('Zed#EUW', 'Ahri', 'ORDER', 1 + extra, [{ itemID: 3020, displayName: 'Boots', count: 1, price: 300, slot: 0 }]),
+    player('Foe#1', 'Zed', 'CHAOS', 2, [{ itemID: 1001, count: 2, price: 1, slot: 1 }]),
+    player('Mid#2', 'Lux', '100', 0, []),
+  ],
+  events: { Events: [{ EventID: 0, EventName: 'GameStart', EventTime: 0.1 }] },
+  gameData: { gameTime: t, gameMode: 'CLASSIC', mapName: 'Map11' },
+})
+const b0 = live(60.5, 0), b1 = live(75, 1), b2 = { ...live(90, 1), gameData: { gameTime: 90 } }
+const b3 = live(120, 2)
+const frameRows = [
+  { n: 0, kind: 'live', key: LIVE_KEY, full: true, body: b0 },
+  { n: 1, kind: 'live', key: LIVE_KEY, full: false, body: diff(b0, b1) },
+  { n: 2, kind: 'live', key: LIVE_KEY, full: false, body: diff(b1, b2) },
+  // Paths that reach nothing, an index past the end, a key into an array.
+  { n: 3, kind: 'live', key: LIVE_KEY, full: false, body: { set: [[['nope', 'x'], 1], [['allPlayers', 9], 1], [['allPlayers', '0'], 1], [['allPlayers', 0, 'level'], 11]], del: [['gameData', 'gameMode'], ['allPlayers', 1]] } },
+  { n: 4, kind: 'live', key: LIVE_KEY, full: true, body: null },
+  { n: 5, kind: 'live', key: LIVE_KEY, full: false, body: { set: [[['a'], 1]], del: [] } },
+  { n: 6, kind: 'live', key: LIVE_KEY, full: false, body: { set: [[[], b3]], del: [] } },
+  { n: 7, kind: 'lcu', key: '/lol-gameflow/v1/session', full: true, body: { phase: 'InProgress' } },
+  { n: 8, kind: 'lcu', key: '/lol-gameflow/v1/session', full: false, body: { set: [[['phase'], 'EndOfGame']], del: [] } },
+  { n: 9, kind: 'client', key: '', full: true, body: null },
+  { n: 10, kind: 'live', key: LIVE_KEY, full: false, body: diff(b3, { ...b3, gameData: { ...b3.gameData, gameTime: 130 } }) },
+]
+const detail = {
+  gameVersion: '16.23.843.1362',
+  teams: [{ teamId: 100, win: 'Fail', towerKills: 3, dragonKills: 1 }, { teamId: 200, win: 'Win', baronKills: 1 }, { teamId: 100, win: 'Win', towerKills: 4 }],
+  participantIdentities: [
+    { participantId: 1, player: { gameName: 'Zed', tagLine: 'EUW', puuid: 'p-1' } },
+    { participantId: 2, player: { summonerName: 'Old Name', puuid: 'p-2' } },
+    { participantId: 2, player: { gameName: 'Foe', puuid: 'p-2' } },
+  ],
+  participants: [
+    { participantId: 2, teamId: 100, championId: 238, stats: { kills: 4, deaths: 2, goldEarned: 9000.5, item0: 3020, item6: 3340, champLevel: 14, win: true } },
+    { participantId: 1, teamId: 200, championId: 103, stats: { kills: 7, assists: 3, totalMinionsKilled: 150, neutralMinionsKilled: 12, totalDamageDealtToChampions: 20000, visionScore: 30 } },
+    { participantId: 3, championId: 99, stats: { win: false, kills: 1 } },
+  ],
+}
+const gameRows = [
+  { game_id: 101, node_id: A, started_at: '2026-12-16T20:05:00.25+00:00', ended_at: null, updated_at: '2026-12-16T20:40:00+00:00',
+    summary: { champion: 'Ahri', championId: 103, result: 'win', '10': 'x' }, champ_select: { timer: { phase: 'FINALIZATION' }, myTeam: [] },
+    session: null, live: b3, eog: { gameLength: 1800 }, detail, timeline: { frames: [{ timestamp: 0 }] }, frames: 11 },
+  { game_id: 102, node_id: C, started_at: null, ended_at: '2026-12-15T10:00:00+00:00', updated_at: '2026-12-15T10:00:01+00:00',
+    summary: {}, champ_select: null, session: { gameData: {} }, live: null, eog: null, detail: { participants: [] }, timeline: null, frames: 0 },
+  { game_id: 103, node_id: null, started_at: null, ended_at: null, updated_at: '2026-12-14T10:00:00+00:00',
+    summary: { champion: null }, champ_select: null, session: null, live: { gameData: {} }, eog: null,
+    detail: { participants: [{ teamId: 300, stats: { win: true, kills: 2, goldEarned: 10 } }, {}], gameVersion: 'v16' }, timeline: null, frames: 0 },
+]
+const GAME_COLUMNS = ['game_id', 'node_id', 'started_at', 'ended_at', 'updated_at', 'summary', 'champ_select', 'session', 'live', 'eog', 'detail', 'timeline', 'frames']
+const FRAME_COLUMNS = ['game_id', 'n', 'at', 'kind', 'key', 'game_time', 'full', 'body']
+const gameImages = gameRows.map((r) => `{${GAME_COLUMNS.map((c) => `"${c}": ${jsonb((r as any)[c])}`).join(', ')}}`)
+// Out of `n` order, as the copy holds them in no order.
+const frameImages = [...frameRows].reverse().map((f) =>
+  `{${FRAME_COLUMNS.map((c) => `"${c}": ${jsonb(({ game_id: 101, at: '2026-12-16T20:06:00+00:00', game_time: null, ...f } as any)[c])}`).join(', ')}}`)
+const games = gameImages.map((t) => JSON.parse(t)).map((r) => ({
+  gameId: r.game_id, nodeId: r.node_id, startedAt: r.started_at === null ? null : new Date(r.started_at),
+  endedAt: r.ended_at === null ? null : new Date(r.ended_at), updatedAt: new Date(r.updated_at), summary: r.summary,
+  champSelect: r.champ_select, session: r.session, live: r.live, eog: r.eog, detail: r.detail, timeline: r.timeline, frames: r.frames,
+}))
+const frames = frameImages.map((t) => JSON.parse(t)).map((r) => ({ gameId: r.game_id, n: r.n, kind: r.kind, key: r.key, full: r.full, body: r.body }))
+g.__games = games
+g.__frames = frames
+const { fetchLeagueGameFn } = await import('/w/app/src/server/league.ts')
+const matchCases: Record<string, unknown> = {
+  replayed: { gameId: 101 },
+  extraMember: { gameId: 101, other: true },
+  noFrames: { gameId: 102 },
+  noNode: { gameId: 103 },
+  missing: { gameId: 999 },
+  idText: { gameId: '101' },
+  idFraction: { gameId: 101.5 },
+  idHuge: { gameId: 2 ** 60 },
+  inArray: [{ gameId: 101 }],
+  noId: {},
+}
+for (const [name, input] of Object.entries(matchCases)) {
+  cases.push({ op: 'league.match', name, input, reply: await run(fetchLeagueGameFn as never, input) })
+}
+process.stdout.write(`${JSON.stringify({ requestId, images, nodes, gameImages, frameImages, vendor, lines, connected: [A, B], cases }, null, 1)}\n`)
 TS
 echo "wrote $here/frames.json"
