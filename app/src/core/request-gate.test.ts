@@ -197,6 +197,17 @@ describe('what a proxied request reaches with no session', () => {
     expect(isOpen(req('/api/auth/callback/pocket-id'))).toBe(true)
   })
 
+  it('includes the controller’s own sign-in pages, read only, and nothing under them', () => {
+    for (const page of ['/access', '/access/', '/access/sign-in', '/access/setup']) {
+      expect(isOpen(req(page))).toBe(true)
+      expect(isOpen(req(page, {}, 'POST'))).toBe(false)
+    }
+    // The controller answers its endpoints itself; one that reaches this app
+    // (the door switched off) is not let through.
+    expect(isOpen(req('/access/api/session'))).toBe(false)
+    expect(isOpen(req('/access/people'))).toBe(false)
+  })
+
   it('is a POST to a server function, which gates itself', () => {
     expect(isOpen(req('/_serverFn/abc', {}, 'POST'))).toBe(true)
   })

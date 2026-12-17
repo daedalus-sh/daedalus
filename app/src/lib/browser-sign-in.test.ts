@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isAccessPage, people, post, readSession, session } from './browser-sign-in'
+
+const answer = (status: number, body: unknown, type = 'application/json') =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': type },
+  })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('the pages', () => {
+  it('are the three, and nothing under the endpoints', () => {
+    for (const p of ['/access', '/access/', '/access/sign-in', '/access/setup']) {
+      expect(isAccessPage(p)).toBe(true)
+    }
+    for (const p of ['/access/api/session', '/accessx', '/login', '/access/sign-in/x']) {
+      expect(isAccessPage(p)).toBe(false)
+    }
+  })
+})
+
+describe('the session', () => {
+  it('reads each state the controller gives', () => {
+    const limits = { maxSeconds: 28800, idleSeconds: 1800 }
+    expect(readSession({ signedIn: false, ownerExists: false, limits })).toEqual({
+      state: 'signed-out',
+      ownerExists: false,
+      limits,
+    })
+    expect(
+      readSession({
+        signedIn: true,
+        ownerExists: true,
+        limits,
+        username: 'ana',
+        role: 'owner',
+        expiresAt: 100,
+        idleAt: 50,
+      }),
+    ).toEqual({
+      state: 'signed-in',
+      username: 'ana',
+      role: 'owner',
+      expiresAt: 100,
+      idleAt: 50,
+      limits,
+    })
+  })
+
+  it('is off when what answered is not the door', async () => {
+    expect(readSession('<html>')).toEqual({ state: 'off' })
+    expect(readSession({ signedIn: true, role: 'root' })).toEqual({ state: 'off' })
+    // Switched off, the app's own gate answers: a page, or a redirect.
+    vi.stubGlobal('fetch', async () => answer(200, '<!doctype html>', 'text/html'))
+    expect(await session()).toEqual({ state: 'off' })
+    vi.stubGlobal('fetch', async () => answer(401, 'Unauthorized', 'text/plain'))
+    expect(await session()).toEqual({ state: 'off' })
+  })
+})
+
+describe('a POST', () => {
+  it('is same-origin JSON, and a refusal comes back in useAction’s shape', async () => {
+    const sent: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init)
+      return answer(401, { error: 'credentials', message: 'Wrong username or password.' })
+    })
+    expect(await post('sign-in', { username: 'ana', password: 'x' })).toEqual({
+      ok: false,
+      error: 'credentials',
+      reason: 'Wrong username or password.',
+    })
+    expect(sent[0]).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/json' },
+      body: '{"username":"ana","password":"x"}',
+    })
+  })
+
+  it('says the door is off when nothing of it answers', async () => {
+    vi.stubGlobal('fetch', async () => answer(404, '', 'text/plain'))
+    expect(await post('sign-out')).toMatchObject({ ok: false, error: 'off' })
+  })
+
+  it('lists people for an owner and refuses anyone else', async () => {
+    vi.stubGlobal('fetch', async () =>
+      answer(200, {
+        people: [
+          { username: 'ana', role: 'owner', disabled: false, sessions: 2 },
+          { username: 'odd', role: 'root' },
+        ],
+      }),
+    )
+    expect(await people()).toEqual([
+      { username: 'ana', role: 'owner', disabled: false, sessions: 2 },
+    ])
+    vi.stubGlobal('fetch', async () =>
+      answer(403, { error: 'forbidden', message: 'Only an owner can do that.' }),
+    )
+    expect(await people()).toMatchObject({ ok: false, error: 'forbidden' })
+  })
+})

@@ -99,7 +99,7 @@ impl Server {
         let scheme = access::scheme(&host, env::var("DAEDALUS_WEB_SCHEME").ok().as_deref())?;
         let origin = format!("{scheme}://{host}");
         let web = Arc::new(Web {
-            access: access::Gate::configured(&origin, &csp)?,
+            access: access::Gate::configured(&origin)?,
             origin,
             dispatch,
             site: env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from),
@@ -401,18 +401,16 @@ impl Web {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
                 let access = self.catalog.access(id).context("missing operation role")?;
-                // The controller's own sign-in (access.rs), when switched on:
-                // its session decides for the operations Rust serves, and a
-                // role it does not allow is refused whoever serves it.
+                // The controller's own sign-in (access.rs), when switched on,
+                // decides only the operations Rust serves. Every other one goes
+                // to Node unchanged, so a Pocket ID session keeps working there
+                // whatever role a session of ours carries.
                 let owner = self.owner(id);
-                if let Some(gate) = &self.access {
+                if let (Some(gate), Owner::Rust) = (&self.access, owner) {
                     match gate.decide(headers, access).await {
                         access::Decision::Absent => {}
                         access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
-                        access::Decision::Allowed if owner == Owner::Rust => {
-                            return self.answer(msg).await
-                        }
-                        access::Decision::Allowed => {}
+                        access::Decision::Allowed => return self.answer(msg).await,
                     }
                 }
                 match owner {

@@ -166,6 +166,20 @@ pub enum Refusal {
     Forbidden,
 }
 impl Refusal {
+    /// The word a client branches on; `sentence` is what a person reads.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Credentials => "credentials",
+            Self::Code => "code",
+            Self::OwnerExists => "owner-exists",
+            Self::UsernameTaken => "username-taken",
+            Self::InvalidUsername => "invalid-username",
+            Self::WeakPassword => "weak-password",
+            Self::LastOwner => "last-owner",
+            Self::NotFound => "not-found",
+            Self::Forbidden => "forbidden",
+        }
+    }
     pub fn sentence(&self) -> &'static str {
         match self {
             Self::Credentials => "Wrong username or password.",

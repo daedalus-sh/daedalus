@@ -3,16 +3,18 @@
 # stack; never imports its siblings.
 #
 # `fleet.daedalus.browserSignIn`:
-#   off        (the default) nothing changes: the controller serves
-#              /access/* as an app page and never creates the people tables
-#              in its store; Auth.js with Pocket ID and the break-glass local
-#              login stay the only ways in.
-#   alongside  the controller answers /access/* (sign-in, first-owner setup,
-#              sign-out, an owner's list of people) and its own session
-#              authorizes the operations Rust serves. Every other operation
-#              is still decided by Node's own sign-in, which keeps working.
-#              `daedalus-access-setup` on PATH mints the first owner's
-#              one-time code on the host.
+#   off        (the default) nothing changes: the controller hands
+#              /access/api/* to the app like any path and never creates the
+#              people tables in its store; Auth.js with Pocket ID and the
+#              break-glass local login stay the only ways in. The app's
+#              /access pages then say the sign-in is off.
+#   alongside  the controller answers /access/api/* (JSON: sign-in,
+#              first-owner setup, sign-out, an owner's list of people) for
+#              the app's pages at /access, /access/sign-in and /access/setup,
+#              and its own session decides the operations Rust serves. Every
+#              operation Node serves is still decided by Node's own sign-in,
+#              which keeps working. `daedalus-access-setup` on PATH mints the
+#              first owner's one-time code on the host.
 # Turning it back off restores the previous sign-in path; the tables stay
 # in the store, unread, for the next time.
 {
@@ -50,9 +52,10 @@ in
     description = ''
       The controller's own browser sign-in (a username and password per
       person, sessions kept in the controller's store), beside the control
-      plane's Pocket ID sign-in. `off` leaves it dormant; `alongside` serves
-      it at `/access/` and adds `daedalus-access-setup`, which mints the first
-      owner's one-time code on the host. Needs `privateWeb`.
+      plane's Pocket ID sign-in. `off` leaves it dormant; `alongside` answers
+      its JSON at `/access/api/` for the app's pages under `/access`, and adds
+      `daedalus-access-setup`, which mints the first owner's one-time code on
+      the host. Needs `privateWeb`.
     '';
   };
 

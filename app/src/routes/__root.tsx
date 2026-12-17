@@ -5,6 +5,7 @@ import { ErrorPanel, NotFoundPanel } from '../components/error'
 import { NAV_BOOT, THEME_BOOT } from '../components/shell/boot'
 import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
+import { isAccessPage } from '../lib/browser-sign-in'
 import { known } from '../lib/known'
 import { useResolvedScheme } from '../lib/scheme'
 import { SiteProvider } from '../lib/site-context'
@@ -43,11 +44,13 @@ export const Route = createRootRoute({
   // refreshed behind the page (lib/known.ts): a navigation never waits on
   // the shell it is already showing.
   //
-  // /login is the one page with no session behind it, so it gets none of that:
+  // /login is a page with no session behind it, so it gets none of that:
   // what the box runs is not for a visitor, and `modules: null` is the bare
-  // frame below. Only the palette and the identity the document needs.
+  // frame below. Only the palette and the identity the document needs. The
+  // controller's own sign-in pages (/access…, lib/browser-sign-in.ts) are the
+  // same: their session is the controller's, which this server never sees.
   loader: async ({ location }) =>
-    location.pathname === '/login'
+    location.pathname === '/login' || isAccessPage(location.pathname)
       ? { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
       : { ...(await known('shell', fetchShell)), account: fetchAccount() },
   head: () => ({

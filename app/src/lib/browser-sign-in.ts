@@ -1,0 +1,139 @@
+import { isRecord } from './is-record'
+
+// The controller's own browser sign-in (wave 6.4.2), from the browser. Rust
+// holds the people, the sessions and every check (agent/src/service/web/
+// access.rs); these pages only draw them. The calls go straight to the
+// controller's `/access/api/*` from the browser, never through a server
+// function: the session cookie is HttpOnly and the controller strips it
+// before anything reaches this server, so nothing here could read it.
+//
+// Dormant unless the host turns it on (fleet.daedalus.browserSignIn). Off,
+// the controller does not answer `/access/api/*` and the request lands on
+// this app's own gate instead, which redirects or refuses: `session()` then
+// says `off`, and the pages say so.
+
+/** The pages, open to a visitor with no session (core/request-gate.ts) and drawn in the bare frame. */
+export const ACCESS_PAGES = ['/access', '/access/', '/access/sign-in', '/access/setup'] as const
+
+export const isAccessPage = (pathname: string): boolean =>
+  (ACCESS_PAGES as readonly string[]).includes(pathname)
+
+export type Role = 'owner' | 'member' | 'guest'
+export const ROLES: readonly Role[] = ['owner', 'member', 'guest']
+
+export type Limits = { maxSeconds: number; idleSeconds: number }
+
+export type Session =
+  | { state: 'off' }
+  | { state: 'signed-out'; ownerExists: boolean; limits: Limits }
+  | {
+      state: 'signed-in'
+      username: string
+      role: Role
+      /** Unix seconds: the session ends then, however busy. */
+      expiresAt: number
+      /** Unix seconds: the session ends then unless it is used again. */
+      idleAt: number
+      limits: Limits
+    }
+
+export type Person = { username: string; role: Role; disabled: boolean; sessions: number }
+
+/** A refusal in the shape `useAction` shows (lib/result.ts). */
+export type Refused = { ok: false; reason: string; error: string }
+
+const API = '/access/api/'
+
+const isRole = (v: unknown): v is Role => v === 'owner' || v === 'member' || v === 'guest'
+
+const limitsOf = (v: unknown): Limits =>
+  isRecord(v) && typeof v.maxSeconds === 'number' && typeof v.idleSeconds === 'number'
+    ? { maxSeconds: v.maxSeconds, idleSeconds: v.idleSeconds }
+    : { maxSeconds: 8 * 3600, idleSeconds: 30 * 60 }
+
+/** What `/access/api/session` (or a sign-in's answer) says, read defensively. */
+export function readSession(v: unknown): Session {
+  if (!isRecord(v) || typeof v.signedIn !== 'boolean') return { state: 'off' }
+  const limits = limitsOf(v.limits)
+  if (!v.signedIn) return { state: 'signed-out', ownerExists: v.ownerExists === true, limits }
+  if (
+    typeof v.username !== 'string' ||
+    !isRole(v.role) ||
+    typeof v.expiresAt !== 'number' ||
+    typeof v.idleAt !== 'number'
+  ) {
+    return { state: 'off' }
+  }
+  return {
+    state: 'signed-in',
+    username: v.username,
+    role: v.role,
+    expiresAt: v.expiresAt,
+    idleAt: v.idleAt,
+    limits,
+  }
+}
+
+/** The controller's JSON, or null when what answered was not the door (it is off). */
+async function json(res: Response): Promise<unknown> {
+  if (res.type === 'opaqueredirect') return null
+  if (!(res.headers.get('content-type') ?? '').startsWith('application/json')) return null
+  return res.json().catch(() => null)
+}
+
+const refusal = (status: number, v: unknown): Refused =>
+  isRecord(v) && typeof v.error === 'string' && typeof v.message === 'string'
+    ? { ok: false, error: v.error, reason: v.message }
+    : status === 404 || v === null
+      ? {
+          ok: false,
+          error: 'off',
+          reason: 'Browser sign-in is not switched on for this controller.',
+        }
+      : { ok: false, error: 'unknown', reason: `The controller answered ${status}.` }
+
+/** Who this browser is to the controller. */
+export async function session(): Promise<Session> {
+  const res = await fetch(`${API}session`, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    cache: 'no-store',
+  })
+  return res.ok ? readSession(await json(res)) : { state: 'off' }
+}
+
+/** One POST to the door: its answer, or the refusal to show. */
+export async function post(path: string, body: Record<string, string> = {}): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const v = await json(res)
+  return res.ok && v !== null ? v : refusal(res.status, v)
+}
+
+/** Everyone, for an owner; the refusal for anyone else. */
+export async function people(): Promise<Person[] | Refused> {
+  const res = await fetch(`${API}people`, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    cache: 'no-store',
+  })
+  const v = await json(res)
+  if (!res.ok || !isRecord(v) || !Array.isArray(v.people)) return refusal(res.status, v)
+  return v.people.flatMap((p): Person[] =>
+    isRecord(p) && typeof p.username === 'string' && isRole(p.role)
+      ? [
+          {
+            username: p.username,
+            role: p.role,
+            disabled: p.disabled === true,
+            sessions: typeof p.sessions === 'number' ? p.sessions : 0,
+          },
+        ]
+      : [],
+  )
+}

@@ -1,5 +1,6 @@
 import { env } from '../host/env'
 import { safeEqual } from '../host/github-app-crypto'
+import { isAccessPage } from '../lib/browser-sign-in'
 import { provenByProxy } from './auth'
 import { openControllerRequest } from './bridge'
 
@@ -116,6 +117,9 @@ export function isOpen(request: Request): boolean {
   return (
     openControllerRequest(pathname, request.method) ||
     pathname === '/login' ||
+    // The controller's own sign-in pages: nothing in them until the browser
+    // asks the controller, which holds that session (lib/browser-sign-in.ts).
+    (READS.has(request.method) && isAccessPage(pathname)) ||
     pathname.startsWith('/api/auth/') ||
     selfAuthenticating(pathname) ||
     (request.method === 'POST' && pathname.startsWith('/_serverFn/'))
