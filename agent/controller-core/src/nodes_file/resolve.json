@@ -1,0 +1,315 @@
+{
+ "empty": {
+  "table": [],
+  "rows": [],
+  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": []\n}\n"
+ },
+ "hostnames": {
+  "table": [
+   {
+    "id": "0000000000000001",
+    "state": "approved",
+    "os": "macos",
+    "hostname": "Alex’s MacBook Pro (2)",
+    "policy": {}
+   },
+   {
+    "id": "0000000000000002",
+    "state": "approved",
+    "os": "windows",
+    "hostname": "Bob's  PC!!",
+    "policy": {}
+   },
+   {
+    "id": "0000000000000003",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "--Ünïcödé--Host--",
+    "policy": {}
+   },
+   {
+    "id": "0000000000000004",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA b-c",
+    "policy": {}
+   },
+   {
+    "id": "0000000000000005",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-y",
+    "policy": {}
+   },
+   {
+    "id": "0000000000000006",
+    "state": "approved",
+    "os": "macos",
+    "hostname": "MacBook Pro de Alex",
+    "policy": {}
+   }
+  ],
+  "rows": [
+   {
+    "id": "0000000000000001",
+    "name": "alexs-macbook-pro-2",
+    "os": "macos",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "0000000000000002",
+    "name": "bobs-pc",
+    "os": "windows",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "0000000000000003",
+    "name": "n-c-d-host",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "0000000000000004",
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "0000000000000005",
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "0000000000000006",
+    "name": "macbook-pro-de-alex",
+    "os": "macos",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   }
+  ],
+  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"0000000000000001\",\n      \"name\": \"alexs-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000002\",\n      \"name\": \"bobs-pc\",\n      \"os\": \"windows\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000003\",\n      \"name\": \"n-c-d-host\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000004\",\n      \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000005\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000006\",\n      \"name\": \"macbook-pro-de-alex\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+ },
+ "states": {
+  "table": [
+   {
+    "id": "000000000000000a",
+    "state": "revoked",
+    "os": "linux",
+    "hostname": "gone",
+    "policy": {}
+   },
+   {
+    "id": "000000000000000b",
+    "state": "pending",
+    "os": "linux",
+    "hostname": "waiting",
+    "policy": {}
+   },
+   {
+    "id": "000000000000000c",
+    "state": "approved",
+    "os": "ios",
+    "hostname": "iPhone",
+    "policy": {}
+   },
+   {
+    "id": "000000000000000d",
+    "state": "approved",
+    "os": "ipados",
+    "hostname": "iPad",
+    "policy": {}
+   },
+   {
+    "id": "000000000000000e",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "kept",
+    "policy": null
+   }
+  ],
+  "rows": [
+   {
+    "id": "000000000000000e",
+    "name": "kept",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   }
+  ],
+  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"000000000000000e\",\n      \"name\": \"kept\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+ },
+ "policies": {
+  "table": [
+   {
+    "id": "00000000000000f1",
+    "state": "approved",
+    "os": "windows",
+    "hostname": "SANTI-PC",
+    "policy": {
+     "name": "gaming-pc",
+     "providers": {
+      "lemonade": {
+       "offer": true
+      }
+     }
+    }
+   },
+   {
+    "id": "00000000000000f2",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "desk",
+    "policy": {
+     "providers": {
+      "lemonade": {
+       "port": 14000,
+       "offer": true,
+       "models": {
+        "m": {
+         "alias": "chat"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "00000000000000f3",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "quiet",
+    "policy": {
+     "providers": {
+      "lemonade": {
+       "port": 14001
+      }
+     }
+    }
+   },
+   {
+    "id": "00000000000000f4",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "other",
+    "policy": {
+     "displayName": "Shown",
+     "providers": {
+      "lemonade": {
+       "offer": false
+      },
+      "subgen": {
+       "offer": true
+      }
+     }
+    }
+   },
+   {
+    "id": "00000000000000f5",
+    "state": "approved",
+    "os": "linux",
+    "hostname": "nulls",
+    "policy": {
+     "name": null,
+     "providers": {
+      "lemonade": {
+       "port": null,
+       "offer": null
+      }
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "id": "00000000000000f1",
+    "name": "gaming-pc",
+    "os": "windows",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": true
+     }
+    }
+   },
+   {
+    "id": "00000000000000f2",
+    "name": "desk",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 14000,
+      "offer": true
+     }
+    }
+   },
+   {
+    "id": "00000000000000f3",
+    "name": "quiet",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 14001,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "00000000000000f4",
+    "name": "other",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   },
+   {
+    "id": "00000000000000f5",
+    "name": "nulls",
+    "os": "linux",
+    "providers": {
+     "lemonade": {
+      "port": 13305,
+      "offer": false
+     }
+    }
+   }
+  ],
+  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"00000000000000f1\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f2\",\n      \"name\": \"desk\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 14000\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f3\",\n      \"name\": \"quiet\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f4\",\n      \"name\": \"other\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f5\",\n      \"name\": \"nulls\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+ }
+}
