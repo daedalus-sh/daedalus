@@ -1,4 +1,4 @@
-//! Replay one complete, ordered League game from a single enrolled node.
+//! Validate Age of Empires operation batches and replay one complete, ordered League game from a single enrolled node.
 //! Frame numbers are global to the game. Deltas refer only to the previous
 //! body for their (kind, key). Never feed a filtered SQL result into this.
 use serde::Deserialize;
@@ -140,10 +140,60 @@ impl LeagueReplay {
     }
 }
 
+/// Validate before replacing any stored recording. The node hides other
+/// players' actions in ranked games without renumbering surviving actions.
+/// A zero first index means a complete replay starts here.
+pub fn aoe_batch(body: &Value) -> Result<&[Value], Error> {
+    fn index(value: &Value) -> Result<i32, Error> {
+        let n = value.as_f64().ok_or(Error::Invalid)?;
+        if n.fract() != 0.0 || !(0.0..i32::MAX as f64).contains(&n) {
+            return Err(Error::Invalid);
+        }
+        Ok(n as i32)
+    }
+    let first = index(&body["first"])?;
+    let ops = body["ops"].as_array().ok_or(Error::Invalid)?;
+    if ops.is_empty() || index(&ops[0]["i"])? != first {
+        return Err(Error::Invalid);
+    }
+    let mut prior = -1;
+    for op in ops {
+        let i = index(&op["i"])?;
+        if i <= prior {
+            return Err(Error::Invalid);
+        }
+        prior = i;
+    }
+    Ok(ops)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn ranked_operations_can_skip_but_never_rewind() {
+        for (first, indices, valid) in [
+            (0, json!([0, 2]), true),
+            (6, json!([6, 9, 10]), true),
+            (0, json!([]), false),
+            (0, json!([1]), false),
+            (0, json!([0, 0]), false),
+            (0, json!([0, 2, 1]), false),
+            (0, json!([0, 0.5]), false),
+            (0, json!([0, i32::MAX]), false),
+            (-1, json!([-1]), false),
+        ] {
+            let ops: Vec<_> = indices
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| json!({"i": i}))
+                .collect();
+            assert_eq!(aoe_batch(&json!({"first": first,"ops":ops})).is_ok(), valid);
+        }
+    }
+
     #[test]
     fn interleaved_keys_and_failed_rows_do_not_change_the_base() {
         let mut r = LeagueReplay::default();

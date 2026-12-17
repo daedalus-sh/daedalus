@@ -117,16 +117,16 @@ export async function held(key: string): Promise<Held | undefined> {
   return g
 }
 
-// The node numbers operations consecutively within each batch. In
-// particular, reject malformed resets before deleting a saved recording.
+// Ranked games withhold opponents' operations until the final replay.
+// Original indices can skip, but a reset must actually begin at zero.
 export function validBatch(first: number, ops: Op[]): boolean {
-  return (
-    Number.isInteger(first) &&
-    first >= 0 &&
-    ops.length > 0 &&
-    first + ops.length <= 2_147_483_647 &&
-    ops.every((op, i) => op?.i === first + i)
-  )
+  if (ops[0]?.i !== first || !Number.isInteger(first) || first < 0) return false
+  let prior = -1
+  for (const op of ops) {
+    if (!Number.isInteger(op?.i) || op.i <= prior || op.i >= 2_147_483_647) return false
+    prior = op.i
+  }
+  return true
 }
 
 async function handle(id: string, f: AoeFrame): Promise<void> {
