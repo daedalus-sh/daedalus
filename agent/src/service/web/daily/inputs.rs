@@ -638,9 +638,16 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
                     put(data, field, value.unwrap_or(Value::Null));
                 }
             }
-            _ => tracing::warn!(
+            Ok(Err(error)) => tracing::warn!(
                 input = spec.id,
                 source = spec.source,
+                error = format!("{error:#}"),
+                "tab input unavailable"
+            ),
+            Err(_) => tracing::warn!(
+                input = spec.id,
+                source = spec.source,
+                error = "no answer in 5 s",
                 "tab input unavailable"
             ),
         }
@@ -655,7 +662,12 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
         return "rust-failed";
     };
     let mut copy = node.clone();
-    match (spec.fill)(&mut copy, &path).await {
+    // Inside the comparison's own 10 s, so a read that hangs is logged as
+    // one rather than ending as a bare verdict.
+    let filled = timeout(Duration::from_secs(9), (spec.fill)(&mut copy, &path))
+        .await
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("no answer in 9 s")));
+    match filled {
         Ok(())
             if spec.fields.iter().all(|f| {
                 same(
@@ -668,7 +680,17 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
             "match"
         }
         Ok(()) => "mismatch",
-        Err(_) => "rust-failed",
+        // The error chain names the read and how it failed (the socket, the
+        // peer, the reply), never a value: no secret reaches it.
+        Err(error) => {
+            tracing::warn!(
+                input = id,
+                source = spec.source,
+                error = format!("{error:#}"),
+                "comparison read failed"
+            );
+            "rust-failed"
+        }
     }
 }
 

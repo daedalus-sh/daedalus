@@ -23,9 +23,16 @@ pub(super) const SOCKET: &str = "/run/queries/cloudflare.sock";
 /// One read's time, all of it: within the controller's five seconds a fill.
 const TIME: Duration = Duration::from_secs(4);
 /// The request headers the reader sends, and no other: `host`, what the
-/// client always sets, and the token.
+/// client always sets, and the token. `accept-encoding` is ureq's own when
+/// its gzip feature is on, which a build of the whole workspace turns on.
 #[cfg(test)]
-const SENT: [&str; 4] = ["host", "user-agent", "accept", "authorization"];
+const SENT: [&str; 5] = [
+    "host",
+    "user-agent",
+    "accept",
+    "accept-encoding",
+    "authorization",
+];
 
 #[derive(Default)]
 struct Binding {

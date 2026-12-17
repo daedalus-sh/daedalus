@@ -25,6 +25,11 @@ use tokio::{
 
 pub(super) const SOCKET: &str = "/run/queries/services.sock";
 
+/// How long one read may take before it answers `null`: inside the
+/// controller's 5 s for a filled input, and well inside the listener's 8 s,
+/// so a service that never answers is logged here rather than cut silently.
+const ANSWER: Duration = Duration::from_secs(4);
+
 #[derive(Default)]
 struct Binding {
     /// The only uid whose connections are answered: the controller's, as
@@ -137,7 +142,18 @@ async fn serve(
     let Some(read) = Read::decode(frame) else {
         return Ok(());
     };
-    let reply = answer(read, binding, address(read.service())).await;
+    let address = address(read.service());
+    let at = address.clone().unwrap_or_default();
+    let reply = match tokio::time::timeout(ANSWER, answer(read, binding, address)).await {
+        Ok(reply) => reply,
+        Err(_) => {
+            eprintln!(
+                "services: {read:?} at {at}: no answer in {} s",
+                ANSWER.as_secs()
+            );
+            read.project(None)
+        }
+    };
     if reply.len() > REPLY {
         return client.write_all(b"null").await;
     }
@@ -153,6 +169,7 @@ async fn answer(read: Read, binding: &Binding, address: Option<String>) -> Vec<u
         // request is the bare GET.
         Service::Exit(_) | Service::Intercept => {
             let body = outbound::get(&address, &address, read.path(), BODY, None).await;
+            unanswered(read, &address, body.is_none());
             return read.project(body.as_deref());
         }
         Service::Healthchecks => (
@@ -167,11 +184,23 @@ async fn answer(read: Read, binding: &Binding, address: Option<String>) -> Vec<u
         (Some(_), Service::Healthchecks) if host.is_none() => None,
         (Some(credential), _) => {
             let host = host.unwrap_or(&address);
-            outbound::get(&address, host, read.path(), BODY, Some(credential)).await
+            let body = outbound::get(&address, host, read.path(), BODY, Some(credential)).await;
+            unanswered(read, &address, body.is_none());
+            body
         }
         (None, _) => None,
     };
     read.project(body.as_deref())
+}
+
+/// Logs a read the service did not answer: the read and the address only,
+/// never a credential or a body.
+fn unanswered(read: Read, address: &str, missing: bool) {
+    if missing {
+        eprintln!(
+            "services: {read:?} at {address}: no answer (refused, a status other than 200, or over the cap)"
+        );
+    }
 }
 
 #[cfg(test)]
