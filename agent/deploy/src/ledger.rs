@@ -1,0 +1,724 @@
+//! What happened, kept by core: builds, webhook deliveries and the durable
+//! keys of requests (D3). One SQLite connection, one writer; the queue's two
+//! invariants are the schema's, so they hold however a caller races:
+//!
+//! - one `queued` row per (app, lane): a partial unique index;
+//! - one way into `queued` (`insert_or_supersede_queued`) and one way out
+//!   (`claim_queued`), each a single transaction or statement whose WHERE
+//!   re-checks the state, so a row is never claimed twice.
+//!
+//! A delivery and the build it queues commit in one transaction, and a
+//! repeated delivery id answers with the decision first recorded for it.
+//! Nothing here calls GitHub, the root helper or the clock: callers pass the
+//! time. Ported from app/src/lib/repo/{builds,github-deliveries}.ts; the
+//! tables are new (`deploy_*`) and stay dormant until 6.8.2 imports history.
+use crate::builds::{BuildChecks, BuildState, Lane, Publish, Requester, Strategy};
+use crate::queue::{
+    superseded_phase, BuildRow, EnqueueIntent, CANCELLED_BY_OPERATOR, ENGINE_VERDICTS, INTERRUPTED,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub type Result<T> = std::result::Result<T, rusqlite::Error>;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS deploy_builds (
+  id TEXT PRIMARY KEY,
+  app_id TEXT NOT NULL,
+  app TEXT NOT NULL,
+  lane TEXT NOT NULL CHECK (lane IN ('main','pr')),
+  pr_number INTEGER,
+  sha TEXT NOT NULL,
+  strategy TEXT NOT NULL CHECK (strategy IN ('auto','railpack','dockerfile')),
+  resolved_strategy TEXT CHECK (resolved_strategy IN ('railpack','dockerfile')),
+  publish TEXT NOT NULL CHECK (publish IN ('live','candidate')),
+  requested_by TEXT NOT NULL CHECK (requested_by IN ('webhook','sweep','operator')),
+  actor TEXT,
+  delivery_id TEXT,
+  state TEXT NOT NULL CHECK (state IN ('queued','cloning','detecting','checking','building',
+    'publishing','succeeded','failed','cancelled','superseded')),
+  phase TEXT NOT NULL DEFAULT '',
+  error TEXT,
+  detected TEXT,
+  warnings TEXT,
+  facts TEXT,
+  checks TEXT,
+  digest TEXT,
+  image_ref TEXT,
+  size_bytes REAL,
+  timings TEXT NOT NULL DEFAULT '{}',
+  check_run_id INTEGER,
+  deployment_id INTEGER,
+  reported INTEGER NOT NULL DEFAULT 0 CHECK (reported IN (0,1)),
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS deploy_builds_one_queued_per_lane
+  ON deploy_builds (app_id, lane) WHERE state = 'queued';
+CREATE INDEX IF NOT EXISTS deploy_builds_app_lane ON deploy_builds (app_id, lane, created_at);
+CREATE TABLE IF NOT EXISTS deploy_deliveries (
+  id TEXT PRIMARY KEY,
+  event TEXT NOT NULL,
+  action TEXT,
+  outcome TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS deploy_requests (
+  principal TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  target TEXT NOT NULL,
+  key TEXT NOT NULL,
+  intent TEXT NOT NULL,
+  outcome TEXT,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (principal, operation, target, key)
+) STRICT;
+";
+
+/// The queue's ledger over one connection the controller owns.
+pub struct Ledger {
+    db: Connection,
+}
+
+/// What `insert_or_supersede_queued` did.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Enqueued {
+    pub row: BuildRow,
+    pub superseded: Vec<BuildRow>,
+    /// The lane's queued row already had this sha: `row` is it, untouched.
+    pub already_queued: bool,
+}
+
+/// A queued build to write; `id` is minted by the caller.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewBuild {
+    pub id: String,
+    #[serde(flatten)]
+    pub intent: EnqueueIntent,
+}
+
+/// A verified delivery's record: what it was, and what was decided.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeliveryRecord {
+    pub id: String,
+    pub event: String,
+    pub action: Option<String>,
+    pub outcome: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant)]
+pub enum Recorded {
+    /// Seen before: the outcome first recorded for this id, and nothing done.
+    Duplicate { outcome: String },
+    /// New: recorded, and when it asked for one, the build it queued.
+    Fresh {
+        outcome: String,
+        queued: Option<Enqueued>,
+    },
+}
+
+/// A request a caller asked under a durable key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestKey {
+    pub principal: String,
+    pub operation: String,
+    pub target: String,
+    pub key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Admission {
+    /// First time: admitted, to be settled with its outcome.
+    New,
+    /// The same key and intent: the outcome it had (None while unsettled).
+    Replay { outcome: Option<String> },
+    /// The same key with a different intent.
+    Conflict,
+}
+
+/// Whose word a status write is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Host,
+    Engine,
+}
+
+/// The fields a fold or a verdict writes; absent fields are left alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StatusPatch {
+    pub state: Option<BuildState>,
+    pub phase: Option<String>,
+    pub error: Option<Option<String>>,
+    pub resolved_strategy: Option<Option<Strategy>>,
+    pub detected: Option<Value>,
+    pub warnings: Option<Option<Value>>,
+    pub checks: Option<BuildChecks>,
+    pub timings: Option<Map<String, Value>>,
+    pub facts: Option<Value>,
+    pub digest: Option<Option<String>>,
+    pub image_ref: Option<Option<String>>,
+    pub size_bytes: Option<Option<f64>>,
+    pub started_at: Option<Option<i64>>,
+    pub updated_at: Option<i64>,
+}
+
+fn word<T: Serialize>(v: T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .expect("a word")
+}
+
+fn json_col(v: &Value) -> Option<String> {
+    (!v.is_null()).then(|| v.to_string())
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(s: Option<String>) -> Option<T> {
+    s.and_then(|s| serde_json::from_str(&s).ok())
+}
+
+fn read_row(r: &Row) -> Result<BuildRow> {
+    let w = |i: usize| -> Result<String> { r.get(i) };
+    let bad = |i: usize, s: &str| {
+        rusqlite::Error::FromSqlConversionFailure(
+            i,
+            rusqlite::types::Type::Text,
+            format!("unexpected word {s}").into(),
+        )
+    };
+    Ok(BuildRow {
+        id: w(0)?,
+        app_id: w(1)?,
+        app: w(2)?,
+        lane: Lane::parse(&w(3)?).ok_or_else(|| bad(3, "lane"))?,
+        pr_number: r.get(4)?,
+        sha: w(5)?,
+        strategy: Strategy::parse(&w(6)?).ok_or_else(|| bad(6, "strategy"))?,
+        resolved_strategy: r
+            .get::<_, Option<String>>(7)?
+            .and_then(|s| Strategy::parse(&s)),
+        publish: Publish::parse(&w(8)?).ok_or_else(|| bad(8, "publish"))?,
+        requested_by: Requester::parse(&w(9)?).ok_or_else(|| bad(9, "requested_by"))?,
+        actor: r.get(10)?,
+        delivery_id: r.get(11)?,
+        state: BuildState::parse(&w(12)?).ok_or_else(|| bad(12, "state"))?,
+        phase: w(13)?,
+        error: r.get(14)?,
+        detected: parse(r.get(15)?).unwrap_or(Value::Null),
+        warnings: parse(r.get(16)?),
+        facts: parse(r.get(17)?),
+        checks: parse(r.get(18)?),
+        digest: r.get(19)?,
+        image_ref: r.get(20)?,
+        size_bytes: r.get(21)?,
+        timings: parse(r.get(22)?).unwrap_or_default(),
+        check_run_id: r.get(23)?,
+        deployment_id: r.get(24)?,
+        reported: r.get(25)?,
+        created_at: r.get(26)?,
+        started_at: r.get(27)?,
+        updated_at: r.get(28)?,
+    })
+}
+
+const COLUMNS: &str = "id, app_id, app, lane, pr_number, sha, strategy, resolved_strategy, publish,
+  requested_by, actor, delivery_id, state, phase, error, detected, warnings, facts, checks, digest,
+  image_ref, size_bytes, timings, check_run_id, deployment_id, reported, created_at, started_at,
+  updated_at";
+
+const TERMINAL: &str = "('succeeded','failed','cancelled','superseded')";
+const ACTIVE: &str = "('cloning','detecting','checking','building','publishing')";
+
+fn select(tx: &Connection, filter: &str, args: impl rusqlite::Params) -> Result<Vec<BuildRow>> {
+    let mut stmt = tx.prepare(&format!("SELECT {COLUMNS} FROM deploy_builds {filter}"))?;
+    let rows = stmt.query_map(args, read_row)?;
+    rows.collect()
+}
+
+fn one(tx: &Connection, filter: &str, args: impl rusqlite::Params) -> Result<Option<BuildRow>> {
+    Ok(select(tx, filter, args)?.into_iter().next())
+}
+
+/// Supersede the lane's queued row and insert the new one, or answer the
+/// queued row when it already has this sha. Runs inside the caller's
+/// transaction.
+fn supersede_then_insert(tx: &Connection, new: &NewBuild, now: i64) -> Result<Enqueued> {
+    let i = &new.intent;
+    let lane = word(i.lane);
+    if let Some(waiting) = one(
+        tx,
+        "WHERE app_id = ?1 AND lane = ?2 AND state = 'queued'",
+        params![i.app_id, lane],
+    )? {
+        if waiting.sha == i.sha {
+            return Ok(Enqueued {
+                row: waiting,
+                superseded: Vec::new(),
+                already_queued: true,
+            });
+        }
+    }
+    let superseded = select(
+        tx,
+        "WHERE app_id = ?1 AND lane = ?2 AND state = 'queued'",
+        params![i.app_id, lane],
+    )?;
+    tx.execute(
+        "UPDATE deploy_builds SET state = 'superseded', phase = ?3, updated_at = ?4
+         WHERE app_id = ?1 AND lane = ?2 AND state = 'queued'",
+        params![i.app_id, lane, superseded_phase(&i.sha), now],
+    )?;
+    tx.execute(
+        "INSERT INTO deploy_builds (id, app_id, app, lane, pr_number, sha, strategy, publish,
+           requested_by, actor, delivery_id, state, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'queued', ?12, ?12)",
+        params![
+            new.id,
+            i.app_id,
+            i.app,
+            lane,
+            i.pr_number,
+            i.sha,
+            word(i.strategy),
+            word(i.publish),
+            word(i.requested_by),
+            i.actor,
+            i.delivery_id,
+            now
+        ],
+    )?;
+    let superseded = superseded
+        .into_iter()
+        .map(|r| BuildRow {
+            state: BuildState::Superseded,
+            phase: superseded_phase(&i.sha),
+            updated_at: now,
+            ..r
+        })
+        .collect();
+    let row = one(tx, "WHERE id = ?1", params![new.id])?.expect("the row just inserted");
+    Ok(Enqueued {
+        row,
+        superseded,
+        already_queued: false,
+    })
+}
+
+impl Ledger {
+    /// Take a connection and make sure the area's tables exist (idempotent).
+    pub fn open(db: Connection) -> Result<Self> {
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.execute_batch(SCHEMA)?;
+        Ok(Self { db })
+    }
+
+    pub fn in_memory() -> Result<Self> {
+        Self::open(Connection::open_in_memory()?)
+    }
+
+    /// Queue a build, superseding the lane's queued one, in one transaction.
+    pub fn insert_or_supersede_queued(&mut self, new: &NewBuild, now: i64) -> Result<Enqueued> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let out = supersede_then_insert(&tx, new, now)?;
+        tx.commit()?;
+        Ok(out)
+    }
+
+    /// Record a verified delivery and, when it asks for one, queue its build:
+    /// both or neither. A repeated id changes nothing and answers with the
+    /// outcome first recorded for it (Node answered only "duplicate").
+    pub fn record_delivery(
+        &mut self,
+        delivery: &DeliveryRecord,
+        build: Option<&NewBuild>,
+        now: i64,
+    ) -> Result<Recorded> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let before: Option<String> = tx
+            .query_row(
+                "SELECT outcome FROM deploy_deliveries WHERE id = ?1",
+                params![delivery.id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(outcome) = before {
+            return Ok(Recorded::Duplicate { outcome });
+        }
+        tx.execute(
+            "INSERT INTO deploy_deliveries (id, event, action, outcome, received_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                delivery.id,
+                delivery.event,
+                delivery.action,
+                delivery.outcome,
+                now
+            ],
+        )?;
+        let mut outcome = delivery.outcome.clone();
+        let queued = match build {
+            None => None,
+            Some(b) => {
+                let q = supersede_then_insert(&tx, b, now)?;
+                outcome = format!(
+                    "{}:{}",
+                    if q.already_queued {
+                        "already-queued"
+                    } else {
+                        "queued"
+                    },
+                    q.row.id
+                );
+                tx.execute(
+                    "UPDATE deploy_deliveries SET outcome = ?2 WHERE id = ?1",
+                    params![delivery.id, outcome],
+                )?;
+                Some(q)
+            }
+        };
+        tx.commit()?;
+        Ok(Recorded::Fresh { outcome, queued })
+    }
+
+    pub fn delivery_outcome(&self, id: &str) -> Result<Option<String>> {
+        self.db
+            .query_row(
+                "SELECT outcome FROM deploy_deliveries WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Deliveries received before `older_than` go; returns how many.
+    pub fn prune_deliveries(&mut self, older_than: i64) -> Result<usize> {
+        self.db.execute(
+            "DELETE FROM deploy_deliveries WHERE received_at < ?1",
+            params![older_than],
+        )
+    }
+
+    /// Admit a request under its durable key. The same key and intent
+    /// replays; a changed intent conflicts; different keys still contend for
+    /// the same lane through the queue's own index.
+    pub fn admit(&mut self, key: &RequestKey, intent: &Value, now: i64) -> Result<Admission> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let seen: Option<(String, Option<String>)> = tx
+            .query_row(
+                "SELECT intent, outcome FROM deploy_requests
+                 WHERE principal = ?1 AND operation = ?2 AND target = ?3 AND key = ?4",
+                params![key.principal, key.operation, key.target, key.key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let answer = match seen {
+            Some((stored, outcome)) if stored == *intent.to_string() => {
+                Admission::Replay { outcome }
+            }
+            Some(_) => Admission::Conflict,
+            None => {
+                tx.execute(
+                    "INSERT INTO deploy_requests (principal, operation, target, key, intent, at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        key.principal,
+                        key.operation,
+                        key.target,
+                        key.key,
+                        intent.to_string(),
+                        now
+                    ],
+                )?;
+                Admission::New
+            }
+        };
+        tx.commit()?;
+        Ok(answer)
+    }
+
+    pub fn settle(&mut self, key: &RequestKey, outcome: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE deploy_requests SET outcome = ?5
+             WHERE principal = ?1 AND operation = ?2 AND target = ?3 AND key = ?4",
+            params![key.principal, key.operation, key.target, key.key, outcome],
+        )?;
+        Ok(())
+    }
+
+    /// Write a whole row as it stands, for the history import (6.8.2) and for
+    /// tests that start from a given queue. The one-queued-per-lane index
+    /// still holds.
+    pub fn import_row(&mut self, r: &BuildRow) -> Result<()> {
+        let tx = self.db.transaction()?;
+        tx.execute(
+            "INSERT INTO deploy_builds (id, app_id, app, lane, pr_number, sha, strategy, publish,
+               requested_by, actor, delivery_id, state, check_run_id, deployment_id, created_at,
+               updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+            params![
+                r.id,
+                r.app_id,
+                r.app,
+                word(r.lane),
+                r.pr_number,
+                r.sha,
+                word(r.strategy),
+                word(r.publish),
+                word(r.requested_by),
+                r.actor,
+                r.delivery_id,
+                word(r.state),
+                r.check_run_id,
+                r.deployment_id,
+                r.created_at
+            ],
+        )?;
+        write_row(&tx, r)?;
+        tx.commit()
+    }
+
+    pub fn get_build(&self, id: &str) -> Result<Option<BuildRow>> {
+        one(&self.db, "WHERE id = ?1", params![id])
+    }
+
+    pub fn active_builds(&self) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            &format!("WHERE state IN {ACTIVE} ORDER BY created_at, id"),
+            [],
+        )
+    }
+
+    pub fn queued_builds(&self) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE state = 'queued' ORDER BY created_at, id",
+            [],
+        )
+    }
+
+    pub fn latest_succeeded(
+        &self,
+        app_id: &str,
+        lane: Lane,
+        publish: Publish,
+    ) -> Result<Option<BuildRow>> {
+        one(
+            &self.db,
+            "WHERE app_id = ?1 AND lane = ?2 AND publish = ?3 AND state = 'succeeded'
+             ORDER BY created_at DESC LIMIT 1",
+            params![app_id, word(lane), word(publish)],
+        )
+    }
+
+    pub fn builds_of_sha(
+        &self,
+        app_id: &str,
+        lane: Lane,
+        publish: Publish,
+        sha: &str,
+    ) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE app_id = ?1 AND lane = ?2 AND publish = ?3 AND sha = ?4
+             ORDER BY created_at DESC",
+            params![app_id, word(lane), word(publish), sha],
+        )
+    }
+
+    /// `queued` → `cloning`, with the hard cap's clock started. The row only
+    /// when THIS call moved it: a row claimed, superseded or cancelled since
+    /// it was read returns None, and no build is started for it.
+    pub fn claim_queued(&mut self, id: &str, now: i64) -> Result<Option<BuildRow>> {
+        let n = self.db.execute(
+            "UPDATE deploy_builds SET state = 'cloning', phase = 'requested', started_at = ?2,
+               updated_at = ?2
+             WHERE id = ?1 AND state = 'queued'",
+            params![id, now],
+        )?;
+        if n == 0 {
+            return Ok(None);
+        }
+        self.get_build(id)
+    }
+
+    /// Fold a status or a verdict into the row: a finished row is final,
+    /// except an engine verdict a different terminal word from the host
+    /// replaces, which drops `reported`. None when nothing was written.
+    pub fn update_from_status(
+        &mut self,
+        id: &str,
+        patch: &StatusPatch,
+        source: Source,
+        now: i64,
+    ) -> Result<Option<BuildRow>> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let Some(row) = one(&tx, "WHERE id = ?1", params![id])? else {
+            return Ok(None);
+        };
+        let host_final = (source == Source::Host)
+            .then_some(patch.state)
+            .flatten()
+            .filter(|s| s.is_terminal());
+        let open = !row.state.is_terminal();
+        let overrides = host_final.is_some_and(|s| {
+            let says_else = match &patch.error {
+                None => row.state != s,
+                Some(e) => row.state != s || row.error != *e,
+            };
+            row.state == BuildState::Failed
+                && row
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| ENGINE_VERDICTS.contains(&e))
+                && says_else
+        });
+        if !(open || overrides) {
+            return Ok(None);
+        }
+        let mut r = row;
+        if let Some(s) = patch.state {
+            r.state = s;
+        }
+        if let Some(p) = &patch.phase {
+            r.phase = p.clone();
+        }
+        if let Some(e) = &patch.error {
+            r.error = e.clone();
+        }
+        if let Some(s) = patch.resolved_strategy {
+            r.resolved_strategy = s;
+        }
+        if let Some(d) = &patch.detected {
+            r.detected = d.clone();
+        }
+        if let Some(w) = &patch.warnings {
+            r.warnings = w.clone();
+        }
+        if let Some(c) = &patch.checks {
+            r.checks = Some(c.clone());
+        }
+        if let Some(t) = &patch.timings {
+            r.timings = t.clone();
+        }
+        if let Some(f) = &patch.facts {
+            r.facts = Some(f.clone());
+        }
+        if let Some(d) = &patch.digest {
+            r.digest = d.clone();
+        }
+        if let Some(d) = &patch.image_ref {
+            r.image_ref = d.clone();
+        }
+        if let Some(d) = patch.size_bytes {
+            r.size_bytes = d;
+        }
+        if let Some(d) = patch.started_at {
+            r.started_at = d;
+        }
+        r.updated_at = patch.updated_at.unwrap_or(now);
+        if host_final.is_some() && overrides {
+            r.reported = false;
+        }
+        write_row(&tx, &r)?;
+        tx.commit()?;
+        Ok(Some(r))
+    }
+
+    /// The operator's cancel, once the host stopped the build: taken by an
+    /// open row or one the host already called `failed: interrupted`.
+    pub fn mark_cancelled(&mut self, id: &str, now: i64) -> Result<Option<BuildRow>> {
+        let n = self.db.execute(
+            &format!(
+                "UPDATE deploy_builds SET state = 'cancelled', phase = 'cancelled', error = ?2,
+                   reported = 0, updated_at = ?3
+                 WHERE id = ?1 AND (state NOT IN {TERMINAL}
+                   OR (state = 'failed' AND error = ?4))"
+            ),
+            params![id, CANCELLED_BY_OPERATOR, now, INTERRUPTED],
+        )?;
+        if n == 0 {
+            return Ok(None);
+        }
+        self.get_build(id)
+    }
+
+    /// Record what was posted to GitHub; never touches updated_at.
+    pub fn mark_reported(
+        &mut self,
+        id: &str,
+        check_run_id: Option<i64>,
+        deployment_id: Option<i64>,
+        reported: Option<bool>,
+    ) -> Result<()> {
+        self.db.execute(
+            "UPDATE deploy_builds SET
+               check_run_id = coalesce(?2, check_run_id),
+               deployment_id = coalesce(?3, deployment_id),
+               reported = coalesce(?4, reported)
+             WHERE id = ?1",
+            params![id, check_run_id, deployment_id, reported],
+        )?;
+        Ok(())
+    }
+
+    /// Retention: finished builds older than `older_than` keep their row and
+    /// lose the heavy detail.
+    pub fn slim_finished_builds(&mut self, older_than: i64) -> Result<usize> {
+        self.db.execute(
+            &format!(
+                "UPDATE deploy_builds SET detected = NULL, checks = NULL, timings = '{{}}',
+                   warnings = NULL, facts = NULL
+                 WHERE state IN {TERMINAL} AND updated_at < ?1
+                   AND (detected IS NOT NULL OR checks IS NOT NULL OR timings != '{{}}'
+                     OR warnings IS NOT NULL OR facts IS NOT NULL)"
+            ),
+            params![older_than],
+        )
+    }
+}
+
+fn write_row(tx: &Connection, r: &BuildRow) -> Result<()> {
+    tx.execute(
+        "UPDATE deploy_builds SET state = ?2, phase = ?3, error = ?4, resolved_strategy = ?5,
+           detected = ?6, warnings = ?7, checks = ?8, timings = ?9, facts = ?10, digest = ?11,
+           image_ref = ?12, size_bytes = ?13, started_at = ?14, updated_at = ?15, reported = ?16
+         WHERE id = ?1",
+        params![
+            r.id,
+            word(r.state),
+            r.phase,
+            r.error,
+            r.resolved_strategy.map(word),
+            json_col(&r.detected),
+            r.warnings.as_ref().map(Value::to_string),
+            r.checks
+                .as_ref()
+                .map(|c| serde_json::to_string(c).expect("checks")),
+            Value::Object(r.timings.clone()).to_string(),
+            r.facts.as_ref().map(Value::to_string),
+            r.digest,
+            r.image_ref,
+            r.size_bytes,
+            r.started_at,
+            r.updated_at,
+            r.reported
+        ],
+    )?;
+    Ok(())
+}

@@ -34,6 +34,8 @@ let
       (crate + "/updates/src")
       (crate + "/edge-protocol")
       (crate + "/edge/Cargo.toml")
+      # Dormant until 6.8.2: its manifest only, so the workspace loads.
+      (crate + "/deploy/Cargo.toml")
     ];
   };
   # That source's store path is content-addressed: its hash names the source

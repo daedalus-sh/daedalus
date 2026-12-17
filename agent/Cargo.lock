@@ -712,6 +712,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "daedalus-deploy"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "daedalus-redact",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "daedalus-edge"
 version = "0.1.0"
 dependencies = [

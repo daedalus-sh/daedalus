@@ -1,0 +1,237 @@
+//! Card 6.8's surface and how much of each this crate decides. The table is
+//! the honest answer to "what is ported": `Decided` means the whole decision
+//! is here and replayed against Node's recorded exchanges; `Validated` means
+//! the refusals are here but the write itself is a host effect still to come;
+//! `Partial` names what is missing; `Open` is not started.
+//!
+//! The test pins the 36 ids against controller-core's browser catalog.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Read,
+    Write,
+    Route,
+    Verb,
+    Loop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Decided,
+    Validated,
+    Partial,
+    Open,
+}
+
+pub struct Op {
+    pub id: &'static str,
+    pub kind: Kind,
+    pub status: Status,
+    pub note: &'static str,
+}
+
+const fn op(id: &'static str, kind: Kind, status: Status, note: &'static str) -> Op {
+    Op {
+        id,
+        kind,
+        status,
+        note,
+    }
+}
+
+use Kind::*;
+use Status::*;
+
+pub const SURFACE: &[Op] = &[
+    // Reads (15)
+    op(
+        "apps.get",
+        Read,
+        Open,
+        "projection of apps + env + tasks; needs the store (6.8.2)",
+    ),
+    op(
+        "apps.list",
+        Read,
+        Open,
+        "projection; needs the store (6.8.2)",
+    ),
+    op(
+        "apps.variable_reveal",
+        Read,
+        Open,
+        "reads a secret value; host effect",
+    ),
+    op(
+        "builds.build_app",
+        Read,
+        Partial,
+        "check-run text (report::summary) and build facts; page shaping open",
+    ),
+    op(
+        "builds.build_commit",
+        Read,
+        Partial,
+        "ledger::builds_of_sha; page shaping open",
+    ),
+    op(
+        "builds.builder_now",
+        Read,
+        Open,
+        "builder liveness read from the host",
+    ),
+    op("builds.builder_tab", Read, Open, "builder settings page"),
+    op(
+        "builds.get",
+        Read,
+        Partial,
+        "ledger::get_build, read_build_facts, log tail",
+    ),
+    op(
+        "builds.list",
+        Read,
+        Partial,
+        "ledger::active_builds/queued_builds; paging open",
+    ),
+    op(
+        "offbox.get",
+        Read,
+        Open,
+        "off-box sites; outside the build path",
+    ),
+    op("registry.app_preflight", Read, Open, ""),
+    op("registry.app_tab", Read, Open, ""),
+    op("registry.new_app_options", Read, Open, ""),
+    op("registry.offbox_site", Read, Open, ""),
+    op(
+        "settings.github_app_status",
+        Read,
+        Open,
+        "GitHub App manifest flow",
+    ),
+    // Writes (21)
+    op("build.cancel", Write, Decided, "actions::cancel_build"),
+    op(
+        "build.now",
+        Write,
+        Decided,
+        "actions::build_now, with a durable request key",
+    ),
+    op(
+        "builds.retry_report",
+        Write,
+        Partial,
+        "actions::retry_report_target; the GitHub write is a host effect",
+    ),
+    op(
+        "builds.set_build_settings",
+        Write,
+        Validated,
+        "registry::validate_build_settings",
+    ),
+    op(
+        "deploy.trigger",
+        Write,
+        Decided,
+        "actions::deploy_request (the deploy verb's request)",
+    ),
+    op(
+        "registry.clone_workspace",
+        Write,
+        Open,
+        "workspace-clone verb",
+    ),
+    op(
+        "registry.create_app",
+        Write,
+        Validated,
+        "registry::validate_new_app; register verb open",
+    ),
+    op("registry.delete_app", Write, Open, ""),
+    op(
+        "registry.remove_app_secret",
+        Write,
+        Validated,
+        "registry::secret_key_error",
+    ),
+    op("registry.retry_app_setup", Write, Open, ""),
+    op("registry.run_task_now", Write, Open, "task-run verb"),
+    op(
+        "registry.save_app",
+        Write,
+        Decided,
+        "registry::save_app, the one writer (MCP app.update shares it)",
+    ),
+    op(
+        "registry.set_app_secret",
+        Write,
+        Validated,
+        "registry::secret_key_error; secret-set verb open",
+    ),
+    op("settings.discard_github_pending_apply", Write, Open, ""),
+    op("settings.github_install_landed", Write, Open, ""),
+    op("settings.paste_app_key", Write, Open, ""),
+    op("settings.retry_github_apply", Write, Open, ""),
+    op("settings.start_github_app", Write, Open, ""),
+    op("settings.trust_account", Write, Open, ""),
+    op("settings.trust_installation", Write, Open, ""),
+    op("settings.untrust_account", Write, Open, ""),
+    // Routes
+    op(
+        "POST /api/github/webhook",
+        Route,
+        Decided,
+        "edge verifies; webhook::handle decides with the ledger",
+    ),
+    op("GET /api/github/callback", Route, Open, ""),
+    op("GET app icon", Route, Open, ""),
+    op("GET screenshot (two routes)", Route, Open, ""),
+    // Verbs
+    op(
+        "build",
+        Verb,
+        Decided,
+        "builds::build_request / serialize_build_request; status read back by decode_build_status",
+    ),
+    op("build-cancel", Verb, Decided, "actions::CancelAnswer"),
+    op("deploy", Verb, Decided, "actions::DeployRequest"),
+    op("register", Verb, Open, ""),
+    op("task-run", Verb, Open, ""),
+    op("secret-set", Verb, Open, ""),
+    op("workspace-clone", Verb, Open, ""),
+    op("github-token", Verb, Open, ""),
+    // Loops
+    op(
+        "build scheduler (3 s busy / 30 s idle / hourly sweep)",
+        Loop,
+        Decided,
+        "scheduler::run_tick, beat",
+    ),
+    op("icon export", Loop, Open, ""),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_36_ids_match_the_browser_catalog() {
+        let catalog: Vec<Vec<String>> =
+            serde_json::from_str(include_str!("../../controller-core/catalog/browser.json"))
+                .unwrap();
+        let ops: Vec<&Op> = SURFACE
+            .iter()
+            .filter(|o| matches!(o.kind, Read | Write))
+            .collect();
+        assert_eq!(ops.len(), 36);
+        assert_eq!(ops.iter().filter(|o| o.kind == Read).count(), 15);
+        for o in ops {
+            let row = catalog
+                .iter()
+                .find(|r| r[0] == o.id)
+                .unwrap_or_else(|| panic!("{} is not in the browser catalog", o.id));
+            let rw = if o.kind == Read { "R" } else { "W" };
+            assert_eq!(row[4], rw, "{}", o.id);
+        }
+    }
+}
