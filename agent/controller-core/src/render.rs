@@ -5,6 +5,7 @@
 //! describes bytes to compare with a planned write.
 pub mod nodes;
 pub mod preview;
+pub mod registry;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::{cmp::Ordering, collections::BTreeMap};
