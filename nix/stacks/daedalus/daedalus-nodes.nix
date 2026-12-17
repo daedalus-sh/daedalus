@@ -296,6 +296,13 @@ in
         serviceConfig = sandbox;
       })
 
+      # The box browser's board snapshots (`machine.report`'s Gigabyte
+      # releases), read beside the app; the app alone asks for a new one.
+      {
+        systemd.services.daedalus-controller.environment.DAEDALUS_CONTROLLER_BOARDS =
+          config.fleet.daedalus.boardsDir;
+      }
+
       # site/nodes.json, committed as the controller rendered it
       # (host/nodes-file.sh): only with the controller as its writer, and
       # asked only by the controller's `nodes.write_file`, which refuses the

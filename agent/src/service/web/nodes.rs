@@ -24,9 +24,11 @@
 //! change that names several machines can come in another order. Node keeps
 //! the last good copy of an export it later cannot decode; here such a file
 //! is read as Node reads it the first time (as `feeds.rs`).
+mod system;
+
 use super::feeds::snapshot;
 use super::machines::{
-    call, iso, js_space, member, micros, node_id, s16, session_host_line, with_reader,
+    assign, call, iso, js_space, member, micros, node_id, s16, session_host_line, with_reader,
 };
 use super::operations::{input, OpError, Reply};
 use super::reports::{date_parse, number, parse, stringify, J};
@@ -52,6 +54,10 @@ pub(super) struct Env {
     pub(super) dhcp: Option<PathBuf>,
     /// The app binds a wg-easy and knows where its ports land.
     pub(super) can_pair: bool,
+    /// The feed reader's socket, for the vendors' lists.
+    pub(super) feeds: Option<PathBuf>,
+    /// The pages the box's browser reads for the app (`fleet.daedalus.boardsDir`).
+    pub(super) boards: Option<PathBuf>,
 }
 impl Env {
     fn of(ctx: &super::operations::Context) -> Self {
@@ -60,6 +66,8 @@ impl Env {
             export: ctx.export.clone(),
             dhcp: std::env::var_os("DAEDALUS_CONTROLLER_DHCP_HOSTS").map(PathBuf::from),
             can_pair: std::env::var("DAEDALUS_CONTROLLER_CAN_PAIR").as_deref() == Ok("1"),
+            feeds: ctx.feeds.clone(),
+            boards: std::env::var_os("DAEDALUS_CONTROLLER_BOARDS").map(PathBuf::from),
         }
     }
 }
@@ -533,7 +541,7 @@ async fn controller_view() -> Result<J, OpError> {
             return Ok(obj(vec![
                 ("reachable", J::Bool(false)),
                 ("error", jstr(&e.msg)),
-            ]))
+            ]));
         }
     };
     let field = |k: &str| prop(Some(&info), k).cloned().ok_or(OpError::Failed);
@@ -1220,6 +1228,12 @@ pub(super) fn node_claude_entry(ctx: &super::operations::Context, v: Value) -> E
 pub(super) fn nodes_change_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
     Box::pin(async move { nodes_change(&Env::of(ctx), v).await })
 }
+pub(super) fn machine_report_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { system::machine_report(&Env::of(ctx), v).await })
+}
+pub(super) fn accessory_system_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { system::accessory_system(&Env::of(ctx), v).await })
+}
 
 // ── what each side answers from its own source ─────────────────────────────
 
@@ -1233,9 +1247,52 @@ pub(super) fn nodes_change_entry(ctx: &super::operations::Context, v: Value) -> 
 ///   the controller the desired set (`lastDesiredSync`), kept in Node's
 ///   memory; the controller holds no such record of a caller.
 ///
+/// - `machine.report` `cpuSpark` and `metricsState`: at `both` Node reads the
+///   box's Prometheus itself; the controller answers as Node does when it
+///   selects the metric (empty, `pending`) and fills it from its own history
+///   reader (daily/direct.rs).
+/// - `checkedAt` of the board's, the Mac's and a phone's or watch's lists
+///   (`machine.report` `releases`, `macos`, `ios`;
+///   `machines.accessory_system` `accessory.releases`): when that side read
+///   the vendor, each through its own cache.
+/// - A watch's `at` (`machine.report` `accessories[]`,
+///   `machines.accessory_system` `accessory`): the moment of the read when
+///   the phone's sample does not say when the watch was read.
+///
 /// The ids whose replies hold them, and the keys masked to null before the
 /// two replies are compared whole.
 pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    let paths: &[&[&str]] = match id {
+        "machine.report" => &[
+            &["node", "lastSeenAgo"],
+            &["cpuSpark"],
+            &["metricsState"],
+            &["releases", "checkedAt"],
+            &["macos", "checkedAt"],
+            &["ios", "checkedAt"],
+            &["accessories", "[]", "at"],
+        ],
+        "machines.accessory_system" => &[
+            &["phone", "lastSeenAgo"],
+            &["accessory", "at"],
+            &["accessory", "releases", "checkedAt"],
+        ],
+        _ => &[],
+    };
+    if !paths.is_empty() {
+        let masked = |body: &[u8]| -> Option<String> {
+            let mut v = parse(std::str::from_utf8(body).ok()?)?;
+            if let J::Obj(f) = &mut v {
+                if let Some((_, value)) = f.iter_mut().find(|(k, _)| *k == s16("value")) {
+                    for path in paths {
+                        mask_path(value, path);
+                    }
+                }
+            }
+            Some(stringify(Some(&v)))
+        };
+        return matches!((masked(rust), masked(legacy)), (Some(a), Some(b)) if a == b);
+    }
     let keys: &[&str] = match id {
         "machines.machine_nodes" | "claude.node_claude" => &["lastSeenAgo"],
         "machine.list" => &["lastSeenAgo", "sync"],
@@ -1247,6 +1304,30 @@ pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
         Some(stringify(Some(&v)))
     };
     matches!((masked(rust), masked(legacy)), (Some(a), Some(b)) if a == b)
+}
+/// One listed field by its path below the envelope's value (`[]`: every
+/// item): set to null where it is; `metricsState`, which one side writes and
+/// the other does not, is taken out of both.
+fn mask_path(v: &mut J, path: &[&str]) {
+    let Some((head, rest)) = path.split_first() else {
+        return;
+    };
+    match v {
+        J::Arr(items) if *head == "[]" => items.iter_mut().for_each(|v| mask_path(v, rest)),
+        J::Obj(fields) if rest.is_empty() && *head == "metricsState" => {
+            fields.retain(|(k, _)| *k != s16(head));
+        }
+        J::Obj(fields) => {
+            if let Some((_, v)) = fields.iter_mut().find(|(k, _)| *k == s16(head)) {
+                if rest.is_empty() {
+                    *v = J::Null;
+                } else {
+                    mask_path(v, rest);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 /// The listed keys of the envelope's value: `sync` at the top, `lastSeenAgo`
 /// on a machine row wherever it sits (`value[]`, `value.node`,
@@ -1285,6 +1366,22 @@ mod tests {
     }
     fn api_error(code: &Value, msg: &Value) -> ApiError {
         serde_json::from_value(serde_json::json!({ "code": code, "msg": msg })).unwrap()
+    }
+    /// The feed reader as the recorder played it: each request Node made,
+    /// with the reply it got (`null` for none). A request the case does not
+    /// hold is a question Node never asked, so it fails the case.
+    fn vendor_fake(
+        calls: Value,
+    ) -> impl Fn(&daedalus_queries::release::wire::Request) -> Option<String> {
+        let calls = calls.as_array().cloned().unwrap_or_default();
+        move |request| {
+            let asked = serde_json::to_value(request).unwrap();
+            let call = calls
+                .iter()
+                .find(|c| c["request"] == asked)
+                .unwrap_or_else(|| panic!("a feed question Node never asked: {asked}"));
+            call["reply"].as_str().map(str::to_owned)
+        }
     }
     /// The controller as the recorder played it: an answer per method, per
     /// machine for `nodes.get`, and `unsupported` for a method the case
@@ -1356,7 +1453,7 @@ mod tests {
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();
 
         let cases = f["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 30);
+        assert_eq!(cases.len(), 49);
         for (n, case) in cases.iter().enumerate() {
             let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
             let root = dir.join(format!("case-{n}"));
@@ -1380,15 +1477,25 @@ mod tests {
             if let Some(e) = case["export"].as_str() {
                 std::fs::write(export.join("nodes.json"), e).unwrap();
             }
+            let boards = root.join("boards");
+            std::fs::create_dir_all(&boards).unwrap();
+            if let Some(files) = case["boards"].as_object() {
+                for (file, text) in files {
+                    std::fs::write(boards.join(file), text.as_str().unwrap()).unwrap();
+                }
+            }
             let env = Env {
                 site: Some(site),
                 export: Some(export),
                 dhcp: Some(dhcp.clone()),
                 can_pair: case["canPair"].as_bool().unwrap_or(true),
+                feeds: None,
+                boards: Some(boards),
             };
             let input = case.get("input").cloned().unwrap_or(Value::Null);
             let fake = Fake {
                 answer: Box::new(controller(case["answers"].clone())),
+                vendor: Box::new(vendor_fake(case["vendor"].clone())),
                 store: file.clone(),
             };
             let reply = FAKE
@@ -1398,16 +1505,22 @@ mod tests {
                         "machine.list" => machine_list(&env, input).await,
                         "claude.node_claude" => node_claude(&env, input).await,
                         "nodes.nodes_change" => nodes_change(&env, input).await,
+                        "machine.report" => system::machine_report(&env, input).await,
+                        "machines.accessory_system" => system::accessory_system(&env, input).await,
                         other => panic!("{other}"),
                     }
                 })
                 .await;
+            let Some(node) = case["reply"].as_str() else {
+                assert!(reply.is_err(), "{op} {name}: Node failed, Rust answered");
+                continue;
+            };
+            let node = node.as_bytes();
             let rust = envelope(
                 request,
                 &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
             )
             .unwrap();
-            let node = case["reply"].as_str().unwrap().as_bytes();
             assert!(
                 rust == node || own_fields(op, &rust, node),
                 "{op} {name}\nrust {}\nnode {}",
@@ -1420,7 +1533,9 @@ mod tests {
 
     #[test]
     fn household_lines_read_as_node_reads_them() {
-        let macs = macs_of("# x\n AA:bb:cc:00:11:22, phone\n\nzz:01\ndhcp-host=de:ad:be:ef:00:02\n#de:ad:be:ef:00:01\n");
+        let macs = macs_of(
+            "# x\n AA:bb:cc:00:11:22, phone\n\nzz:01\ndhcp-host=de:ad:be:ef:00:02\n#de:ad:be:ef:00:01\n",
+        );
         assert_eq!(macs, HashSet::from(["aa:bb:cc:00:11:22".to_owned()]));
     }
 

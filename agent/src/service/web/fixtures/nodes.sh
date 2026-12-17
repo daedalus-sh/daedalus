@@ -47,6 +47,18 @@ const byParent: Record<string, Record<string, string>> = {
       'export const lanDomain=async()=>({domain:globalThis.__lanDomain,assumed:false})',
     '../../host/wg-easy': 'export const wgEasy=()=>globalThis.__wg',
   },
+  '/lib/dashboard/node-system.ts': {
+    './board-releases': `import * as real from 'file:///w/app/src/lib/dashboard/board-releases.ts'
+export * from 'file:///w/app/src/lib/dashboard/board-releases.ts'
+export const boardReleases = (id) => real.boardMake(id.vendor) === 'gigabyte' ? real.boardReleases(id)
+  : globalThis.__vendor({ feed: 'board', vendor: id.vendor, product: id.product, bios_version: id.biosVersion })`,
+    './browser-releases': `export * from 'file:///w/app/src/lib/dashboard/browser-releases.ts'
+export const browserLatest = async (kinds, os, arch) => globalThis.__vendor({ feed: 'browsers', kinds, os, arch })`,
+    './macos-releases': `export * from 'file:///w/app/src/lib/dashboard/macos-releases.ts'
+export const macosReleases = async (os_version, model) => globalThis.__vendor({ feed: 'apple', os: 'macos', os_version, model })`,
+    './ios-releases': `export * from 'file:///w/app/src/lib/dashboard/ios-releases.ts'
+export const iosReleases = async (os, os_version, model) => globalThis.__vendor({ feed: 'apple', os, os_version, model })`,
+  },
 }
 registerHooks({
   resolve(id, ctx, next) {
@@ -65,6 +77,8 @@ const { listNodes } = await import('/w/app/src/lib/repo/nodes.ts')
 const { loadMachines } = await import('/w/app/src/lib/dashboard/machines.ts')
 const { loadNodeClaude } = await import('/w/app/src/lib/dashboard/node-claude.ts')
 const { nodesChange } = await import('/w/app/src/host/apply-flow.ts')
+const { loadNodeSystem } = await import('/w/app/src/lib/dashboard/node-system.ts')
+const { loadAccessorySystem } = await import('/w/app/src/lib/dashboard/accessory-system.ts')
 console.error = () => {}
 console.warn = () => {}
 const requestId = '7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51'
@@ -91,7 +105,7 @@ const COLUMNS = [
 const image = (r: Record<string, unknown>) =>
   `{${COLUMNS.map((c) => `"${c}": ${jsonb(r[c] ?? null)}`).join(', ')}}`
 const KEY = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
-const ids = ['0123456789abcdef', '1111222233334444', 'aaaabbbbccccdddd', 'fedcba9876543210', '5555666677778888', '9999000011112222']
+const ids = ['0123456789abcdef', '1111222233334444', 'aaaabbbbccccdddd', 'fedcba9876543210', '5555666677778888', '9999000011112222', '7777888899990000']
 const base = {
   arch: 'x86_64', agent_version: '0.40.1', mac: null, lan_ip: null,
   approved_by: 'admin@example.test', revoked_at: null, policy: {}, policy_changed_by: null,
@@ -137,6 +151,16 @@ const rows = [
     ...base, id: ids[5], public_key: KEY(6), state: 'approved', hostname: 'zeta', os: 'linux',
     first_seen_at: '2026-12-01T00:00:00+00:00', last_seen_at: '2026-12-02T00:00:00+00:00',
     approved_at: null, approved_by: null,
+  },
+  {
+    ...base, id: ids[6], public_key: KEY(7), state: 'approved', hostname: 'iPad', os: 'ipados',
+    arch: 'arm64', agent_version: '2.1', first_seen_at: '2026-12-03T00:00:00+00:00',
+    last_seen_at: '2026-12-10T00:00:00+00:00', approved_at: '2026-12-03T00:00:01+00:00',
+    policy: { watchName: '  Wrist  ' },
+    device: { model: 'iPad16,3', osVersion: '26.0', appVersion: '2.1', battery: null, storage: null,
+      memoryBytes: null, at: '2026-12-10T00:00:00.000Z',
+      accessories: [{ kind: 'watch', name: 'Sam’s Apple Watch', model: 'Watch7,5', osVersion: '11.1',
+        osBuild: '22S100', battery: { percent: 50, charging: true }, storage: null, at: '2026-12-10T00:00:00.000Z' }] },
   },
 ]
 const images = rows.map(image)
@@ -402,6 +426,177 @@ for (const [name, c] of Object.entries(changeCases)) {
     reply: reply(r.changed ? r.fields : []),
   })
 }
+// ── machine.report and machines.accessory_system ─────────────────────────
+// What the reader answers is canned: each call Node makes is recorded as the
+// question the controller asks the reader, with the reply as the reader
+// writes it (keys sorted). A Gigabyte board is Node's own read of the boards
+// directory.
+const sorted = (v: unknown): string => canon(v)
+let asked: { request: unknown; reply: string | null }[] = []
+let fail: string | null = null
+const CHECKED = '2026-12-17T01:00:00.000Z'
+const canned = (r: any): unknown => {
+  if (r.feed === 'board') {
+    return {
+      make: 'msi', source: 'https://download.msi.com/bos_exe/mb/7E02v*.zip',
+      releases: [{ version: '1.H0', date: '2024-01-02', notes: ['Fixes'], url: 'https://u/1', sizeBytes: 123 }],
+      running: '1.G0', behind: null, checkedAt: CHECKED, note: null, error: null,
+    }
+  }
+  if (r.feed === 'browsers') {
+    return r.kinds.map((k: string) => ({ kind: k, latest: '131.0', publishedAt: null, source: 's', error: null }))
+  }
+  const notes = [{ area: 'General', kind: 'fix', items: ['one'] }]
+  if (r.os === 'macos') {
+    return {
+      running: { version: '26.1', build: '25B78', name: 'Tahoe' },
+      line: [{ version: '26.2', name: 'Tahoe', build: '25C56', date: '2026-12-10', securityUrl: 'https://s',
+        cves: 3, securityNote: null, notesUrl: 'https://n', notes }],
+      next: null, checkedAt: CHECKED, source: 'https://support.apple.com/en-us/100100', error: null,
+    }
+  }
+  return {
+    os: r.os, current: { version: r.os_version.split(' ')[0], build: null }, latest: '27.0', behind: 1,
+    releases: [{ version: '27.0', build: null, date: '2026-12-01', notesUrl: null, securityUrl: 'https://s',
+      cves: null, summary: 'one fix', notes }],
+    checkedAt: CHECKED, source: 'https://support.apple.com/en-us/100100', error: null,
+  }
+}
+g.__vendor = async (q: Record<string, unknown>) => {
+  const request = { op: 'vendor', ...q }
+  if (fail === q.feed) {
+    asked.push({ request, reply: null })
+    throw new Error('the reader gave no answer')
+  }
+  const v = canned(request)
+  asked.push({ request, reply: sorted(v) })
+  return JSON.parse(JSON.stringify(v))
+}
+const fxTel = fx('telemetry.get').telemetry
+const TELEMETRY = ['sampled_at', 'machine', 'os', 'cpu', 'memory', 'disks', 'drives', 'gpus', 'temperatures',
+  'network', 'battery', 'accessories', 'processes', 'process_count', 'services', 'service_count', 'browsers',
+  'apps', 'app_count', 'updates', 'errors']
+const telemetry = (o: Record<string, unknown>) => {
+  const all: Record<string, unknown> = { ...fxTel, ...o, machine: { ...fxTel.machine, ...(o.machine as object) } }
+  return Object.fromEntries(TELEMETRY.filter((k) => k in all).map((k) => [k, all[k]]))
+}
+const browser = (kind: string) => ({ name: kind, kind, version: '130.0', channel: null, path: null, running: false, default_browser: false })
+const disk = (mount: string, total: number | null) => ({ mount, name: null, fs: null, total_bytes: total, used_bytes: null, free_bytes: total === null ? null : 7, kind: null })
+const watch = (o: Record<string, unknown>) => ({
+  kind: 'watch', name: 'Watch', model: 'Watch7,5', os_name: 'watchOS', os_version: 'watchOS 11.2', os_build: '22S200',
+  battery: { percent: 40, charging: false, health_pct: null, cycles: null, condition: null, low_power: null },
+  storage_total_bytes: 32, storage_free_bytes: null, sampled_at: '2026-12-17T08:00:00Z', ...o,
+})
+const withDetail = (id: string, o: Record<string, unknown>, extra: Record<string, unknown>) =>
+  JSON.stringify({ ...JSON.parse(detail(id, o)), ...extra })
+const pcTel = telemetry({
+  machine: { manufacturer: 'Micro-Star International Co., Ltd.', model: 'MS-7E02', board_manufacturer: null,
+    board_product: 'PRO B760M-P DDR4 (MS-7E02)', bios_version: '1.G0', bios_date: '01/02/2024' },
+  browsers: [browser('chrome'), browser('edge'), browser('chrome')],
+})
+const gigaTel = (bios: string) => telemetry({
+  machine: { manufacturer: 'To Be Filled', board_manufacturer: 'Gigabyte Technology Co., Ltd.',
+    board_product: ' B650 AORUS ELITE AX ', bios_version: bios, bios_date: '12/21/2023' },
+})
+const macStatus = { ...status, os: 'macos', os_version: '26.1 (25B78)' }
+const macTel = telemetry({ machine: { model: 'Mac15,7', target: 'J514sAP' }, browsers: [browser('brave')] })
+const phoneStatus = { ...status, os: 'ios', os_version: '26.2' }
+const phoneTel = telemetry({
+  disks: [disk('/', 128), disk('/private', 256)],
+  accessories: [watch({}), watch({ kind: 'unknown' }), watch({ name: null, sampled_at: 'not a date', battery: null, storage_total_bytes: null, os_version: '  ' })],
+})
+const snapshot = JSON.stringify({
+  version: 1, fetchedAt: '2026-12-16T00:00:00Z', url: 'u',
+  rows: [
+    { version: 'FA4', date: '2024-01-01', sizeBytes: 15000000.5, notes: ['n1', 3], url: 'https://x' },
+    { version: 'FA2', date: '2023-06-01', sizeBytes: null, notes: [], url: null },
+    { version: 5 },
+  ],
+  error: null,
+})
+const GIGA_PAGE = 'gigabyte-b650-aorus-elite-ax-rev-12.json'
+type SystemCase = {
+  op: string; input: unknown; answers: Answers; boards?: Record<string, string>; fail?: string
+}
+const all = { board: true, browsers: true, macos: true, ios: true }
+const systemCases: Record<string, SystemCase> = {
+  pc: {
+    op: 'machine.report', input: { id: ids[0], ...all, extra: 1 },
+    answers: { 'nodes.get': { [ids[0]]: { ok: withDetail(ids[0], { connected: true, status }, { telemetry: pcTel, telemetry_at: 'x', providers: [] }) } } },
+  },
+  pcNoFlags: {
+    op: 'machine.report', input: { id: ids[0], board: 1, browsers: 'true' },
+    answers: { 'nodes.get': { [ids[0]]: { ok: withDetail(ids[0], { connected: true, status }, { telemetry: pcTel }) } } },
+  },
+  gigabyte: {
+    op: 'machine.report', input: { id: ids[5], board: true },
+    answers: { 'nodes.get': { [ids[5]]: { ok: withDetail(ids[5], { connected: true, status }, { telemetry: gigaTel('FA4') }) } } },
+    boards: { [GIGA_PAGE]: snapshot },
+  },
+  gigabyteGone: {
+    op: 'machine.report', input: { id: ids[5], board: true },
+    answers: { 'nodes.get': { [ids[5]]: { ok: withDetail(ids[5], { connected: true, status }, { telemetry: gigaTel('FA3c') }) } } },
+    boards: { [GIGA_PAGE]: snapshot },
+  },
+  gigabyteUnread: {
+    op: 'machine.report', input: { id: ids[5], board: true },
+    answers: { 'nodes.get': { [ids[5]]: { ok: withDetail(ids[5], { connected: true, status }, { telemetry: gigaTel('F15') }) } } },
+  },
+  mac: {
+    op: 'machine.report', input: { id: ids[1], ...all },
+    answers: { 'nodes.get': { [ids[1]]: { ok: withDetail(ids[1], { connected: true, status: macStatus }, { telemetry: macTel }) } } },
+  },
+  macFails: {
+    op: 'machine.report', input: { id: ids[1], macos: true }, fail: 'apple',
+    answers: { 'nodes.get': { [ids[1]]: { ok: withDetail(ids[1], { connected: true, status: macStatus }, { telemetry: macTel }) } } },
+  },
+  phone: {
+    op: 'machine.report', input: { id: ids[3], ...all },
+    answers: { 'nodes.get': { [ids[3]]: { ok: withDetail(ids[3], { connected: true, status: phoneStatus }, { telemetry: phoneTel }) } } },
+  },
+  phoneAway: { op: 'machine.report', input: { id: ids[3], ios: true }, answers: { 'nodes.get': {} } },
+  phoneStatusOnly: {
+    op: 'machine.report', input: { id: ids[6], ios: true },
+    answers: { 'nodes.get': { [ids[6]]: { ok: withDetail(ids[6], { connected: true, status: { ...phoneStatus, os_version: '' } }, {}) } } },
+  },
+  noStatus: { op: 'machine.report', input: { id: ids[4] }, answers: { 'nodes.get': { [ids[4]]: { ok: detail(ids[4], { connected: true }) } } } },
+  noTelemetry: { op: 'machine.report', input: { id: ids[4], board: true }, answers: { 'nodes.get': { [ids[4]]: { ok: detail(ids[4], { status }) } } } },
+  busy: { op: 'machine.report', input: { id: ids[4] }, answers: { 'nodes.get': { [ids[4]]: { err: ['busy', 'too many requests'] } } } },
+  noRow: { op: 'machine.report', input: { id: 'abcdefabcdefabcd' }, answers: { 'nodes.get': {} } },
+  watchLive: {
+    op: 'machines.accessory_system', input: { id: `${ids[6]}.watch`, releases: true },
+    answers: { 'nodes.get': { [ids[6]]: { ok: withDetail(ids[6], { connected: true, status: phoneStatus }, { telemetry: phoneTel }) } } },
+  },
+  watchKept: { op: 'machines.accessory_system', input: { id: `${ids[6]}.watch`, releases: true }, answers: { 'nodes.get': {} } },
+  watchNoReleases: { op: 'machines.accessory_system', input: { id: `${ids[6]}.watch` }, answers: { 'nodes.get': {} } },
+  watchOfPhoneWithout: { op: 'machines.accessory_system', input: { id: `${ids[3]}.watch` }, answers: { 'nodes.get': {} } },
+  watchOfDesktop: { op: 'machines.accessory_system', input: { id: `${ids[4]}.watch` }, answers: { 'nodes.get': {} } },
+}
+for (const [name, c] of Object.entries(systemCases)) {
+  const root = `/tmp/system-${name}`
+  mkdirSync(root, { recursive: true })
+  for (const [file, text] of Object.entries(c.boards ?? {})) writeFileSync(`${root}/${file}`, text)
+  process.env.BOARDS_DIR = root
+  asked = []
+  fail = c.fail ?? null
+  const sys = { controller: controller(c.answers).call ? controller(c.answers) : null, prom: {
+    controllerMetric: 'node-cpu', quote: (s: string) => JSON.stringify(s), series: async () => [] } }
+  const i = c.input as any
+  let value: unknown
+  let failed = false
+  try {
+    value = c.op === 'machine.report'
+      ? await loadNodeSystem(sys as never, i.id, { board: i.board === true, browsers: i.browsers === true, macos: i.macos === true, ios: i.ios === true })
+      : await loadAccessorySystem(sys as never, i.id, { releases: i.releases === true })
+  } catch {
+    failed = true
+  }
+  cases.push({
+    op: c.op, name, input: c.input, answers: c.answers, boards: c.boards ?? {}, vendor: asked,
+    reply: failed ? null : reply(value),
+  })
+}
+
 // Names as localeCompare orders them (ICU root), for the collation the
 // machine list sorts by.
 const names = ['beta', 'Alpha', 'alpha', '_x', '10', '2', '\u00dcn\u00efcode', 'zeta', '\u00e9clair', 'eclair', 'Eclair', 'a-b', 'a b', 'ab', 'Gaming PC', 'gaming-pc', '\u00f1u', 'nz', '\u00f8l', 'oz']

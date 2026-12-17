@@ -52,8 +52,13 @@ pub(in crate::service) fn provide(api: Option<Arc<Api>>) {
 #[cfg(test)]
 pub(super) type Answer = Box<dyn Fn(&ApiRequest) -> Result<Box<RawValue>, ApiError> + Send + Sync>;
 #[cfg(test)]
+pub(super) type Vendor =
+    Box<dyn Fn(&daedalus_queries::release::wire::Request) -> Option<String> + Send + Sync>;
+#[cfg(test)]
 pub(super) struct Fake {
     pub(super) answer: Answer,
+    /// The feed reader: its reply to one request, none for no reply.
+    pub(super) vendor: Vendor,
     pub(super) store: PathBuf,
 }
 #[cfg(test)]
@@ -196,7 +201,7 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
                 restart_pending: false,
                 confirm: "Restarting the session host ends every live terminal.".into(),
                 error: Some(e.msg),
-            })
+            });
         }
     };
     let (chip, tone) = match s.state {
