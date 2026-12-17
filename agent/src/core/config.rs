@@ -227,6 +227,11 @@ pub struct ControllerConfig {
     /// (session_host.rs). Absent means there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_host: Option<SessionHostConfig>,
+    /// Write `site/nodes.json` from the app's rows (`nodes.write_file`,
+    /// wave 6.3.3) through the root helper's `nodes-file` verb. Off unless
+    /// nix says so: an Apply writes it then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nodes_file: bool,
 }
 
 /// `[controller.session_host]`: nix's, from session-host.nix, so the two

@@ -232,6 +232,10 @@ pub enum Capability {
     /// The controller holds its link key (`controller.rotate`).
     #[serde(rename = "controller")]
     Controller,
+    /// The controller is the writer of `site/nodes.json`
+    /// (`nodes.write_file`): nix turned it on and the root helper is named.
+    #[serde(rename = "nodes.file")]
+    NodesFile,
     #[serde(rename = "unknown", other)]
     Unknown,
 }

@@ -31,6 +31,9 @@ fn main() {
         "status" => status_cmd(),
         #[cfg(feature = "controller")]
         "check-daily" => daedalus_agent::service::check_daily(rest),
+        // Read-only: site/nodes.json against the nodes table on stdin.
+        #[cfg(feature = "controller")]
+        "check-nodes" => check_nodes(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts
@@ -83,6 +86,7 @@ fn print_help() {
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
          root-helper --table FILE\n                       (the box) one connection to the root helper; systemd starts it\n  \
          outcome done|refused WORDS\n                       (the box) a root verb's unit says how its run ended (host/lib.sh)\n  \
+         check-nodes FILE     (the box) site/nodes.json against the nodes table on stdin, read-only\n  \
          version              print the version"
     );
 }
@@ -100,6 +104,69 @@ fn root_helper(_args: &[String]) -> Result<()> {
 #[cfg(feature = "controller")]
 fn outcome(args: &[String]) -> Result<()> {
     daedalus_agent::controller::root::outcome::main(args)
+}
+
+/// `check-nodes FILE`: the committed site/nodes.json against the app's
+/// `nodes` table, machine by machine (controller-core `nodes_file`). The
+/// table arrives on stdin as a JSON array of `{id, state, os, hostname,
+/// policy}`, as `psql` writes it with `json_agg`; FILE may be absent (no
+/// file). Reads only. Exit 0 when the file is exactly what the table
+/// renders, 1 when it is not, 2 when either cannot be read.
+#[cfg(feature = "controller")]
+fn check_nodes(args: &[String]) -> Result<()> {
+    use daedalus_controller_core::nodes_file::{compare_table, Machine};
+    use std::io::Read;
+    let [path] = args else {
+        bail!("usage: daedalus-agent check-nodes SITE/nodes.json < table.json");
+    };
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input)?;
+    let table: serde_json::Value =
+        serde_json::from_str(input.trim()).context("the table on stdin is not JSON")?;
+    let file = match std::fs::read(path) {
+        Ok(b) => Some(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e).with_context(|| format!("reading {path}")),
+    };
+    let report = compare_table(&table, file.as_deref())
+        .map_err(|e| anyhow::anyhow!("cannot compare: {e:?}"))?;
+    for m in &report.machines {
+        match m {
+            Machine::Same { id, name } => println!("same     {id} {name}"),
+            Machine::Missing { id, name } => {
+                println!("missing  {id} {name} (in the table, not the file)")
+            }
+            Machine::Extra { id, name } => {
+                println!("extra    {id} {name} (in the file, not the table)")
+            }
+            Machine::Differs { id, name, fields } => {
+                println!("differs  {id} {name}: {}", fields.join("; "))
+            }
+        }
+    }
+    for c in &report.conflicts {
+        let claims: Vec<_> = c
+            .claims
+            .iter()
+            .map(|c| format!("{} {} {}", c.node, c.kind, c.model))
+            .collect();
+        println!("alias    {} claimed by {}", c.alias, claims.join(", "));
+    }
+    println!(
+        "bytes    {}",
+        if report.bytes_equal {
+            "equal"
+        } else {
+            "differ"
+        }
+    );
+    if report.equal() {
+        println!("EQUAL {} machines", report.machines.len());
+        Ok(())
+    } else {
+        println!("DIFFERENT");
+        std::process::exit(1)
+    }
 }
 
 #[cfg(not(feature = "controller"))]

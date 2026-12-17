@@ -86,6 +86,8 @@ api_methods! {
     "nodes.command" => NodesCommand(NodeCommand): CommandOk,
     "controller.rotate" => ControllerRotate(ControllerRotate): ControllerInfo,
     "apply.compare" => ApplyCompare(ApplyCompare): ApplyComparison,
+    /// Commit site/nodes.json from the nodes table (wave 6.3.3).
+    "nodes.write_file" => NodesWriteFile(NodesWriteFile): NodesFileWritten,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
@@ -786,6 +788,83 @@ pub enum ApplyComparison {
     Summary,
 }
 
+/// One row of the app's `nodes` table, as stored: what site/nodes.json is
+/// resolved from (controller-core `nodes_file`). Never its key, MAC or
+/// address.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodesTableRow {
+    pub id: String,
+    pub state: String,
+    pub os: String,
+    pub hostname: String,
+    /// The row's policy; only `name` and `providers` are read.
+    #[cfg_attr(test, ts(type = "Record<string, unknown> | null"))]
+    pub policy: serde_json::Value,
+}
+
+/// `nodes.write_file`: every row of the table, read AFTER `base`, the
+/// sha256 of the committed site/nodes.json the caller read (`absent`
+/// when there was none). The controller renders the file and commits it
+/// under the rebuild lock, where the base is checked again.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "NodesWriteFileParams"))]
+pub struct NodesWriteFile {
+    pub rows: Vec<NodesTableRow>,
+    pub base: String,
+    /// Who made the change, for the commit.
+    pub actor: String,
+}
+
+/// How a `nodes.write_file` ended. `stale`: the committed file is not the
+/// base, read it and the rows again. `refused`: nothing was written; the
+/// detail says why (an unreadable file, a dirty checkout, the lock).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodesFileOutcome {
+    Committed,
+    Unchanged,
+    Stale,
+    Refused,
+}
+
+/// One model an alias names (controller-core `nodes_file::Claim`).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NodesAliasClaim {
+    pub node: String,
+    pub kind: String,
+    pub model: String,
+}
+
+/// An explicit alias two offered models claim: flagged, never written.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NodesAliasConflict {
+    pub alias: String,
+    pub claims: Vec<NodesAliasClaim>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NodesFileWritten {
+    pub outcome: NodesFileOutcome,
+    /// The commit, when one was made.
+    pub commit: Option<String>,
+    /// The digest of the bytes rendered from the rows.
+    pub sha256: Option<String>,
+    /// What changed, in the Apply bar's words.
+    pub fields: Vec<String>,
+    pub conflicts: Vec<NodesAliasConflict>,
+    pub detail: String,
+    /// The root helper's run (`root.follow`), when one was started.
+    pub run: Option<String>,
+}
+
 /// `root.run`'s parameters: one of the root helper's verbs, its selectors
 /// and, for a verb that takes one, a payload (root/mod.rs, "The run file").
 /// The helper's table is the authority; this side checks only the shape of
@@ -1321,6 +1400,25 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
         ),
         ("controller.rotate", v(&rotating)),
         ("apply.compare", v(&ApplyComparison::Match)),
+        (
+            "nodes.write_file",
+            v(&NodesFileWritten {
+                outcome: NodesFileOutcome::Committed,
+                commit: Some("0123456789abcdef0123456789abcdef01234567".into()),
+                sha256: Some("ab".repeat(32)),
+                fields: vec!["gaming-pc offers lemonade".into()],
+                conflicts: vec![NodesAliasConflict {
+                    alias: "chat".into(),
+                    claims: vec![NodesAliasClaim {
+                        node: id.clone(),
+                        kind: "lemonade".into(),
+                        model: "Qwen3-8B-GGUF".into(),
+                    }],
+                }],
+                detail: "committed".into(),
+                run: Some("00112233445566ff".into()),
+            }),
+        ),
         (
             "root.run",
             v(&RootRunOk {

@@ -78,6 +78,7 @@
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
+//! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
@@ -168,6 +169,33 @@ pub const ROOT_SILENCE: Duration = Duration::from_secs(2 * 60 * 60);
 /// waiting for it (the run goes on, and `root.follow` reads it).
 pub const ROOT_DETACH_WAIT: Duration = Duration::from_secs(30);
 
+/// The root helper's verb that commits site/nodes.json
+/// (nix/stacks/daedalus/host/nodes-file.sh): `nodes.write_file`'s, and
+/// refused to `root.run`.
+pub const NODES_FILE_VERB: &str = "nodes-file";
+
+/// What the `nodes-file` verb's last word says: `done` with `committed
+/// <commit>` or `unchanged`, `refused` with `stale: …` or another reason.
+/// A failed run wrote nothing it did not put back, and reads as refused.
+fn nodes_file_outcome(
+    outcome: Option<wire::Outcome>,
+    detail: &str,
+) -> (wire::NodesFileOutcome, Option<String>) {
+    use wire::NodesFileOutcome as O;
+    let commit = |s: &str| {
+        (matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+            .then(|| s.to_string())
+    };
+    match (outcome, detail.split_once(' ')) {
+        (Some(wire::Outcome::Done), Some(("committed", c))) if commit(c).is_some() => {
+            (O::Committed, commit(c))
+        }
+        (Some(wire::Outcome::Done), _) if detail == "unchanged" => (O::Unchanged, None),
+        (Some(wire::Outcome::Refused), _) if detail.starts_with("stale:") => (O::Stale, None),
+        _ => (O::Refused, None),
+    }
+}
+
 /// The door's policy (door.rs), what the socket enforces before a
 /// connection reaches `conn`: the peer's uid, as the kernel states it, is
 /// this agent's own or one config.toml lists (`peer_allowed`, a peer whose
@@ -211,6 +239,9 @@ pub struct Api {
     root_socket: Option<std::path::PathBuf>,
     /// Every root run this controller asked for, while it keeps them.
     runs: Arc<crate::controller::root::runs::Runs>,
+    /// The site directory whose nodes.json `nodes.write_file` reads first
+    /// (`DAEDALUS_CONTROLLER_SITE`, the configuration checkout's site/).
+    site: Option<std::path::PathBuf>,
     /// `MAX_IN_FLIGHT`, except in the tests of the `busy` answer.
     max_in_flight: usize,
 }
@@ -235,6 +266,7 @@ impl Api {
             telemetry: cfg.telemetry,
             root_socket: cfg.controller.root_socket.clone(),
             runs: Arc::default(),
+            site: std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(Into::into),
             max_in_flight: MAX_IN_FLIGHT,
         }
     }
@@ -427,8 +459,20 @@ impl Api {
                     Err(Difference::Summary) => Answer::Summary,
                 })
             }
+            R::NodesWriteFile(p) => {
+                self.has(Capability::NodesFile)?;
+                to_value(&self.nodes_write_file(p)?)
+            }
             R::RootRun(p) => {
                 self.has(Capability::Root)?;
+                // The file's one writer is `nodes.write_file`, which renders
+                // it here: no caller hands the helper its bytes.
+                if p.verb == NODES_FILE_VERB {
+                    return Err(ApiError::new(
+                        ErrorCode::BadRequest,
+                        format!("`{NODES_FILE_VERB}` runs only through `nodes.write_file`"),
+                    ));
+                }
                 to_value(&self.root_run(p)?)
             }
             R::RootFollow(p) => {
@@ -670,6 +714,120 @@ impl Api {
             detail: String::new(),
             verbs: None,
         })
+    }
+
+    /// `nodes.write_file` (wave 6.3.3): render site/nodes.json from the
+    /// table's rows here (controller-core `nodes_file`), and commit it
+    /// through the root helper's `nodes-file` verb, which takes the rebuild
+    /// lock, checks the base again and commits that one path. The file read
+    /// here is only the early answer and the words; it is never authority.
+    fn nodes_write_file(
+        &self,
+        p: wire::NodesWriteFile,
+    ) -> Result<wire::NodesFileWritten, ApiError> {
+        use daedalus_controller_core::nodes_file::{self, Refusal};
+        use wire::NodesFileOutcome as O;
+        let bad =
+            |m: &str| ApiError::new(ErrorCode::BadRequest, format!("`nodes.write_file`: {m}"));
+        if !nodes_file::valid_base(&p.base) {
+            return Err(bad("base is `absent` or a lowercase sha256"));
+        }
+        if p.actor.is_empty() || p.actor.len() > 200 || p.actor.chars().any(char::is_control) {
+            return Err(bad(
+                "actor is 1 to 200 characters, none a control character",
+            ));
+        }
+        let answer = |outcome, detail: &str| wire::NodesFileWritten {
+            outcome,
+            commit: None,
+            sha256: None,
+            fields: vec![],
+            conflicts: vec![],
+            detail: detail.into(),
+            run: None,
+        };
+        let table = serde_json::to_value(&p.rows).map_err(|_| bad("the rows are not JSON"))?;
+        let Some(site) = &self.site else {
+            return Ok(answer(
+                O::Refused,
+                "the controller is not told where site/ is",
+            ));
+        };
+        let committed = match std::fs::read(site.join("nodes.json")) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                return Ok(answer(
+                    O::Refused,
+                    &format!(
+                        "site/nodes.json cannot be read ({}); it is never replaced",
+                        e.kind()
+                    ),
+                ))
+            }
+        };
+        let plan = match nodes_file::plan(&table, committed.as_deref(), &p.base) {
+            Ok(plan) => plan,
+            Err(Refusal::Invalid) => return Err(bad("the rows do not render a valid nodes.json")),
+            Err(Refusal::Committed) => {
+                return Ok(answer(
+                    O::Refused,
+                    "site/nodes.json is malformed or from a newer engine; it is never replaced",
+                ))
+            }
+            Err(Refusal::Stale) => {
+                return Ok(answer(
+                    O::Stale,
+                    "site/nodes.json is not the base the rows were read after",
+                ))
+            }
+        };
+        let conflicts = plan
+            .conflicts
+            .iter()
+            .map(|c| wire::NodesAliasConflict {
+                alias: c.alias.clone(),
+                claims: c
+                    .claims
+                    .iter()
+                    .map(|c| wire::NodesAliasClaim {
+                        node: c.node.clone(),
+                        kind: c.kind.clone(),
+                        model: c.model.clone(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        let mut out = wire::NodesFileWritten {
+            sha256: Some(plan.sha256.clone()),
+            conflicts,
+            ..answer(O::Unchanged, "unchanged")
+        };
+        if !plan.changed {
+            return Ok(out);
+        }
+        let payload = serde_json::json!({
+            "actor": p.actor,
+            "summary": plan.fields.join(", "),
+            "base": plan.base,
+            "sha256": plan.sha256,
+            "file": plan.bytes,
+        });
+        let ran = self.root_run(wire::RootRun {
+            verb: NODES_FILE_VERB.into(),
+            selectors: Default::default(),
+            payload: Some(payload.to_string()),
+            detach: None,
+        })?;
+        let (outcome, commit) = nodes_file_outcome(ran.outcome, &ran.detail);
+        if outcome == O::Committed {
+            out.fields = plan.fields;
+        }
+        out.outcome = outcome;
+        out.commit = commit;
+        out.detail = ran.detail;
+        out.run = Some(ran.run);
+        Ok(out)
     }
 
     /// `root.follow`: a run's lines past `after`, and how it stands.
@@ -1097,6 +1255,174 @@ mod tests {
                 .code,
             ErrorCode::Unsupported
         );
+    }
+
+    /// `nodes.write_file` renders here and hands the helper the bytes, the
+    /// base and the digest; an unchanged file costs no root run, a stale
+    /// base none either; the verb is never `root.run`'s; without
+    /// `nodes_file` the method is not offered.
+    #[cfg(unix)]
+    #[test]
+    fn nodes_write_file_renders_here_and_commits_through_the_helper() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+
+        let dir = std::env::temp_dir().join(format!("daedalus-api-nodes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("site")).unwrap();
+        let sock = dir.join("root.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        let helper = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in [
+                "{\"t\":\"result\",\"outcome\":\"done\",\"detail\":\"committed 0123456789abcdef0123456789abcdef01234567\"}\n",
+                "{\"t\":\"result\",\"outcome\":\"refused\",\"detail\":\"stale: another write landed\"}\n",
+                "{\"t\":\"result\",\"outcome\":\"refused\",\"detail\":\"site/nodes.json is dirty\"}\n",
+            ] {
+                let (s, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(s.try_clone().unwrap()).read_line(&mut line).unwrap();
+                asked.push(line);
+                (&s).write_all(answer.as_bytes()).unwrap();
+            }
+            asked
+        });
+        let text = format!(
+            "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nroot_socket = {:?}\nnodes_file = true\n",
+            sock.display().to_string()
+        );
+        let cfg: Config = toml::from_str(&text).unwrap();
+        let shared = Arc::new(Shared::new(
+            cfg.role(),
+            crate::core::facts::Facts::default(),
+            crate::core::state::State::default(),
+            cfg.initial_policy(),
+            crate::util::Shutdown::new(),
+        ));
+        let mut api = Api::new(Arc::clone(&shared), &cfg);
+        api.site = Some(dir.join("site"));
+        let rows = serde_json::json!([{"id":"00000000000000a1","state":"approved","os":"windows",
+            "hostname":"GPU","policy":{"name":"gpu","providers":{"lemonade":{"offer":true}}}}]);
+        let ask = |base: &str| -> Value {
+            serde_json::from_str(
+                ask_api(
+                    &api,
+                    "nodes.write_file",
+                    serde_json::json!({"rows": rows, "base": base, "actor": "admin"}),
+                )
+                .unwrap()
+                .get(),
+            )
+            .unwrap()
+        };
+        let first = ask("absent");
+        assert_eq!(first["outcome"], "committed", "{first}");
+        assert_eq!(first["commit"], "0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(
+            first["fields"],
+            serde_json::json!(["gpu joined (offers lemonade)"])
+        );
+        assert_eq!(ask("absent")["outcome"], "stale");
+        assert_eq!(ask("absent")["outcome"], "refused");
+
+        // What the helper was handed: the rendered bytes, never the rows.
+        let asked = helper.join().unwrap();
+        let req: Value = serde_json::from_str(&asked[0]).unwrap();
+        assert_eq!(req["verb"], NODES_FILE_VERB);
+        let payload: Value = serde_json::from_str(req["payload"].as_str().unwrap()).unwrap();
+        let file = payload["file"].as_str().unwrap();
+        assert_eq!(payload["base"], "absent");
+        assert_eq!(
+            payload["sha256"],
+            daedalus_controller_core::nodes_file::sha256_hex(file.as_bytes())
+        );
+        assert!(file.contains("\"gpu\"") && !file.contains("GPU"));
+
+        // The committed file is what the rows render: unchanged, no run.
+        std::fs::write(dir.join("site/nodes.json"), file).unwrap();
+        let sha = payload["sha256"].as_str().unwrap().to_string();
+        let same = ask(&sha);
+        assert_eq!(same["outcome"], "unchanged");
+        assert!(same["run"].is_null());
+        // A base older than the file: stale before any run.
+        assert_eq!(ask("absent")["outcome"], "stale");
+        // A file this engine cannot read is never replaced.
+        std::fs::write(dir.join("site/nodes.json"), "{\"schemaVersion\":2}").unwrap();
+        let unreadable = daedalus_controller_core::nodes_file::sha256_hex(b"{\"schemaVersion\":2}");
+        assert_eq!(ask(&unreadable)["outcome"], "refused");
+
+        let refused = |p: Value| ask_api(&api, "nodes.write_file", p).unwrap_err().code;
+        for p in [
+            serde_json::json!({"rows": rows, "base": "ABC", "actor": "admin"}),
+            serde_json::json!({"rows": rows, "base": "absent", "actor": ""}),
+            serde_json::json!({"rows": rows, "base": "absent", "actor": "a\nb"}),
+            serde_json::json!({"rows": [{"id":"x"}], "base": "absent", "actor": "admin"}),
+            serde_json::json!({"rows": rows, "base": "absent", "actor": "a", "file": "{}"}),
+        ] {
+            assert_eq!(refused(p.clone()), ErrorCode::BadRequest, "{p}");
+        }
+        let mut twice = rows.clone();
+        twice.as_array_mut().unwrap().push(rows[0].clone());
+        twice[1]["id"] = serde_json::json!("00000000000000b2");
+        assert_eq!(
+            refused(serde_json::json!({"rows": twice, "base": unreadable, "actor": "admin"})),
+            ErrorCode::BadRequest
+        );
+        assert_eq!(
+            ask_api(
+                &api,
+                "root.run",
+                serde_json::json!({"verb": "nodes-file", "payload": "{}"})
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::BadRequest
+        );
+        let _ = std::fs::remove_dir_all(dir);
+
+        let off: Config = toml::from_str(&text.replace("nodes_file = true\n", "")).unwrap();
+        let api = Api::new(shared, &off);
+        assert_eq!(
+            ask_api(
+                &api,
+                "nodes.write_file",
+                serde_json::json!({"rows": [], "base": "absent", "actor": "admin"})
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::Unsupported
+        );
+    }
+
+    #[test]
+    fn the_nodes_file_verb_says_how_it_ended() {
+        assert_eq!(
+            daedalus_controller_core::nodes_file::LEMONADE_DEFAULT_PORT,
+            crate::node::providers::LEMONADE_DEFAULT_PORT
+        );
+        use wire::{NodesFileOutcome as O, Outcome};
+        let c = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            nodes_file_outcome(Some(Outcome::Done), &format!("committed {c}")),
+            (O::Committed, Some(c.into()))
+        );
+        assert_eq!(
+            nodes_file_outcome(Some(Outcome::Done), "unchanged"),
+            (O::Unchanged, None)
+        );
+        assert_eq!(
+            nodes_file_outcome(Some(Outcome::Refused), "stale: x"),
+            (O::Stale, None)
+        );
+        for (o, d) in [
+            (Some(Outcome::Done), "committed nothing"),
+            (Some(Outcome::Done), "committed 0123"),
+            (Some(Outcome::Failed), "unchanged"),
+            (None, "committed 0123456789abcdef0123456789abcdef01234567"),
+            (Some(Outcome::Refused), "dirty"),
+        ] {
+            assert_eq!(nodes_file_outcome(o, d), (O::Refused, None), "{d}");
+        }
     }
 
     /// A `detach` run answers once the helper says the unit started; its

@@ -61,6 +61,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     RootRunsOk::export_all(cfg)?;
     SantreeStatus::export_all(cfg)?;
     ActionOutcome::export_all(cfg)?;
+    NodesFileWritten::export_all(cfg)?;
     crate::ipc::rpc::ApiError::export_all(cfg)?;
     // The parameters.
     HelloParams::export_all(cfg)?;
@@ -80,6 +81,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     RootRun::export_all(cfg)?;
     RootFollow::export_all(cfg)?;
     RootRuns::export_all(cfg)?;
+    NodesWriteFile::export_all(cfg)?;
     // The events.
     ApiEvent::export_all(cfg)?;
     // Logging in: the app's redeem route (enroll.rs).

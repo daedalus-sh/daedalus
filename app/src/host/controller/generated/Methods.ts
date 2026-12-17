@@ -28,7 +28,9 @@ import type { NodeProvidersOk } from './NodeProvidersOk'
 import type { NodeRunnerStartParams } from './NodeRunnerStartParams'
 import type { NodeRunnerStopParams } from './NodeRunnerStopParams'
 import type { NodeRunnersOk } from './NodeRunnersOk'
+import type { NodesFileWritten } from './NodesFileWritten'
 import type { NodesList } from './NodesList'
+import type { NodesWriteFileParams } from './NodesWriteFileParams'
 import type { ProviderInstallSent } from './ProviderInstallSent'
 import type { ProviderModelSent } from './ProviderModelSent'
 import type { ProviderPowerSent } from './ProviderPowerSent'
@@ -75,6 +77,7 @@ export type Methods = {
   'nodes.command': [NodeCommandParams, CommandOk]
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
   'apply.compare': [ApplyCompare, ApplyComparison]
+  'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]

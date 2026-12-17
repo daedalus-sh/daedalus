@@ -158,6 +158,7 @@ const capability = oneOf<Capability>({
   root: true,
   santree: true,
   controller: true,
+  'nodes.file': true,
   unknown: true,
 })
 const outcome = nullable(oneOf({ done: true, refused: true, failed: true }))
@@ -416,6 +417,19 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   ),
   'nodes.command': reads<Methods['nodes.command'][1]>()(obj({ delivered: bool, queued: bool })),
   'controller.rotate': controllerInfo,
+  'nodes.write_file': reads<Methods['nodes.write_file'][1]>()(
+    obj({
+      outcome: oneOf({ committed: true, unchanged: true, stale: true, refused: true }),
+      commit: nstr,
+      sha256: nstr,
+      fields: arrayOf(str),
+      conflicts: arrayOf(
+        obj({ alias: str, claims: arrayOf(obj({ node: str, kind: str, model: str })) }),
+      ),
+      detail: str,
+      run: nstr,
+    }),
+  ),
   'apply.compare': reads<Methods['apply.compare'][1]>()(
     oneOf({
       match: true,

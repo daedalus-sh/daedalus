@@ -63,6 +63,10 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     // where nix named its socket.
     if role.api_socket && cfg.controller.root_socket.is_some() {
         c.push(Capability::Root);
+        // The writer of site/nodes.json goes through the same helper.
+        if cfg.controller.nodes_file {
+            c.push(Capability::NodesFile);
+        }
     }
     if role.api_socket && serves.santree {
         c.push(Capability::Santree);
@@ -149,6 +153,22 @@ mod tests {
         assert_eq!(capabilities(&cfg(root), Serves::default()), ["root"]);
         let node_root = "telemetry = \"off\"\n[controller]\nroot_socket = \"/run/r.sock\"\n";
         assert!(!capabilities(&cfg(node_root), Serves::default()).contains(&"root".to_string()));
+        // `nodes.file` only where nix turned the writer on, beside `root`.
+        assert_eq!(
+            capabilities(
+                &cfg(&format!("{root}nodes_file = true\n")),
+                Serves::default()
+            ),
+            ["root", "nodes.file"]
+        );
+        let no_helper =
+            "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nnodes_file = true\n";
+        assert!(capabilities(&cfg(no_helper), Serves::default()).is_empty());
+        assert!(!capabilities(
+            &cfg(&format!("{node_root}nodes_file = true\n")),
+            Serves::default()
+        )
+        .contains(&"nodes.file".to_string()));
         // `santree` and `controller` where the controller follows a session
         // host and holds its link key; a node offers neither.
         let all = Serves {
