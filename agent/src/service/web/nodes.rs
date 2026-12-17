@@ -24,6 +24,7 @@
 //! change that names several machines can come in another order. Node keeps
 //! the last good copy of an export it later cannot decode; here such a file
 //! is read as Node reads it the first time (as `feeds.rs`).
+mod head;
 mod models;
 mod system;
 
@@ -1240,6 +1241,15 @@ pub(super) fn provider_models_entry(ctx: &super::operations::Context, v: Value) 
 }
 pub(super) fn provider_notes_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
     Box::pin(async move { models::provider_notes(&Env::of(ctx), v).await })
+}
+/// `machines.box_head`. `DAEDALUS_CONTROLLER_HOST_FACTS` names the host
+/// snapshot `daedalus-system-snapshot` writes, the file the app reads as
+/// `HOST_FACTS_PATH`.
+pub(super) fn box_head_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move {
+        let facts = std::env::var_os("DAEDALUS_CONTROLLER_HOST_FACTS").map(PathBuf::from);
+        head::box_head(ctx.export.as_deref(), facts.as_deref(), v).await
+    })
 }
 
 // ── what each side answers from its own source ─────────────────────────────

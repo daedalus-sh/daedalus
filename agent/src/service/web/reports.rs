@@ -375,7 +375,7 @@ fn quote(out: &mut String, s: &[u16]) {
 // ── the decoders of lib/contract/decode.ts ──────────────────────────────────
 
 /// A `DecodeError`'s message: the path (`$` for the root), then the reason.
-type Decoded = Result<J, String>;
+pub(super) type Decoded = Result<J, String>;
 fn fail(path: &str, message: impl std::fmt::Display) -> String {
     format!("{}: {message}", if path.is_empty() { "$" } else { path })
 }
@@ -392,14 +392,16 @@ fn kind(v: Option<&J>) -> &'static str {
 }
 
 #[derive(Clone, Copy)]
-enum Fallback {
+pub(super) enum Fallback {
     Null,
     Empty,
     False,
+    /// `[]`: `optional(arrayOf(…), [])`.
+    EmptyList,
 }
 /// The combinators, as data: each document's shape is a constant below.
 #[derive(Clone, Copy)]
-enum S {
+pub(super) enum S {
     Str,
     Num,
     Int,
@@ -409,6 +411,8 @@ enum S {
     Optional(&'static S, Fallback),
     /// The loaders' `list`: Go writes an empty slice it never made as null.
     List(&'static S),
+    /// `arrayOf`: an array and nothing else.
+    Arr(&'static S),
     Obj(&'static [(&'static str, S)]),
     /// Bridge's settings: absent or null is `{}`, and a key the document
     /// leaves out is left out (the `absent` decoders, then the filter).
@@ -416,7 +420,7 @@ enum S {
     /// The schema field: exactly this number, or `expected <words> N, got …`.
     Version(f64, &'static str),
 }
-fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
+pub(super) fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
     match *shape {
         S::Str => match v {
             Some(J::Str(s)) => Ok(J::Str(s.clone())),
@@ -468,11 +472,21 @@ fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
                 Fallback::Null => J::Null,
                 Fallback::Empty => J::Str(vec![]),
                 Fallback::False => J::Bool(false),
+                Fallback::EmptyList => J::Arr(vec![]),
             }),
             _ => decode(inner, v, path),
         },
         S::List(inner) => match v {
             None | Some(J::Null) => Ok(J::Arr(vec![])),
+            Some(J::Arr(items)) => items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| decode(inner, Some(item), &format!("{path}[{i}]")))
+                .collect::<Result<_, _>>()
+                .map(J::Arr),
+            _ => Err(fail(path, format!("expected an array, got {}", kind(v)))),
+        },
+        S::Arr(inner) => match v {
             Some(J::Arr(items)) => items
                 .iter()
                 .enumerate()

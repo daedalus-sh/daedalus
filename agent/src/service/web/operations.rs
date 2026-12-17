@@ -97,6 +97,7 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::nodes::accessory_system_entry,
     ),
     ("nodes.provider_models", super::nodes::provider_models_entry),
+    ("machines.box_head", super::nodes::box_head_entry),
     (
         "providers.provider_notes",
         super::nodes::provider_notes_entry,
