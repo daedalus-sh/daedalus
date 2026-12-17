@@ -15,5 +15,6 @@ deny='^(tokio|hyper) |^daedalus-(agent|core|edge|root) |^(gtk|wry|tao|libsystemd
 check_tree -p daedalus-controller-core
 check_tree -p daedalus-queries
 check_tree -p daedalus-store
+check_tree -p daedalus-updates
 deny='^(tokio|hyper) |^daedalus-(controller-core|queries|edge|edge-protocol|store|root) '
 check_tree -p daedalus-agent --no-default-features
