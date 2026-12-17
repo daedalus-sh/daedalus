@@ -5,6 +5,11 @@
 use super::*;
 use rusqlite::params;
 use serde_json::Value;
+enum Write {
+    Seed,
+    Replace(Checkpoint),
+    Advance,
+}
 const CAP: usize = 64 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Table {
@@ -101,10 +106,27 @@ impl Store {
     /// One initialization per replica. Loading a snapshot cannot overwrite an
     /// existing replica. The supplied data must already be materialized.
     pub fn seed_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<()> {
-        self.history_batch(at, rows, true)
+        self.history_batch(at, rows, Write::Seed)
+    }
+    /// Recover from a retention gap or a source restore. Read a fresh,
+    /// complete snapshot from the authoritative source after observing
+    /// expected. Never replace a mirror another worker has advanced.
+    pub fn replace_history(
+        &mut self,
+        expected: Checkpoint,
+        at: Checkpoint,
+        rows: &[Change<'_>],
+    ) -> Result<()> {
+        ensure!(
+            expected.epoch != [0; 16]
+                && expected.position >= 0
+                && (at.epoch != expected.epoch || at.position > expected.position),
+            "invalid history replacement"
+        );
+        self.history_batch(at, rows, Write::Replace(expected))
     }
     pub fn advance_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<()> {
-        self.history_batch(at, rows, false)
+        self.history_batch(at, rows, Write::Advance)
     }
     /// Compare one complete, consistently encoded source snapshot. Use
     /// canonical PostgreSQL JSON text on both reads. Do not reserialize it
@@ -147,7 +169,8 @@ impl Store {
         }
         Ok(true)
     }
-    fn history_batch(&mut self, at: Checkpoint, rows: &[Change<'_>], seed: bool) -> Result<()> {
+    fn history_batch(&mut self, at: Checkpoint, rows: &[Change<'_>], write: Write) -> Result<()> {
+        let seed = !matches!(write, Write::Advance);
         ensure!(
             at.epoch != [0; 16] && at.position >= 0,
             "invalid history checkpoint"
@@ -169,7 +192,18 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
-        if seed {
+        if let Write::Replace(old) = write {
+            ensure!(version == Some(1), "history missing or incompatible");
+            ensure!(
+                tx.execute(
+                    "UPDATE game_history_position SET epoch=?,position=?
+                 WHERE singleton=1 AND epoch=? AND position=?",
+                    params![at.epoch, at.position, old.epoch, old.position],
+                )? == 1,
+                "history advanced during snapshot"
+            );
+            tx.execute("DELETE FROM game_history_rows", [])?;
+        } else if seed {
             ensure!(version.is_none(), "history already initialized");
             tx.execute_batch(
                 "CREATE TABLE game_history_position(
