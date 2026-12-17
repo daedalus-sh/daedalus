@@ -14,6 +14,7 @@ mod registration;
 mod service;
 mod viewer;
 mod wanted;
+mod webhook;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
     let stream = UnixStream::connect("/run/edge/core.sock")?;
