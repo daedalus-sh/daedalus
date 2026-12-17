@@ -96,8 +96,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "offbox.get",
         Read,
-        Open,
-        "off-box sites; outside the build path",
+        Decided,
+        "offbox::detail over offbox::Cache (Pages and Vercel discovery, then the platform asked afresh)",
     ),
     op("registry.app_preflight", Read, Decided, "create::preflight, create::gated_reference"),
     op(
@@ -107,7 +107,12 @@ pub const SURFACE: &[Op] = &[
         "app_tab::app_tab; deployments::ingest (a write inside this read, as in Node); other areas' sections are host reads",
     ),
     op("registry.new_app_options", Read, Decided, "create::new_app_options"),
-    op("registry.offbox_site", Read, Open, ""),
+    op(
+        "registry.offbox_site",
+        Read,
+        Decided,
+        "offbox::find + offbox::site_with_icon (icons::site_icon's probe)",
+    ),
     op(
         "settings.github_app_status",
         Read,
