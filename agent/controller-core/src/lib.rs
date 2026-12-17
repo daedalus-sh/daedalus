@@ -85,4 +85,5 @@ pub mod placement;
 pub mod record;
 pub mod render;
 pub mod runners;
+pub mod site_modules;
 pub mod vault;
