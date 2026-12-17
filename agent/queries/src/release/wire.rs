@@ -89,6 +89,14 @@ pub enum VendorQuery {
     Minecraft { version: String, build: String },
     /// The Factorio tab's feeds: the pinned headless version.
     Factorio { installed: String },
+    /// `boardReleases(id)` for an MSI, Apple or unknown board: the SMBIOS
+    /// vendor, product and BIOS version. A Gigabyte board is read from the
+    /// box's browser snapshot, not by the reader: no reply.
+    Board {
+        vendor: Option<String>,
+        product: Option<String>,
+        bios_version: Option<String>,
+    },
     /// `rdap(domain)`: the applied base domain.
     Registration {
         domain: String,

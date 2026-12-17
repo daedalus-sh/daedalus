@@ -16,7 +16,7 @@
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
-use crate::feed::{browser, games, installers, postgres};
+use crate::feed::{board, browser, games, installers, postgres};
 use chrono::{DateTime, FixedOffset, Utc};
 use daedalus_queries::release::wire::{InstallerQuery, VendorQuery};
 use serde_json::{json, Value};
@@ -33,6 +33,11 @@ const GAMES_RETRY: u64 = 90;
 /// ages and expiry day are those of the moment asked.
 const RDAP_TTL: u64 = 60 * 60;
 const RDAP_RETRY: u64 = 5 * 60;
+
+/// Node keeps an MSI board's list for twelve hours.
+const BOARD_TTL: u64 = 12 * 60 * 60;
+/// A cold list: up to 108 probes six at a time, then a note per release.
+const BOARD_DEADLINE: Duration = Duration::from_secs(25);
 
 /// Node reads the installers through the release cache every changelog uses.
 const INSTALLER_TTL: u64 = 15 * 60;
@@ -53,6 +58,7 @@ pub(super) struct Caches {
     factorio: Swr<Value>,
     rdap: Swr<Vec<u8>>,
     installers: Swr<Value>,
+    boards: Swr<(Vec<Value>, Option<String>, String)>,
 }
 
 impl Caches {
@@ -64,6 +70,7 @@ impl Caches {
             factorio: Swr::new(GAMES_TTL, GAMES_RETRY, STALE, 8),
             rdap: Swr::new(RDAP_TTL, RDAP_RETRY, STALE, 4),
             installers: Swr::new(INSTALLER_TTL, GAMES_RETRY, STALE, 32),
+            boards: Swr::new(BOARD_TTL, PG_RETRY, STALE, 4),
         }
     }
 }
@@ -88,6 +95,15 @@ impl Live {
             VendorQuery::Browsers { kinds, os, arch } => self.browsers(kinds, os, arch),
             VendorQuery::Minecraft { version, build } => self.minecraft(version, build),
             VendorQuery::Factorio { installed } => self.factorio(installed),
+            VendorQuery::Board {
+                vendor,
+                product,
+                bios_version,
+            } => self.board(
+                vendor.as_deref(),
+                product.as_deref(),
+                bios_version.as_deref(),
+            ),
             VendorQuery::Registration {
                 domain,
                 offset_minutes,
@@ -187,7 +203,91 @@ impl Live {
 }
 
 impl Live {
-    /// The installer a machine would be pinned to (`installers::select`).
+    /// `boardReleases(id)`. Node's `NONE` for a board it does not know, its
+    /// notes for Apple and for a name without an MSI code; no answer for
+    /// Gigabyte, whose page the box's browser reads into a local snapshot.
+    fn board(
+        &self,
+        vendor: Option<&str>,
+        product: Option<&str>,
+        bios: Option<&str>,
+    ) -> Option<Value> {
+        if [vendor, product, bios]
+            .iter()
+            .flatten()
+            .any(|s| s.len() > 256)
+        {
+            return None;
+        }
+        let none = |make: Option<&str>, source: Option<&str>, error: Option<&str>| {
+            json!({"make":make,"source":source,"releases":[],"running":null,"behind":null,
+                "checkedAt":null,"note":null,"error":error})
+        };
+        match board::make(vendor) {
+            None => return Some(none(None, None, None)),
+            Some("apple") => {
+                return Some(none(
+                    Some("apple"),
+                    None,
+                    Some("Apple ships this firmware inside macOS; the machine\u{2019}s own Software Update is the list, on Updates."),
+                ))
+            }
+            Some("msi") => {}
+            Some(_) => return None,
+        }
+        let Some(code) = board::code(product) else {
+            return Some(none(
+                Some("msi"),
+                None,
+                Some("no MS-xxxx code in the board\u{2019}s name"),
+            ));
+        };
+        let source = format!("https://download.msi.com/bos_exe/mb/{code}v*.zip");
+        let deadline = Instant::now() + BOARD_DEADLINE;
+        let why = std::sync::Mutex::new(None);
+        let list = self
+            .vendors
+            .boards
+            .get(&code, &self.now, || {
+                let probe = |method, url: &str| self.raw(method, url, deadline);
+                Ok(match board::list(&probe, &code) {
+                    Ok((releases, error)) => {
+                        let at = (self.wall)().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+                        Some((releases, error, at))
+                    }
+                    Err(e) => {
+                        *why.lock().map_err(|_| ())? = Some(e);
+                        None
+                    }
+                })
+            })
+            .ok()?;
+        let why = why.into_inner().ok()?;
+        let Some(list) = list else {
+            let error = format!(
+                "download.msi.com did not answer: {}",
+                why.as_deref().unwrap_or("no answer")
+            );
+            return Some(none(Some("msi"), Some(&source), Some(&error)));
+        };
+        let (releases, notes, at) = &*list;
+        let error = match &why {
+            None => notes.clone(),
+            Some(w) => Some(format!(
+                "download.msi.com did not answer ({w}); this is the list as of the last read"
+            )),
+        };
+        let running = bios.and_then(board::key).map(|k| board::version_of(&k));
+        let behind = running
+            .as_deref()
+            .and_then(|r| releases.iter().position(|x| x["version"] == r));
+        Some(
+            json!({"make":"msi","source":source,"releases":releases,"running":running,
+            "behind":behind,"checkedAt":at,"note":null,"error":error}),
+        )
+    }
+
+    /// The installer a machine would be pinned to) (`installers::select`).
     pub(super) fn installer(&self, q: &InstallerQuery) -> Result<Value, ()> {
         let fields = [&q.os, &q.arch, &q.os_name, &q.os_version];
         if fields.iter().any(|f| f.len() > 100) {

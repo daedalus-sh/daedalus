@@ -22,7 +22,7 @@ const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
 type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
 type Case = {
   name: string
-  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer'
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board'
   args: unknown
   upstream: Record<string, Reply>
   /** Node's value differs from Rust's on purpose; the parity test names how. */
@@ -141,7 +141,57 @@ const lemonade = (
   upstream,
 })
 
+// ── the board (MSI) ───────────────────────────────────────────────────────
+
+// One MSI board's real releases (MS-7D98, recorded 2026-12-17): each key's
+// HEAD on download-2, and a 16 KiB Range read of each release that exists.
+// download.msi.com answers every request with a redirect to download-2.
+const MSI_HEADS: Record<string, { status: number; lm: string; cl: string; range?: string }> = JSON.parse(
+  readFileSync(`${FIXTURES}/msi/heads.json`, 'utf8'),
+)
+const MSI = (host: string, key: string) => `https://${host}/bos_exe/mb/7D98v${key}.zip`
+const msi = (overrides: Record<string, Reply> = {}): Record<string, Reply> => {
+  const out: Record<string, Reply> = {}
+  for (const minor of '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    for (const major of '123') {
+      const key = `${major}${minor}`
+      out[MSI('download.msi.com', key)] = { status: 302, body: '', headers: { location: MSI('download-2.msi.com', key) } }
+      const head = MSI_HEADS[key]
+      out[`HEAD ${MSI('download-2.msi.com', key)}`] =
+        head === undefined || head.status === 404
+          ? { status: 404, body: '' }
+          : { status: 200, body: '', headers: { 'last-modified': head.lm, 'content-length': head.cl } }
+      if (head?.range !== undefined) {
+        out[`GET ${MSI('download-2.msi.com', key)}`] = {
+          status: 206,
+          file: `msi/7D98v${key}.bin`,
+          headers: { 'content-range': head.range },
+        }
+      }
+    }
+  }
+  return { ...out, ...overrides }
+}
+const board = (name: string, args: { vendor: string | null; product: string | null; bios_version: string | null }, upstream = msi()): Case => ({
+  name: `board, ${name}`,
+  feed: 'board',
+  args,
+  upstream,
+})
+const MSI_BOARD = { vendor: 'Micro-Star International Co., Ltd.', product: 'MAG Z790 TOMAHAWK WIFI (MS-7D98)' }
+
 const CASES: Case[] = [
+  board('two behind', { ...MSI_BOARD, bios_version: '1.H0' }),
+  board('current', { ...MSI_BOARD, bios_version: '1.J0' }),
+  board('a version MSI never names', { ...MSI_BOARD, bios_version: 'F7' }),
+  board('a probe refused', { ...MSI_BOARD, bios_version: '1.H0' }, msi({ [`HEAD ${MSI('download-2.msi.com', '1C')}`]: { status: 503, body: '' } })),
+  board('one note refused', { ...MSI_BOARD, bios_version: '1.H0' }, msi({ [`GET ${MSI('download-2.msi.com', '15')}`]: { status: 503, body: '' } })),
+  board('MSI down', { ...MSI_BOARD, bios_version: '1.H0' }, {}),
+  board('no board code', { vendor: MSI_BOARD.vendor, product: 'PRO B760M-A', bios_version: '1.H0' }, {}),
+  board('Apple', { vendor: 'Apple Inc.', product: 'Mac14,3', bios_version: null }, {}),
+  board('another vendor', { vendor: 'ASUSTeK COMPUTER INC.', product: 'PRIME B650-PLUS', bios_version: '3024' }, {}),
+  board('no vendor', { vendor: null, product: null, bios_version: null }, {}),
+
   runner('linux', 'x86_64'),
   runner('linux', 'aarch64'),
   runner('macos', 'arm64'),
@@ -220,8 +270,14 @@ const asked: string[] = []
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = String(input)
   asked.push(`${init?.method ?? 'GET'} ${url}`)
-  const reply = c.upstream[url]
+  const method = init?.method ?? 'GET'
+  const reply = c.upstream[`${method} ${url}`] ?? c.upstream[url]
   if (reply === undefined) throw new TypeError('fetch failed')
+  // fetch follows a redirect by itself, keeping a HEAD a HEAD.
+  const location = reply.headers?.location
+  if ([301, 302, 303, 307, 308].includes(reply.status) && location !== undefined && init?.redirect !== 'manual') {
+    return globalThis.fetch(location, init)
+  }
   const body = reply.file !== undefined ? readFileSync(`${FIXTURES}/${reply.file}`) : reply.body
   return new Response(body === '' || body === undefined ? null : body, {
     status: reply.status,
@@ -288,6 +344,11 @@ switch (c.feed) {
       const target = { os: args.os, arch: args.arch, osName: args.os_name, osVersion: args.os_version }
       value = await resolveLemonadeRelease(target, args.version ?? undefined)
     }
+    break
+  }
+  case 'board': {
+    const { boardReleases } = await import('/tmp/app/src/lib/dashboard/board-releases.ts')
+    value = await boardReleases({ vendor: args.vendor, product: args.product, biosVersion: args.bios_version })
     break
   }
   case 'registration': {

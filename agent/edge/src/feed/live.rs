@@ -65,9 +65,10 @@ pub(super) enum Provider {
     Chrome,
     Edge,
     Registry,
+    Msi,
 }
 impl Provider {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -79,6 +80,7 @@ impl Provider {
         Self::Chrome,
         Self::Edge,
         Self::Registry,
+        Self::Msi,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -93,6 +95,9 @@ impl Provider {
             Self::Chrome => &["versionhistory.googleapis.com"],
             Self::Edge => &["edgeupdates.microsoft.com"],
             Self::Registry => &["rdap.identitydigital.services"],
+            // download.msi.com redirects every file to download-2, the one hop
+            // the reader follows (`Live::msi`).
+            Self::Msi => &["download.msi.com", "download-2.msi.com"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -106,6 +111,9 @@ impl Provider {
             Self::Paper => 60,
             Self::Chrome | Self::Edge => 20,
             Self::Registry => 10,
+            // A cold list is up to 108 probes and a note read per release, each
+            // through the redirect: Node's own read of a long-lived board.
+            Self::Msi => 400,
             Self::Garage | Self::Raw => 60,
         }
     }
@@ -129,7 +137,32 @@ struct Allowance {
 /// One GET. The real one is `super::get` with the body bounded.
 pub(super) trait Net: Send + Sync {
     fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure>;
+    /// A HEAD or a read of the first bytes, with no redirect followed. Only
+    /// the MSI reader asks for one.
+    fn raw(&self, method: Method, url: &str, timeout: Duration) -> Result<Raw, Failure> {
+        let _ = (method, url, timeout);
+        Err(Failure::Invalid)
+    }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Method {
+    Head,
+    /// `Range: bytes=0-(n-1)`; at most `n` bytes of the body are kept.
+    Prefix(usize),
+}
+pub(super) struct Raw {
+    pub(super) status: u16,
+    /// Lower-cased names; only those the readers use.
+    pub(super) headers: BTreeMap<String, String>,
+    pub(super) body: Vec<u8>,
+}
+/// The headers a raw reply keeps.
+const KEPT: [&str; 4] = [
+    "location",
+    "last-modified",
+    "content-length",
+    "content-range",
+];
 pub(super) struct Fetched {
     pub(super) body: Vec<u8>,
     pub(super) more: bool,
@@ -143,6 +176,44 @@ impl Net for Https {
             body: bounded(response.into_reader())?,
             more,
             backoff,
+        })
+    }
+    fn raw(&self, method: Method, url: &str, timeout: Duration) -> Result<Raw, Failure> {
+        use std::io::Read;
+        let client = ureq::AgentBuilder::new()
+            .https_only(true)
+            .try_proxy_from_env(false)
+            .timeout(timeout)
+            .redirects(0)
+            .build();
+        let request = match method {
+            Method::Head => client.head(url),
+            Method::Prefix(n) => client
+                .get(url)
+                .set("Range", &format!("bytes=0-{}", n.saturating_sub(1))),
+        }
+        .set("User-Agent", "daedalus-release-reader");
+        let response = match request.call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(_) => return Err(Failure::Unavailable),
+        };
+        let headers = KEPT
+            .iter()
+            .filter_map(|k| Some(((*k).to_owned(), response.header(k)?.to_owned())))
+            .collect();
+        let status = response.status();
+        let mut body = Vec::new();
+        if let Method::Prefix(n) = method {
+            response
+                .into_reader()
+                .take(n as u64)
+                .read_to_end(&mut body)
+                .map_err(|_| Failure::Unavailable)?;
+        }
+        Ok(Raw {
+            status,
+            headers,
+            body,
         })
     }
 }
@@ -195,6 +266,33 @@ impl Live {
     /// before `deadline`. A quota reply pauses the provider; so does a
     /// successful one that spent the last request of GitHub's window.
     fn fetch(&self, url: &str, deadline: Instant) -> Result<Fetched, Failure> {
+        let (index, now, timeout) = self.admit(url, deadline)?;
+        let result = self.net.fetch(url, timeout);
+        let pause = match &result {
+            Err(Failure::Quota(seconds)) => Some(*seconds),
+            Ok(fetched) => fetched.backoff,
+            Err(_) => None,
+        };
+        if let Some(seconds) = pause {
+            if let Ok(mut all) = self.allowance.lock() {
+                let a = &mut all[index];
+                a.paused_until = a.paused_until.max(now.saturating_add(seconds));
+            }
+        }
+        result
+    }
+
+    /// A HEAD or a prefix read (`Method`) on the same terms as `fetch`: a
+    /// fixed host, the provider's allowance, the deadline. Any status comes
+    /// back as it is; the caller reads it as Node does.
+    fn raw(&self, method: Method, url: &str, deadline: Instant) -> Result<Raw, Failure> {
+        let (_, _, timeout) = self.admit(url, deadline)?;
+        self.net.raw(method, url, timeout)
+    }
+
+    /// Charges one request to `url`'s provider: its index, the clock read and
+    /// the time left before `deadline`.
+    fn admit(&self, url: &str, deadline: Instant) -> Result<(usize, u64, Duration), Failure> {
         let provider = Provider::of(url).ok_or(Failure::Invalid)?;
         let timeout = deadline
             .checked_duration_since(Instant::now())
@@ -220,19 +318,7 @@ impl Live {
             }
             a.used += 1;
         }
-        let result = self.net.fetch(url, timeout);
-        let pause = match &result {
-            Err(Failure::Quota(seconds)) => Some(*seconds),
-            Ok(fetched) => fetched.backoff,
-            Err(_) => None,
-        };
-        if let Some(seconds) = pause {
-            if let Ok(mut all) = self.allowance.lock() {
-                let a = &mut all[index];
-                a.paused_until = a.paused_until.max(now.saturating_add(seconds));
-            }
-        }
-        result
+        Ok((index, now, timeout))
     }
 
     /// The bytes of the reply for one request, or `None`: the controller

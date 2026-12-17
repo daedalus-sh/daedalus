@@ -5,7 +5,7 @@
 //! 2026-12-17, some trimmed), the facts the tab reads locally, the URLs
 //! Node asked and Node's value. The reader must answer the same value, but
 //! for its own `partial` key and the differences each divergent case names.
-use super::super::{Failure, Fetched, Live, Net};
+use super::super::{Failure, Fetched, Live, Method, Net, Raw};
 use crate::feed::classify;
 use daedalus_queries::release::wire::{Request, VendorQuery};
 use serde::Deserialize;
@@ -28,6 +28,8 @@ struct Recording {
     body: Option<String>,
     #[serde(default)]
     file: Option<String>,
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
 struct Case {
@@ -40,11 +42,34 @@ struct Case {
     value: Value,
 }
 
+/// A recorded reply: status, body, headers.
+type Reply = (u16, Vec<u8>, BTreeMap<String, String>);
 struct Recorded {
-    replies: BTreeMap<String, (u16, Vec<u8>)>,
+    replies: BTreeMap<String, Reply>,
     asked: Mutex<Vec<String>>,
 }
 impl Net for Recorded {
+    fn raw(&self, method: Method, url: &str, _timeout: Duration) -> Result<Raw, Failure> {
+        let (verb, limit) = match method {
+            Method::Head => ("HEAD", 0),
+            Method::Prefix(n) => ("GET", n),
+        };
+        self.asked.lock().unwrap().push(if verb == "HEAD" {
+            format!("HEAD {url}")
+        } else {
+            url.to_owned()
+        });
+        let (status, body, headers) = self
+            .replies
+            .get(&format!("{verb} {url}"))
+            .or_else(|| self.replies.get(url))
+            .ok_or(Failure::Unavailable)?;
+        Ok(Raw {
+            status: *status,
+            headers: headers.clone(),
+            body: body.iter().copied().take(limit).collect(),
+        })
+    }
     fn fetch(&self, url: &str, _timeout: Duration) -> Result<Fetched, Failure> {
         // Node asks GitHub for one page of sixty, the installer reader for
         // pages of thirty: the same rows, cut where the reader cuts them.
@@ -59,7 +84,7 @@ impl Net for Recorded {
             None => (url.to_owned(), None),
         };
         self.asked.lock().unwrap().push(key.clone());
-        let (status, body) = self.replies.get(&key).ok_or(Failure::Unavailable)?;
+        let (status, body, _) = self.replies.get(&key).ok_or(Failure::Unavailable)?;
         // The real client follows no redirect: a 302 is a failure.
         classify(*status, None, None, None, NOW)?;
         let mut body = body.clone();
@@ -79,6 +104,9 @@ impl Net for Shared {
     fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure> {
         self.0.fetch(url, timeout)
     }
+    fn raw(&self, method: Method, url: &str, timeout: Duration) -> Result<Raw, Failure> {
+        self.0.raw(method, url, timeout)
+    }
 }
 
 fn reader(upstream: BTreeMap<String, Recording>) -> (Live, Arc<Recorded>) {
@@ -89,7 +117,7 @@ fn reader(upstream: BTreeMap<String, Recording>) -> (Live, Arc<Recorded>) {
                 (Some(file), _) => std::fs::read(format!("{FILES}{file}")).unwrap(),
                 (None, body) => body.unwrap_or_default().into_bytes(),
             };
-            (url, (r.status, body))
+            (url, (r.status, body, r.headers))
         })
         .collect();
     let net = Arc::new(Recorded {

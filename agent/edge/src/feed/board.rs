@@ -1,6 +1,11 @@
 //! Inspect a single MSI release without downloading firmware or trusting a
 //! provider-supplied path. No installation or extraction to disk.
+use super::{
+    live::{Method, Raw},
+    Failure,
+};
 use flate2::read::DeflateDecoder;
+use serde_json::Value;
 use std::{
     io::{self, Read},
     time::Duration,
@@ -112,6 +117,194 @@ fn parse(text: &str) -> serde_json::Value {
     serde_json::json!({"notes":notes,"date":date})
 }
 
+// ── the live list: `boardReleases` for an MSI board ─────────────────────
+
+/// One request of the live reader: a HEAD or a prefix read on a fixed host.
+pub(super) type Probe<'a> = dyn Fn(Method, &str) -> Result<Raw, Failure> + Sync + 'a;
+
+const MINOR: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const BATCH: usize = 6;
+const NOTES: usize = 4;
+
+/// `boardMake(vendor)`.
+pub(super) fn make(vendor: Option<&str>) -> Option<&'static str> {
+    let v = vendor?.to_ascii_lowercase();
+    if v.contains("micro-star") {
+        Some("msi")
+    } else if v.contains("gigabyte") {
+        Some("gigabyte")
+    } else if v.starts_with("apple") {
+        Some("apple")
+    } else {
+        None
+    }
+}
+
+/// `msiCode(product)`: the four characters of `(MS-xxxx)`.
+pub(super) fn code(product: Option<&str>) -> Option<String> {
+    let p = product?;
+    let upper = p.to_ascii_uppercase();
+    upper.match_indices("(MS-").find_map(|(at, _)| {
+        let c = upper.get(at + 4..at + 8)?;
+        (c.bytes().all(|b| b.is_ascii_alphanumeric()) && upper[at + 8..].starts_with(')'))
+            .then(|| c.to_owned())
+    })
+}
+
+/// `msiKey(version)`: `1.H0` or `1.H` as `1H`.
+pub(super) fn key(version: &str) -> Option<String> {
+    match version.trim().as_bytes() {
+        [major, b'.', minor] | [major, b'.', minor, b'0']
+            if major.is_ascii_digit() && minor.is_ascii_alphanumeric() =>
+        {
+            Some(format!(
+                "{}{}",
+                *major as char,
+                minor.to_ascii_uppercase() as char
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// `msiVersion(key)`.
+pub(super) fn version_of(key: &str) -> String {
+    let b = key.as_bytes();
+    format!("{}.{}0", b[0] as char, b[1] as char)
+}
+
+fn url(host: &str, code: &str, key: &str) -> String {
+    format!("https://{host}/bos_exe/mb/{code}v{key}.zip")
+}
+
+/// A request as `fetch` makes it: download.msi.com's redirect to the same
+/// file on download-2 is followed, and nothing else.
+fn follow(probe: &Probe<'_>, method: Method, from: &str) -> Result<Raw, Failure> {
+    let reply = probe(method, from)?;
+    let hop = from.replacen(
+        "https://download.msi.com/",
+        "https://download-2.msi.com/",
+        1,
+    );
+    if [301, 302, 303, 307, 308].contains(&reply.status)
+        && from.starts_with("https://download.msi.com/")
+        && reply.headers.get("location") == Some(&hop)
+    {
+        return probe(method, &hop);
+    }
+    Ok(reply)
+}
+
+/// Node's message for a request that did not complete.
+fn failed(f: &Failure) -> String {
+    match f {
+        Failure::Quota(_) => "the reader's allowance for download.msi.com is spent".to_owned(),
+        _ => "fetch failed".to_owned(),
+    }
+}
+
+/// `msiHead(code, key)`: the release, `None` for a 404, or why not.
+fn head(probe: &Probe<'_>, code: &str, key: &str) -> Result<Option<Value>, String> {
+    let at = url("download.msi.com", code, key);
+    let r = follow(probe, Method::Head, &at).map_err(|f| failed(&f))?;
+    if r.status == 404 {
+        return Ok(None);
+    }
+    if !(200..300).contains(&r.status) {
+        return Err(format!("HTTP {} for {code}v{key}", r.status));
+    }
+    let date = r
+        .headers
+        .get("last-modified")
+        .and_then(|m| chrono::DateTime::parse_from_rfc2822(m).ok())
+        .map(|d| d.to_utc().format("%Y-%m-%d").to_string());
+    let size = r
+        .headers
+        .get("content-length")
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    Ok(Some(
+        serde_json::json!({"version":version_of(key),"date":date,"notes":[],"url":at,"sizeBytes":size}),
+    ))
+}
+
+/// `msiNote(url)`: the notes and date of the archive's text entry.
+fn release_note(probe: &Probe<'_>, at: &str) -> Result<Value, String> {
+    let r = follow(probe, Method::Prefix(PREFIX), at).map_err(|f| failed(&f))?;
+    if !(200..300).contains(&r.status) {
+        return Err(format!("HTTP {}", r.status));
+    }
+    Ok(note(&r.body)
+        .map(|t| parse(&t))
+        .unwrap_or_else(|| serde_json::json!({"notes":[],"date":null})))
+}
+
+/// `msiList(code)`: every release, newest first, and which notes were not
+/// read; `Err` when a probe failed (Node's list is then unanswered).
+pub(super) fn list(probe: &Probe<'_>, code: &str) -> Result<(Vec<Value>, Option<String>), String> {
+    let valid = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit();
+    if code.len() != 4 || !code.bytes().all(valid) {
+        return Err("invalid board code".to_owned());
+    }
+    let keys: Vec<String> = "123"
+        .chars()
+        .flat_map(|major| MINOR.chars().map(move |minor| format!("{major}{minor}")))
+        .collect();
+    let mut releases: Vec<Value> = Vec::new();
+    for (n, batch) in keys.chunks(BATCH).enumerate() {
+        let found: Vec<Result<Option<Value>, String>> = std::thread::scope(|s| {
+            let jobs: Vec<_> = batch
+                .iter()
+                .map(|k| s.spawn(move || head(probe, code, k)))
+                .collect();
+            jobs.into_iter()
+                .map(|j| j.join().unwrap_or_else(|_| Err("fetch failed".to_owned())))
+                .collect()
+        });
+        let mut hits = Vec::new();
+        for f in found {
+            if let Some(r) = f? {
+                hits.push(r);
+            }
+        }
+        let none = hits.is_empty();
+        releases.extend(hits);
+        if none && (!releases.is_empty() || n * BATCH >= 2 * MINOR.len() - BATCH) {
+            break;
+        }
+    }
+    let mut failures = Vec::new();
+    for group in releases.chunks_mut(NOTES) {
+        let read: Vec<Result<Value, String>> = std::thread::scope(|s| {
+            let jobs: Vec<_> = group
+                .iter()
+                .map(|r| {
+                    let at = r["url"].as_str().unwrap_or_default().to_owned();
+                    s.spawn(move || release_note(probe, &at))
+                })
+                .collect();
+            jobs.into_iter()
+                .map(|j| j.join().unwrap_or_else(|_| Err("fetch failed".to_owned())))
+                .collect()
+        });
+        for (r, note) in group.iter_mut().zip(read) {
+            match note {
+                Ok(n) => {
+                    r["notes"] = n["notes"].clone();
+                    if !n["date"].is_null() {
+                        r["date"] = n["date"].clone();
+                    }
+                }
+                Err(why) => {
+                    failures.push(format!("{}: {why}", r["version"].as_str().unwrap_or("")))
+                }
+            }
+        }
+    }
+    releases.reverse();
+    let error = (!failures.is_empty()).then(|| format!("notes unread for {}", failures.join(", ")));
+    Ok((releases, error))
+}
+
 pub(super) fn check(args: &[String]) -> io::Result<()> {
     let [code, version] = args else {
         return Err(io::Error::other("expected board code and BIOS version"));
@@ -166,6 +359,39 @@ pub(super) fn check(args: &[String]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_fixed_hop_is_followed() {
+        let reply = |status: u16, location: Option<&str>| Raw {
+            status,
+            headers: location
+                .map(|l| [("location".to_owned(), l.to_owned())].into())
+                .unwrap_or_default(),
+            body: vec![],
+        };
+        let from = "https://download.msi.com/bos_exe/mb/7D98v1A.zip";
+        let asked = std::sync::Mutex::new(vec![]);
+        let elsewhere = |_: Method, url: &str| -> Result<Raw, Failure> {
+            asked.lock().unwrap().push(url.to_owned());
+            Ok(reply(302, Some("https://evil.test/x.zip")))
+        };
+        assert_eq!(follow(&elsewhere, Method::Head, from).unwrap().status, 302);
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        let hop = |_: Method, url: &str| -> Result<Raw, Failure> {
+            Ok(if url.starts_with("https://download.msi.com/") {
+                reply(
+                    302,
+                    Some("https://download-2.msi.com/bos_exe/mb/7D98v1A.zip"),
+                )
+            } else {
+                reply(200, None)
+            })
+        };
+        assert_eq!(follow(&hop, Method::Head, from).unwrap().status, 200);
+        assert_eq!(code(Some("MAG Z790 (ms-7d98)")).as_deref(), Some("7D98"));
+        assert_eq!(code(Some("PRO B760M-A")), None);
+        assert_eq!(key("1.h0").as_deref(), Some("1H"));
+        assert_eq!(key("F7"), None);
+    }
     #[test]
     fn fixed_destination() {
         assert!(source("123A", "1.H0").unwrap().ends_with("/123Av1H.zip"));
