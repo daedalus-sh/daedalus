@@ -596,16 +596,38 @@ async fn read(
         peer.is_some() && Some(edge.peer_cred()?.uid()) == peer,
         "unexpected query peer"
     );
-    edge.write_all(&grant.0.encode()).await?;
+    // A reader that has given up (no metrics to read) may close before it
+    // takes the grant, or while its reply is read: that is its answer, an
+    // empty or partial reply judged below, never a write error.
     let mut bytes = Vec::new();
-    edge.take(MAX_REPLY as u64 + 1)
-        .read_to_end(&mut bytes)
-        .await?;
+    match edge.write_all(&grant.0.encode()).await {
+        Err(e) if closed(&e) => {}
+        written => {
+            written?;
+            match edge
+                .take(MAX_REPLY as u64 + 1)
+                .read_to_end(&mut bytes)
+                .await
+            {
+                Err(e) if closed(&e) => {}
+                read => {
+                    read?;
+                }
+            }
+        }
+    }
     grant
         .0
         .reply(&bytes)
         .map(|points| (points, grant.1))
         .ok_or_else(|| anyhow::anyhow!("metrics unavailable"))
+}
+/// The peer hung up: its reply is what arrived before.
+fn closed(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+    )
 }
 fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
     Some(
@@ -942,6 +964,36 @@ mod tests {
         )
         .await
         .is_err());
+        job.await.unwrap();
+    }
+    #[tokio::test]
+    async fn a_reader_that_hangs_up_first_is_metrics_unavailable() {
+        // Closed before reading the grant (the reader found no metrics and
+        // exited): the outcome is the decided one, never a broken pipe.
+        let (core, edge) = UnixStream::pair().unwrap();
+        drop(edge);
+        let error = read(
+            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
+            core,
+            crate::os::own_uid(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.to_string(), "metrics unavailable");
+        // Closed after taking the grant, with nothing written back.
+        let (core, mut edge) = UnixStream::pair().unwrap();
+        let job = tokio::spawn(async move {
+            let mut bytes = [0; 16];
+            edge.read_exact(&mut bytes).await.unwrap();
+        });
+        let error = read(
+            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
+            core,
+            crate::os::own_uid(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.to_string(), "metrics unavailable");
         job.await.unwrap();
     }
 }
