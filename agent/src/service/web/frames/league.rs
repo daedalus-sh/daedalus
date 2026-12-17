@@ -4,7 +4,7 @@
 //! the table it fills itself from), each live game summed by
 //! `liveSummary` (lib/league/summary.ts) at Data Dragon's prices.
 use super::super::machines::{iso, js_space, s16, with_reader};
-use super::super::nodes::{all_rows, locale_cmp, prop};
+use super::super::nodes::{all_rows, locale_cmp, prop, NodeRec};
 use super::super::operations::{OpError, Reply};
 use super::super::reports::{number, parse, stringify, J};
 use super::{vendor, Latest, Screen};
@@ -361,21 +361,25 @@ fn copied(reader: &mut Reader) -> Result<Copied, OpError> {
     };
     let mut names = HashMap::new();
     for n in all_rows(reader)? {
-        let name = match prop(Some(&n.policy), "displayName") {
-            None | Some(J::Null) => n.hostname.clone(),
-            Some(J::Str(d)) => {
-                let d = String::from_utf16(d).map_err(|_| OpError::Failed)?;
-                match d.trim_matches(js_space) {
-                    "" => n.hostname.clone(),
-                    t => t.to_owned(),
-                }
-            }
-            // `displayName?.trim()` of anything else throws.
-            Some(_) => return Err(OpError::Failed),
-        };
-        names.insert(n.id.clone(), name);
+        names.insert(n.id.clone(), display_name(&n)?);
     }
     Ok((rows, names))
+}
+
+/// `r.policy?.displayName?.trim() || r.hostname` (read.ts `names()`).
+pub(super) fn display_name(n: &NodeRec) -> Result<String, OpError> {
+    Ok(match prop(Some(&n.policy), "displayName") {
+        None | Some(J::Null) => n.hostname.clone(),
+        Some(J::Str(d)) => {
+            let d = String::from_utf16(d).map_err(|_| OpError::Failed)?;
+            match d.trim_matches(js_space) {
+                "" => n.hostname.clone(),
+                t => t.to_owned(),
+            }
+        }
+        // `displayName?.trim()` of anything else throws.
+        Some(_) => return Err(OpError::Failed),
+    })
 }
 
 /// Every machine's frames: memory's first, then what the copy holds that

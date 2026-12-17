@@ -579,10 +579,12 @@ pub(super) fn league_history_entry(_: &Context, v: Value) -> Entry<'_> {
 ///   League tables. Node reads PostgreSQL's (`pg_total_relation_size`,
 ///   `n_live_tup`, an estimate); the controller its store's copy. Every
 ///   other byte is compared; the two lists must name the same tables.
+/// - `aoe.history` `storage` (2026-12-17): the same, for the Age of Empires
+///   tables (aoe_clients, aoe_games, aoe_ops).
 ///
 /// True when `rust` is Node's reply byte for byte apart from those fields.
 pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
-    if id != "league.history" {
+    if id != "league.history" && id != "aoe.history" {
         return false;
     }
     const TAG: &[u8] = br#","storage":["#;

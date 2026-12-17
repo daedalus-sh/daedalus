@@ -1,0 +1,232 @@
+{
+ "requestId": "3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+ "datasets": [
+  {
+   "objects": {
+    "4": "Archer",
+    "12": {
+     "id": 12
+    },
+    "70": {
+     "name": "Knight"
+    },
+    "79": "",
+    "83": "Villager"
+   },
+   "technologies": {
+    "22": "Loom",
+    "101": "Feudal Age",
+    "102": "Castle Age"
+   },
+   "civilizations": {
+    "1": "Britons",
+    "2": "Franks"
+   },
+   "maps": {
+    "9": "Arabia"
+   },
+   "terrain": {
+    "0": {
+     "colors": {
+      "level": "#339727"
+     }
+    },
+    "1": {
+     "colors": {
+      "level": "#30a3d6"
+     }
+    },
+    "2": {
+     "colors": {}
+    }
+   }
+  },
+  {
+   "data": {
+    "Unit": {
+     "83": {
+      "LanguageNameId": 1
+     },
+     "1790": {
+      "LanguageNameId": 5001,
+      "Cost": {
+       "Food": 60,
+       "Gold": 20
+      },
+      "TrainTime": 12
+     }
+    },
+    "Building": {
+     "70": {
+      "LanguageNameId": 2
+     }
+    },
+    "Tech": {
+     "907": {
+      "LanguageNameId": 7,
+      "Cost": {
+       "Wood": 100
+      },
+      "ResearchTime": 30
+     }
+    }
+   }
+  },
+  {
+   "9001": "Tree Villager",
+   "9007": "New Tech",
+   "14001": "Shrivamsha Rider"
+  }
+ ],
+ "tables": {
+  "whole": true,
+  "objects": {
+   "4": "Archer",
+   "70": "Knight",
+   "79": "",
+   "83": "Villager"
+  },
+  "techs": {
+   "22": "Loom",
+   "101": "Feudal Age",
+   "102": "Castle Age"
+  },
+  "civs": {
+   "1": "Britons",
+   "2": "Franks"
+  },
+  "maps": {
+   "9": "Arabia"
+  },
+  "terrain": {
+   "0": "#339727",
+   "1": "#30a3d6"
+  },
+  "unit": {
+   "83": [
+    "Tree Villager",
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "1790": [
+    "Shrivamsha Rider",
+    60,
+    0,
+    20,
+    0,
+    12
+   ]
+  },
+  "building": {
+   "70": [
+    null,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "tech": {
+   "907": [
+    "New Tech",
+    0,
+    100,
+    0,
+    0,
+    30
+   ]
+  }
+ },
+ "images": {
+  "aoe_clients": [
+   "{\"node_id\": \"fedcba9876543210\", \"at\": \"2026-12-16T20:00:00.123456+00:00\", \"body\": {\"dirs\": [], \"error\": \"no recordings folder\", \"found\": false, \"looked\": [\"C:/x\", 7], \"dropped\": 1, \"playing\": null, \"recordings\": 0}}",
+   "{\"node_id\": \"0123456789abcdef\", \"at\": \"2026-12-15T10:00:00+00:00\", \"body\": {\"found\": false, \"playing\": {\"key\": \"g0\"}}}"
+  ],
+  "aoe_games": [
+   "{\"key\": \"g0\", \"node_id\": \"fedcba9876543210\", \"started_at\": null, \"ended_at\": \"2026-12-15T11:00:00.5+00:00\", \"updated_at\": \"2026-12-15T11:00:01+00:00\", \"lobby\": {\"map\": {\"width\": 120, \"height\": 120, \"palette\": \"old\", \"terrain\": \"AAECAAUB\", \"elevation\": \"AAE\"}, \"file\": \"rec.aoe2record\", \"build\": 166000, \"owner\": 2, \"gameId\": \"g0\", \"players\": [{\"name\": \"Me\", \"civ_id\": 1, \"color_id\": 1, \"profile_id\": 7, \"player_type\": 2, \"player_number\": 1}, {\"name\": \"Rival\", \"civ_id\": 99, \"color_id\": 2, \"player_type\": 4, \"player_number\": 2}, {\"name\": \"Third\", \"civ_id\": 50, \"color_id\": 3, \"player_type\": 2, \"player_number\": 3, \"resolved_team_id\": 2}], \"version\": \"101.103\", \"settings\": {\"speed\": 1.5, \"ranked\": true, \"z-last\": [1, {\"a\": 1, \"b\": 2}], \"matchmaking\": false, \"resolved_map_id\": 9}, \"startedAt\": 1765000000}, \"status\": {\"ops\": 4, \"live\": false, \"lost\": null, \"bytes\": 999, \"clock\": 1200000, \"ended\": true, \"holding\": false}, \"summary\": {\"map\": \"old map\", \"mapId\": 9, \"players\": [{\"civ\": \"old\", \"name\": \"x\", \"civId\": 1}, {\"civ\": \"keep\", \"name\": \"y\"}, {\"name\": \"z\", \"civId\": 99}, {\"name\": \"w\"}], \"duration\": 5}, \"ops\": 4}",
+   "{\"key\": \"g1\", \"node_id\": \"1111222233334444\", \"started_at\": \"2026-12-17T09:00:00+00:00\", \"ended_at\": null, \"updated_at\": \"2026-12-17T09:30:00+00:00\", \"lobby\": {\"map\": {\"width\": 120, \"height\": 120, \"palette\": \"old\", \"terrain\": \"AAECAAUB\", \"elevation\": \"AAE\"}, \"file\": \"rec.aoe2record\", \"build\": 166000, \"owner\": 1, \"gameId\": \"g1\", \"players\": [{\"name\": \"Me\", \"civ_id\": 1, \"color_id\": 1, \"profile_id\": 7, \"player_type\": 2, \"player_number\": 1}, {\"name\": \"Rival\", \"civ_id\": 99, \"color_id\": 2, \"player_type\": 4, \"player_number\": 2}, {\"name\": \"Third\", \"civ_id\": 50, \"color_id\": 3, \"player_type\": 2, \"player_number\": 3, \"resolved_team_id\": 2}], \"version\": \"101.103\", \"settings\": {\"speed\": 1.5, \"ranked\": false, \"z-last\": [1, {\"a\": 1, \"b\": 2}], \"matchmaking\": false, \"resolved_map_id\": 77}, \"startedAt\": 1765000000}, \"status\": {\"ops\": 1, \"live\": true, \"lost\": null, \"bytes\": 10, \"clock\": 100, \"ended\": false, \"holding\": false}, \"summary\": {\"map\": \"map 77\", \"mapId\": 77}, \"ops\": 1}"
+  ],
+  "aoe_ops": [
+   "{\"key\": \"g0\", \"first\": 2, \"count\": 2, \"ops\": [{\"i\": 2, \"k\": \"research\", \"p\": 2, \"t\": 70000, \"tech\": 101}, {\"i\": 3, \"k\": \"end\", \"t\": 1200000, \"leaderboards\": [{\"players\": [{\"p\": 1, \"rank\": 2, \"rating\": 1210}, {\"p\": 2}]}]}]}",
+   "{\"key\": \"g0\", \"first\": 0, \"count\": 2, \"ops\": [{\"i\": 0, \"k\": \"queue\", \"p\": 1, \"t\": 1000, \"unit\": 83}, {\"i\": 1, \"k\": \"resign\", \"p\": 1, \"t\": 60500}]}",
+   "{\"key\": \"g1\", \"first\": 0, \"count\": 42, \"ops\": [{\"i\": 0, \"k\": \"view\", \"p\": 1, \"t\": 500}, {\"i\": 1, \"k\": \"queue\", \"p\": 1, \"t\": 1000, \"unit\": 83, \"amount\": 3}, {\"i\": 2, \"k\": \"queue\", \"p\": 1, \"t\": 2000, \"unit\": 4, \"amount\": 5}, {\"i\": 3, \"k\": \"queue\", \"p\": 1, \"t\": 2500, \"unit\": 1790}, {\"i\": 4, \"k\": \"queue\", \"p\": 2, \"t\": 2600, \"unit\": 1791}, {\"i\": 5, \"k\": \"queue\", \"p\": 9, \"t\": 2700, \"unit\": 4}, {\"i\": 6, \"k\": \"build\", \"p\": 1, \"t\": 3000, \"x\": 10, \"y\": 12.5, \"building\": 70}, {\"i\": 7, \"k\": \"build\", \"p\": 1, \"t\": 3100, \"x\": 10, \"y\": 12.5, \"building\": 70}, {\"i\": 8, \"k\": \"wall\", \"p\": 1, \"t\": 3200, \"x\": 1, \"building\": 72}, {\"i\": 9, \"k\": \"research\", \"p\": 1, \"t\": 4000, \"tech\": 101}, {\"i\": 10, \"k\": \"research\", \"p\": 1, \"t\": 9000, \"tech\": 101}, {\"i\": 11, \"k\": \"research\", \"p\": 1, \"t\": 15000, \"tech\": 101}, {\"i\": 12, \"k\": \"research\", \"p\": 1, \"t\": 16000, \"tech\": 22}, {\"i\": 13, \"k\": \"research\", \"p\": 2, \"t\": 17000, \"tech\": 906}, {\"i\": 14, \"k\": \"research\", \"p\": 3, \"t\": 18000, \"tech\": 907}, {\"i\": 15, \"k\": \"research\", \"p\": 3, \"t\": 18500, \"tech\": 908}, {\"i\": 16, \"k\": \"buy\", \"p\": 1, \"t\": 19000, \"amount\": 100, \"resource\": 0}, {\"i\": 17, \"k\": \"buy\", \"p\": 1, \"t\": 19100, \"amount\": 100, \"resource\": 0}, {\"i\": 18, \"k\": \"sell\", \"p\": 1, \"t\": 19200, \"amount\": 50, \"resource\": 3}, {\"i\": 19, \"k\": \"sell\", \"p\": 1, \"t\": 19300, \"resource\": 7}, {\"i\": 20, \"k\": \"tribute\", \"p\": 1, \"t\": 19400, \"to\": 3, \"gold\": 100}, {\"i\": 21, \"k\": \"state\", \"t\": 20000, \"players\": [{\"p\": 1, \"objects\": 12, \"resources\": 400}, {\"p\": 2, \"resources\": 300.5}, {\"p\": 8}, 4]}, {\"i\": 22, \"k\": \"state\", \"t\": 30000, \"players\": [{\"p\": 1, \"objects\": 13, \"resources\": 410}]}, {\"i\": 23, \"k\": \"chat\", \"t\": 31000, \"text\": \"--Villager Created--\"}, {\"i\": 24, \"k\": \"chat\", \"t\": 32000, \"text\": \"  <AI>--Villager Created--  \"}, {\"i\": 25, \"k\": \"chat\", \"t\": 33000, \"text\": \"--House Built--\"}, {\"i\": 26, \"k\": \"chat\", \"t\": 34000, \"text\": \"--Loom Research Complete--\"}, {\"i\": 27, \"k\": \"chat\", \"t\": 35000, \"text\": \"--Your units are being attacked by Player 2!--\"}, {\"i\": 28, \"k\": \"chat\", \"t\": 50000, \"text\": \"--Your units are being attacked by Player 2!--\"}, {\"i\": 29, \"k\": \"chat\", \"t\": 90000, \"text\": \"--Has sido atacado por el jugador 3--\"}, {\"i\": 30, \"k\": \"chat\", \"t\": 91000, \"text\": \"--Something else--\"}, {\"i\": 31, \"k\": \"chat\", \"t\": 92000, \"text\": \"--Something else--\"}, {\"i\": 32, \"k\": \"chat\", \"t\": 93000, \"text\": \"--Aldeanos creados--\"}, {\"i\": 33, \"k\": \"chat\", \"t\": 94000, \"text\": \"--Investigación completada--\"}, {\"i\": 34, \"k\": \"chat\", \"t\": 95000, \"text\": \"<player_id,2,0> advanced to the Feudal Age\"}, {\"i\": 35, \"k\": \"chat\", \"t\": 96000, \"text\": \"<player_id,1,0>  ha alcanzado la Edad de los Castillos\"}, {\"i\": 36, \"k\": \"chat\", \"t\": 97000, \"text\": \"@#1<player_id,2,0>: gl hf <player_id,9,0>\"}, {\"i\": 37, \"k\": \"chat\", \"t\": 98000, \"text\": \"line\\nbreak <player_id,3,1> imperial\"}, {\"i\": 38, \"k\": \"chat\", \"t\": 99000}, {\"i\": 39, \"k\": \"resign\", \"p\": 3, \"t\": 100000}, {\"i\": 40, \"k\": \"mystery\", \"p\": 2, \"t\": 99500}, {\"i\": 41, \"k\": \"chat\", \"p\": 1, \"t\": 101000, \"text\": \"--x--\"}]}"
+  ],
+  "aoe_names": [
+   "{\"kind\": \"tech\", \"id\": 906, \"name\": \"Taught Tech\", \"at\": \"2026-12-10T00:00:00+00:00\"}",
+   "{\"kind\": \"civ\", \"id\": 99, \"name\": \"Taught Civ\", \"at\": \"2026-12-10T00:00:01+00:00\"}",
+   "{\"kind\": \"map\", \"id\": 77, \"name\": \"Taught Map\", \"at\": \"2026-12-10T00:00:02+00:00\"}"
+  ],
+  "nodes": [
+   "{\"id\": \"0123456789abcdef\", \"public_key\": \"0101010101010101010101010101010101010101010101010101010101010101\", \"state\": \"approved\", \"hostname\": \"Gaming-PC\", \"os\": \"windows\", \"arch\": \"x86_64\", \"agent_version\": \"0.40.1\", \"mac\": null, \"lan_ip\": null, \"first_seen_at\": \"2026-10-01T08:00:00+00:00\", \"last_seen_at\": \"2026-12-16T22:10:05+00:00\", \"approved_at\": null, \"approved_by\": null, \"revoked_at\": null, \"policy\": {\"displayName\": \"Zed PC\"}, \"policy_changed_by\": null, \"policy_changed_at\": null, \"device\": null}",
+   "{\"id\": \"fedcba9876543210\", \"public_key\": \"0101010101010101010101010101010101010101010101010101010101010101\", \"state\": \"approved\", \"hostname\": \"Laptop\", \"os\": \"windows\", \"arch\": \"x86_64\", \"agent_version\": \"0.40.1\", \"mac\": null, \"lan_ip\": null, \"first_seen_at\": \"2026-10-01T08:00:00+00:00\", \"last_seen_at\": \"2026-12-16T22:10:05+00:00\", \"approved_at\": null, \"approved_by\": null, \"revoked_at\": null, \"policy\": null, \"policy_changed_by\": null, \"policy_changed_at\": null, \"device\": null}"
+  ]
+ },
+ "lines": [
+  "{\"e\":\"nodes.aoe\",\"p\":{\"frame\":{\"at\":\"2026-12-17T10:00:00.250Z\",\"body\":{\"dirs\":[\"C:/Games/AoE\"],\"dropped\":0,\"found\":true,\"looked\":[\"C:/Games/AoE\",\"D:/\"],\"playing\":{\"file\":\"rec.aoe2record\",\"key\":\"g1\"},\"recordings\":3},\"key\":\"\",\"kind\":\"client\"},\"id\":\"0123456789abcdef\"}}",
+  "{\"e\":\"nodes.aoe\",\"p\":{\"frame\":{\"at\":\"2026-12-17T10:00:00.250Z\",\"body\":{\"build\":166000,\"file\":\"rec.aoe2record\",\"gameId\":\"g1\",\"map\":{\"elevation\":\"AAE\",\"height\":120,\"palette\":\"old\",\"terrain\":\"AAECAAUB\",\"width\":120},\"owner\":1,\"players\":[{\"civ_id\":1,\"color_id\":1,\"name\":\"Me\",\"player_number\":1,\"player_type\":2,\"profile_id\":7},{\"civ_id\":99,\"color_id\":2,\"name\":\"Rival\",\"player_number\":2,\"player_type\":4},{\"civ_id\":50,\"color_id\":3,\"name\":\"Third\",\"player_number\":3,\"player_type\":2,\"resolved_team_id\":2}],\"settings\":{\"matchmaking\":false,\"ranked\":false,\"resolved_map_id\":77,\"speed\":1.5,\"z-last\":[1,{\"a\":1,\"b\":2}]},\"startedAt\":1765000000,\"version\":\"101.103\"},\"key\":\"g1\",\"kind\":\"game\"},\"id\":\"1111222233334444\"}}",
+  "{\"e\":\"nodes.aoe\",\"p\":{\"frame\":{\"at\":\"2026-12-17T10:00:00.250Z\",\"body\":{\"first\":0,\"ops\":[{\"i\":0,\"k\":\"view\",\"p\":1,\"t\":500},{\"amount\":3,\"i\":1,\"k\":\"queue\",\"p\":1,\"t\":1000,\"unit\":83},{\"amount\":5,\"i\":2,\"k\":\"queue\",\"p\":1,\"t\":2000,\"unit\":4},{\"i\":3,\"k\":\"queue\",\"p\":1,\"t\":2500,\"unit\":1790},{\"i\":4,\"k\":\"queue\",\"p\":2,\"t\":2600,\"unit\":1791},{\"i\":5,\"k\":\"queue\",\"p\":9,\"t\":2700,\"unit\":4},{\"building\":70,\"i\":6,\"k\":\"build\",\"p\":1,\"t\":3000,\"x\":10,\"y\":12.5},{\"building\":70,\"i\":7,\"k\":\"build\",\"p\":1,\"t\":3100,\"x\":10,\"y\":12.5},{\"building\":72,\"i\":8,\"k\":\"wall\",\"p\":1,\"t\":3200,\"x\":1},{\"i\":9,\"k\":\"research\",\"p\":1,\"t\":4000,\"tech\":101},{\"i\":10,\"k\":\"research\",\"p\":1,\"t\":9000,\"tech\":101},{\"i\":11,\"k\":\"research\",\"p\":1,\"t\":15000,\"tech\":101},{\"i\":12,\"k\":\"research\",\"p\":1,\"t\":16000,\"tech\":22},{\"i\":13,\"k\":\"research\",\"p\":2,\"t\":17000,\"tech\":906},{\"i\":14,\"k\":\"research\",\"p\":3,\"t\":18000,\"tech\":907},{\"i\":15,\"k\":\"research\",\"p\":3,\"t\":18500,\"tech\":908},{\"amount\":100,\"i\":16,\"k\":\"buy\",\"p\":1,\"resource\":0,\"t\":19000},{\"amount\":100,\"i\":17,\"k\":\"buy\",\"p\":1,\"resource\":0,\"t\":19100},{\"amount\":50,\"i\":18,\"k\":\"sell\",\"p\":1,\"resource\":3,\"t\":19200},{\"i\":19,\"k\":\"sell\",\"p\":1,\"resource\":7,\"t\":19300},{\"gold\":100,\"i\":20,\"k\":\"tribute\",\"p\":1,\"t\":19400,\"to\":3},{\"i\":21,\"k\":\"state\",\"players\":[{\"objects\":12,\"p\":1,\"resources\":400},{\"p\":2,\"resources\":300.5},{\"p\":8},4],\"t\":20000},{\"i\":22,\"k\":\"state\",\"players\":[{\"objects\":13,\"p\":1,\"resources\":410}],\"t\":30000},{\"i\":23,\"k\":\"chat\",\"t\":31000,\"text\":\"--Villager Created--\"},{\"i\":24,\"k\":\"chat\",\"t\":32000,\"text\":\"  <AI>--Villager Created--  \"},{\"i\":25,\"k\":\"chat\",\"t\":33000,\"text\":\"--House Built--\"},{\"i\":26,\"k\":\"chat\",\"t\":34000,\"text\":\"--Loom Research Complete--\"},{\"i\":27,\"k\":\"chat\",\"t\":35000,\"text\":\"--Your units are being attacked by Player 2!--\"},{\"i\":28,\"k\":\"chat\",\"t\":50000,\"text\":\"--Your units are being attacked by Player 2!--\"},{\"i\":29,\"k\":\"chat\",\"t\":90000,\"text\":\"--Has sido atacado por el jugador 3--\"},{\"i\":30,\"k\":\"chat\",\"t\":91000,\"text\":\"--Something else--\"},{\"i\":31,\"k\":\"chat\",\"t\":92000,\"text\":\"--Something else--\"},{\"i\":32,\"k\":\"chat\",\"t\":93000,\"text\":\"--Aldeanos creados--\"},{\"i\":33,\"k\":\"chat\",\"t\":94000,\"text\":\"--Investigación completada--\"},{\"i\":34,\"k\":\"chat\",\"t\":95000,\"text\":\"<player_id,2,0> advanced to the Feudal Age\"},{\"i\":35,\"k\":\"chat\",\"t\":96000,\"text\":\"<player_id,1,0>  ha alcanzado la Edad de los Castillos\"},{\"i\":36,\"k\":\"chat\",\"t\":97000,\"text\":\"@#1<player_id,2,0>: gl hf <player_id,9,0>\"},{\"i\":37,\"k\":\"chat\",\"t\":98000,\"text\":\"line\\nbreak <player_id,3,1> imperial\"},{\"i\":38,\"k\":\"chat\",\"t\":99000},{\"i\":39,\"k\":\"resign\",\"p\":3,\"t\":100000},{\"i\":40,\"k\":\"mystery\",\"p\":2,\"t\":99500},{\"i\":41,\"k\":\"chat\",\"p\":1,\"t\":101000,\"text\":\"--x--\"}]},\"key\":\"g1\",\"kind\":\"ops\"},\"id\":\"1111222233334444\"}}",
+  "{\"e\":\"nodes.aoe\",\"p\":{\"frame\":{\"at\":\"2026-12-17T10:00:00.250Z\",\"body\":{\"bytes\":4096,\"clock\":101000,\"ended\":false,\"holding\":true,\"live\":true,\"lost\":null,\"ops\":42},\"key\":\"g1\",\"kind\":\"status\"},\"id\":\"1111222233334444\"}}",
+  "{\"e\":\"nodes.aoe\",\"p\":{\"frame\":{\"at\":\"2026-12-17T10:00:00.250Z\",\"body\":7,\"key\":\"\",\"kind\":\"client\"},\"id\":\"1111222233334444\"}}",
+  "{\"e\":\"nodes.screen\",\"p\":{\"id\":\"0123456789abcdef\",\"part\":{\"at\":\"2026-12-17T10:01:00Z\",\"data\":\"QQ\",\"height\":720,\"id\":1,\"part\":0,\"parts\":1,\"width\":1280,\"window\":\"aoe\"}}}"
+ ],
+ "connected": [
+  "0123456789abcdef",
+  "fedcba9876543210"
+ ],
+ "cases": [
+  {
+   "op": "aoe.now",
+   "name": "live",
+   "input": null,
+   "reply": "{\"version\":1,\"requestId\":\"3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"value\":{\"machines\":[{\"id\":\"1111222233334444\",\"name\":\"1111222233334444\",\"at\":\"2026-12-17T10:00:00.250Z\",\"found\":false,\"dirs\":[],\"looked\":[],\"recordings\":0,\"playing\":null,\"error\":null,\"dropped\":0,\"screen\":null},{\"id\":\"fedcba9876543210\",\"name\":\"Laptop\",\"at\":\"2026-12-16T20:00:00.123Z\",\"found\":false,\"dirs\":[],\"looked\":[\"C:/x\"],\"recordings\":0,\"playing\":null,\"error\":\"no recordings folder\",\"dropped\":1,\"screen\":null},{\"id\":\"0123456789abcdef\",\"name\":\"Zed PC\",\"at\":\"2026-12-17T10:00:00.250Z\",\"found\":true,\"dirs\":[\"C:/Games/AoE\"],\"looked\":[\"C:/Games/AoE\",\"D:/\"],\"recordings\":3,\"playing\":{\"key\":\"g1\",\"file\":\"rec.aoe2record\"},\"error\":null,\"dropped\":0,\"screen\":{\"at\":\"2026-12-17T10:01:00Z\",\"width\":1280,\"height\":720}}],\"game\":{\"key\":\"g1\",\"nodeId\":\"1111222233334444\",\"lobby\":{\"build\":166000,\"file\":\"rec.aoe2record\",\"gameId\":\"g1\",\"owner\":1,\"players\":[{\"civ_id\":1,\"color_id\":1,\"name\":\"Me\",\"player_number\":1,\"player_type\":2,\"profile_id\":7},{\"civ_id\":99,\"color_id\":2,\"name\":\"Rival\",\"player_number\":2,\"player_type\":4},{\"civ_id\":50,\"color_id\":3,\"name\":\"Third\",\"player_number\":3,\"player_type\":2,\"resolved_team_id\":2}],\"settings\":{\"matchmaking\":false,\"ranked\":false,\"resolved_map_id\":77,\"speed\":1.5,\"z-last\":[1,{\"a\":1,\"b\":2}]},\"startedAt\":1765000000,\"version\":\"101.103\"},\"map\":{\"elevation\":\"AAE\",\"height\":120,\"palette\":{\"0\":\"#339727\",\"1\":\"#30a3d6\"},\"terrain\":\"AAECAAUB\",\"width\":120},\"status\":{\"bytes\":4096,\"clock\":101000,\"ended\":false,\"holding\":true,\"live\":true,\"lost\":null,\"ops\":42},\"live\":true,\"analysis\":{\"clock\":101000,\"ended\":false,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"color\":1,\"human\":true,\"me\":true,\"ages\":{\"feudal\":{\"clicked\":15000},\"castle\":{\"reached\":96000}},\"queued\":[{\"id\":4,\"name\":\"Archer\",\"count\":5,\"first\":2000,\"last\":2000},{\"id\":83,\"name\":\"Villager\",\"count\":3,\"first\":1000,\"last\":1000},{\"id\":1790,\"name\":\"Shrivamsha Rider\",\"count\":1,\"first\":2500,\"last\":2500}],\"villagersQueued\":3,\"militaryQueued\":6,\"placed\":[{\"id\":70,\"name\":\"Knight\",\"count\":1,\"first\":3000,\"last\":3000},{\"id\":72,\"name\":\"building 72\",\"count\":1,\"first\":3200,\"last\":3200}],\"researched\":[{\"id\":101,\"name\":\"Feudal Age\",\"t\":4000},{\"id\":101,\"name\":\"Feudal Age\",\"t\":15000},{\"id\":22,\"name\":\"Loom\",\"t\":16000}],\"market\":{\"bought\":{\"food\":200},\"sold\":{\"gold\":50,\"resource 7\":0}},\"tributed\":[{\"to\":3,\"food\":0,\"wood\":0,\"gold\":100,\"stone\":0}],\"actions\":15,\"apm\":9,\"state\":{\"t\":30000,\"resources\":410,\"objects\":13},\"series\":[{\"t\":20000,\"resources\":400,\"objects\":12},{\"t\":30000,\"resources\":410,\"objects\":13}]},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"color\":2,\"human\":false,\"me\":false,\"ages\":{\"feudal\":{\"reached\":95000}},\"queued\":[{\"id\":1791,\"name\":\"unit 1791\",\"count\":1,\"first\":2600,\"last\":2600}],\"villagersQueued\":0,\"militaryQueued\":1,\"placed\":[],\"researched\":[{\"id\":906,\"name\":\"Taught Tech\",\"t\":17000}],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":3,\"apm\":2,\"state\":{\"t\":20000,\"resources\":300.5,\"objects\":0},\"series\":[{\"t\":20000,\"resources\":300.5,\"objects\":0}]},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"color\":3,\"human\":true,\"me\":false,\"ages\":{\"imperial\":{\"reached\":98000}},\"queued\":[],\"villagersQueued\":0,\"militaryQueued\":0,\"placed\":[],\"researched\":[{\"id\":907,\"name\":\"New Tech\",\"t\":18000},{\"id\":908,\"name\":\"tech 908\",\"t\":18500}],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":3,\"apm\":2,\"state\":null,\"series\":[],\"resignedAt\":100000}],\"own\":{\"created\":[{\"text\":\"Villager Created\",\"count\":2},{\"text\":\"Aldeanos creados\",\"count\":1}],\"built\":[{\"text\":\"House Built\",\"count\":1}],\"completed\":[{\"text\":\"Loom Research Complete\",\"t\":34000},{\"text\":\"Investigación completada\",\"t\":94000}],\"other\":[{\"text\":\"Something else\",\"count\":2},{\"text\":\"x\",\"count\":1}],\"villagersCreated\":3,\"attacks\":[{\"t\":35000,\"by\":2},{\"t\":90000,\"by\":3}],\"notices\":[{\"t\":31000,\"text\":\"Villager Created\"},{\"t\":32000,\"text\":\"Villager Created\"},{\"t\":33000,\"text\":\"House Built\"},{\"t\":34000,\"text\":\"Loom Research Complete\"},{\"t\":35000,\"text\":\"Your units are being attacked by Player 2!\"},{\"t\":50000,\"text\":\"Your units are being attacked by Player 2!\"},{\"t\":90000,\"text\":\"Has sido atacado por el jugador 3\"},{\"t\":91000,\"text\":\"Something else\"},{\"t\":92000,\"text\":\"Something else\"},{\"t\":93000,\"text\":\"Aldeanos creados\"},{\"t\":94000,\"text\":\"Investigación completada\"},{\"t\":101000,\"text\":\"x\"}]},\"sites\":[{\"p\":1,\"id\":70,\"name\":\"Knight\",\"x\":10,\"y\":12.5,\"t\":3000},{\"p\":1,\"id\":72,\"name\":\"building 72\",\"x\":1,\"y\":0,\"t\":3200}],\"events\":[{\"t\":4000,\"p\":1,\"kind\":\"age-click\",\"text\":\"clicks Feudal Age\"},{\"t\":15000,\"p\":1,\"kind\":\"age-click\",\"text\":\"clicks Feudal Age\"},{\"t\":35000,\"p\":2,\"kind\":\"attack\",\"text\":\"attacks the recording player\"},{\"t\":90000,\"p\":3,\"kind\":\"attack\",\"text\":\"attacks the recording player\"},{\"t\":95000,\"p\":2,\"kind\":\"age\",\"text\":\"reaches the Feudal Age\"},{\"t\":96000,\"p\":1,\"kind\":\"age\",\"text\":\"reaches the Castle Age\"},{\"t\":98000,\"p\":3,\"kind\":\"age\",\"text\":\"reaches the Imperial Age\"},{\"t\":100000,\"p\":3,\"kind\":\"resign\",\"text\":\"resigns\"}],\"chat\":[{\"t\":97000,\"text\":\"Rival: gl hf player 9\"},{\"t\":99000,\"text\":\"\"}],\"ratings\":[],\"unnamed\":[{\"kind\":\"civ\",\"id\":50,\"label\":\"civ 50\"},{\"kind\":\"unit\",\"id\":1791,\"label\":\"unit 1791\"},{\"kind\":\"building\",\"id\":72,\"label\":\"building 72\"},{\"kind\":\"tech\",\"id\":908,\"label\":\"tech 908\"}]},\"summary\":{\"map\":\"Taught Map\",\"mapId\":77,\"duration\":101000,\"ended\":false,\"ranked\":false,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"me\":true,\"resigned\":false,\"ages\":{\"feudal\":15000,\"castle\":96000}},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"me\":false,\"resigned\":false,\"ages\":{\"feudal\":95000}},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"me\":false,\"resigned\":true,\"ages\":{\"imperial\":98000}}]}},\"gamesKept\":500}}"
+  },
+  {
+   "op": "aoe.history",
+   "name": "all",
+   "input": null,
+   "reply": "{\"version\":1,\"requestId\":\"3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"value\":{\"games\":[{\"key\":\"g1\",\"nodeId\":\"1111222233334444\",\"startedAt\":\"2026-12-17T09:00:00.000Z\",\"endedAt\":null,\"ops\":1,\"live\":true,\"summary\":{\"map\":\"Taught Map\",\"mapId\":77}},{\"key\":\"g0\",\"nodeId\":\"fedcba9876543210\",\"startedAt\":null,\"endedAt\":\"2026-12-15T11:00:00.500Z\",\"ops\":4,\"live\":false,\"summary\":{\"map\":\"Arabia\",\"mapId\":9,\"players\":[{\"civ\":\"Britons\",\"name\":\"x\",\"civId\":1},{\"civ\":\"keep\",\"name\":\"y\"},{\"name\":\"z\",\"civId\":99,\"civ\":\"Taught Civ\"},{\"name\":\"w\"}],\"duration\":5}}],\"storage\":[{\"table\":\"aoe_ops\",\"bytes\":8192,\"rows\":2},{\"table\":\"aoe_games\",\"bytes\":16384,\"rows\":2},{\"table\":\"aoe_clients\",\"bytes\":8192,\"rows\":1}]}}"
+  },
+  {
+   "op": "aoe.match",
+   "name": "heard",
+   "input": {
+    "key": "g1"
+   },
+   "reply": "{\"version\":1,\"requestId\":\"3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"value\":{\"key\":\"g1\",\"nodeId\":\"1111222233334444\",\"lobby\":{\"build\":166000,\"file\":\"rec.aoe2record\",\"gameId\":\"g1\",\"owner\":1,\"players\":[{\"civ_id\":1,\"color_id\":1,\"name\":\"Me\",\"player_number\":1,\"player_type\":2,\"profile_id\":7},{\"civ_id\":99,\"color_id\":2,\"name\":\"Rival\",\"player_number\":2,\"player_type\":4},{\"civ_id\":50,\"color_id\":3,\"name\":\"Third\",\"player_number\":3,\"player_type\":2,\"resolved_team_id\":2}],\"settings\":{\"matchmaking\":false,\"ranked\":false,\"resolved_map_id\":77,\"speed\":1.5,\"z-last\":[1,{\"a\":1,\"b\":2}]},\"startedAt\":1765000000,\"version\":\"101.103\"},\"map\":{\"elevation\":\"AAE\",\"height\":120,\"palette\":{\"0\":\"#339727\",\"1\":\"#30a3d6\"},\"terrain\":\"AAECAAUB\",\"width\":120},\"status\":{\"bytes\":4096,\"clock\":101000,\"ended\":false,\"holding\":true,\"live\":true,\"lost\":null,\"ops\":42},\"live\":true,\"analysis\":{\"clock\":101000,\"ended\":false,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"color\":1,\"human\":true,\"me\":true,\"ages\":{\"feudal\":{\"clicked\":15000},\"castle\":{\"reached\":96000}},\"queued\":[{\"id\":4,\"name\":\"Archer\",\"count\":5,\"first\":2000,\"last\":2000},{\"id\":83,\"name\":\"Villager\",\"count\":3,\"first\":1000,\"last\":1000},{\"id\":1790,\"name\":\"Shrivamsha Rider\",\"count\":1,\"first\":2500,\"last\":2500}],\"villagersQueued\":3,\"militaryQueued\":6,\"placed\":[{\"id\":70,\"name\":\"Knight\",\"count\":1,\"first\":3000,\"last\":3000},{\"id\":72,\"name\":\"building 72\",\"count\":1,\"first\":3200,\"last\":3200}],\"researched\":[{\"id\":101,\"name\":\"Feudal Age\",\"t\":4000},{\"id\":101,\"name\":\"Feudal Age\",\"t\":15000},{\"id\":22,\"name\":\"Loom\",\"t\":16000}],\"market\":{\"bought\":{\"food\":200},\"sold\":{\"gold\":50,\"resource 7\":0}},\"tributed\":[{\"to\":3,\"food\":0,\"wood\":0,\"gold\":100,\"stone\":0}],\"actions\":15,\"apm\":9,\"state\":{\"t\":30000,\"resources\":410,\"objects\":13},\"series\":[{\"t\":20000,\"resources\":400,\"objects\":12},{\"t\":30000,\"resources\":410,\"objects\":13}]},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"color\":2,\"human\":false,\"me\":false,\"ages\":{\"feudal\":{\"reached\":95000}},\"queued\":[{\"id\":1791,\"name\":\"unit 1791\",\"count\":1,\"first\":2600,\"last\":2600}],\"villagersQueued\":0,\"militaryQueued\":1,\"placed\":[],\"researched\":[{\"id\":906,\"name\":\"Taught Tech\",\"t\":17000}],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":3,\"apm\":2,\"state\":{\"t\":20000,\"resources\":300.5,\"objects\":0},\"series\":[{\"t\":20000,\"resources\":300.5,\"objects\":0}]},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"color\":3,\"human\":true,\"me\":false,\"ages\":{\"imperial\":{\"reached\":98000}},\"queued\":[],\"villagersQueued\":0,\"militaryQueued\":0,\"placed\":[],\"researched\":[{\"id\":907,\"name\":\"New Tech\",\"t\":18000},{\"id\":908,\"name\":\"tech 908\",\"t\":18500}],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":3,\"apm\":2,\"state\":null,\"series\":[],\"resignedAt\":100000}],\"own\":{\"created\":[{\"text\":\"Villager Created\",\"count\":2},{\"text\":\"Aldeanos creados\",\"count\":1}],\"built\":[{\"text\":\"House Built\",\"count\":1}],\"completed\":[{\"text\":\"Loom Research Complete\",\"t\":34000},{\"text\":\"Investigación completada\",\"t\":94000}],\"other\":[{\"text\":\"Something else\",\"count\":2},{\"text\":\"x\",\"count\":1}],\"villagersCreated\":3,\"attacks\":[{\"t\":35000,\"by\":2},{\"t\":90000,\"by\":3}],\"notices\":[{\"t\":31000,\"text\":\"Villager Created\"},{\"t\":32000,\"text\":\"Villager Created\"},{\"t\":33000,\"text\":\"House Built\"},{\"t\":34000,\"text\":\"Loom Research Complete\"},{\"t\":35000,\"text\":\"Your units are being attacked by Player 2!\"},{\"t\":50000,\"text\":\"Your units are being attacked by Player 2!\"},{\"t\":90000,\"text\":\"Has sido atacado por el jugador 3\"},{\"t\":91000,\"text\":\"Something else\"},{\"t\":92000,\"text\":\"Something else\"},{\"t\":93000,\"text\":\"Aldeanos creados\"},{\"t\":94000,\"text\":\"Investigación completada\"},{\"t\":101000,\"text\":\"x\"}]},\"sites\":[{\"p\":1,\"id\":70,\"name\":\"Knight\",\"x\":10,\"y\":12.5,\"t\":3000},{\"p\":1,\"id\":72,\"name\":\"building 72\",\"x\":1,\"y\":0,\"t\":3200}],\"events\":[{\"t\":4000,\"p\":1,\"kind\":\"age-click\",\"text\":\"clicks Feudal Age\"},{\"t\":15000,\"p\":1,\"kind\":\"age-click\",\"text\":\"clicks Feudal Age\"},{\"t\":35000,\"p\":2,\"kind\":\"attack\",\"text\":\"attacks the recording player\"},{\"t\":90000,\"p\":3,\"kind\":\"attack\",\"text\":\"attacks the recording player\"},{\"t\":95000,\"p\":2,\"kind\":\"age\",\"text\":\"reaches the Feudal Age\"},{\"t\":96000,\"p\":1,\"kind\":\"age\",\"text\":\"reaches the Castle Age\"},{\"t\":98000,\"p\":3,\"kind\":\"age\",\"text\":\"reaches the Imperial Age\"},{\"t\":100000,\"p\":3,\"kind\":\"resign\",\"text\":\"resigns\"}],\"chat\":[{\"t\":97000,\"text\":\"Rival: gl hf player 9\"},{\"t\":99000,\"text\":\"\"}],\"ratings\":[],\"unnamed\":[{\"kind\":\"civ\",\"id\":50,\"label\":\"civ 50\"},{\"kind\":\"unit\",\"id\":1791,\"label\":\"unit 1791\"},{\"kind\":\"building\",\"id\":72,\"label\":\"building 72\"},{\"kind\":\"tech\",\"id\":908,\"label\":\"tech 908\"}]},\"summary\":{\"map\":\"Taught Map\",\"mapId\":77,\"duration\":101000,\"ended\":false,\"ranked\":false,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"me\":true,\"resigned\":false,\"ages\":{\"feudal\":15000,\"castle\":96000}},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"me\":false,\"resigned\":false,\"ages\":{\"feudal\":95000}},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"me\":false,\"resigned\":true,\"ages\":{\"imperial\":98000}}]}}}"
+  },
+  {
+   "op": "aoe.match",
+   "name": "copied",
+   "input": {
+    "key": "g0"
+   },
+   "reply": "{\"version\":1,\"requestId\":\"3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"value\":{\"key\":\"g0\",\"nodeId\":\"fedcba9876543210\",\"lobby\":{\"file\":\"rec.aoe2record\",\"build\":166000,\"owner\":2,\"gameId\":\"g0\",\"players\":[{\"name\":\"Me\",\"civ_id\":1,\"color_id\":1,\"profile_id\":7,\"player_type\":2,\"player_number\":1},{\"name\":\"Rival\",\"civ_id\":99,\"color_id\":2,\"player_type\":4,\"player_number\":2},{\"name\":\"Third\",\"civ_id\":50,\"color_id\":3,\"player_type\":2,\"player_number\":3,\"resolved_team_id\":2}],\"version\":\"101.103\",\"settings\":{\"speed\":1.5,\"ranked\":true,\"z-last\":[1,{\"a\":1,\"b\":2}],\"matchmaking\":false,\"resolved_map_id\":9},\"startedAt\":1765000000},\"map\":{\"width\":120,\"height\":120,\"palette\":{\"0\":\"#339727\",\"1\":\"#30a3d6\"},\"terrain\":\"AAECAAUB\",\"elevation\":\"AAE\"},\"status\":{\"ops\":4,\"live\":false,\"lost\":null,\"bytes\":999,\"clock\":1200000,\"ended\":true,\"holding\":false},\"live\":false,\"analysis\":{\"clock\":1200000,\"ended\":true,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"color\":1,\"human\":true,\"me\":false,\"ages\":{},\"queued\":[{\"id\":83,\"name\":\"Villager\",\"count\":1,\"first\":1000,\"last\":1000}],\"villagersQueued\":1,\"militaryQueued\":0,\"placed\":[],\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":2,\"apm\":0,\"state\":null,\"series\":[],\"resignedAt\":60500},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"color\":2,\"human\":false,\"me\":true,\"ages\":{\"feudal\":{\"clicked\":70000}},\"queued\":[],\"villagersQueued\":0,\"militaryQueued\":0,\"placed\":[],\"researched\":[{\"id\":101,\"name\":\"Feudal Age\",\"t\":70000}],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":1,\"apm\":0,\"state\":null,\"series\":[]},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"color\":3,\"human\":true,\"me\":false,\"ages\":{},\"queued\":[],\"villagersQueued\":0,\"militaryQueued\":0,\"placed\":[],\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"tributed\":[],\"actions\":0,\"apm\":0,\"state\":null,\"series\":[]}],\"own\":{\"created\":[],\"built\":[],\"completed\":[],\"other\":[],\"villagersCreated\":0,\"attacks\":[],\"notices\":[]},\"sites\":[],\"events\":[{\"t\":60500,\"p\":1,\"kind\":\"resign\",\"text\":\"resigns\"},{\"t\":70000,\"p\":2,\"kind\":\"age-click\",\"text\":\"clicks Feudal Age\"}],\"chat\":[],\"ratings\":[{\"p\":1,\"rating\":1210,\"rank\":2},{\"p\":2,\"rating\":0,\"rank\":0}],\"unnamed\":[{\"kind\":\"civ\",\"id\":50,\"label\":\"civ 50\"}]},\"summary\":{\"map\":\"Arabia\",\"mapId\":9,\"duration\":1200000,\"ended\":true,\"ranked\":true,\"players\":[{\"number\":1,\"name\":\"Me\",\"civ\":\"Britons\",\"civId\":1,\"me\":false,\"resigned\":true,\"ages\":{}},{\"number\":2,\"name\":\"Rival\",\"civ\":\"Taught Civ\",\"civId\":99,\"me\":true,\"resigned\":false,\"ages\":{\"feudal\":70000}},{\"number\":3,\"name\":\"Third\",\"civ\":\"civ 50\",\"civId\":50,\"me\":false,\"resigned\":false,\"ages\":{}}]}}}"
+  },
+  {
+   "op": "aoe.match",
+   "name": "missing",
+   "input": {
+    "key": "nope"
+   },
+   "reply": "{\"version\":1,\"requestId\":\"3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f\",\"value\":null}"
+  },
+  {
+   "op": "aoe.match",
+   "name": "keyNumber",
+   "input": {
+    "key": 5
+   },
+   "reply": null
+  },
+  {
+   "op": "aoe.match",
+   "name": "noKey",
+   "input": {},
+   "reply": null
+  }
+ ]
+}

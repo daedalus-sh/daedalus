@@ -100,6 +100,9 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("league.league_key", super::frames::league_key_entry),
     ("league.screen", super::frames::league_screen_entry),
     ("league.now", super::frames::league_now_entry),
+    ("aoe.now", super::frames::aoe_now_entry),
+    ("aoe.history", super::frames::aoe_history_entry),
+    ("aoe.match", super::frames::aoe_match_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

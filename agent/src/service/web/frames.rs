@@ -29,6 +29,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+mod aoe;
 mod league;
 
 /// How long a machine that left keeps its frames here: AoE's "heard lately"
@@ -72,9 +73,24 @@ struct Machine {
     league: Vec<Latest>,
     gathering: Option<Gathering>,
     screen: Option<Screen>,
-    /// AoE game key → when a frame of it last came.
-    aoe: Vec<(String, Instant)>,
+    /// The AoE games this machine sent a frame of lately, the newest last.
+    aoe: Vec<Heard>,
+    /// Its AoE reader as it last described itself: when, and the body.
+    aoe_client: Option<(String, String)>,
     heard: Option<Instant>,
+}
+
+/// An AoE game a machine sent a frame of (core/aoe/ingest.ts `Held`, less
+/// its operations, which the copy holds): when, and its lobby and status as
+/// the bus carried them, once a `game` or `status` frame came.
+#[derive(Clone, Debug)]
+pub(super) struct Heard {
+    pub(super) key: String,
+    /// The machine whose `game` frame this is, once one came.
+    pub(super) node: Option<String>,
+    pub(super) at: Instant,
+    pub(super) lobby: Option<String>,
+    pub(super) status: Option<String>,
 }
 
 #[derive(Default)]
@@ -153,13 +169,43 @@ impl Frames {
                 let Some(f) = p.get("frame") else { return };
                 let key = f.get("key").and_then(Value::as_str).unwrap_or("");
                 let kind = f.get("kind").and_then(Value::as_str).unwrap_or("");
+                // `handle`: a body that is not an object is no body.
+                let body = f
+                    .get("body")
+                    .filter(|b| b.is_object() || b.is_array())
+                    .map(Value::to_string);
                 let m = self.machine(id, now);
-                if kind != "client" && !key.is_empty() {
-                    m.aoe.retain(|(k, _)| k != key);
-                    m.aoe.push((key.to_owned(), now));
-                    if m.aoe.len() > MAX_AOE {
-                        m.aoe.remove(0);
+                if kind == "client" {
+                    let at = f.get("at").and_then(Value::as_str).unwrap_or("").to_owned();
+                    m.aoe_client = Some((at, body.unwrap_or_else(|| "null".into())));
+                    return;
+                }
+                let Some(body) = body.filter(|_| !key.is_empty()) else {
+                    return;
+                };
+                let i = m.aoe.iter().position(|h| h.key == key);
+                let mut h = match i {
+                    Some(i) => m.aoe.remove(i),
+                    None => Heard {
+                        key: key.to_owned(),
+                        node: None,
+                        at: now,
+                        lobby: None,
+                        status: None,
+                    },
+                };
+                h.at = now;
+                match kind {
+                    "game" => {
+                        h.lobby = Some(body);
+                        h.node = Some(id.to_owned());
                     }
+                    "status" => h.status = Some(body),
+                    _ => {}
+                }
+                m.aoe.push(h);
+                if m.aoe.len() > MAX_AOE {
+                    m.aoe.remove(0);
                 }
             }
             _ => {}
@@ -242,7 +288,8 @@ async fn connected() -> Option<HashSet<String>> {
 pub(super) struct Seen {
     pub(super) league: HashMap<String, Vec<Latest>>,
     pub(super) screens: HashMap<String, Screen>,
-    pub(super) aoe: HashMap<String, Instant>,
+    pub(super) aoe: HashMap<String, Heard>,
+    pub(super) aoe_clients: HashMap<String, (String, String)>,
 }
 
 pub(super) async fn seen() -> Seen {
@@ -253,6 +300,7 @@ pub(super) async fn seen() -> Seen {
             league: HashMap::new(),
             screens: HashMap::new(),
             aoe: HashMap::new(),
+            aoe_clients: HashMap::new(),
         };
     };
     if let Some(c) = &connected {
@@ -262,6 +310,7 @@ pub(super) async fn seen() -> Seen {
         league: HashMap::new(),
         screens: HashMap::new(),
         aoe: HashMap::new(),
+        aoe_clients: HashMap::new(),
     };
     for (id, machine) in &m.machines {
         if !machine.league.is_empty() {
@@ -270,8 +319,14 @@ pub(super) async fn seen() -> Seen {
         if let Some(s) = &machine.screen {
             seen.screens.insert(id.clone(), s.clone());
         }
-        for (key, at) in &machine.aoe {
-            seen.aoe.insert(key.clone(), *at);
+        for h in &machine.aoe {
+            // The newest of two machines' word on one game.
+            if seen.aoe.get(&h.key).is_none_or(|o| o.at < h.at) {
+                seen.aoe.insert(h.key.clone(), h.clone());
+            }
+        }
+        if let Some(c) = &machine.aoe_client {
+            seen.aoe_clients.insert(id.clone(), c.clone());
         }
     }
     seen
@@ -446,6 +501,32 @@ pub(super) async fn league_screen(value: Value) -> Reply {
 }
 
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
+pub(super) fn aoe_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(async move {
+        let () = input(v)?;
+        aoe::aoe_now(ctx.feeds.as_deref()).await
+    })
+}
+pub(super) fn aoe_history_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(async move {
+        let () = input(v)?;
+        aoe::aoe_history(ctx.feeds.as_deref()).await
+    })
+}
+pub(super) fn aoe_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { aoe::aoe_match(ctx.feeds.as_deref(), aoe_key(v)?).await })
+}
+/// `obj({ key: str })`: other members are let through.
+fn aoe_key(v: Value) -> Result<String, OpError> {
+    #[derive(Deserialize)]
+    struct In {
+        key: Value,
+    }
+    match input::<In>(v)?.key {
+        Value::String(k) => Ok(k),
+        _ => Err(OpError::Invalid),
+    }
+}
 pub(super) fn league_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
         let () = input(v)?;
@@ -646,5 +727,124 @@ mod tests {
         }
         let l = &m.machines["0123456789abcdef"].league;
         assert_eq!((l.len(), l[0].key.as_str()), (MAX_KEYS, "/k3"));
+    }
+
+    /// fixtures/aoe.json: the bus lines fed to both, the five tables' images
+    /// in the copy, the reader's tables for the datasets, and Node's answers.
+    #[allow(clippy::await_holding_lock)]
+    #[tokio::test]
+    async fn the_age_of_empires_reads_answer_as_node() {
+        use super::super::machines::{Fake, FAKE};
+        use super::super::operations::envelope;
+        use daedalus_queries::release::wire::{Request, VendorQuery};
+        use daedalus_store::history::{Change, Checkpoint};
+        let f: Value = serde_json::from_slice(
+            &std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("src/service/web/fixtures/aoe.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let _one = reset();
+        let dir = std::env::temp_dir().join(format!("frames-aoe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("core.sqlite");
+        let images: Vec<(Table, String)> = [
+            ("aoe_clients", Table::AoeClients),
+            ("aoe_games", Table::AoeGames),
+            ("aoe_ops", Table::AoeOps),
+            ("aoe_names", Table::AoeNames),
+            ("nodes", Table::Nodes),
+        ]
+        .into_iter()
+        .flat_map(|(name, table)| {
+            f["images"][name]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(move |t| (table, t.as_str().unwrap().to_owned()))
+        })
+        .collect();
+        let changes: Vec<Change<'_>> = images
+            .iter()
+            .map(|(table, json)| Change {
+                table: *table,
+                json,
+                delete: false,
+            })
+            .collect();
+        daedalus_store::Store::open(&file)
+            .unwrap()
+            .seed_history(
+                Checkpoint {
+                    epoch: [3; 16],
+                    position: 1,
+                },
+                &changes,
+            )
+            .unwrap();
+        for line in f["lines"].as_array().unwrap() {
+            feed(line.as_str().unwrap());
+        }
+        let list = serde_json::json!({ "nodes": f["connected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| serde_json::json!({ "id": id, "connected": true }))
+            .collect::<Vec<_>>() })
+        .to_string();
+        let tables = f["tables"].to_string();
+        let request = f["requestId"].as_str().unwrap();
+        for case in f["cases"].as_array().unwrap() {
+            let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
+            let (list, tables) = (list.clone(), tables.clone());
+            let fake = Fake {
+                answer: Box::new(move |r| match r {
+                    ApiRequest::NodesList => Ok(RawValue::from_string(list.clone()).unwrap()),
+                    other => panic!("an unexpected call: {other:?}"),
+                }),
+                vendor: Box::new(move |r| match r {
+                    Request::Vendor(VendorQuery::Aoe) => Some(tables.clone()),
+                    other => panic!("an unexpected question: {other:?}"),
+                }),
+                store: file.clone(),
+            };
+            let input = case["input"].clone();
+            let reply = FAKE
+                .scope(fake, async {
+                    match op {
+                        "aoe.now" => aoe::aoe_now(None).await,
+                        "aoe.history" => aoe::aoe_history(None).await,
+                        "aoe.match" => aoe::aoe_match(None, aoe_key(input)?).await,
+                        other => panic!("{other}"),
+                    }
+                })
+                .await;
+            let Some(node) = case["reply"].as_str() else {
+                assert_eq!(reply.unwrap_err(), OpError::Invalid, "{op} {name}");
+                continue;
+            };
+            let rust = envelope(
+                request,
+                &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
+            )
+            .unwrap();
+            // `storage` is the store's own, compared as `both` compares it.
+            if super::super::machines::own_fields(op, &rust, node.as_bytes()) {
+                continue;
+            }
+            let rust = String::from_utf8_lossy(&rust);
+            if rust != node {
+                let (r, n): (Value, Value) = (
+                    serde_json::from_str(&rust).unwrap(),
+                    serde_json::from_str(node).unwrap(),
+                );
+                eprintln!("rust: {rust}\nnode: {node}");
+                assert_eq!(r, n, "{op} {name}: values");
+            }
+            assert_eq!(rust, node, "{op} {name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

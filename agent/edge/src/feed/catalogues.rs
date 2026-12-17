@@ -231,4 +231,35 @@ mod tests {
         assert_eq!(half["whole"], json!(false));
         assert_eq!(half["unit"]["1790"][0], Value::Null);
     }
+
+    /// The datasets of the controller's fixture (fixtures/aoe.sh), whose
+    /// tables the Age of Empires reads there answer from as Node's
+    /// `parseNames` does: the reader makes the same tables of them.
+    #[test]
+    fn the_tables_are_the_ones_the_controller_is_tested_with() {
+        fn numbers(v: Value) -> Value {
+            match v {
+                Value::Number(n) => json!(n.as_f64()),
+                Value::Array(a) => Value::Array(a.into_iter().map(numbers).collect()),
+                Value::Object(o) => {
+                    Value::Object(o.into_iter().map(|(k, v)| (k, numbers(v))).collect())
+                }
+                other => other,
+            }
+        }
+        let f: Value = serde_json::from_slice(
+            &std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../src/service/web/fixtures/aoe.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let [reference, tree, strings] =
+            [0, 1, 2].map(|i| serde_json::to_vec(&f["datasets"][i]).unwrap());
+        assert_eq!(
+            numbers(aoe_names(Some(&reference), Some(&tree), Some(&strings))),
+            numbers(f["tables"].clone())
+        );
+    }
 }
