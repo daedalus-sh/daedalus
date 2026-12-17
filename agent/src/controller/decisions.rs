@@ -733,6 +733,10 @@ pub enum Step {
     /// `teach`: the name saved for every game from now on; an empty name
     /// forgets the one saved.
     TeachAoeName { kind: String, id: u64, name: String },
+    /// A request to the controller's own API, as Node's `controller.call`
+    /// names it: a verb the registry delivers to a machine, or the
+    /// controller's own (machines.rs, providers.rs).
+    Forward { method: &'static str, params: Value },
 }
 
 /// What a plan answers once its steps ran.

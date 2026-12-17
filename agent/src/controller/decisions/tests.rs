@@ -393,7 +393,140 @@ fn step_json(s: &Step) -> Value {
         Step::TeachAoeName { kind, id, name } => {
             json!({"step": "TeachAoeName", "kind": kind, "id": id, "name": name})
         }
+        Step::Forward { method, params } => {
+            json!({"step": "Forward", "method": method, "params": params})
+        }
     }
+}
+
+/// The request id the recorder's controller mints for every verb.
+const TURN: &str = "feedfacefeedface";
+
+/// What the recorder's controller answers a verb (write-turns.mts `ANSWERS`).
+fn answer_of(method: &str) -> Value {
+    match method {
+        "controller.rotate" => json!({"fingerprint": "turn", "rotation": {"retires_at": "turn"}}),
+        "nodes.provider_model" | "nodes.provider_install" | "nodes.provider_power" => {
+            json!({"delivered": true, "request": TURN})
+        }
+        m => json!({"turn": m}),
+    }
+}
+
+/// Whether Node's only step is a session verb the controller's API refuses
+/// on its parameters (`check_selector`): Node's reply is then the throw.
+fn controller_refuses(steps: &Value) -> bool {
+    let [Value::Object(s)] = steps.as_array().map(Vec::as_slice).unwrap_or_default() else {
+        return false;
+    };
+    let p = &s["params"];
+    let (session, action) = match s["method"].as_str() {
+        Some("nodes.claude_session") => (&p["session"], &p["action"]),
+        Some("claude.session") => (&p["id"], &p["action"]),
+        _ => return false,
+    };
+    let action: Result<crate::claude::SessionAction, _> = serde_json::from_value(action.clone());
+    match (action, session.as_str()) {
+        (Ok(a), Some(id)) => crate::claude::sessions::check_selector(a, id).is_err(),
+        _ => false,
+    }
+}
+
+/// A forwarded verb's turn (machines.rs, providers.rs) on the recorded
+/// view: its steps and Node's reply, or None for an operation of this file.
+fn forwarded(op: &str, input: &Value, view: &Value, releases: &Value) -> Option<(Value, Value)> {
+    use crate::controller::{machines, providers};
+    let refused = || Some((json!([]), json!({"refused": true})));
+    let row = view["row"].as_object();
+    if machines::OPERATIONS.contains(&op) {
+        let Ok(d) = machines::Operation::decode(op, input) else {
+            return refused();
+        };
+        let id = input["id"].as_str().unwrap_or_default();
+        let target = row.map(|r| machines::Target {
+            id,
+            light: r["light"].as_bool().expect("light"),
+        });
+        let Ok(req) = d.plan(target.as_ref()) else {
+            return refused();
+        };
+        let Step::Forward { method, .. } = machines::step(&req) else {
+            unreachable!()
+        };
+        let reply = machines::answer(&req, answer_of(method));
+        return Some((
+            json!([step_json(&machines::step(&req))]),
+            json!({"value": reply}),
+        ));
+    }
+    if !providers::OPERATIONS.contains(&op) {
+        return None;
+    }
+    let Ok(d) = providers::Operation::decode(op, input) else {
+        return refused();
+    };
+    let machine = input["machine"].as_str().unwrap_or_default();
+    let hello: Option<crate::link::wire::Hello> =
+        serde_json::from_value(view["hello"].clone()).expect("a hello");
+    let approved = row.is_some_and(|r| r["approved"] == true);
+    let m = row.map(|r| providers::Machine {
+        id: machine,
+        approved,
+        listed: approved && r["light"] == false,
+        revision: 0,
+        hello: hello.as_ref(),
+    });
+    let assets: Vec<Vec<providers::Asset<'_>>> = releases
+        .as_array()
+        .expect("releases")
+        .iter()
+        .map(|r| {
+            r["assets"]
+                .as_array()
+                .expect("assets")
+                .iter()
+                .map(|a| providers::Asset {
+                    name: a["name"].as_str().expect("name"),
+                    url: a["browser_download_url"].as_str().expect("url"),
+                    size: a["size"].as_u64().expect("size"),
+                    digest: a["digest"].as_str(),
+                })
+                .collect()
+        })
+        .collect();
+    let listed: Vec<providers::Listed<'_>> = releases
+        .as_array()
+        .expect("releases")
+        .iter()
+        .zip(&assets)
+        .map(|(r, a)| providers::Listed {
+            tag: r["tag_name"].as_str().expect("tag"),
+            draft: r["draft"] == true,
+            prerelease: r["prerelease"] == true,
+            assets: a.clone(),
+        })
+        .collect();
+    let release = (op == "provider.install")
+        .then(|| providers::choose(Some(&listed), input["version"].as_str(), true));
+    Some(match providers::plan(d, m.as_ref(), TURN.into(), release) {
+        Err(reason) => (json!([]), json!({"value": providers::refused(&reason)})),
+        Ok(providers::Plan::Change {
+            machine, effect, ..
+        }) => {
+            let stored = row.map(|r| &r["providers"]).filter(|p| !p.is_null());
+            (
+                Value::Array(
+                    effect
+                        .steps(&machine, stored)
+                        .iter()
+                        .map(step_json)
+                        .collect(),
+                ),
+                json!({"value": effect.reply()}),
+            )
+        }
+        Ok(other) => panic!("{op} planned {other:?}"),
+    })
 }
 
 /// The view a recorded turn was decided on.
@@ -455,18 +588,33 @@ fn write_turns_on_the_snapshot() {
     let cases = rec["cases"].as_array().expect("cases");
     let mut diffs = vec![];
     let mut by_op = std::collections::BTreeMap::<&str, usize>::new();
+    let mut at_controller = std::collections::BTreeMap::<&str, usize>::new();
     for c in cases {
         let op = c["op"].as_str().expect("op");
         let input: Value = serde_json::from_str(c["text"].as_str().expect("text")).expect("json");
-        let view = view_of(&c["view"]);
-        let (steps, reply) = match decode(op, &input).and_then(|d| plan(d, &view)) {
-            Err(_) => (json!([]), json!({"refused": true})),
-            Ok(p) => (
-                Value::Array(p.steps.iter().map(step_json).collect()),
-                json!({"value": reply_of(&p, &view)}),
-            ),
+        let (steps, reply) = match forwarded(op, &input, &c["view"], &rec["releases"]) {
+            Some(turn) => turn,
+            None => {
+                let view = view_of(&c["view"]);
+                match decode(op, &input).and_then(|d| plan(d, &view)) {
+                    Err(_) => (json!([]), json!({"refused": true})),
+                    Ok(p) => (
+                        Value::Array(p.steps.iter().map(step_json).collect()),
+                        json!({"value": reply_of(&p, &view)}),
+                    ),
+                }
+            }
         };
         let node = &c["node"];
+        if steps != node["steps"] && controller_refuses(&node["steps"]) && reply["refused"] == true
+        {
+            // Node hands the controller a session verb its API refuses
+            // (api/mod.rs `check_selector`, a BadRequest that throws); the
+            // planner refuses it before. Refused, with no effect, both ways.
+            *at_controller.entry(op).or_default() += 1;
+            *by_op.entry(op).or_default() += 1;
+            continue;
+        }
         if steps != node["steps"] || reply != node["reply"] {
             diffs.push(format!(
                 "DIFF {op} {}\n  node {} {}\n  rust {steps} {reply}",
@@ -479,11 +627,17 @@ fn write_turns_on_the_snapshot() {
         println!("{d}");
     }
     let counts: Vec<String> = by_op.iter().map(|(op, n)| format!("{op} {n}")).collect();
+    let refused: Vec<String> = at_controller
+        .iter()
+        .map(|(op, n)| format!("{op} {n}"))
+        .collect();
     println!(
-        "{} {} turns ({}), {} differ",
+        "{} {} turns ({}), {} refused at the controller's door ({}), {} differ",
         if diffs.is_empty() { "PASS" } else { "FAIL" },
         cases.len(),
         counts.join(", "),
+        at_controller.values().sum::<usize>(),
+        refused.join(", "),
         diffs.len()
     );
     assert!(diffs.is_empty());

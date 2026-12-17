@@ -18,7 +18,7 @@ fn view(h: &Hello) -> Machine<'_> {
     Machine {
         id: ID,
         approved: true,
-        offered: true,
+        listed: true,
         revision: 42,
         hello: Some(h),
     }
@@ -80,11 +80,13 @@ fn resident_only_on_designated_provider() {
     ] {
         let mut bad = input.clone();
         bad[key] = json!(value);
-        assert!(replay(load, bad, &node).is_err());
+        assert!(Operation::decode(load, &bad)
+            .and_then(|op| plan(op, Some(&node), REQUEST.into(), None))
+            .is_err());
     }
-    node.offered = false;
+    node.listed = false;
     assert!(replay(load, input.clone(), &node).is_err());
-    node.offered = true;
+    node.listed = true;
     node.approved = false;
     assert!(replay(load, input, &node).is_err());
 }
@@ -186,7 +188,7 @@ fn pin(
         latest,
     };
     let op = parse("provider.install", json!({"machine":ID,"version":wanted}));
-    let Plan::Change { effect, .. } = plan(op, Some(&view(h)), REQUEST.into(), Some(&release))?
+    let Plan::Change { effect, .. } = plan(op, Some(&view(h)), REQUEST.into(), Some(Ok(release)))?
     else {
         panic!()
     };
