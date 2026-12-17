@@ -648,6 +648,7 @@ dependencies = [
  "daedalus-queries",
  "daedalus-redact",
  "daedalus-store",
+ "daedalus-updates",
  "ed25519-dalek",
  "form_urlencoded",
  "gtk",

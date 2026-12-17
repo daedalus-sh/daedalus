@@ -81,6 +81,7 @@ let
     files = [
       ./host/lib.sh
       ./host/grafana-lib.sh
+      ./host/update-trace.sh
       ./host/version-update.sh
     ];
   };

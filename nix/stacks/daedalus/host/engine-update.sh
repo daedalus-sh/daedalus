@@ -102,6 +102,15 @@ COMMIT_SHA=""
 
 ACTOR="$(jq -r '.actor // "daedalus"' <<<"$REQ_JSON")"
 
+# The trace's header (host/update-trace.sh), before the pin of a Claude Code
+# run: such a run is one plan, the pin and then this rebuild.
+if trace_on; then
+  if [ "$(run_verb)" = claude-code-update ]; then trace_kind=claude-code; else trace_kind=engine; fi
+  trace_header '{kind: $k, id: $id, request: {actor: $a}, site: $s, url: $u}' \
+    --arg k "$trace_kind" --arg id "$REQ_ID" --arg a "$ACTOR" \
+    --argjson s "$(trace_site "$(site_engine_override)")" --arg u "https://${CONTROL_PLANE_HOST-}${HEALTH_PATH-}"
+fi
+
 # A Claude Code pin: the pin first, and the rebuild only when it moved it.
 # One unit for both halves, so the helper's one lock and one busy check cover
 # the pair — an engine update asked meanwhile is refused — and the run is one
@@ -136,6 +145,20 @@ write_status running validating ""
 override="$(site_engine_override)"
 [ -z "$override" ] ||
   fail validating "clear the engine override first: the running system is built from the engine clone, not from the pinned engine (site.json developer.engineOverride, Settings › Developer)"
+
+# What the updaters read at once (agent/updates engine::Facts), before the
+# checks below take them one at a time.
+if trace_on; then
+  t_exists=false t_clean=false t_git=false
+  [ -f "$FLAKE/flake.lock" ] && t_exists=true
+  [ "$t_exists" = true ] && git_op "$FLAKE" diff --quiet -- flake.lock && t_clean=true
+  t_node="$(lock_node)"
+  t_url="$(jq -r '.original.url // ""' <<<"${t_node:-null}" 2>/dev/null || true)"
+  case "$t_url" in file://*) [ -d "${t_url#file://}/.git" ] && t_git=true ;; esac
+  trace_step '{effect: "inspect-engine-input"}' \
+    '{reply: "engine", value: {lock_exists: $e, lock_clean: $c, node: (if $n == "" then null else ($n | fromjson | {rev: (.locked.rev // ""), kind: (.original.type // ""), url: (.original.url // ""), reference: (.original.ref // null), clone_is_git: $g}) end)}}' \
+    --argjson e "$t_exists" --argjson c "$t_clean" --arg n "$t_node" --argjson g "$t_git"
+fi
 
 [ -f "$FLAKE/flake.lock" ] || fail validating "$FLAKE has no flake.lock"
 if ! git_op "$FLAKE" diff --quiet -- flake.lock; then
@@ -173,7 +196,10 @@ esac
 # at exit, including on failure.
 exec 9>"$LOCKFILE"
 write_status running waiting ""
-if ! flock -w 1200 9; then
+rc=0
+flock -w 1200 9 || rc=$?
+trace_step '{effect: "acquire-rebuild-lock"}' "$(trace_rc "$rc" "timed out")"
+if [ "$rc" -ne 0 ]; then
   fail waiting "another rebuild held $LOCKFILE for 20 minutes (flake-autoupgrade, or a manual nixos-rebuild). Nothing was changed."
 fi
 
@@ -188,29 +214,45 @@ log_reset "$LOGFILE"
 # also a workspace, which the 30-minute sync and the clone verb move under it.
 # Released once the branch is where it is going.
 write_status running fetching ""
+# A step in the clone, as the updaters name it: $1 the effect, $2 its reply.
+trace_clone() {
+  trace_step "{effect: \"$1\", clone: \$c, branch: \$b}" "$2" --arg c "$CLONE" --arg b "$REF" "${@:3}"
+}
 if [ -n "$CLONE" ]; then
-  lock_workspaces_root ||
+  rc=0
+  lock_workspaces_root || rc=$?
+  trace_step '{effect: "acquire-workspace-lock"}' "$(trace_rc "$rc" "timed out")"
+  [ "$rc" -eq 0 ] ||
     fail fetching "the workspace lock under $WORKSPACES_DIR was held for 10 minutes (a workspace sync or clone) — nothing was changed"
 
   current="$(git_op "$CLONE" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  trace_step '{effect: "clone-branch", clone: $c}' '{reply: "text", value: $b}' --arg c "$CLONE" --arg b "$current"
   [ "$current" = "$REF" ] ||
     fail fetching "the clone $CLONE is on '${current:-?}', not '$REF' (the branch the '$INPUT' input names) — check it out first"
 
   if ! log_run "$LOGFILE" git_op "$CLONE" fetch --quiet --prune origin "$REF"; then
-    fail fetching "could not fetch origin/$REF in $CLONE — $(errtail)"
+    fetch_error="$(errtail)"
+    trace_clone fetch-clone '{reply: "err", value: $e}' --arg e "$fetch_error"
+    fail fetching "could not fetch origin/$REF in $CLONE — $fetch_error"
   fi
+  trace_clone fetch-clone '{reply: "ok"}'
 
   # Diverged: local commits that origin does not have. Refused, never
   # merged or rebased — those are the operator's commits, and "one branch,
   # main, always" means they belong on origin before anything pins them.
   ahead="$(git_op "$CLONE" rev-list --count "origin/$REF..$REF" 2>/dev/null || echo "?")"
+  trace_clone ahead '{reply: "text", value: $n}' --arg n "$ahead"
   [ "$ahead" = 0 ] ||
     fail fetching "the clone's $REF has $ahead commit(s) that are not on origin/$REF — push them first (one branch, main, always), then update"
 
   if ! log_run "$LOGFILE" git_op "$CLONE" merge --ff-only --quiet "origin/$REF"; then
-    fail fetching "could not fast-forward $REF in $CLONE — $(errtail)"
+    ff_error="$(errtail)"
+    trace_clone fast-forward '{reply: "err", value: $e}' --arg e "$ff_error"
+    fail fetching "could not fast-forward $REF in $CLONE — $ff_error"
   fi
+  trace_clone fast-forward '{reply: "ok"}'
   exec 8<&-
+  trace_step '{effect: "release-workspace-lock"}' '{reply: "ok"}'
 fi
 
 # --- resolve --------------------------------------------------------------
@@ -218,19 +260,33 @@ fi
 # and rewrite the lock. The lock is what nixos-rebuild reads, so nothing has
 # changed on the box yet — and if the lock did not move, nothing will.
 write_status running resolving ""
+# `git checkout -- flake.lock`, traced; a failure ends the run as `set -e`
+# always did.
+restore_lock() {
+  local rc=0
+  git_op "$FLAKE" checkout -- flake.lock || rc=$?
+  trace_step '{effect: "restore-lock"}' "$(trace_rc "$rc" "checkout failed")"
+  [ "$rc" -eq 0 ] || exit "$rc"
+}
+
 if ! log_run "$LOGFILE" nix_ flake update "$INPUT" --flake "$FLAKE"; then
   resolve_error="$(errtail)"
-  git_op "$FLAKE" checkout -- flake.lock
+  trace_step '{effect: "flake-update", input: $i}' '{reply: "err", value: $e}' --arg i "$INPUT" --arg e "$resolve_error"
+  restore_lock
   fail resolving "$resolve_error"
 fi
 
 node="$(lock_node)"
 TO_REV="$(jq -r '.locked.rev // ""' <<<"$node")"
+lock_changed=true
+git_op "$FLAKE" diff --quiet -- flake.lock && lock_changed=false
+trace_step '{effect: "flake-update", input: $i}' '{reply: "locked", value: {rev: $r, lock_changed: $c}}' \
+  --arg i "$INPUT" --arg r "$TO_REV" --argjson c "$lock_changed"
 
-if git_op "$FLAKE" diff --quiet -- flake.lock || [ "$TO_REV" = "$FROM_REV" ]; then
+if [ "$lock_changed" = false ] || [ "$TO_REV" = "$FROM_REV" ]; then
   # Already current — or the lock moved without the rev moving (a metadata
   # refresh), which is not an update anyone asked for.
-  git_op "$FLAKE" checkout -- flake.lock
+  restore_lock
   TO_REV="$FROM_REV"
   write_status "done" "no-change" ""
   exit 0
@@ -242,7 +298,8 @@ fi
 write_status running building ""
 if ! log_run "$LOGFILE" nixos-rebuild build --flake "$FLAKE#$HOSTNAME"; then
   build_error="$(errtail)"
-  git_op "$FLAKE" checkout -- flake.lock
+  trace_step '{effect: "build"}' '{reply: "err", value: $e}' --arg e "$build_error"
+  restore_lock
   TO_REV=""
   fail building "$build_error"
 fi
@@ -251,28 +308,50 @@ fi
 # Scoped to flake.lock, here and in the message: this index is shared with a
 # person at a shell, and a bare commit would sweep their staged work into a
 # commit titled after an engine bump and then push it.
+trace_step '{effect: "build"}' '{reply: "ok"}'
 write_status running committing ""
+trace_commit() {
+  trace_step '{effect: "commit", repo: "config", paths: ["flake.lock"], message: [$s, $l, $a]}' "$1" \
+    --arg s "engine: $INPUT ${FROM_REV:0:7} → ${TO_REV:0:7}" --arg l "flake.lock: '$INPUT' $FROM_REV → $TO_REV" \
+    --arg a "Applied from daedalus by $ACTOR." "${@:2}"
+}
 git_op "$FLAKE" add -- flake.lock
-git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
+if ! git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
   commit -q \
   -m "engine: $INPUT ${FROM_REV:0:7} → ${TO_REV:0:7}" \
   -m "flake.lock: '$INPUT' $FROM_REV → $TO_REV" \
   -m "Applied from daedalus by $ACTOR." \
-  -- flake.lock ||
+  -- flake.lock; then
+  trace_commit '{reply: "err", value: "git commit failed"}'
   fail committing "git commit failed"
+fi
 
 COMMIT_SHA="$(git_op "$FLAKE" rev-parse --short HEAD)"
 UPDATE_COMMIT="$COMMIT_SHA"
+trace_commit '{reply: "sha", value: $sha}' --arg sha "$COMMIT_SHA"
 
 # --- roll back ------------------------------------------------------------
 # `git revert`, not `reset --hard`: this repo is shared, and a reset really
 # did eat an unrelated commit the first time an apply's switch failed.
+# Its steps are the watchdog's (agent/updates engine::Watchdog): traced as
+# `watch` lines, before the watchdog's own step.
 rollback() {
+  local rc=0
   log_run "$LOGFILE" git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-    revert --no-edit "$UPDATE_COMMIT" ||
+    revert --no-edit "$UPDATE_COMMIT" || rc=$?
+  trace_watch '{effect: "revert", commit: $c}' "$(trace_rc "$rc" "revert failed")" --arg c "$UPDATE_COMMIT"
+  [ "$rc" -eq 0 ] ||
     log_line "$LOGFILE" "revert of $UPDATE_COMMIT failed — repo left as-is, resolve by hand"
-  log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" || true
+  rc=0
+  log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" || rc=$?
+  trace_watch '{effect: "switch-back"}' "$(trace_rc "$rc" "switch back failed")"
   COMMIT_SHA=""
+}
+
+# The watchdog's own step, with its report: $1 the report's jq.
+trace_watchdog() {
+  trace_step '{effect: "watchdog", url: $u, commit: $c, from: $f, probes: 120}' "{reply: \"watch\", value: ($1)}" \
+    --arg u "https://$CONTROL_PLANE_HOST$HEALTH_PATH" --arg c "$UPDATE_COMMIT" --arg f "$FROM_REV" "${@:2}"
 }
 
 # --- a reboot-level change -----------------------------------------------
@@ -283,14 +362,19 @@ rollback() {
 # `reboot-required`. The control-plane check happens after the reboot, by the
 # operator.
 if REBOOT_REASONS="$(reboot_required "$LOGFILE")"; then
+  trace_step '{effect: "reboot-check"}' '{reply: "reboot", value: $r}' --arg r "$REBOOT_REASONS"
   log_line "$LOGFILE" "$REBOOT_REASONS"
   write_status running pushing ""
-  log_run "$LOGFILE" git_op "$FLAKE" push ||
+  rc=0
+  log_run "$LOGFILE" git_op "$FLAKE" push || rc=$?
+  trace_step '{effect: "push", repo: "config", branch: null}' "$(trace_rc "$rc" "push failed")"
+  [ "$rc" -eq 0 ] ||
     log_line "$LOGFILE" "push failed (the commit is local only)"
   write_status "done" "reboot-required" \
     "$(reboot_note "$REBOOT_REASONS" "Nothing was activated; the lock commit is built and pushed.")"
   exit 0
 fi
+trace_step '{effect: "reboot-check"}' '{reply: "reboot", value: null}'
 
 # --- switch ---------------------------------------------------------------
 # One retry before rolling back, for the reason apply.sh documents: `switch`
@@ -299,14 +383,20 @@ fi
 write_status running switching ""
 # Its restarts are planned: hold back the alerts they set off (host/grafana-lib.sh).
 quiet_begin engine-update "daedalus engine update ${REQ_ID-}: planned restarts"
-if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+if log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+  trace_watch '{effect: "switch", attempt: 1}' '{reply: "ok"}'
+else
+  trace_watch '{effect: "switch", attempt: 1}' '{reply: "err", value: "switch failed"}'
   log_line "$LOGFILE" "switch failed once — retrying in 20s before rolling back"
   sleep 20
   if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
     switch_error="$(errtail)"
+    trace_watch '{effect: "switch", attempt: 2}' '{reply: "err", value: $e}' --arg e "$switch_error"
     rollback
+    trace_watchdog '{report: "switch-failed", detail: $e}' --arg e "$switch_error"
     fail switching "$switch_error"
   fi
+  trace_watch '{effect: "switch", attempt: 2}' '{reply: "ok"}'
   log_line "$LOGFILE" "switch succeeded on retry (first failure was transient)"
 fi
 
@@ -319,9 +409,11 @@ fi
 write_status running verifying ""
 url="https://$CONTROL_PLANE_HOST$HEALTH_PATH"
 answer=""
-for _ in $(seq 1 120); do
+for attempt in $(seq 1 120); do
   answer="$(curl -sk --max-time 10 --resolve "$CONTROL_PLANE_HOST:443:$LAN_IP" \
     -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)"
+  trace_watch '{effect: "probe", url: $u, attempt: ($n | tonumber)}' '{reply: "text", value: $a}' \
+    --arg u "$url" --arg n "$attempt" --arg a "$answer"
   [ "$answer" = "200" ] && break
   sleep 5
 done
@@ -329,8 +421,11 @@ done
 if [ "$answer" != "200" ]; then
   log_line "$LOGFILE" "verification failed: $url answered '${answer:-nothing}' for ten minutes after the switch"
   rollback
+  trace_watchdog '{report: "unhealthy", detail: $a}' --arg a "$answer"
   fail verifying "the switch succeeded but the control plane at $url did not answer 200 within ten minutes (last answer: ${answer:-none}) — reverted to $FROM_REV"
 fi
+
+trace_watchdog '{report: "healthy"}'
 
 # --- push -----------------------------------------------------------------
 # Best-effort: the configuration checkout usually sits on a root dataset,
@@ -338,7 +433,10 @@ fi
 # the only backup — but a network blip must not turn a successful rebuild
 # into a reported failure.
 write_status running pushing ""
-log_run "$LOGFILE" git_op "$FLAKE" push ||
+rc=0
+log_run "$LOGFILE" git_op "$FLAKE" push || rc=$?
+trace_step '{effect: "push", repo: "config", branch: null}' "$(trace_rc "$rc" "push failed")"
+[ "$rc" -eq 0 ] ||
   log_line "$LOGFILE" "push failed (the switch succeeded; the commit is local only)"
 
 write_status "done" "complete" ""

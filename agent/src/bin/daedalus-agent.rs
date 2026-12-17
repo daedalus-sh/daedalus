@@ -34,6 +34,10 @@ fn main() {
         // Read-only: site/nodes.json against the nodes table on stdin.
         #[cfg(feature = "controller")]
         "check-nodes" => check_nodes(rest),
+        // Read-only: an update run's trace against the plan the Rust
+        // updater makes for it (wave 6.7.2). The verbs' units run it.
+        #[cfg(feature = "controller")]
+        "updates-compare" => updates_compare(rest),
         // The host's half of the first-owner ceremony (wave 6.4.2).
         #[cfg(feature = "controller")]
         "access" => access_cmd(rest),
@@ -136,6 +140,59 @@ fn access_cmd(args: &[String]) -> Result<()> {
         "first-owner code: enter it at /access/setup within {} minutes; it works once",
         daedalus_people::SETUP_TTL / 60
     );
+    Ok(())
+}
+
+/// Wave 6.7.2: an update run's trace (`fleet.daedalus.updatesPlan = "compare"`)
+/// replayed against the plan the Rust updater makes for the same request,
+/// and held against how the run ended. Prints one JSON line: the run, its
+/// kind and the verdict. Reads only; the unit appends the line to its log.
+#[cfg(feature = "controller")]
+fn updates_compare(args: &[String]) -> Result<()> {
+    use daedalus_updates::compare::{compare, parse, Status, Statuses, Verdict};
+    let [trace, verbs] = args else {
+        bail!("usage: daedalus-agent updates-compare TRACE.jsonl VERBS_DIR");
+    };
+    let text = std::fs::read_to_string(trace).with_context(|| format!("reading {trace}"))?;
+    let status = |file: &str| -> Option<Status> {
+        let raw = std::fs::read(std::path::Path::new(verbs).join(file)).ok()?;
+        serde_json::from_slice(&raw).ok()
+    };
+    // The anchored ERE a version pin's pattern is held to: the regex engine
+    // the root helper's selectors already use.
+    fn ere(pattern: &str, value: &str) -> bool {
+        regex_automata::meta::Regex::new(&format!("^(?:{pattern})$"))
+            .is_ok_and(|r| r.is_match(value))
+    }
+    let (run, kind, verdict) = match parse(&text) {
+        Err(detail) => (String::new(), String::new(), Verdict::Invalid { detail }),
+        Ok((header, _)) => {
+            let kind = header.kind();
+            let own = match kind {
+                daedalus_updates::Kind::Image => "image-update-status.json",
+                daedalus_updates::Kind::Version => "version-update-status.json",
+                daedalus_updates::Kind::Engine => "engine-update-status.json",
+                daedalus_updates::Kind::ClaudeCode => "claude-code-update-status.json",
+            };
+            let statuses = Statuses {
+                own: status(own),
+                engine: status("engine-update-status.json"),
+            };
+            let kind = serde_json::to_value(kind)?
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            (
+                header.id().to_string(),
+                kind,
+                compare(&text, &statuses, ere),
+            )
+        }
+    };
+    let mut line = serde_json::to_value(&verdict)?;
+    line["run"] = run.into();
+    line["kind"] = kind.into();
+    println!("{line}");
     Ok(())
 }
 

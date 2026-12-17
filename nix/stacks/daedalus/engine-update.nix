@@ -78,6 +78,7 @@ let
       };
     files = [
       ./host/lib.sh
+      ./host/update-trace.sh
       ./host/claude-code-update.sh
     ];
   };
@@ -123,6 +124,7 @@ let
     files = [
       ./host/lib.sh
       ./host/grafana-lib.sh
+      ./host/update-trace.sh
       ./host/engine-update.sh
     ];
   };

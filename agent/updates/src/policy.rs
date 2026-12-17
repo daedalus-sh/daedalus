@@ -23,27 +23,39 @@ pub struct PinnedIn {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pin {
+    #[serde(default, deserialize_with = "null_default")]
     pub repo: String,
+    #[serde(default, deserialize_with = "null_default")]
     pub tag: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub digest: String,
     pub updatable: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub local: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub lockstep: Vec<String>,
     #[serde(default)]
     pub ceremony: Option<String>,
     #[serde(default)]
     pub major_ceremony: Option<String>,
     /// A local base: the containers running an image built on it.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub containers: Vec<String>,
     /// A local base: the label mkLocalImage stamps the base digest under.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub label: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub pinned_in: PinnedIn,
+}
+
+/// The registry as nix renders it writes `null` for a field a pin does not
+/// have (a hand-moved base has no digest and no label): read as absent.
+fn null_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 pub type Pins = BTreeMap<String, Pin>;

@@ -320,6 +320,7 @@ let
     files = [
       ./host/lib.sh
       ./host/grafana-lib.sh
+      ./host/update-trace.sh
       ./host/image-lock.sh
       ./host/image-update.sh
     ];

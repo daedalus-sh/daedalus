@@ -128,6 +128,11 @@ write_status running validating ""
 # site_engine_override). A pin moved now would be committed against a lock
 # nothing is running, and the next Apply would not build it.
 override="$(site_engine_override)"
+if trace_on; then
+  trace_header '{kind: "image", id: $id, request: {targets: $t, actor: $a}, pins: $p[0], site: $s}' \
+    --arg id "$REQ_ID" --argjson t "$TARGETS" --arg a "$ACTOR" --slurpfile p "$PINS" \
+    --argjson s "$(trace_site "$override")"
+fi
 [ -z "$override" ] ||
   fail validating "clear the engine override first: the running system is built from the engine clone, not from the pinned engine (site.json developer.engineOverride, Settings › Developer)"
 
@@ -241,8 +246,13 @@ while read -r c to_tag; do
 
     # stdin comes from the target list this loop is reading; skopeo has no
     # business consuming it.
+    rc=0
     m_new_digest="$(timeout 60 skopeo inspect --no-tags --format '{{.Digest}}' \
-      "docker://$m_repo:$m_new_tag" 2>&1 </dev/null)" ||
+      "docker://$m_repo:$m_new_tag" 2>&1 </dev/null)" || rc=$?
+    if [ "$rc" -eq 0 ]; then reply='{reply: "text", value: $o}'; else reply='{reply: "err", value: $o}'; fi
+    trace_step '{effect: "resolve-digest", repo: $r, tag: $t}' "$reply" \
+      --arg r "$m_repo" --arg t "$m_new_tag" --arg o "$m_new_digest"
+    [ "$rc" -eq 0 ] ||
       fail resolving "the registry would not resolve $m_repo:$m_new_tag — $(printf '%s' "$m_new_digest" | tail -n 1 | cut -c1-200)"
 
     # No-ops are carried through the list rather than dropped, so the status
@@ -274,7 +284,11 @@ write_status running pulling ""
 
 while read -r m repo tag digest; do
   [ -n "$m" ] || continue
-  podman_ pull "$repo:$tag@$digest" >/dev/null 2>&1 ||
+  rc=0
+  podman_ pull "$repo:$tag@$digest" >/dev/null 2>&1 || rc=$?
+  trace_step '{effect: "pull", container: $c, reference: $ref}' "$(trace_rc "$rc" "pull failed")" \
+    --arg c "$m" --arg ref "$repo:$tag@$digest"
+  [ "$rc" -eq 0 ] ||
     fail pulling "could not pull $repo:$tag@$digest for '$m' — nothing was changed"
 done < <(jq -r '.[] | select(.changed) | [.container, .repo, .toTag, .toDigest] | @tsv' <<<"$MOVES")
 
@@ -285,7 +299,10 @@ done < <(jq -r '.[] | select(.changed) | [.container, .repo, .toTag, .toDigest] 
 # at exit, including on failure.
 exec 9>"$LOCKFILE"
 write_status running waiting ""
-if ! flock -w 1200 9; then
+rc=0
+flock -w 1200 9 || rc=$?
+trace_step '{effect: "acquire-rebuild-lock"}' "$(trace_rc "$rc" "timed out")"
+if [ "$rc" -ne 0 ]; then
   fail waiting "another rebuild held $LOCKFILE for 20 minutes (flake-autoupgrade, or a manual nixos-rebuild). Nothing was changed."
 fi
 
@@ -318,32 +335,47 @@ SUMMARY="$(jq -r '
   ] | join(", ")' <<<"$MOVES")"
 BODY="$(jq -r '.[] | select(.changed) | "\(.container)\n  \(.repo):\(.fromTag)@\(.fromDigest)\n  → \(.repo):\(.toTag)@\(.toDigest)"' <<<"$MOVES")"
 
+# The commit as the updaters name it (host/update-trace.sh).
+trace_commit() {
+  trace_step '{effect: "commit", repo: "config", paths: ["site/images.lock.json"], message: [$s, $b, $a]}' "$1" \
+    --arg s "images: $SUMMARY" --arg b "$BODY" --arg a "Applied from daedalus by $ACTOR." "${@:2}"
+}
+
 if git_op "$FLAKE" diff --cached --quiet -- site/images.lock.json; then
+  trace_commit '{reply: "nothing-staged"}'
   write_status "done" "no-change" ""
   exit 0
 fi
 
-git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-  commit -q -m "images: $SUMMARY" -m "$BODY" -m "Applied from daedalus by $ACTOR." -- site/images.lock.json ||
+if ! git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
+  commit -q -m "images: $SUMMARY" -m "$BODY" -m "Applied from daedalus by $ACTOR." -- site/images.lock.json; then
+  trace_commit '{reply: "err", value: "git commit failed"}'
   fail committing "git commit failed"
+fi
 
 COMMIT_SHA="$(git_op "$FLAKE" rev-parse --short HEAD)"
 UPDATE_COMMIT="$COMMIT_SHA"
+trace_commit '{reply: "sha", value: $sha}' --arg sha "$COMMIT_SHA"
 
 # --- roll back ------------------------------------------------------------
 # `git revert`, not `reset --hard`: this repo is shared, and a reset really
 # did eat an unrelated commit the first time an apply's switch failed.
 revert_update() {
+  local rc=0
   log_run "$LOGFILE" git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-    revert --no-edit "$UPDATE_COMMIT" ||
+    revert --no-edit "$UPDATE_COMMIT" || rc=$?
+  trace_step '{effect: "revert", commit: $c}' "$(trace_rc "$rc" "revert failed")" --arg c "$UPDATE_COMMIT"
+  [ "$rc" -eq 0 ] ||
     log_line "$LOGFILE" "revert of $UPDATE_COMMIT failed — repo left as-is, resolve by hand"
   COMMIT_SHA=""
 }
 
 # After an activation: the revert, and the system switched back onto it.
 rollback() {
+  local rc=0
   revert_update
-  log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" || true
+  log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" || rc=$?
+  trace_step '{effect: "switch-back"}' "$(trace_rc "$rc" "switch back failed")"
 }
 
 # --- build ----------------------------------------------------------------
@@ -356,6 +388,7 @@ write_status running building ""
 log_reset "$LOGFILE"
 if ! log_run "$LOGFILE" nixos-rebuild build --flake "$FLAKE#$HOSTNAME"; then
   build_error="$(errtail)"
+  trace_step '{effect: "build"}' '{reply: "err", value: $e}' --arg e "$build_error"
   # Nothing was activated, so there is nothing to switch back to: revert the
   # commit and stop. A switch here would only activate whatever else is
   # uncommitted in the checkout.
@@ -369,13 +402,16 @@ fi
 # already waiting for a reboot before this run. Nothing is activated, and the
 # pin commit is reverted rather than left unverified: `done` /
 # `reboot-required`, to be retried after the reboot.
+trace_step '{effect: "build"}' '{reply: "ok"}'
 if REBOOT_REASONS="$(reboot_required "$LOGFILE")"; then
+  trace_step '{effect: "reboot-check"}' '{reply: "reboot", value: $r}' --arg r "$REBOOT_REASONS"
   log_line "$LOGFILE" "$REBOOT_REASONS"
   revert_update
   write_status "done" "reboot-required" \
     "$(reboot_note "$REBOOT_REASONS" "This box is already waiting for a reboot, so nothing was activated and the pin commit was reverted; update again after the reboot.")"
   exit 0
 fi
+trace_step '{effect: "reboot-check"}' '{reply: "reboot", value: null}'
 
 # --- health baseline --------------------------------------------------------
 # Running the new image is not the same as working on it. Immich v3.4.2 came
@@ -409,6 +445,7 @@ health_baseline() {
   probes="$(jq -c --slurpfile h "$HEALTH" '[ .[] as $c | ($h[0][$c].probes // [])[] ] | unique' <<<"$cs")"
   if ! up="$(prom_query 'up == 1' 2>/dev/null)"; then
     log_line "$LOGFILE" "no Prometheus to ask (monitoring off or Grafana unreachable): verifying images only"
+    trace_step '{effect: "health-baseline", containers: $c}' '{reply: "baseline", value: null}' --argjson c "$cs"
     return 0
   fi
   WATCH_TARGETS="$(jq -c --argjson m "$members" '
@@ -422,6 +459,8 @@ health_baseline() {
     ([ $t.data.result[]? | { key: .metric.name, value: (.value[1] | tonumber) } ] | from_entries) as $tot
     | [ $ok.data.result[]?.metric.name | select(. as $n | any($p[]; . == $n)) ] | unique
     | map({ key: ., value: ($tot[.] // 0) }) | from_entries')"
+  trace_step '{effect: "health-baseline", containers: $c}' '{reply: "baseline", value: {targets: $w, probes: $p}}' \
+    --argjson c "$cs" --argjson w "$WATCH_TARGETS" --argjson p "$WATCH_PROBES"
   log_line "$LOGFILE" "health to keep: targets $(jq -r '[.[].instance] | join(" ")' <<<"$WATCH_TARGETS") probes $(jq -r 'keys | join(" ")' <<<"$WATCH_PROBES")"
 }
 
@@ -469,14 +508,19 @@ fi
 write_status running switching ""
 # Its restarts are planned: hold back the alerts they set off (host/grafana-lib.sh).
 quiet_begin image-update "daedalus image update ${REQ_ID-}: planned restarts"
-if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+if log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+  trace_step '{effect: "switch", attempt: 1}' '{reply: "ok"}'
+else
+  trace_step '{effect: "switch", attempt: 1}' '{reply: "err", value: "switch failed"}'
   log_line "$LOGFILE" "switch failed once — retrying in 20s before rolling back"
   sleep 20
   if ! log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
     switch_error="$(errtail)"
+    trace_step '{effect: "switch", attempt: 2}' '{reply: "err", value: $e}' --arg e "$switch_error"
     rollback
     fail switching "$switch_error"
   fi
+  trace_step '{effect: "switch", attempt: 2}' '{reply: "ok"}'
   log_line "$LOGFILE" "switch succeeded on retry (first failure was transient)"
 fi
 
@@ -494,6 +538,14 @@ write_status running verifying ""
 sleep 15
 
 bad=""
+# Each entry also as a list, for the trace: an entry may hold spaces.
+BAD_JSON='[]'
+add_bad() {
+  bad="$bad $1"
+  if trace_on; then
+    BAD_JSON="$(jq -c --arg b "$1" '. + [$b]' <<<"$BAD_JSON")"
+  fi
+}
 
 # A base's move lands in an image the box BUILT, whose digest nothing can
 # predict — so the question is not "which digest is it running" but "was the
@@ -508,18 +560,18 @@ verify_local() {
   if [ "$(jq '.containers | length' <<<"$pin")" -eq 0 ]; then
     podman_ images --format json 2>/dev/null |
       jq -e --arg l "$label" --arg d "$to_digest" 'any(.[]; (.Labels // {})[$l] == $d)' >/dev/null ||
-      bad="$bad $m(no image built on the new base)"
+      add_bad "$m(no image built on the new base)"
     return 0
   fi
   while read -r c; do
     [ -n "$c" ] || continue
     id="$(podman_ container inspect "$c" --format '{{.Image}}' </dev/null 2>/dev/null || true)"
     if [ -z "$id" ]; then
-      bad="$bad $c(no container)"
+      add_bad "$c(no container)"
       continue
     fi
     got="$(podman_ image inspect "$id" </dev/null 2>/dev/null | jq -r --arg l "$label" '.[0].Labels[$l] // ""' || true)"
-    [ "$got" = "$to_digest" ] || bad="$bad $c(built on ${got:-an unlabelled base})"
+    [ "$got" = "$to_digest" ] || add_bad "$c(built on ${got:-an unlabelled base})"
   done < <(jq -r '.containers[]' <<<"$pin")
 }
 
@@ -531,7 +583,7 @@ while read -r m to_digest; do
   fi
   running="$(podman_ inspect "$m" --format '{{.ImageDigest}}' 2>/dev/null || true)"
   if [ -z "$running" ]; then
-    bad="$bad $m(no container)"
+    add_bad "$m(no container)"
   elif [ "$running" != "$to_digest" ]; then
     # A tag re-published for another platform gets a new index digest over
     # the SAME image for this one. podman then keeps one image with both
@@ -540,10 +592,18 @@ while read -r m to_digest; do
     id="$(podman_ container inspect "$m" --format '{{.Image}}' </dev/null 2>/dev/null || true)"
     podman_ image inspect "$id" </dev/null 2>/dev/null |
       jq -e --arg d "@$to_digest" 'any(.[0].RepoDigests[]?; endswith($d))' >/dev/null ||
-      bad="$bad $m(running $running)"
+      add_bad "$m(running $running)"
   fi
 done < <(jq -r '.[] | select(.changed) | [.container, .toDigest] | @tsv' <<<"$MOVES")
 
+if trace_on; then
+  trace_step '{effect: "verify-images", checks: $c}' '{reply: "list", value: $b}' \
+    --argjson b "$BAD_JSON" --argjson c "$(jq -c --slurpfile p "$PINS" '
+      [ .[] | select(.changed) | .container as $m | ($p[0][$m] // {}) as $pin
+        | if ($pin.local // false)
+          then {kind: "local", pin: $m, label: ($pin.label // ""), containers: ($pin.containers // []), digest: .toDigest}
+          else {kind: "digest", container: $m, digest: .toDigest} end ]' <<<"$MOVES")"
+fi
 if [ -n "$bad" ]; then
   log_line "$LOGFILE" "verification failed for:$bad"
   rollback
@@ -553,7 +613,12 @@ fi
 # The health half (see "health baseline"): on the new image, and still
 # answering what it answered before.
 if [ "$WATCH_TARGETS" != '[]' ] || [ "$WATCH_PROBES" != '{}' ]; then
-  if ! unhealthy="$(health_wait "$SWITCHED_AT")"; then
+  rc=0
+  unhealthy="$(health_wait "$SWITCHED_AT")" || rc=$?
+  trace_step '{effect: "await-health", baseline: {targets: $w, probes: $p}, wait_secs: 300}' \
+    '{reply: "list", value: (if $u == "" then [] else ($u | split(", ")) end)}' \
+    --argjson w "$WATCH_TARGETS" --argjson p "$WATCH_PROBES" --arg u "$unhealthy"
+  if [ "$rc" -ne 0 ]; then
     log_line "$LOGFILE" "health check failed: $unhealthy"
     rollback
     fail verifying "on the new image, but not healthy again ${HEALTH_WAIT}s after the switch: $unhealthy — rolled back"
@@ -566,7 +631,10 @@ fi
 # not in the syncoid mirror, so the remote is the only backup — but a network
 # blip must not turn a successful rebuild into a reported failure.
 write_status running pushing ""
-log_run "$LOGFILE" git_op "$FLAKE" push ||
+rc=0
+log_run "$LOGFILE" git_op "$FLAKE" push || rc=$?
+trace_step '{effect: "push", repo: "config", branch: null}' "$(trace_rc "$rc" "push failed")"
+[ "$rc" -eq 0 ] ||
   log_line "$LOGFILE" "push failed (the switch succeeded; the commit is local only)"
 
 write_status "done" "complete" ""

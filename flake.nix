@@ -114,6 +114,7 @@
         "root-helper.nix"
         "session-host.nix"
         "switch-quiet.nix"
+        "updates-plan.nix"
         "version-update.nix"
       ];
 

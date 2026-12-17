@@ -17,6 +17,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod claude;
+pub mod compare;
 mod driver;
 pub mod engine;
 pub mod image;

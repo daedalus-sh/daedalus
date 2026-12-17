@@ -1493,3 +1493,406 @@ fn status_reads_like_the_verbs() {
         intent(Kind::Version, &image_request("pg", None)).unwrap()
     );
 }
+
+// ── 6.7.2: a verb's trace against the machine's plan ─────────────────────
+
+mod plan_beside {
+    use super::*;
+    use crate::compare::{compare, Header, Line, Status, Statuses, Verdict};
+
+    const ID: &str = "run-1";
+
+    fn status_of(o: &Outcome) -> Status {
+        let (state, phase, error) = status_line(Some(o), Phase::Validating);
+        let error = match o {
+            Outcome::Died { .. } => format!("the host agent died during \"{phase}\" (signal) without reporting a result. Check."),
+            _ => error,
+        };
+        Status {
+            id: ID.into(),
+            state,
+            phase,
+            error,
+        }
+    }
+
+    fn line(l: &Line) -> String {
+        serde_json::to_string(l).unwrap()
+    }
+
+    /// A trace as a verb writes it: its header, then each step it took, the
+    /// watchdog's own steps before the watchdog's line.
+    fn trace(
+        header: &Header,
+        journal: &[Entry],
+        watch: &dyn Fn(&Reply) -> Vec<(Effect, Reply)>,
+    ) -> String {
+        let mut out = vec![line(&Line::Header(header.clone()))];
+        let mut started = None;
+        for e in journal {
+            match e {
+                Entry::Started(effect) => started = Some(effect.clone()),
+                Entry::Replied(reply) => {
+                    let effect = started.take().unwrap();
+                    if matches!(effect, Effect::Watchdog(_)) {
+                        for (e, r) in watch(reply) {
+                            out.push(line(&Line::Watch {
+                                effect: e,
+                                reply: r,
+                            }));
+                        }
+                    }
+                    out.push(line(&Line::Step {
+                        effect,
+                        reply: reply.clone(),
+                    }));
+                }
+            }
+        }
+        out.join("\n")
+    }
+
+    /// The watchdog's steps that end in `report`, as root's unit takes them.
+    fn watch_steps(reply: &Reply) -> Vec<(Effect, Reply)> {
+        let Reply::Watch(report) = reply else {
+            return vec![];
+        };
+        let report = report.clone();
+        let mut f = Fake::new(Box::new(move |e| match (&report, e) {
+            (engine::Report::SwitchFailed(t), Effect::Switch { .. }) => Reply::Err(t.clone()),
+            (engine::Report::Unhealthy(l), Effect::Probe { attempt, .. }) if *attempt == 120 => {
+                Reply::Text(l.clone())
+            }
+            (engine::Report::Unhealthy(_), Effect::Probe { .. }) => Reply::Text(String::new()),
+            (_, Effect::Probe { .. }) => Reply::Text("200".into()),
+            _ => Reply::Ok,
+        }));
+        let mut d = Driver::start(Watchdog::new(engine::Watch {
+            url: URL.into(),
+            commit: "1234567".into(),
+            from: "a".repeat(40),
+            probes: 120,
+        }));
+        d.run(&mut f);
+        pairs(d.journal())
+    }
+
+    fn pairs(j: &[Entry]) -> Vec<(Effect, Reply)> {
+        j.chunks(2)
+            .map(|c| match c {
+                [Entry::Started(e), Entry::Replied(r)] => (e.clone(), r.clone()),
+                _ => panic!("odd journal"),
+            })
+            .collect()
+    }
+
+    fn statuses(o: &Outcome) -> Statuses {
+        Statuses {
+            own: Some(status_of(o)),
+            engine: None,
+        }
+    }
+
+    /// Every run of the failure sweep, as a trace, matches its own plan.
+    fn sweep<M: Machine>(
+        make: &dyn Fn() -> M,
+        header: &Header,
+        script: &dyn Fn() -> Script,
+        failures: &dyn Fn(&Effect) -> Vec<Reply>,
+        ended: &dyn Fn(&Outcome, &[Entry]) -> Statuses,
+    ) -> usize {
+        let mut f = Fake::new(script());
+        let mut d = Driver::start(make());
+        let Progress::Finished(o) = d.run(&mut f) else {
+            panic!("the happy run did not finish")
+        };
+        let t = trace(header, d.journal(), &watch_steps);
+        let v = compare(&t, &ended(&o, d.journal()), ere);
+        assert!(matches!(v, Verdict::Match { .. }), "happy: {v:?}");
+        let happy = f.log.clone();
+        let mut runs = 1;
+        for (i, e) in happy.iter().enumerate() {
+            let n = name(e);
+            let occ = happy[..=i].iter().filter(|x| name(x) == n).count();
+            for r in failures(e) {
+                let mut g = Fake::new(script());
+                g.fail = vec![(n.clone(), occ, r.clone())];
+                let mut d = Driver::start(make());
+                let Progress::Finished(o) = d.run(&mut g) else {
+                    panic!("{n} did not finish")
+                };
+                let t = trace(header, d.journal(), &watch_steps);
+                let v = compare(&t, &ended(&o, d.journal()), ere);
+                assert!(
+                    matches!(v, Verdict::Match { .. }),
+                    "{n}#{occ} answering {r:?}: {v:?}"
+                );
+                runs += 1;
+            }
+        }
+        runs
+    }
+
+    fn ere(pattern: &str, value: &str) -> bool {
+        ere_digits(pattern, value)
+    }
+
+    fn image_header() -> Header {
+        Header::Image {
+            id: ID.into(),
+            request: image_request("immich", Some("v1.1.0")),
+            pins: image_pins(),
+            site: site(),
+        }
+    }
+
+    fn version_header() -> Header {
+        Header::Version {
+            id: ID.into(),
+            request: version_request("2.0.73"),
+            pins: version_pins(true, true),
+            site: site(),
+        }
+    }
+
+    fn engine_header() -> Header {
+        Header::Engine {
+            id: ID.into(),
+            request: engine::Request {
+                actor: "alice".into(),
+            },
+            site: site(),
+            url: URL.into(),
+        }
+    }
+
+    fn claude_header() -> Header {
+        Header::ClaudeCode {
+            id: ID.into(),
+            request: claude::Request {
+                actor: "alice".into(),
+            },
+            site: site(),
+            url: URL.into(),
+        }
+    }
+
+    #[test]
+    fn every_run_of_every_updater_matches_its_plan() {
+        let image = || {
+            ImageUpdate::new(
+                image_request("immich", Some("v1.1.0")),
+                image_pins(),
+                site(),
+            )
+        };
+        let mut runs = sweep(
+            &image,
+            &image_header(),
+            &image_script,
+            &image_failures,
+            &|o, _| statuses(o),
+        );
+        let version = || {
+            VersionUpdate::new(
+                version_request("2.0.73"),
+                &version_pins(true, true),
+                site(),
+                "20261217T000000Z".into(),
+                ere,
+            )
+        };
+        runs += sweep(
+            &version,
+            &version_header(),
+            &version_script,
+            &version_failures,
+            &|o, _| statuses(o),
+        );
+        runs += sweep(
+            &engine_make,
+            &engine_header(),
+            &engine_script,
+            &engine_failures,
+            &|o, _| statuses(o),
+        );
+        // A Claude Code run: the pin's status, and the engine half's when
+        // the pin moved.
+        runs += sweep(
+            &claude_make,
+            &claude_header(),
+            &engine_script,
+            &engine_failures,
+            &|o, j| {
+                let pin_moved = j
+                    .iter()
+                    .any(|e| matches!(e, Entry::Started(Effect::InspectEngineInput)));
+                if pin_moved {
+                    Statuses {
+                        own: Some(Status {
+                            id: ID.into(),
+                            state: "done".into(),
+                            phase: "complete".into(),
+                            error: String::new(),
+                        }),
+                        engine: Some(status_of(o)),
+                    }
+                } else {
+                    statuses(o)
+                }
+            },
+        );
+        eprintln!("plan beside: {runs} runs");
+        assert!(runs > 40);
+    }
+
+    fn happy_image() -> (String, Statuses) {
+        let mut f = Fake::new(image_script());
+        let mut d = Driver::start(ImageUpdate::new(
+            image_request("immich", Some("v1.1.0")),
+            image_pins(),
+            site(),
+        ));
+        let Progress::Finished(o) = d.run(&mut f) else {
+            panic!()
+        };
+        (
+            trace(&image_header(), d.journal(), &watch_steps),
+            statuses(&o),
+        )
+    }
+
+    #[test]
+    fn a_different_step_is_named_where_it_differs() {
+        let (t, st) = happy_image();
+        // The verb committed with another message.
+        let changed: Vec<String> = t
+            .lines()
+            .map(|l| l.replace("Applied from daedalus by alice.", "Applied by bob."))
+            .collect();
+        let v = compare(&changed.join("\n"), &st, ere);
+        let Verdict::Differ { at, detail } = v else {
+            panic!("{v:?}")
+        };
+        assert_eq!(detail, "commit: message differ");
+        let steps: Vec<&str> = t.lines().skip(1).collect();
+        assert!(steps[at].contains("\"commit\""));
+
+        // The verb pulled a reference the machine never resolved.
+        let pulled = t.replacen("@sha256:bbbb", "@sha256:eeee", 1);
+        let v = compare(&pulled, &st, ere);
+        assert!(
+            matches!(&v, Verdict::Differ { detail, .. } if detail == "pull: reference differ"),
+            "{v:?}"
+        );
+
+        // The verb skipped the health baseline.
+        let skipped: Vec<&str> = t
+            .lines()
+            .filter(|l| !l.contains("health-baseline"))
+            .collect();
+        let v = compare(&skipped.join("\n"), &st, ere);
+        assert!(
+            matches!(&v, Verdict::Differ { detail, .. } if detail == "the machine asks for health-baseline, the verb ran switch"),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn an_unfinished_run_is_cut_and_a_wrong_end_differs() {
+        let (t, st) = happy_image();
+        let lines: Vec<&str> = t.lines().collect();
+        let v = compare(&lines[..lines.len() - 3].join("\n"), &st, ere);
+        assert!(matches!(v, Verdict::Cut { .. }), "{v:?}");
+
+        let mut other = st.clone();
+        other.own.as_mut().unwrap().phase = "no-change".into();
+        let v = compare(&t, &other, ere);
+        assert!(
+            matches!(&v, Verdict::Differ { detail, .. } if detail.contains("done/complete")),
+            "{v:?}"
+        );
+
+        let mut stale = st.clone();
+        stale.own.as_mut().unwrap().id = "run-0".into();
+        assert!(matches!(compare(&t, &stale, ere), Verdict::Invalid { .. }));
+        assert!(matches!(compare("", &st, ere), Verdict::Invalid { .. }));
+        assert!(matches!(
+            compare(&lines[1..].join("\n"), &st, ere),
+            Verdict::Invalid { .. }
+        ));
+    }
+
+    #[test]
+    fn a_wrong_watchdog_step_is_found_inside_it() {
+        let mut f = Fake::new(engine_script());
+        let mut d = Driver::start(engine_make());
+        let Progress::Finished(o) = d.run(&mut f) else {
+            panic!()
+        };
+        let st = statuses(&o);
+        let good = trace(&engine_header(), d.journal(), &watch_steps);
+        assert!(matches!(compare(&good, &st, ere), Verdict::Match { .. }));
+        // The verb probed another address.
+        let bad: Vec<String> = good
+            .lines()
+            .map(|l| {
+                if l.contains("\"t\":\"watch\"") {
+                    l.replace(URL, "https://elsewhere.example.org/")
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        let bad = bad.join("\n");
+        let v = compare(&bad, &st, ere);
+        assert!(matches!(v, Verdict::Differ { .. }), "{v:?}");
+        // The verb ended between its switch and its report.
+        let cut: Vec<&str> = good.lines().collect();
+        let n = cut.iter().position(|l| l.contains("\"watchdog\"")).unwrap();
+        let v = compare(&cut[..n].join("\n"), &st, ere);
+        assert!(matches!(v, Verdict::Cut { .. }), "{v:?}");
+    }
+
+    #[test]
+    fn the_live_registry_reads() {
+        // The registry nix renders: a hand-moved base has nulls.
+        let pins: Pins = serde_json::from_str(
+            r#"{"app-node":{"ceremony":null,"containers":["app"],"digest":"sha256:d1","label":null,"local":true,"lockstep":[],"pinnedIn":{"path":"Dockerfile","repo":"engine"},"repo":"docker.io/library/node","tag":"26-slim","updatable":false},
+                "x":{"ceremony":null,"digest":null,"label":null,"majorCeremony":null,"repo":null,"tag":null,"updatable":false,"local":true,"pinnedIn":{"path":"x.nix","repo":"config"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(pins["app-node"].label, "");
+        assert_eq!(pins["x"].digest, "");
+    }
+
+    /// Traces the bash verbs wrote (nix/tests/host-scripts: a Claude Code
+    /// pin whose push is refused; a pin that lands and its engine half,
+    /// which stops in validating), their temp paths and clocks scrubbed.
+    /// The header of the first is added by hand: the engine verb writes it,
+    /// and that case runs the pin alone.
+    #[test]
+    fn traces_the_verbs_wrote_replay_as_their_plans() {
+        let status = |s: &str| Some(serde_json::from_str::<Status>(s).unwrap());
+        let refused = compare(
+            include_str!("fixtures/claude-refused-push.trace.jsonl"),
+            &Statuses {
+                own: status(include_str!("fixtures/claude-refused-push.status.json")),
+                engine: None,
+            },
+            ere,
+        );
+        assert_eq!(refused, Verdict::Match { steps: 19 });
+        let landed = compare(
+            include_str!("fixtures/claude-then-engine.trace.jsonl"),
+            &Statuses {
+                own: status(include_str!("fixtures/claude-then-engine.pin-status.json")),
+                engine: status(include_str!(
+                    "fixtures/claude-then-engine.engine-status.json"
+                )),
+            },
+            ere,
+        );
+        assert_eq!(landed, Verdict::Match { steps: 17 });
+    }
+}

@@ -1,0 +1,20 @@
+{"t":"header","kind":"claude-code","id":"aaaa1","request":{"actor":"test"},"site":{"engineOverride":false,"flake":"/x","hostname":"testhost","lockfile":"/run/lock","workspaces":"/w"},"url":"https://cp.example.org/health"}
+{"t":"step","effect":{"effect":"inspect-claude"},"reply":{"reply":"claude","value":{"node":{"kind":"git","url":"file:///tmp/t/engine","reference":"main"},"clone_is_git":true,"manifest":{"version":"1.0.0","binary":"claude.zst"},"branch":"main","manifest_clean":true}}}
+{"t":"step","effect":{"effect":"latest-release"},"reply":{"reply":"text","value":"1.0.1"}}
+{"t":"step","effect":{"effect":"fetch-manifest","version":"1.0.1"},"reply":{"reply":"release","value":{"version":"1.0.1","binary":"claude.zst"}}}
+{"t":"step","effect":{"effect":"fetch-signature","version":"1.0.1"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"fetch-key"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"import-key"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"key-fingerprints"},"reply":{"reply":"list","value":["31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"]}}
+{"t":"step","effect":{"effect":"verify-signature"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"acquire-workspace-lock"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"fetch-clone","clone":"/tmp/t/engine","branch":"main"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"ahead","clone":"/tmp/t/engine","branch":"main"},"reply":{"reply":"text","value":"0"}}
+{"t":"step","effect":{"effect":"fast-forward","clone":"/tmp/t/engine","branch":"main"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"read-manifest-version"},"reply":{"reply":"text","value":"1.0.0"}}
+{"t":"step","effect":{"effect":"write-manifest"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"commit","repo":"engine","paths":["nix/platform/claude-code/manifest.zst.json"],"message":["claude-code: pin 1.0.0 → 1.0.1","The release manifest for 1.0.1, signature-verified against\n31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE before it was written.","Pinned from daedalus by test."]},"reply":{"reply":"sha","value":"45fd8dd94be18b4ae31bcf2db57e61426420461e"}}
+{"t":"step","effect":{"effect":"push","repo":"engine","branch":"main"},"reply":{"reply":"err","value":"remote: push refused by test        \nTo /tmp/t/engine.git\n ! [remote rejected] main -> main (pre-receive hook declined)\nerror: failed to push some refs to '/tmp/t/engine.git'"}}
+{"t":"step","effect":{"effect":"head-is","commit":"45fd8dd94be18b4ae31bcf2db57e61426420461e"},"reply":{"reply":"flag","value":true}}
+{"t":"step","effect":{"effect":"undo-commit","commit":"45fd8dd94be18b4ae31bcf2db57e61426420461e"},"reply":{"reply":"ok"}}
+{"t":"step","effect":{"effect":"restore-manifest"},"reply":{"reply":"ok"}}

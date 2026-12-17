@@ -112,13 +112,18 @@ case " $* " in *" --fingerprint "*) echo "fpr:::::::::31DDDE24DDFAB679F42D7BD2BA
 exit 0
 EOF
 
-agent "$T/cc.sh" "" lib.sh claude-code-update.sh
+agent "$T/cc.sh" "" lib.sh update-trace.sh claude-code-update.sh
 rc=0
-CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" FLAKE="$F" SITE_DIR="$T/site" WORKSPACES_DIR="$W" bash "$T/cc.sh" >"$T/cc.out" 2>&1 || rc=$?
+# Traced (host/update-trace.sh), as `fleet.daedalus.updatesPlan = "compare"`
+# runs it: the trace reads, and changes nothing the case checks.
+UPDATES_TRACE="$T/cc-trace.jsonl" CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" FLAKE="$F" SITE_DIR="$T/site" WORKSPACES_DIR="$W" bash "$T/cc.sh" >"$T/cc.out" 2>&1 || rc=$?
 check "the run fails" '[ "$rc" -ne 0 ]'
 check "at committing, saying the commit was undone" \
   'jq -e ".state == \"failed\" and .phase == \"committing\" and (.error | test(\"undone\"))" "$A/claude-code-update-status.json" >/dev/null'
 check "the clone is byte-for-byte as it was" '[ "$(tree_state "$C")" = "$before" ]'
+check "the trace names every step, the refused push and its undo last" \
+  '[ "$(jq -r "select(.t == \"step\") | .effect.effect" "$T/cc-trace.jsonl" | tr "\n" " ")" = "inspect-claude latest-release fetch-manifest fetch-signature fetch-key import-key key-fingerprints verify-signature acquire-workspace-lock fetch-clone ahead fast-forward read-manifest-version write-manifest commit push head-is undo-commit restore-manifest " ] &&
+   jq -se "map(select(.t == \"step\")) | (.[0].reply.value.manifest.version == \"1.0.0\") and (.[2].reply.value == {version: \"1.0.1\", binary: \"claude.zst\"}) and (.[6].reply.value | index(\"31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE\") != null) and (.[14].effect.message | length == 3) and (.[15].reply.reply == \"err\")" "$T/cc-trace.jsonl" >/dev/null'
 [ "$fails" -eq 0 ] || cat "$T/cc.out"
 
 # ── 2. site_commit commits only the files it is named ─────────────────────
@@ -290,7 +295,7 @@ I="$T/image"
 mkdir -p "$I/creds" "$I/verbs"
 echo '{}' >"$I/pins.json"
 agent "$T/image.sh" "VERBS_DIR=$I/verbs FLAKE=$T/none SITE_DIR=$T/none PINS=$I/pins.json" \
-  lib.sh image-lock.sh image-update.sh
+  lib.sh update-trace.sh image-lock.sh image-update.sh
 jq -n '{id: "a1b2c3d4e5f60718", verb: "image-update", selectors: {}, payload: ({targets: [], actor: "t"} | tojson)}' \
   >"$I/creds/request"
 rc=0
@@ -302,6 +307,8 @@ check "an empty request fails in validating, under the run's id" \
 # Exercise the actual edit phase without resolving tags or activating a host.
 (
   source "$HOST/lib.sh"
+  # shellcheck source=/dev/null
+  source "$HOST/update-trace.sh"
   source "$HOST/image-lock.sh"
   fail() { echo "$2" >&2; exit 1; }
   FLAKE="$I/checkout"
@@ -352,7 +359,7 @@ echo "# version-update: the request is the run file's payload"
 V="$T/version"
 mkdir -p "$V/creds" "$V/verbs"
 agent "$T/version.sh" "VERBS_DIR=$V/verbs FLAKE=$T/none SITE_DIR=$T/none PINS=$I/pins.json" \
-  lib.sh version-update.sh
+  lib.sh update-trace.sh version-update.sh
 jq -n '{id: "b2c3d4e5f6071829", verb: "version-update", selectors: {}, payload: "not json"}' \
   >"$V/creds/request"
 rc=0
@@ -374,7 +381,7 @@ stub cc-pin <<EOF2
 VERBS_DIR="$E/verbs" FLAKE="$T/config" SITE_DIR="$T/site" WORKSPACES_DIR="$T/workspaces" exec bash "$T/cc.sh"
 EOF2
 agent "$T/engine.sh" "VERBS_DIR=$E/verbs FLAKE=$T/none SITE_DIR=$T/none CLAUDE_CODE_PIN=$T/bin/cc-pin" \
-  lib.sh engine-update.sh
+  lib.sh update-trace.sh engine-update.sh
 rc=0
 CREDENTIALS_DIRECTORY="$T/apply/creds" bash "$T/engine.sh" >"$T/cc2.out" 2>&1 || rc=$?
 check "the pin is done" \

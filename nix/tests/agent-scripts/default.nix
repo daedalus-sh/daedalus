@@ -35,6 +35,9 @@
           # A string into the flake's source rather than a path: a path would
           # be copied on its own, and the symlinks would dangle.
           fleet.site.source = lib.mkForce "${engine}/nix/tests/agent-scripts/site";
+          # The update units' comparison (updates-plan.nix) exists only with
+          # the plan on.
+          fleet.daedalus.updatesPlan = "compare";
           fileSystems.${config.fleet.builder.root} = {
             device = "rpool/daedalus-builds";
             fsType = "zfs";
