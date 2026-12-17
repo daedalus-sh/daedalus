@@ -15,7 +15,7 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "redact", "updates", "deploy"]
+members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy"]
 default-members = [".", "core", "queries", "controller-core", "edge-protocol", "updates"]
 
 [lib]
@@ -42,7 +42,7 @@ required-features = ["tray"]
 default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
-controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
+controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
@@ -59,6 +59,8 @@ tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros"
 daedalus-controller-core = { path = "controller-core", optional = true }
 daedalus-edge-protocol = { path = "edge-protocol", optional = true }
 daedalus-store = { path = "store", optional = true }
+# Area 6.4: people and their browser sessions (service/web/access.rs).
+daedalus-people = { path = "people", optional = true }
 # PKCE's verifier and challenge (enroll.rs); the League pictures' parts (node/league/screen/).
 base64 = "0.22"
 # The key, the link, the tunnel, the envelope: core/src/lib.rs.
@@ -223,3 +225,10 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# argon2 is memory-hard on purpose; unoptimized, one hash takes seconds and
+# the sign-in tests would crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

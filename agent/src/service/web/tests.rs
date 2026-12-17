@@ -14,6 +14,8 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
         csp: "default-src 'self'".into(),
         dispatch: dispatch::State::start("", "").unwrap(),
         site: None,
+        origin: "https://controller.invalid".into(),
+        access: None,
     })
 }
 
@@ -186,6 +188,8 @@ fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
         csp: "default-src 'self'".into(),
         dispatch: dispatch::State::start(table, "").unwrap(),
         site: None,
+        origin: "https://controller.invalid".into(),
+        access: None,
     })
 }
 

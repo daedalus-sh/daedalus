@@ -261,6 +261,7 @@ let
         ../../../agent/controller-core/Cargo.toml
         ../../../agent/controller-core/catalog/mcp.json
         ../../../agent/store/Cargo.toml
+        ../../../agent/people/Cargo.toml
         ../../../agent/edge
         ../../../agent/edge-protocol
         ../../../agent/queries

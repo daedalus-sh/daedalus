@@ -34,6 +34,9 @@ fn main() {
         // Read-only: site/nodes.json against the nodes table on stdin.
         #[cfg(feature = "controller")]
         "check-nodes" => check_nodes(rest),
+        // The host's half of the first-owner ceremony (wave 6.4.2).
+        #[cfg(feature = "controller")]
+        "access" => access_cmd(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts
@@ -87,6 +90,7 @@ fn print_help() {
          root-helper --table FILE\n                       (the box) one connection to the root helper; systemd starts it\n  \
          outcome done|refused WORDS\n                       (the box) a root verb's unit says how its run ended (host/lib.sh)\n  \
          check-nodes FILE     (the box) site/nodes.json against the nodes table on stdin, read-only\n  \
+         access setup         (the box) a one-time code for the first owner's browser sign-in\n  \
          version              print the version"
     );
 }
@@ -104,6 +108,35 @@ fn root_helper(_args: &[String]) -> Result<()> {
 #[cfg(feature = "controller")]
 fn outcome(args: &[String]) -> Result<()> {
     daedalus_agent::controller::root::outcome::main(args)
+}
+
+/// `access setup`: the first owner's one-time code, printed once to whoever
+/// can open the controller's store (the host's operator), valid ten
+/// minutes. Refused once the site has an owner, and while browser sign-in
+/// is off: the switch, not this verb, creates the people tables.
+#[cfg(feature = "controller")]
+fn access_cmd(args: &[String]) -> Result<()> {
+    if !matches!(args, [v] if v == "setup") {
+        bail!("usage: daedalus-agent access setup");
+    }
+    if std::env::var("DAEDALUS_WEB_SIGNIN").as_deref() != Ok("alongside") {
+        bail!("browser sign-in is off on this host (DAEDALUS_WEB_SIGNIN)");
+    }
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+        .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
+    let people = daedalus_people::People::open(file.as_ref())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs() as i64;
+    let Some(code) = people.mint_setup_code(now)? else {
+        bail!("this site already has an owner: sign in instead");
+    };
+    println!("{code}");
+    eprintln!(
+        "first-owner code: enter it at /access/setup within {} minutes; it works once",
+        daedalus_people::SETUP_TTL / 60
+    );
+    Ok(())
 }
 
 /// `check-nodes FILE`: the committed site/nodes.json against the app's

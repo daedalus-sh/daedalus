@@ -196,4 +196,5 @@ pub mod catalog;
 pub mod draft;
 pub mod history;
 pub mod ownership;
+pub mod people;
 pub mod reports;

@@ -1,0 +1,489 @@
+//! People, their browser sessions, the first-owner setup code and the record
+//! of every grant and revocation (spec 5, D6). Area `people`, version 1.
+//!
+//! The schema exists only once browser sign-in is switched on: opening the
+//! store never creates it (`people_enable` does, explicitly). Every secret
+//! arrives here already reduced: a password as its argon2id PHC string, a
+//! session token and a setup code as SHA-256 digests. Nothing here reads a
+//! clock; each call takes `now` in unix seconds.
+//!
+//! Authority is read at use. A session row names a person, never a role, so
+//! a role reduced or a person disabled reaches every open session at its
+//! next check. No call takes a peer uid, an address or another sign-in's
+//! identity: holding the host's store file (the setup code) or a password is
+//! the only way to a person.
+use super::*;
+use rusqlite::{params, OptionalExtension, Transaction};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    Guest,
+    Member,
+    Owner,
+}
+impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Member => "member",
+            Self::Guest => "guest",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "owner" => Self::Owner,
+            "member" => Self::Member,
+            "guest" => Self::Guest,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Person {
+    pub id: i64,
+    pub username: String,
+    pub role: Role,
+    pub disabled: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credential {
+    pub person: Person,
+    pub password: String,
+}
+/// One live session as its check found it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    pub person: Person,
+    pub created_at: i64,
+    pub last_seen: i64,
+    pub expires_at: i64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// Absolute life from sign-in.
+    pub max: i64,
+    /// Longest gap between two uses.
+    pub idle: i64,
+    /// `last_seen` is written at most this often.
+    pub touch: i64,
+}
+/// One line of the record: who did what to whom, when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub at: i64,
+    pub actor: Option<String>,
+    pub kind: String,
+    pub subject: String,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Setup {
+    Created(Person),
+    /// No such code, or it expired: one answer for both.
+    NoCode,
+    OwnerExists,
+    UsernameTaken,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Change {
+    Done,
+    NotFound,
+    /// Refused: it would leave the site with no owner.
+    LastOwner,
+    UsernameTaken,
+}
+
+const SCHEMA: i64 = 1;
+fn schema(db: &Connection) -> Result<Option<i64>> {
+    Ok(db.query_row(
+        "SELECT max(version) FROM migrations WHERE area='people'",
+        [],
+        |r| r.get(0),
+    )?)
+}
+fn person_of(r: &rusqlite::Row, at: usize) -> rusqlite::Result<Person> {
+    let role: String = r.get(at + 2)?;
+    Ok(Person {
+        id: r.get(at)?,
+        username: r.get(at + 1)?,
+        role: Role::parse(&role).ok_or(rusqlite::Error::InvalidQuery)?,
+        disabled: r.get::<_, Option<i64>>(at + 3)?.is_some(),
+    })
+}
+fn event(tx: &Transaction, now: i64, actor: Option<&str>, kind: &str, subject: &str) -> Result<()> {
+    tx.execute(
+        "INSERT INTO access_events(at,actor,kind,subject) VALUES(?,?,?,?)",
+        params![now, actor, kind, subject],
+    )?;
+    Ok(())
+}
+fn owners(tx: &Transaction) -> Result<i64> {
+    Ok(tx.query_row(
+        "SELECT count(*) FROM people WHERE role='owner' AND disabled_at IS NULL",
+        [],
+        |r| r.get(0),
+    )?)
+}
+fn insert_session(
+    tx: &Transaction,
+    digest: &[u8; 32],
+    person: i64,
+    now: i64,
+    t: Timing,
+) -> Result<()> {
+    // Rows past their end are kept a day for the record, then go.
+    tx.execute(
+        "DELETE FROM sessions WHERE expires_at < ?",
+        params![now - 86_400],
+    )?;
+    tx.execute(
+        "INSERT INTO sessions(digest,person,created_at,last_seen,expires_at) VALUES(?,?,?,?,?)",
+        params![&digest[..], person, now, now, now + t.max],
+    )?;
+    Ok(())
+}
+
+impl Store {
+    /// Create the area's tables if absent; refuse another version. Only the
+    /// switch that turns browser sign-in on calls this.
+    pub fn people_enable(&mut self) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        match schema(&tx)? {
+            None => tx.execute_batch(include_str!("people.sql"))?,
+            Some(SCHEMA) => (),
+            _ => anyhow::bail!("incompatible people schema"),
+        }
+        tx.commit()?;
+        Ok(())
+    }
+    fn people_tx(&mut self) -> Result<Transaction<'_>> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ensure!(schema(&tx)? == Some(SCHEMA), "people schema absent");
+        Ok(tx)
+    }
+
+    pub fn people_owner_exists(&mut self) -> Result<bool> {
+        let tx = self.people_tx()?;
+        Ok(owners(&tx)? > 0)
+    }
+
+    /// A new first-owner code, replacing any earlier one. Refused once the
+    /// site has an owner: there is nothing left for it to authorise.
+    pub fn setup_code_mint(&mut self, digest: &[u8; 32], now: i64, ttl: i64) -> Result<bool> {
+        let tx = self.people_tx()?;
+        if owners(&tx)? > 0 {
+            return Ok(false);
+        }
+        tx.execute("DELETE FROM setup_codes", [])?;
+        tx.execute(
+            "INSERT INTO setup_codes(digest,purpose,created_at,expires_at) VALUES(?,'first-owner',?,?)",
+            params![&digest[..], now, now + ttl],
+        )?;
+        event(&tx, now, None, "setup-code-minted", "")?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// The first owner, in one transaction with the code's consumption and
+    /// their first session. A wrong code spends nothing.
+    pub fn setup_first_owner(
+        &mut self,
+        code: &[u8; 32],
+        username: &str,
+        password: &str,
+        session: &[u8; 32],
+        now: i64,
+        t: Timing,
+    ) -> Result<Setup> {
+        let tx = self.people_tx()?;
+        if owners(&tx)? > 0 {
+            return Ok(Setup::OwnerExists);
+        }
+        let live: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM setup_codes WHERE digest=? AND purpose='first-owner' AND expires_at > ?)",
+            params![&code[..], now],
+            |r| r.get(0),
+        )?;
+        if !live {
+            return Ok(Setup::NoCode);
+        }
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM people WHERE username=?)",
+            [username],
+            |r| r.get(0),
+        )?;
+        if taken {
+            return Ok(Setup::UsernameTaken);
+        }
+        tx.execute("DELETE FROM setup_codes", [])?;
+        tx.execute(
+            "INSERT INTO people(username,role,password,created_at) VALUES(?,'owner',?,?)",
+            params![username, password, now],
+        )?;
+        let id = tx.last_insert_rowid();
+        insert_session(&tx, session, id, now, t)?;
+        event(&tx, now, Some(username), "first-owner", username)?;
+        tx.commit()?;
+        Ok(Setup::Created(Person {
+            id,
+            username: username.into(),
+            role: Role::Owner,
+            disabled: false,
+        }))
+    }
+
+    pub fn person_credential(&mut self, username: &str) -> Result<Option<Credential>> {
+        let tx = self.people_tx()?;
+        let row = tx
+            .query_row(
+                "SELECT id,username,role,disabled_at,password FROM people WHERE username=?",
+                [username],
+                |r| {
+                    Ok(Credential {
+                        person: person_of(r, 0)?,
+                        password: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    /// A session for a person whose password was just verified. Refused for
+    /// a person disabled meanwhile.
+    pub fn session_open(
+        &mut self,
+        person: i64,
+        digest: &[u8; 32],
+        now: i64,
+        t: Timing,
+    ) -> Result<bool> {
+        let tx = self.people_tx()?;
+        let name: Option<String> = tx
+            .query_row(
+                "SELECT username FROM people WHERE id=? AND disabled_at IS NULL",
+                [person],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(name) = name else {
+            return Ok(false);
+        };
+        insert_session(&tx, digest, person, now, t)?;
+        event(&tx, now, Some(&name), "sign-in", &name)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// The session's person as they stand now, or None: unknown, signed
+    /// out, revoked, past its end, idle too long, or its person disabled.
+    /// An idle session found here is marked so; a used one is touched.
+    pub fn session_check(
+        &mut self,
+        digest: &[u8; 32],
+        now: i64,
+        t: Timing,
+    ) -> Result<Option<Session>> {
+        let tx = self.people_tx()?;
+        let row = tx
+            .query_row(
+                "SELECT p.id,p.username,p.role,p.disabled_at,s.created_at,s.last_seen,s.expires_at,s.revoked_at
+                 FROM sessions s JOIN people p ON p.id=s.person WHERE s.digest=?",
+                [&digest[..]],
+                |r| {
+                    Ok((
+                        Session {
+                            person: person_of(r, 0)?,
+                            created_at: r.get(4)?,
+                            last_seen: r.get(5)?,
+                            expires_at: r.get(6)?,
+                        },
+                        r.get::<_, Option<i64>>(7)?.is_some(),
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((mut session, revoked)) = row else {
+            return Ok(None);
+        };
+        if revoked || session.person.disabled || now >= session.expires_at {
+            return Ok(None);
+        }
+        if now - session.last_seen > t.idle {
+            tx.execute(
+                "UPDATE sessions SET revoked_at=?, revoked_reason='idle' WHERE digest=?",
+                params![now, &digest[..]],
+            )?;
+            tx.commit()?;
+            return Ok(None);
+        }
+        if now - session.last_seen >= t.touch {
+            tx.execute(
+                "UPDATE sessions SET last_seen=? WHERE digest=?",
+                params![now, &digest[..]],
+            )?;
+            session.last_seen = now;
+            tx.commit()?;
+        }
+        Ok(Some(session))
+    }
+
+    /// Sign-out: the one session ends now. Unknown digests change nothing.
+    pub fn session_revoke(&mut self, digest: &[u8; 32], now: i64, reason: &str) -> Result<bool> {
+        let tx = self.people_tx()?;
+        let name: Option<String> = tx
+            .query_row(
+                "SELECT p.username FROM sessions s JOIN people p ON p.id=s.person
+                 WHERE s.digest=? AND s.revoked_at IS NULL",
+                [&digest[..]],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(name) = name else {
+            return Ok(false);
+        };
+        tx.execute(
+            "UPDATE sessions SET revoked_at=?, revoked_reason=? WHERE digest=?",
+            params![now, reason, &digest[..]],
+        )?;
+        event(&tx, now, Some(&name), reason, &name)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Everyone, with how many sessions each holds live at `now`.
+    pub fn people_list(&mut self, now: i64, t: Timing) -> Result<Vec<(Person, i64)>> {
+        let tx = self.people_tx()?;
+        let mut stmt = tx.prepare(
+            "SELECT p.id,p.username,p.role,p.disabled_at,
+               (SELECT count(*) FROM sessions s WHERE s.person=p.id AND s.revoked_at IS NULL
+                 AND s.expires_at > ?1 AND s.last_seen >= ?1 - ?2)
+             FROM people p ORDER BY p.username",
+        )?;
+        let rows = stmt
+            .query_map(params![now, t.idle], |r| Ok((person_of(r, 0)?, r.get(4)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    pub fn person_add(
+        &mut self,
+        actor: &str,
+        username: &str,
+        role: Role,
+        password: &str,
+        now: i64,
+    ) -> Result<Change> {
+        let tx = self.people_tx()?;
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM people WHERE username=?)",
+            [username],
+            |r| r.get(0),
+        )?;
+        if taken {
+            return Ok(Change::UsernameTaken);
+        }
+        tx.execute(
+            "INSERT INTO people(username,role,password,created_at) VALUES(?,?,?,?)",
+            params![username, role.name(), password, now],
+        )?;
+        event(
+            &tx,
+            now,
+            Some(actor),
+            &format!("added-{}", role.name()),
+            username,
+        )?;
+        tx.commit()?;
+        Ok(Change::Done)
+    }
+
+    /// A new role, effective at every open session's next check. The last
+    /// enabled owner keeps theirs.
+    pub fn person_set_role(
+        &mut self,
+        actor: &str,
+        username: &str,
+        role: Role,
+        now: i64,
+    ) -> Result<Change> {
+        let tx = self.people_tx()?;
+        let current: Option<(String, bool)> = tx
+            .query_row(
+                "SELECT role, disabled_at IS NULL FROM people WHERE username=?",
+                [username],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((current, enabled)) = current else {
+            return Ok(Change::NotFound);
+        };
+        if current == "owner" && enabled && role != Role::Owner && owners(&tx)? <= 1 {
+            return Ok(Change::LastOwner);
+        }
+        tx.execute(
+            "UPDATE people SET role=? WHERE username=?",
+            params![role.name(), username],
+        )?;
+        event(
+            &tx,
+            now,
+            Some(actor),
+            &format!("role-{}", role.name()),
+            username,
+        )?;
+        tx.commit()?;
+        Ok(Change::Done)
+    }
+
+    /// Every open session of one person ends now.
+    pub fn person_revoke_sessions(
+        &mut self,
+        actor: &str,
+        username: &str,
+        now: i64,
+    ) -> Result<Option<usize>> {
+        let tx = self.people_tx()?;
+        let id: Option<i64> = tx
+            .query_row("SELECT id FROM people WHERE username=?", [username], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let n = tx.execute(
+            "UPDATE sessions SET revoked_at=?, revoked_reason='revoked' WHERE person=? AND revoked_at IS NULL",
+            params![now, id],
+        )?;
+        event(&tx, now, Some(actor), "revoked-sessions", username)?;
+        tx.commit()?;
+        Ok(Some(n))
+    }
+
+    /// The record, newest first.
+    pub fn access_events(&mut self, limit: u32) -> Result<Vec<Event>> {
+        let tx = self.people_tx()?;
+        let mut stmt = tx.prepare(
+            "SELECT at,actor,kind,coalesce(subject,'') FROM access_events ORDER BY id DESC LIMIT ?",
+        )?;
+        let rows = stmt
+            .query_map([limit], |r| {
+                Ok(Event {
+                    at: r.get(0)?,
+                    actor: r.get(1)?,
+                    kind: r.get(2)?,
+                    subject: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests;

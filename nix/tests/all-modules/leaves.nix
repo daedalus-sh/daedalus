@@ -12,6 +12,8 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
+    # The controller's own browser sign-in beside Pocket ID (access.nix).
+    daedalus.browserSignIn = "alongside";
     # Every input the engine itself provides, given to Rust as site/dispatch.json
     # would; a host stack names its own.
     daedalus.dispatch =

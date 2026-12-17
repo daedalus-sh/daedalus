@@ -1,5 +1,6 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
+mod access;
 pub(super) mod daily;
 mod dispatch;
 mod feeds;
@@ -63,6 +64,10 @@ struct Web {
     dispatch: dispatch::State,
     /// The checkout's site directory, for what the next Apply will apply.
     site: Option<PathBuf>,
+    /// The scheme and host the browser uses: every same-origin check.
+    origin: String,
+    /// The controller's own browser sign-in (access.rs): None while switched off.
+    access: Option<Arc<access::Gate>>,
 }
 pub(super) struct Server {
     _stop: oneshot::Sender<()>,
@@ -88,7 +93,13 @@ impl Server {
             &var("DAEDALUS_DISPATCH")?,
             &var("DAEDALUS_DISPATCH_INACTIVE")?,
         )?;
+        let host = env::var("DAEDALUS_WEB_HOST")?;
+        let csp = env::var("DAEDALUS_WEB_CSP")?;
+        let scheme = access::scheme(&host, env::var("DAEDALUS_WEB_SCHEME").ok().as_deref())?;
+        let origin = format!("{scheme}://{host}");
         let web = Arc::new(Web {
+            access: access::Gate::configured(&origin, &csp)?,
+            origin,
             dispatch,
             site: env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from),
             catalog: Arc::new(catalog),
@@ -97,8 +108,8 @@ impl Server {
             assets,
             metrics: daily::Inputs::configured(),
             legacy: env::var("DAEDALUS_WEB_LEGACY")?.into(),
-            host: env::var("DAEDALUS_WEB_HOST")?,
-            csp: env::var("DAEDALUS_WEB_CSP")?,
+            host,
+            csp,
         });
         let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
         // The ingress adapter, under a user of its own, reaches the socket
@@ -276,6 +287,14 @@ impl Web {
         {
             return Ok(refuse(StatusCode::MISDIRECTED_REQUEST));
         }
+        if let Some(gate) = self
+            .access
+            .as_ref()
+            .filter(|_| access::owns(parts.uri.path()))
+        {
+            return gate.handle(parts, body).await;
+        }
+        let headers = &parts.headers;
         let path = parts.uri.path();
         let route = route(&self.catalog, &parts.method, path);
         // The networkless browser uses the existing GET-only reader credential.
@@ -346,9 +365,9 @@ impl Web {
                 r
             }
             Route::Operation(id) => {
-                let origin = format!("https://{}", self.host);
                 if headers.get_all(header::ORIGIN).iter().count() != 1
-                    || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(&origin)
+                    || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
+                        != Some(&self.origin)
                     || headers
                         .get("sec-fetch-site")
                         .is_some_and(|v| v != "same-origin")
@@ -380,7 +399,22 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                match self.owner(id) {
+                let access = self.catalog.access(id).context("missing operation role")?;
+                // The controller's own sign-in (access.rs), when switched on:
+                // its session decides for the operations Rust serves, and a
+                // role it does not allow is refused whoever serves it.
+                let owner = self.owner(id);
+                if let Some(gate) = &self.access {
+                    match gate.decide(headers, access).await {
+                        access::Decision::Absent => {}
+                        access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
+                        access::Decision::Allowed if owner == Owner::Rust => {
+                            return self.answer(msg).await
+                        }
+                        access::Decision::Allowed => {}
+                    }
+                }
+                match owner {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
                     Owner::Legacy => {
@@ -391,7 +425,6 @@ impl Web {
                         );
                     }
                 }
-                let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut request = Request::new(full(bytes));
                 // Derived on the private channel. The inbound header allow-list
@@ -437,15 +470,23 @@ impl Web {
                     | "range"
                     | "if-modified-since"
             ) {
+                // Node never holds a credential of the controller's sign-in.
+                if name == header::COOKIE {
+                    if let Some(kept) = access::without_ours(value) {
+                        request.headers_mut().append(name, kept);
+                    }
+                    continue;
+                }
                 request.headers_mut().append(name, value.clone());
             }
         }
         request
             .headers_mut()
             .insert("x-forwarded-host", self.host.parse()?);
+        let scheme = self.origin.split_once("://").map_or("https", |(s, _)| s);
         request
             .headers_mut()
-            .insert("x-forwarded-proto", "https".parse()?);
+            .insert("x-forwarded-proto", scheme.parse()?);
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
@@ -568,6 +609,17 @@ impl Web {
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         };
         drop(response);
+        self.run(handler, msg).await
+    }
+    /// A Rust-owned operation the controller's own session authorized
+    /// (access.rs), on this request alone: Node is not asked.
+    async fn answer(&self, msg: Envelope) -> Result<Response<Body>> {
+        let Some(handler) = operations::handler(&msg.id) else {
+            return Ok(refuse(StatusCode::BAD_GATEWAY));
+        };
+        self.run(handler, msg).await
+    }
+    async fn run(&self, handler: operations::Handler, msg: Envelope) -> Result<Response<Body>> {
         let body = match handler(&self.handlers, msg.input)
             .await
             .and_then(|value| operations::envelope(&msg.request_id, &value))
