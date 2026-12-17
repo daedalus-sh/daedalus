@@ -277,7 +277,37 @@
                 ];
               }).config;
             env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
+            # The two Updates reads moved to Rust: their feed reader joins,
+            # with its socket as its one mount, on the default network.
+            feeds =
+              (host.extendModules {
+                modules = [
+                  {
+                    fleet.daedalus = {
+                      source = "local";
+                      privateWeb = true;
+                      rustOperations = [
+                        "updates.changelog"
+                        "updates.nixos_release"
+                      ];
+                    };
+                  }
+                ];
+              }).config;
+            feedsEnv = feeds.systemd.services.daedalus-controller.serviceConfig.Environment;
+            reader = feeds.virtualisation.oci-containers.containers.daedalus-feeds;
           in
+          assert builtins.elem "DAEDALUS_RUST_OPERATIONS=updates.changelog,updates.nixos_release" feedsEnv;
+          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds/feed.sock" feedsEnv;
+          assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_CONTROLLER_IMAGE_LABELS=") feedsEnv;
+          assert reader.cmd == [ "--feed-reader" ];
+          assert reader.volumes == [ "/run/daedalus-feeds:/run/feeds:rw" ];
+          assert builtins.attrNames reader.environment == [ "TZ" ];
+          assert reader.environmentFiles == [ ];
+          assert feeds.fleet.networkRuns.daedalus-feeds.attachments == [ ];
+          assert builtins.elem "daedalus-feeds" feeds.fleet.logStacks.daedalus;
+          assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-feeds);
+          assert !(builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_FEED_SOCKET=") env);
           assert !unmonitored.fleet.modules.monitoring.enable;
           assert builtins.elem "DAEDALUS_RUST_OPERATIONS=settings.timezones" env;
           assert

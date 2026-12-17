@@ -386,6 +386,10 @@ pub(super) async fn ask<T: DeserializeOwned>(socket: &Path, request: &Request) -
     let body = serde_json::to_vec(request).ok()?;
     let exchange = async {
         let mut stream = tokio::net::UnixStream::connect(socket).await.ok()?;
+        // The reader runs as a user of its own (`DAEDALUS_FEEDS_UID`): a
+        // socket served by anyone else is not answered.
+        let peer = stream.peer_cred().ok()?.uid();
+        (Some(peer) == super::super::edge::adapter_uid("FEEDS")).then_some(())?;
         stream.write_all(&body).await.ok()?;
         stream.shutdown().await.ok()?;
         let mut reply = Vec::new();

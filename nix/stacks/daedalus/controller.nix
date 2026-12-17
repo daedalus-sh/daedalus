@@ -26,6 +26,7 @@ let
     controllerDir
     controllerDataDir
     claudeUnit
+    imageDir
     rootSocket
     ;
 
@@ -87,6 +88,15 @@ let
   # traverse the directory, and the controller's peer check is the gate.
   clientDir = dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString edgeUser.host} -";
   metricsDir = "/run/daedalus-metrics-ipc";
+  feedsUser = adapter "feeds";
+  # The live feed reader (agent/edge/src/feed/live.rs), for the two Updates
+  # reads the controller serves once they are Rust-owned. Its own container:
+  # the only edge role with a route out, and nothing of the box in it.
+  feedReader = lib.any (id: builtins.elem id config.fleet.daedalus.rustOperations) [
+    "updates.changelog"
+    "updates.nixos_release"
+  ];
+  feedsDir = "/run/daedalus-feeds-ipc";
   inherit (config.fleet.daedalus) indexerComparison;
   indexerDir = "/run/daedalus-indexer-ipc";
   indexerPlan = config.fleet.networkPlan.daedalus-indexer;
@@ -96,6 +106,7 @@ let
     "daedalus-edge"
   ]
   ++ lib.optional metricsReader "daedalus-metrics"
+  ++ lib.optional feedReader "daedalus-feeds"
   ++ lib.optional indexerComparison "daedalus-indexer";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
@@ -308,6 +319,7 @@ in
         "edge"
         "metrics"
         "indexer"
+        "feeds"
       ]
       (
         name:
@@ -318,6 +330,7 @@ in
               edge = 64001;
               metrics = 64002;
               indexer = 64003;
+              feeds = 64004;
             }
             .${name};
           description = ''
@@ -438,6 +451,7 @@ in
     ]
     ++ lib.optional indexerComparison (serverDir indexerUser indexerDir)
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
+    ++ lib.optional feedReader (serverDir feedsUser feedsDir)
     ++ lib.optional privateWeb (clientDir webDir);
 
     assertions = [
@@ -504,6 +518,7 @@ in
         daedalus-metrics.attachments = [ "daedalus-metrics" ];
         prometheus.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
+      (lib.mkIf feedReader { daedalus-feeds = { }; })
       (lib.mkIf (metricsReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
@@ -597,6 +612,26 @@ in
           extraOptions = edgeOptions "--check-metrics";
         };
       })
+      # Public release data only, asked anonymously: GitHub's API, Garage's
+      # forge, endoflife.date and raw.githubusercontent.com, fixed in the
+      # code with https, no redirects, a deadline and a byte limit on every
+      # request, and an hourly allowance per provider. No credential of any
+      # kind is mounted, the GitHub App's least of all; its socket directory
+      # is the one mount. The rootless default network (pasta): no bridge,
+      # so no neighbour container to reach; outbound by name, because CDN
+      # addresses move and the address fence (workload-policy) cannot hold a
+      # host name. The hosts are the code's to keep.
+      (lib.mkIf feedReader {
+        daedalus-feeds = mkRootlessContainer {
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--feed-reader" ];
+          inherit (feedsUser) user;
+          networkVariant = "ordinary";
+          volumes = [ "${feedsDir}:/run/feeds:rw" ];
+          extraOptions = edgeOptions "--check-feeds";
+        };
+      })
     ];
 
     fleet.monitoredJobs.daedalus-controller = { };
@@ -670,6 +705,11 @@ in
         ) selectedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
+        ++ lib.optionals feedReader [
+          "DAEDALUS_FEED_SOCKET=${feedsDir}/feed.sock"
+          "DAEDALUS_FEEDS_UID=${toString feedsUser.host}"
+          "DAEDALUS_CONTROLLER_IMAGE_LABELS=${imageDir}/labels.json"
+        ]
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
