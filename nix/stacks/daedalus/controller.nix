@@ -360,6 +360,15 @@ in
       }
     ];
 
+    # Podman recreates RuntimeDirectory on every start, after tmpfiles.
+    # Keep the socket directories private across restarts as well as boot.
+    systemd.services.podman-daedalus-indexer = lib.mkIf indexerComparison {
+      serviceConfig.RuntimeDirectoryMode = "0700";
+    };
+    systemd.services.podman-daedalus-metrics = lib.mkIf metricsReader {
+      serviceConfig.RuntimeDirectoryMode = "0700";
+    };
+
     systemd.tmpfiles.rules = [
       "d ${configDir} 0755 root root -"
       "L+ ${configDir}/config.toml - - - - ${configFile}"
