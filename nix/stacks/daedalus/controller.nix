@@ -271,6 +271,8 @@ let
         ../../../agent/deploy/Cargo.toml
         ../../../agent/deploy/fixtures/delivery.json
         ../../../agent/deploy/fixtures/exchanges.json
+        # The AoE catalogue test reads the controller's recorded datasets and tables.
+        ../../../agent/src/service/web/fixtures/aoe.json
       ];
     };
     cargoBuildFlags = [
