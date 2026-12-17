@@ -102,6 +102,7 @@ const HANDLERS: &[(&str, Handler)] = &[
         "providers.provider_notes",
         super::nodes::provider_notes_entry,
     ),
+    ("nodes.box_providers", super::nodes::box_providers_entry),
     ("league.league_key", super::frames::league_key_entry),
     ("league.screen", super::frames::league_screen_entry),
     ("league.now", super::frames::league_now_entry),

@@ -26,9 +26,15 @@ pub enum Table {
     AoeOps,
     AoeNames,
     Nodes,
+    Settings,
 }
+/// The `settings` rows the copy holds: an allowlist, never the table. A
+/// settings row can hold anything the app keeps; the capture shows the
+/// reader these alone (`history.settings`, history-capture.sql), and the
+/// store refuses any other.
+pub const SETTINGS: &[&str] = &["providers.box"];
 impl Table {
-    pub const ALL: [Table; 8] = [
+    pub const ALL: [Table; 9] = [
         Self::LeagueGames,
         Self::LeagueFrames,
         Self::LeagueLatest,
@@ -37,6 +43,7 @@ impl Table {
         Self::AoeOps,
         Self::AoeNames,
         Self::Nodes,
+        Self::Settings,
     ];
     /// The source table's name, as PostgreSQL and the change stream spell it.
     pub fn name(self) -> &'static str {
@@ -44,6 +51,14 @@ impl Table {
     }
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|t| t.name() == name)
+    }
+    /// The relation the snapshot reads: the table itself, or for `settings`
+    /// the view of its captured keys.
+    pub fn relation(self) -> String {
+        match self {
+            Self::Settings => "history.settings".into(),
+            t => format!("public.{}", t.name()),
+        }
     }
     fn spec(self) -> (&'static str, &'static [&'static str]) {
         match self {
@@ -55,6 +70,7 @@ impl Table {
             Self::AoeOps => ("aoe_ops", &["key", "first"]),
             Self::AoeNames => ("aoe_names", &["kind", "id"]),
             Self::Nodes => ("nodes", &["id"]),
+            Self::Settings => ("settings", &["key"]),
         }
     }
     fn key(self, value: &Value) -> Result<String> {
@@ -66,6 +82,9 @@ impl Table {
                 "id" if self == Self::Nodes => part
                     .as_str()
                     .is_some_and(|s| !s.contains('\0') && s.len() <= 4096),
+                "key" if self == Self::Settings => {
+                    part.as_str().is_some_and(|s| SETTINGS.contains(&s))
+                }
                 "n" | "first" | "id" => part.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
                 _ => part
                     .as_str()
@@ -333,6 +352,7 @@ mod tests {
             (AoeOps, r#"{"key":"a","first":2}"#),
             (AoeNames, r#"{"kind":"x","id":2}"#),
             (Nodes, r#"{"id":"n1"}"#),
+            (Settings, r#"{"key":"providers.box"}"#),
             (LeagueLatest, r#"{"node_id":"a","kind":"x|a","key":"b"}"#),
         ];
         let rows = cases.map(|(table, json)| Change {
@@ -367,6 +387,10 @@ mod tests {
             r#"{"n":0}"#,
         ] {
             assert!(LeagueFrames.key(&serde_json::from_str(v)?).is_err());
+        }
+        // A settings row the allowlist does not name is never kept.
+        for v in [r#"{"key":"github.app"}"#, r#"{"key":null}"#, r#"{}"#] {
+            assert!(Settings.key(&serde_json::from_str(v)?).is_err());
         }
         Ok(())
     }

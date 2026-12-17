@@ -1,6 +1,7 @@
 //! The passive mirror of area 6.3's history (wave 6.3.2). Node's eight
-//! tables in PostgreSQL stay the authority; the capture nix installs beside
-//! them (nix/stacks/daedalus/assets/history-capture.sql) queues every
+//! tables and its allowlisted `settings` rows stay the authority in
+//! PostgreSQL; the capture nix installs beside them
+//! (nix/stacks/daedalus/assets/history-capture.sql) queues every
 //! committed change in commit order, and this thread follows that queue
 //! into the controller's store, one committed transaction at a time.
 //!
@@ -497,13 +498,14 @@ fn uuid(epoch: &[u8; 16]) -> String {
     )
 }
 
-/// The seven tables in one scan: a `name` and an `image` per row.
+/// Every captured table in one scan: a `name` and an `image` per row,
+/// `settings` through the view of its captured keys.
 fn scan() -> String {
     Table::ALL
         .iter()
         .map(|t| {
-            let n = t.name();
-            format!("SELECT '{n}' AS name, to_jsonb(t)::text AS image FROM public.{n} t")
+            let (n, r) = (t.name(), t.relation());
+            format!("SELECT '{n}' AS name, to_jsonb(t)::text AS image FROM {r} t")
         })
         .collect::<Vec<_>>()
         .join(" UNION ALL ")
@@ -611,10 +613,7 @@ mod tests {
     fn the_scan_names_every_table_once() {
         let scan = scan();
         for t in Table::ALL {
-            assert_eq!(
-                scan.matches(&format!("FROM public.{} t", t.name())).count(),
-                1
-            );
+            assert_eq!(scan.matches(&format!("FROM {} t", t.relation())).count(), 1);
             assert_eq!(Table::from_name(t.name()), Some(t));
         }
         assert_eq!(Table::from_name("node_tokens"), None);
@@ -641,13 +640,13 @@ mod tests {
     }
 
     /// One table's rows and digest as `rows|digest`, the way `summary()`
-    /// computes them; `{t}` is the table. check-history-mirror.sh carries
+    /// computes them; `{r}` is the relation. check-history-mirror.sh carries
     /// the same expression.
     const SUMMARY_SQL: &str = "n || '|' || lpad(to_hex((CASE WHEN s >= 9223372036854775808 \
         THEN s - 18446744073709551616 ELSE s END)::bigint), 16, '0') FROM (SELECT count(*) AS n, \
         mod(mod(coalesce(sum(('x' || left(encode(sha256(convert_to(to_jsonb(t)::text, 'UTF8')), \
         'hex'), 16))::bit(64)::bigint::numeric), 0), 18446744073709551616) + 18446744073709551616, \
-        18446744073709551616) AS s FROM public.{t} t) z";
+        18446744073709551616) AS s FROM {r} t) z";
 
     fn exec(db: &mut Psql, sql: &str) -> Result<()> {
         db.send(&format!("{sql};\nSELECT 'ok';"))?;
@@ -738,6 +737,30 @@ mod tests {
         assert_eq!(store.follow_history(&mut src)?, Progress::Current(at));
         assert_eq!(head(&mut admin)?, at);
         assert!(store.verify_history(&mut src)?);
+
+        eprintln!("stage settings");
+        // Only the allowlisted settings rows: a write to another key takes
+        // no position, and the reader sees no row but these.
+        exec(
+            &mut admin,
+            "INSERT INTO settings(key, value) VALUES ('providers.box', '{\"subgen\": {\"offer\": true}}'),
+               ('elsewhere', '\"kept out\"')",
+        )?;
+        at = pos(at.position + 1, at);
+        assert_eq!(store.follow_history(&mut src)?, Progress::Advanced(at));
+        exec(
+            &mut admin,
+            "UPDATE settings SET value = '1' WHERE key = 'elsewhere'",
+        )?;
+        exec(&mut admin, "DELETE FROM settings WHERE key = 'elsewhere'")?;
+        assert_eq!(store.follow_history(&mut src)?, Progress::Current(at));
+        assert_eq!(
+            value(&mut src, "SELECT count(*) FROM history.settings")?,
+            "1"
+        );
+        assert!(store.verify_history(&mut src)?);
+        let mut probe = Psql::spawn(&reader)?;
+        assert!(value(&mut probe, "SELECT count(*) FROM public.settings").is_err());
 
         eprintln!("stage checkpoint");
         // A duplicate and a skipped transaction are refused at the
@@ -863,7 +886,7 @@ mod tests {
             let name = table.name();
             let source = value(
                 &mut admin,
-                &format!("SELECT {}", SUMMARY_SQL.replace("{t}", name)),
+                &format!("SELECT {}", SUMMARY_SQL.replace("{r}", &table.relation())),
             )?;
             let copy = format!(
                 "{}|{}",

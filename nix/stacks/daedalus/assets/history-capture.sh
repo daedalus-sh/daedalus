@@ -3,7 +3,8 @@
 # control plane's database, and the read-only role its passive mirror reads
 # it with. MODE=install applies the capture, mints the role's password into
 # PASSFILE (libpq's pgpass format) the first time, and grants the role
-# exactly the captured tables (the seven game tables and nodes) and the
+# exactly the captured tables (the seven game tables and nodes), the view of
+# the allowlisted settings rows (never public.settings) and the
 # reader's functions. MODE=remove
 # drops the capture (the triggers go with their functions) and takes the
 # role's login away. Parameters: MODE, DB, ROLE, PASSFILE, SQL.
@@ -21,12 +22,12 @@ if [ "$MODE" = remove ]; then
   exit 0
 fi
 
-# Node's migrations make the eight tables when the app starts: until then
+# Node's migrations make the nine tables when the app starts: until then
 # there is nothing to capture, and the unit fails and is started again.
 tables=$(echo "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN
-  ('league_games','league_frames','league_latest','aoe_clients','aoe_names','aoe_games','aoe_ops','nodes')" | psql_db)
-if [ "$tables" != 8 ]; then
-  echo "history-capture: $tables of the 8 captured tables exist; waiting for the app's migrations" >&2
+  ('league_games','league_frames','league_latest','aoe_clients','aoe_names','aoe_games','aoe_ops','nodes','settings')" | psql_db)
+if [ "$tables" != 9 ]; then
+  echo "history-capture: $tables of the 9 captured tables exist; waiting for the app's migrations" >&2
   exit 1
 fi
 
@@ -58,8 +59,9 @@ ALTER ROLE $ROLE SET idle_in_transaction_session_timeout = '60s';
 GRANT CONNECT ON DATABASE "$DB" TO $ROLE;
 GRANT USAGE ON SCHEMA public, history TO $ROLE;
 GRANT SELECT ON public.league_games, public.league_frames, public.league_latest,
-  public.aoe_clients, public.aoe_names, public.aoe_games, public.aoe_ops, public.nodes TO $ROLE;
-GRANT EXECUTE ON FUNCTION history.current(), history.meta(bigint),
+  public.aoe_clients, public.aoe_names, public.aoe_games, public.aoe_ops, public.nodes,
+  history.settings TO $ROLE;
+GRANT EXECUTE ON FUNCTION history.current(), history.meta(bigint), history.setting_keys(),
   history.next(uuid, bigint) TO $ROLE;
 SQL
 echo "history-capture: converged"

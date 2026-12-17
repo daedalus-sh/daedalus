@@ -2,8 +2,9 @@
 -- Applied by daedalus-history-capture (history.nix) as the cluster's
 -- superuser on every start; every statement is idempotent. Never by hand.
 --
--- Node's tables of area 6.3 (the seven game tables and `nodes`) stay
--- authoritative and untouched; this adds a `history` schema beside them.
+-- Node's tables of area 6.3 (the seven game tables, `nodes` and the
+-- allowlisted `settings` rows) stay authoritative and untouched; this
+-- adds a `history` schema beside them.
 -- Every write to a captured table takes one
 -- writer lock (history.head), so committed transactions get consecutive
 -- positions in commit order, and each committed transaction leaves one
@@ -56,6 +57,20 @@ CREATE UNLOGGED TABLE IF NOT EXISTS history.event (
     PRIMARY KEY (position, ordinal)
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA history FROM PUBLIC;
+
+-- The `settings` keys the copy holds: an allowlist, never the table, since
+-- a settings row can hold anything the app keeps. The reader sees these
+-- through history.settings and is granted nothing on public.settings;
+-- agent/store's `SETTINGS` names the same keys and refuses any other.
+CREATE OR REPLACE FUNCTION history.setting_keys() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT ARRAY['providers.box']::text[]
+$$;
+-- Replaced at every start, so a column the app's migrations add is in it
+-- before the reader's next snapshot.
+CREATE OR REPLACE VIEW history.settings AS
+    SELECT * FROM public.settings WHERE key = ANY (history.setting_keys());
+REVOKE ALL ON history.settings FROM PUBLIC;
 
 -- A new epoch at position 0 and an empty queue. Serialized with writers by
 -- the head's row lock. Any cursor from before is refused from now on.
@@ -130,7 +145,23 @@ DECLARE
     image_bytes bigint := 0;
     batch_bytes bigint;
     batch_events int;
+    keep_new boolean := TG_OP <> 'DELETE';
+    keep_old boolean := TG_OP <> 'INSERT';
 BEGIN
+    -- `settings`: only the allowlisted keys exist for the reader. A row of
+    -- any other key leaves no image and allocates no position; one renamed
+    -- out of the allowlist is a deletion, one renamed into it an insert.
+    IF TG_TABLE_NAME = 'settings' THEN
+        IF keep_new THEN
+            keep_new := NEW.key = ANY (history.setting_keys());
+        END IF;
+        IF keep_old THEN
+            keep_old := OLD.key = ANY (history.setting_keys());
+        END IF;
+        IF NOT (keep_new OR keep_old) THEN
+            RETURN NULL;
+        END IF;
+    END IF;
     SELECT position INTO p FROM history.head WHERE singleton AND writer = tx;
     IF NOT FOUND THEN
         UPDATE history.head SET writer = tx, position = position + 1
@@ -142,7 +173,7 @@ BEGIN
         -- This transaction already went over a cap: it stays a gap.
         RETURN NULL;
     END IF;
-    IF TG_OP <> 'DELETE' THEN
+    IF keep_new THEN
         image_new := to_jsonb(NEW);
         image_bytes := octet_length(image_new::text);
         IF image_bytes > 8388608 THEN
@@ -152,7 +183,7 @@ BEGIN
     END IF;
     -- A same-key update overwrites in place; only a deletion or a key
     -- change needs a tombstone for the old key.
-    IF TG_OP <> 'INSERT' THEN
+    IF keep_old THEN
         CASE TG_TABLE_NAME
             WHEN 'league_games' THEN old_key := jsonb_build_object('game_id', OLD.game_id);
             WHEN 'league_frames' THEN old_key := jsonb_build_object('game_id', OLD.game_id, 'n', OLD.n);
@@ -162,6 +193,7 @@ BEGIN
             WHEN 'aoe_games' THEN old_key := jsonb_build_object('key', OLD.key);
             WHEN 'aoe_ops' THEN old_key := jsonb_build_object('key', OLD.key, 'first', OLD.first);
             WHEN 'nodes' THEN old_key := jsonb_build_object('id', OLD.id);
+            WHEN 'settings' THEN old_key := jsonb_build_object('key', OLD.key);
         END CASE;
         IF image_new @> old_key THEN
             old_key := NULL;
@@ -246,7 +278,8 @@ DECLARE
     added boolean := false;
 BEGIN
     FOREACH name IN ARRAY ARRAY['league_games', 'league_frames', 'league_latest',
-                                'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes']
+                                'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes',
+                                'settings']
     LOOP
         added := added OR NOT EXISTS (SELECT 1 FROM pg_trigger
             WHERE tgrelid = format('public.%I', name)::regclass AND tgname = 'history_record');
