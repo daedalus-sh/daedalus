@@ -108,6 +108,16 @@ pub struct NewBuild {
 }
 
 /// A verified delivery's record: what it was, and what was decided.
+/// A delivery as the Builder tab lists it. `received_at` in milliseconds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delivery {
+    pub id: String,
+    pub event: String,
+    pub action: Option<String>,
+    pub outcome: String,
+    pub received_at: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeliveryRecord {
     pub id: String,
@@ -574,6 +584,43 @@ impl Ledger {
             &format!("WHERE state = 'queued' OR state IN {ACTIVE} ORDER BY created_at, id"),
             [],
         )
+    }
+
+    /// Builds asked for at or after `since`, newest first (`buildsSince`).
+    pub fn builds_since(&self, since: i64, limit: i64) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE created_at >= ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            params![since, limit],
+        )
+    }
+
+    /// The newest builds that posted to GitHub (`recentReported`).
+    pub fn reported_builds(&self, limit: i64) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE check_run_id IS NOT NULL OR deployment_id IS NOT NULL
+             ORDER BY created_at DESC, id DESC LIMIT ?1",
+            params![limit],
+        )
+    }
+
+    /// The newest deliveries (`latestDeliveries`).
+    pub fn latest_deliveries(&self, limit: i64) -> Result<Vec<Delivery>> {
+        let mut stmt = self.db.prepare(
+            "SELECT id, event, action, outcome, received_at FROM deploy_deliveries
+             ORDER BY received_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit], |r| {
+            Ok(Delivery {
+                id: r.get(0)?,
+                event: r.get(1)?,
+                action: r.get(2)?,
+                outcome: r.get(3)?,
+                received_at: r.get(4)?,
+            })
+        })?;
+        rows.collect()
     }
 
     /// An app's newest builds (`listBuilds(appId, limit)`).

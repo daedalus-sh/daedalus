@@ -1165,14 +1165,9 @@ pub struct Status {
     pub pending: Option<PendingNotice>,
 }
 
-/// `settings.github_app_status`.
-pub fn status(host: &mut dyn GithubAppHost) -> Done<Status> {
-    let site = host.committed_site()?;
-    // An unreadable store costs the pending banner, not the tab.
-    let pending = pending(host).unwrap_or(None);
-    let snapshot = host.installation()?;
-    let identity = site.as_ref().and_then(|s| s.app.clone());
-    let installation = snapshot.available.then(|| {
+/// The snapshot as a page may see it, or `None` when there is none.
+pub fn public_installation(snapshot: &Snapshot) -> Option<PublicInstallation> {
+    snapshot.available.then(|| {
         let d = snapshot.data.clone();
         PublicInstallation {
             version: d.version,
@@ -1187,7 +1182,17 @@ pub fn status(host: &mut dyn GithubAppHost) -> Done<Status> {
             has_token: d.token.as_deref().is_some_and(|t| !t.is_empty()),
             stale: snapshot.stale,
         }
-    });
+    })
+}
+
+/// `settings.github_app_status`.
+pub fn status(host: &mut dyn GithubAppHost) -> Done<Status> {
+    let site = host.committed_site()?;
+    // An unreadable store costs the pending banner, not the tab.
+    let pending = pending(host).unwrap_or(None);
+    let snapshot = host.installation()?;
+    let identity = site.as_ref().and_then(|s| s.app.clone());
+    let installation = public_installation(&snapshot);
     let state = if pending.is_some() {
         "pending-apply"
     } else if let Some(id) = &identity {

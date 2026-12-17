@@ -12,6 +12,7 @@
 
 pub mod actions;
 pub mod apps;
+pub mod builder;
 pub mod builds;
 pub mod create;
 pub mod decode;

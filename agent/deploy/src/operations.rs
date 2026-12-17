@@ -75,7 +75,12 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "views::builder_now over ledger::live_builds",
     ),
-    op("builds.builder_tab", Read, Open, "builder settings page"),
+    op(
+        "builds.builder_tab",
+        Read,
+        Decided,
+        "builder::builder_tab (pins, image status, snapshot, Loki count: host reads placed as read)",
+    ),
     op(
         "builds.get",
         Read,
