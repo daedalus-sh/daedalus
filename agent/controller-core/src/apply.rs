@@ -201,7 +201,12 @@ impl Progress {
                 None => NotRequested,
                 Some(i) if i < self.done => Confirmed,
                 Some(i) if self.reboot && self.sequence[i] == Step::Activate => AwaitReboot,
-                Some(i) if i == self.done && self.refusals >= 2 => ReviewRestore,
+                Some(i)
+                    if self.refusals >= 2
+                        && matches!(self.sequence[i], Step::Activate | Step::Test) =>
+                {
+                    ReviewRestore
+                }
                 Some(i) if i == self.done && self.started => Inspect,
                 _ => Pending,
             }
@@ -224,7 +229,10 @@ impl Progress {
             if self.refusals != 2
                 || self.restoring
                 || digest == self.digest
-                || self.status().backup == EffectStatus::Pending
+                || !matches!(
+                    self.status().backup,
+                    EffectStatus::NotRequested | EffectStatus::Confirmed
+                )
             {
                 return None;
             }
@@ -249,10 +257,10 @@ impl Progress {
             self.restoring = true;
             return Some(());
         }
-        if self.refusals >= 2 {
+        let next = *self.sequence.get(self.done)?;
+        if self.refusals >= 2 && next != Step::Push {
             return None;
         }
-        let next = *self.sequence.get(self.done)?;
         match event {
             Event::Started(s)
                 if !self.started && s == next && !(self.reboot && s == Step::Activate) =>
@@ -285,6 +293,11 @@ impl Progress {
             {
                 self.refusals += 1;
                 self.started = false;
+                // An activation that cannot reach Verify must still let
+                // the original rejected backup finish before compensation.
+                if self.refusals == 2 && self.sequence.last() == Some(&Step::Push) {
+                    self.sequence[self.done..].rotate_right(1);
+                }
             }
             Event::NotApplied(s)
                 if !matches!(s, Step::Activate | Step::Test)
@@ -332,8 +345,8 @@ impl Progress {
         if !check.writer && step != Step::Verify {
             return WaitForWriter;
         }
-        if self.refusals >= 2 {
-            return if self.restoring || self.status().backup == EffectStatus::Pending {
+        if self.refusals >= 2 && step != Step::Push {
+            return if self.restoring {
                 RecoveryBlocked
             } else {
                 ReviewRestore
@@ -529,5 +542,53 @@ mod tests {
             p.begin().unwrap().sequence,
             [Step::Stage, Step::Build, Step::Test, Step::Verify]
         );
+    }
+
+    #[test]
+    fn double_refusal_does_not_strand_a_deferred_backup() {
+        let mut p = plan(Change::Topology);
+        p.history = History::CommitAndPush;
+        for test_only in [false, true] {
+            p.test_only = test_only;
+            p.publication = false;
+            let mut state = p.begin().unwrap();
+            for step in [
+                Step::Stage,
+                Step::Build,
+                Step::Commit,
+                Step::Push,
+                Step::BuildCommitted,
+            ] {
+                state.record(Event::Started(step)).unwrap();
+                state
+                    .record(if step == Step::Push {
+                        Event::PushRejected([2; 32])
+                    } else {
+                        Event::Verified(step, [1; 32])
+                    })
+                    .unwrap();
+            }
+            let activation = if test_only {
+                Step::Test
+            } else {
+                Step::Activate
+            };
+            for _ in 0..2 {
+                state.record(Event::Started(activation)).unwrap();
+                state.record(Event::ActivationRefused([1; 32])).unwrap();
+            }
+            assert_eq!(state.status().activation, EffectStatus::ReviewRestore);
+            assert_eq!(state.status().backup, EffectStatus::Pending);
+            assert_eq!(state.next(READY), Decision::Start(Step::Push));
+            assert!(state.record(Event::RestoreApproved([7; 32])).is_none());
+            state.record(Event::Started(Step::Push)).unwrap();
+            assert!(state.record(Event::RestoreApproved([7; 32])).is_none());
+            assert_eq!(state.next(READY), Decision::Inspect(Step::Push));
+            state.record(Event::Verified(Step::Push, [3; 32])).unwrap();
+            assert_eq!(state.next(READY), Decision::ReviewRestore);
+            state.record(Event::RestoreApproved([7; 32])).unwrap();
+            assert!(state.restoring);
+            assert!(state.sequence.contains(&activation));
+        }
     }
 }
