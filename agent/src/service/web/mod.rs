@@ -56,8 +56,9 @@ struct Web {
     host: String,
     revision: String,
     csp: String,
-    /// The applied `site/dispatch.json` (`DAEDALUS_DISPATCH`).
-    dispatch: DispatchTable,
+    /// Who serves each operation: the generation's table, reloaded live
+    /// from the checkout's `site/dispatch.json` (dispatch.rs).
+    dispatch: dispatch::State,
     /// The checkout's site directory, for what the next Apply will apply.
     site: Option<PathBuf>,
 }
@@ -65,7 +66,7 @@ pub(super) struct Server {
     _stop: oneshot::Sender<()>,
 }
 impl Server {
-    pub(super) fn start(mut catalog: Catalog) -> Result<Option<Self>> {
+    pub(super) fn start(catalog: Catalog) -> Result<Option<Self>> {
         use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
         let Some(path) = env::var_os("DAEDALUS_WEB_SOCKET").map(PathBuf::from) else {
             return Ok(None);
@@ -75,10 +76,15 @@ impl Server {
             assets.join("index.html").is_file(),
             "missing controller build"
         );
-        let raw = env::var_os("DAEDALUS_DISPATCH").unwrap_or_default();
-        let dispatch = assign_dispatch(
-            &mut catalog,
-            raw.to_str().context("DAEDALUS_DISPATCH: not UTF-8")?,
+        let var = |name: &str| -> Result<String> {
+            env::var_os(name)
+                .unwrap_or_default()
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("{name}: not UTF-8"))
+        };
+        let dispatch = dispatch::State::start(
+            &var("DAEDALUS_DISPATCH")?,
+            &var("DAEDALUS_DISPATCH_INACTIVE")?,
         )?;
         let web = Arc::new(Web {
             dispatch,
@@ -134,6 +140,7 @@ impl Server {
             .name("controller-web".into())
             .spawn(move || {
                 runtime.block_on(async move {
+                    tokio::spawn(dispatch::watch(web.clone()));
                     let slots = Arc::new(Semaphore::new(64));
                     loop {
                         let accepted = tokio::select! {_=&mut done =>break, a=listener.accept()=>a};
@@ -181,9 +188,9 @@ impl Server {
     }
 }
 
-/// The applied `site/dispatch.json` (one JSON object). An entry the
-/// controller cannot serve as asked refuses the whole start: it fails
-/// rather than serving part of the table.
+/// A `site/dispatch.json` table (one JSON object) assigned onto the catalog.
+/// An entry the controller cannot serve as asked refuses the whole table:
+/// at start the controller fails rather than serve part of it.
 fn assign_dispatch(catalog: &mut Catalog, raw: &str) -> Result<DispatchTable> {
     parse_dispatch(raw)
         .and_then(|table| {
@@ -502,8 +509,11 @@ impl Web {
         let response = daily::compose(selection, response).await?;
         daily::compare::compose(compared.0, compared.1, response).await
     }
+    /// One read of the table in force: a request asks once.
     fn owner(&self, id: &str) -> Owner {
-        self.catalog
+        self.dispatch
+            .live()
+            .catalog
             .lookup(&Endpoint::Browser, id)
             .map_or(Owner::Legacy, |a| a.owner)
     }

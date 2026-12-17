@@ -1,15 +1,210 @@
-//! Who serves each migrating operation, for the private UI to show
-//! (`GET /api/dispatch`, administrators only): the owner this controller
-//! applied (`DAEDALUS_DISPATCH`, the generation's `site/dispatch.json`), the
-//! owner the checkout's `site/dispatch.json` asks for now, whether that
-//! change still waits for an Apply, and why. Ids and owners only: never an
-//! input, a value or a comparison's payload.
+//! Who serves each migrating operation, and the live reload of that table.
+//!
+//! The controller starts with the generation's table (`DAEDALUS_DISPATCH`,
+//! the `site/dispatch.json` the last Apply built) and then follows the
+//! checkout's `site/dispatch.json` (`DAEDALUS_CONTROLLER_SITE`), which
+//! daedalus changes only by a commit: every [`POLL`] it reads the file and,
+//! when its bytes changed, validates it exactly as at start and swaps the
+//! table in one step (`State::live`: a request reads one snapshot for its
+//! route and its owner). Any error keeps the table in force and is reported.
+//!
+//! What the running generation cannot serve yet waits for the next Apply
+//! and shows as pending: a tab input (its reader socket is set up by the
+//! Apply), and a browser operation whose handler needs a part the Apply
+//! starts (the Updates reads need the `daedalus-feeds` container). An id the
+//! generation keeps but no enabled module provides
+//! (`DAEDALUS_DISPATCH_INACTIVE`, from `nix/stacks/daedalus/dispatch.nix`)
+//! is inactive: kept in the file, flagged, never applied.
+//!
+//! `GET /api/dispatch` (administrators only) shows the result: per id the
+//! owner in force, the one the file asks for, whether that change is
+//! pending, and why. Ids and owners only: never an input, a value or a
+//! comparison's payload.
 use super::*;
 use daedalus_controller_core::operations::{parse_dispatch, Dispatch, DispatchTable};
 use hyper::http::request::Parts;
 use serde::Serialize;
 use serde_json::value::RawValue;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, RwLock};
+
+/// How often the checkout's file is read.
+pub(super) const POLL: Duration = Duration::from_secs(5);
+
+/// The table in force and the catalog assigned from it.
+pub(super) struct Live {
+    pub(super) catalog: Catalog,
+    pub(super) table: DispatchTable,
+}
+
+/// The last read of the checkout's file, and what came of it.
+#[derive(Default)]
+struct Read {
+    /// The bytes last read (None: no file), to see a change.
+    bytes: Option<Option<Vec<u8>>>,
+    /// What the file asks for, or why it could not be read.
+    requested: Option<Result<DispatchTable, String>>,
+    /// Why the last change was not applied, if it was not.
+    error: Option<String>,
+}
+
+pub(super) struct State {
+    live: RwLock<Arc<Live>>,
+    /// The generation's table: what the last Apply set up.
+    applied: DispatchTable,
+    /// Ids the generation keeps but no enabled module provides.
+    inactive: BTreeSet<String>,
+    read: Mutex<Read>,
+}
+
+impl State {
+    /// The generation's table, refused as a whole at start when the
+    /// controller cannot serve it as asked.
+    pub(super) fn start(raw: &str, inactive: &str) -> Result<Self> {
+        let mut catalog = Catalog::load().map_err(anyhow::Error::msg)?;
+        let table = assign_dispatch(&mut catalog, raw)?;
+        let inactive = if inactive.is_empty() {
+            BTreeSet::new()
+        } else {
+            serde_json::from_str(inactive).context("DAEDALUS_DISPATCH_INACTIVE")?
+        };
+        Ok(Self {
+            live: RwLock::new(Arc::new(Live {
+                catalog,
+                table: table.clone(),
+            })),
+            applied: table,
+            inactive,
+            read: Mutex::default(),
+        })
+    }
+    /// One snapshot of the table in force.
+    pub(super) fn live(&self) -> Arc<Live> {
+        self.live.read().unwrap().clone()
+    }
+    /// The checkout's file as just read. Unchanged bytes do nothing;
+    /// changed ones are validated and, if they pass, swapped in.
+    pub(super) fn reload(
+        &self,
+        bytes: Option<Vec<u8>>,
+        ready: impl Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let mut read = self.read.lock().unwrap();
+        if read.bytes.as_ref() == Some(&bytes) {
+            return Ok(());
+        }
+        let requested = parse_file(bytes.as_deref());
+        read.bytes = Some(bytes);
+        read.requested = Some(requested.clone());
+        let result = requested.and_then(|table| self.apply(&table, ready));
+        read.error = result.as_ref().err().cloned();
+        result
+    }
+    fn apply(&self, requested: &DispatchTable, ready: impl Fn(&str) -> bool) -> Result<(), String> {
+        let has_handler = |id: &str| operations::handler(id).is_some();
+        // Exactly the start's check, on the whole file.
+        let mut catalog = Catalog::load()?;
+        catalog
+            .assign(requested, has_handler)
+            .map_err(|e| format!("site/dispatch.json: {e}"))?;
+        // What the generation cannot serve yet keeps its owner in force: an
+        // input always (its owner is the Apply's), an inactive id, and an
+        // operation whose handler lacks its part.
+        let current = self.live();
+        let mut table = DispatchTable::new();
+        for id in self
+            .applied
+            .keys()
+            .chain(current.table.keys())
+            .chain(requested.keys())
+        {
+            let asked = requested.get(id).copied().unwrap_or(Dispatch::Node);
+            let browser = catalog.lookup(&Endpoint::Browser, id).is_some();
+            let live =
+                if !self.inactive.contains(id) && browser && (asked == Dispatch::Node || ready(id))
+                {
+                    asked
+                } else {
+                    current.table.get(id).copied().unwrap_or(Dispatch::Node)
+                };
+            table.insert(id.clone(), live);
+        }
+        let mut catalog = Catalog::load()?;
+        catalog
+            .assign(&table, has_handler)
+            .map_err(|e| format!("site/dispatch.json: {e}"))?;
+        let mut live = self.live.write().unwrap();
+        if live.table != table {
+            tracing::info!(operations = table.len(), "dispatch reloaded");
+        }
+        *live = Arc::new(Live { catalog, table });
+        Ok(())
+    }
+}
+
+/// Whether the running generation has what the operation's handler reads:
+/// the Updates reads need the feed reader the Apply starts with them.
+pub(super) fn ready(handlers: &operations::Context, id: &str) -> bool {
+    match id {
+        "updates.changelog" | "updates.nixos_release" => handlers.feeds.is_some(),
+        _ => true,
+    }
+}
+
+/// Reads the checkout's file every [`POLL`] and reloads on a change. An
+/// error is logged once per change of the file and kept for the view.
+pub(super) async fn watch(web: Arc<Web>) {
+    let Some(path) = web.site.as_ref().map(|site| site.join("dispatch.json")) else {
+        return;
+    };
+    loop {
+        if let Some(bytes) = read(&path).await {
+            let handlers = &web.handlers;
+            if let Err(error) = web.dispatch.reload(bytes, |id| ready(handlers, id)) {
+                tracing::warn!(%error, "site/dispatch.json not applied; the table in force stays");
+            }
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// The file's bytes, None for no file; an unreadable file is skipped (read
+/// again at the next poll) rather than taken for an empty table.
+async fn read(path: &Path) -> Option<Option<Vec<u8>>> {
+    if !tokio::fs::try_exists(path).await.unwrap_or(true) {
+        return Some(None);
+    }
+    operations::read_bounded(path, 256 * 1024).await.map(Some)
+}
+
+/// The checkout's `site/dispatch.json`. No file is the empty table.
+fn parse_file(bytes: Option<&[u8]>) -> Result<DispatchTable, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct File {
+        managed_by: String,
+        version: u32,
+        operations: Box<RawValue>,
+    }
+    let Some(bytes) = bytes else {
+        return Ok(DispatchTable::new());
+    };
+    let file: File =
+        serde_json::from_slice(bytes).map_err(|_| "site/dispatch.json is invalid".to_owned())?;
+    if file.managed_by != "daedalus" || file.version != 1 {
+        return Err("site/dispatch.json has an unknown version".into());
+    }
+    parse_dispatch(file.operations.get()).map_err(|e| format!("site/dispatch.json: {e}"))
+}
+
+/// The checkout's file, read and parsed now.
+#[cfg(test)]
+pub(super) async fn requested(path: &Path) -> Result<DispatchTable, String> {
+    match read(path).await {
+        Some(bytes) => parse_file(bytes.as_deref()),
+        None => Err("site/dispatch.json is unreadable".into()),
+    }
+}
 
 #[derive(Debug, PartialEq, Serialize)]
 pub(super) struct Row {
@@ -18,14 +213,22 @@ pub(super) struct Row {
     /// None when the checkout's file cannot be read.
     requested: Option<Dispatch>,
     pending: bool,
+    /// No enabled module provides this input: kept, never applied.
+    inactive: bool,
     reason: String,
+    /// The `both` verdicts counted since the controller started, by word
+    /// (`service::comparisons`): absent until a first comparison ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verdicts: Option<BTreeMap<&'static str, u64>>,
 }
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct View {
     version: u32,
     /// Why the checkout's file could not be read, if it could not.
-    requested_error: Option<&'static str>,
+    requested_error: Option<String>,
+    /// Why the file's last change was not applied, if it was not.
+    reload_error: Option<String>,
     operations: Vec<Row>,
 }
 
@@ -45,11 +248,7 @@ pub(super) async fn handle(web: &Web, parts: Parts) -> Result<Response<Body>> {
     {
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
-    let requested = match &web.site {
-        Some(site) => requested(&site.join("dispatch.json")).await,
-        None => Err("no site directory"),
-    };
-    let body = serde_json::to_vec(&view(web, requested))?;
+    let body = serde_json::to_vec(&view(web))?;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::CONTENT_LENGTH, body.len())
@@ -58,50 +257,36 @@ pub(super) async fn handle(web: &Web, parts: Parts) -> Result<Response<Body>> {
         .body(full(body))?)
 }
 
-/// The checkout's `site/dispatch.json`: what the next Apply will hand the
-/// controller. No file is the empty table.
-pub(super) async fn requested(path: &Path) -> Result<DispatchTable, &'static str> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields, rename_all = "camelCase")]
-    struct File {
-        managed_by: String,
-        version: u32,
-        operations: Box<RawValue>,
-    }
-    if !tokio::fs::try_exists(path).await.unwrap_or(true) {
-        return Ok(DispatchTable::new());
-    }
-    let bytes = operations::read_bounded(path, 256 * 1024)
-        .await
-        .ok_or("site/dispatch.json is unreadable")?;
-    let file: File = serde_json::from_slice(&bytes).map_err(|_| "site/dispatch.json is invalid")?;
-    if file.managed_by != "daedalus" || file.version != 1 {
-        return Err("site/dispatch.json has an unknown version");
-    }
-    parse_dispatch(file.operations.get()).map_err(|_| "site/dispatch.json is invalid")
-}
-
-pub(super) fn view(web: &Web, requested: Result<DispatchTable, &'static str>) -> View {
-    let (table, requested_error) = match requested {
-        Ok(table) => (Some(table), None),
-        Err(e) => (None, Some(e)),
+pub(super) fn view(web: &Web) -> View {
+    let state = &web.dispatch;
+    let live = state.live();
+    let read = state.read.lock().unwrap();
+    let (table, requested_error) = match &read.requested {
+        Some(Ok(table)) => (Some(table), None),
+        Some(Err(e)) => (None, Some(e.clone())),
+        None if web.site.is_none() => (None, Some("no site directory".into())),
+        None => (
+            None,
+            Some("site/dispatch.json has not been read yet".into()),
+        ),
     };
-    let mut ids: BTreeSet<&String> = web.dispatch.keys().collect();
+    let mut ids: BTreeSet<&String> = live.table.keys().collect();
     ids.extend(table.iter().flat_map(|t| t.keys()));
+    ids.extend(state.inactive.iter());
     let operations = ids
         .into_iter()
         .map(|id| {
-            let applied = web.dispatch.get(id).copied();
-            let effective = applied.unwrap_or(Dispatch::Node);
-            let requested = table
-                .as_ref()
-                .map(|t| t.get(id).copied().unwrap_or(Dispatch::Node));
-            let pending = requested.is_some_and(|r| r != effective);
-            let operation = web.catalog.lookup(&Endpoint::Browser, id).is_some();
+            let listed = live.table.get(id).copied();
+            let effective = listed.unwrap_or(Dispatch::Node);
+            let requested = table.map(|t| t.get(id).copied().unwrap_or(Dispatch::Node));
+            let inactive = state.inactive.contains(id);
+            let pending = !inactive && requested.is_some_and(|r| r != effective);
+            let operation = live.catalog.lookup(&Endpoint::Browser, id).is_some();
             let mut reason = match (effective, operation) {
-                _ if applied.is_none() => {
-                    "Not in the applied site/dispatch.json: the app serves it.".to_owned()
-                }
+                _ if inactive => "No enabled module provides this input: kept in \
+                     site/dispatch.json, not applied."
+                    .to_owned(),
+                _ if listed.is_none() => "Not in site/dispatch.json: the app serves it.".to_owned(),
                 (Dispatch::Node, true) => "The app serves it.".into(),
                 (Dispatch::Node, false) => "The app computes this input.".into(),
                 (Dispatch::Rust, true) => {
@@ -116,23 +301,35 @@ pub(super) fn view(web: &Web, requested: Result<DispatchTable, &'static str>) ->
                     .into(),
             };
             if let Some(r) = requested.filter(|_| pending) {
-                reason.push_str(&format!(
-                    " site/dispatch.json asks for {}: pending until the next Apply.",
-                    name(r)
-                ));
+                let why = if read.error.is_some() {
+                    "not applied: see the reload error"
+                } else if !operation {
+                    "an input's reader is set up by an Apply: pending until the next one"
+                } else {
+                    "it needs a part the next Apply starts: pending until then"
+                };
+                reason.push_str(&format!(" site/dispatch.json asks for {}; {why}.", name(r)));
             }
             Row {
                 id: id.clone(),
                 effective,
                 requested,
                 pending,
+                inactive,
                 reason,
+                verdicts: crate::service::comparisons::counts(id).map(|row| {
+                    crate::service::comparisons::VERDICTS
+                        .into_iter()
+                        .zip(row)
+                        .collect()
+                }),
             }
         })
         .collect();
     View {
         version: 1,
         requested_error,
+        reload_error: read.error.clone(),
         operations,
     }
 }

@@ -26,6 +26,12 @@ pub fn record(operation: &str, verdict: &str) {
     }
 }
 
+/// One operation's counts, by verdict, in [`VERDICTS`] order: what the
+/// dispatch view (web/dispatch.rs) shows beside a `both` row.
+pub fn counts(operation: &str) -> Option<[u64; VERDICTS.len()]> {
+    COUNTS.lock().ok()?.get(operation).copied()
+}
+
 /// The counts as Prometheus text: `daedalus_dispatch_comparisons_total`
 /// with `operation` and `verdict`. Empty until a first comparison ran.
 pub fn text() -> String {

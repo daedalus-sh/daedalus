@@ -12,7 +12,7 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
         assets: "/unused".into(),
         host: "controller.invalid".into(),
         csp: "default-src 'self'".into(),
-        dispatch: DispatchTable::new(),
+        dispatch: dispatch::State::start("", "").unwrap(),
         site: None,
     })
 }
@@ -167,11 +167,9 @@ async fn single_dispatch_with_a_disconnected_writer() {
 }
 
 fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
-    let mut catalog = Catalog::load().unwrap();
-    let dispatch = assign_dispatch(&mut catalog, table).unwrap();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");
     Arc::new(Web {
-        catalog: Arc::new(catalog),
+        catalog: Arc::new(Catalog::load().unwrap()),
         handlers: operations::Context {
             export: Some(fixtures.join("export")),
             zoneinfo: fixtures.join("absent"),
@@ -186,7 +184,7 @@ fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
         assets: "/unused".into(),
         host: "controller.invalid".into(),
         csp: "default-src 'self'".into(),
-        dispatch,
+        dispatch: dispatch::State::start(table, "").unwrap(),
         site: None,
     })
 }
@@ -505,17 +503,27 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
         env::temp_dir().join("absent-node.sock"),
         r#"{"settings.timezones":"both","system.memory.metrics":"rust"}"#,
     );
-    let requested =
-        |raw: &str| -> Result<DispatchTable, &'static str> { Ok(parse_dispatch(raw).unwrap()) };
-    let view = serde_json::to_value(dispatch::view(
-        &web,
-        requested(
-            r#"{"settings.timezones":"rust","system.memory.metrics":"rust","apps.list":"node"}"#,
-        ),
-    ))
-    .unwrap();
+    let file = |ops: &str| {
+        Some(format!(r#"{{"managedBy":"daedalus","version":1,"operations":{ops}}}"#).into_bytes())
+    };
+    let owner = |web: &Web, id: &str| web.owner(id);
+    // Not read yet: the generation's table, said why there is no request.
+    let view = serde_json::to_value(dispatch::view(&web)).unwrap();
+    assert_eq!(view["requestedError"], "no site directory");
+    assert_eq!(view["operations"][0]["requested"], serde_json::Value::Null);
+
+    // A browser operation moves live; an input waits for the Apply.
+    web.dispatch
+        .reload(
+            file(r#"{"settings.timezones":"rust","system.memory.metrics":"node","apps.list":"node"}"#),
+            |_| true,
+        )
+        .unwrap();
+    assert_eq!(owner(&web, "settings.timezones"), Owner::Rust);
+    let view = serde_json::to_value(dispatch::view(&web)).unwrap();
     assert_eq!(view["version"], 1);
     assert_eq!(view["requestedError"], serde_json::Value::Null);
+    assert_eq!(view["reloadError"], serde_json::Value::Null);
     let rows = view["operations"].as_array().unwrap();
     let ids: Vec<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(
@@ -524,28 +532,80 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     );
     assert_eq!(rows[0]["effective"], "node");
     assert_eq!(rows[0]["pending"], false);
-    assert_eq!(
-        rows[0]["reason"],
-        "Not in the applied site/dispatch.json: the app serves it."
-    );
-    assert_eq!(rows[1]["effective"], "both");
+    assert_eq!(rows[0]["reason"], "The app serves it.");
+    assert_eq!(rows[1]["effective"], "rust");
     assert_eq!(rows[1]["requested"], "rust");
-    assert_eq!(rows[1]["pending"], true);
-    assert!(rows[1]["reason"]
+    assert_eq!(rows[1]["pending"], false);
+    assert_eq!(rows[2]["effective"], "rust");
+    assert_eq!(rows[2]["requested"], "node");
+    assert_eq!(rows[2]["pending"], true);
+    assert!(rows[2]["reason"]
         .as_str()
         .unwrap()
-        .ends_with("site/dispatch.json asks for rust: pending until the next Apply."));
-    assert_eq!(rows[2]["effective"], "rust");
-    assert_eq!(rows[2]["pending"], false);
-    assert_eq!(
-        rows[2]["reason"],
-        "The controller fills this input inside the app's reply."
-    );
-    // An unreadable checkout file: the applied owners, no request, said why.
-    let view =
-        serde_json::to_value(dispatch::view(&web, Err("site/dispatch.json is invalid"))).unwrap();
-    assert_eq!(view["requestedError"], "site/dispatch.json is invalid");
-    assert_eq!(view["operations"][0]["requested"], serde_json::Value::Null);
+        .starts_with("The controller fills this input inside the app's reply."));
+    assert!(rows[2]["reason"]
+        .as_str()
+        .unwrap()
+        .ends_with("pending until the next one."));
+
+    // A handler whose part the generation lacks waits too.
+    web.dispatch
+        .reload(file(r#"{"settings.timezones":"node"}"#), |_| true)
+        .unwrap();
+    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    web.dispatch
+        .reload(file(r#"{"settings.timezones":"both"}"#), |_| false)
+        .unwrap();
+    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    let view = serde_json::to_value(dispatch::view(&web)).unwrap();
+    let row = view["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "settings.timezones")
+        .unwrap();
+    assert_eq!(row["pending"], true);
+    assert!(row["reason"]
+        .as_str()
+        .unwrap()
+        .ends_with("it needs a part the next Apply starts: pending until then."));
+
+    // A refused table or an unreadable file keeps the table in force, and says so.
+    for (bytes, error) in [
+        (
+            file(r#"{"apps.list":"rust"}"#),
+            "no Rust handler for apps.list",
+        ),
+        (file(r#"{"identity.login":"rust"}"#), "stays legacy"),
+        (Some(b"{".to_vec()), "site/dispatch.json is invalid"),
+        (
+            Some(br#"{"managedBy":"daedalus","version":2,"operations":{}}"#.to_vec()),
+            "unknown version",
+        ),
+    ] {
+        let e = web.dispatch.reload(bytes, |_| true).unwrap_err();
+        assert!(e.contains(error), "{e}");
+        assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+        let view = serde_json::to_value(dispatch::view(&web)).unwrap();
+        assert!(view["reloadError"].as_str().unwrap().contains(error));
+    }
+    // No file is the empty table: every operation back with the app.
+    web.dispatch.reload(None, |_| true).unwrap();
+    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    let view = serde_json::to_value(dispatch::view(&web)).unwrap();
+    assert_eq!(view["reloadError"], serde_json::Value::Null);
+
+    // An inactive id is listed, flagged and never applied.
+    let inactive = Arc::new(Web {
+        dispatch: dispatch::State::start(
+            r#"{"gaming.factorio.metrics":"rust"}"#,
+            r#"["gaming.factorio.metrics"]"#,
+        )
+        .unwrap(),
+        ..Arc::into_inner(fixture(env::temp_dir().join("absent-node.sock"))).unwrap()
+    });
+    let view = serde_json::to_value(dispatch::view(&inactive)).unwrap();
+    assert_eq!(view["operations"][0]["inactive"], true);
     assert_eq!(view["operations"][0]["pending"], false);
 
     // The checkout's file, as an Apply would read it.
