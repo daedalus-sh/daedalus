@@ -231,10 +231,18 @@ async fn compared(
     let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
         .await
         .unwrap_or(Err(operations::OpError::Failed));
+    let body = rust
+        .as_ref()
+        .ok()
+        .and_then(|value| operations::envelope(&msg.request_id, value).ok());
     let verdict = operations::verdict(&msg.id, &reply, &msg.request_id, rust);
     crate::service::comparisons::record(&msg.id, verdict);
     if verdict == "match" {
         tracing::info!(operation = %msg.id, verdict, "dispatch comparison");
+    } else if let (Some(body), "mismatch") = (body, verdict) {
+        // Where, never what: paths and kinds, no value of either side.
+        let at = operations::differences(&body, &reply);
+        tracing::warn!(operation = %msg.id, verdict, at = %at, "dispatch comparison");
     } else {
         tracing::warn!(operation = %msg.id, verdict, "dispatch comparison");
     }

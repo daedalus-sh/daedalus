@@ -317,6 +317,97 @@ pub(super) fn parse_zone_tab(body: &str) -> Vec<String> {
     names
 }
 
+/// The most places a mismatch line names.
+const DIFFERENCES: usize = 6;
+/// Where a mismatched pair parts, as paths below the envelope
+/// (`value.machines[2].sync`, `value (key order)`), at most `DIFFERENCES`
+/// of them: key names, indices and kinds only, never a value, so the log can
+/// say where without saying what. All of them, not the first: a field the
+/// operation's own masking forgives may come before the one that failed.
+pub(super) fn differences(rust: &[u8], legacy: &[u8]) -> String {
+    use super::reports::parse;
+    let side = |b: &[u8]| std::str::from_utf8(b).ok().and_then(parse);
+    let (Some(a), Some(b)) = (side(rust), side(legacy)) else {
+        return "a body is no JSON".into();
+    };
+    let mut found = Vec::new();
+    walk(&a, &b, "", &mut found);
+    if found.is_empty() {
+        return "none once parsed (spacing or number form)".into();
+    }
+    found.join(", ")
+}
+fn walk(a: &super::reports::J, b: &super::reports::J, at: &str, found: &mut Vec<String>) {
+    use super::reports::J;
+    if found.len() >= DIFFERENCES {
+        return;
+    }
+    let here = || {
+        if at.is_empty() {
+            "the body".to_owned()
+        } else {
+            at.to_owned()
+        }
+    };
+    let kind = |v: &J| match v {
+        J::Null => "null",
+        J::Bool(_) => "boolean",
+        J::Num(_) => "number",
+        J::Str(_) => "string",
+        J::Arr(_) => "array",
+        J::Obj(_) => "object",
+    };
+    match (a, b) {
+        (J::Obj(x), J::Obj(y)) => {
+            let path = |k: &[u16]| {
+                let name = String::from_utf16_lossy(k);
+                if at.is_empty() {
+                    name
+                } else {
+                    format!("{at}.{name}")
+                }
+            };
+            for (k, v) in x {
+                match y.iter().find(|(l, _)| l == k) {
+                    Some((_, w)) => walk(v, w, &path(k), found),
+                    None => found.push(format!("{} (Rust only)", path(k))),
+                }
+            }
+            for (k, _) in y.iter().filter(|(k, _)| !x.iter().any(|(l, _)| l == k)) {
+                found.push(format!("{} (Node only)", path(k)));
+            }
+            let shared = |m: &[(Vec<u16>, J)], o: &[(Vec<u16>, J)]| {
+                m.iter()
+                    .filter(|(k, _)| o.iter().any(|(l, _)| l == k))
+                    .map(|(k, _)| k.clone())
+                    .collect::<Vec<_>>()
+            };
+            if shared(x, y) != shared(y, x) {
+                found.push(format!("{} (key order)", here()));
+            }
+        }
+        (J::Arr(x), J::Arr(y)) => {
+            for (i, (v, w)) in x.iter().zip(y).enumerate() {
+                walk(v, w, &format!("{at}[{i}]"), found);
+            }
+            if x.len() != y.len() {
+                found.push(format!(
+                    "{} (length {} vs Node's {})",
+                    here(),
+                    x.len(),
+                    y.len()
+                ));
+            }
+        }
+        _ if a == b => {}
+        _ if kind(a) != kind(b) => {
+            found.push(format!("{} ({} vs Node's {})", here(), kind(a), kind(b)));
+        }
+        _ => found.push(here()),
+    }
+    found.truncate(DIFFERENCES);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,6 +502,24 @@ mod tests {
             "rust-refused-input"
         );
         assert_eq!(verdict(id, node, "r", Err(OpError::Failed)), "rust-failed");
+    }
+
+    #[test]
+    fn a_mismatch_says_where_and_never_what() {
+        let rust = br#"{"value":{"a":[1,2],"b":"secret-r","c":null,"r":1,"o":{"x":1,"y":2}}}"#;
+        let node = br#"{"value":{"a":[1,3,4],"b":"secret-n","c":"s","n":1,"o":{"y":2,"x":1}}}"#;
+        let at = differences(rust, node);
+        assert_eq!(
+            at,
+            "value.a[1], value.a (length 2 vs Node's 3), value.b, \
+             value.c (null vs Node's string), value.r (Rust only), value.o (key order)"
+        );
+        assert!(!at.contains("secret"));
+        assert_eq!(
+            differences(br#"{"a":1.0}"#, br#"{"a":1}"#),
+            "none once parsed (spacing or number form)"
+        );
+        assert_eq!(differences(b"{", b"{}"), "a body is no JSON");
     }
 
     #[test]
