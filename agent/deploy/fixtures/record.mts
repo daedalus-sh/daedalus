@@ -538,6 +538,8 @@ const scenarios: [string, Scenario][] = [
   ['push replayed under a new id', { fake: world(), requests: [{ event: 'push', body: push() }, { event: 'push', delivery: DELIVERY(2), body: push() }] }],
   ['newer push supersedes', { fake: world(), requests: [{ event: 'push', body: push() }, { event: 'push', delivery: DELIVERY(2), body: push({ after: SHA('3') }) }] }],
   ['delayed older push after newer', { fake: world(), requests: [{ event: 'push', delivery: DELIVERY(2), body: push({ after: SHA('3') }) }, { event: 'push', body: push() }] }],
+  // The same, as a real branch moves it: 1 → 2, then 2 → 3, the second delivered first.
+  ['delayed older push in a chain', { fake: world(), requests: [{ event: 'push', delivery: DELIVERY(2), body: push({ before: SHA('2'), after: SHA('3') }) }, { event: 'push', body: push() }] }],
   ['push already running', { fake: world({ builds: [{ ...row({ id: bid(9), sha: SHA('2'), state: 'building' }) }] }), requests: [{ event: 'push', body: push() }] }],
   ['push already built', { fake: world({ builds: [{ ...row({ id: bid(9), sha: SHA('2'), state: 'succeeded' }) }] }), requests: [{ event: 'push', body: push() }] }],
   ['push no identity', { fake: world({ identity: null }), requests: [{ event: 'push', body: push() }] }],

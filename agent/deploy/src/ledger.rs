@@ -63,8 +63,14 @@ CREATE TABLE IF NOT EXISTS deploy_deliveries (
   event TEXT NOT NULL,
   action TEXT,
   outcome TEXT NOT NULL,
-  received_at INTEGER NOT NULL
+  received_at INTEGER NOT NULL,
+  -- A push's move of its branch, kept to order a late delivery (older_than_live).
+  repo_id INTEGER,
+  git_ref TEXT,
+  before_sha TEXT,
+  after_sha TEXT
 ) STRICT;
+CREATE INDEX IF NOT EXISTS deploy_deliveries_branch ON deploy_deliveries (repo_id, git_ref);
 CREATE TABLE IF NOT EXISTS deploy_requests (
   principal TEXT NOT NULL,
   operation TEXT NOT NULL,
@@ -108,7 +114,22 @@ pub struct DeliveryRecord {
     pub event: String,
     pub action: Option<String>,
     pub outcome: String,
+    /// A push's move of its branch, whatever was decided for it.
+    pub edge: Option<PushEdge>,
 }
+
+/// One push: the repository's branch moved from `before` to `after`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushEdge {
+    pub repo_id: i64,
+    pub git_ref: String,
+    pub before: String,
+    pub after: String,
+}
+
+/// The most recorded moves one ordering question reads.
+const CHAIN_LIMIT: i64 = 10_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -356,14 +377,19 @@ impl Ledger {
             return Ok(Recorded::Duplicate { outcome });
         }
         tx.execute(
-            "INSERT INTO deploy_deliveries (id, event, action, outcome, received_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO deploy_deliveries
+               (id, event, action, outcome, received_at, repo_id, git_ref, before_sha, after_sha)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 delivery.id,
                 delivery.event,
                 delivery.action,
                 delivery.outcome,
-                now
+                now,
+                delivery.edge.as_ref().map(|e| e.repo_id),
+                delivery.edge.as_ref().map(|e| &e.git_ref),
+                delivery.edge.as_ref().map(|e| &e.before),
+                delivery.edge.as_ref().map(|e| &e.after),
             ],
         )?;
         let mut outcome = delivery.outcome.clone();
@@ -488,6 +514,36 @@ impl Ledger {
         )?;
         write_row(&tx, r)?;
         tx.commit()
+    }
+
+    /// Whether `push` is behind a build of its lane that is queued or
+    /// running, by the branch moves recorded from earlier deliveries (an
+    /// explained difference from Node, which lets any later delivery
+    /// supersede: see `older_than`). False whenever the record cannot prove
+    /// it, so a gap in the deliveries behaves as Node does.
+    pub fn older_than_live(&self, app_id: &str, lane: Lane, push: &PushEdge) -> Result<bool> {
+        let live: Vec<String> = select(
+            &self.db,
+            &format!("WHERE app_id = ?1 AND lane = ?2 AND (state = 'queued' OR state IN {ACTIVE})"),
+            params![app_id, word(lane)],
+        )?
+        .into_iter()
+        .map(|b| b.sha)
+        .collect();
+        if live.is_empty() {
+            return Ok(false);
+        }
+        let mut stmt = self.db.prepare(
+            "SELECT before_sha, after_sha FROM deploy_deliveries
+             WHERE repo_id = ?1 AND git_ref = ?2 AND before_sha IS NOT NULL
+             ORDER BY received_at DESC LIMIT ?3",
+        )?;
+        let edges = stmt
+            .query_map(params![push.repo_id, push.git_ref, CHAIN_LIMIT], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(live.iter().any(|sha| older_than(push, sha, &edges)))
     }
 
     pub fn get_build(&self, id: &str) -> Result<Option<BuildRow>> {
@@ -691,6 +747,41 @@ impl Ledger {
             params![older_than],
         )
     }
+}
+
+/// Every commit the branch stood at before it stood at `head`, by the
+/// recorded moves (before → after) followed backwards.
+fn behind(head: &str, edges: &[(String, String)]) -> std::collections::HashSet<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo = vec![head.to_owned()];
+    while let Some(sha) = todo.pop() {
+        for (before, after) in edges {
+            if *after == sha && seen.insert(before.clone()) {
+                todo.push(before.clone());
+            }
+        }
+    }
+    seen
+}
+
+/// Whether the push (before → after) moved its branch to a commit the branch
+/// had already left by the time it reached `live`: the late delivery of an
+/// older push.
+///
+/// The order is the branch's own: each push names the head it replaced
+/// (`before`), so the recorded moves form the branch's history. GitHub gives
+/// deliveries no sequence number, and a committer's timestamp is written by
+/// the committer (a skewed clock, a rebase, a deliberate force push back to
+/// an older commit all break it), so neither is used. The push is older when
+/// its `after` lies behind `live`, and `live` neither is nor lies behind the
+/// push's `before`: a branch that came round to the same commits again (a
+/// force push back, then forward) is not proof of order. Anything the record
+/// does not prove is not older, and is decided as Node decides it.
+pub fn older_than(push: &PushEdge, live: &str, edges: &[(String, String)]) -> bool {
+    if push.after == live || push.before == live {
+        return false;
+    }
+    behind(live, edges).contains(&push.after) && !behind(&push.before, edges).contains(live)
 }
 
 fn write_row(tx: &Connection, r: &BuildRow) -> Result<()> {

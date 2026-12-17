@@ -13,6 +13,7 @@ use daedalus_deploy::dispatch::AppBuildFacts;
 use daedalus_deploy::ledger::{DeliveryRecord, Ledger, NewBuild, Recorded, RequestKey};
 use daedalus_deploy::queue::{BuildRow, EnqueueIntent};
 use daedalus_deploy::scheduler::{run_tick, BuildHost, Follow, HostStatus, SchedulerState, Start};
+use daedalus_deploy::webhook::{handle, VerifiedDelivery};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -50,6 +51,7 @@ fn delivery(n: u32) -> DeliveryRecord {
         event: "push".into(),
         action: None,
         outcome: "queueing".into(),
+        edge: None,
     }
 }
 fn queued(l: &Ledger) -> Vec<BuildRow> {
@@ -109,9 +111,9 @@ fn a_newer_push_supersedes_and_a_delayed_older_one_does_too() {
         l.get_build(&id(1)).unwrap().unwrap().phase,
         "superseded by aaaaaaa".replace('a', "b")
     );
-    // Node's rule, kept: the queue does not know commit order, so a late
-    // delivery of an older sha replaces the newer one (the host refuses a
-    // sha that is not the tip). Pinned here so a change is deliberate.
+    // The queue itself does not know commit order: a later write of an older
+    // sha replaces the newer one, as in Node. The webhook keeps a late
+    // delivery out before it gets here (Ledger::older_than_live, below).
     let late = l
         .insert_or_supersede_queued(&new(3, &sha('a')), T0 + 2)
         .unwrap();
@@ -445,4 +447,223 @@ fn a_manual_deploy_needs_an_image() {
         serde_json::to_value(ok).unwrap(),
         json!({ "app": "widget", "reason": "manual redeploy", "actor": "op" })
     );
+}
+
+// ── a late delivery of an older push (an explained difference from Node) ───
+
+struct OneApp;
+impl daedalus_deploy::webhook::PushReads for OneApp {
+    fn owner_id(&mut self) -> Option<i64> {
+        Some(77)
+    }
+    fn installation_id(&mut self) -> Option<i64> {
+        Some(9001)
+    }
+    fn app_for_repository(
+        &mut self,
+        _id: i64,
+        _name: &str,
+    ) -> Option<(String, daedalus_deploy::push::PushApp)> {
+        Some((
+            "widget".into(),
+            serde_json::from_value(json!({
+                "id": "a1", "githubRepoId": 4242, "buildOnBox": true, "managedInNix": false,
+                "sourceMode": "registry", "buildStrategy": "auto", "buildPublish": "live",
+            }))
+            .unwrap(),
+        ))
+    }
+    fn link_app_repo(&mut self, _app: &str) -> Option<i64> {
+        None
+    }
+}
+
+/// One push delivery, moving main from `before` to `after`.
+fn push_delivery(n: u32, before: char, after: char, forced: bool) -> VerifiedDelivery {
+    serde_json::from_value(json!({
+        "version": 1,
+        "id": format!("0b7e5c3a-1d2f-4e6a-9b8c-{n:012}"),
+        "event": "push", "action": null, "repositoryId": 4242,
+        "push": {
+            "ref": "refs/heads/main", "before": sha(before), "after": sha(after),
+            "deleted": false, "forced": forced,
+            "repository": { "id": 4242, "name": "widget", "full_name": "acme/widget",
+              "default_branch": "main", "fork": false, "owner": { "id": 77, "login": "acme" } },
+            "installation": { "id": 9001 },
+            "head_commit": null, "sender": { "login": "someone" },
+        },
+    }))
+    .unwrap()
+}
+
+/// Deliver each push in turn; the reason each was ignored, or "queued".
+/// A delivery queues one build at most, so its build id is its own number.
+fn deliver(l: &mut Ledger, pushes: &[VerifiedDelivery]) -> Vec<String> {
+    pushes
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let n: u32 = d.id[24..].parse().unwrap();
+            let mut mint = || id(n);
+            let a = handle(d, &mut OneApp, l, &mut mint, T0 + i as i64).unwrap();
+            a.body["reason"]
+                .as_str()
+                .unwrap_or(a.body["status"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect()
+}
+
+fn live_sha(l: &Ledger) -> String {
+    queued(l)[0].sha.clone()
+}
+
+#[test]
+fn a_late_older_push_never_replaces_a_newer_queued_build() {
+    // main moved 1 → 2 → 3; the second push is delivered first.
+    let mut l = Ledger::in_memory().unwrap();
+    let got = deliver(
+        &mut l,
+        &[
+            push_delivery(2, '2', '3', false),
+            push_delivery(1, '1', '2', false),
+        ],
+    );
+    // Node queues the late 2 over 3 (fixtures: "delayed older push in a chain").
+    // With only 2 → 3 recorded, 2 is proved to lie behind 3.
+    assert_eq!(got, ["queued", "older-commit"]);
+    assert_eq!(live_sha(&l), sha('3'));
+    // Its delivery is recorded, ignored, and answers so when repeated.
+    assert_eq!(
+        l.delivery_outcome("0b7e5c3a-1d2f-4e6a-9b8c-000000000001")
+            .unwrap()
+            .as_deref(),
+        Some("ignored:older-commit")
+    );
+}
+
+#[test]
+fn a_late_older_push_never_replaces_a_running_build() {
+    let mut l = Ledger::in_memory().unwrap();
+    deliver(&mut l, &[push_delivery(2, '2', '3', false)]);
+    l.claim_queued(&id(2), T0 + 10).unwrap().unwrap();
+    // Later moves 1 → 2 arrive; the running 3 is newer than both.
+    let got = deliver(&mut l, &[push_delivery(1, '1', '2', false)]);
+    assert_eq!(got, ["older-commit"]);
+    assert!(
+        queued(&l).is_empty(),
+        "nothing queued behind the running build"
+    );
+}
+
+#[test]
+fn order_is_proved_across_a_gap_once_the_missing_push_arrives() {
+    // main moved 1 → 2 → 3 → 4; delivered as 3 → 4, then 1 → 2, then 2 → 3.
+    let mut l = Ledger::in_memory().unwrap();
+    let got = deliver(
+        &mut l,
+        &[
+            push_delivery(3, '3', '4', false),
+            push_delivery(1, '1', '2', false),
+            push_delivery(2, '2', '3', false),
+        ],
+    );
+    // 1 → 2 cannot be placed yet (the move from 2 is missing): decided as
+    // Node decides it, so 2 replaces 4. Once 2 → 3 arrives, 3 is behind
+    // nothing queued (2 is), so it queues; the branch's head 4 is what the
+    // host's tip check and a later push restore (the card's "compare
+    // intended branch heads after outages").
+    assert_eq!(got, ["queued", "queued", "queued"]);
+    // With 2 → 3 delivered before 1 → 2, the late 1 → 2 is placed.
+    let mut l = Ledger::in_memory().unwrap();
+    let got = deliver(
+        &mut l,
+        &[
+            push_delivery(3, '3', '4', false),
+            push_delivery(2, '2', '3', false),
+            push_delivery(1, '1', '2', false),
+        ],
+    );
+    assert_eq!(got, ["queued", "older-commit", "older-commit"]);
+    assert_eq!(live_sha(&l), sha('4'));
+}
+
+#[test]
+fn a_force_push_back_to_an_older_commit_is_newer() {
+    // 1 → 2 → 3, then force pushed back 3 → 2: the rollback is the newest
+    // push even though its commit is older.
+    let mut l = Ledger::in_memory().unwrap();
+    let got = deliver(
+        &mut l,
+        &[
+            push_delivery(1, '1', '2', false),
+            push_delivery(2, '2', '3', false),
+            push_delivery(3, '3', '2', true),
+        ],
+    );
+    assert_eq!(got, ["queued", "queued", "queued"]);
+    assert_eq!(live_sha(&l), sha('2'));
+    // Forward again 2 → 3: the cycle proves no order, so it is newer, as in Node.
+    let got = deliver(&mut l, &[push_delivery(4, '2', '3', false)]);
+    assert_eq!(got, ["queued"]);
+    assert_eq!(live_sha(&l), sha('3'));
+}
+
+#[test]
+fn a_late_delivery_of_the_force_push_itself_is_placed() {
+    // 1 → 2 → 3, 3 → 2 forced, then 2 → 5; the forced push arrives last.
+    let mut l = Ledger::in_memory().unwrap();
+    let got = deliver(
+        &mut l,
+        &[
+            push_delivery(1, '1', '2', false),
+            push_delivery(2, '2', '3', false),
+            push_delivery(4, '2', '5', false),
+            push_delivery(3, '3', '2', true),
+        ],
+    );
+    assert_eq!(got, ["queued", "queued", "queued", "older-commit"]);
+    assert_eq!(live_sha(&l), sha('5'));
+}
+
+#[test]
+fn ordering_is_per_repository_and_branch() {
+    use daedalus_deploy::ledger::{older_than, PushEdge};
+    let edges = vec![(sha('2'), sha('3'))];
+    let late = PushEdge {
+        repo_id: 4242,
+        git_ref: "refs/heads/main".into(),
+        before: sha('1'),
+        after: sha('2'),
+    };
+    assert!(older_than(&late, &sha('3'), &edges));
+    assert!(
+        !older_than(&late, &sha('3'), &[]),
+        "nothing recorded proves nothing"
+    );
+    // Only this repository's branch is read: another repository's moves are
+    // not in the edges older_than_live passes.
+    let mut l = Ledger::in_memory().unwrap();
+    let mut other = push_delivery(9, '2', '3', false);
+    other.push.as_mut().unwrap().repository.id = 5;
+    l.record_delivery(
+        &DeliveryRecord {
+            id: other.id.clone(),
+            event: "push".into(),
+            action: None,
+            outcome: "ignored:no-app".into(),
+            edge: Some(PushEdge {
+                repo_id: 5,
+                git_ref: "refs/heads/main".into(),
+                before: sha('2'),
+                after: sha('3'),
+            }),
+        },
+        None,
+        T0,
+    )
+    .unwrap();
+    l.insert_or_supersede_queued(&new(1, &sha('3')), T0)
+        .unwrap();
+    assert!(!l.older_than_live("a1", Lane::Main, &late).unwrap());
 }

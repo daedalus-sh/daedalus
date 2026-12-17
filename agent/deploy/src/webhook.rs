@@ -5,7 +5,7 @@
 //! decides from reads, then records the delivery and the queue decision in
 //! one transaction before it answers.
 use crate::builds::Lane;
-use crate::ledger::{DeliveryRecord, Ledger, NewBuild, Recorded};
+use crate::ledger::{DeliveryRecord, Ledger, NewBuild, PushEdge, Recorded};
 use crate::push::{
     already_handled, event_kind, route_push, ActiveBuild, BuildIntent, EventKind, Ignore, PushApp,
     PushContext, PushEvent, PushRoute,
@@ -128,8 +128,22 @@ fn plan_push(
     if let Some(skip) = already_handled(&intent, &active, last.as_ref().map(|b| b.sha.as_str())) {
         return Ok(ignored(&skip.word()));
     }
+    // An explained difference from Node, which lets any later delivery
+    // supersede: a late one never replaces a newer build of the lane.
+    if ledger.older_than_live(&intent.app_id, intent.lane, &edge(push))? {
+        return Ok(ignored(&Ignore::OlderCommit.word()));
+    }
     let app = found.map(|(name, _)| name).unwrap_or_default();
     Ok(Plan::Queue { app, intent })
+}
+
+fn edge(push: &PushEvent) -> PushEdge {
+    PushEdge {
+        repo_id: push.repository.id,
+        git_ref: push.git_ref.clone(),
+        before: push.before.clone(),
+        after: push.after.clone(),
+    }
 }
 
 fn plan(
@@ -212,6 +226,7 @@ pub fn handle(
         event: d.event.clone(),
         action: d.action.clone(),
         outcome,
+        edge: d.push.as_ref().map(edge),
     };
     Ok(
         match ledger.record_delivery(&record, build.as_ref(), now)? {

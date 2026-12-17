@@ -277,10 +277,68 @@ fn verified(r: &Value) -> Option<VerifiedDelivery> {
     })
 }
 
+/// The recorded deliveries Rust answers differently, on purpose: what Node
+/// recorded is checked to be what the difference says it is, then what Rust
+/// answers instead.
+fn explained_difference(x: &Value) -> bool {
+    let case = x["case"].as_str().unwrap();
+    if case != "delayed older push in a chain" {
+        return false;
+    }
+    // main moved 1 → 2 → 3 and the second push was delivered first. Node
+    // queues the late 2 over 3, deploying older code; Rust, by the branch
+    // moves it recorded, ignores it (main agent's decision on stream E's
+    // finding 1; Ledger::older_than, tests/ledger.rs).
+    let node = &x["output"];
+    assert_eq!(node["answers"][1]["body"]["status"], "queued");
+    assert_eq!(node["answers"][1]["body"]["superseded"], 1);
+    let fake = &x["input"]["fake"];
+    let mut ledger = Ledger::in_memory().unwrap();
+    let mut world = World(fake);
+    let mut minted = 0;
+    let mut mint = || {
+        minted += 1;
+        format!("00000000-0000-4000-8000-{minted:012}")
+    };
+    let requests = x["input"]["requests"].as_array().unwrap();
+    let first = verified(&requests[0]).unwrap();
+    let a = handle(
+        &first,
+        &mut world,
+        &mut ledger,
+        &mut mint,
+        1_780_000_000_000,
+    )
+    .unwrap();
+    assert_eq!(
+        norm(&a.body),
+        norm(&node["answers"][0]["body"]),
+        "{case} #0"
+    );
+    let late = verified(&requests[1]).unwrap();
+    let a = handle(&late, &mut world, &mut ledger, &mut mint, 1_780_000_000_001).unwrap();
+    assert_eq!(
+        a.body,
+        json!({ "status": "ignored", "reason": "older-commit" }),
+        "{case} #1"
+    );
+    assert_eq!(a.outcome, "ignored:older-commit");
+    assert!(!a.wake);
+    let queued = ledger.queued_builds().unwrap();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].sha, "3".repeat(40));
+    true
+}
+
 #[test]
 fn every_recorded_delivery_replays() {
     let mut ran = 0;
+    let mut explained = 0;
     for x in exchanges().iter().filter(|x| x["op"] == "webhook") {
+        if explained_difference(x) {
+            explained += 1;
+            continue;
+        }
         let case = x["case"].as_str().unwrap();
         let fake = &x["input"]["fake"];
         let mut ledger = Ledger::in_memory().unwrap();
@@ -360,6 +418,7 @@ fn every_recorded_delivery_replays() {
         }
     }
     assert!(ran >= 20, "only {ran} deliveries replayed");
+    assert_eq!(explained, 1, "the explained difference was not recorded");
 }
 
 /// The shape edge encodes (edge/src/webhook.rs reads the same file).

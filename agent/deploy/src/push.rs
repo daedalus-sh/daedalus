@@ -85,6 +85,9 @@ pub enum Ignore {
     InvalidBuildSettings,
     AlreadyRunning,
     AlreadyBuilt,
+    /// Rust only: the late delivery of a push older than a build already
+    /// queued or running for its lane (`Ledger::older_than_live`).
+    OlderCommit,
 }
 
 impl Ignore {
