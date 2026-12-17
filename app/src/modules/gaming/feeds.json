@@ -6,5 +6,8 @@
   "minecraft-monitor": {
     "repo": "itzg/mc-monitor",
     "notesWhenUnknown": true
+  },
+  "factorio": {
+    "repo": "OpenFactorioServerManager/factorio-server-manager"
   }
 }

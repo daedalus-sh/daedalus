@@ -67,5 +67,17 @@
   },
   "railpack": {
     "repo": "railwayapp/railpack"
+  },
+  "matrix-mcp": {
+    "repo": "daedalus-sh/matrix-bridge-mcp",
+    "branch": "main"
+  },
+  "proton-mcp": {
+    "repo": "daedalus-sh/proton-bridge-mcp",
+    "branch": "main"
+  },
+  "daedalus-edge": {
+    "repo": "daedalus-sh/daedalus",
+    "branch": "main"
   }
 }

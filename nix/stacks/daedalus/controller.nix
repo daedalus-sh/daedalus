@@ -496,12 +496,22 @@ in
     fleet.internalBridges =
       lib.optional privateWeb "iso-daedalus-compare" ++ lib.optional metricsReader "daedalus-metrics";
     fleet.logStacks.daedalus = edgeContainers;
-    fleet.manualPins.daedalus-edge = {
-      inherit (edge) version;
-      containers = edgeContainers;
-      pinnedIn = "agent/edge/Cargo.toml";
-      note = "The private service adapter moves with the engine.";
-    };
+    # The adapter has no release of its own: its Cargo version names no
+    # change. It is compared as the engine commit it was built from, on the
+    # engine's main; an engine read from a path names none, and the row
+    # keeps the package version with no source.
+    fleet.manualPins.daedalus-edge =
+      let
+        rev = config.fleet.daedalus.engineRevision;
+      in
+      {
+        version = if rev == null then edge.version else rev;
+        upstream = lib.mkIf (rev != null) "daedalus-sh/daedalus";
+        branch = lib.mkIf (rev != null) "main";
+        containers = edgeContainers;
+        pinnedIn = "agent/edge/Cargo.toml";
+        note = "The private service adapter moves with the engine.";
+      };
     # The metrics reader dials Prometheus (prometheus:9090) and Loki
     # (loki:3100) and nothing else, so it sits on its own internal bridge
     # with the two of them: no route out, no other neighbour. Their own

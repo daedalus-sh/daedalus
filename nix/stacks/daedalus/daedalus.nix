@@ -239,6 +239,18 @@ in
     '';
   };
 
+  options.fleet.daedalus.engineRevision = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = ''
+      The engine commit this configuration locks, set by `lib.mkHost` from
+      the engine flake; null for an engine read from a path (an override),
+      which names no commit. The engine's own components that carry no
+      release of their own (the service adapter, `daedalus-edge`) are
+      compared as this commit on the engine's `main`.
+    '';
+  };
+
   options.fleet.daedalus.image = lib.mkOption {
     type = lib.types.str;
     default = "ghcr.io/daedalus-sh/daedalus:${appVersion}";

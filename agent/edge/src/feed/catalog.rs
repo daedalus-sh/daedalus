@@ -294,6 +294,20 @@ mod manual_tests {
             manual_binding(&all, "berriai/litellm-pgvector", Some("main")).unwrap(),
             "litellm-pgvector"
         );
+        // Our own repos with no releases, and the engine: commits on main.
+        for (repo, id) in [
+            ("daedalus-sh/proton-bridge-mcp", "proton-mcp"),
+            ("daedalus-sh/matrix-bridge-mcp", "matrix-mcp"),
+            ("daedalus-sh/daedalus", "daedalus-edge"),
+        ] {
+            assert_eq!(manual_binding(&all, repo, Some("main")).unwrap(), id);
+            assert!(manual_binding(&all, repo, None).is_err());
+        }
+        // The ofsm container is curated by its own name.
+        assert_eq!(
+            curated().unwrap()["factorio"].repo,
+            "OpenFactorioServerManager/factorio-server-manager"
+        );
         for (repo, branch) in [
             ("nodejs/node", Some("main")),
             ("BerriAI/litellm-pgvector", None),

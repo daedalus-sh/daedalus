@@ -64,6 +64,7 @@ lib.nixosSystem {
       fleet.site.source = site;
       networking.hostName = hostName;
       system.configurationRevision = revision;
+      fleet.daedalus.engineRevision = engine.rev or null;
     }
   ]
   ++ private.imports
