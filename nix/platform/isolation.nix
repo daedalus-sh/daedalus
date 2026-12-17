@@ -78,6 +78,9 @@ let
   # Every such bridge must have exactly the declared two participants.
   links = cfg.privateExitLinks;
   forClient = id: lib.attrNames (lib.filterAttrs (_: link: link.reader == id) links);
+  # A fixed-code reader's own bridge to an isolated app (`isolatedReaders`):
+  # guarded with the app's subnets, and the one other bridge it may sit on.
+  readersOf = id: lib.attrNames (lib.filterAttrs (_: link: link.service == id) cfg.isolatedReaders);
   guarded = lib.concatLists (
     lib.mapAttrsToList (
       n: w:
@@ -85,7 +88,7 @@ let
         app = n;
         inherit bridge;
         subnet = cfg.bridgeSubnets.${bridge} or "unpinned";
-      }) ([ (isoBridge n) ] ++ forClient w.serviceName)
+      }) ([ (isoBridge n) ] ++ forClient w.serviceName ++ readersOf w.serviceName)
     ) isolatedApps
   );
   members =
@@ -168,6 +171,31 @@ in
     default = { };
     description = "Pairwise internal bridges contributed by exit-links.";
   };
+  options.fleet.isolatedReaders = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          reader = lib.mkOption {
+            type = lib.types.str;
+            description = "The reader's run: fixed code that never sends an identity header.";
+          };
+          service = lib.mkOption {
+            type = lib.types.str;
+            description = "The isolated app's `serviceName`.";
+          };
+        };
+      }
+    );
+    default = { };
+    description = ''
+      Pairwise internal bridges (by name) on which one fixed-code reader
+      reads an isolated app directly, with that app's own key: pinned,
+      internal, exactly the two members, and guarded with the app's subnets.
+      The app trusts an identity header on its bridges, so the reader is
+      only ever code whose requests carry none (the control plane's services
+      reader, whose tests assert it).
+    '';
+  };
   config = {
     assertions =
       lib.mapAttrsToList (name: backend: {
@@ -197,6 +225,18 @@ in
           );
         message = "Private VPN link ${bridge} requires an exclusive pinned internal reader/owner pair with a named service.";
       }) links
+      ++ lib.mapAttrsToList (bridge: link: {
+        assertion =
+          cfg.bridgeSubnets ? ${bridge}
+          && builtins.elem bridge cfg.internalBridges
+          && lib.any (w: w.serviceName == link.service) (lib.attrValues isolatedApps)
+          &&
+            members bridge == lib.sort builtins.lessThan [
+              link.reader
+              link.service
+            ];
+        message = "Isolated reader link ${bridge} requires a pinned internal bridge holding ${link.reader} and the isolated ${link.service} alone.";
+      }) cfg.isolatedReaders
       ++ (lib.mapAttrsToList (n: _: {
         assertion = cfg.bridgeSubnets ? ${isoBridge n};
         message = ''
@@ -220,9 +260,9 @@ in
       ++ (lib.mapAttrsToList (
         n: w:
         let
-          others = lib.subtractLists ([ (isoBridge n) ] ++ forClient w.serviceName) (
-            map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ])
-          );
+          others = lib.subtractLists (
+            [ (isoBridge n) ] ++ forClient w.serviceName ++ readersOf w.serviceName
+          ) (map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ]));
         in
         {
           assertion = (w.isolated && w.serviceName != null && !w.proxyProof) -> others == [ ];

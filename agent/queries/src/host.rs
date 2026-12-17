@@ -16,7 +16,9 @@ pub const BODY: usize = 2 * 1024 * 1024;
 /// The router's page, at most.
 pub const PAGE: usize = 512 * 1024;
 /// A kept string longer than this is cut out (`null`).
-const TEXT: usize = 256;
+pub(crate) const TEXT: usize = 256;
+/// A kept prose string (a rule's summary) longer than this is cut out.
+const PROSE: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Read {
@@ -51,15 +53,22 @@ pub const ALL: [Read; 12] = [
 ];
 
 /// What a projection keeps of an answer.
-enum Shape {
+pub(crate) enum Shape {
     Num,
     Str,
+    Bool,
     /// A JSON object with these keys, each kept when present and of its shape.
     Obj(&'static [(&'static str, Shape)]),
     /// An array of one shape; elements of another shape are dropped.
     List(&'static Shape),
     /// An object of numbers under any key (`query_types`).
     Counts,
+    /// A longer string (prose the page shows whole).
+    Prose,
+    /// An array cut to its first element of this shape (`alerts?.[0]`).
+    First(&'static Shape),
+    /// An array, kept as its length alone (`contacts?.length`).
+    Len,
 }
 use Shape::*;
 
@@ -216,7 +225,7 @@ impl Read {
 }
 
 /// `value` cut to `shape`, or `None` where it is of another type.
-fn keep(value: &Value, shape: &Shape) -> Option<Value> {
+pub(crate) fn keep(value: &Value, shape: &Shape) -> Option<Value> {
     match (shape, value) {
         (Num, Value::Number(_)) => Some(value.clone()),
         (Str, Value::String(s)) if s.len() <= TEXT => Some(value.clone()),
@@ -232,6 +241,16 @@ fn keep(value: &Value, shape: &Shape) -> Option<Value> {
         (List(shape), Value::Array(items)) => Some(Value::Array(
             items.iter().filter_map(|i| keep(i, shape)).collect(),
         )),
+        (Bool, Value::Bool(_)) => Some(value.clone()),
+        (Prose, Value::String(s)) if s.len() <= PROSE => Some(value.clone()),
+        (First(shape), Value::Array(items)) => Some(Value::Array(
+            items
+                .iter()
+                .find_map(|i| keep(i, shape))
+                .into_iter()
+                .collect(),
+        )),
+        (Len, Value::Array(items)) => Some(items.len().into()),
         (Counts, Value::Object(o)) => Some(Value::Object(
             o.iter()
                 .filter(|(k, v)| k.len() <= TEXT && v.is_number())

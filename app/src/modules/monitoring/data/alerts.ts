@@ -1,6 +1,6 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { type DeliveryRead, loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
 import { basicAuth, getJson } from '../../../lib/http'
@@ -43,22 +43,27 @@ type GrafanaRule = {
  * and would report "0 alerts" on a box with thirty.
  */
 export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
-  const h = {
-    headers: { Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')) },
-  }
+  // While the controller fills `monitoring.alerts.grafana` (its services
+  // reader, with Grafana's login), Grafana is not read here: each read is
+  // what a failed one gives, which the controller's fill replaces.
+  const owned = controllerInput('monitoring.alerts.grafana')
+  const grafana = <T>(path: string) =>
+    owned
+      ? Promise.resolve(null)
+      : getJson<T>(`http://grafana:3000${path}`, {
+          headers: {
+            Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')),
+          },
+        })
 
   const delegated = ctx.prom.controllerMetric === 'alert-mail'
   const [body, stats, contacts, health, mail] = await Promise.all([
-    getJson<{ data?: { groups?: { file?: string; name?: string; rules?: GrafanaRule[] }[] } }>(
-      'http://grafana:3000/api/prometheus/grafana/api/v1/rules',
-      h,
+    grafana<{ data?: { groups?: { file?: string; name?: string; rules?: GrafanaRule[] }[] } }>(
+      '/api/prometheus/grafana/api/v1/rules',
     ),
-    getJson<{ dashboards?: number; datasources?: number }>(
-      'http://grafana:3000/api/admin/stats',
-      h,
-    ),
-    getJson<unknown[]>('http://grafana:3000/api/v1/provisioning/contact-points', h),
-    getJson<{ version?: string }>('http://grafana:3000/api/health', h),
+    grafana<{ dashboards?: number; datasources?: number }>('/api/admin/stats'),
+    grafana<unknown[]>('/api/v1/provisioning/contact-points'),
+    grafana<{ version?: string }>('/api/health'),
     loadMailRelay(ctx, delegated),
   ])
 
@@ -77,7 +82,7 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
   // publishes them interleaved by date: 13.1.3, then 13.0.6, then 12.4.8. A box
   // on 13.x compared against the flat list is told it is behind a 12.x patch,
   // which is not an upgrade in any sense.
-  const gap = await monitoringGap('grafana', health?.version ?? null)
+  const gap = owned ? EMPTY_GAP : await monitoringGap('grafana', health?.version ?? null)
 
   return {
     gap,

@@ -84,6 +84,8 @@
         "network.dns.served" = "both";
         "monitoring.jobs.version" = "both";
         "monitoring.alerts.mcp" = "both";
+        "monitoring.jobs.checks" = "both";
+        "monitoring.alerts.grafana" = "both";
         "monitoring.probes.version" = "both";
         "monitoring.logs.alloy" = "both";
         "monitoring.logs.build.loki" = "both";

@@ -17,6 +17,7 @@
   lib,
   pkgs,
   mkRootlessContainer,
+  mkSecretRender,
   hostUid,
   ...
 }:
@@ -81,6 +82,7 @@ let
     builtins.elem (sourceOf input) [
       "feed"
       "metrics+feed"
+      "services+feed"
     ];
   inputSocket =
     input:
@@ -93,6 +95,8 @@ let
       "${feedsDir}/feed.sock"
     else if source == "host" then
       (if hostReachable input then "${hostDir}/host.sock" else "disabled")
+    else if readsServices input then
+      (if servicesReachable input then "${servicesDir}/services.sock" else "disabled")
     else if reachable input then
       metricsDir + "/metrics.sock"
     else
@@ -134,6 +138,62 @@ let
     else
       config.fleet.modules.pihole.enable;
   hostReader = lib.any (input: sourceOf input == "host" && hostReachable input) activeInputs;
+  # The services reader (agent/edge/src/services.rs): healthchecks and
+  # Grafana, each read with its own key on an internal bridge the services
+  # it reads share with it alone. Each input names the service it reads (a
+  # module and its container); an input whose service this host does not
+  # run is disabled, and a service no active input reads does not join, so
+  # never recreates. The keys are rendered below, one file each, readable by
+  # the reader's uid alone.
+  servicesDir = "/run/daedalus-services-ipc";
+  servicesBinding = "/run/daedalus-services-binding";
+  servicesUser = adapter "services";
+  servicesOf = {
+    "monitoring.jobs.checks" = {
+      module = "healthchecks";
+      container = "healthchecks";
+    };
+    "monitoring.alerts.grafana" = {
+      module = "monitoring";
+      container = "grafana";
+    };
+  };
+  # The bridge each service is read on. healthchecks is isolated (it signs
+  # in whoever X-Forwarded-Email names), so it shares no bridge with another
+  # service: a pinned pair bridge of its own with the reader, guarded with
+  # its private subnet (platform/isolation.nix, `isolatedReaders`).
+  servicesBridge =
+    container: if container == "healthchecks" then "daedalus-services-hc" else "daedalus-services";
+  servicesBridges = lib.unique (map servicesBridge servicesRead);
+  readsServices =
+    input:
+    builtins.elem (sourceOf input) [
+      "services"
+      "services+feed"
+    ];
+  servicesReachable =
+    input:
+    readsServices input
+    && servicesOf ? ${input}
+    && config.fleet.modules.${servicesOf.${input}.module}.enable
+    && (config.sops.secrets ? daedalus-service-keys);
+  servicesRead = lib.unique (
+    map (input: servicesOf.${input}.container) (lib.filter servicesReachable activeInputs)
+  );
+  servicesReader = servicesRead != [ ];
+  readsService = container: builtins.elem container servicesRead;
+  serviceKeys = config.sops.secrets.daedalus-service-keys.path;
+  # One key file for the reader: rendered as its uid, 0400, never the operator's.
+  serviceKey =
+    name: description: prep: content:
+    mkSecretRender {
+      inherit description prep content;
+      gates = [ "podman-daedalus-services.service" ];
+      dir = servicesBinding;
+      file = "${servicesBinding}/${name}";
+      owner = servicesUser.host;
+      group = servicesUser.host;
+    };
   traefikReader = lib.any (input: readsTraefik input && reachable input) activeInputs;
   promReader = lib.any (input: !(readsTraefik input) && reachable input) activeInputs;
   viewerEnabled = reachable "viewer.loki" && builtins.elem "viewer.loki" selectedMetrics;
@@ -231,7 +291,8 @@ let
   ]
   ++ lib.optional metricsReader "daedalus-metrics"
   ++ lib.optional feedReader "daedalus-feeds"
-  ++ lib.optional indexerComparison "daedalus-indexer";
+  ++ lib.optional indexerComparison "daedalus-indexer"
+  ++ lib.optional servicesReader "daedalus-services";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -447,6 +508,7 @@ in
         "metrics"
         "indexer"
         "feeds"
+        "services"
       ]
       (
         name:
@@ -458,6 +520,7 @@ in
               metrics = 64002;
               indexer = 64003;
               feeds = 64004;
+              services = 64005;
             }
             .${name};
           description = ''
@@ -529,6 +592,10 @@ in
       "monitoring.logs.alloy" = "ALLOY_VERSION";
       "monitoring.logs.build.loki" = "LOKI_VERSION";
       "monitoring.metrics.version" = "PROMETHEUS_VERSION";
+      # healthchecks' roster and Grafana's ruler, through the services
+      # reader with each one's key (daily/inputs/services.rs).
+      "monitoring.jobs.checks" = "HEALTHCHECKS_CHECKS";
+      "monitoring.alerts.grafana" = "GRAFANA_ALERTS";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [
@@ -588,6 +655,7 @@ in
     ++ lib.optional indexerComparison (serverDir indexerUser indexerDir)
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
     ++ lib.optional feedReader (serverDir feedsUser feedsDir)
+    ++ lib.optional servicesReader (serverDir servicesUser servicesDir)
     # Root's alone to write; the reader traverses it to its one file.
     ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
@@ -634,7 +702,18 @@ in
       config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24"
     );
     fleet.internalBridges =
-      lib.optional privateWeb "iso-daedalus-compare" ++ lib.optional metricsReader "daedalus-metrics";
+      lib.optional privateWeb "iso-daedalus-compare"
+      ++ lib.optional metricsReader "daedalus-metrics"
+      ++ servicesBridges;
+    # The healthchecks pair bridge's pin: its subnet is guarded, so it is
+    # named (site/network.json, allocations.daedalus-services-hc).
+    fleet.bridgeSubnets.daedalus-services-hc = lib.mkIf (readsService "healthchecks") (
+      config.fleet.allocations.subnet "daedalus-services-hc" "10.89.249.0/24"
+    );
+    fleet.isolatedReaders.daedalus-services-hc = lib.mkIf (readsService "healthchecks") {
+      reader = "daedalus-services";
+      service = "healthchecks";
+    };
     # Traefik serves its API to named source ranges only (modules/traefik
     # apiReaders); unnamed, every read the metrics reader makes there is a
     # 403. So its bridge gets a pinned subnet and that subnet is named.
@@ -685,6 +764,17 @@ in
       (lib.mkIf traefikReader {
         traefik.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
+      # The services reader's bridge: each service an active input reads
+      # joins it, after its own memberships (joining recreates it once).
+      (lib.mkIf servicesReader {
+        daedalus-services.attachments = servicesBridges;
+      })
+      (lib.mkIf (readsService "healthchecks") {
+        healthchecks.attachments = lib.mkAfter [ (servicesBridge "healthchecks") ];
+      })
+      (lib.mkIf (readsService "grafana") {
+        grafana.attachments = lib.mkAfter [ (servicesBridge "grafana") ];
+      })
     ];
     # Keep the condition above each named definition so moduleInventory can
     # attribute the image to its source without interpreting module directives.
@@ -713,6 +803,26 @@ in
             "${pkgs.writeText "prowlarr-peer" "${indexerAddress}:${toString indexerPeer.port}"}:/run/binding/prowlarr-peer:ro"
           ];
           extraOptions = edgeOptions "--check-indexer";
+        };
+      })
+      (lib.mkIf servicesReader {
+        daedalus-services = mkRootlessContainer {
+          inherit (servicesUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--services-reader" ];
+          environment = {
+            # The controller, as this container's user namespace sees it.
+            DAEDALUS_SERVICES_PEER_UID = "0";
+          }
+          // lib.optionalAttrs (readsService "healthchecks") {
+            DAEDALUS_HEALTHCHECKS_HOST = config.fleet.webApps.healthchecks.hostname;
+          };
+          volumes = [
+            "${servicesDir}:/run/queries:rw"
+            "${servicesBinding}:/run/binding:ro"
+          ];
+          extraOptions = edgeOptions "--check-services";
         };
       })
       (lib.mkIf metricsReader {
@@ -859,6 +969,30 @@ in
       }
     ];
 
+    systemd.services.daedalus-services-healthchecks-key = lib.mkIf (readsService "healthchecks") (
+      serviceKey "healthchecks" "Render healthchecks' key for the services reader" ''
+        KEY=$(grep -m1 '^HEALTHCHECKS_API_KEY=' ${serviceKeys} | cut -d= -f2-)
+      '' "$KEY"
+    );
+    systemd.services.daedalus-services-grafana-key = lib.mkIf (readsService "grafana") (
+      serviceKey "grafana" "Render Grafana's login for the services reader" ''
+        U=$(grep -m1 '^GRAFANA_USER=' ${serviceKeys} | cut -d= -f2-)
+        P=$(grep -m1 '^GRAFANA_PASS=' ${serviceKeys} | cut -d= -f2-)
+        test -n "$U"
+        test -n "$P"
+        BASIC=$(printf '%s:%s' "$U" "$P" | base64 -w0)
+        unset U P
+      '' "$BASIC"
+    );
+    systemd.services.podman-daedalus-services = lib.mkIf servicesReader {
+      requires =
+        lib.optional (readsService "healthchecks") "daedalus-services-healthchecks-key.service"
+        ++ lib.optional (readsService "grafana") "daedalus-services-grafana-key.service";
+      after =
+        lib.optional (readsService "healthchecks") "daedalus-services-healthchecks-key.service"
+        ++ lib.optional (readsService "grafana") "daedalus-services-grafana-key.service";
+    };
+
     systemd.services.daedalus-host-reader = lib.mkIf hostReader {
       description = "Daedalus host reader: Pi-hole's API and the router's version stamp, for the controller";
       wantedBy = [ "multi-user.target" ];
@@ -961,6 +1095,7 @@ in
           input: "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${inputSocket input}"
         ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
+        ++ lib.optional servicesReader "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [
           "DAEDALUS_FEED_SOCKET=${feedsDir}/feed.sock"

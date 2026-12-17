@@ -15,6 +15,7 @@ use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
 mod host;
+mod services;
 mod vendors;
 
 pub(super) const HEADER: &str = "x-controller-inputs";
@@ -34,8 +35,9 @@ pub(super) struct Spec {
     /// What it reads through, as `controller-core/catalog/input-sources.json`
     /// says (the evaluation gives it that socket): `metrics`, `feed`,
     /// `metrics+feed` (the metrics socket, and `DAEDALUS_FEED_SOCKET`),
-    /// `local` (a file the controller reads itself) or `host` (the host
-    /// reader, `inputs/host.rs`).
+    /// `local` (a file the controller reads itself), `host` (the host
+    /// reader, `inputs/host.rs`) or `services` (the services reader,
+    /// `inputs/services.rs`; `services+feed` with `DAEDALUS_FEED_SOCKET`).
     source: &'static str,
     /// Fields that are ages at the moment read (they move between the app's
     /// read and the controller's): at `both`, a number within this many
@@ -316,6 +318,35 @@ pub(super) const SPECS: &[Spec] = &[
         source: "host",
         moves: &[("/devices", 500.0)],
         fill: |data, path| Box::pin(host::devices(data, path)),
+    },
+    Spec {
+        id: "monitoring.jobs.checks",
+        module: "monitoring",
+        tab: "jobs",
+        tag: "HEALTHCHECKS_CHECKS",
+        fields: &["/summary", "/checks", "/orphaned", "/jobs"],
+        source: "services",
+        moves: &[("/checks", 60.0), ("/jobs", 60.0)],
+        fill: |data, path| Box::pin(services::jobs(data, path)),
+    },
+    Spec {
+        id: "monitoring.alerts.grafana",
+        module: "monitoring",
+        tab: "alerts",
+        tag: "GRAFANA_ALERTS",
+        fields: &[
+            "/rules",
+            "/firing",
+            "/pending",
+            "/active",
+            "/byFolder",
+            "/grafana",
+            "/delivery/contactPoints",
+            "/gap",
+        ],
+        source: "services+feed",
+        moves: &[],
+        fill: |data, path| Box::pin(services::alerts(data, path)),
     },
     Spec {
         id: "network.wireguard.resolved",
@@ -958,7 +989,16 @@ mod tests {
             .collect();
         assert_eq!(ours, catalog);
         for spec in SPECS {
-            assert!(["metrics", "feed", "metrics+feed", "local", "host"].contains(&spec.source));
+            assert!([
+                "metrics",
+                "feed",
+                "metrics+feed",
+                "local",
+                "host",
+                "services",
+                "services+feed"
+            ]
+            .contains(&spec.source));
         }
     }
     #[test]

@@ -15,6 +15,7 @@ pub mod release;
 mod resources;
 pub mod scope;
 pub mod service;
+pub mod services;
 pub mod summary;
 pub mod targets;
 pub mod traefik;

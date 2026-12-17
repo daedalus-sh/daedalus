@@ -13,6 +13,7 @@ mod observed;
 mod outbound;
 mod registration;
 mod service;
+mod services;
 mod viewer;
 mod wanted;
 mod webhook;
@@ -47,6 +48,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-indexer") {
         return UnixStream::connect(indexer::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-services") {
+        return UnixStream::connect(services::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-feeds") {
         return feed::live::check();
     }
@@ -66,6 +70,7 @@ fn main() -> io::Result<()> {
                 | "--metrics-reader"
                 | "--feed-reader"
                 | "--host-reader"
+                | "--services-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -85,6 +90,8 @@ fn main() -> io::Result<()> {
             feed::live::daemon()
         } else if role.as_deref() == Some("--host-reader") {
             host::daemon()
+        } else if role.as_deref() == Some("--services-reader") {
+            services::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {

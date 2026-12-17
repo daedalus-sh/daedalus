@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts, type JobRun } from '../../../lib/dashboard/host-facts'
@@ -79,9 +80,14 @@ export async function loadJobs(ctx: Ctx): Promise<JobsData> {
   const running = await ownedImage('monitoring.jobs.version', 'healthchecks')
 
   const [body, registry, gap, facts] = await Promise.all([
-    getJson<{ checks?: HcCheck[] }>(`${ctx.hosts.base('healthchecks')}/api/v1/checks/`, {
-      headers: { 'X-Api-Key': ctx.secret('HEALTHCHECKS_API_KEY') },
-    }),
+    // While the controller fills `monitoring.jobs.checks` (its services
+    // reader, with healthchecks' key), the roster is not read here: what a
+    // failed read gives, which the controller's fill replaces.
+    controllerInput('monitoring.jobs.checks')
+      ? Promise.resolve(null)
+      : getJson<{ checks?: HcCheck[] }>(`${ctx.hosts.base('healthchecks')}/api/v1/checks/`, {
+          headers: { 'X-Api-Key': ctx.secret('HEALTHCHECKS_API_KEY') },
+        }),
     monitoredJobsList(),
     // healthchecks numbers its releases with two segments — `v4.2`, `v4.1.1`
     // — so the default three-segment pattern matches none of them and would
