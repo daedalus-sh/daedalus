@@ -3,6 +3,8 @@
 
 import type { ActionOutcome } from './ActionOutcome'
 import type { ActionQueryParams } from './ActionQueryParams'
+import type { ApplyCompare } from './ApplyCompare'
+import type { ApplyComparison } from './ApplyComparison'
 import type { ClaudeRosterGet } from './ClaudeRosterGet'
 import type { ClaudeSessionParams } from './ClaudeSessionParams'
 import type { ClaudeSessionSent } from './ClaudeSessionSent'
@@ -72,6 +74,7 @@ export type Methods = {
   'nodes.set_desired': [SetDesired, SetDesiredOk]
   'nodes.command': [NodeCommandParams, CommandOk]
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
+  'apply.compare': [ApplyCompare, ApplyComparison]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]

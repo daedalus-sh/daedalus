@@ -85,6 +85,7 @@ api_methods! {
     "nodes.set_desired" => NodesSetDesired(SetDesired): SetDesiredOk,
     "nodes.command" => NodesCommand(NodeCommand): CommandOk,
     "controller.rotate" => ControllerRotate(ControllerRotate): ControllerInfo,
+    "apply.compare" => ApplyCompare(ApplyCompare): ApplyComparison,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
@@ -757,6 +758,34 @@ pub struct VerbState {
     pub result: Option<String>,
 }
 
+/// A bounded read-only snapshot on the local controller link. Never
+/// include vault material. The controller never echoes the snapshot.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyCompare {
+    pub snapshot: String,
+}
+
+impl std::fmt::Debug for ApplyCompare {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApplyCompare { .. }")
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyComparison {
+    Match,
+    Invalid,
+    Changed,
+    Site,
+    Blocked,
+    Files,
+    Summary,
+}
+
 /// `root.run`'s parameters: one of the root helper's verbs, its selectors
 /// and, for a verb that takes one, a payload (root/mod.rs, "The run file").
 /// The helper's table is the authority; this side checks only the shape of
@@ -1291,6 +1320,7 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             }),
         ),
         ("controller.rotate", v(&rotating)),
+        ("apply.compare", v(&ApplyComparison::Match)),
         (
             "root.run",
             v(&RootRunOk {

@@ -77,6 +77,7 @@
 //! | `nodes.set_desired`| `SetDesiredOk`: the app's complete approved/revoked set with policies and names `{nodes:[…]}` | `nodes` |
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
+//! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
@@ -411,6 +412,20 @@ impl Api {
                         ApiError::new(ErrorCode::Unsupported, "no session host on this box")
                     })?;
                 to_value(&host.status())
+            }
+            R::ApplyCompare(p) => {
+                self.has(Capability::Controller)?;
+                use daedalus_controller_core::render::shadow::{compare, Difference};
+                use wire::ApplyComparison as Answer;
+                to_value(&match compare(&p.snapshot) {
+                    Ok(()) => Answer::Match,
+                    Err(Difference::Invalid) => Answer::Invalid,
+                    Err(Difference::Changed) => Answer::Changed,
+                    Err(Difference::Site) => Answer::Site,
+                    Err(Difference::Blocked) => Answer::Blocked,
+                    Err(Difference::Files) => Answer::Files,
+                    Err(Difference::Summary) => Answer::Summary,
+                })
             }
             R::RootRun(p) => {
                 self.has(Capability::Root)?;
@@ -931,6 +946,51 @@ mod tests {
         }
         .typed()
         .and_then(|r| api.call(r))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn apply_comparison_requires_controller_and_never_echoes_input() {
+        let cfg: Config = toml::from_str("mode = \"controller\"").unwrap();
+        let shared = Arc::new(Shared::new(
+            cfg.role(),
+            crate::core::facts::Facts::default(),
+            crate::core::state::State::default(),
+            cfg.initial_policy(),
+            crate::util::Shutdown::new(),
+        ));
+        let mut api = Api::new(shared, &cfg);
+        let snapshot = "private-sentinel";
+        let params = serde_json::json!({"snapshot":snapshot});
+        api.capabilities.retain(|c| *c != Capability::Controller);
+        assert_eq!(
+            ask_api(&api, "apply.compare", params.clone())
+                .unwrap_err()
+                .code,
+            ErrorCode::Unsupported
+        );
+        api.capabilities.push(Capability::Controller);
+        assert_eq!(
+            ask_api(&api, "apply.compare", params).unwrap().get(),
+            r#""invalid""#
+        );
+        assert_eq!(
+            ask_api(
+                &api,
+                "apply.compare",
+                serde_json::json!({"snapshot":"{}", "extra":1})
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::BadRequest
+        );
+        assert!(!format!(
+            "{:?}",
+            wire::ApplyCompare {
+                snapshot: snapshot.into()
+            }
+        )
+        .contains(snapshot));
     }
 
     /// `root.run` through a fake helper: the progress lands in the run store

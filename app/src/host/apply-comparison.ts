@@ -1,0 +1,141 @@
+import type { Ctx } from '../core/ctx'
+import type { SiteEdit } from '../core/site'
+import type { NodeForFile } from '../lib/nodes-file'
+import type { AppRecord } from '../lib/repo/apps'
+import type { ApplyComparison } from './controller/generated'
+import { MAX_LINE } from './controller/generated/constants'
+import type { ManifestEntry } from './nix-manifest'
+
+// Private, passive comparison over the existing controller socket. No new
+// file reads or draft lookup. Only currentChanges' inputs are compared.
+export type MachineSnapshot = {
+  rows: NodeForFile[]
+  nodes: 'missing' | 'unreadable' | { read: string }
+}
+type Input = {
+  site: SiteEdit
+  records: AppRecord[]
+  manifest: Map<string, ManifestEntry>
+  secretsMoved: Set<string>
+  machines: MachineSnapshot
+  changed: { name: string; fields: string[] }[]
+}
+export type Candidate = {
+  files: {
+    'README.md': string
+    'daedalus.json': string
+    'apps.json': string
+    'nodes.json': string
+    'site.json'?: string
+  }
+  summary: string
+}
+type Source = 'bar' | 'preview' | 'apply'
+type Outcome = ApplyComparison | 'occupied' | 'oversized' | 'unavailable'
+const pending = new Set<Source>()
+const observed = new Map<string, number>()
+
+function record(source: Source, outcome: Outcome) {
+  // One sample per category per minute on frequently polled previews.
+  // No exception text, names, payloads, actors or hashes in diagnostics.
+  const key = `${source} ${outcome}`
+  const now = Date.now()
+  if (source !== 'apply' && now - (observed.get(key) ?? 0) < 60_000) return
+  observed.set(key, now)
+  console.info(`apply.compare ${key}`)
+}
+
+function project(r: AppRecord) {
+  // Never forward the database row itself or nested storage metadata.
+  return {
+    name: r.name,
+    managedInNix: r.managedInNix,
+    awaitingImage: r.awaitingImage,
+    stage: r.stage,
+    sourceMode: r.sourceMode,
+    deployEnable: r.deployEnable,
+    image: r.image,
+    hostname: r.hostname,
+    postgres: r.postgres,
+    objectStorage: r.objectStorage,
+    litellm: r.litellm,
+    prometheus: r.prometheus,
+    mail: r.mail,
+    authMode: r.authMode,
+    authHealthPath: r.authHealthPath,
+    authIsolated: r.authIsolated,
+    authAllowedGroups: r.authAllowedGroups,
+    authBypassRule: r.authBypassRule,
+    egressContainer: r.egressContainer,
+    egressHostPort: r.egressHostPort,
+    limitCpus: r.limitCpus,
+    limitMemoryMb: r.limitMemoryMb,
+    limitPids: r.limitPids,
+    description: r.description,
+    envVars: r.envVars.map(({ key, value, note }) => ({ key, value, note })),
+    tasks: r.tasks.map(({ taskId, schedule, command, timeoutSec }) => ({
+      taskId,
+      schedule,
+      command,
+      timeoutSec,
+    })),
+    notes: Object.entries(r.notes),
+  }
+}
+
+export function compareApply(
+  { controller }: Pick<Ctx, 'controller'>,
+  source: Source,
+  input: Input,
+  running: string | null,
+  blocked: string | null,
+  candidate?: Candidate,
+): void {
+  // No queue, retries, or coupling to a slow comparison. A busy bar
+  // cannot consume the single slot reserved for the actual Apply.
+  if (pending.has(source)) {
+    record(source, 'occupied')
+    return
+  }
+  pending.add(source)
+  void (async () => {
+    try {
+      if (
+        candidate &&
+        Object.keys(candidate.files).some(
+          (key) =>
+            !['apps.json', 'nodes.json', 'site.json', 'README.md', 'daedalus.json'].includes(key),
+        )
+      )
+        return record(source, 'invalid')
+      const snapshot = JSON.stringify({
+        before: input.site.committed,
+        desired: input.site.desired,
+        records: input.records.map(project),
+        manifest: [...input.manifest.values()],
+        moved: [...input.secretsMoved],
+        rows: input.machines.rows,
+        nodes: input.machines.nodes,
+        running,
+        expected: { changed: input.changed, site: input.site.changes, blocked },
+        candidate: candidate && {
+          summary: candidate.summary,
+          files: JSON.stringify(candidate.files),
+        },
+      })
+      // The API escapes the inner JSON again. Never tear down the shared
+      // connection by sending a line too large for the controller.
+      if (
+        Buffer.byteLength(snapshot) > 512 * 1024 ||
+        Buffer.byteLength(JSON.stringify(snapshot)) + 128 > MAX_LINE
+      )
+        return record(source, 'oversized')
+      const result = await controller.call('apply.compare', { snapshot }, { waitMs: 1000 })
+      record(source, result)
+    } catch {
+      record(source, 'unavailable')
+    } finally {
+      pending.delete(source)
+    }
+  })()
+}

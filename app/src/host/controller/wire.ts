@@ -416,6 +416,17 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   ),
   'nodes.command': reads<Methods['nodes.command'][1]>()(obj({ delivered: bool, queued: bool })),
   'controller.rotate': controllerInfo,
+  'apply.compare': reads<Methods['apply.compare'][1]>()(
+    oneOf({
+      match: true,
+      invalid: true,
+      changed: true,
+      site: true,
+      blocked: true,
+      files: true,
+      summary: true,
+    }),
+  ),
   'root.run': reads<Methods['root.run'][1]>()(
     obj({
       run: str,

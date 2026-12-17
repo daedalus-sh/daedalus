@@ -1,6 +1,7 @@
 import type { Ctx } from '../core/ctx'
 import { siteBarFields } from '../lib/module-switch'
 import type { Result } from '../lib/result'
+import { type Candidate, compareApply, type MachineSnapshot } from './apply-comparison'
 import { defineFlow, defineGate, type FlowOutcome } from './flow'
 
 // The one apply implementation.
@@ -30,12 +31,16 @@ export type ApplyOutcome = FlowOutcome<
   'noop' | 'pending'
 >
 
-type WithCtx = { ctx: Pick<Ctx, 'controller'> }
+type WithCtx = { ctx: Pick<Ctx, 'controller'>; observeRunning?: (phase: string) => void }
 
 // ONE gate for both flows below: they start the same verb, so a secret's Apply
 // and a registry Apply must refuse each other.
 const gate = defineGate({
-  readStatus: async (input: WithCtx) => (await import('./apply')).readApplyStatus(input.ctx),
+  readStatus: async (input: WithCtx) => {
+    const status = await (await import('./apply')).readApplyStatus(input.ctx)
+    if (status.state === 'running') input.observeRunning?.(status.phase)
+    return status
+  },
   running: (inFlight) => `an apply is already running (${inFlight.phase})`,
 })
 /**
@@ -73,7 +78,10 @@ export async function currentChanges() {
   // The machines ride it too: nodes.json is rendered from the nodes table
   // every Apply, and counts as a change when its bytes differ from the
   // committed file — a join, a rename, a provider switched on or off.
-  const nodesFile = await nodesChange()
+  let machines: MachineSnapshot | undefined
+  const nodesFile = await nodesChange((input) => {
+    machines = input
+  })
 
   const changed = [
     ...appChanges,
@@ -90,7 +98,24 @@ export async function currentChanges() {
     ...(nodesFile.changed ? [{ name: 'nodes', fields: nodesFile.fields }] : []),
   ]
 
-  return { records, site, nodesFile, changed }
+  const compare = (
+    ctx: WithCtx['ctx'],
+    source: 'bar' | 'preview' | 'apply',
+    running: string | null,
+    blocked: string | null,
+    candidate?: Candidate,
+  ) => {
+    if (machines)
+      compareApply(
+        ctx,
+        source,
+        { records, site, machines, manifest, secretsMoved, changed },
+        running,
+        blocked,
+        candidate,
+      )
+  }
+  return { records, site, nodesFile, changed, compare }
 }
 
 /**
@@ -146,7 +171,7 @@ export async function secretChanges(): Promise<Set<string>> {
   return moved
 }
 
-export async function nodesChange(): Promise<{
+export async function nodesChange(capture?: (input: MachineSnapshot) => void): Promise<{
   text: string | null
   changed: boolean
   fields: string[]
@@ -168,9 +193,11 @@ export async function nodesChange(): Promise<{
     committedText = await readFile(join(env.get('SITE_PATH'), 'nodes.json'), 'utf8')
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      capture?.({ rows: wanted, nodes: 'unreadable' })
       return blocked('Cannot read nodes.json. Check file access before applying.')
     }
   }
+  capture?.({ rows: wanted, nodes: committedText === null ? 'missing' : { read: committedText } })
   if (committedText === text) return { text, changed: false, fields: [] }
   // No file and no machines say the same thing to nix (platform/site.nix
   // reads the file only when it exists), so a box that never enrolled one
@@ -236,12 +263,14 @@ const apply = defineFlow<
     const { renderRegistryFile } = await import('../lib/registry-file')
     const { renderSiteMeta } = await import('../core/site')
 
-    const { records, site, nodesFile, changed } = await currentChanges()
+    const { records, site, nodesFile, changed, compare } = await currentChanges()
     const nodesText = nodesFile.text
     if (nodesText === null) {
+      compare(ctx, 'apply', null, nodesFile.fields.join(' '))
       return { ok: false, code: 'unavailable', reason: nodesFile.fields.join(' ') }
     }
     if (changed.length === 0) {
+      compare(ctx, 'apply', null, null)
       return { ok: false, code: 'noop', reason: 'nothing to apply' }
     }
 
@@ -249,7 +278,7 @@ const apply = defineFlow<
       ok: true,
       value: { changed },
       publish: async () => {
-        const started = await startApply(ctx, {
+        const candidate = {
           // Finished files, not data structures: the host agent writes these
           // bytes verbatim and never parses them. apps.json and nodes.json
           // always — their renders are idempotent and the agent reports
@@ -264,9 +293,10 @@ const apply = defineFlow<
             ...(await renderSiteMeta(site.desired, actor)),
           },
           summary: summarise(changed),
-          actor,
-          commit: await commitSwitch(),
-        })
+        }
+        const commit = await commitSwitch()
+        compare(ctx, 'apply', null, null, candidate)
+        const started = await startApply(ctx, { ...candidate, actor, commit })
         return started.ok ? started.id : started
       },
     }
@@ -427,13 +457,17 @@ export async function applyPreview(ctx: Pick<Ctx, 'controller'>): Promise<{
   /** Why a new Apply would be refused right now, or null. */
   blocked: string | null
 }> {
-  const [{ changed, site, nodesFile }, blocker] = await Promise.all([
+  let running: string | null = null
+  const [{ changed, site, nodesFile, compare }, blocker] = await Promise.all([
     currentChanges(),
-    gate.blocked({ ctx }),
+    gate.blocked({
+      ctx,
+      observeRunning: (phase) => {
+        running = phase
+      },
+    }),
   ])
-  return {
-    changed,
-    site: [...site.changes],
-    blocked: blocker?.reason ?? (nodesFile.text === null ? nodesFile.fields.join(' ') : null),
-  }
+  const blocked = blocker?.reason ?? (nodesFile.text === null ? nodesFile.fields.join(' ') : null)
+  compare(ctx, 'preview', running, blocked)
+  return { changed, site: [...site.changes], blocked }
 }

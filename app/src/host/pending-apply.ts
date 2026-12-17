@@ -17,6 +17,17 @@ export type PendingApply = {
 }
 
 export async function pendingApply(ctx: Pick<Ctx, 'controller'>): Promise<PendingApply> {
-  const [{ changed }, status] = await Promise.all([currentChanges(), readApplyStatus(ctx)])
+  const [{ changed, nodesFile, compare }, status] = await Promise.all([
+    currentChanges(),
+    readApplyStatus(ctx),
+  ])
+  const running = status.state === 'running' ? status.phase : null
+  const blocked =
+    running !== null
+      ? `an apply is already running (${running})`
+      : nodesFile.text === null
+        ? nodesFile.fields.join(' ')
+        : null
+  compare(ctx, 'bar', running, blocked)
   return { changed, status }
 }

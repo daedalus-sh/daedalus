@@ -54,6 +54,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SetDesiredOk::export_all(cfg)?;
     CommandOk::export_all(cfg)?;
     ControllerInfo::export_all(cfg)?;
+    ApplyCompare::export_all(cfg)?;
+    ApplyComparison::export_all(cfg)?;
     RootRunOk::export_all(cfg)?;
     RootFollowOk::export_all(cfg)?;
     RootRunsOk::export_all(cfg)?;
