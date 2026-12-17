@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ERROR_LINE, lineShape, NOISE, resetOffsets } from './log-noise'
+import { ERROR_LINE, ERROR_WORDS, errorLogQl, lineShape, NOISE, resetOffsets } from './log-noise'
 
 // RE2 and JS regexes agree on everything used here except the inline flag.
 const error = new RegExp(ERROR_LINE.replace('(?i)', ''), 'i')
@@ -59,5 +59,37 @@ describe('the nightly reset', () => {
   it('finds none without a time', () => {
     expect(resetOffsets(at('10:00:00'), '', 24, 6)).toEqual([])
     expect(resetOffsets(at('10:00:00'), 'never', 24, 6)).toEqual([])
+  })
+})
+
+describe('the cheap first pass', () => {
+  const words = (re: string) =>
+    re.replace('(?i)(', '').replace(/\)$/, '').replaceAll(String.raw`\b`, '').split('|')
+
+  it('names exactly the words the counted pattern names, without regex', () => {
+    expect(words(ERROR_WORDS)).toEqual(words(ERROR_LINE))
+    expect(ERROR_WORDS).not.toContain('\\')
+  })
+
+  it('lets through every line the counted pattern matches', () => {
+    const first = new RegExp(ERROR_WORDS.replace('(?i)', ''), 'i')
+    for (const line of [
+      'level=ERROR x',
+      'Traceback (most',
+      'panic: x',
+      'a CRITICAL b',
+      'java.lang.Exception: x',
+    ]) {
+      if (error.test(line)) expect(first.test(line), line).toBe(true)
+    }
+  })
+
+  it('runs before the counted pattern and the noise', () => {
+    const q = errorLogQl(JSON.stringify)
+    const at = (s: string) => q.indexOf(JSON.stringify(s))
+    expect(at(ERROR_WORDS)).toBeGreaterThan(0)
+    expect(at(ERROR_WORDS)).toBeLessThan(at(ERROR_LINE))
+    expect(at(ERROR_LINE)).toBeLessThan(q.indexOf('!~ '))
+    expect(q.indexOf('}')).toBeLessThan(at(ERROR_WORDS))
   })
 })

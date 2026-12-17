@@ -7,6 +7,14 @@
 /** A line worth counting. */
 export const ERROR_LINE = String.raw`(?i)(\berror\b|\bfatal\b|\bpanic\b|\bexception\b|traceback|\bcritical\b)`
 
+/**
+ * ERROR_LINE's words without the `\b` guards, read first. Loki turns a
+ * case-insensitive alternation of literals into substring checks; a `\b`
+ * sends every line through the regex engine. A 24 h count over the fleet took
+ * 28 s on ERROR_LINE alone and 3 s behind this. A superset: the count is the same.
+ */
+export const ERROR_WORDS = String.raw`(?i)(error|fatal|panic|exception|traceback|critical)`
+
 /** Lines that match that and say nothing is wrong. */
 export const NOISE: readonly string[] = [
   String.raw`errors=0`,
@@ -33,7 +41,7 @@ export const ADHOC_CONTAINER = /^[a-z]+_[a-z]+$/
 
 /** The LogQL selecting real error lines of every container, private ones aside. */
 export const errorLogQl = (quote: (s: string) => string): string =>
-  `{container=~".+",container!~"(matrix|proton).*"} |~ ${quote(ERROR_LINE)} !~ ${quote(NOISE.join('|'))}`
+  `{container=~".+",container!~"(matrix|proton).*"} |~ ${quote(ERROR_WORDS)} |~ ${quote(ERROR_LINE)} !~ ${quote(NOISE.join('|'))}`
 
 /** A line with what changes between repeats taken out, so repeats collapse. */
 export const lineShape = (line: string): string =>

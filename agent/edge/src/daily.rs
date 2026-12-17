@@ -18,7 +18,9 @@ const SERVICE: &str = "prometheus:9090";
 pub const SOCKET: &str = "/run/queries/metrics.sock";
 
 pub fn daemon() -> io::Result<()> {
-    super::listener::listen(SOCKET, 8, Duration::from_secs(12), |client| {
+    // The longest frame's own budget (the error summary's) plus a second.
+    let longest = daedalus_queries::loki::diagnostics::BUDGET + 1;
+    super::listener::listen(SOCKET, 8, Duration::from_secs(longest), |client| {
         serve(client, SERVICE)
     })
 }
@@ -43,7 +45,11 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     timeout(Duration::from_secs(1), client.read_exact(&mut frame)).await??;
     // Keep the three-second budget for the shipping summary too.
     let is_logs = frame.starts_with(b"LOG") && !frame.starts_with(b"LOGSHIP\n");
-    let budget = if is_logs || daedalus_queries::loki::access::Query::matches(&frame) {
+    // The error summary counts the whole fleet's lines over up to a week:
+    // Loki spends ~12 s on that read alone, so it gets the longer budget.
+    let budget = if frame.starts_with(daedalus_queries::loki::diagnostics::MAGIC) {
+        daedalus_queries::loki::diagnostics::BUDGET
+    } else if is_logs || daedalus_queries::loki::access::Query::matches(&frame) {
         11
     } else {
         3
@@ -552,6 +558,78 @@ mod tests {
             assert!(
                 matches!(req.verify(time,nonce,&out),Some(Reply::Search(lines)) if lines==[(now*1000,"fixture".into())])
             );
+        }
+    }
+    #[tokio::test]
+    async fn summary_reads_its_resets_beside_the_window_count() {
+        use daedalus_queries::loki::diagnostics::{Reply, Request};
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let time = Daily::now(now).unwrap();
+        let req = Request::Summary {
+            hours: 24,
+            offsets: vec![3600],
+            samples: false,
+        };
+        let nonce = [5; 16];
+        let frame = req.encode(time, nonce).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let job = tokio::spawn(async move { serve(reader, &address).await });
+        core.write_all(&frame).await.unwrap();
+        // Both reads arrive before either is answered: the long count does
+        // not hold the reset windows back.
+        let mut open = vec![];
+        for _ in 0..2 {
+            let (mut socket, _) = timeout(Duration::from_secs(2), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            assert!(
+                head.contains("%7C%7E%20%22%28%3Fi%29%28error%7Cfatal"),
+                "{head}"
+            );
+            open.push((head.contains("offset%203600s"), socket));
+        }
+        assert_eq!(open.iter().filter(|(reset, _)| *reset).count(), 1);
+        for (reset, mut socket) in open {
+            let n = if reset { 3 } else { 8 };
+            let body = serde_json::json!({"status":"success","data":{"resultType":"vector","result":[{"metric":{"container":"demo"},"value":[time.as_of(),n.to_string()]}]}}).to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+        let mut out = vec![];
+        timeout(Duration::from_secs(2), core.read_to_end(&mut out))
+            .await
+            .unwrap()
+            .unwrap();
+        job.await.unwrap().unwrap();
+        match req.verify(time, nonce, &out) {
+            Some(Reply::Summary {
+                excluded,
+                containers,
+                samples,
+                ..
+            }) => {
+                assert_eq!(excluded, 3);
+                assert_eq!(
+                    serde_json::to_value(&containers).unwrap(),
+                    serde_json::json!([{"label":"demo","value":5}])
+                );
+                assert!(samples.is_empty());
+            }
+            _ => panic!("summary did not verify"),
         }
     }
     #[tokio::test]

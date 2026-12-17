@@ -27,15 +27,28 @@ pub(super) async fn read(
     now: u64,
 ) -> Option<Vec<u8>> {
     static SLOT: Semaphore = Semaphore::const_new(1);
-    let permit = std::sync::Arc::new(SLOT.try_acquire().ok()?);
+    // One diagnostic at Loki at a time. A second waits for the slot inside
+    // its own frame budget instead of failing at once beside a long summary.
+    let permit = std::sync::Arc::new(SLOT.acquire().await.ok()?);
     let (time, nonce, req) = Request::decode(header, payload, now)?;
     let reply = match req.plan(time)? {
         Plan::Search(q) => Reply::Search(lines(host, q, &permit).await?),
         Plan::Summary(errors, with_samples) => {
-            let mut responses = vec![];
-            for i in 0..errors.reads() {
-                responses.push(fetch(host, Endpoint::ErrorCounts(&errors, i)).await?);
-            }
+            // The window's count is the long read (seconds per day of
+            // window); each reset window is six minutes. Read those beside
+            // it, one after another, so the summary costs the long read and
+            // not the sum.
+            let resets = async {
+                let mut pages = vec![];
+                for i in 1..errors.reads() {
+                    pages.push(fetch(host, Endpoint::ErrorCounts(&errors, i)).await?);
+                }
+                Some(pages)
+            };
+            let (total, resets) =
+                tokio::join!(fetch(host, Endpoint::ErrorCounts(&errors, 0)), resets);
+            let mut responses = vec![total?];
+            responses.extend(resets?);
             let counts =
                 errors.project(&responses.iter().map(|b| b.as_ref()).collect::<Vec<_>>())?;
             let mut samples = vec![];

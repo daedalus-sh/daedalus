@@ -8,6 +8,11 @@ const HOUR: u64 = 3600;
 const RESET: u64 = 6 * 60;
 const SAMPLES: usize = 5;
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
+/// Seconds the private reader has for one diagnostic frame. The controller
+/// waits one more; both stay inside its 25 s per-request limit with the
+/// recheck's 3 s. Measured: a 168 h count ~12 s, its resets beside it, the
+/// five samples well under a second each.
+pub const BUDGET: u64 = 18;
 const ERROR_LINE: &str =
     r"(?i)(\berror\b|\bfatal\b|\bpanic\b|\bexception\b|traceback|\bcritical\b)";
 const NOISE: &str = r#"errors=0|\berror_code=not_signed_in\b|"level":"info"|level=info|\bINF\b|Session termination failed: 202|invalid api token format|permission denied to vacuum|client denied by server configuration|Fontconfig error|0 failure|failed 0|live probe (miss|summary)|error: resource not found"#;
@@ -31,9 +36,15 @@ fn adhoc(name: &str) -> bool {
 fn valid_hours(h: u64) -> bool {
     (1..=168).contains(&h)
 }
+/// ERROR_LINE's words without the `\b` guards. Loki turns a case-insensitive
+/// alternation of literals into plain substring checks, but a `\b` sends every
+/// line through the regex engine: a 24 h count over the fleet took 28 s with
+/// ERROR_LINE alone and 3 s behind this. A superset, so the count is the same.
+const PREFILTER: &str = "(?i)(error|fatal|panic|exception|traceback|critical)";
 fn filters() -> String {
     format!(
-        "|~ {} !~ {}",
+        "|~ {} |~ {} !~ {}",
+        serde_json::json!(PREFILTER),
         serde_json::json!(ERROR_LINE),
         serde_json::json!(NOISE)
     )
@@ -443,6 +454,35 @@ mod tests {
         };
         let wire = serde_json::to_vec(&(NOW, id, reply)).unwrap();
         assert!(req.verify(time(), id, &wire).is_none());
+    }
+    #[test]
+    fn the_cheap_prefilter_runs_first_and_covers_every_word() {
+        // Each word ERROR_LINE matches is one PREFILTER matches, so the
+        // literal pass drops no counted line.
+        let words = |re: &str| -> Vec<String> {
+            let inner = re.trim_start_matches("(?i)(").trim_end_matches(')');
+            inner.split('|').map(|w| w.replace(r"\b", "")).collect()
+        };
+        assert_eq!(words(ERROR_LINE), words(PREFILTER));
+        assert!(!PREFILTER.contains('\\'));
+        let f = filters();
+        let (pre, exact) = (
+            f.find("|~ \"(?i)(error|").unwrap(),
+            f.find(r"\\berror").unwrap(),
+        );
+        assert!(pre < exact && exact < f.find("!~").unwrap());
+        let e = Errors::new(time(), 24, vec![3600]).unwrap();
+        for p in e.paths() {
+            assert!(p.contains(&crate::encode(&f)));
+        }
+        let q = Search {
+            time: time(),
+            container: "demo".into(),
+            filter: Filter::Errors,
+            hours: 1,
+            limit: 30,
+        };
+        assert!(q.path().contains(&crate::encode(&f)));
     }
     #[test]
     fn resets_are_bounded_consistent_and_private() {

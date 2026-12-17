@@ -266,7 +266,7 @@ impl Pending {
         let mut nonce = [0; 16];
         OsRng.fill_bytes(&mut nonce);
         let b = timeout(
-            Duration::from_secs(12),
+            Duration::from_secs(daedalus_queries::loki::diagnostics::BUDGET + 1),
             read_fixed(path, q.encode(time, nonce)?, OUTPUT),
         )
         .await
