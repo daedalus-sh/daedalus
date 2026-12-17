@@ -1,0 +1,62 @@
+{
+  "about": "A synthetic GitHub push as edge receives it (raw, with keys core never sees) and the VerifiedDelivery edge hands core. Read by edge/src/webhook.rs and deploy/tests/replay.rs.",
+  "headers": { "delivery": "0b7e5c3a-1d2f-4e6a-9b8c-7d6e5f4a3b2c" },
+  "raw": {
+    "ref": "refs/heads/main",
+    "before": "1111111111111111111111111111111111111111",
+    "after": "2222222222222222222222222222222222222222",
+    "created": false,
+    "deleted": false,
+    "forced": true,
+    "compare": "https://github.example/acme/widget/compare/1111111...2222222",
+    "commits": [],
+    "pusher": { "name": "someone", "email": "someone@example.invalid" },
+    "repository": {
+      "id": 4242,
+      "node_id": "R_synthetic",
+      "name": "widget",
+      "full_name": "acme/widget",
+      "private": true,
+      "default_branch": "main",
+      "fork": false,
+      "owner": { "id": 77, "login": "acme", "type": "Organization" }
+    },
+    "installation": { "id": 9001, "node_id": "I_synthetic" },
+    "head_commit": {
+      "id": "2222222222222222222222222222222222222222",
+      "message": "Make the widget wider",
+      "timestamp": "2026-12-01T10:00:00Z",
+      "author": { "name": "Some One", "email": "someone@example.invalid" }
+    },
+    "sender": { "login": "someone", "id": 5 }
+  },
+  "verified": {
+    "version": 1,
+    "id": "0b7e5c3a-1d2f-4e6a-9b8c-7d6e5f4a3b2c",
+    "event": "push",
+    "action": null,
+    "repositoryId": 4242,
+    "push": {
+      "ref": "refs/heads/main",
+      "before": "1111111111111111111111111111111111111111",
+      "after": "2222222222222222222222222222222222222222",
+      "deleted": false,
+      "forced": true,
+      "repository": {
+        "id": 4242,
+        "name": "widget",
+        "full_name": "acme/widget",
+        "default_branch": "main",
+        "fork": false,
+        "owner": { "id": 77, "login": "acme" }
+      },
+      "installation": { "id": 9001 },
+      "head_commit": {
+        "id": "2222222222222222222222222222222222222222",
+        "message": "Make the widget wider",
+        "author": { "name": "Some One" }
+      },
+      "sender": { "login": "someone" }
+    }
+  }
+}

@@ -120,6 +120,13 @@ jobs:
         run: |
           cargo test --locked -p daedalus-store
           cargo clippy --locked -p daedalus-store --all-targets -- -D warnings
+      # The deploy platform (area 6.8): its decisions replayed against
+      # what Node answered (deploy/fixtures/exchanges.json).
+      - name: Deploy platform
+        if: runner.os != 'Windows'
+        run: |
+          cargo test --locked -p daedalus-deploy
+          cargo clippy --locked -p daedalus-deploy --all-targets -- -D warnings
       - name: Check controller process boundaries
         if: runner.os == 'Linux'
         run: |
