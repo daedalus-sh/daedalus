@@ -4,6 +4,7 @@
 //! Callers must authorize and validate edits separately. This module only
 //! describes bytes to compare with a planned write.
 pub mod nodes;
+pub mod preview;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::{cmp::Ordering, collections::BTreeMap};
@@ -133,7 +134,7 @@ impl Developer {
         !self.engine_override
     }
 }
-#[derive(Default, Deserialize, Serialize)]
+#[derive(PartialEq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Author {
     #[default]
@@ -151,14 +152,14 @@ impl Commits {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(PartialEq, Deserialize, Serialize)]
 struct Web {
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     public: Option<bool>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(PartialEq, Deserialize, Serialize)]
 struct Player {
     name: String,
     uuid: String,
@@ -252,7 +253,7 @@ struct App {
     owner: String,
     owner_id: u64,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(PartialEq, Deserialize, Serialize)]
 struct Account {
     login: String,
     id: u64,
@@ -329,17 +330,21 @@ fn named_fields(input: &Value) -> bool {
             .is_none_or(|gh| gh.get("app").is_some_and(|v| v.is_null() || v.is_object()))
 }
 
-/// Render site.json after applying v1 defaults. The original decoder also
-/// projects away every field absent from its shape, including extra fields
-/// returned by the GitHub App conversion endpoint.
-pub fn site(input: &Value) -> Option<Vec<u8>> {
+fn decode_site(input: &Value) -> Option<Site> {
     if input["network"].get("interface").is_none()
         || input["network"].get("gateway").is_none()
         || !named_fields(input)
     {
         return None;
     }
-    let mut doc = Site::deserialize(input).ok()?;
+    Site::deserialize(input).ok()
+}
+
+/// Render site.json after applying v1 defaults. The original decoder also
+/// projects away every field absent from its shape, including extra fields
+/// returned by the GitHub App conversion endpoint.
+pub fn site(input: &Value) -> Option<Vec<u8>> {
+    let mut doc = decode_site(input)?;
     doc.modules.normalize()?;
     doc.github.normalize()?;
     #[derive(Serialize)]
@@ -475,6 +480,34 @@ mod tests {
         "mail":{"sender":"a@example.test","alertTo":"b@example.test"},
         "cloudflare":{"accountId":"one","zoneId":"two","tunnelId":"three"}})
     }
+    #[test]
+    fn preview_compares_decoded_values_before_output_normalization() {
+        let mut before = fixture();
+        before["modules"] = json!({"hiddenProjects":{"demo":["a","b"]}});
+        let mut after = before.clone();
+        after["identity"]["hostname"] = json!("ignored");
+        after["identity"]["controlPlane"] = json!("");
+        after["commits"] = json!({"author":"box"});
+        after["developer"] = json!({"engineOverride":false});
+        assert_eq!(
+            preview::changes(&before, &after).unwrap(),
+            Vec::<&str>::new()
+        );
+        after["modules"]["hiddenProjects"]["demo"] = json!(["b", "a"]);
+        after["network"]["dailyResetAt"] = json!("04:01");
+        after["identity"]["timezone"] = json!("Europe/London");
+        assert_eq!(
+            preview::changes(&before, &after).unwrap(),
+            [
+                "identity.timezone",
+                "network.dailyResetAt",
+                "modules.hiddenProjects"
+            ]
+        );
+        after["network"]["dhcp"]["active"] = json!("false");
+        assert!(preview::changes(&before, &after).is_none());
+    }
+
     #[test]
     fn typed_order_defaults_and_round_trip() {
         let mut doc = fixture();
