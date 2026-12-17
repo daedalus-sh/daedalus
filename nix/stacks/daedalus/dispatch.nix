@@ -66,6 +66,12 @@ let
   compared = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/compared-inputs.json
   );
+  # The inputs whose app reader is gone (6.0.5): on a host with the private
+  # controller UI the controller fills each one a module provides, whatever the
+  # file says, and the file may only give it to `rust` or leave it out.
+  rustOnly = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json
+  );
   isInput = id: inputs ? ${id} || id == "actions.runners.host";
   refusal =
     id: value:
@@ -81,7 +87,9 @@ let
       else
         null
     else if isInput id then
-      if value == "both" && !(builtins.elem id compared) then
+      if builtins.elem id rustOnly && value != "rust" then
+        "the app no longer reads this input (6.0.5): rust is its only owner"
+      else if value == "both" && !(builtins.elem id compared) then
         "this input has no comparison path (agent/controller-core/catalog/compared-inputs.json): use node or rust"
       else
         null

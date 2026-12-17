@@ -1,5 +1,6 @@
+import { controllerFills } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
-import { appAccess, noAccess } from '../../host/access'
+import { type AppAccess, noAccess } from '../../host/access'
 import { readAppSecrets } from '../../host/app-secrets'
 import { nixApps } from '../../host/contract/domains/apps'
 import { lastDeploy } from '../../host/deploy'
@@ -7,19 +8,15 @@ import { readEnvSnapshot } from '../../host/env-snapshot'
 import { commitUrl } from '../../host/registry'
 import type { AccessWindow } from '../access-window'
 import type { ActivityRow } from '../activity-lines'
-import { logTime } from '../format'
 import { effectiveHostname } from '../hostname'
 import { getApp } from '../repo/apps'
 import { overviewBuild, recentBuilds } from '../repo/build-views'
 import { listDeployments } from '../repo/deployments'
 import { ingestDeployments } from './deployments'
 import {
-  activityLog,
-  appDatabase,
-  appResources,
-  appVpn,
-  databaseSize,
-  logVolume,
+  type AppDatabase,
+  type AppResources,
+  type AppVpn,
   NO_DATABASE,
   NO_RESOURCES,
   NO_VPN,
@@ -87,10 +84,6 @@ export type AppTabData =
     }
   | { kind: 'settings' }
 
-type AppResources = Awaited<ReturnType<typeof appResources>>
-type AppDatabase = Awaited<ReturnType<typeof appDatabase>>
-type AppVpn = Awaited<ReturnType<typeof appVpn>>
-type AppAccess = Awaited<ReturnType<typeof appAccess>>
 type EnvSnapshotVar = Awaited<ReturnType<typeof readEnvSnapshot>>['vars'][number]
 type EnvPayload = {
   available: boolean
@@ -139,33 +132,19 @@ export async function loadAppTab(
 
   switch (tab) {
     case 'overview': {
-      const mode = ctx.prom.controllerMetric
-      const selected = mode === 'app-overview' || mode === 'app-complete'
-      const volume = mode === 'app-volume' || mode === 'app-complete'
-      const [resources, dbSize, logs1h, build] = await Promise.all([
-        selected ? NO_RESOURCES : appResources(ctx, name).catch(() => NO_RESOURCES),
-        !selected && record.postgres ? databaseSize(ctx, name) : Promise.resolve(null),
-        volume ? null : logVolume(ctx, name),
-        // The detection line is not worth the overview.
-        overviewBuild(record.id).catch(() => null),
-      ])
+      // Resources, the database size and the hour's log volume are the
+      // controller's to fill (`app.overview.metrics`, `app.overview.loki`).
+      const build = await overviewBuild(record.id).catch(() => null)
       return {
         kind: 'overview',
-        ...(volume
-          ? {
-              logState: 'pending' as const,
-              metricsScope: { name: record.name, postgres: record.postgres },
-            }
-          : {}),
-        ...(selected
-          ? {
-              metricsState: 'pending',
-              metricsScope: { name: record.name, postgres: record.postgres },
-            }
-          : {}),
-        resources,
-        dbSize,
-        logs1h,
+        ...controllerFills({
+          metricsState: 'pending',
+          logState: 'pending',
+          metricsScope: { name: record.name, postgres: record.postgres },
+        }),
+        resources: NO_RESOURCES,
+        dbSize: null,
+        logs1h: null,
         build,
       }
     }
@@ -176,24 +155,18 @@ export async function loadAppTab(
       // ingests an app's journal on its own tick while a GitHub Deployment
       // waits for its deploy to land. Ingest is idempotent, so both may run.
       await ingestDeployments(ctx, record.id, name)
-      const delegated = ctx.prom.controllerMetric === 'app-activity'
-      const [deploys, activity, deploy, builds] = await Promise.all([
+      // The activity log is the controller's to fill (`app.deployments.loki`).
+      const [deploys, deploy, builds] = await Promise.all([
         listDeployments(record.id),
-        delegated ? [] : activityLog(ctx, name, 60),
         lastDeploy(name),
         record.sourceMode === 'local' ? Promise.resolve([]) : recentBuilds(record.id, 10),
       ])
       return {
         kind: 'deployments',
-        ...(delegated ? { logState: 'pending' as const, metricsScope: { name: record.name } } : {}),
+        logState: 'pending' as const,
+        ...controllerFills({ metricsScope: { name: record.name } }),
         builds,
-        // `at` is formatted HERE rather than in the component — see
-        // `logTime` in lib/format.ts for why.
-        activity: activity.map((l) => ({
-          ts: l.ts.toISOString(),
-          at: logTime(l.ts.toISOString()),
-          line: l.line,
-        })),
+        activity: [],
         deployments: deploys.map((d) => ({
           id: d.id,
           digest: d.digest.replace('sha256:', ''),
@@ -211,26 +184,15 @@ export async function loadAppTab(
     }
 
     case 'access': {
-      // Gated on the app actually being published through the tunnel:
-      // `stage != live` means there is no cfweb traffic to find, so the Loki
-      // scan would be a round trip to confirm zero.
-      if (ctx.prom.controllerMetric === 'app-access') {
-        const host =
-          record.stage === 'live' ? effectiveHostname(ctx.site, record.name, record.hostname) : null
-        return {
-          kind: 'access',
-          access: noAccess(accessWindow),
-          ...{ logState: 'pending', metricsScope: { name: record.name, host } },
-        }
+      // The controller reads the tunnel's access lines (`app.access.loki`); a
+      // host that is not live has no cfweb traffic to find.
+      const host =
+        record.stage === 'live' ? effectiveHostname(ctx.site, record.name, record.hostname) : null
+      return {
+        kind: 'access',
+        access: noAccess(accessWindow),
+        ...controllerFills({ logState: 'pending', metricsScope: { name: record.name, host } }),
       }
-      const access =
-        record.stage === 'live'
-          ? await appAccess(
-              effectiveHostname(ctx.site, record.name, record.hostname),
-              accessWindow,
-            ).catch(() => noAccess(accessWindow))
-          : noAccess(accessWindow)
-      return { kind: 'access', access }
     }
 
     case 'variables':
@@ -276,22 +238,15 @@ export async function loadAppTab(
       return { kind: 'logs' }
 
     case 'database': {
-      // Gated on the app actually having a database: without it every app
-      // without postgres would pay for a round of queries to be told that
-      // `pg_database_size_bytes{datname="…"}` matches nothing.
-      const selected = ctx.prom.controllerMetric === 'app-database'
+      // The controller reads the database's figures (`app.database.metrics`);
+      // an app without postgres gets the empty answer from it.
       return {
         kind: 'database',
-        ...(selected
-          ? {
-              metricsState: 'pending',
-              metricsScope: { name: record.name, postgres: record.postgres },
-            }
-          : {}),
-        database:
-          !selected && record.postgres
-            ? await appDatabase(ctx, name).catch(() => NO_DATABASE)
-            : NO_DATABASE,
+        ...controllerFills({
+          metricsState: 'pending',
+          metricsScope: { name: record.name, postgres: record.postgres },
+        }),
+        database: NO_DATABASE,
       }
     }
 
@@ -306,19 +261,13 @@ export async function loadAppTab(
     }
 
     case 'vpn': {
-      const selected = ctx.prom.controllerMetric === 'app-vpn'
       return {
         kind: 'vpn',
-        ...(selected
-          ? {
-              metricsState: 'pending',
-              metricsScope: { name: record.name, configured: record.egressContainer !== null },
-            }
-          : {}),
-        vpn:
-          selected || record.egressContainer === null
-            ? NO_VPN
-            : await appVpn(ctx, record.egressContainer).catch(() => NO_VPN),
+        ...controllerFills({
+          metricsState: 'pending',
+          metricsScope: { name: record.name, configured: record.egressContainer !== null },
+        }),
+        vpn: NO_VPN,
       }
     }
 

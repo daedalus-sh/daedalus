@@ -44,7 +44,7 @@ function worse(a: RailBadge | null, b: RailBadge | null): RailBadge | null {
 
 async function rollUps(ctx: Ctx): Promise<Record<string, RailBadge>> {
   const active = activeModules(MODULES, ctx.modules.state)
-  const statuses = await tabStatuses(ctx.prom, active)
+  const statuses = tabStatuses(active)
   const out: Record<string, RailBadge> = {}
   for (const m of active) {
     const status = statuses[m.id] ?? {}

@@ -135,16 +135,15 @@ const CHANGELOG_MAX_ITEMS = 10
 const PORT = 34197
 
 export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
-  const source = ctx.prom.controllerMetric
-  const delegated = source === 'factorio' || source === 'factorio-complete'
-  const logs = source === 'factorio-logs' || source === 'factorio-complete'
   const installed = ctx.env('FACTORIO_VERSION') ?? null
   // The controller reads Wube's, the devs' and the wiki's feeds
   // (`gaming.factorio.feeds`): leave them as a failed read gives them.
   const own = controllerInput('gaming.factorio.feeds')
 
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
-  const [releases, graph, feed, containerUp, gameLog, versionStatus] = await Promise.all([
+  // The container's liveness and the game's own lines (state, joins, leaves)
+  // are the controller's to fill (`gaming.factorio.metrics`, `gaming.activity.loki`).
+  const [releases, graph, feed, versionStatus] = await Promise.all([
     own
       ? null
       : getJson<{ stable?: { headless?: string } }>('https://factorio.com/api/latest-releases'),
@@ -154,8 +153,6 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
           'https://updater.factorio.com/get-available-versions',
         ),
     own ? [] : fetchFeed(),
-    delegated ? null : ctx.prom.scalar('container_up{name="factorio"}'),
-    logs ? { state: null, since: null, events: [] } : gameLines(ctx),
     readVersionUpdateStatus(ctx),
   ])
 
@@ -168,8 +165,8 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   const changelog = own ? [] : await fetchChangelog(wanted)
 
   return {
-    ...(logs ? { logState: 'pending' as const } : {}),
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    logState: 'pending' as const,
+    metricsState: 'pending' as const,
     factorio: {
       installed,
       stable,
@@ -184,68 +181,15 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
       adminUrl: ctx.hosts.base('factorio-admin'),
     },
     live: {
-      containerUp: containerUp === null ? null : containerUp >= 1,
-      game: gameLog.state,
-      since: gameLog.since,
+      containerUp: null,
+      game: null,
+      since: null,
     },
-    events: gameLog.events,
+    events: [],
     news: feed,
     changelog,
     options: factorioOptions(installed, stable),
     versionStatus,
-  }
-}
-
-/**
- * Everything the game says about itself, in one Loki query.
- *
- * One rather than two on purpose — Loki's budget is a single patient attempt
- * (host/loki.ts), so lifecycle and joins ride the same line filter and are told
- * apart here. The shapes are ofsm's and the game's own:
- *
- *   Factorio server with save: … started on port: 34197     (ofsm)
- *   Factorio server stopped                                  (ofsm)
- *   [JOIN] name joined the game / [LEAVE] name left the game (the game)
- *
- * The current state is the newest lifecycle line. A window with none means the
- * question cannot be answered from here — reported as null, not guessed from
- * the container gauge, because ofsm idling with no game is exactly the case
- * this read exists to catch.
- */
-async function gameLines(ctx: Ctx): Promise<{
-  state: 'running' | 'stopped' | null
-  since: number | null
-  events: FactorioData['events']
-}> {
-  const lines = await ctx.loki.entries(
-    '{stack="factorio"} |~ "\\\\[(JOIN|LEAVE)\\\\]|started on port|Factorio server stopped"',
-    60 * 24 * 30,
-    60,
-  )
-
-  const lifecycle = lines.find(
-    (l) => l.line.includes('started on port') || l.line.includes('server stopped'),
-  )
-
-  return {
-    state:
-      lifecycle === undefined
-        ? null
-        : lifecycle.line.includes('started on port')
-          ? 'running'
-          : 'stopped',
-    since: lifecycle?.at ?? null,
-    events: lines
-      .map(({ at, line }) => {
-        const m = /\[(JOIN|LEAVE)\]\s+(\S+)/.exec(line)
-        if (m === null) return null
-        return {
-          at,
-          who: m[2] ?? '',
-          kind: m[1] === 'JOIN' ? ('join' as const) : ('leave' as const),
-        }
-      })
-      .filter((e): e is FactorioData['events'][number] => e !== null),
   }
 }
 

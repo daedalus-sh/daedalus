@@ -204,8 +204,8 @@ export const ROUTES: readonly Route[] = [
     }
   }),
 
-  route('GET', '/errors', { query: z.strictObject({ hours }) }, async ({ ctx, query }) =>
-    (await ops()).directErrorSummary(ctx, query.hours),
+  route('GET', '/errors', { query: z.strictObject({ hours }) }, async ({ query }) =>
+    (await ops()).directErrorSummary(query.hours),
   ),
 
   route(
@@ -223,7 +223,7 @@ export const ROUTES: readonly Route[] = [
         limit: z.coerce.number().int().min(1).max(200).default(50),
       }),
     },
-    async ({ ctx, query }) => {
+    async ({ query }) => {
       // searchLogs refuses these itself; said here so it reads as a refusal.
       if (PRIVATE_CONTAINER.test(query.container)) {
         fail(
@@ -231,7 +231,7 @@ export const ROUTES: readonly Route[] = [
           `${query.container} carries private messages, so its logs are not readable here.`,
         )
       }
-      return (await ops()).searchLogs(ctx, query)
+      return (await ops()).searchLogs(query)
     },
   ),
 

@@ -33,12 +33,21 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb metricInputs viewer;
-  # The inputs site/dispatch.json gives to Rust (dispatch.nix refuses one no
-  # enabled module provides).
-  selectedMetrics = builtins.attrNames (
-    lib.filterAttrs (
-      input: owner: owner == "rust" && builtins.hasAttr input metricInputs
-    ) config.fleet.daedalus.dispatch
+  # The inputs Rust fills: those site/dispatch.json gives it, and, behind the
+  # private controller UI, every provided input whose app reader is gone
+  # (rust-inputs.json, 6.0.5), which the file may leave out (dispatch.nix
+  # refuses any other owner for them).
+  selectedMetrics = lib.unique (
+    builtins.attrNames (
+      lib.filterAttrs (
+        input: owner: owner == "rust" && builtins.hasAttr input metricInputs
+      ) config.fleet.daedalus.dispatch
+    )
+    ++ lib.optionals privateWeb (
+      builtins.filter (input: builtins.hasAttr input metricInputs) (
+        builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json)
+      )
+    )
   );
   # The inputs at `both`: the app still computes them, and the controller
   # reads its own beside it to compare (dispatch.nix admits only those in

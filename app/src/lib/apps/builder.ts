@@ -61,13 +61,10 @@ type RateLimitBody = {
 }
 
 async function loadGithub(ctx: Ctx): Promise<BuilderData['github']> {
-  const [deliveries, rejected, installation, limits, reported] = await Promise.all([
+  // The day's rejected deliveries come from the log, which the controller
+  // reads (`builds.builder.loki`).
+  const [deliveries, installation, limits, reported] = await Promise.all([
     latestDeliveries(5),
-    ctx.prom.controllerMetric === 'builder-rejected'
-      ? null
-      : ctx.loki.scalar(
-          'sum(count_over_time({container="app-daedalus"} |= "[github-webhook] bad signature" [24h]))',
-        ),
     readGithubInstallation(),
     // Free: GitHub does not count /rate_limit against the budget it reports.
     ctx.github.app<RateLimitBody>('/rate_limit'),
@@ -76,7 +73,7 @@ async function loadGithub(ctx: Ctx): Promise<BuilderData['github']> {
   const core = limits.status === 200 ? limits.body?.resources?.core : undefined
   return {
     deliveries: deliveries.map((d) => ({ ...d, receivedAt: d.receivedAt.toISOString() })),
-    rejected24h: rejected,
+    rejected24h: null,
     installation: installation.available
       ? { ...publicInstallation(installation.data), stale: installation.stale }
       : null,
@@ -104,7 +101,7 @@ export async function loadBuilder(ctx: Ctx): Promise<BuilderData> {
     loadGithub(ctx),
   ])
   return {
-    ...(ctx.prom.controllerMetric === 'builder-rejected' ? { logState: 'pending' as const } : {}),
+    logState: 'pending' as const,
     now,
     history: { ...buildStats(rows), days: HISTORY_DAYS },
     toolchain: {

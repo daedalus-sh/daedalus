@@ -1,13 +1,13 @@
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import type { LokiStream } from '../../../host/loki'
-import { swrValue } from '../../../lib/cache'
-import { RELAY_WINDOW_DAYS } from '../../../lib/dashboard/mail-relay'
 import { basicAuth } from '../../../lib/http'
 import { listAppsLight } from '../../../lib/repo/apps'
 
 // The services that send through the relay's account with an SMTP client of
 // their own, so their mail never passes msmtp: what each one's own log or API
-// says it sent. Each reading is there only when the service is.
+// says it sent. Each reading is there only when the service is. The log
+// counts are the controller's (`communications.relay.loki`,
+// agent/queries/src/loki/relay.rs); this file reads the rest.
 //
 //   healthchecks  `sendalerts` prints one line per notification it tries:
 //                 `  <channel> (email) OK in 2.2s`, or `… Error in 2.2s: <why>`
@@ -39,70 +39,30 @@ export type OwnMailers = {
   apps: string[]
 }
 
-const WINDOW_MIN = RELAY_WINDOW_DAYS * 24 * 60
+type Reads = Pick<Ctx, 'http' | 'secret' | 'modules'>
 
-const HC_LINES = '{container="healthchecks"} |~ `^\\s+\\S+ \\(email\\) `'
-const GF_FAILS = '{container="grafana"} |= "Notify for alerts failed" |= "email"'
-
-/** healthchecks' delivery lines, counted. Pure. */
-export function healthchecksMail(streams: LokiStream[]): HealthchecksMail {
-  const lines = streams.flatMap((s) => s.values.map(([, line]) => line))
-  const sent = lines.filter((l) => /\(email\) OK\b/.test(l)).length
-  return { sent, failed: lines.length - sent }
-}
-
-/** Grafana's failed email deliveries, newest first. Pure. */
-export function grafanaFailures(streams: LokiStream[]): GrafanaFailure[] {
-  return streams
-    .flatMap((s) =>
-      s.values.map(([ns, line]) => ({
-        at: Number(ns) / 1e6,
-        // logfmt's `err="…"`: the one quoted field that is the diagnosis.
-        error: /\berr="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]?.replace(/\\"/g, '"') ?? line,
-      })),
-    )
-    .sort((a, b) => b.at - a.at)
-}
-
-type Reads = Pick<Ctx, 'loki' | 'http' | 'secret' | 'modules'>
-
-/** Five minutes, like the relay's own read: a month of history does not move by the second. */
-const cache = <T>(load: () => Promise<T>) => swrValue({ ttlMs: 5 * 60_000, retryMs: 60_000 }, load)
-
-let hcCached: (() => Promise<LokiStream[] | null>) | null = null
-let gfCached: (() => Promise<LokiStream[] | null>) | null = null
-
-async function grafanaMail(ctx: Reads, delegated: boolean): Promise<GrafanaMail> {
-  gfCached ??= cache(() => ctx.loki.streamsOrNull(GF_FAILS, { minutes: WINDOW_MIN, limit: 500 }))
-  const [points, fails] = await Promise.all([
-    ctx.http.getJson<{ type?: string }[]>(
-      'http://grafana:3000/api/v1/provisioning/contact-points',
-      {
-        headers: {
-          Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')),
-        },
-      },
-    ),
-    delegated ? null : gfCached(),
-  ])
-  const failures = fails === null ? null : grafanaFailures(fails)
+async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
+  const points = await ctx.http.getJson<{ type?: string }[]>(
+    'http://grafana:3000/api/v1/provisioning/contact-points',
+    {
+      headers: { Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')) },
+    },
+  )
   return {
     contactPoints: points === null ? null : points.filter((p) => p.type === 'email').length,
-    failed: failures === null ? null : failures.length,
-    lastFailure: failures?.[0] ?? null,
+    failed: null,
+    lastFailure: null,
   }
 }
 
-export async function loadOwnMailers(ctx: Reads, delegated = false): Promise<OwnMailers> {
-  hcCached ??= cache(() => ctx.loki.streamsOrNull(HC_LINES, { minutes: WINDOW_MIN, limit: 2000 }))
-  const [hc, grafana, apps] = await Promise.all([
-    !delegated && ctx.modules.enabled('healthchecks') ? hcCached() : Promise.resolve(null),
-    ctx.modules.enabled('monitoring') ? grafanaMail(ctx, delegated) : Promise.resolve(null),
+export async function loadOwnMailers(ctx: Reads): Promise<OwnMailers> {
+  const [grafana, apps] = await Promise.all([
+    ctx.modules.enabled('monitoring') ? grafanaMail(ctx) : Promise.resolve(null),
     listAppsLight().catch(() => []),
   ])
   return {
-    ...(delegated ? { hcEnabled: ctx.modules.enabled('healthchecks') } : {}),
-    healthchecks: hc === null ? null : healthchecksMail(hc),
+    ...controllerFills({ hcEnabled: ctx.modules.enabled('healthchecks') }),
+    healthchecks: null,
     grafana,
     apps: apps.filter((a) => a.mail).map((a) => a.name),
   }

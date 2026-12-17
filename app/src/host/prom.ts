@@ -84,16 +84,6 @@ export async function promSeries(query: string, minutes: number, step: number): 
   return m[0]?.values.map(([, v]) => Number(v)) ?? []
 }
 
-/** A single series keeping its timestamps — for charts that label an axis. */
-export async function promPoints(
-  query: string,
-  minutes: number,
-  step: number,
-): Promise<{ t: number; v: number }[]> {
-  const m = await promMatrix(query, minutes, step)
-  return m[0]?.values.map(([t, v]) => ({ t, v: Number(v) })) ?? []
-}
-
 /** Instant query → the `{label, value}` rows a bar list renders. */
 export async function promBars(
   query: string,

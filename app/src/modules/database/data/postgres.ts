@@ -45,92 +45,25 @@ export type PostgresData = {
 }
 
 export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
-  if (ctx.prom.controllerMetric === 'postgres') {
-    // Release comparison is still tied to the version lookup.
-    const [version, mcp] = await Promise.all([ownVersion(ctx), mcpServer()])
-    return {
-      metricsState: 'pending',
-      databases: [],
-      totals: {
-        sizeBytes: 0,
-        connections: null,
-        maxConnections: null,
-        longestTxSeconds: null,
-        locks: null,
-        tempBytes: null,
-      },
-      version,
-      gap: await postgresGap(version),
-      up: null,
-      mcp,
-    }
-  }
-  const [sizes, conns, hits, reads, commits, rollbacks, deadlocks, totals, up] = await Promise.all([
-    ctx.prom.vector('pg_database_size_bytes'),
-    ctx.prom.vector('pg_stat_database_numbackends'),
-    ctx.prom.vector('pg_stat_database_blks_hit'),
-    ctx.prom.vector('pg_stat_database_blks_read'),
-    ctx.prom.vector('pg_stat_database_xact_commit'),
-    ctx.prom.vector('pg_stat_database_xact_rollback'),
-    ctx.prom.vector('pg_stat_database_deadlocks'),
-    ctx.prom.scalars({
-      connections: 'sum(pg_stat_activity_count)',
-      maxConnections: 'pg_settings_max_connections',
-      longestTx: 'max(pg_stat_activity_max_tx_duration)',
-      locks: 'sum(pg_locks_count)',
-      temp: 'sum(pg_stat_database_temp_bytes)',
-    }),
-    ctx.prom.scalar('pg_up'),
-  ])
-
-  const version = await ownVersion(ctx)
-
-  const by = (rows: { metric: Record<string, string>; value: [number, string] }[]) =>
-    new Map(rows.map((r) => [r.metric.datname ?? '', Number(r.value[1])]))
-  const c = by(conns)
-  const h = by(hits)
-  const rd = by(reads)
-  const cm = by(commits)
-  const rb = by(rollbacks)
-  const dl = by(deadlocks)
-
-  const databases = sizes
-    .map((s) => {
-      const name = s.metric.datname ?? '?'
-      const hit = h.get(name)
-      const read = rd.get(name)
-      return {
-        name,
-        sizeBytes: Number(s.value[1]),
-        connections: c.get(name) ?? null,
-        cacheHitPct:
-          hit === undefined || read === undefined || hit + read === 0
-            ? null
-            : (hit / (hit + read)) * 100,
-        commits: cm.get(name) ?? null,
-        rollbacks: rb.get(name) ?? null,
-        deadlocks: dl.get(name) ?? null,
-      }
-    })
-    // The two templates are real databases and appear in every metric, but
-    // they are not tenants. (`postgres`, the maintenance database, is kept.)
-    .filter((d) => !['template0', 'template1'].includes(d.name))
-    .sort((a, b) => b.sizeBytes - a.sizeBytes)
-
+  // The cluster's figures are the controller's to fill
+  // (`database.postgres.metrics`); the release comparison stays tied to the
+  // version lookup.
+  const [version, mcp] = await Promise.all([ownVersion(ctx), mcpServer()])
   return {
-    databases,
+    metricsState: 'pending',
+    databases: [],
     totals: {
-      sizeBytes: databases.reduce((n, d) => n + d.sizeBytes, 0),
-      connections: totals.connections,
-      maxConnections: totals.maxConnections,
-      longestTxSeconds: totals.longestTx,
-      locks: totals.locks,
-      tempBytes: totals.temp,
+      sizeBytes: 0,
+      connections: null,
+      maxConnections: null,
+      longestTxSeconds: null,
+      locks: null,
+      tempBytes: null,
     },
     version,
     gap: await postgresGap(version),
-    up: up === null ? null : up === 1,
-    mcp: await mcpServer(),
+    up: null,
+    mcp,
   }
 }
 

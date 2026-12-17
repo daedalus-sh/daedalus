@@ -103,9 +103,6 @@ const PAPER_REPO = 'https://github.com/PaperMC/Paper/commit'
 const MC_PORT = 25565
 
 export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
-  const source = ctx.prom.controllerMetric
-  const delegated = source === 'minecraft' || source === 'minecraft-complete'
-  const logs = source === 'minecraft-logs' || source === 'minecraft-complete'
   const version = ctx.env('MINECRAFT_VERSION') ?? null
   const build = ctx.env('MINECRAFT_PAPER_BUILD') ?? null
   // The controller reads Mojang's and Paper's feeds (`gaming.minecraft.feeds`):
@@ -115,34 +112,13 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
   const { readImageUpdateStatus } = await import('../../../host/image-update')
   const { updateRows } = await import('../../../lib/dashboard/update-rows')
-  const [
-    live,
-    online,
-    reported,
-    latestVersion,
-    builds,
-    events,
-    roster,
-    versionStatus,
-    images,
-    imageStatus,
-  ] = await Promise.all([
-    delegated
-      ? { healthy: null, players: null, maxPlayers: null, ping: null }
-      : ctx.prom.scalars({
-          healthy: 'max(minecraft_status_healthy)',
-          players: 'max(minecraft_status_players_online_count)',
-          maxPlayers: 'max(minecraft_status_players_max_count)',
-          ping: 'max(minecraft_status_response_time_seconds)',
-        }),
-    // 24h at a 5-minute step: ~288 points, already more than a sparkline can
-    // draw — see promMatrix on why a finer step adds nothing.
-    delegated ? [] : ctx.prom.series('max(minecraft_status_players_online_count)', 24 * 60, 300),
-    delegated ? null : reportedVersion(ctx),
+  // mc-monitor's figures (health, players, ping, the reported version, the
+  // day's player count) and the log's joins and leaves are the controller's to
+  // fill (`gaming.minecraft.metrics`, `gaming.activity.loki`).
+  const [latestVersion, builds, roster, versionStatus, images, imageStatus] = await Promise.all([
     own ? null : latestRelease(),
     own ? unreachedBuilds(version, build) : paperBuilds(version, build),
-    logs ? [] : joinsAndLeaves(ctx),
-    minecraftRoster(ctx, logs),
+    minecraftRoster(ctx),
     readVersionUpdateStatus(ctx),
     updateRows(MINECRAFT_CONTAINERS),
     readImageUpdateStatus(ctx),
@@ -156,24 +132,22 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   )
 
   return {
-    ...(logs ? { logState: 'pending' as const } : {}),
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    logState: 'pending' as const,
+    metricsState: 'pending' as const,
     minecraft: {
       version,
       build,
-      reported,
+      reported: null,
       latestVersion,
-      // A missing series is "we could not ask", which is not the same as "the
-      // server is down" and must not be drawn as it.
-      healthy: live.healthy === null ? null : live.healthy >= 1,
-      players: live.players,
-      maxPlayers: live.maxPlayers,
-      ping: live.ping,
-      online,
+      healthy: null,
+      players: null,
+      maxPlayers: null,
+      ping: null,
+      online: [],
       connect: `${await wanHost()}:${String(MC_PORT)}`,
     },
     builds,
-    events,
+    events: [],
     roster,
     update,
     versionStatus,
@@ -185,23 +159,15 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
 /**
  * The roster, with what Mojang and the log say about each account.
  *
- * The last join is its own Loki read over 30 days — the events panel's week
- * is too short to answer "has this person ever come". Failure anywhere is
+ * The last join is the controller's, read from the log over 30 days (the
+ * events panel's week is too short to answer "has this person ever come").
+ * Failure anywhere is
  * a thinner row, never a missing one: the list itself comes from the site
  * document, which is always readable.
  */
-async function minecraftRoster(ctx: Ctx, logs: boolean): Promise<MinecraftData['roster']> {
+async function minecraftRoster(ctx: Ctx): Promise<MinecraftData['roster']> {
   const { profileOf, roster } = await import('../../../core/site/players')
-  const [{ committed, desired }, joins] = await Promise.all([
-    roster(ctx, 'minecraft'),
-    logs ? [] : ctx.loki.entries('{stack="minecraft"} |= "joined the game"', 60 * 24 * 30, 200),
-  ])
-
-  const lastJoin = new Map<string, number>()
-  for (const { at, line } of joins) {
-    const who = /:\s*(\w{1,16})\s+joined the game/.exec(line)?.[1]?.toLowerCase()
-    if (who !== undefined && at > (lastJoin.get(who) ?? 0)) lastJoin.set(who, at)
-  }
+  const { committed, desired } = await roster(ctx, 'minecraft')
 
   const was = new Map(committed.map((p) => [p.uuid, p]))
   const will = new Set(desired.map((p) => p.uuid))
@@ -231,25 +197,11 @@ async function minecraftRoster(ctx: Ctx, logs: boolean): Promise<MinecraftData['
         model: prof?.model ?? null,
         cape: prof?.cape ?? false,
         head: prof?.head ?? null,
-        lastSeen:
-          lastJoin.get(p.name.toLowerCase()) ??
-          (now === null ? null : (lastJoin.get(now.toLowerCase()) ?? null)),
+        // The last join is the controller's to fill, from the log.
+        lastSeen: null,
       }
     })
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-}
-
-/**
- * The version string the server puts in its own ping response.
- *
- * mc-monitor carries it as a label rather than a value, so this reads the
- * series' labels instead of its number. Paper answers with its own
- * decoration around the version ("Paper 26.2"), which is left alone — it is
- * what the server said, and tidying it would be inventing a fact.
- */
-async function reportedVersion(ctx: Ctx): Promise<string | null> {
-  const r = await ctx.prom.vector('minecraft_status_healthy')
-  return r[0]?.metric.server_version ?? null
 }
 
 /** Mojang's own idea of current. One field, from the launcher's manifest. */
@@ -323,32 +275,4 @@ async function paperBuilds(version: string | null, build: string | null): Promis
         ? 'The pinned build is not in Paper’s list for this version — it may have aged out.'
         : null,
   }
-}
-
-/**
- * Arrivals and departures, from the server's own log.
- *
- * Paper writes one line per event in a fixed shape, so this reads Loki rather
- * than holding a player list of its own — the log is already the record, and a
- * second one could only be wrong. Failure is empty: this panel is the least
- * important thing on the page and must not cost it.
- */
-async function joinsAndLeaves(ctx: Ctx): Promise<MinecraftData['events']> {
-  const lines = await ctx.loki.entries(
-    '{stack="minecraft"} |~ "(joined|left) the game"',
-    60 * 24 * 7,
-    30,
-  )
-
-  return lines
-    .map(({ at, line }) => {
-      const m = /:\s*(\w{3,16})\s+(joined|left) the game/.exec(line)
-      if (m === null) return null
-      return {
-        at,
-        who: m[1] ?? '',
-        kind: m[2] === 'joined' ? ('join' as const) : ('leave' as const),
-      }
-    })
-    .filter((e): e is MinecraftData['events'][number] => e !== null)
 }

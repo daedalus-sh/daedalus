@@ -34,7 +34,6 @@ export type JellyfinData = {
 }
 
 export async function loadJellyfin(ctx: Ctx): Promise<JellyfinData> {
-  const delegated = ctx.prom.controllerMetric === 'jellyfin'
   const base = ctx.hosts.base('jellyfin')
   // `Authorization: MediaBrowser Token=` is the only scheme Jellyfin 12 keeps;
   // X-Emby-Token is gated behind EnableLegacyAuthorization there and removed next.
@@ -62,27 +61,16 @@ export async function loadJellyfin(ctx: Ctx): Promise<JellyfinData> {
       `${base}/Users`,
       h,
     ),
-    delegated
-      ? { size: null, avail: null }
-      : ctx.prom.scalars({
-          size: 'node_filesystem_size_bytes{mountpoint="/s2/tv"}',
-          avail: 'node_filesystem_avail_bytes{mountpoint="/s2/tv"}',
-        }),
+    { size: null, avail: null },
     // One point every 12h over a month: the library grows in episode-sized
     // steps, so a finer step is a flat line with noise on it.
-    delegated
-      ? []
-      : ctx.prom.series(
-          'node_filesystem_size_bytes{mountpoint="/s2/tv"} - node_filesystem_avail_bytes{mountpoint="/s2/tv"}',
-          30 * 24 * 60,
-          43200,
-        ),
+    [],
   ])
 
   const version = info?.Version ?? null
 
   return {
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
     version,
     // Two-or-three segments: Jellyfin's stable line is `v10.11.11` but a `.0`
     // release is tagged `v12.0`, and a pattern that only matched three would

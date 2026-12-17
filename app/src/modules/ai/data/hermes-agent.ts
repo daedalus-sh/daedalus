@@ -1,8 +1,9 @@
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { imagePins } from '../../../host/contract/domains/images'
 import { type MonitoredJob, monitoredJobsList } from '../../../host/contract/domains/jobs'
 import { declaredSsoClients } from '../../../host/contract/domains/sso'
-import { type AppResources, containerResources, NO_RESOURCES } from '../../../lib/apps/metrics'
+import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { hostFacts } from '../../../lib/dashboard/host-facts'
 import {
@@ -84,27 +85,20 @@ export type HermesAgentData = {
 }
 
 export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
-  const delegated = ctx.prom.controllerMetric === 'hermes-agent'
-  const links = delegated ? new Map<string, string[]>() : undefined
-  const [running, freshness, pins, up, gatus, resources, litellm, key, sso, registry, facts, web] =
-    await Promise.all([
-      imageVersion(ID),
-      imageFreshness(ID),
-      imagePins(),
-      delegated ? null : ctx.prom.scalar(`container_up{name="${ctx.prom.escape(ID)}"}`),
-      delegated
-        ? []
-        : ctx.prom.vector(
-            `max_over_time(gatus_results_endpoint_success{name="${ctx.prom.escape(ID)}"}[3m])`,
-          ),
-      delegated ? NO_RESOURCES : containerResources(ctx, ID),
-      ctx.gateway === null ? Promise.resolve(null) : loadLitellm(ctx, links),
-      keyPolicy(ctx),
-      declaredSsoClients(),
-      monitoredJobsList(),
-      hostFacts(),
-      publishedUrl(ctx),
-    ])
+  // Liveness, the probe, resources and the caller's traffic are the
+  // controller's to fill (`ai.hermes-agent.metrics`).
+  const links = new Map<string, string[]>()
+  const [running, freshness, pins, litellm, key, sso, registry, facts, web] = await Promise.all([
+    imageVersion(ID),
+    imageFreshness(ID),
+    imagePins(),
+    ctx.gateway === null ? Promise.resolve(null) : loadLitellm(ctx, links),
+    keyPolicy(ctx),
+    declaredSsoClients(),
+    monitoredJobsList(),
+    hostFacts(),
+    publishedUrl(ctx),
+  ])
 
   // The image tag is the calendar one (`v2026.9.24`); the newest release is
   // tagged `v0.21.6` and carries no calendar part, so ordering is by the engine
@@ -125,7 +119,10 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
 
   const caller = litellm?.callers.find((c) => c.name === ID) ?? null
   return {
-    ...(links ? { metricsState: 'pending', callerKeys: caller ? (links.get(ID) ?? []) : [] } : {}),
+    ...controllerFills({
+      metricsState: 'pending',
+      callerKeys: caller ? (links.get(ID) ?? []) : [],
+    }),
     url: web,
     version: running.version,
     running,
@@ -135,9 +132,9 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
       pin === undefined
         ? null
         : { image: pin.image, tag: pin.tag, digest: pin.digest, updatable: pin.updatable },
-    containerUp: up === null ? null : up >= 1,
-    healthy: gatus[0] === undefined ? null : gatus[0].value[1] === '1',
-    resources,
+    containerUp: null,
+    healthy: null,
+    resources: NO_RESOURCES,
     gateway: {
       configured: litellm?.configured === true,
       days: litellm?.window.days ?? 0,

@@ -9,8 +9,6 @@ import {
   lokiEntries,
   lokiLatest,
   lokiQuote,
-  lokiScalar,
-  lokiSeries,
   lokiStreams,
   lokiStreamsOrNull,
   lokiVector,
@@ -20,7 +18,6 @@ import {
   promBars,
   promEscape,
   promMatrix,
-  promPoints,
   promQuote,
   promScalar,
   promScalars,
@@ -32,13 +29,7 @@ import { bool, type Decoder, recordOf } from '../lib/contract/decode'
 import { getJson, getText } from '../lib/http'
 import type { ModuleState } from '../lib/modules/active'
 import type { Site } from '../lib/site'
-import {
-  controllerCurrent,
-  controllerDaily,
-  controllerHistory,
-  controllerMetric,
-  controllerSummary,
-} from './bridge'
+import { controllerMetric } from './bridge'
 import type { GhResult } from './github-app'
 
 // The capability set a reader is handed instead of reaching for process.env.
@@ -101,21 +92,14 @@ export type Ctx = {
     scalars: typeof promScalars
     matrix: typeof promMatrix
     series: typeof promSeries
-    controllerDaily?: boolean
-    controllerSummary?: boolean
     controllerMetric?: ReturnType<typeof controllerMetric>
-    controllerCurrent?: boolean
-    controllerHistory?: boolean
-    points: typeof promPoints
     bars: typeof promBars
   }
   /** The Loki client, same rule; one patient attempt per query (host/loki.ts). */
   loki: {
     url: typeof LOKI
     quote: typeof lokiQuote
-    scalar: typeof lokiScalar
     vector: typeof lokiVector
-    series: typeof lokiSeries
     streams: typeof lokiStreams
     streamsOrNull: typeof lokiStreamsOrNull
     latest: typeof lokiLatest
@@ -198,20 +182,13 @@ export async function makeCtx(): Promise<Ctx> {
       scalars: promScalars,
       matrix: promMatrix,
       series: promSeries,
-      controllerDaily: controllerDaily(),
-      controllerSummary: controllerSummary(),
       controllerMetric: controllerMetric(),
-      controllerCurrent: controllerCurrent(),
-      controllerHistory: controllerHistory(),
-      points: promPoints,
       bars: promBars,
     },
     loki: {
       url: LOKI,
       quote: lokiQuote,
-      scalar: lokiScalar,
       vector: lokiVector,
-      series: lokiSeries,
       streams: lokiStreams,
       streamsOrNull: lokiStreamsOrNull,
       latest: lokiLatest,

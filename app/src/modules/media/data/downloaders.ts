@@ -1,3 +1,4 @@
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { tenantTunnel } from '../../../lib/contract/vpn-egress'
@@ -114,7 +115,6 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   const metube = ctx.modules.enabled('metube')
   const books = ctx.modules.enabled('shelfmark')
   const connector = books && ctx.modules.enabled('shelfmark-mcp')
-  const delegated = ctx.prom.controllerMetric === 'downloaders'
   const tunnel =
     tv || books
       ? tenantTunnel(
@@ -134,7 +134,6 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
     metubeHistory,
     vpnIp,
     vpnPort,
-    vpnUp,
     shelfmarkStatus,
     shelfmark,
   ] = await Promise.all([
@@ -173,7 +172,6 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       : null,
     tunnel ? getJson<{ country?: string }>(`${tunnel.origin}/v1/publicip/ip`) : null,
     tunnel ? getJson<{ port?: number }>(`${tunnel.origin}/v1/portforward`) : null,
-    tunnel && !delegated ? ctx.prom.scalar(tunnel.status) : null,
     // Keyed by state, then by job id — see stacks/shelfmark. The inner
     // records are loosely typed on purpose: the fields vary by state and
     // only the title and progress are ever present.
@@ -279,9 +277,11 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
             },
       mcp: { enabled: connector, version: mcpVer, gap: mcpGap },
     },
-    ...(delegated ? { metricsState: 'pending' as const, metricsJob: tunnel?.job ?? null } : {}),
+    // The tunnel's liveness is the controller's to fill; `metricsJob` is its
+    // private join key.
+    ...controllerFills({ metricsState: 'pending', metricsJob: tunnel?.job ?? null }),
     vpn: {
-      up: vpnUp === null ? null : vpnUp === 1,
+      up: null,
       country: vpnIp?.country ?? null,
       port: vpnPort?.port ?? null,
     },

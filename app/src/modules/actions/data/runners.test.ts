@@ -1,8 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runnerHost } from './runners'
 
-it('uses the controller identity even with remote scrapes, and preserves unknowns', async () => {
-  const vector = vi.fn(async () => [{ metric: { machine: 'x86_64', nodename: 'other' } }])
+it('uses the controller identity, and preserves unknowns', async () => {
   const call = vi
     .fn()
     .mockResolvedValueOnce({
@@ -11,13 +10,8 @@ it('uses the controller identity even with remote scrapes, and preserves unknown
       version: 'fixture',
     })
     .mockRejectedValueOnce(new Error('unavailable'))
-  const ctx = (enabled: boolean) =>
-    ({
-      controller: { call },
-      prom: { vector },
-      env: () => (enabled ? '1' : undefined),
-    }) as unknown as Parameters<typeof runnerHost>[0]
-  expect(await runnerHost(ctx(true))).toEqual({
+  const ctx = { controller: { call } } as unknown as Parameters<typeof runnerHost>[0]
+  expect(await runnerHost(ctx)).toEqual({
     name: 'local',
     os: 'macos',
     arch: 'aarch64',
@@ -25,14 +19,12 @@ it('uses the controller identity even with remote scrapes, and preserves unknown
     agentVersion: 'fixture',
   })
   expect(call).toHaveBeenCalledWith('system.info')
-  expect(await runnerHost(ctx(true))).toEqual({
+  expect(await runnerHost(ctx)).toEqual({
     name: 'this box',
     os: 'unknown',
     arch: 'unknown',
     online: null,
     agentVersion: null,
   })
-  expect(vector).not.toHaveBeenCalled()
-  expect(await runnerHost(ctx(false))).toMatchObject({ name: 'other', arch: 'x86_64' })
   expect(call).toHaveBeenCalledTimes(2)
 })

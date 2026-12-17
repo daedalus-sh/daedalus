@@ -4,7 +4,6 @@ import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images
 import serviceFeeds from '../../../lib/feeds.json'
 import { localDay } from '../../../lib/format'
 import { getJson, pool } from '../../../lib/http'
-import { syncRows } from './recyclarr'
 import { ARR_TAG, CLEANUP_DAYS, daysSince } from './shared'
 
 /* ── Seerr ────────────────────────────────────────────────────────────── */
@@ -511,48 +510,19 @@ export type RecyclarrData = {
   days: number
 }
 
-export async function loadRecyclarr(ctx: Ctx): Promise<RecyclarrData> {
-  const logs = ctx.prom.controllerMetric === 'media-wanted'
-  const window = `${String(CLEANUP_DAYS)}d`
-
-  const [lastRunLine, errors, running, synced] = await Promise.all([
-    // How the last scheduled sync ended. Recyclarr has no API, no metrics and
-    // no UI, and "did it run, did it succeed" is the only question anybody has
-    // about a nightly job.
-    logs ? null : ctx.loki.latest('{container="recyclarr"} |~ `msg="job (succeeded|failed)"`'),
-    logs
-      ? null
-      : ctx.loki.scalar(
-          `sum(count_over_time({container="recyclarr"} |~ \`\\[ERR\\]|job failed\` [${window}])) or vector(0)`,
-        ),
-    // See `RecyclarrData.running`.
-    imageVersion('recyclarr'),
-    logs ? [] : recyclarrSynced(ctx, CLEANUP_DAYS),
-  ])
-
-  const runStamp = /time="([^"T]+)/.exec(lastRunLine ?? '')?.[1] ?? null
+export async function loadRecyclarr(): Promise<RecyclarrData> {
+  // Recyclarr has no API, no metrics and no UI: how the last sync ended, its
+  // errors and what it changed come from its log, which the controller reads
+  // (`media.wanted.loki`). See `RecyclarrData.running` for the version.
+  const running = await imageVersion('recyclarr')
 
   return {
     running,
     gap: await versionGap('recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
-    ...(logs ? { logState: 'pending' as const } : {}),
-    lastRun:
-      runStamp === null
-        ? null
-        : { ok: (lastRunLine ?? '').includes('job succeeded'), day: runStamp },
-    errors,
-    synced,
+    logState: 'pending' as const,
+    lastRun: null,
+    errors: null,
+    synced: [],
     days: CLEANUP_DAYS,
   }
-}
-
-/** `radarr-main: Updated 2 Existing Custom Formats` and its Skipped sibling. */
-async function recyclarrSynced(ctx: Ctx, days: number): Promise<RecyclarrData['synced']> {
-  const entries = await ctx.loki.entries(
-    `{container="recyclarr"} |~ \`(Updated|Skipped) [0-9]+ .*Custom Formats\``,
-    days * 24 * 60,
-    200,
-  )
-
-  return syncRows(entries)
 }

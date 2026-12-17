@@ -1,3 +1,4 @@
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
 import { controlOrigin } from '../../../lib/contract/vpn-egress'
@@ -9,10 +10,8 @@ import {
   type VersionGap,
   versionGap,
 } from '../../../lib/dashboard/github'
-import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
 import { releases } from '../releases'
-import { DAYS } from './shared'
 
 /** One declared tunnel (fleet.vpnEgress), as the publishing export carries it. */
 type VpnEgress = PublishingFacts['vpnEgress'][number]
@@ -97,15 +96,8 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     }
   }
 
-  const liveness =
-    ctx.prom.controllerMetric === 'outbound' ? [] : await ctx.prom.vector('container_up')
-  const upOf = (name: string): boolean | null => {
-    const hit = liveness.find((r) => r.metric.name === name)
-    return hit === undefined ? null : hit.value[1] === '1'
-  }
-
   const [tunnels, gluetun, exporter] = await Promise.all([
-    Promise.all(declared.map((d) => loadTunnel(ctx, d, upOf))),
+    Promise.all(declared.map((d) => loadTunnel(ctx, d))),
     // The first instance's banner speaks for all — see `OutboundData.gluetun`.
     gluetunBuild(ctx, declared[0]?.container ?? ''),
     // No running version to compare against, deliberately unfaked: the image
@@ -122,7 +114,7 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     gluetun,
     exporter,
     note: null,
-    ...(ctx.prom.controllerMetric === 'outbound' ? { metricsState: 'pending' } : {}),
+    ...controllerFills({ metricsState: 'pending' }),
   }
 }
 
@@ -137,15 +129,11 @@ async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
   return commitsSince(releases.gluetun.repo, commit, releases.gluetun.branch)
 }
 
-async function loadTunnel(
-  ctx: Ctx,
-  d: VpnEgress,
-  upOf: (name: string) => boolean | null,
-): Promise<Tunnel> {
+// The controller fills each tunnel's state, uptime and daily history, and its
+// tenants' liveness (`network.outbound.metrics`), joined on `metricsJob`.
+async function loadTunnel(ctx: Ctx, d: VpnEgress): Promise<Tunnel> {
   const control = controlOrigin(d, ctx.hosts.hc)
-  const job = JSON.stringify(d.job)
-
-  const [ip, port, up, uptime7d, daily] = await Promise.all([
+  const [ip, port] = await Promise.all([
     // Where this tunnel surfaces, as gluetun's public-IP lookup found it.
     // Nothing on this box can answer it locally — the container sees a tun0
     // with a private address, and the exit address is only knowable from
@@ -159,22 +147,13 @@ async function loadTunnel(
       timezone?: string
     }>(`${control}/v1/publicip/ip`),
     d.portForwarding ? getJson<{ port?: number }>(`${control}/v1/portforward`) : null,
-    ctx.prom.controllerMetric === 'outbound'
-      ? null
-      : ctx.prom.scalar(`gluetun_vpn_status{job=${job}}`),
-    ctx.prom.controllerMetric === 'outbound'
-      ? null
-      : ctx.prom.scalar(`avg_over_time(gluetun_vpn_status{job=${job}}[7d])`),
-    ctx.prom.controllerMetric === 'outbound'
-      ? []
-      : ctx.prom.points(`avg_over_time(gluetun_vpn_status{job=${job}}[1d])`, DAYS * 24 * 60, 86400),
   ])
 
   const expiry = Date.parse(`${d.keyExpiry}T00:00:00Z`)
 
   return {
     // Private join key removed by the controller before the response.
-    ...(ctx.prom.controllerMetric === 'outbound' ? { metricsJob: d.job } : {}),
+    ...controllerFills({ metricsJob: d.job }),
     key: d.container,
     subject: d.subject,
     provider: d.provider,
@@ -182,7 +161,7 @@ async function loadTunnel(
     exporter: d.exporter,
     runbook: d.runbook,
     portForwarding: d.portForwarding,
-    up: up === null ? null : up === 1,
+    up: null,
     keyExpiry: d.keyExpiry,
     expiryDays: Math.round((expiry - Date.now()) / 86400_000),
     exit: {
@@ -197,10 +176,10 @@ async function loadTunnel(
     },
     // A forwarded port of 0 is gluetun for "none yet", not port zero.
     port: port?.port !== undefined && port.port > 0 ? port.port : null,
-    uptime7d,
-    daily: daily.map((p) => ({ date: localDay(p.t * 1000), uptime: p.v })),
+    uptime7d: null,
+    daily: [],
     // The exporter is in the list because it genuinely rides the tunnel, and
     // dropping it would misreport what a tunnel outage takes down.
-    tenants: d.tenants.map((name) => ({ name, up: upOf(name) })),
+    tenants: d.tenants.map((name) => ({ name, up: null })),
   }
 }

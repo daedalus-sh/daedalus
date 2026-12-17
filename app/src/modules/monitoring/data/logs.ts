@@ -64,65 +64,13 @@ export type LogsData = {
   alloy: { running: RunningVersion; gap: VersionGap }
 }
 
-function loadLogVolume(ctx: Ctx): Promise<number | null> {
-  return ctx.loki.scalar('sum(count_over_time({level=~".+"}[1h])) or vector(0)')
-}
-
 export async function loadLogs(ctx: Ctx): Promise<LogsData> {
-  const source = ctx.prom.controllerMetric
-  const delegated = source === 'monitor-logs' || source === 'monitor-complete'
-  const logs = source === 'loki-stats' || source === 'monitor-complete'
   const alloyRunning = await ownedImage('monitoring.logs.alloy', 'alloy')
 
-  const [
-    lines1h,
-    ingestRate,
-    byLevel,
-    volumeHistory,
-    errorHistory,
-    noisiest,
-    byStack,
-    adhoc,
-    ship,
-    lokiBuild,
-    alloyGap,
-  ] = await Promise.all([
-    logs ? null : loadLogVolume(ctx),
-    delegated ? null : ctx.prom.scalar('sum(rate(loki_distributor_bytes_received_total[10m]))'),
-    logs ? [] : ctx.loki.vector('sum by (level) (count_over_time({level=~".+"}[1h]))', 'level'),
-    logs ? [] : ctx.loki.series('sum(count_over_time({level=~".+"}[1h]))', 24 * 60, 3600),
-    logs ? [] : ctx.loki.series('sum(count_over_time({level="error"}[1h]))', 24 * 60, 3600),
-    logs
-      ? []
-      : ctx.loki.vector(
-          'topk(8, sum by (container) (count_over_time({level="error"}[24h])))',
-          'container',
-        ),
-    logs
-      ? []
-      : ctx.loki.vector('topk(10, sum by (stack) (count_over_time({stack=~".+"}[24h])))', 'stack'),
-    logs ? null : ctx.loki.scalar('sum(count_over_time({stack="adhoc"}[24h])) or vector(0)'),
-    delegated
-      ? {
-          lag: null,
-          sent: null,
-          journal: null,
-          filtered: null,
-          dropped: null,
-          retries: null,
-          configOk: null,
-        }
-      : ctx.prom.scalars({
-          lag:
-            'sum(rate(loki_write_entry_propagation_latency_seconds_sum[10m]))' +
-            ' / sum(rate(loki_write_entry_propagation_latency_seconds_count[10m]))',
-          sent: 'sum(rate(loki_write_sent_entries_total[10m]))',
-          journal: 'sum(rate(loki_source_journal_target_lines_total[10m]))',
-          filtered: 'sum(rate(loki_process_dropped_lines_total[10m])) or vector(0)',
-          dropped: 'sum(increase(loki_write_dropped_entries_total[24h]))',
-          retries: 'sum(increase(loki_write_batch_retries_total[24h]))',
-          configOk: 'min(alloy_config_last_load_successful)',
-        }),
+  // Every figure on the tab (volume, rates, levels, the noisiest streams,
+  // the stacks, alloy's shipping) is the controller's to fill
+  // (`monitoring.logs.metrics`, `monitoring.logs.loki`).
+  const [lokiBuild, alloyGap] = await Promise.all([
     controllerInput('monitoring.logs.build.loki')
       ? null
       : getJson<{ version?: string }>(`${ctx.loki.url()}/loki/api/v1/status/buildinfo`),
@@ -132,8 +80,8 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
   const lokiVersion = lokiBuild?.version ?? null
 
   return {
-    ...(logs ? { logState: 'pending' as const } : {}),
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    logState: 'pending' as const,
+    metricsState: 'pending' as const,
     loki: {
       version: lokiVersion,
       // Same interleaved release lines as Grafana's own repo — 3.7.x and
@@ -142,25 +90,22 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
       gap: await ownedGap('monitoring.logs.build.loki', 'loki', lokiVersion),
     },
     alloy: { running: alloyRunning, gap: alloyGap },
-    lines1h,
-    ingestRate,
-    byLevel,
-    volumeHistory,
-    errorHistory,
-    // Lines from the host journal carry `unit`, not `container`, so they group
-    // under an empty label. Naming that group beats rendering a bare "?" as
-    // though a container were missing.
-    noisiest: noisiest.map((n) => (n.label === '?' ? { ...n, label: 'host units' } : n)),
-    byStack,
-    unregistered: adhoc,
+    lines1h: null,
+    ingestRate: null,
+    byLevel: [],
+    volumeHistory: [],
+    errorHistory: [],
+    noisiest: [],
+    byStack: [],
+    unregistered: null,
     ship: {
-      lagSeconds: ship.lag,
-      sentPerSec: ship.sent,
-      journalPerSec: ship.journal,
-      filteredPerSec: ship.filtered,
-      dropped24h: ship.dropped,
-      retries24h: ship.retries,
-      configOk: ship.configOk === null ? null : ship.configOk >= 1,
+      lagSeconds: null,
+      sentPerSec: null,
+      journalPerSec: null,
+      filteredPerSec: null,
+      dropped24h: null,
+      retries24h: null,
+      configOk: null,
     },
   }
 }

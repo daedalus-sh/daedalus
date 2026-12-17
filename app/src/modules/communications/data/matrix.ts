@@ -1,6 +1,6 @@
 import type { Ctx } from '../../../core/ctx'
 import type { SnapshotResult } from '../../../host/contract/snapshot'
-import { type AppResources, containerResources, NO_RESOURCES } from '../../../lib/apps/metrics'
+import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
 import {
   arrayOf,
   bool,
@@ -162,23 +162,20 @@ export type MatrixData = {
 }
 
 export async function loadMatrix(ctx: Ctx): Promise<MatrixData> {
-  const delegated = ctx.prom.controllerMetric === 'matrix'
   const report = await readMatrix(ctx)
   const reported = report.status?.homeserver.version ?? ''
-  const [synapseGap, whatsappGap, linkedinGap, synapseRes, whatsappRes, linkedinRes] =
-    await Promise.all([
-      versionGap(releases['matrix-synapse'].repo, reported === '' ? null : reported),
-      versionGap(releases['mautrix-whatsapp'].repo, ctx.env('MAUTRIX_WHATSAPP_VERSION') ?? null),
-      versionGap(releases['mautrix-linkedin'].repo, ctx.env('MAUTRIX_LINKEDIN_VERSION') ?? null),
-      delegated ? NO_RESOURCES : containerResources(ctx, 'matrix-synapse'),
-      delegated ? NO_RESOURCES : containerResources(ctx, 'matrix-whatsapp'),
-      delegated ? NO_RESOURCES : containerResources(ctx, 'matrix-linkedin'),
-    ])
+  // The three containers' resources are the controller's to fill
+  // (`communications.matrix.metrics`).
+  const [synapseGap, whatsappGap, linkedinGap] = await Promise.all([
+    versionGap(releases['matrix-synapse'].repo, reported === '' ? null : reported),
+    versionGap(releases['mautrix-whatsapp'].repo, ctx.env('MAUTRIX_WHATSAPP_VERSION') ?? null),
+    versionGap(releases['mautrix-linkedin'].repo, ctx.env('MAUTRIX_LINKEDIN_VERSION') ?? null),
+  ])
   return {
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
     report,
-    synapse: { gap: synapseGap, resources: synapseRes },
-    whatsapp: { gap: whatsappGap, resources: whatsappRes },
-    linkedin: { gap: linkedinGap, resources: linkedinRes },
+    synapse: { gap: synapseGap, resources: NO_RESOURCES },
+    whatsapp: { gap: whatsappGap, resources: NO_RESOURCES },
+    linkedin: { gap: linkedinGap, resources: NO_RESOURCES },
   }
 }

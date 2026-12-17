@@ -1,9 +1,8 @@
-import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import type { RunningVersion } from '../../../lib/dashboard/images'
 import { ownedGap, ownedImage } from './gap'
 
-// The Probes tab: gatus, read through prometheus — what is not answering
+// The Probes tab: gatus, read through the controller — what is not answering
 // now, the worst 7-day uptimes, the slowest endpoints, the soonest cert.
 
 export type ProbesData = {
@@ -30,53 +29,19 @@ export type ProbesData = {
   gap: VersionGap
 }
 
-export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
+export async function loadProbes(): Promise<ProbesData> {
   const running = await ownedImage('monitoring.probes.version', 'gatus')
-  if (ctx.prom.controllerMetric === 'monitor-probes')
-    return {
-      metricsState: 'pending',
-      running,
-      gap: await ownedGap('monitoring.probes.version', 'gatus', running.version),
-      up: null,
-      down: null,
-      uptime24h: null,
-      failing: [],
-      worst: [],
-      slowest: [],
-      cert: { days: null, host: null },
-    }
-  const [totals, current, worst, slowest, certs, gap] = await Promise.all([
-    ctx.prom.scalars({
-      up: 'count(gatus_results_endpoint_success == 1) or vector(0)',
-      down: 'count(gatus_results_endpoint_success == 0) or vector(0)',
-      uptime: '100 * avg(avg_over_time(gatus_results_endpoint_success[24h]))',
-    }),
-    ctx.prom.vector('gatus_results_endpoint_success == 0'),
-    ctx.prom.vector('bottomk(8, 100 * avg_over_time(gatus_results_endpoint_success[7d]))'),
-    ctx.prom.bars('topk(8, gatus_results_duration_seconds)', 'name'),
-    ctx.prom.vector('bottomk(1, gatus_results_certificate_expiration_seconds)'),
-    ownedGap('monitoring.probes.version', 'gatus', running.version),
-  ])
-
-  const soonest = certs[0]
-
+  // Every probe figure is the controller's to fill (`monitoring.probes.metrics`).
   return {
+    metricsState: 'pending',
     running,
-    gap,
-    up: totals.up,
-    down: totals.down,
-    uptime24h: totals.uptime,
-    failing: current.map((c) => c.metric.name ?? '?').sort((a, b) => a.localeCompare(b)),
-    // Re-sorted ascending: promVector preserves prometheus's order, and the
-    // whole reason for a bottomk is to read the bad end first.
-    worst: worst
-      .map((r) => ({ name: r.metric.name ?? '?', uptime: Number(r.value[1]) }))
-      .filter((r) => Number.isFinite(r.uptime))
-      .sort((a, b) => a.uptime - b.uptime),
-    slowest,
-    cert: {
-      days: soonest === undefined ? null : Number(soonest.value[1]) / 86400,
-      host: soonest?.metric.name ?? null,
-    },
+    gap: await ownedGap('monitoring.probes.version', 'gatus', running.version),
+    up: null,
+    down: null,
+    uptime24h: null,
+    failing: [],
+    worst: [],
+    slowest: [],
+    cert: { days: null, host: null },
   }
 }

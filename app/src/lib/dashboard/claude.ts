@@ -19,21 +19,11 @@
 //                   not answer one of them is not running it, and the page
 //                   says so rather than erroring.
 //   Loki            Everything that HAPPENED: sessions starting, the
-//                   connection dropping, the reconnect that followed. The
-//                   unit's log file is shipped with those lines and nothing
-//                   else records them.
+//                   connection dropping, the reconnect that followed, read
+//                   by the controller (`system.remote.loki`) from the
+//                   unit's `[HH:MM:SS]` event lines.
 //   GitHub          Whether the version running is the current one, and what
 //                   is in the releases between.
-//
-// ── why the Loki query is anchored the way it is ──────────────────────────
-//
-// Every remote session writes its stream-json transcript to the server's
-// output, so `{unit="daedalus-claude-rc.service"}` is mostly JSON with a few
-// dozen human lines scattered through it (the shipper drops the tool results
-// and the status-box repaint, controller.nix). The regex below matches the
-// CLI's own `[HH:MM:SS]` event prefix, which the transcript lines cannot have
-// — a substring filter would have to guess at what a transcript never
-// contains, and be wrong the first time somebody pasted a log into a session.
 
 import type { Ctx } from '../../core/ctx'
 import type { ControllerClient } from '../../host/controller/client'
@@ -83,43 +73,6 @@ export type ClaudeFacts = {
 type RcEventKind = 'session' | 'drop' | 'reconnect' | 'refresh' | 'other'
 
 export type RcEvent = { at: number; kind: RcEventKind; text: string }
-
-/**
- * The CLI's own event prefix, and the whole reason this query is affordable.
- * See the header: the alternative is reading every remote session's
- * transcript back out of Loki to find a dozen lines.
- */
-const EVENT_LINE = '{unit="daedalus-claude-rc.service"} |~ `^\\[[0-9]{2}:[0-9]{2}:[0-9]{2}\\] `'
-
-const EVENT_DAYS = 14
-
-function classify(text: string): RcEventKind {
-  if (text.startsWith('Session started')) return 'session'
-  if (text.startsWith('Connection error')) return 'drop'
-  if (text.startsWith('Reconnected')) return 'reconnect'
-  if (text.startsWith('Refreshing session')) return 'refresh'
-  return 'other'
-}
-
-async function events(ctx: Pick<Ctx, 'loki'>): Promise<RcEvent[]> {
-  const streams = await ctx.loki.streams(EVENT_LINE, { minutes: EVENT_DAYS * 24 * 60, limit: 400 })
-  return (
-    streams
-      .flatMap((s) => s.values)
-      .map(([nsTime, line]) => {
-        // The clock in the prefix is dropped rather than parsed: it carries no
-        // date, and Loki's ingest timestamp beside it already places the line.
-        // Keeping both would put two times on one row that can disagree.
-        const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '')
-        return { at: Number(nsTime) / 1e6, kind: classify(text), text }
-      })
-      // The debug-log path is printed on its own line under every session
-      // start. It is the same fact as the line above it, and the roster
-      // already reads that file's mtime for something more useful.
-      .filter((e) => !e.text.startsWith('Debug log:'))
-      .sort((a, b) => b.at - a.at)
-  )
-}
 
 /* ── the page ─────────────────────────────────────────────────────────── */
 
@@ -240,10 +193,7 @@ export function mergeFacts(read: ControllerRead, roster: Roster | null): ClaudeF
   }
 }
 
-export async function loadClaude(
-  ctx: Pick<Ctx, 'controller' | 'loki' | 'prom'>,
-): Promise<ClaudeData> {
-  const delegated = ctx.prom.controllerMetric === 'remote-events'
+export async function loadClaude(ctx: Pick<Ctx, 'controller'>): Promise<ClaudeData> {
   const [read, roster] = await Promise.all([
     readControllerClaude(ctx.controller),
     readRoster(
@@ -261,19 +211,17 @@ export async function loadClaude(
   const installed = facts.remote.version ?? facts.cli.version
 
   // No cache of its own: `versionGap` already holds one, for the rate limit.
-  const [gap, log] = await Promise.all([
-    versionGap(serviceFeeds['claude-code'].repo, installed),
-    delegated ? [] : events(ctx),
-  ])
+  const gap = await versionGap(serviceFeeds['claude-code'].repo, installed)
 
   return {
     facts,
     reporting: read.report !== null,
     rosterMissing: roster.missing,
     rosterErrors: roster.roster?.errors ?? [],
-    ...(delegated ? { logState: 'pending' as const } : {}),
-    events: log,
-    drops: log.filter((e) => e.kind === 'drop').length,
+    // The events are the controller's to fill (`system.remote.loki`).
+    logState: 'pending' as const,
+    events: [],
+    drops: 0,
     gap,
   }
 }

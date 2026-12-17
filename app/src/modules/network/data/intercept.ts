@@ -1,3 +1,4 @@
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { localDay } from '../../../lib/format'
@@ -92,36 +93,17 @@ type State = {
   recent?: InterceptFlow[]
 }
 
-// The per-tenant totals, not a sum over the per-host series: those are born at
-// 1 with every new host, and increase() cannot count a series' first sample,
-// so most requests would vanish from the count. The totals exist at 0 from the
-// proxy's start for every declared tenant. TLS refusals are in both.
-const FLOWS = 'sum(increase(intercept_requests_total[1h]))'
-const FAILED = 'sum(increase(intercept_failed_total[1h]))'
-
 export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   const version = ctx.env('INTERCEPT_VERSION') ?? null
   const api = ctx.env('INTERCEPT_API')
   const declared = parseTenants(ctx.env('INTERCEPT_TENANTS'))
 
-  const [state, gap, flows, failed, dayFlows, dayFailed, liveness] = await Promise.all([
+  // The controller fills the flows, the failures and each tenant's liveness
+  // (`network.intercept.metrics`).
+  const [state, gap] = await Promise.all([
     api === undefined ? null : ctx.http.getJson<State>(`${api}/api/state`),
     version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
-    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.points(FLOWS, 24 * 60, 3600),
-    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.points(FAILED, 24 * 60, 3600),
-    ctx.prom.controllerMetric === 'intercept'
-      ? null
-      : ctx.prom.scalar(FLOWS.replace('[1h]', '[24h]')),
-    ctx.prom.controllerMetric === 'intercept'
-      ? null
-      : ctx.prom.scalar(FAILED.replaceAll('[1h]', '[24h]')),
-    ctx.prom.controllerMetric === 'intercept' ? [] : ctx.prom.vector('container_up'),
   ])
-
-  const upOf = (name: string): boolean | null => {
-    const hit = liveness.find((r) => r.metric.name === name)
-    return hit === undefined ? null : hit.value[1] === '1'
-  }
 
   const seen = state?.tenants ?? {}
   const names = [...new Set([...Object.keys(declared), ...Object.keys(seen)])].sort()
@@ -131,7 +113,7 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
       name,
       note: declared[name] ?? s?.note ?? '',
       declared: name in declared,
-      up: upOf(name),
+      up: null,
       flows: s?.flows ?? 0,
       errors: s?.errors ?? 0,
       lastSeen: s?.lastSeen ?? null,
@@ -141,11 +123,10 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
     }
   })
 
-  const failedAt = new Map(failed.map((p) => [p.t, p.v]))
   return {
     version,
     gap,
-    ...(ctx.prom.controllerMetric === 'intercept' ? { metricsState: 'pending' } : {}),
+    ...controllerFills({ metricsState: 'pending' }),
     reachable: state !== null,
     startedAt: state?.startedAt ?? null,
     rules: state?.rules ?? [],
@@ -156,17 +137,10 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
       state?.ca == null
         ? null
         : `${localDay(state.ca.notAfter * 1000)} (${String(Math.round((state.ca.notAfter * 1000 - Date.now()) / 86400_000))} days)`,
-    firstDay: flows[0] === undefined ? null : localDay(flows[0].t * 1000).slice(5),
+    firstDay: null,
     recent: (state?.recent ?? []).slice(0, 150),
-    hourly: flows.map((p) => ({
-      t: p.t,
-      flows: Math.round(p.v),
-      failed: Math.round(failedAt.get(p.t) ?? 0),
-    })),
-    day: {
-      flows: dayFlows === null ? null : Math.round(dayFlows),
-      failed: dayFailed === null ? null : Math.round(dayFailed),
-    },
+    hourly: [],
+    day: { flows: null, failed: null },
   }
 }
 

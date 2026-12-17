@@ -265,19 +265,9 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
   }
 }
 
-// A controller can exist without Prometheus. A failed local read must
-// never invent a Linux/x86 runner or select the first remote scrape.
-export async function runnerHost(ctx: Pick<Ctx, 'controller' | 'env' | 'prom'>) {
-  if (ctx.env('RUNNER_HOST_FACTS') !== '1') {
-    const uname = await ctx.prom.vector('node_uname_info')
-    return {
-      os: 'linux' as const,
-      arch: uname[0]?.metric.machine ?? 'x86_64',
-      name: uname[0]?.metric.nodename ?? 'this box',
-      online: true,
-      agentVersion: null,
-    }
-  }
+// The controller's own system.info. A failed local read must never invent
+// a Linux/x86 runner.
+export async function runnerHost(ctx: Pick<Ctx, 'controller'>) {
   const info = await ctx.controller.call('system.info').catch(() => null)
   return {
     os: osOf(info?.os.os ?? ''),

@@ -100,73 +100,17 @@ type Hop = {
   history: number[]
 }
 
-/**
- * Every host interface but the loopback — in practice the one physical NIC:
- * node-exporter reads the host netns, where rootless podman adds no bridges.
- */
-const NIC = 'node_network_%s_bytes_total{device!="lo"}'
-const nic = (dir: 'receive' | 'transmit') => NIC.replace('%s', dir)
-
 export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
-  const [
-    speed,
-    speedHistory,
-    wire,
-    wireHistory,
-    hops,
-    rpm,
-    overview,
-    rpmSpark,
-    pihole,
-    services,
-    router,
-    publishing,
-    tunnel,
-  ] = await Promise.all([
-    ctx.prom.controllerCurrent
-      ? { ping: null, down: null, up: null }
-      : ctx.prom.scalars({ ping: 'myspeed_ping', down: 'myspeed_download', up: 'myspeed_upload' }),
-    // MySpeed tests hourly, so an hourly step is the native resolution — a
-    // finer one would just carry each sample forward and draw stairs.
-    ctx.prom.controllerHistory
-      ? []
-      : Promise.all([
-          ctx.prom.series('myspeed_download', 7 * 24 * 60, 3600),
-          ctx.prom.series('myspeed_upload', 7 * 24 * 60, 3600),
-          ctx.prom.series('myspeed_ping', 7 * 24 * 60, 3600),
-        ]),
-    ctx.prom.controllerCurrent
-      ? { inMbps: null, outMbps: null, inDay: null, outDay: null, linkMbps: null }
-      : ctx.prom.scalars({
-          // Bits, because a link is sold and negotiated in bits and the speed
-          // test reports bits — the whole board would otherwise print two
-          // numbers eight times apart in the same unit column.
-          inMbps: `sum(rate(${nic('receive')}[5m])) * 8 / 1e6`,
-          outMbps: `sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`,
-          inDay: `sum(increase(${nic('receive')}[24h]))`,
-          outDay: `sum(increase(${nic('transmit')}[24h]))`,
-          linkMbps: 'max(node_network_speed_bytes{device!="lo"}) * 8 / 1e6',
-        }),
-    ctx.prom.controllerHistory
-      ? []
-      : Promise.all([
-          ctx.prom.series(`sum(rate(${nic('receive')}[5m])) * 8 / 1e6`, 24 * 60, 300),
-          ctx.prom.series(`sum(rate(${nic('transmit')}[5m])) * 8 / 1e6`, 24 * 60, 300),
-        ]),
-    loadHops(ctx),
-    ctx.prom.controllerCurrent
-      ? null
-      : ctx.prom.scalar('sum(rate(traefik_service_requests_total[10m])) * 60'),
+  // The controller fills the speed test, the wire, the hops, the proxy's
+  // rate and the per-service traffic (`network.general.current`,
+  // `network.general.history`).
+  const [overview, pihole, router, publishing, tunnel] = await Promise.all([
     // One number wanted out of it — the router count — and it is a call to a container on the same private bridge, so it costs
     // less than the prometheus query that would half-answer it.
     controllerInput('network.general.routers')
       ? null
       : getJson<{ http?: { routers?: { total?: number } } }>('http://traefik:8080/api/overview'),
-    ctx.prom.controllerHistory
-      ? []
-      : ctx.prom.series('sum(rate(traefik_service_requests_total[5m])) * 60', 6 * 60, 120),
     loadAsked(ctx),
-    ctx.prom.controllerCurrent ? [] : loadServiceTraffic(ctx),
     loadRouter(ctx),
     publishingFacts(),
     // Cloudflare's own view of the tunnel, for exactly one field. cloudflared
@@ -183,21 +127,21 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
   ])
 
   return {
-    ...(ctx.prom.controllerCurrent ? { currentState: 'pending' as const } : {}),
-    ...(ctx.prom.controllerHistory ? { historyState: 'pending' as const } : {}),
+    currentState: 'pending' as const,
+    historyState: 'pending' as const,
     wire: {
-      inMbps: wire.inMbps,
-      outMbps: wire.outMbps,
-      inHistory: wireHistory[0] ?? [],
-      outHistory: wireHistory[1] ?? [],
-      inDay: wire.inDay,
-      outDay: wire.outDay,
-      linkMbps: wire.linkMbps,
+      inMbps: null,
+      outMbps: null,
+      inHistory: [],
+      outHistory: [],
+      inDay: null,
+      outDay: null,
+      linkMbps: null,
     },
     line: {
-      down: speed.down,
-      up: speed.up,
-      ping: speed.ping,
+      down: null,
+      up: null,
+      ping: null,
       // From the manifest, never derived from the key: the hostname a stack
       // publishes on is a nix fact, and guessing it produces a link that 404s
       // for every app whose name and hostname differ.
@@ -205,11 +149,11 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
         publishing.webApps.myspeed === undefined
           ? null
           : `https://${publishing.webApps.myspeed.hostname}`,
-      downHistory: speedHistory[0] ?? [],
-      upHistory: speedHistory[1] ?? [],
-      pingHistory: speedHistory[2] ?? [],
+      downHistory: [],
+      upHistory: [],
+      pingHistory: [],
     },
-    hops,
+    hops: HOPS.map((h) => ({ ...h, up: null, rttMs: null, history: [] })),
     router: {
       ...router,
       gateway: (await gatewayIp()) ?? DASH_IP,
@@ -218,8 +162,8 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
       wanError: cfReadError(ctx, tunnel, CF_TUNNEL_READ),
       adminUrl: ctx.env('ROUTER_ADMIN_URL') ?? '',
     },
-    proxy: { rpm, routers: overview?.http?.routers?.total ?? null, spark: rpmSpark },
-    services,
+    proxy: { rpm: null, routers: overview?.http?.routers?.total ?? null, spark: [] },
+    services: [],
     dns: pihole,
   }
 }
@@ -281,67 +225,6 @@ const HOPS = [
   { id: 'gateway', label: 'The router' },
   { id: 'internet', label: 'Past it' },
 ]
-
-async function loadHops(ctx: Ctx): Promise<Hop[]> {
-  const [up, rtt, history] = await Promise.all([
-    ctx.prom.controllerCurrent ? [] : ctx.prom.vector('network_hop_up'),
-    ctx.prom.controllerCurrent ? [] : ctx.prom.vector('network_hop_rtt_seconds * 1000'),
-    ctx.prom.controllerHistory
-      ? []
-      : Promise.all(
-          HOPS.map((h) =>
-            ctx.prom.series(`network_hop_rtt_seconds{hop="${h.id}"} * 1000`, 6 * 60, 300),
-          ),
-        ),
-  ])
-
-  const at = (v: typeof up, id: string) => v.find((r) => r.metric.hop === id)
-  return HOPS.map((h, i) => {
-    const u = at(up, h.id)
-    return {
-      ...h,
-      up: u === undefined ? null : Number(u.value[1]) === 1,
-      // Absent rather than zero when the probe timed out — the exporter emits
-      // no rtt at all in that case, so there is nothing to mistake for "fast".
-      rttMs: Number(at(rtt, h.id)?.value[1] ?? NaN) || null,
-      history: history[i] ?? [],
-    }
-  })
-}
-
-/**
- * Bytes per container over a day.
- *
- * Only containers with a network namespace of their own appear, which is the
- * exporter's doing (host-liveness-exporter, in nix/modules/monitoring) rather
- * than a filter here: one sharing gluetun's namespace has no traffic separable
- * from its neighbours', and one on the host's would report the whole box.
- * gluetun stands in for the download stack, and its figure is the encrypted
- * traffic that crossed the wire.
- */
-async function loadServiceTraffic(ctx: Ctx): Promise<GeneralData['services']> {
-  const [inBytes, outBytes] = await Promise.all([
-    ctx.prom.vector('sum by (name) (increase(container_network_receive_bytes_total[24h]))'),
-    ctx.prom.vector('sum by (name) (increase(container_network_transmit_bytes_total[24h]))'),
-  ])
-
-  const rows = new Map<string, { name: string; in: number; out: number }>()
-  const add = (v: typeof inBytes, dir: 'in' | 'out') => {
-    for (const r of v) {
-      const name = r.metric.name
-      if (name === undefined) continue
-      const row = rows.get(name) ?? { name, in: 0, out: 0 }
-      row[dir] = Math.max(0, Number(r.value[1]))
-      rows.set(name, row)
-    }
-  }
-  add(inBytes, 'in')
-  add(outBytes, 'out')
-
-  return [...rows.values()]
-    .filter((r) => r.in + r.out > 0)
-    .sort((a, b) => b.in + b.out - (a.in + a.out))
-}
 
 /** What the house looked up, and how much of it came from this box. */
 async function loadAsked(ctx: Ctx): Promise<GeneralData['dns']> {

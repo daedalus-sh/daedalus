@@ -1,4 +1,3 @@
-import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import {
   type ImageFreshness,
@@ -50,26 +49,15 @@ export type CleanupData = {
   days: number
 }
 
-export async function loadCleanup(ctx: Ctx): Promise<CleanupData> {
-  const window = `${String(CLEANUP_DAYS)}d`
-  const logs = ctx.prom.controllerMetric === 'media-cleanup'
-  const over = (container: string, needle: string) =>
-    logs
-      ? null
-      : ctx.loki.scalar(
-          `sum(count_over_time({container="${container}"} |= \`${needle}\` [${window}])) or vector(0)`,
-        )
-
+export async function loadCleanup(): Promise<CleanupData> {
   // Cleanuparr's tag carries a real version and wins. Its image LABEL says
   // `24.04`, inherited from the Ubuntu base — the exact case that makes the
   // label a fallback rather than the primary. See lib/dashboard/images.ts.
   const cleanuparrVersion = await imageTag('cleanuparr')
 
-  const [removed, blocked, searches, wouldDelete, janitorr, freshness] = await Promise.all([
-    over('cleanuparr', 'Removing item with max strikes'),
-    over('cleanuparr', 'blocked item keeps coming back'),
-    over('cleanuparr', 'Replacement search triggered'),
-    over('janitorr', 'Deleting'),
+  // The Loki counts (removed, blocked, searches, would-delete) and Janitorr's
+  // announced schedules are the controller's to fill (`media.cleanup.loki`).
+  const [janitorr, freshness] = await Promise.all([
     // Pinned to the channel `jvm-stable`, so the version comes off the image's
     // own OCI label. Not Janitorr's startup banner in Loki: that only exists
     // while the container restarted inside the 30-day retention window, and
@@ -81,47 +69,21 @@ export async function loadCleanup(ctx: Ctx): Promise<CleanupData> {
     imageFreshness('janitorr'),
   ])
 
-  const schedules = logs ? [] : await janitorrSchedules(ctx)
-
   const [cleanuparrGap, janitorrGap] = await Promise.all([
     versionGap('Cleanuparr/Cleanuparr', cleanuparrVersion),
     versionGap('Schaka/janitorr', janitorr.version),
   ])
 
   return {
-    ...(logs ? { logState: 'pending' as const } : {}),
-    cleanuparr: { version: cleanuparrVersion, gap: cleanuparrGap, removed, blocked, searches },
-    janitorr: { running: janitorr, gap: janitorrGap, freshness, wouldDelete, schedules },
+    logState: 'pending' as const,
+    cleanuparr: {
+      version: cleanuparrVersion,
+      gap: cleanuparrGap,
+      removed: null,
+      blocked: null,
+      searches: null,
+    },
+    janitorr: { running: janitorr, gap: janitorrGap, freshness, wouldDelete: null, schedules: [] },
     days: CLEANUP_DAYS,
   }
-}
-
-/**
- * The Janitorr cleanups that ANNOUNCE themselves, and whether each is armed.
- *
- * Read from the log because there is nowhere else: Janitorr exposes no API and
- * its configuration lives in a file inside the container. Two of its schedules
- * state their own status every hour when they fire, which a one-day window
- * catches many times over.
- *
- * Deliberately not a claim about every cleanup Janitorr has. Its media-based
- * schedule says nothing at all on this box — enabled or not — so a list
- * presented as complete would report "everything is off" while that one was
- * quietly deleting. The `wouldDelete` count beside this is what covers that
- * case: it counts decisions, whichever schedule reached them.
- */
-async function janitorrSchedules(ctx: Ctx): Promise<CleanupData['janitorr']['schedules']> {
-  const kinds = [
-    { name: 'Tag', match: 'Tag based cleanup' },
-    { name: 'Episode', match: 'Episode based cleanup' },
-  ]
-  const seen = await Promise.all(
-    kinds.map(async (k) => {
-      const line = await ctx.loki.latest(`{container="janitorr"} |= \`${k.match}\``, 24 * 60)
-      // No line in the last day drops the schedule from the list rather than
-      // guessing its state either way.
-      return line === null ? null : { name: k.name, enabled: !line.includes('disabled') }
-    }),
-  )
-  return seen.filter((s): s is NonNullable<typeof s> => s !== null)
 }

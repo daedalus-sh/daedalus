@@ -177,11 +177,13 @@ const quoteLine = (line: string) => lineShape(redactSecrets(line))
  * reset. `samples` false leaves the quoted lines out (`top` empty): five
  * fewer Loki reads, for a caller that shows the counts alone.
  */
-export async function directErrorSummary(ctx: Ctx, hours: number) {
+export async function directErrorSummary(hours: number) {
   const site = await readCommittedSite()
   const reset = site.ok ? site.value.doc.network.dailyResetAt : ''
+  // The controller answers this one (`diagnostics.errors.loki`); the daily
+  // report and the phone's counts still read `errorSummary` below.
   if (diagnosticClaim({ op: 'errors.summary', hours, reset })) return untrusted(null)
-  return errorSummary(ctx, hours, { reset })
+  throw new Error('the error summary is read by the controller only')
 }
 export async function errorSummary(
   ctx: Ctx,
@@ -257,10 +259,12 @@ export async function errorSummary(
 }
 
 /** One container's lines holding `text`, newest first. */
-export async function searchLogs(
-  ctx: Ctx,
-  input: { container: string; text: string; hours: number; limit: number },
-) {
+export async function searchLogs(input: {
+  container: string
+  text: string
+  hours: number
+  limit: number
+}) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(input.container)) {
     throw new Error('Invalid container name.')
   }
@@ -282,19 +286,8 @@ export async function searchLogs(
     })
   )
     return untrusted(null)
-  const filter = input.text === '' ? '' : ` |= ${ctx.loki.quote(input.text)}`
-  const entries = await ctx.loki.entries(
-    `{container=${ctx.loki.quote(input.container)}}${filter}`,
-    input.hours * 60,
-    input.limit,
-    { container: input.container },
-  )
-  return untrusted(
-    entries.map((e) => ({
-      at: new Date(e.at).toISOString(),
-      line: redactSecrets(e.line).slice(0, 500),
-    })),
-  )
+  // The controller answers the search (`diagnostics.search.loki`).
+  throw new Error('log search is read by the controller only')
 }
 
 /** What is firing now, and what fired and stopped in the last `hours`. */

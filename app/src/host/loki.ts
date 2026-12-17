@@ -1,6 +1,6 @@
 import { getJson } from '../lib/http'
 import { env } from './env'
-import type { MatrixResult, VectorResult } from './prom'
+import type { VectorResult } from './prom'
 
 // The Loki client — every LogQL read in the app goes through these, except
 // host/access.ts's one-scan fetch, which sets its own longer timeout.
@@ -32,23 +32,6 @@ const LOKI_ATTEMPT_MS = [10_000]
  */
 export function lokiQuote(s: string): string {
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-}
-
-/**
- * LogQL instant query as a number. null means Loki could not be reached; an
- * empty result decodes to 0, because every instant query in this app is a
- * count/sum where "no matching lines" IS zero — rendering it as "—" made a
- * quiet hour look like an outage.
- */
-export async function lokiScalar(query: string): Promise<number | null> {
-  const body = await getJson<{ data?: { result?: VectorResult[] } }>(
-    `${LOKI()}/loki/api/v1/query?query=${encodeURIComponent(query)}`,
-    {},
-    LOKI_ATTEMPT_MS,
-  )
-  if (body === null) return null
-  const first = body.data?.result?.[0]
-  return first ? Number(first.value[1]) : 0
 }
 
 /** LogQL instant query returning a labelled series, as `{label, value}` rows. */
@@ -85,26 +68,6 @@ export async function lokiVector(
     .map((r) => ({ label: r.metric[label] ?? '?', value: Number(r.value[1]) }))
     .filter((r) => Number.isFinite(r.value))
     .sort((a, b) => b.value - a.value)
-}
-
-/**
- * LogQL range query as bare numbers.
- *
- * Note this is genuinely a range query against Loki, NOT the same shape as
- * `promSeries` pointed at a LogQL string — prometheus cannot evaluate LogQL at
- * all, and a query that mixes them up fails as a parse error rather than as
- * something obviously wrong on screen.
- */
-export async function lokiSeries(query: string, minutes: number, step: number): Promise<number[]> {
-  const end = Date.now() * 1e6
-  const start = end - minutes * 60 * 1e9
-  const body = await getJson<{ data?: { result?: MatrixResult[] } }>(
-    `${LOKI()}/loki/api/v1/query_range?query=${encodeURIComponent(query)}` +
-      `&start=${String(start)}&end=${String(end)}&step=${String(step)}`,
-    {},
-    LOKI_ATTEMPT_MS,
-  )
-  return body?.data?.result?.[0]?.values.map(([, v]) => Number(v)) ?? []
 }
 
 export type LokiStream = { stream: Record<string, string>; values: [string, string][] }

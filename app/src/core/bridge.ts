@@ -193,3 +193,11 @@ const inputs = new AsyncLocalStorage<ReadonlySet<string>>()
 export const withTabInputs = <T>(ids: ReadonlySet<string>, run: () => T): T => inputs.run(ids, run)
 /** The controller fills this input: leave it at its failed-read value. */
 export const controllerInput = (id: string) => inputs.getStore()?.has(id) === true
+
+/**
+ * Fields a loader leaves for the controller: the markers its reader looks for
+ * (`metricsState: 'pending'`) and the private join keys it strips
+ * (`metricsJob`). Typed as nothing, because the screen never sees them as
+ * written: the controller fills or removes each before the reply leaves.
+ */
+export const controllerFills = (marks: Record<string, unknown>): object => marks

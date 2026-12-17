@@ -229,11 +229,3 @@ export async function loadMailRelay(ctx: Pick<Ctx, 'loki'>, delegated = false): 
   const [identity, streams] = await Promise.all([siteMail(), attempts(ctx)])
   return { identity, ...relayDeliveries(streams, Date.now()) }
 }
-
-/** Every attempt in the window. Null: Loki did not answer. */
-export async function loadRelayLog(ctx: Pick<Ctx, 'loki'>): Promise<RelayLog | null> {
-  const streams = await attempts(ctx)
-  if (streams === null) return null
-  const deliveries = parseDeliveries(streams)
-  return { deliveries, capped: deliveries.length >= MAIL_LIMIT }
-}

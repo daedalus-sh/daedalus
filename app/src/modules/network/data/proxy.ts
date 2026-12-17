@@ -1,8 +1,7 @@
-import { controllerInput } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { clientHost, idpClients, type PocketClient } from '../../../core/identity/pocket-id'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
-import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
 import { DAYS, type TraefikRouter } from './shared'
 
@@ -100,19 +99,17 @@ export type TraefikData = {
  * unprotected one does not. One request, for one column.
  */
 export async function loadProxy(ctx: Ctx): Promise<TraefikData> {
-  return loadTraefik(ctx, idpClients(ctx), `${ctx.hosts.base('traefik-dashboard')}/dashboard/`)
+  return loadTraefik(idpClients(ctx), `${ctx.hosts.base('traefik-dashboard')}/dashboard/`)
 }
 
 /**
- * traefik, from its own API and from what prometheus scraped off it.
+ * traefik, from its own API; the controller fills its numbers.
  *
  * The API is the only source for the routing table — the configuration
  * traefik actually built, as opposed to the one the flake asked for — and it
- * is reachable because daedalus shares a private bridge with traefik. The
- * numbers come from prometheus, which is scraping the same process.
+ * is reachable because daedalus shares a private bridge with traefik.
  */
 async function loadTraefik(
-  ctx: Ctx,
   clientsP: Promise<PocketClient[]>,
   dashboardUrl: string,
 ): Promise<TraefikData> {
@@ -121,21 +118,7 @@ async function loadTraefik(
   // they give (`network.proxy.traefik`).
   const own = controllerInput('network.proxy.traefik')
 
-  const [
-    version,
-    overview,
-    routers,
-    clients,
-    live,
-    byEntrypoint,
-    byService,
-    byCode,
-    daily,
-    p95,
-    certs,
-    tls,
-    reload,
-  ] = await Promise.all([
+  const [version, overview, routers, clients] = await Promise.all([
     own
       ? null
       : getJson<{ Version?: string; Codename?: string; startDate?: string }>(`${api}/version`),
@@ -147,62 +130,7 @@ async function loadTraefik(
         }>(`${api}/overview`),
     getJson<TraefikRouter[]>(`${api}/http/routers`),
     clientsP,
-    ctx.prom.controllerSummary
-      ? { rpm: null, open: null }
-      : ctx.prom.scalars({
-          rpm: 'sum(rate(traefik_entrypoint_requests_total[10m])) * 60',
-          open: 'sum(traefik_open_connections)',
-        }),
-    // Counts over the window rather than a rate: the tunnel carries a few
-    // hundred requests a day against the LAN's six figures, and at a
-    // per-minute rate it rounds to zero and reads as broken.
-    ctx.prom.controllerSummary
-      ? []
-      : ctx.prom.bars(
-          `sum by (entrypoint) (increase(traefik_entrypoint_requests_total[${DAYS}d]))`,
-          'entrypoint',
-        ),
-    ctx.prom.controllerSummary
-      ? []
-      : ctx.prom.bars(
-          'topk(8, sum by (service) (rate(traefik_service_requests_total[1h]) * 60))',
-          'service',
-          (s) => s.replace(/-svc@file$/, ''),
-        ),
-    ctx.prom.controllerSummary
-      ? []
-      : ctx.prom.bars('sum by (code) (increase(traefik_service_requests_total[24h]))', 'code'),
-    ctx.prom.controllerDaily
-      ? []
-      : ctx.prom.points(
-          'sum(increase(traefik_entrypoint_requests_total[1d]))',
-          DAYS * 24 * 60,
-          86400,
-        ),
-    ctx.prom.controllerSummary
-      ? null
-      : ctx.prom.scalar(
-          'histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket[1h])))',
-        ),
-    ctx.prom.controllerSummary ? [] : ctx.prom.vector('traefik_tls_certs_not_after'),
-    ctx.prom.controllerSummary
-      ? []
-      : ctx.prom.bars(
-          'sum by (tls_version) (traefik_entrypoint_requests_tls_total)',
-          'tls_version',
-        ),
-    ctx.prom.controllerSummary
-      ? { at: null, n: null }
-      : ctx.prom.scalars({
-          at: 'traefik_config_last_reload_success',
-          n: 'traefik_config_reloads_total',
-        }),
   ])
-
-  const requests = ctx.prom.controllerSummary
-    ? []
-    : await ctx.prom.vector(`sum by (router) (increase(traefik_router_requests_total[${DAYS}d]))`)
-  const perRouter = new Map(requests.map((r) => [r.metric.router ?? '', Number(r.value[1])]))
 
   const nativeHosts = new Set(clients.map(clientHost).filter((h): h is string => h !== null))
 
@@ -212,9 +140,11 @@ async function loadTraefik(
     (n, k) => n + (http[k]?.errors ?? 0),
     0,
   )
-  const tlsTotal = tls.reduce((n, t) => n + t.value, 0)
-  const routerNames = ctx.prom.controllerSummary ? new Map<string, string[]>() : undefined
-  const routes = buildRoutes(routers ?? [], perRouter, nativeHosts, routerNames)
+  // The controller fills the traffic, the certificates and the request
+  // counts per route (`network.proxy.summary`, `network.proxy.daily`); the
+  // routers' names are what it joins those counts on.
+  const routerNames = new Map<string, string[]>()
+  const routes = buildRoutes(routers ?? [], new Map(), nativeHosts, routerNames)
 
   return {
     dashboardUrl,
@@ -229,61 +159,24 @@ async function loadTraefik(
       middlewares: http.middlewares?.total ?? null,
       errors,
     },
-    // The metric is an epoch, in seconds. What the panel wants is an age.
-    config: {
-      reloadedAgo: reload.at === null ? null : Date.now() / 1000 - reload.at,
-      reloads: reload.n,
-    },
+    config: { reloadedAgo: null, reloads: null },
     traffic: {
-      rpm: live.rpm,
-      open: live.open,
-      byEntrypoint,
-      byService,
-      byCode,
-      ...(ctx.prom.controllerSummary ? { summaryState: 'pending' as const } : {}),
-      ...(ctx.prom.controllerDaily ? { dailyState: 'pending' as const } : {}),
-      daily: daily.map((p) => ({ date: localDay(p.t * 1000), requests: p.v })),
-      p95Ms: p95 === null ? null : p95 * 1000,
+      rpm: null,
+      open: null,
+      byEntrypoint: [],
+      byService: [],
+      byCode: [],
+      summaryState: 'pending' as const,
+      dailyState: 'pending' as const,
+      daily: [],
+      p95Ms: null,
     },
     routes,
-    ...(routerNames ? { routerNames: routes.map((r) => routerNames.get(r.host) ?? []) } : {}),
+    ...controllerFills({ routerNames: routes.map((r) => routerNames.get(r.host) ?? []) }),
     windowDays: DAYS,
-    certs: certs
-      .map((c) => {
-        // The SANs are the whole point of the wildcard: `*.<baseDomain>`
-        // covering every name on the box is why there is one certificate here
-        // and not forty.
-        const sans = (c.metric.sans ?? '').split(',').filter((s) => s !== '')
-        return {
-          cn: c.metric.cn ?? '?',
-          sans,
-          days: (Number(c.value[1]) * 1000 - Date.now()) / 86400_000,
-          covers: routes.filter((r) => sans.some((s) => sanCovers(s, r.host))).length,
-        }
-      })
-      .filter((c) => Number.isFinite(c.days))
-      .sort((a, b) => a.days - b.days),
-    tls:
-      tlsTotal === 0
-        ? []
-        : tls.map((t) => ({ version: t.label, share: (t.value / tlsTotal) * 100 })),
+    certs: [],
+    tls: [],
   }
-}
-
-/**
- * Does a certificate SAN answer for a hostname.
- *
- * A wildcard matches exactly ONE label, which is the rule the whole naming
- * convention on this box rests on — `*.example.org` covers `immich.…` and
- * does not cover `a.b.…`, which is why every published name is one level
- * under the apex (asserted in nix/platform/publishing.nix and
- * nix/modules/apps/apps.nix).
- */
-function sanCovers(san: string, host: string): boolean {
-  if (!san.startsWith('*.')) return san === host
-  const suffix = san.slice(1)
-  if (!host.endsWith(suffix)) return false
-  return !host.slice(0, host.length - suffix.length).includes('.')
 }
 
 /**

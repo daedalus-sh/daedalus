@@ -35,24 +35,12 @@ export type MetricsData = {
 
 export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
   const mode = ctx.prom.controllerMetric
-  const delegated = mode === 'monitor-metrics' || mode === 'monitor-metrics-targets'
   // The controller fills the three target fields after this answer.
   const controllerTargets = mode === 'monitor-targets' || mode === 'monitor-metrics-targets'
-  const [targets, tsdb, seriesTrend, slowestScrapes, oldest, build] = await Promise.all([
+  // The TSDB figures (series, samples, storage, retention, the trend and the
+  // slowest scrapes) are the controller's to fill (`monitoring.metrics.tsdb`).
+  const [targets, build] = await Promise.all([
     controllerTargets ? { up: null, down: null, list: [] } : loadTargets(ctx),
-    delegated
-      ? { series: null, samples: null, storage: null, retention: null }
-      : ctx.prom.scalars({
-          series: 'prometheus_tsdb_head_series',
-          // Only the float stream: the histogram appender is a second series that
-          // is flat zero here and would double the headline for no reason.
-          samples: 'sum(rate(prometheus_tsdb_head_samples_appended_total{type="float"}[10m]))',
-          storage: 'sum(prometheus_tsdb_storage_blocks_bytes)',
-          retention: 'prometheus_tsdb_retention_limit_seconds',
-        }),
-    delegated ? [] : ctx.prom.series('prometheus_tsdb_head_series', 7 * 24 * 60, 3600),
-    delegated ? [] : ctx.prom.bars('topk(8, scrape_duration_seconds)', 'job'),
-    delegated ? null : ctx.prom.scalar('prometheus_tsdb_lowest_timestamp_seconds'),
     // The HTTP API again: the binary's own version is not a metric.
     controllerInput('monitoring.metrics.version')
       ? null
@@ -62,7 +50,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
   const version = build?.data?.version ?? null
 
   return {
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
     ...(controllerTargets ? { targetsState: 'pending' as const } : {}),
     version,
     // No sameMajor. Prometheus also maintains an LTS line — v3.5.x releases
@@ -73,17 +61,12 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     targetsUp: targets.up,
     targetsDown: targets.down,
     down: targets.list,
-    series: tsdb.series,
-    samplesPerSec: tsdb.samples,
-    storageBytes: tsdb.storage,
-    seriesTrend,
-    slowestScrapes,
-    retention: {
-      days: tsdb.retention === null ? null : tsdb.retention / 86400,
-      // How far back data ACTUALLY goes, which is the number that says whether
-      // the configured window is being reached or the disk cap bit first.
-      oldestDays: oldest === null ? null : (Date.now() / 1000 - oldest) / 86400,
-    },
+    series: null,
+    samplesPerSec: null,
+    storageBytes: null,
+    seriesTrend: [],
+    slowestScrapes: [],
+    retention: { days: null, oldestDays: null },
   }
 }
 

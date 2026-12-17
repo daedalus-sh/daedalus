@@ -156,9 +156,6 @@ type DailyActivity = { results?: Day[]; metadata?: { has_more?: boolean } }
  */
 const PAGE_SIZE = 1000
 
-/** The window every figure on the tab is measured over, as a PromQL range. */
-const RANGE = `${String(DAYS)}d`
-
 export async function loadLitellm(
   ctx: Ctx,
   callerLinks?: Map<string, string[]>,
@@ -166,7 +163,6 @@ export async function loadLitellm(
   const url = ctx.hosts.base('litellm')
   const gateway = ctx.gateway
   if (gateway === null) return notConfigured(url)
-  const delegated = ctx.prom.controllerMetric === 'gateway' || callerLinks !== undefined
   const auth = { headers: { Authorization: `Bearer ${gateway.apiKey}` } }
 
   // Every day in the window, oldest first — the chart's x axis, independent of
@@ -180,75 +176,34 @@ export async function loadLitellm(
   const from = dates[0] ?? ''
   const today = dates[DAYS - 1] ?? ''
 
-  const [activity, keys, version, freshness, inFlight, latSum, latCount, toolLatency, overhead] =
-    await Promise.all([
-      getJson<DailyActivity>(
-        `${gateway.baseUrl}/user/daily/activity?start_date=${from}&end_date=${today}` +
-          `&page_size=${String(PAGE_SIZE)}`,
-        auth,
-      ),
-      // Which keys still EXIST, as opposed to which ones have called. The ledger
-      // is history and keys get rotated out of it, so the difference between the
-      // two lists is what turns an unanswerable hash into "this was revoked".
-      //
-      // 100 is the endpoint's hard maximum, not a choice — a larger `size` is a
-      // 422 rather than a clamp. `total_pages` is read below and the revoked
-      // marking is dropped entirely if there is a second page, because a
-      // half-read key list would mark live keys as revoked, and a wrong
-      // accusation is worse here than no annotation.
-      getJson<{ keys?: { token?: string }[]; total_pages?: number }>(
-        `${gateway.baseUrl}/key/list?return_full_object=true&size=100`,
-        auth,
-      ),
-      litellmVersion(gateway, auth),
-      // The pin is a digest on the moving `main-stable`, so alongside "how
-      // many releases behind" there is a second, sharper question only the
-      // registry can answer: has the channel moved on from the pin at all.
-      imageFreshness('litellm'),
-      delegated ? null : ctx.prom.scalar('sum(litellm_in_flight_requests)'),
-      // The histogram's own sum and count, kept APART rather than divided in
-      // PromQL. Two keys can share a display name — a rotation leaves the old
-      // hash in the ledger under the same alias as the new one — and averaging
-      // two means is not the mean of the whole; the totals have to be added
-      // before the division, which can only happen after they are grouped by
-      // the name a reader sees.
-      //
-      // Joined on `hashed_api_key` because it is the ledger's own key, literals
-      // and all (`litellm_proxy_master_key`). The `api_key_alias` label would
-      // have to be matched against a name this file invents, and reports "None"
-      // for exactly the keys whose names it invents.
-      delegated
-        ? []
-        : ctx.prom.bars(
-            `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))`,
-            'hashed_api_key',
-          ),
-      delegated
-        ? []
-        : ctx.prom.bars(
-            `sum by (hashed_api_key) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
-            'hashed_api_key',
-          ),
-      // Tool calls are filed under the `model` label as `MCP: <server>-<tool>`,
-      // alongside the real models — which is why every other query here joins on
-      // `requested_model` instead. Here it is the label wanted.
-      delegated
-        ? []
-        : ctx.prom.bars(
-            `sum by (model) (increase(litellm_request_total_latency_metric_sum[${RANGE}]))` +
-              ` / sum by (model) (increase(litellm_request_total_latency_metric_count[${RANGE}]))`,
-            'model',
-          ),
-      // What the gateway costs, separated from what the model costs. Every other
-      // latency figure on this page is end-to-end and therefore mostly the
-      // model server; this is the part that is actually attributable to litellm.
-      delegated
-        ? null
-        : ctx.prom.scalar(
-            `sum(increase(litellm_overhead_latency_metric_sum[${RANGE}]))` +
-              ` / sum(increase(litellm_overhead_latency_metric_count[${RANGE}]))`,
-          ),
-    ])
+  // The Prometheus half (in-flight requests, latency by caller and by tool,
+  // the gateway's own overhead) is the controller's to fill
+  // (`ai.gateway.metrics`); `callerLinks` is its join key.
+  const [activity, keys, version, freshness] = await Promise.all([
+    getJson<DailyActivity>(
+      `${gateway.baseUrl}/user/daily/activity?start_date=${from}&end_date=${today}` +
+        `&page_size=${String(PAGE_SIZE)}`,
+      auth,
+    ),
+    // Which keys still EXIST, as opposed to which ones have called. The ledger
+    // is history and keys get rotated out of it, so the difference between the
+    // two lists is what turns an unanswerable hash into "this was revoked".
+    //
+    // 100 is the endpoint's hard maximum, not a choice — a larger `size` is a
+    // 422 rather than a clamp. `total_pages` is read below and the revoked
+    // marking is dropped entirely if there is a second page, because a
+    // half-read key list would mark live keys as revoked, and a wrong
+    // accusation is worse here than no annotation.
+    getJson<{ keys?: { token?: string }[]; total_pages?: number }>(
+      `${gateway.baseUrl}/key/list?return_full_object=true&size=100`,
+      auth,
+    ),
+    litellmVersion(gateway, auth),
+    // The pin is a digest on the moving `main-stable`, so alongside "how
+    // many releases behind" there is a second, sharper question only the
+    // registry can answer: has the channel moved on from the pin at all.
+    imageFreshness('litellm'),
+  ])
 
   // Order is not read off this list — the chart's axis is `dates` and
   // everything else here is a sum — so it is taken as the API sends it.
@@ -275,11 +230,11 @@ export async function loadLitellm(
     days: daily.length,
   }
 
-  const links = callerLinks ?? (delegated ? new Map<string, string[]>() : undefined)
+  const links = callerLinks ?? new Map<string, string[]>()
   const { callers, rejected } = callersOf(
     days,
-    latSum,
-    latCount,
+    [],
+    [],
     // `null` means "could not establish which keys are live" — the gateway did
     // not answer, or answered with more pages than were read. Distinct from an
     // empty set, which would claim every caller is revoked.
@@ -289,7 +244,6 @@ export async function loadLitellm(
     links,
   )
 
-  const toolMs = new Map(toolLatency.map((t) => [t.label, t.value * 1000]))
   const mcp = rank(
     days,
     (d) => d.breakdown?.mcp_servers,
@@ -303,7 +257,7 @@ export async function loadLitellm(
       server: server ?? '?',
       tool,
       calls: t.value,
-      latencyMs: toolMs.get(`MCP: ${server ?? ''}-${tool}`) ?? null,
+      latencyMs: null,
     }
   })
 
@@ -311,7 +265,7 @@ export async function loadLitellm(
     url,
     configured: true,
     // Private response only. Match the final sorted list, excluding rejected callers.
-    ...(links && !callerLinks
+    ...(callerLinks === undefined
       ? {
           metricsState: 'pending' as const,
           callerLinks: callers.map((c) => links.get(c.name) ?? []),
@@ -324,8 +278,8 @@ export async function loadLitellm(
     today: daily.find((d) => d.date === today) ?? null,
     window: total,
     partial: activity?.metadata?.has_more === true,
-    inFlight,
-    overheadMs: overhead === null ? null : overhead * 1000,
+    inFlight: null,
+    overheadMs: null,
     endpoints: rank(
       days,
       (d) => d.breakdown?.endpoints,

@@ -3,13 +3,10 @@ import { monitoredJobsList } from '../../../host/contract/domains/jobs'
 import {
   type DeliveryRead,
   loadMailRelay,
-  loadRelayLog,
   type MailRelay,
   RELAY_WINDOW_DAYS,
-  type RelayDelivery,
   type RelayLog,
 } from '../../../lib/dashboard/mail-relay'
-import { localDay } from '../../../lib/format'
 import { loadOwnMailers, type OwnMailers } from './senders'
 
 // Communications › the relay tab: the account every system mail leaves through, read
@@ -55,60 +52,21 @@ export type RelayData = DeliveryRead & {
   own: OwnMailers
 }
 
-/** The window's days and its callers, from its deliveries. Pure. */
-export function relayStats(
-  deliveries: RelayDelivery[],
-  now: number,
-): { days: RelayDay[]; callers: RelayCaller[] } {
-  const days: RelayDay[] = Array.from({ length: RELAY_WINDOW_DAYS }, (_, i) => ({
-    day: localDay(now - (RELAY_WINDOW_DAYS - 1 - i) * 86_400_000),
-    sent: 0,
-    failed: 0,
-  }))
-  const byDay = new Map(days.map((d) => [d.day, d]))
-  const callers = new Map<string, RelayCaller>()
-  for (const d of deliveries) {
-    const day = byDay.get(localDay(d.at))
-    if (day !== undefined) {
-      if (d.ok) day.sent += 1
-      else day.failed += 1
-    }
-    const c = callers.get(d.unit) ?? {
-      unit: d.unit,
-      about: d.about,
-      sent: 0,
-      failed: 0,
-      lastAt: d.at,
-    }
-    if (d.ok) c.sent += 1
-    else c.failed += 1
-    c.lastAt = Math.max(c.lastAt, d.at)
-    callers.set(d.unit, c)
-  }
-  return {
-    days,
-    callers: [...callers.values()].sort(
-      (a, b) => b.sent + b.failed - (a.sent + a.failed) || b.lastAt - a.lastAt,
-    ),
-  }
-}
-
 export async function loadRelay(ctx: Ctx): Promise<RelayData> {
-  const delegated = ctx.prom.controllerMetric === 'relay-logs'
-  const [relay, log, jobs, own] = await Promise.all([
-    loadMailRelay(ctx, delegated),
-    delegated ? null : loadRelayLog(ctx),
+  // The log half (deliveries, days, callers, the senders' counts) is the
+  // controller's to fill (`communications.relay.loki`).
+  const [relay, jobs, own] = await Promise.all([
+    loadMailRelay(ctx, true),
     monitoredJobsList(),
-    loadOwnMailers(ctx, delegated),
+    loadOwnMailers(ctx),
   ])
-  const stats = relayStats(log?.deliveries ?? [], Date.now())
   return {
-    ...(delegated ? { logState: 'pending' as const } : {}),
+    logState: 'pending' as const,
     windowDays: RELAY_WINDOW_DAYS,
     relay,
-    log,
-    days: log === null ? [] : stats.days,
-    callers: stats.callers,
+    log: null,
+    days: [],
+    callers: [],
     system: {
       smartd: relay.identity?.notifiers.smartd ?? null,
       zed: relay.identity?.notifiers.zed ?? null,

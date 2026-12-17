@@ -90,7 +90,7 @@ export const load = defineLoader<typeof manifest, Tabs>(manifest, {
       loadSeerr(ctx),
       loadArr('sonarr', ctx),
       loadArr('radarr', ctx),
-      loadRecyclarr(ctx),
+      loadRecyclarr(),
       loadBazarr(ctx),
     ])
     return { seerr, sonarr, radarr, recyclarr, bazarr }

@@ -1,16 +1,13 @@
 import type { Ctx } from '../../../core/ctx'
-import { type AppResources, containerResources, NO_RESOURCES } from '../../../lib/apps/metrics'
+import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { releases } from '../releases'
 import { type BridgeReport, readBridge } from './bridge'
-import { type BridgeLogs, loadBridgeLogs } from './bridge-logs'
+import type { BridgeLogs } from './bridge-logs'
 
 // Communications › the Proton Mail tab: Bridge as its supervisor reports it (the
 // status file, re-read live by server/communications.ts), the container around it from
 // Prometheus, and its own warnings from Loki.
-
-/** The container the host's proton-bridge stack runs, and the name its metrics carry. */
-const CONTAINER = 'proton-bridge'
 
 export type ProtonData = {
   metricsState?:
@@ -32,25 +29,20 @@ export type ProtonData = {
 }
 
 export async function loadProton(ctx: Ctx): Promise<ProtonData> {
-  const mode = ctx.prom.controllerMetric
-  const delegated = mode === 'proton' || mode === 'proton-complete'
-  const controllerLogs = mode === 'proton-logs' || mode === 'proton-complete'
-  const [report, resources, logs] = await Promise.all([
-    readBridge(ctx),
-    delegated ? NO_RESOURCES : containerResources(ctx, CONTAINER),
-    controllerLogs ? null : loadBridgeLogs(ctx),
-  ])
+  // The container's resources and Bridge's log lines are the controller's to
+  // fill (`communications.proton.metrics`, `communications.proton.loki`).
+  const report = await readBridge(ctx)
   const reported = report.reporting ? (report.status?.version ?? '') : ''
   const versionFrom = reported === '' ? 'pin' : 'bridge'
   const running = reported === '' ? (ctx.env('PROTON_BRIDGE_VERSION') ?? null) : reported
   const gap = await versionGap(releases['proton-bridge'].repo, running)
   return {
-    ...(delegated ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
     report,
     gap,
     versionFrom,
-    resources,
-    ...(controllerLogs ? { logState: 'pending' as const } : {}),
-    logs,
+    resources: NO_RESOURCES,
+    logState: 'pending' as const,
+    logs: null,
   }
 }

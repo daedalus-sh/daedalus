@@ -347,7 +347,7 @@
               "site/dispatch.json operations.apps.list: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation nor an input in agent/controller-core/catalog/inputs.json."
-              "site/dispatch.json operations.viewer.loki: this input has no comparison path (agent/controller-core/catalog/compared-inputs.json): use node or rust."
+              "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
               "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
             ];
           # An input whose module is off is kept, warned about and flagged, never refused.

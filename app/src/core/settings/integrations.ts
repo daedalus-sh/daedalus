@@ -92,26 +92,6 @@ async function cloudflare(ctx: Ctx): Promise<CloudflareStatus> {
 }
 
 /**
- * The relay's last successful send, from its own journal line. Anchored at
- * the start of the line: anything that merely QUOTES an msmtp line — a
- * remote-control transcript, this very code in a log — starts with something
- * else and does not match.
- */
-async function mail(ctx: Ctx): Promise<IntegrationStatus['mail']> {
-  const entries = await ctx.loki.entries(
-    '{stack="system"} |~ "^host=[^ ]+ tls=on .*smtpstatus=250"',
-    60 * 24 * 30,
-    1,
-  )
-  const last = entries[0]
-  if (last === undefined) return { lastSentAt: null, lastRecipient: null }
-  return {
-    lastSentAt: new Date(last.at).toISOString(),
-    lastRecipient: /recipients=(\S+)/.exec(last.line)?.[1] ?? null,
-  }
-}
-
-/**
  * The Vercel token, asked of Vercel: who it is, which scopes it reaches,
  * and when it expires (`/v5/user/tokens/current`, the token describing
  * itself). The off-box list reads every scope this names.
@@ -232,36 +212,32 @@ const CHECK_FAILED = 'the check failed; it is asked again within five minutes'
 const failedCheck = (token: string): { ok: false; reason: string | null } =>
   token === '' ? NOT_CONFIGURED : { ok: false, reason: CHECK_FAILED }
 
-async function load(ctx: Ctx, delegated: boolean): Promise<IntegrationStatus> {
+async function load(ctx: Ctx): Promise<IntegrationStatus> {
   const cfToken = ctx.secret('CF_API_TOKEN')
   const vercelToken = ctx.secret('VERCEL_API_TOKEN')
-  const [cf, m, v] = await Promise.all([
+  const [cf, v] = await Promise.all([
     settled(cloudflare(ctx), { token: failedCheck(cfToken), zone: null, tunnel: null }),
-    delegated
-      ? { lastSentAt: null, lastRecipient: null }
-      : settled(mail(ctx), { lastSentAt: null, lastRecipient: null }),
     settled(vercel(ctx), { token: failedCheck(vercelToken), user: null, scopes: [] }),
   ])
   return {
     checkedAt: new Date().toISOString(),
     cloudflare: cf,
-    mail: m,
+    // The relay's last send, from its journal: the controller fills it
+    // (`settings-mail`).
+    mail: { lastSentAt: null, lastRecipient: null },
     vercel: v,
     installations: [],
   }
 }
 
-const checks: Partial<Record<'legacy' | 'delegated', () => Promise<IntegrationStatus>>> = {}
+let check: (() => Promise<IntegrationStatus>) | undefined
 
 /**
  * The cached checks, with the installations read fresh: those are two local
  * files and the site draft, and a Trust click must show at once.
  */
 export async function integrationStatus(ctx: Ctx): Promise<IntegrationStatus> {
-  const delegated = ctx.prom.controllerMetric === 'settings-mail'
-  const key = delegated ? 'delegated' : 'legacy'
-  checks[key] ??= swrValue({ ttlMs: TTL_MS }, () => load(ctx, delegated))
-  const cached = checks[key]
-  const [status, inst] = await Promise.all([cached(), settled(installations(ctx), [])])
-  return { ...status, installations: inst, ...(delegated ? { logState: 'pending' as const } : {}) }
+  check ??= swrValue({ ttlMs: TTL_MS }, () => load(ctx))
+  const [status, inst] = await Promise.all([check(), settled(installations(ctx), [])])
+  return { ...status, installations: inst, logState: 'pending' as const }
 }

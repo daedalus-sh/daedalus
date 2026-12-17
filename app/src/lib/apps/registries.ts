@@ -68,25 +68,16 @@ type Reads = Pick<Ctx, 'hosts' | 'http' | 'prom'>
 
 export async function loadImages(ctx: Reads): Promise<ImagesData> {
   const base = ctx.hosts.base
-  const selected = ctx.prom.controllerMetric === 'registry-images'
-  const [catalog, storage, pulls, pushes, requests, errors, info] = await Promise.all([
+  // Storage, pulls, pushes and the request rates are the controller's to fill
+  // (`registry-images`).
+  const [catalog, info] = await Promise.all([
     // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
     // what lets this work with no credential at all.
     ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`),
-    selected ? [] : ctx.prom.vector('zot_repo_storage_bytes'),
-    selected ? [] : ctx.prom.bars('sum by (repo) (zot_repo_downloads_total)', 'repo'),
-    selected ? null : ctx.prom.scalar('sum(zot_repo_uploads_total)'),
-    selected ? null : ctx.prom.scalar('sum(rate(zot_http_requests_total[1h])) * 3600'),
-    selected ? null : ctx.prom.scalar('sum(rate(zot_http_requests_total{code=~"5.."}[1h])) * 3600'),
     ctx.prom.vector('zot_info'),
   ])
 
   const repos = catalog?.repositories ?? []
-  const byRepo = storage
-    .map((r) => ({ label: r.metric.repo ?? '?', value: Number(r.value[1]) }))
-    .filter((r) => Number.isFinite(r.value))
-    .sort((a, b) => b.value - a.value)
-
   // zot reports its build as a label on a zero-valued info gauge; the `commit`
   // label carries the real version, `version` is the metadata schema's.
   const version = info[0]?.metric.commit?.split('-')[0] ?? null
@@ -97,13 +88,13 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
     // repositories for two apps.
     repositories: repos.filter((r) => !r.startsWith('cache/')),
     cachedRepos: repos.filter((r) => r.startsWith('cache/')),
-    storageBytes: byRepo.length === 0 ? null : byRepo.reduce((n, r) => n + r.value, 0),
-    ...(selected ? { metricsState: 'pending' as const } : {}),
-    byRepo,
-    pulls,
-    pushes,
-    requestsPerHour: requests,
-    errorsPerHour: errors,
+    storageBytes: null,
+    metricsState: 'pending' as const,
+    byRepo: [],
+    pulls: [],
+    pushes: null,
+    requestsPerHour: null,
+    errorsPerHour: null,
     version,
     gap: await versionGap('project-zot/zot', version),
     reachable: catalog !== null,
@@ -113,8 +104,7 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
 
 export async function loadPackages(ctx: Reads): Promise<PackagesData> {
   const base = ctx.hosts.base
-  const selected = ctx.prom.controllerMetric === 'registry-packages'
-  const [npm, requests, errors, release] = await Promise.all([
+  const [npm, release] = await Promise.all([
     // Served by the cached-packages plugin (nix/modules/verdaccio/assets):
     // verdaccio's own /-/v1/search saturates at that endpoint's 250-result cap
     // and cannot tell a package published here from one pulled off npmjs.
@@ -125,19 +115,6 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
       cachedWithTarball?: number
       multiVersion?: number
     }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
-    // From traefik, not from verdaccio: it has no prometheus endpoint at all
-    // (upstream #1815, stale since 2020), which is also why its Grafana
-    // dashboard is built out of proxy metrics.
-    selected
-      ? null
-      : ctx.prom.scalar(
-          'sum(rate(traefik_service_requests_total{service=~"verdaccio.*"}[1h])) * 3600',
-        ),
-    selected
-      ? null
-      : ctx.prom.scalar(
-          'sum(rate(traefik_service_requests_total{service=~"verdaccio.*",code=~"5.."}[1h])) * 3600',
-        ),
     // The image is built here (mkLocalImage), so the running version is the
     // tag nix pinned rather than anything the container reports.
     imageVersion('verdaccio').then(async (running) => ({
@@ -152,10 +129,12 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
     versions: npm?.cachedVersions ?? null,
     withTarball: npm?.cachedWithTarball ?? null,
     multiVersion: npm?.multiVersion ?? null,
-    requestsPerHour: requests,
-    errorsPerHour: errors,
+    // Request and error rates come from traefik, through the controller
+    // (`registry-packages`): verdaccio has no prometheus endpoint (upstream #1815).
+    requestsPerHour: null,
+    errorsPerHour: null,
     ...release,
-    ...(selected ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
     reachable: npm !== null,
     url: base('verdaccio'),
   }

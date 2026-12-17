@@ -3,9 +3,8 @@ import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import serviceFeeds from '../../../lib/feeds.json'
-import { localDay } from '../../../lib/format'
 import { getJson, getJsonResult, type JsonResult } from '../../../lib/http'
-import { CF_TUNNEL_READ, type CfTunnel, cfReadError, DAYS } from './shared'
+import { CF_TUNNEL_READ, type CfTunnel, cfReadError } from './shared'
 
 /**
  * One WireGuard peer, as wg-easy's exporter reports it.
@@ -74,9 +73,6 @@ type TunnelData = {
  * moves. `nix/platform/ddclient` is what keeps a name pointed at it, and this is
  * the page that says whether it is currently pointed at the right one.
  */
-function inboundMetrics(ctx: Ctx) {
-  return ctx.prom.controllerMetric === 'inbound' || ctx.prom.controllerMetric === 'inbound-complete'
-}
 type DdnsData = {
   logAsOf?: number
   logState?: 'pending' | MetricState
@@ -196,7 +192,7 @@ export async function loadInbound(ctx: Ctx): Promise<InboundData> {
   // Promise.all, so the one request overlaps every other query on the page.
   const cf = cfTunnel(ctx)
   const [wireguard, tunnel, ddns] = await Promise.all([
-    loadWireguard(ctx),
+    loadWireguard(),
     loadCfTunnel(ctx, cf),
     loadDdns(ctx, cf),
   ])
@@ -204,7 +200,7 @@ export async function loadInbound(ctx: Ctx): Promise<InboundData> {
     wireguard,
     tunnel,
     ddns,
-    ...(inboundMetrics(ctx) ? { metricsState: 'pending' as const } : {}),
+    metricsState: 'pending' as const,
   }
 }
 
@@ -238,79 +234,23 @@ async function cfTunnel(ctx: Ctx): Promise<CfTunnelRead> {
  * The version comes from nix for the same reason: nothing a read-only caller
  * can reach reports it, so the tag the image is pinned to IS the version.
  */
-async function loadWireguard(ctx: Ctx): Promise<WireguardData> {
+async function loadWireguard(): Promise<WireguardData> {
   const version = await imageTag('wg-easy')
-
-  const [counts, peers, peak, publishing] = await Promise.all([
-    inboundMetrics(ctx)
-      ? { configured: null, enabled: null, connected: null }
-      : ctx.prom.scalars({
-          configured: 'wireguard_configured_peers',
-          enabled: 'wireguard_enabled_peers',
-          connected: 'wireguard_connected_peers',
-        }),
-    inboundMetrics(ctx) ? [] : loadWgPeers(ctx),
-    // Peak, not average: the question a household asks of a personal VPN is
-    // "did anyone use it", and a peer connected for twenty minutes averages
-    // to nearly nothing over a day while being the entire answer.
-    inboundMetrics(ctx)
-      ? []
-      : ctx.prom.points(`max_over_time(wireguard_connected_peers[1d])`, DAYS * 24 * 60, 86400),
-    publishingFacts(),
-  ])
+  const publishing = await publishingFacts()
 
   return {
     version,
     gap: await versionGap('wg-easy/wg-easy', version),
-    counts,
-    peers,
-    daily: peak.map((p) => ({ date: localDay(p.t * 1000), peers: p.v })),
+    // The exporter's counts, peers and daily peak: the controller fills them.
+    counts: { configured: null, enabled: null, connected: null },
+    peers: [],
+    daily: [],
     url:
       publishing.webApps['wg-easy'] === undefined
         ? null
         : `https://${publishing.webApps['wg-easy'].hostname}`,
   }
 }
-
-/**
- * Every peer, whether or not it has ever connected.
- *
- * Keyed off the byte counters rather than the handshake series, because a
- * peer that has never completed a handshake has no handshake sample at all —
- * and a configured-but-never-used peer is exactly the one worth seeing.
- */
-async function loadWgPeers(ctx: Ctx): Promise<Peer[]> {
-  const [handshake, rx, tx] = await Promise.all([
-    ctx.prom.vector('wireguard_latest_handshake_seconds'),
-    ctx.prom.vector('wireguard_received_bytes'),
-    ctx.prom.vector('wireguard_sent_bytes'),
-  ])
-
-  const num = (v: VectorLike[], name: string): number =>
-    Number(v.find((r) => r.metric.name === name)?.value[1] ?? 0)
-
-  const shake = new Map(handshake.map((r) => [r.metric.name ?? '?', Number(r.value[1])]))
-
-  return rx
-    .map((r) => {
-      const name = r.metric.name ?? '?'
-      // The exporter reports 0 for "never", which as an age would render as
-      // "just now" — the exact opposite of what it means.
-      const seconds = shake.get(name) ?? 0
-      const ago = seconds > 0 ? Date.now() / 1000 - seconds : null
-      return {
-        name,
-        ipv4: r.metric.ipv4Address ?? null,
-        enabled: r.metric.enabled !== 'false',
-        handshakeAgo: ago,
-        rx: Number(r.value[1]),
-        tx: num(tx, name),
-      }
-    })
-    .sort((a, b) => (a.handshakeAgo ?? Infinity) - (b.handshakeAgo ?? Infinity))
-}
-
-type VectorLike = { metric: Record<string, string>; value: [number, string] }
 
 // ── Coming in: the Cloudflare tunnel ───────────────────────────────────────
 
@@ -329,7 +269,9 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
   const id = ctx.env('CF_TUNNEL_ID') ?? ''
   const auth = { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } }
 
-  const [cfRead, config, rph, errors, inFlight, rtt, daily] = await Promise.all([
+  // cloudflared's own metrics (requests, errors, in flight, round trip, the
+  // daily series) are the controller's to fill.
+  const [cfRead, config] = await Promise.all([
     cfP,
     // The ingress rules, which are the literal answer to "what can be reached
     // from outside" — generated from every webApp with `exposeRemotely`, so
@@ -340,28 +282,8 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
       `https://api.cloudflare.com/client/v4/accounts/${account}/cfd_tunnel/${id}/configurations`,
       auth,
     ),
-    // Per HOUR over six, not per minute over ten: off-LAN traffic to this box
-    // is a couple of dozen requests a day, and a per-minute rate of that is
-    // indistinguishable from a tunnel carrying nothing at all.
-    inboundMetrics(ctx)
-      ? null
-      : ctx.prom.scalar('sum(rate(cloudflared_tunnel_total_requests[6h])) * 3600'),
-    inboundMetrics(ctx) ? null : ctx.prom.scalar('sum(cloudflared_tunnel_request_errors)'),
-    inboundMetrics(ctx)
-      ? null
-      : ctx.prom.scalar('sum(cloudflared_tunnel_concurrent_requests_per_tunnel)'),
-    // Smoothed rather than latest: the latest sample is one packet and swings
-    // by tens of milliseconds; smoothed is what the connection actually feels
-    // like. Averaged across the four connections, which land in two colos.
-    inboundMetrics(ctx) ? null : ctx.prom.scalar('avg(quic_client_smoothed_rtt)'),
-    inboundMetrics(ctx)
-      ? []
-      : ctx.prom.points(
-          'sum(increase(cloudflared_tunnel_total_requests[1d]))',
-          DAYS * 24 * 60,
-          86400,
-        ),
   ])
+  const rph = null
 
   const summary = summariseTunnel(cfRead.ok ? cfRead.value.result : undefined, rph)
   const version = summary.clientVersion
@@ -379,11 +301,11 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
     // Already milliseconds — quic-go reports these in ms, and the readings
     // (3-8, to a Buenos Aires edge from Buenos Aires) are only sane on that
     // reading. Dividing by anything produced 5 nanoseconds.
-    rttMs: rtt,
+    rttMs: null,
     requestsPerHour: rph,
-    errors,
-    inFlight,
-    daily: daily.map((p) => ({ date: localDay(p.t * 1000), requests: p.v })),
+    errors: null,
+    inFlight: null,
+    daily: [],
     published: (config.ok ? (config.value.result?.config?.ingress ?? []) : [])
       // The last rule is the catch-all, which has no hostname and is not a
       // published name — dropping it is what makes this list a list of names.
@@ -413,49 +335,21 @@ async function resolvePublic(name: string): Promise<{ ip: string | null; ttl: nu
 }
 
 async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData> {
-  const logs =
-    ctx.prom.controllerMetric === 'ddns-logs' || ctx.prom.controllerMetric === 'inbound-complete'
   const host = ctx.env('DDNS_HOST') ?? ''
   const version = ctx.env('DDCLIENT_VERSION') ?? null
   const interval = /^(\d+)s?$/.exec(ctx.env('DDNS_INTERVAL') ?? '')?.[1]
 
   const needs = (await publishingFacts()).directIngress
 
-  // The one ddclient failure that matters and is invisible: it cannot work out
-  // the address, so it publishes nothing, so a real IP change would go
-  // unnoticed. The unit still exits 0, which is why counting the log line is
-  // the only way to see it.
-  const FAIL = '{unit="ddclient.service"} |= "unable to determine IP address"'
-  const [cf, resolved, day, week, month, gap, changes, runs] = await Promise.all([
+  // The log-derived half (lookup failures, the change history, the last run)
+  // is the controller's to fill: `logState: 'pending'` marks it.
+  const [cf, resolved, gap] = await Promise.all([
     cfP,
     resolvePublic(host),
-    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [24h]))`),
-    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [7d]))`),
-    logs ? null : ctx.loki.scalar(`sum(count_over_time(${FAIL} [30d]))`),
     versionGap(serviceFeeds['ddclient'].repo, version),
-    // `SUCCESS: [cloudflare][<wanHost>]> IPv4 address set to 1.2.3.4`,
-    // logged only when the record actually changes.
-    logs ? [] : ctx.loki.entries('{unit="ddclient.service"} |= "IPv4 address set to"'),
-    // systemd's own line, not ddclient's: a run that changed nothing says
-    // nothing, so the service's log cannot answer "did it run". Two hours is
-    // ample at a five-minute cadence and keeps the query cheap.
-    logs ? [] : ctx.loki.entries('{unit="init.scope"} |= "Finished Dynamic DNS Client"', 120, 1),
   ])
 
   const seconds = interval === undefined ? null : Number(interval)
-  const lastRunAt = runs[0]?.at ?? null
-
-  const history = changes
-    .map((e) => ({ at: e.at, ip: /set to ([0-9.]+)/.exec(e.line)?.[1] ?? '' }))
-    .filter((h) => h.ip !== '')
-    .map((h, i, all) => ({
-      ...h,
-      // How long THIS address lasted, measured to the next (newer) change. The
-      // newest row has no successor, so its span is still running and is left
-      // null rather than dated to now — "held 2 days so far" is a different
-      // claim from "held 2 days".
-      heldDays: i === 0 ? null : Math.round(((all[i - 1]?.at ?? h.at) - h.at) / 86400_000),
-    }))
 
   return {
     version,
@@ -465,15 +359,11 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
     resolved: resolved.ip,
     ttl: resolved.ttl,
     actual: cf.ok ? (cf.value.result?.connections?.[0]?.origin_ip ?? null) : null,
-    lastRunAt,
-    // Derived rather than asked: the timer lives in systemd and this container
-    // cannot see it. NixOS's ddclient timer is `OnUnitInactiveSec`, which
-    // restarts the clock when the last run finished, and `runs` is that
-    // "Finished" line — so last + interval IS the next elapse.
-    nextRunAt: lastRunAt === null || seconds === null ? null : lastRunAt + seconds * 1000,
-    history,
-    ...(logs ? { logState: 'pending' as const } : {}),
-    lookupFailures: { day, week, month },
+    lastRunAt: null,
+    nextRunAt: null,
+    history: [],
+    logState: 'pending' as const,
+    lookupFailures: { day: null, week: null, month: null },
     // Nothing in fleet.monitoredJobs names it, and the unit exits 0 on the
     // failure above anyway — so an OnFailure hook would not have fired either.
     monitored: false,
