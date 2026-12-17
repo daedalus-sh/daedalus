@@ -608,18 +608,13 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     assert_eq!(view["operations"][0]["inactive"], true);
     assert_eq!(view["operations"][0]["pending"], false);
 
-    // The checkout's file, as an Apply would read it.
-    let dir = env::temp_dir().join(format!("dispatch-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("dispatch.json");
-    assert!(dispatch::requested(&file).await.unwrap().is_empty());
-    std::fs::write(
-        &file,
-        "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\n    \"settings.timezones\": \"rust\"\n  }\n}\n",
-    )
-    .unwrap();
+    // The file's form, as the watcher parses it.
+    assert!(dispatch::requested(None).unwrap().is_empty());
     assert_eq!(
-        dispatch::requested(&file).await.unwrap(),
+        dispatch::requested(Some(
+            b"{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\n    \"settings.timezones\": \"rust\"\n  }\n}\n"
+        ))
+        .unwrap(),
         parse_dispatch(r#"{"settings.timezones":"rust"}"#).unwrap()
     );
     for bad in [
@@ -627,10 +622,8 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
         r#"{"managedBy":"daedalus","version":1,"operations":{},"extra":1}"#,
         r#"{"managedBy":"daedalus","version":1,"operations":{"a.b":"x"}}"#,
     ] {
-        std::fs::write(&file, bad).unwrap();
-        assert!(dispatch::requested(&file).await.is_err(), "{bad}");
+        assert!(dispatch::requested(Some(bad.as_bytes())).is_err(), "{bad}");
     }
-    std::fs::remove_dir_all(dir).unwrap();
 
     // Only an administrator's browser reads it: no cookie, or Node not
     // answering the check, is a 403.
@@ -664,4 +657,71 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
         let res = tx.send_request(req.body(full("")).unwrap()).await.unwrap();
         assert_eq!(res.status(), 403);
     }
+}
+
+/// The watcher follows the checkout's HEAD, never its working file: an
+/// uncommitted edit does not go live, a commit does at the next poll.
+#[tokio::test]
+async fn dispatch_follows_the_commit_not_the_working_file() {
+    let git = Path::new("git");
+    let repo = env::temp_dir().join(format!("dispatch-git-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    let site = repo.join("site");
+    std::fs::create_dir_all(&site).unwrap();
+    let run = |args: &[&str]| {
+        let status = std::process::Command::new(git)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
+            .args(args)
+            .current_dir(&repo)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    };
+    let write = |owner: &str| {
+        std::fs::write(
+            site.join("dispatch.json"),
+            format!(
+                "{{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {{\n    \"settings.timezones\": \"{owner}\"\n  }}\n}}\n"
+            ),
+        )
+        .unwrap()
+    };
+    run(&["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("README"), "x").unwrap();
+    run(&["add", "README"]);
+    run(&["commit", "-q", "-m", "one"]);
+    // No file at HEAD is the empty table, even with one in the working tree.
+    write("rust");
+    assert_eq!(dispatch::committed(git, &site), Some(None));
+
+    let web = Arc::new(Web {
+        site: Some(site.clone()),
+        ..Arc::into_inner(fixture(env::temp_dir().join("absent-node.sock"))).unwrap()
+    });
+    dispatch::poll(&web, git).await;
+    assert_eq!(web.owner("settings.timezones"), Owner::Legacy);
+
+    // Committed: live at the next poll.
+    run(&["add", "site/dispatch.json"]);
+    run(&["commit", "-q", "-m", "two"]);
+    dispatch::poll(&web, git).await;
+    assert_eq!(web.owner("settings.timezones"), Owner::Rust);
+
+    // Edited, not committed: the committed table stays.
+    write("node");
+    dispatch::poll(&web, git).await;
+    assert_eq!(web.owner("settings.timezones"), Owner::Rust);
+    let view = serde_json::to_value(dispatch::view(&web)).unwrap();
+    assert_eq!(view["operations"][0]["requested"], "rust");
+
+    // Committed: back with the app.
+    run(&["commit", "-q", "-am", "three"]);
+    dispatch::poll(&web, git).await;
+    assert_eq!(web.owner("settings.timezones"), Owner::Legacy);
+
+    // No git answer (not a repository): nothing changes, nothing is guessed.
+    assert_eq!(dispatch::committed(git, &env::temp_dir()), None);
+    std::fs::remove_dir_all(repo).unwrap();
 }

@@ -2,9 +2,9 @@
 //!
 //! The controller starts with the generation's table (`DAEDALUS_DISPATCH`,
 //! the `site/dispatch.json` the last Apply built) and then follows the
-//! checkout's `site/dispatch.json` (`DAEDALUS_CONTROLLER_SITE`), which
-//! daedalus changes only by a commit: every [`POLL`] it reads the file and,
-//! when its bytes changed, validates it exactly as at start and swaps the
+//! checkout's `site/dispatch.json` (`DAEDALUS_CONTROLLER_SITE`) as committed at
+//! its HEAD, never the working file: every [`POLL`] it reads the committed
+//! blob and, when its bytes changed, validates it exactly as at start and swaps the
 //! table in one step (`State::live`: a request reads one snapshot for its
 //! route and its owner). Any error keeps the table in force and is reported.
 //!
@@ -151,30 +151,90 @@ pub(super) fn ready(handlers: &operations::Context, id: &str) -> bool {
     }
 }
 
-/// Reads the checkout's file every [`POLL`] and reloads on a change. An
+/// Reads the committed file every [`POLL`] and reloads on a change. An
 /// error is logged once per change of the file and kept for the view.
+/// Without a site directory or a git binary (`DAEDALUS_GIT`) the
+/// generation's table stays in force.
 pub(super) async fn watch(web: Arc<Web>) {
-    let Some(path) = web.site.as_ref().map(|site| site.join("dispatch.json")) else {
+    let Some(git) = env::var_os("DAEDALUS_GIT").map(PathBuf::from) else {
+        tracing::warn!("no DAEDALUS_GIT: site/dispatch.json is not followed live");
         return;
     };
     loop {
-        if let Some(bytes) = read(&path).await {
-            let handlers = &web.handlers;
-            if let Err(error) = web.dispatch.reload(bytes, |id| ready(handlers, id)) {
-                tracing::warn!(%error, "site/dispatch.json not applied; the table in force stays");
-            }
-        }
+        poll(&web, &git).await;
         tokio::time::sleep(POLL).await;
     }
 }
 
-/// The file's bytes, None for no file; an unreadable file is skipped (read
-/// again at the next poll) rather than taken for an empty table.
-async fn read(path: &Path) -> Option<Option<Vec<u8>>> {
-    if !tokio::fs::try_exists(path).await.unwrap_or(true) {
+/// One poll: the committed bytes, and a reload when they changed.
+pub(super) async fn poll(web: &Web, git: &Path) {
+    let Some(site) = web.site.clone() else {
+        return;
+    };
+    let git = git.to_owned();
+    let Ok(Some(bytes)) = tokio::task::spawn_blocking(move || committed(&git, &site)).await else {
+        return;
+    };
+    let handlers = &web.handlers;
+    if let Err(error) = web.dispatch.reload(bytes, |id| ready(handlers, id)) {
+        tracing::warn!(%error, "site/dispatch.json not applied; the table in force stays");
+    }
+}
+
+/// The largest file read; a larger one is an error, as at evaluation.
+const LIMIT: usize = 256 * 1024;
+
+/// `dispatch.json` as committed at the checkout's HEAD, never the working
+/// file: an edit not yet committed is not what the next Apply builds from
+/// the history, and is not applied. Some(None) when HEAD has no such file
+/// (the empty table); None when git could not answer (skipped, asked again
+/// at the next poll, never taken for an empty table). One `git cat-file
+/// --batch` (plain git, as the checkout's owner), nothing written: no
+/// optional locks, no system or global configuration.
+pub(super) fn committed(git: &Path, site: &Path) -> Option<Option<Vec<u8>>> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(git)
+        .args([
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "cat-file",
+            "--batch",
+        ])
+        .current_dir(site)
+        .env_clear()
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    // `./` is relative to the site directory, wherever the checkout is.
+    child
+        .stdin
+        .take()?
+        .write_all(b"HEAD:./dispatch.json\n")
+        .ok()?;
+    let out = child.wait_with_output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = out.stdout;
+    let end = text.iter().position(|&b| b == b'\n')?;
+    let header = std::str::from_utf8(&text[..end]).ok()?;
+    if header.ends_with(" missing") {
         return Some(None);
     }
-    operations::read_bounded(path, 256 * 1024).await.map(Some)
+    let mut fields = header.split(' ');
+    let (_, kind, size) = (fields.next()?, fields.next()?, fields.next()?);
+    let size: usize = size.parse().ok()?;
+    if kind != "blob" || size > LIMIT || text.len() < end + 1 + size {
+        return None;
+    }
+    Some(Some(text[end + 1..end + 1 + size].to_vec()))
 }
 
 /// The checkout's `site/dispatch.json`. No file is the empty table.
@@ -197,13 +257,10 @@ fn parse_file(bytes: Option<&[u8]>) -> Result<DispatchTable, String> {
     parse_dispatch(file.operations.get()).map_err(|e| format!("site/dispatch.json: {e}"))
 }
 
-/// The checkout's file, read and parsed now.
+/// A file's bytes as the watcher parses them.
 #[cfg(test)]
-pub(super) async fn requested(path: &Path) -> Result<DispatchTable, String> {
-    match read(path).await {
-        Some(bytes) => parse_file(bytes.as_deref()),
-        None => Err("site/dispatch.json is unreadable".into()),
-    }
+pub(super) fn requested(bytes: Option<&[u8]>) -> Result<DispatchTable, String> {
+    parse_file(bytes)
 }
 
 #[derive(Debug, PartialEq, Serialize)]

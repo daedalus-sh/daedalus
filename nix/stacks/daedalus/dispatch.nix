@@ -30,7 +30,12 @@
 # goes with the app at 6.10.1.
 # Part of the daedalus stack (daedalus.nix holds the switch); never imports
 # its siblings.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   table = config.fleet.daedalus.dispatch;
@@ -172,7 +177,12 @@ in
       id:
       "site/dispatch.json operations.${id}: no enabled module provides this input; it stays in the file, inactive, until one does."
     ) inactive;
-    systemd.services.daedalus-controller.environment = lib.mkIf (inactive != [ ]) {
+    # The controller follows site/dispatch.json as committed (web/dispatch.rs),
+    # read with this git; the inactive ids beside it.
+    systemd.services.daedalus-controller.environment = {
+      DAEDALUS_GIT = lib.getExe pkgs.git;
+    }
+    // lib.optionalAttrs (inactive != [ ]) {
       DAEDALUS_DISPATCH_INACTIVE = builtins.toJSON inactive;
     };
     systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) (
