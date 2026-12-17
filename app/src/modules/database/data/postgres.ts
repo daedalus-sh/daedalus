@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
@@ -46,7 +47,7 @@ export type PostgresData = {
 export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
   if (ctx.prom.controllerMetric === 'postgres') {
     // Release comparison is still tied to the version lookup.
-    const [version, mcp] = await Promise.all([pgVersion(ctx), mcpServer()])
+    const [version, mcp] = await Promise.all([ownVersion(ctx), mcpServer()])
     return {
       metricsState: 'pending',
       databases: [],
@@ -82,7 +83,7 @@ export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
     ctx.prom.scalar('pg_up'),
   ])
 
-  const version = await pgVersion(ctx)
+  const version = await ownVersion(ctx)
 
   const by = (rows: { metric: Record<string, string>; value: [number, string] }[]) =>
     new Map(rows.map((r) => [r.metric.datname ?? '', Number(r.value[1])]))
@@ -145,4 +146,13 @@ async function mcpServer(): Promise<PostgresData['mcp']> {
   return version === null
     ? null
     : { version, gap: await versionGap('crystaldba/postgres-mcp', version) }
+}
+
+/**
+ * The version, unless the controller reads it (`database.postgres.version`):
+ * then null, as a failed read gives, and with it the empty gap — the
+ * controller fills both.
+ */
+function ownVersion(ctx: Ctx): Promise<string | null> {
+  return controllerInput('database.postgres.version') ? Promise.resolve(null) : pgVersion(ctx)
 }

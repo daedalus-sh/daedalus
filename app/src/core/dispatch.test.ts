@@ -6,7 +6,9 @@ import {
   controllerMetric,
   controllerSummary,
   directMetricSelection,
+  metricSelection,
   runOnControllerSocket,
+  tabInputSelection,
 } from './bridge'
 import { dispatch } from './dispatch'
 
@@ -484,5 +486,17 @@ describe('authorize-only', () => {
     } finally {
       state.verdict = 'proxied'
     }
+  })
+})
+
+describe('tab inputs the controller fills', () => {
+  it('admits only known ids of the tab asked, once each', () => {
+    const ids = 'database.postgres.version'
+    expect(tabInputSelection(ids, 'database', 'postgres')).toEqual(new Set([ids]))
+    expect(tabInputSelection(ids, 'database', 'garage')).toBeUndefined()
+    expect(tabInputSelection(`${ids},${ids}`, 'database', 'postgres')).toBeUndefined()
+    expect(tabInputSelection('', 'database', 'postgres')).toBeUndefined()
+    expect(tabInputSelection('toString', 'database', 'postgres')).toBeUndefined()
+    expect(metricSelection(`inputs-${'a'.repeat(32)}`, 'database', 'postgres')).toBe('inputs')
   })
 })

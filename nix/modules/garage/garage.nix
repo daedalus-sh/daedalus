@@ -248,7 +248,11 @@ in
     fleet.networkRuns.traefik.attachments = lib.mkOrder 1100 [ "garage" ];
 
     fleet.logStacks.garage = [ "garage" ];
-    fleet.daedalus.metricInputs."database.garage.metrics" = "GARAGE";
+    fleet.daedalus.metricInputs = {
+      "database.garage.metrics" = "GARAGE";
+      # garage_build_info and the release feed (the version and its gap).
+      "database.garage.version" = "GARAGE_VERSION";
+    };
     fleet.daedalus.viewer.unitPatterns = [ "garage-.+\\.service" ];
 
     # The S3 API for the operator's own clients, LAN only. Signed requests

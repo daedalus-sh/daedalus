@@ -341,7 +341,11 @@ in
       "pg"
       "app-db-exporter"
     ];
-    fleet.daedalus.metricInputs."database.postgres.metrics" = "POSTGRES";
+    fleet.daedalus.metricInputs = {
+      "database.postgres.metrics" = "POSTGRES";
+      # pg_static and the release feed (the version and its gap).
+      "database.postgres.version" = "POSTGRES_VERSION";
+    };
     fleet.daedalus.viewer.units = [ "app-db-claude-ro" ];
 
     # LAN access for direct-TLS postgres clients (DBeaver, psql, JDBC).

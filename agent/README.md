@@ -1004,6 +1004,22 @@ field that moves between them is a mismatch the reader did not cause. The
 comparisons are `src/service/web/daily/compare.rs` (a test holds its list
 equal to `compared-inputs.json`).
 
+**Any number of inputs per tab.** A tab's route input and its log input
+(`daily/routes.rs`) are joined by the inputs of `daily/inputs.rs`, each its
+own id. At `rust` the controller names them in `x-controller-inputs`
+beside the challenge (prefix `inputs-` when the tab has no other); the app
+admits only ids its `tabInputs` (`app/src/core/bridge.ts`) gives that tab,
+and each loader leaves its fields at the value its own read gives when that
+read fails, for the controller to fill. A fill that fails keeps that value
+and logs `tab input unavailable`. At `both` the controller fills a copy of
+the app's reply and compares the input's fields. The first two:
+`database.postgres.version` (`pg_static` through the metrics reader's
+`PROMLABEL` frame, then the feed reader's `Vendor` Postgres gap) and
+`database.garage.version` (`garage_build_info`, then the `Gap` of binding
+`garage`). `src/service/web/fixtures/labels.sh` records what the app's
+loaders make of each Prometheus answer; the parity test holds the reader
+and the controller to it.
+
 `communications.bridge_report` and `communications.matrix_report` read the
 status file each stack writes (Proton Bridge's supervisor, the Matrix
 bridges' poller). While either is at `both` or `rust`, the evaluation passes

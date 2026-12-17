@@ -27,13 +27,29 @@ pub(super) struct Spec {
     run: Run,
 }
 
-const SPECS: &[Spec] = &[Spec {
-    id: "monitoring.metrics.targets",
-    module: "monitoring",
-    tab: "metrics",
-    socket: "MONITOR_TARGETS",
-    run: |node, path| Box::pin(targets::compare(node, path)),
-}];
+const SPECS: &[Spec] = &[
+    Spec {
+        id: "database.garage.version",
+        module: "database",
+        tab: "garage",
+        socket: "GARAGE_VERSION",
+        run: |node, path| Box::pin(inputs::compare("database.garage.version", node, path)),
+    },
+    Spec {
+        id: "database.postgres.version",
+        module: "database",
+        tab: "postgres",
+        socket: "POSTGRES_VERSION",
+        run: |node, path| Box::pin(inputs::compare("database.postgres.version", node, path)),
+    },
+    Spec {
+        id: "monitoring.metrics.targets",
+        module: "monitoring",
+        tab: "metrics",
+        socket: "MONITOR_TARGETS",
+        run: |node, path| Box::pin(targets::compare(node, path)),
+    },
+];
 
 #[derive(Clone)]
 pub(in super::super) struct Compared(&'static Spec, PathBuf);
@@ -115,6 +131,17 @@ mod tests {
         specs.sort();
         ids.sort();
         assert_eq!(specs, ids);
+    }
+    #[test]
+    fn generic_inputs_agree_with_their_table() {
+        for spec in SPECS {
+            if let Some(i) = inputs::SPECS.iter().find(|i| i.id == spec.id) {
+                assert_eq!(
+                    (i.module, i.tab, i.tag),
+                    (spec.module, spec.tab, spec.socket)
+                );
+            }
+        }
     }
     #[test]
     fn selection_is_exact() {

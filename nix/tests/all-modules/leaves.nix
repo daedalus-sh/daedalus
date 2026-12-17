@@ -55,10 +55,12 @@
         "network.wireguard.metrics"
         "network.wireguard.loki"
         "network.outbound.metrics"
+        "database.garage.version"
       ] (_: "rust")
-      # A compared input and the two status-file reports, beside the app.
+      # Compared inputs and the two status-file reports, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
+        "database.postgres.version" = "both";
         "communications.bridge_report" = "both";
         "communications.matrix_report" = "both";
       };

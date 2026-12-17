@@ -1,0 +1,320 @@
+[
+ {
+  "query": "pg_static",
+  "name": "unavailable",
+  "body": null,
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "error",
+  "body": {
+   "status": "error",
+   "errorType": "bad_data"
+  },
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "no-result",
+  "body": {
+   "status": "success",
+   "data": {}
+  },
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "empty",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": []
+   }
+  },
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "short",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "__name__": "pg_static",
+       "short_version": "17.2.0",
+       "version": "PostgreSQL 17.2 on x86_64-pc-linux-musl",
+       "server": "pg:5432"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "17.2.0"
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "long",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "version": "PostgreSQL 16.6 (Debian 16.6-1.pgdg120+1) on x86_64"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "PostgreSQL 16.6"
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "one-word",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "version": "PostgreSQL"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "PostgreSQL"
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "first-of-two",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "version": "PostgreSQL 17.1 x"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     },
+     {
+      "metric": {
+       "short_version": "17.2.0"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "PostgreSQL 17.1"
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "no-labels",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "__name__": "pg_static"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "pg_static",
+  "name": "no-status",
+  "body": {
+   "data": {
+    "result": [
+     {
+      "metric": {
+       "short_version": "18.0.0"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "18.0.0"
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "unavailable",
+  "body": null,
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "empty",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": []
+   }
+  },
+  "expected": {
+   "version": null
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "tagged",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "job": "garage",
+       "version": "v2.1.0",
+       "rustversion": "1.86"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "2.1.0"
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "bare",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "version": "1.0.1"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "1.0.1"
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "v-only-once",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "version": "vv1"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": "v1"
+  }
+ },
+ {
+  "query": "garage_build_info{job=\"garage\"}",
+  "name": "no-version",
+  "body": {
+   "status": "success",
+   "data": {
+    "resultType": "vector",
+    "result": [
+     {
+      "metric": {
+       "job": "garage"
+      },
+      "value": [
+       1,
+       "1"
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "version": null
+  }
+ }
+]

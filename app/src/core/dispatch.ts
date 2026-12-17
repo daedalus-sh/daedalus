@@ -5,7 +5,9 @@ import {
   metricSelection,
   onControllerSocket,
   publicOperation,
+  tabInputSelection,
   withMetricInputs,
+  withTabInputs,
 } from './bridge'
 import { legacy } from './legacy.gen'
 import { verdictOf } from './request-gate'
@@ -28,12 +30,15 @@ export async function dispatch(request: Request) {
   const id = url.pathname.slice('/api/controller/'.length)
   const revision = request.headers.get('x-controller-revision')
   const challenge = request.headers.get('x-controller-daily')
+  // The tab inputs the controller fills (core/bridge.ts, tabInputs): only
+  // ever beside a challenge.
+  const listed = request.headers.get('x-controller-inputs')
   // The controller serves this operation itself (`rust` in site/dispatch.json)
   // and asks only for the verdict: every check below runs as it always does,
   // and a request that passes them is answered 204, echoing this nonce, with
   // the handler never called. Only the controller can set it on this socket.
   const authorizeOnly = request.headers.get('x-controller-authorize-only')
-  if (!revision || url.search) return reject(400)
+  if (!revision || url.search || (listed !== null && challenge === null)) return reject(400)
   if (authorizeOnly !== null && (!/^[0-9a-f]{32}$/.test(authorizeOnly) || challenge !== null))
     return reject(400)
   // The automation channel has no user identity. Its GETs can never call
@@ -57,6 +62,7 @@ export async function dispatch(request: Request) {
         revision,
         JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
         challenge,
+        listed,
         null,
         authorizeOnly,
       )
@@ -93,7 +99,16 @@ export async function dispatch(request: Request) {
   // so a mismatched controller and legacy bridge fail closed.
   const required = publicOperation(id) ? 'signin' : ownProfile(id) ? 'self' : 'owner'
   if (request.headers.get('x-controller-required') !== required) return reject(403)
-  return invoke(id, row, revision, body, challenge, actor.ok ? actor.value : null, authorizeOnly)
+  return invoke(
+    id,
+    row,
+    revision,
+    body,
+    challenge,
+    listed,
+    actor.ok ? actor.value : null,
+    authorizeOnly,
+  )
 }
 async function invoke(
   id: string,
@@ -101,6 +116,7 @@ async function invoke(
   revision: string,
   body: unknown,
   challenge: string | null,
+  listed: string | null,
   owner: string | null,
   authorizeOnly: string | null,
 ) {
@@ -119,14 +135,26 @@ async function invoke(
     if (challenge !== null) {
       const status = selectStatus(id, body.input, challenge)
       let value: unknown
-      if (status) value = await withStatusInputs(status, call)
-      else {
+      if (status) {
+        if (listed !== null) return reject(403)
+        value = await withStatusInputs(status, call)
+      } else {
         const selection =
           id === 'tab.read' && isRecord(body.input) && Object.keys(body.input).length === 2
             ? metricSelection(challenge, body.input.module, body.input.tab)
             : directMetricSelection(id, body.input, challenge)
         if (!selection) return reject(403)
-        value = await withMetricInputs(selection, call)
+        const tab =
+          id === 'tab.read' && isRecord(body.input) && Object.keys(body.input).length === 2
+            ? body.input
+            : undefined
+        const ids =
+          listed === null || tab === undefined
+            ? undefined
+            : tabInputSelection(listed, tab.module, tab.tab)
+        if ((listed !== null && !ids) || (selection === 'inputs' && !ids)) return reject(403)
+        const run = ids ? () => withTabInputs(ids, call) : call
+        value = await withMetricInputs(selection, run)
       }
       if (owner !== null) {
         const current = await authorize()

@@ -138,9 +138,12 @@ export function directMetricSelection(id: string, input: unknown, challenge: str
 type MetricInputs =
   | (typeof selections)[number][3]
   | NonNullable<ReturnType<typeof directMetricSelection>>
+  | 'inputs'
 export function metricSelection(challenge: string, module: unknown, tab: unknown) {
   if (!/^[a-f0-9]{32}$/.test(challenge.slice(-32))) return undefined
   const prefix = challenge.slice(0, -32)
+  // Only the inputs `x-controller-inputs` names: dispatch.ts requires it.
+  if (prefix === 'inputs-') return 'inputs'
   return selections.find(
     ([scope, key, owner]) => scope === module && key === prefix && owner === tab,
   )?.[3]
@@ -155,3 +158,25 @@ export const controllerSummary = () => hasInput('summary', 'both')
 export const controllerHistory = () => hasInput('history', 'general')
 export const controllerCurrent = () => hasInput('current', 'general')
 export const controllerMetric = () => metricInputs.getStore()
+
+// A tab's other inputs (agent/src/service/web/daily/inputs.rs), each its own
+// id in site/dispatch.json: the controller names those it fills in
+// `x-controller-inputs`, beside a challenge. Each id belongs to one tab.
+export const tabInputs: Record<string, readonly [string, string]> = {
+  'database.garage.version': ['database', 'garage'],
+  'database.postgres.version': ['database', 'postgres'],
+}
+/** The ids a header names for this tab, or undefined if any is not one. */
+export function tabInputSelection(header: string, module: unknown, tab: unknown) {
+  const ids = header.split(',')
+  if (ids.length === 0 || new Set(ids).size !== ids.length) return undefined
+  for (const id of ids) {
+    const owner = Object.hasOwn(tabInputs, id) ? tabInputs[id] : undefined
+    if (owner === undefined || owner[0] !== module || owner[1] !== tab) return undefined
+  }
+  return new Set(ids)
+}
+const inputs = new AsyncLocalStorage<ReadonlySet<string>>()
+export const withTabInputs = <T>(ids: ReadonlySet<string>, run: () => T): T => inputs.run(ids, run)
+/** The controller fills this input: leave it at its failed-read value. */
+export const controllerInput = (id: string) => inputs.getStore()?.has(id) === true

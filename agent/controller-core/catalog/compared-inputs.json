@@ -1,1 +1,1 @@
-["monitoring.metrics.targets"]
+["database.garage.version","database.postgres.version","monitoring.metrics.targets"]

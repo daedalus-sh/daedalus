@@ -147,6 +147,8 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 let q = daedalus_queries::history::History::decode_app(frame, now, name)?;
                 q.project(&fetch(address, Endpoint::History(q)).await?)
             }
+        } else if let Some(series) = daedalus_queries::labels::Series::decode(frame) {
+            series.project(&fetch(address, Endpoint::Labels(series)).await?)
         } else if frame == daedalus_queries::targets::FRAME {
             daedalus_queries::targets::project(&fetch(address, Endpoint::Targets).await?)
         } else if let Some(q) = Daily::decode(frame, now) {

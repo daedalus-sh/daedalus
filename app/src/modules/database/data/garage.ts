@@ -1,5 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion } from '../../../lib/dashboard/images'
 
 /* ── Garage ───────────────────────────────────────────────────────────── */
@@ -58,13 +59,11 @@ export type GarageData = {
 
 export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<GarageData> {
   if (ctx.prom.controllerMetric === 'garage') {
-    const [info, consoleRunning] = await Promise.all([
-      ctx.prom.vector('garage_build_info{job="garage"}'),
-      imageVersion('garage-ui'),
-    ])
+    const [info, consoleRunning] = await Promise.all([garageBuild(ctx), imageVersion('garage-ui')])
     const version = info[0]?.metric.version?.replace(/^v/, '') ?? null
+    const own = controllerInput('database.garage.version')
     const [gap, consoleGap] = await Promise.all([
-      versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
+      own ? EMPTY_GAP : versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
       versionGap('Noooste/garage-ui', consoleRunning.version),
     ])
     return {
@@ -117,7 +116,7 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
       resyncQueue: 'max(block_resync_queue_length{job="garage"})',
       stamp: 'max(garage_bucket_metrics_timestamp_seconds)',
     }),
-    ctx.prom.vector('garage_build_info{job="garage"}'),
+    garageBuild(ctx),
     ctx.prom.scalar('container_up{name="garage-ui"}'),
     imageVersion('garage-ui'),
   ])
@@ -165,7 +164,9 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
     version,
     // Garage publishes its releases on its own forge; GitHub carries only a
     // mirror of the tags.
-    gap: await versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
+    gap: controllerInput('database.garage.version')
+      ? EMPTY_GAP
+      : await versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
     s3Url: ctx.hosts.base('s3'),
     consoleUrl: ctx.hosts.base('garage'),
     // No liveness series and no pinned version = no console on this host.
@@ -178,4 +179,15 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
             up: consoleUp === null ? null : consoleUp >= 1,
           },
   }
+}
+
+/**
+ * `garage_build_info`, unless the controller reads the version
+ * (`database.garage.version`): then no rows, as a failed read gives, and the
+ * empty gap — the controller fills both.
+ */
+function garageBuild(ctx: Pick<Ctx, 'prom'>) {
+  return controllerInput('database.garage.version')
+    ? Promise.resolve([])
+    : ctx.prom.vector('garage_build_info{job="garage"}')
 }

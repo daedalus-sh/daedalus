@@ -49,6 +49,8 @@ pub(super) struct Inputs {
     summary: Option<PathBuf>,
     history: Option<PathBuf>,
     enabled: Vec<routes::Enabled>,
+    /// Any number of inputs per tab (`inputs.rs`).
+    tab: Vec<inputs::Enabled>,
     /// The inputs at `both` (`compare.rs`).
     pub(super) compare: Vec<compare::Compared>,
     current: Option<PathBuf>,
@@ -76,6 +78,7 @@ impl Inputs {
             summary: socket("SUMMARY"),
             history: socket("HISTORY"),
             enabled: routes::Enabled::configured(socket),
+            tab: inputs::configured(socket),
             compare: compare::configured(socket),
             current: socket("CURRENT"),
         }
@@ -84,6 +87,7 @@ impl Inputs {
 pub(super) struct Selection {
     direct: Option<(PathBuf, direct::Target)>,
     route: Option<routes::Enabled>,
+    inputs: Vec<inputs::Enabled>,
     current: Option<PathBuf>,
     daily: Option<PathBuf>,
     summary: Option<PathBuf>,
@@ -102,26 +106,37 @@ impl Selection {
         let general = msg.input == json!({"module":"network","tab":"general"});
         let proxy = msg.input == json!({"module":"network","tab":"proxy"});
         let route = routes::Enabled::select(&inputs.enabled, &msg.input);
+        let tab = if msg.id == TAB {
+            inputs::select(&inputs.tab, &msg.input)
+        } else {
+            vec![]
+        };
+        // The tab's other inputs, alone: the app reads every legacy one.
+        let only = if tab.is_empty() {
+            None
+        } else {
+            Some("inputs-")
+        };
         let prefix = if let Some((_, target)) = &direct {
             target.prefix()
         } else if let Some(enabled) = &route {
             enabled.prefix()
         } else if general {
             match (inputs.history.is_some(), inputs.current.is_some()) {
-                (false, false) => return None,
+                (false, false) => only?,
                 (true, false) => "history-",
                 (false, true) => "current-",
                 (true, true) => "general-",
             }
         } else if proxy {
             match (inputs.daily.is_some(), inputs.summary.is_some()) {
-                (false, false) => return None,
+                (false, false) => only?,
                 (true, false) => "",
                 (false, true) => "summary-",
                 (true, true) => "both-",
             }
         } else {
-            return None;
+            only?
         };
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
@@ -131,6 +146,7 @@ impl Selection {
             summary: inputs.summary.clone().filter(|_| proxy),
             history: inputs.history.clone().filter(|_| general),
             route,
+            inputs: tab,
             current: inputs.current.clone().filter(|_| general),
             nonce: format!("{prefix}{:032x}", u128::from_le_bytes(random)),
             id: msg.request_id.clone(),
@@ -143,7 +159,18 @@ impl Selection {
             route.bind_mail(request.headers(), &self.nonce);
         }
         request.headers_mut().insert(CHALLENGE, self.nonce.parse()?);
+        request.headers_mut().remove(inputs::HEADER);
+        if !self.inputs.is_empty() {
+            request
+                .headers_mut()
+                .insert(inputs::HEADER, inputs::header(&self.inputs).parse()?);
+        }
         Ok(())
+    }
+    /// The module a tab reply must be: the route's, else the inputs', else
+    /// Network's (General and Proxy).
+    fn module(&self) -> &'static str {
+        self.inputs.first().map_or("network", |e| e.0.module)
     }
 }
 
@@ -203,7 +230,7 @@ pub(super) async fn compose(
                     == selected
                         .route
                         .as_ref()
-                        .map_or("network", |e| e.route.module)),
+                        .map_or_else(|| selected.module(), |e| e.route.module)),
         "stale or unrelated tab"
     );
     if let Some((path, target)) = selected.direct {
@@ -225,7 +252,7 @@ pub(super) async fn compose(
         if let Some(path) = selected.current {
             current::populate(data, path, selected.query).await?;
         }
-    } else {
+    } else if selected.daily.is_some() || selected.summary.is_some() {
         let grant = authorized(selected.query, &selected.id, &reply)?;
         let data = &mut reply["value"]["data"];
         let traffic = &data["traffic"];
@@ -259,6 +286,9 @@ pub(super) async fn compose(
             populate(data, state, values)?;
         }
     }
+    if reply["value"]["off"] != true && !selected.inputs.is_empty() {
+        inputs::fill(&mut reply["value"]["data"], selected.inputs).await?;
+    }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::ETAG);
     parts
@@ -281,6 +311,7 @@ mod gateway;
 mod hardware;
 mod history;
 mod inbound;
+mod inputs;
 mod instant;
 mod loki;
 mod media;
