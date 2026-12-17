@@ -165,6 +165,10 @@ fn body(raw: &[u8]) -> Option<&[u8]> {
 struct SiteRead {
     committed: Option<Value>,
     nodes: Result<Option<Vec<u8>>, ()>,
+    /// `modules.json`, for the rosters and hidden lists in force where
+    /// site.json is silent (`preview::Snapshot::modules`). None when it is
+    /// absent or unreadable, as the app reads it. A move of it moves HEAD.
+    modules: Option<Value>,
     base: Base,
 }
 
@@ -186,9 +190,14 @@ fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
     let committed = site_bytes
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(render::decodes);
+    let modules = file("modules.json")
+        .ok()
+        .flatten()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     Ok(SiteRead {
         committed,
         nodes,
+        modules,
         base: Base {
             head: site.parent().and_then(head),
             files,
@@ -283,6 +292,7 @@ impl Gathered {
                 },
             },
             running: self.running.as_deref(),
+            modules: self.read.modules.as_ref(),
         }
     }
 }

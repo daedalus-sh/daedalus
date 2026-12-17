@@ -74,7 +74,8 @@ export async function currentChanges() {
   // so the bar can say what they are beside the apps.
   const { makeCtx } = await import('../core/ctx')
   const { siteEdit } = await import('../core/site')
-  const site = await siteEdit(await makeCtx())
+  const { readModulesFile } = await import('../core/site/module-settings')
+  const [site, modules] = await Promise.all([siteEdit(await makeCtx()), readModulesFile()])
 
   // The machines ride it too: nodes.json is rendered from the nodes table
   // every Apply, and counts as a change when its bytes differ from the
@@ -110,7 +111,7 @@ export async function currentChanges() {
       compareApply(
         ctx,
         source,
-        { records, site, machines, manifest, secretsMoved, changed },
+        { records, site, machines, manifest, secretsMoved, changed, modules },
         running,
         blocked,
         candidate,
@@ -200,6 +201,11 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
 
   const exported = await nodesExport()
   const writer = exported.writer
+  // What the comparison measures the machines from under the controller's writer.
+  const core =
+    writer === 'core'
+      ? { core: { sha256: exported.built.sha256, nodes: exported.built.nodes as unknown } }
+      : {}
   const wanted = await nodesForFile()
   const text = renderNodesFile(wanted)
   // Every legacy registry Apply includes nodes.json, even for unrelated edits.
@@ -211,11 +217,15 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
     committedText = await readFile(join(env.get('SITE_PATH'), 'nodes.json'), 'utf8')
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      capture?.({ rows: wanted, nodes: 'unreadable' })
+      capture?.({ rows: wanted, nodes: 'unreadable', ...core })
       return blocked('Cannot read nodes.json. Check file access before applying.')
     }
   }
-  capture?.({ rows: wanted, nodes: committedText === null ? 'missing' : { read: committedText } })
+  capture?.({
+    rows: wanted,
+    nodes: committedText === null ? 'missing' : { read: committedText },
+    ...core,
+  })
   // No file and no machines say the same thing to nix (platform/site.nix
   // reads the file only when it exists), so a box that never enrolled one
   // is not forever one Apply behind.
@@ -347,13 +357,13 @@ const apply = defineFlow<
           summary: summarise(changed),
         }
         const commit = await commitSwitch()
-        compare(ctx, 'apply', null, null, candidate)
         // With the controller as the writer its commit IS the file: an Apply
         // that carried one would put back what this rendered, however long
-        // ago (host/apply.sh skips it as well). The comparison above still
-        // sees it, which is the same bytes as committed.
+        // ago (host/apply.sh skips it as well). The comparison sees what is
+        // sent, as the controller would send it.
         const { 'nodes.json': _committed, ...files } = candidate.files
         const sent = nodesFile.writer === 'core' ? { ...candidate, files } : candidate
+        compare(ctx, 'apply', null, null, sent)
         const started = await startApply(ctx, { ...sent, actor, commit })
         return started.ok ? started.id : started
       },
@@ -361,10 +371,7 @@ const apply = defineFlow<
   },
 })
 
-export async function runApply(
-  ctx: Pick<Ctx, 'controller'>,
-  actor: string,
-): Promise<ApplyOutcome> {
+export async function runApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
   const { applyByController } = await import('./contract/domains/apply')
   return (await applyByController()) ? controllerApply(ctx, actor) : apply({ ctx, actor })
 }

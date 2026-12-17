@@ -214,8 +214,9 @@ impl Modules {
     fn normalize(&mut self) -> Option<()> {
         self.web
             .retain(|_, w| w.label.is_some() || w.public.is_some());
-        self.players.retain(|_, v| !v.is_empty());
-        self.hidden_projects.retain(|_, v| !v.is_empty());
+        // An empty roster or list stays: it says "none" over the module's
+        // settings in modules.json (platform/site.nix), where absence
+        // would leave them in force.
         for roster in self.players.values_mut() {
             // Mojang's alphabet only. The existing lower-case locale sort
             // orders '_' before digits, then letters, with stable case ties.
@@ -506,6 +507,7 @@ mod tests {
             nodes_file: NodesFile::Read(b"private-machine"),
             writer: preview::Writer::Legacy,
             running: Some("building"),
+            modules: None,
         };
         let result = apply(snapshot()).unwrap();
         assert_eq!(result.site, ["mail.sender"]);
@@ -596,8 +598,16 @@ mod tests {
         doc["commits"] = json!({"author":"box"});
         doc["oidc"] = json!({});
         doc["github"] = json!({"app":null});
-        doc["modules"] =
-            json!({"web":{"a":{"public":null}},"players":{"a":[]},"hiddenProjects":{"a":[]}});
+        doc["modules"] = json!({"web":{"a":{"public":null}},"players":{},"hiddenProjects":{}});
+        assert_eq!(site(&doc), Some(bytes.clone()));
+        // An empty list is a value: it stays.
+        doc["modules"] = json!({"players":{"a":[]},"hiddenProjects":{"a":[]}});
+        let empty: Value = serde_json::from_slice(&site(&doc).unwrap()).unwrap();
+        assert_eq!(
+            empty["modules"],
+            json!({"players":{"a":[]},"hiddenProjects":{"a":[]}})
+        );
+        doc["modules"] = json!({});
         assert_eq!(site(&doc), Some(bytes));
         doc["identity"]["controlPlane"] = json!("ctl");
         doc["auth"] = json!({"localLogin":false});

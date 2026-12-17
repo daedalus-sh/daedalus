@@ -131,7 +131,7 @@ describe('site.json round trip', () => {
     expect(webOnly).not.toContain('"enabled"')
   })
 
-  it('writes a roster sorted by name, and drops an empty one', () => {
+  it('writes a roster sorted by name, and keeps an empty one', () => {
     const bob = { name: 'bob_', uuid: '00000000-0000-4000-8000-000000000002', op: false }
     const alice = { name: 'Alice', uuid: '00000000-0000-4000-8000-000000000001', op: true }
     const rostered = renderSiteFile({
@@ -143,10 +143,12 @@ describe('site.json round trip', () => {
         hiddenProjects: {},
       },
     })
-    expect(rostered).not.toContain('factorio')
+    // Empty is "nobody" over the module settings in modules.json.
+    expect(rostered).toContain('"factorio": []')
     expect(rostered.indexOf('"Alice"')).toBeLessThan(rostered.indexOf('"bob_"'))
     expect(reRender(rostered)).toBe(rostered)
     expect(decodeSiteDocument(JSON.parse(rostered)).modules.players).toEqual({
+      factorio: [],
       minecraft: [alice, bob],
     })
     // An entry written without `op` reads as not op.
@@ -155,7 +157,7 @@ describe('site.json round trip', () => {
     expect(decodeSiteDocument(bare).modules.players.minecraft?.[1]?.op).toBe(false)
   })
 
-  it('writes hidden projects sorted and once, and drops an empty list', () => {
+  it('writes hidden projects sorted and once, and keeps an empty list', () => {
     const hidden = renderSiteFile({
       ...doc,
       modules: {
@@ -165,10 +167,11 @@ describe('site.json round trip', () => {
         hiddenProjects: { t3code: ['/srv/b', '/srv/a', '/srv/b'], other: [] },
       },
     })
-    expect(hidden).not.toContain('"other"')
+    expect(hidden).toContain('"other": []')
     expect(hidden).not.toContain('"players"')
     expect(reRender(hidden)).toBe(hidden)
     expect(decodeSiteDocument(JSON.parse(hidden)).modules.hiddenProjects).toEqual({
+      other: [],
       t3code: ['/srv/a', '/srv/b'],
     })
     // A document from before the field reads as nothing hidden.

@@ -11,6 +11,12 @@ import type { ManifestEntry } from './nix-manifest'
 export type MachineSnapshot = {
   rows: NodeForFile[]
   nodes: 'missing' | 'unreadable' | { read: string }
+  /**
+   * With the controller as the writer of nodes.json (wave 6.3.3): the file the
+   * running generation was built from, as the `nodes` export holds it, which
+   * is what the bar measures the machines from. Absent: the Apply writes it.
+   */
+  core?: { sha256: string | null; nodes: unknown }
 }
 type Input = {
   site: SiteEdit
@@ -18,6 +24,8 @@ type Input = {
   manifest: Map<string, ManifestEntry>
   secretsMoved: Set<string>
   machines: MachineSnapshot
+  /** `modules.json` as committed (core/site/module-settings.ts), for the roster wording. */
+  modules: unknown
   changed: { name: string; fields: string[] }[]
 }
 export type Candidate = {
@@ -25,7 +33,7 @@ export type Candidate = {
     'README.md': string
     'daedalus.json': string
     'apps.json': string
-    'nodes.json': string
+    'nodes.json'?: string
     'site.json'?: string
   }
   summary: string
@@ -122,6 +130,8 @@ export function compareApply(
           summary: candidate.summary,
           files: JSON.stringify(candidate.files),
         },
+        core: input.machines.core ?? null,
+        modules: input.modules,
       })
       // The API escapes the inner JSON again. Never tear down the shared
       // connection by sending a line too large for the controller.

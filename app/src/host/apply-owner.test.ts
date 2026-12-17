@@ -78,7 +78,11 @@ afterEach(async () => {
 describe('the controller as the planner', () => {
   it('the preview is the controller’s, in the MCP shape', async () => {
     const { applyPreview } = await import('./apply-flow')
-    expect(await applyPreview(ctx)).toEqual({ changed: [change], site: ['timezone'], blocked: null })
+    expect(await applyPreview(ctx)).toEqual({
+      changed: [change],
+      site: ['timezone'],
+      blocked: null,
+    })
     expect(calls.map((c) => c.m)).toEqual(['apply.preview'])
   })
 

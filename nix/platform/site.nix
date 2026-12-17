@@ -85,6 +85,7 @@ let
     else
       {
         modules = { };
+        platform = { };
         warnings = [ ];
       };
 
@@ -123,6 +124,24 @@ let
   # nothing under is refused by the assertion below, by name; the stray
   # entry would also trip publishing.nix's one-upstream assertion.
   siteWeb = (siteDoc.modules or { }).web or { };
+
+  # The same three choices in their own place since wave 6.5.5: a module's
+  # settings in modules.json (modules-lib.nix `platform`). `players` and
+  # `hiddenProjects` are the module's roster and hidden list, `label` the
+  # label of the hostname it publishes under its own id. site.json, while it
+  # names one, still wins: the control plane writes an edit there until its
+  # writer moves, and a value the operator never moved stays in modules.json.
+  inherit (policy) platform;
+  baseOf = key: lib.mapAttrs (_: s: s.${key}) (lib.filterAttrs (_: s: s ? ${key}) platform);
+  webAll =
+    siteWeb
+    // lib.mapAttrs (
+      id: label:
+      let
+        w = siteWeb.${id} or { };
+      in
+      w // lib.optionalAttrs (w.label or null == null) { inherit label; }
+    ) (baseOf "label");
   webOverride =
     w:
     lib.optionalAttrs (w.label or null != null) {
@@ -137,15 +156,17 @@ let
   # `enabled` and `web` this is not an override of anything: a stack that
   # reads it takes it as its whole roster. An id no imported module declares
   # is refused below, like a switch.
-  sitePlayers = (siteDoc.modules or { }).players or { };
-  unknownPlayers = builtins.attrNames (removeAttrs sitePlayers declaredSwitches);
+  legacyPlayers = (siteDoc.modules or { }).players or { };
+  unknownPlayers = builtins.attrNames (removeAttrs legacyPlayers declaredSwitches);
+  sitePlayers = baseOf "players" // legacyPlayers;
 
   # site.json `modules.hiddenProjects` — the projects a coding-agent server
   # keeps out of its list, switched from its page. Keyed by module id, each a
   # list of workspace roots; every other project stays shown. An id no
   # imported module declares is refused below, like a roster.
-  siteHidden = (siteDoc.modules or { }).hiddenProjects or { };
-  unknownHidden = builtins.attrNames (removeAttrs siteHidden declaredSwitches);
+  legacyHidden = (siteDoc.modules or { }).hiddenProjects or { };
+  unknownHidden = builtins.attrNames (removeAttrs legacyHidden declaredSwitches);
+  siteHidden = baseOf "hiddenProjects" // legacyHidden;
 
   unknownWeb = builtins.attrNames (
     lib.filterAttrs (
@@ -154,7 +175,7 @@ let
         w = cfg.webApps.${n};
       in
       w.serviceName == null && w.serviceUrl == null && w.traefikService == null
-    ) siteWeb
+    ) webAll
   );
 
   same = name: a: b: {
@@ -315,9 +336,11 @@ in
         );
         default = { };
         description = ''
-          Who may join each game server, by module id (site.json
-          `modules.players`), as the control plane wrote it from the server's
-          page. Defined from the document only; a host does not set it. A module absent here has no roster from the document; what it
+          Who may join each game server, by module id: the module's
+          `settings.players` in modules.json, or site.json
+          `modules.players.<id>` while it names the id (the control plane
+          writes an edit from the server's page there). Defined from the site
+          files only; a host does not set it. A module absent here has no roster from the document; what it
           does then is its own choice.
         '';
       };
@@ -329,9 +352,10 @@ in
         default = { };
         description = ''
           The workspace roots a coding-agent server keeps out of its project
-          list, by module id (site.json `modules.hiddenProjects`), as the
-          control plane wrote them from the server's page. Every other project
-          stays shown. Defined from the document only; a host does not set it.
+          list, by module id: the module's `settings.hiddenProjects` in
+          modules.json, or site.json `modules.hiddenProjects.<id>` while it
+          names the id. Every other project stays shown. Defined from the site
+          files only; a host does not set it.
         '';
       };
     };
@@ -482,7 +506,7 @@ in
         }) knownSwitches;
 
         # The hostnames and exposure the document moves (`modules.web`).
-        webApps = lib.mapAttrs (_: webOverride) siteWeb;
+        webApps = lib.mapAttrs (_: webOverride) webAll;
 
         # The app registry, beside site.json.
         registry.file = "${cfg.site.runtimeSource}/apps.json";
@@ -630,7 +654,7 @@ in
           }
           {
             assertion = unknownWeb == [ ];
-            message = "site.json modules.web names hostnames this host does not publish: ${lib.concatStringsSep ", " unknownWeb}. Move them from a host that publishes them, or remove the entries.";
+            message = "site.json modules.web or a modules.json label names hostnames this host does not publish: ${lib.concatStringsSep ", " unknownWeb}. Move them from a host that publishes them, or remove the entries.";
           }
           (same "hostname" siteDoc.identity.hostname config.networking.hostName)
           (same "owner" siteDoc.identity.owner cfg.github.owner)

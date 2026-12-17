@@ -65,6 +65,7 @@ impl Fixture {
             nodes_file: NodesFile::Missing,
             writer,
             running,
+            modules: None,
         }
     }
 }

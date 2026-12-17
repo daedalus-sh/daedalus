@@ -45,13 +45,27 @@ let
         settingsFor p opt (object p value)
     );
 
+  # Settings the platform reads for any module (platform/site.nix), unless the
+  # module declares an option by that name, which then owns it: a game
+  # server's roster, the projects a coding-agent server hides, and the label
+  # of the hostname published under the module's own id.
+  platformKeys = [
+    "players"
+    "hiddenProjects"
+    "label"
+  ];
+  platformOf =
+    opts: settings:
+    lib.filterAttrs (key: _: builtins.elem key platformKeys && !(opts ? ${key})) settings;
+
   read =
     id: raw:
     let
       path = "modules.${id}";
       entry = keys path [ "enabled" "settings" "parts" ] raw;
       opts = declarations.${id} or { };
-      settings = object "${path}.settings" (entry.settings or { });
+      all = object "${path}.settings" (entry.settings or { });
+      settings = removeAttrs all (builtins.attrNames (platformOf opts all));
       parts = lib.mapAttrs (
         part: on: if builtins.isBool on then on else fail "${path}.parts.${part}" "expected a boolean"
       ) (object "${path}.parts" (entry.parts or { }));
@@ -82,6 +96,20 @@ let
 in
 {
   modules = lib.filterAttrs (_: v: v != null) parsed;
+  # The platform settings of every declared module, enabled or not: id →
+  # the keys present. A module no import declares keeps its data inert.
+  platform = lib.filterAttrs (_: v: v != { }) (
+    lib.mapAttrs (
+      id: raw:
+      let
+        opts = declarations.${id} or { };
+      in
+      if lib.isOption (opts.enable or null) then
+        platformOf opts (object "modules.${id}.settings" (raw.settings or { }))
+      else
+        { }
+    ) entries
+  );
   warnings = lib.mapAttrsToList (
     id: _: "site/modules.json modules.${id}: disabled module is unavailable"
   ) (lib.filterAttrs (_: v: v == null) parsed);

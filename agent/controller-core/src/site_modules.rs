@@ -8,21 +8,29 @@
 //! |---|---|---|
 //! | `enabled.<id>` | the module's switch, at priority 60 | `modules.json` `modules.<id>.enabled` |
 //! | `web.<app>.public` | `exposeRemotely`, at priority 60 | `network.json` `overrides.http.<app>.reach` |
-//! | `web.<app>.label` | the hostname, at priority 60 | nowhere yet: refused |
-//! | `players.<id>`, `hiddenProjects.<id>` | a whole roster / list | nowhere yet: refused |
+//! | `web.<app>.label` | the hostname, at priority 60 | `modules.json` `modules.<app>.settings.label`, for a module's own id |
+//! | `players.<id>`, `hiddenProjects.<id>` | a whole roster / list | `modules.json` `modules.<id>.settings.players` / `.hiddenProjects` |
 //!
 //! The values move unchanged; what changes is their priority (spec 1: the
 //! `site.json` switch wins "until 6.5.5"), which is why the wave's proof is a
-//! built system identical before and after. A key with no destination in the
-//! spec is never dropped or invented: the migration refuses, by path, and
-//! nothing is written. An empty roster or list is no value and is dropped.
+//! built system identical before and after. The roster, the hidden list and
+//! the label are module settings (spec 1: a module's settings map), read by
+//! the platform for any module that declares no option of that name
+//! (`platform/lib/modules-lib.nix`). A key with no destination is never
+//! dropped or invented: the migration refuses, by path, and nothing is
+//! written. That is a label for a webApp that is not a module's own id, and
+//! a reach for one that takes no site policy.
+//!
+//! A module the migration gives an entry it did not have gets the switch it
+//! runs with (`/export/modules.json`), so the plain definition it adds is the
+//! value already built.
 //!
 //! Pure: bytes in, bytes out. `site.json` keeps its own text with the one
 //! member cut out (verified by parsing both); `modules.json` and, when it
 //! changes, `network.json` are written as their managed form, the header line
 //! and `jq -S` below it.
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Files<'a> {
     pub site: &'a [u8],
@@ -53,10 +61,19 @@ pub enum Refusal {
     Layout,
 }
 
+/// What the built system says, for the moves that need it.
+pub struct Facts<'a> {
+    /// The web apps whose reach `network.json` may set
+    /// (`fleet.webApps.<n>.sitePolicy` present).
+    pub http: &'a BTreeSet<String>,
+    /// Every declared module and the switch it runs with
+    /// (`/export/modules.json`).
+    pub switches: &'a BTreeMap<String, bool>,
+}
+
 /// None: `site.json` holds no `modules`, so there is nothing to move (a
-/// second run after a committed migration). `http` names the web apps whose
-/// reach `network.json` may set (`fleet.webApps.<n>.sitePolicy` present).
-pub fn migrate(files: &Files<'_>, http: &BTreeSet<String>) -> Result<Option<Migrated>, Refusal> {
+/// second run after a committed migration).
+pub fn migrate(files: &Files<'_>, facts: &Facts<'_>) -> Result<Option<Migrated>, Refusal> {
     let site: Value =
         serde_json::from_slice(files.site).map_err(|_| Refusal::Invalid("site.json"))?;
     let site = site.as_object().ok_or(Refusal::Invalid("site.json"))?;
@@ -70,67 +87,67 @@ pub fn migrate(files: &Files<'_>, http: &BTreeSet<String>) -> Result<Option<Migr
     let mut moved = Vec::new();
 
     for (key, value) in legacy {
-        let entries = value.as_object().ok_or(Refusal::Invalid("site.json"))?;
-        match key.as_str() {
-            "enabled" => {
-                let all = object_at(&mut modules, "modules", "modules.json")?;
-                for (id, on) in entries {
-                    let on = on.as_bool().ok_or(Refusal::Invalid("site.json"))?;
-                    let entry = all.entry(id.clone()).or_insert_with(
-                        || serde_json::json!({ "enabled": on, "parts": {}, "settings": {} }),
-                    );
-                    entry
+        if !matches!(
+            key.as_str(),
+            "enabled" | "web" | "players" | "hiddenProjects"
+        ) {
+            return Err(Refusal::Unknown(format!("modules.{key}")));
+        }
+        value.as_object().ok_or(Refusal::Invalid("site.json"))?;
+    }
+    let section = |key: &str| legacy.get(key).and_then(Value::as_object);
+
+    // The switches first, so a setting moved below lands in the entry with
+    // the switch the site named.
+    for (id, on) in section("enabled").into_iter().flatten() {
+        let on = on.as_bool().ok_or(Refusal::Invalid("site.json"))?;
+        entry(&mut modules, id, on)?.insert("enabled".into(), Value::Bool(on));
+        moved.push(format!("modules.enabled.{id}"));
+    }
+
+    for (app, w) in section("web").into_iter().flatten() {
+        let w = w.as_object().ok_or(Refusal::Invalid("site.json"))?;
+        for (field, v) in w {
+            match (field.as_str(), v) {
+                (_, Value::Null) => {}
+                ("public", Value::Bool(public)) if facts.http.contains(app) => {
+                    let overrides = object_at(&mut network, "overrides", "network.json")?;
+                    let all = overrides
+                        .entry("http")
+                        .or_insert_with(|| Value::Object(Map::new()))
                         .as_object_mut()
-                        .ok_or(Refusal::Invalid("modules.json"))?
-                        .insert("enabled".into(), Value::Bool(on));
-                    moved.push(format!("modules.enabled.{id}"));
+                        .ok_or(Refusal::Invalid("network.json"))?;
+                    let row = all
+                        .entry(app.clone())
+                        .or_insert_with(|| Value::Object(Map::new()))
+                        .as_object_mut()
+                        .ok_or(Refusal::Invalid("network.json"))?;
+                    // The legacy value wins today (lib/http-policy.nix).
+                    let reach = if *public { "public" } else { "home" };
+                    row.insert("reach".into(), Value::String(reach.into()));
+                    moved.push(format!("modules.web.{app}.public"));
                 }
-            }
-            "web" => {
-                for (app, w) in entries {
-                    let w = w.as_object().ok_or(Refusal::Invalid("site.json"))?;
-                    for (field, v) in w {
-                        match (field.as_str(), v) {
-                            (_, Value::Null) => {}
-                            ("public", Value::Bool(public)) if http.contains(app) => {
-                                let overrides =
-                                    object_at(&mut network, "overrides", "network.json")?;
-                                let all = overrides
-                                    .entry("http")
-                                    .or_insert_with(|| Value::Object(Map::new()))
-                                    .as_object_mut()
-                                    .ok_or(Refusal::Invalid("network.json"))?;
-                                let row = all
-                                    .entry(app.clone())
-                                    .or_insert_with(|| Value::Object(Map::new()))
-                                    .as_object_mut()
-                                    .ok_or(Refusal::Invalid("network.json"))?;
-                                // The legacy value wins today (lib/http-policy.nix).
-                                let reach = if *public { "public" } else { "home" };
-                                row.insert("reach".into(), Value::String(reach.into()));
-                                moved.push(format!("modules.web.{app}.public"));
-                            }
-                            ("public" | "label", _) => {
-                                return Err(Refusal::NoDestination(format!(
-                                    "modules.web.{app}.{field}"
-                                )));
-                            }
-                            _ => {
-                                return Err(Refusal::Unknown(format!("modules.web.{app}.{field}")))
-                            }
-                        }
-                    }
+                ("label", Value::String(_)) if facts.switches.contains_key(app) => {
+                    setting(&mut modules, facts, app, "label", v.clone())?;
+                    moved.push(format!("modules.web.{app}.label"));
                 }
-            }
-            "players" | "hiddenProjects" => {
-                for (id, list) in entries {
-                    let list = list.as_array().ok_or(Refusal::Invalid("site.json"))?;
-                    if !list.is_empty() {
-                        return Err(Refusal::NoDestination(format!("modules.{key}.{id}")));
-                    }
+                ("public" | "label", _) => {
+                    return Err(Refusal::NoDestination(format!("modules.web.{app}.{field}")));
                 }
+                _ => return Err(Refusal::Unknown(format!("modules.web.{app}.{field}"))),
             }
-            other => return Err(Refusal::Unknown(format!("modules.{other}"))),
+        }
+    }
+
+    for key in ["players", "hiddenProjects"] {
+        for (id, list) in section(key).into_iter().flatten() {
+            if !list.is_array() {
+                return Err(Refusal::Invalid("site.json"));
+            }
+            // An empty list moves too: while site.json names it, it wins
+            // over whatever modules.json holds.
+            setting(&mut modules, facts, id, key, list.clone())?;
+            moved.push(format!("modules.{key}.{id}"));
         }
     }
 
@@ -140,6 +157,44 @@ pub fn migrate(files: &Files<'_>, http: &BTreeSet<String>) -> Result<Option<Migr
         network: (network != network_before).then(|| render(&network)),
         moved,
     }))
+}
+
+/// `modules.<id>` in `modules.json`, made with `enabled` when it is missing.
+fn entry<'m>(
+    modules: &'m mut Map<String, Value>,
+    id: &str,
+    enabled: bool,
+) -> Result<&'m mut Map<String, Value>, Refusal> {
+    object_at(modules, "modules", "modules.json")?
+        .entry(id.to_string())
+        .or_insert_with(|| serde_json::json!({ "enabled": enabled, "parts": {}, "settings": {} }))
+        .as_object_mut()
+        .ok_or(Refusal::Invalid("modules.json"))
+}
+
+/// One setting of a declared module. A module with no entry yet gets the
+/// switch it runs with; a module the box does not declare has no settings
+/// to take the value, so the path is refused.
+fn setting(
+    modules: &mut Map<String, Value>,
+    facts: &Facts<'_>,
+    id: &str,
+    key: &str,
+    value: Value,
+) -> Result<(), Refusal> {
+    let Some(&on) = facts.switches.get(id) else {
+        return Err(Refusal::NoDestination(match key {
+            "label" => format!("modules.web.{id}.label"),
+            _ => format!("modules.{key}.{id}"),
+        }));
+    };
+    entry(modules, id, on)?
+        .entry("settings")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or(Refusal::Invalid("modules.json"))?
+        .insert(key.to_string(), value);
+    Ok(())
 }
 
 /// A managed file's body: the header's two fields checked and removed.
@@ -261,6 +316,20 @@ mod tests {
         )
     }
 
+    /// The modules this test box declares, and the switch each runs with.
+    fn switches() -> BTreeMap<String, bool> {
+        [
+            ("grocy", true),
+            ("minecraft", true),
+            ("n8n", true),
+            ("stirling-pdf", true),
+            ("t3code", false),
+        ]
+        .into_iter()
+        .map(|(id, on)| (id.to_string(), on))
+        .collect()
+    }
+
     fn run(site: &str, http: &[&str]) -> Result<Option<Migrated>, Refusal> {
         let http = http.iter().map(|s| (*s).to_string()).collect();
         migrate(
@@ -269,7 +338,10 @@ mod tests {
                 modules: MODULES.as_bytes(),
                 network: NETWORK.as_bytes(),
             },
-            &http,
+            &Facts {
+                http: &http,
+                switches: &switches(),
+            },
         )
     }
 
@@ -285,13 +357,22 @@ mod tests {
         );
         assert_eq!(
             m.moved,
-            ["modules.enabled.n8n", "modules.enabled.stirling-pdf"]
+            [
+                "modules.enabled.n8n",
+                "modules.enabled.stirling-pdf",
+                "modules.players.minecraft"
+            ]
         );
         assert!(m.network.is_none(), "nothing moved into network.json");
         let modules: Value = serde_json::from_str(&m.modules).unwrap();
         assert_eq!(
             modules["modules"]["n8n"],
             serde_json::json!({"enabled": false, "parts": {}, "settings": {}})
+        );
+        // An empty roster moves too: while site.json named it, it won.
+        assert_eq!(
+            modules["modules"]["minecraft"]["settings"]["players"],
+            serde_json::json!([])
         );
         // An existing entry keeps its settings; the switch is the site's.
         assert_eq!(
@@ -308,9 +389,46 @@ mod tests {
                 modules: m.modules.as_bytes(),
                 network: NETWORK.as_bytes(),
             },
-            &BTreeSet::new(),
+            &Facts {
+                http: &BTreeSet::new(),
+                switches: &switches(),
+            },
         );
         assert_eq!(again, Ok(None));
+    }
+
+    #[test]
+    fn rosters_lists_and_labels_become_the_module_s_settings() {
+        let s = site(concat!(
+            "{\n    \"hiddenProjects\": {\n      \"t3code\": [\n        \"/p/a\"\n      ]\n    },\n",
+            "    \"players\": {\n      \"minecraft\": [\n        {\n          \"name\": \"alice\",\n",
+            "          \"uuid\": \"u\",\n          \"op\": true\n        }\n      ]\n    },\n",
+            "    \"web\": {\n      \"grocy\": {\n        \"label\": \"food\",\n        \"public\": null\n",
+            "      }\n    }\n  }"
+        ));
+        let m = run(&s, &[]).unwrap().unwrap();
+        assert_eq!(
+            m.moved,
+            [
+                "modules.web.grocy.label",
+                "modules.players.minecraft",
+                "modules.hiddenProjects.t3code"
+            ]
+        );
+        let modules: Value = serde_json::from_str(&m.modules).unwrap();
+        // Entries the file lacked take the switch the box runs with.
+        assert_eq!(
+            modules["modules"]["minecraft"],
+            serde_json::json!({"enabled": true, "parts": {}, "settings": {
+                "players": [{"name": "alice", "uuid": "u", "op": true}]}})
+        );
+        assert_eq!(
+            modules["modules"]["t3code"],
+            serde_json::json!({"enabled": false, "parts": {}, "settings": {"hiddenProjects": ["/p/a"]}})
+        );
+        assert_eq!(modules["modules"]["grocy"]["settings"]["label"], "food");
+        assert!(m.network.is_none());
+        assert!(!m.site.contains("\"modules\""));
     }
 
     #[test]
@@ -341,15 +459,17 @@ mod tests {
 
     #[test]
     fn a_value_with_no_destination_is_refused_by_path() {
-        let roster = site("{\n    \"players\": {\n      \"minecraft\": [\n        {\n          \"name\": \"alice\"\n        }\n      ]\n    }\n  }");
+        // A module the box does not declare has no settings to take it.
+        let roster = site("{\n    \"players\": {\n      \"factorio\": [\n        {\n          \"name\": \"alice\"\n        }\n      ]\n    }\n  }");
         assert_eq!(
             run(&roster, &[]),
-            Err(Refusal::NoDestination("modules.players.minecraft".into()))
+            Err(Refusal::NoDestination("modules.players.factorio".into()))
         );
-        let label = site("{\n    \"web\": {\n      \"grocy\": {\n        \"label\": \"food\"\n      }\n    }\n  }");
+        // A webApp that is not a module's own id.
+        let label = site("{\n    \"web\": {\n      \"grafana\": {\n        \"label\": \"charts\"\n      }\n    }\n  }");
         assert_eq!(
-            run(&label, &["grocy"]),
-            Err(Refusal::NoDestination("modules.web.grocy.label".into()))
+            run(&label, &["grafana"]),
+            Err(Refusal::NoDestination("modules.web.grafana.label".into()))
         );
         let reach = site(
             "{\n    \"web\": {\n      \"grocy\": {\n        \"public\": true\n      }\n    }\n  }",

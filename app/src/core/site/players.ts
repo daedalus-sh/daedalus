@@ -3,12 +3,16 @@ import { getJsonResult } from '../../lib/http'
 import type { RosterPlayer } from '../../lib/module-switch'
 import type { Ctx } from '../ctx'
 import { saveSiteEdit, siteEdit } from './index'
+import { moduleLists, readModulesFile } from './module-settings'
 
 // A game server's roster, edited from its page.
 //
 // site.json `modules.players.<id>` is the whole list — who may join and who
 // may run commands — and nix/platform/site.nix hands it to the stack as
-// `fleet.site.players.<id>`. Like every site edit it goes to the draft and
+// `fleet.site.players.<id>`. Where site.json is silent, the module's settings
+// in modules.json hold it (wave 6.5.5, core/site/module-settings.ts): an edit
+// still goes to site.json, and one that ends where those settings are leaves
+// it again, the way a switch put back to the host's word does. Like every site edit it goes to the draft and
 // lands on the next Apply; how the running server takes it is the stack's
 // business (the Minecraft stack reloads its whitelist in place, so an Apply
 // kicks nobody who stays on the list).
@@ -73,19 +77,35 @@ export async function roster(
   ctx: Ctx,
   id: RosterModule,
 ): Promise<{ committed: RosterPlayer[]; desired: RosterPlayer[] }> {
-  const edit = await siteEdit(ctx)
+  const [edit, file] = await Promise.all([siteEdit(ctx), readModulesFile()])
+  const settings = moduleLists(file).players[id] ?? []
   return {
-    committed: edit.committed?.modules.players[id] ?? [],
-    desired: edit.desired.modules.players[id] ?? [],
+    committed: edit.committed?.modules.players[id] ?? settings,
+    desired: edit.desired.modules.players[id] ?? settings,
   }
+}
+
+/** The same accounts, each with the same name and op, in any order. */
+function sameRoster(a: RosterPlayer[], b: RosterPlayer[]): boolean {
+  const key = (ps: RosterPlayer[]) =>
+    JSON.stringify(
+      ps
+        .map((p) => [p.uuid, p.name, p.op] as const)
+        .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)),
+    )
+  return key(a) === key(b)
 }
 
 type Outcome = { ok: true; player?: RosterPlayer } | { ok: false; reason: string }
 
 async function writeRoster(ctx: Ctx, id: RosterModule, next: RosterPlayer[]): Promise<void> {
-  const edit = await siteEdit(ctx)
+  const [edit, file] = await Promise.all([siteEdit(ctx), readModulesFile()])
   const players = { ...edit.desired.modules.players }
-  if (next.length === 0) delete players[id]
+  // site.json silent and the list what the module settings already hold: it
+  // leaves the document. Otherwise it is written, an empty one too, which
+  // says "nobody" over those settings.
+  const silent = edit.committed?.modules.players[id] === undefined
+  if (silent && sameRoster(next, moduleLists(file).players[id] ?? [])) delete players[id]
   else players[id] = next
   await saveSiteEdit(ctx, { 'modules.players': players })
 }

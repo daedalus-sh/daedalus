@@ -137,12 +137,14 @@ export type SiteDocument = {
    * `players.<id>` is a game server's whole roster, not an override: who may
    * join and who may run commands, each resolved from the vendor before it
    * was written (core/site/players.ts). Nix hands it to the stack as
-   * `fleet.site.players.<id>`. An id with an empty list leaves the document.
+   * `fleet.site.players.<id>`. Where it is silent the module's settings in
+   * modules.json hold the roster (core/site/module-settings.ts), so an empty
+   * list stays in the document: it is "nobody" over them.
    *
    * `hiddenProjects.<id>` is the projects a coding-agent server keeps out of
    * its list (core/site/hidden-projects.ts): workspace roots, every other one
-   * shown. Nix hands it to the stack as `fleet.site.hiddenProjects.<id>`. An
-   * id with an empty list leaves the document.
+   * shown. Nix hands it to the stack as `fleet.site.hiddenProjects.<id>`, with
+   * the module settings' list where it is silent, as for a roster.
    */
   modules: {
     enabled: Record<string, boolean>
@@ -261,9 +263,9 @@ export function renderSiteFile(doc: SiteDocument): string {
     }),
   )
   // Ids sorted and each roster by name, so the same set is the same bytes.
-  const rostered = Object.keys(modules.players)
-    .sort()
-    .filter((id) => (modules.players[id] ?? []).length > 0)
+  // An empty roster stays: it says "nobody" over the module's settings in
+  // modules.json (module-settings.ts), where absence would leave them in force.
+  const rostered = Object.keys(modules.players).sort()
   const playersAsWritten = Object.fromEntries(
     rostered.map((id) => [
       id,
@@ -272,10 +274,8 @@ export function renderSiteFile(doc: SiteDocument): string {
         .map((p) => ({ name: p.name, uuid: p.uuid, op: p.op })),
     ]),
   )
-  // Ids and roots sorted, the same rule as the rosters.
-  const hiding = Object.keys(modules.hiddenProjects)
-    .sort()
-    .filter((id) => (modules.hiddenProjects[id] ?? []).length > 0)
+  // Ids and roots sorted, the same rule as the rosters, an empty list too.
+  const hiding = Object.keys(modules.hiddenProjects).sort()
   const hiddenAsWritten = Object.fromEntries(
     hiding.map((id) => [id, [...new Set(modules.hiddenProjects[id] ?? [])].sort()]),
   )

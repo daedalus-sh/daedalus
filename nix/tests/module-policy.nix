@@ -10,6 +10,7 @@ let
         console.enable = lib.mkEnableOption "console";
         label = lib.mkOption { type = lib.types.str; };
       };
+      declarations.game.enable = lib.mkEnableOption "game";
     };
   doc = {
     managedBy = "daedalus";
@@ -36,6 +37,39 @@ assert
     };
   };
 assert lib.length valid.warnings == 1;
+# A module's own option owns its name; otherwise the platform reads the key
+# (platform/site.nix), for a switched-off module too, and the module never
+# sees it.
+assert valid.platform == { };
+assert
+  let
+    roster = [
+      {
+        name = "a";
+        uuid = "u";
+      }
+    ];
+    got = read {
+      game = off // {
+        settings = {
+          players = roster;
+          hiddenProjects = [ ];
+          label = "play";
+        };
+      };
+      absent = off // {
+        settings.players = roster;
+      };
+    };
+  in
+  got.platform == {
+    game = {
+      players = roster;
+      hiddenProjects = [ ];
+      label = "play";
+    };
+  }
+  && got.modules.game == { enable = false; };
 assert fails (parse ''{"managedBy":"daedalus","version":1,"modules":{},"modules":{}}'');
 assert fails (
   parse (

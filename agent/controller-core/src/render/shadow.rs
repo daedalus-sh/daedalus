@@ -30,6 +30,21 @@ struct Input {
     running: Option<String>,
     expected: Value,
     candidate: Option<Candidate>,
+    /// Present when the controller writes nodes.json (wave 6.3.3): the file
+    /// the running generation was built from, as the `nodes` export holds
+    /// it. Absent, the Apply writes it (`preview::Writer::Legacy`).
+    #[serde(default)]
+    core: Option<Built>,
+    /// `modules.json` as committed (`preview::Snapshot::modules`).
+    #[serde(default)]
+    modules: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Built {
+    sha256: Option<String>,
+    nodes: Value,
 }
 
 #[derive(Deserialize)]
@@ -87,8 +102,15 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
             Baseline::Missing => preview::NodesFile::Missing,
             Baseline::Unreadable => preview::NodesFile::Unreadable,
         },
-        writer: preview::Writer::Legacy,
+        writer: match &input.core {
+            None => preview::Writer::Legacy,
+            Some(built) => preview::Writer::Core {
+                built_sha: built.sha256.as_deref(),
+                built: &built.nodes,
+            },
+        },
         running: input.running.as_deref(),
+        modules: input.modules.as_ref(),
     })
     .ok_or(Invalid)?;
     let reference = &input.expected;
@@ -115,10 +137,15 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
         } else {
             Some(super::site(&input.desired).ok_or(Invalid)?)
         };
+        // The controller's commit is the file: an Apply carries none.
+        let nodes_file = match input.core {
+            None => Some(nodes::render(&input.rows).ok_or(Invalid)?),
+            Some(_) => None,
+        };
         let rendered = Rendered {
             change: ChangeSet::Registry {
                 apps: &registry::render(&input.records).ok_or(Invalid)?,
-                nodes: Some(&nodes::render(&input.rows).ok_or(Invalid)?),
+                nodes: nodes_file.as_deref(),
             },
             site: site.as_deref(),
             readme: &super::readme(&input.desired).ok_or(Invalid)?,
@@ -201,6 +228,71 @@ mod tests {
         let mut candidate = snapshot();
         candidate["candidate"] = json!({"summary": "mail.alertTo", "files": "{}"});
         assert_eq!(compare(&candidate.to_string()), Err(Difference::Summary));
+    }
+
+    #[test]
+    fn the_core_writer_is_compared_as_the_box_runs_it() {
+        // nodes.json already holds the table (the controller committed it);
+        // the generation running was built before the machine joined.
+        let rows = json!([{"id":"0000000000000000","name":"desktop","os":"linux","providers":{}}]);
+        let text = String::from_utf8(nodes::render(&rows).unwrap()).unwrap();
+        let mut input = snapshot();
+        input["desired"] = input["before"].clone();
+        input["rows"] = rows;
+        input["nodes"] = json!({ "read": text });
+        input["core"] = json!({"sha256": null, "nodes": []});
+        input["expected"] = json!({
+            "changed": [{"name": "nodes", "fields": ["desktop joined"]}],
+            "site": [],
+            "blocked": null
+        });
+        assert_eq!(compare(&input.to_string()), Ok(()));
+        // Measured as the legacy writer, the file is the table: no change.
+        let mut legacy = input.clone();
+        legacy.as_object_mut().unwrap().remove("core");
+        assert_eq!(compare(&legacy.to_string()), Err(Difference::Changed));
+        // The core writer's Apply carries no nodes.json.
+        let facts = json!({"writtenBy":{"actor":"op","door":"apply"},
+            "writtenAt":"2026-09-01T00:00:00Z","engine":{"version":null,"head":null,"dirty":null,"branch":null},
+            "config":{"revision":null},"nixos":{"version":null}});
+        let text_of = |b: Option<Vec<u8>>| String::from_utf8(b.unwrap()).unwrap();
+        let files = |with_nodes: bool| {
+            let mut f = json!({
+                "apps.json": text_of(registry::render(&json!([]))),
+                "README.md": text_of(super::super::readme(&input["desired"])),
+                "daedalus.json": text_of(super::super::stamp(&facts)),
+            });
+            if with_nodes {
+                f["nodes.json"] = json!(text);
+            }
+            f.to_string()
+        };
+        let mut apply = input.clone();
+        apply["candidate"] = json!({"summary": "desktop joined", "files": files(false)});
+        assert_eq!(compare(&apply.to_string()), Ok(()));
+        apply["candidate"]["files"] = json!(files(true));
+        assert_eq!(compare(&apply.to_string()), Err(Difference::Files));
+    }
+
+    #[test]
+    fn rosters_are_worded_against_the_module_settings() {
+        let mut input = snapshot();
+        input["desired"] = input["before"].clone();
+        let a = json!({"name": "alice", "uuid": "a"});
+        let b = json!({"name": "bob", "uuid": "b"});
+        input["desired"]["modules"] = json!({"players": {"mc": [a, b]}});
+        input["modules"] = json!({"managedBy": "daedalus", "version": 1,
+            "modules": {"mc": {"enabled": true, "parts": {}, "settings": {"players": [a]}}}});
+        input["expected"] = json!({
+            "changed": [{"name": "site", "fields": ["mc: bob in"]}],
+            "site": ["modules.players"],
+            "blocked": null
+        });
+        assert_eq!(compare(&input.to_string()), Ok(()));
+        // Emptied over the settings: everyone named there goes.
+        input["desired"]["modules"] = json!({"players": {"mc": []}});
+        input["expected"]["changed"] = json!([{"name": "site", "fields": ["mc: alice out"]}]);
+        assert_eq!(compare(&input.to_string()), Ok(()));
     }
 
     #[test]

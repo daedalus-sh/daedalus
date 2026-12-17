@@ -21,6 +21,7 @@ import {
   type SiteStamp,
   siteDocument,
 } from './file'
+import { inForce, moduleLists, readModulesFile } from './module-settings'
 
 // The site directory, from this container's side.
 //
@@ -224,8 +225,9 @@ export function changesBetween(committed: SiteDocument, desired: SiteDocument): 
 
 /** Committed, desired, and the difference — what the editable tabs render from. */
 export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
-  const committed = await readCommittedSite()
+  const [committed, modulesFile] = await Promise.all([readCommittedSite(), readModulesFile()])
   const committedDoc = committed.ok ? committed.value.doc : null
+  const settings = moduleLists(modulesFile)
   const { applyByController } = await import('../../host/contract/domains/apply')
   const desired = (await applyByController())
     ? // The controller plans the Apply (wave 6.5.4): the document it would
@@ -249,10 +251,15 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
         : [
             ...moduleChangeWords(committedDoc.modules.enabled, desired.modules.enabled),
             ...webChangeWords(committedDoc.modules.web, desired.modules.web),
-            ...playerChangeWords(committedDoc.modules.players, desired.modules.players),
+            // Against what is in force: where site.json is silent, the
+            // module settings in modules.json (module-settings.ts).
+            ...playerChangeWords(
+              inForce(committedDoc.modules.players, settings.players),
+              inForce(desired.modules.players, settings.players),
+            ),
             ...hiddenProjectChangeWords(
-              committedDoc.modules.hiddenProjects,
-              desired.modules.hiddenProjects,
+              inForce(committedDoc.modules.hiddenProjects, settings.hiddenProjects),
+              inForce(desired.modules.hiddenProjects, settings.hiddenProjects),
             ),
             ...trustChangeWords(
               committedDoc.github?.trustedAccounts ?? [],

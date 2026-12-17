@@ -144,6 +144,8 @@ pub struct Inputs<'a> {
     pub writer: preview::Writer<'a>,
     /// The phase of an Apply under way, already reconciled; None when idle.
     pub running: Option<&'a str>,
+    /// `modules.json` as committed (`preview::Snapshot::modules`).
+    pub modules: Option<&'a Value>,
 }
 
 /// The preview and the document it was measured against.
@@ -167,6 +169,7 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
         nodes_file: input.nodes_file,
         writer: input.writer,
         running: input.running,
+        modules: input.modules,
     })?;
     Some(Previewed { desired, preview })
 }

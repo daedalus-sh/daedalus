@@ -1,7 +1,7 @@
 //! Site preview uses decoded values before rendering sorts or deduplicates
 //! arrays. Keys in a map have no order. The result follows the existing UI.
-use super::{decode_site, nodes, registry, Site, Value};
-use serde::Serialize;
+use super::{decode_site, nodes, registry, Player, Site, Value};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod labels;
@@ -78,6 +78,10 @@ pub struct Snapshot<'a> {
     pub writer: Writer<'a>,
     /// Phase from an already reconciled running status, None otherwise.
     pub running: Option<&'a str>,
+    /// `modules.json` as committed, or None when there is none: the rosters
+    /// and hidden lists its module settings hold are what a change on the
+    /// bar is worded against where site.json is silent.
+    pub modules: Option<&'a Value>,
 }
 
 /// Who writes nodes.json, and so what the machines are measured from.
@@ -113,6 +117,34 @@ const UNREADABLE: &str = "Cannot read nodes.json. Check file access before apply
 const PENDING: &str = "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.";
 const INVALID: &str =
     "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
+
+/// What is in force where the document is silent (platform/site.nix): a
+/// module's roster and hidden list from its settings in `modules.json`,
+/// read as the app reads them (core/site/module-settings.ts): a value that
+/// does not decode is skipped.
+fn in_force(site: &mut Site, modules: Option<&Value>) {
+    let Some(all) = modules
+        .and_then(|m| m.get("modules"))
+        .and_then(Value::as_object)
+    else {
+        return;
+    };
+    for (id, entry) in all {
+        let settings = &entry["settings"];
+        if let Some(Ok(players)) = settings.get("players").map(Vec::<Player>::deserialize) {
+            site.modules.players.entry(id.clone()).or_insert(players);
+        }
+        if let Some(Ok(roots)) = settings
+            .get("hiddenProjects")
+            .map(Vec::<String>::deserialize)
+        {
+            site.modules
+                .hidden_projects
+                .entry(id.clone())
+                .or_insert(roots);
+        }
+    }
+}
 
 /// None means the comparison failed. Do not substitute an empty preview.
 pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
@@ -152,9 +184,12 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         let before = decode_site(committed)?;
         site = fields(&before, &desired);
         if !site.is_empty() {
+            let (mut a, mut b) = (before, decode_site(input.desired)?);
+            in_force(&mut a, input.modules);
+            in_force(&mut b, input.modules);
             changed.push(Change {
                 name: "site".into(),
-                fields: labels::bar(&before, &desired, &site),
+                fields: labels::bar(&a, &b, &site),
             });
         }
     }
