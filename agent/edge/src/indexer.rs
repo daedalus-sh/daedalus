@@ -1,8 +1,9 @@
 //! One service, no inbound network listener. Only the trusted launcher
 //! mounts the private peer and credential. Requests have no arguments.
 use super::outbound::{indexer, IndexerRead};
+use super::service::arr;
 use std::{
-    io::{self, Read},
+    io,
     net::SocketAddrV4,
     sync::Arc,
     time::{Duration, Instant},
@@ -13,36 +14,7 @@ use tokio::{
     time::timeout,
 };
 
-fn mounted(path: &str) -> io::Result<String> {
-    let mut value = String::new();
-    std::fs::File::open(path)?
-        .take(130)
-        .read_to_string(&mut value)?;
-    if value.len() > 129 {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(value.strip_suffix('\n').unwrap_or(&value).to_owned())
-}
-
-fn binding(peer: &str, key: &str) -> io::Result<SocketAddrV4> {
-    let addr: SocketAddrV4 = peer.parse().map_err(|_| io::ErrorKind::InvalidData)?;
-    if !addr.ip().is_private()
-        || addr.port() == 0
-        || key.len() != 32
-        || !key.bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(addr)
-}
-
 pub(super) const SOCKET: &str = "/run/queries/indexer.sock";
-
-fn config() -> io::Result<(SocketAddrV4, String)> {
-    let key = mounted("/run/binding/prowlarr-key")?;
-    let addr = binding(&mounted("/run/binding/prowlarr-peer")?, &key)?;
-    Ok((addr, key))
-}
 
 // A single slot per immutable peer and key. Only validated, projected
 // bytes survive. A short lifetime covers adjacent polls too.
@@ -50,7 +22,7 @@ fn config() -> io::Result<(SocketAddrV4, String)> {
 struct Batch(tokio::sync::Mutex<Option<(Instant, Arc<[u8]>)>>);
 
 pub(super) fn daemon() -> io::Result<()> {
-    let (addr, key) = config()?;
+    let (addr, key) = arr::config("prowlarr")?;
     let key = Arc::new(key);
     let batch = Arc::new(Batch::default());
     super::listener::listen(SOCKET, 2, Duration::from_secs(5), move |client| {
@@ -61,7 +33,7 @@ pub(super) fn daemon() -> io::Result<()> {
 }
 
 pub(super) fn run() -> io::Result<()> {
-    let (addr, key) = config()?;
+    let (addr, key) = arr::config("prowlarr")?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -75,30 +47,18 @@ pub(super) fn run() -> io::Result<()> {
         })
 }
 
-#[derive(serde::Deserialize)]
-#[serde(tag = "operation", deny_unknown_fields)]
-enum ReadRequest {
-    #[serde(rename = "media.indexer.prowlarr.v1")]
-    Prowlarr {},
-}
-
 async fn serve(
     mut client: UnixStream,
     addr: SocketAddrV4,
     key: &str,
     batch: Arc<Batch>,
 ) -> io::Result<()> {
-    let mut frame = [0; 128];
-    let size = client.read_u8().await? as usize;
-    let data = frame.get_mut(..size).ok_or(io::ErrorKind::InvalidInput)?;
-    client.read_exact(data).await?;
-    let _: ReadRequest = serde_json::from_slice(data).map_err(|_| io::ErrorKind::InvalidInput)?;
-
+    arr::authorize(&mut client, "media.indexer.prowlarr.v1").await?;
     let load = async {
         let mut slot = batch.0.lock().await;
         if let Some((completed, reply)) = slot.as_ref() {
             if completed.elapsed() < Duration::from_secs(2) {
-                return Ok(reply.clone());
+                return Ok::<_, io::Error>(reply.clone());
             }
         }
         *slot = None;
@@ -117,14 +77,7 @@ async fn serve(
             d.as_deref(),
         )
         .ok_or(io::ErrorKind::InvalidData)?;
-        let reply = serde_json::to_vec(&projected).map_err(|_| io::ErrorKind::InvalidData)?;
-        if reply
-            .windows(key.len())
-            .any(|w| w.eq_ignore_ascii_case(key.as_bytes()))
-        {
-            return Err(io::ErrorKind::InvalidData);
-        }
-        let reply: Arc<[u8]> = reply.into();
+        let reply: Arc<[u8]> = arr::encode(&projected, key)?.into();
         *slot = Some((Instant::now(), reply.clone()));
         Ok(reply)
     };
@@ -143,21 +96,6 @@ mod tests {
     use tokio::net::TcpListener;
     const DUMMY: &str = "00112233445566778899aabbccddeeff";
     const OP: &str = r#"{"operation":"media.indexer.prowlarr.v1"}"#;
-    #[test]
-    fn only_mounted_private_peers() {
-        for address in [
-            "127.0.0.1:9696",
-            "10.0.0.1:0",
-            "host:9696",
-            "192.0.2.1:9696",
-            "169.254.169.254:80",
-        ] {
-            assert!(binding(address, DUMMY).is_err())
-        }
-        assert!(binding("10.2.3.4:9696", DUMMY).is_ok());
-        assert!(binding("10.2.3.4:9696", "").is_err());
-        assert!(binding("10.2.3.4:9696", &format!("{DUMMY}\r")).is_err());
-    }
     async fn start(
         listener: &TcpListener,
         op: &str,

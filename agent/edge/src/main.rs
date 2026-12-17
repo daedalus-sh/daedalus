@@ -13,6 +13,7 @@ mod outbound;
 mod registration;
 mod service;
 mod viewer;
+mod wanted;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
     let stream = UnixStream::connect("/run/edge/core.sock")?;
@@ -55,6 +56,8 @@ fn main() -> io::Result<()> {
         Some(
             "--indexer-daemon"
                 | "--indexer-reader"
+                | "--sonarr-reader"
+                | "--radarr-reader"
                 | "--metrics-reader"
                 | "--daily-reader"
                 | "--service-reader"
@@ -65,6 +68,10 @@ fn main() -> io::Result<()> {
         }
         return if role.as_deref() == Some("--indexer-reader") {
             indexer::run()
+        } else if role.as_deref() == Some("--sonarr-reader") {
+            wanted::run(wanted::App::Sonarr)
+        } else if role.as_deref() == Some("--radarr-reader") {
+            wanted::run(wanted::App::Radarr)
         } else if role.as_deref() == Some("--indexer-daemon") {
             indexer::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {

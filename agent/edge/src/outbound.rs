@@ -137,6 +137,48 @@ pub(super) async fn indexer(
     get(&host, &host, path.into(), 1024 * 1024, Some(key)).await
 }
 
+pub(super) enum WantedRead {
+    Status,
+    Health,
+    Series,
+    Movie,
+    Missing,
+    Queue,
+    Calendar(chrono::NaiveDate, chrono::NaiveDate),
+    History,
+    Disk,
+}
+
+pub(super) async fn wanted(
+    peer: std::net::SocketAddrV4,
+    key: &str,
+    operation: WantedRead,
+) -> Option<Bytes> {
+    use WantedRead::*;
+    let path = match operation {
+        Status => "system/status".into(),
+        Health => "health".into(),
+        Series => "series".into(),
+        Movie => "movie".into(),
+        Missing => "wanted/missing?pageSize=1".into(),
+        Queue => {
+            "queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true".into()
+        }
+        Calendar(start, end) => format!("calendar?start={start}&end={end}&includeSeries=true"),
+        History => "history?pageSize=12&sortKey=date&sortDirection=descending".into(),
+        Disk => "diskspace".into(),
+    };
+    let host = peer.to_string();
+    get(
+        &host,
+        &host,
+        format!("/api/v3/{path}"),
+        1024 * 1024,
+        Some(key),
+    )
+    .await
+}
+
 async fn get(
     address: &str,
     host: &str,

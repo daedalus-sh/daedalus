@@ -1,5 +1,6 @@
 //! Single local proxy binding. The process gets no credential, inbound
 //! listener or choice of destination. The request is length-prefixed.
+pub(super) mod arr;
 use super::outbound::{fetch, Endpoint};
 use daedalus_queries::service::{counts, version, Input, OptionalInput, Proxy, ProxyRead};
 use std::{io, time::Duration};
