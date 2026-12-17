@@ -28,24 +28,30 @@ type RdapDomain = {
   secureDNS?: { delegationSigned?: boolean }
 }
 
-export async function rdap(domain: string): Promise<Registration> {
-  const empty: Registration = {
-    registrar: null,
-    registrarUrl: null,
-    expiresIn: null,
-    expiresOn: null,
-    registeredAgo: null,
-    changedAgo: null,
-    status: [],
-    signed: null,
-    nameservers: [],
-    note: null,
-  }
+const empty: Registration = {
+  registrar: null,
+  registrarUrl: null,
+  expiresIn: null,
+  expiresOn: null,
+  registeredAgo: null,
+  changedAgo: null,
+  status: [],
+  signed: null,
+  nameservers: [],
+  note: null,
+}
 
+/** What `rdap` answers when the registry does not. */
+export const unanswered = (): Registration => ({
+  ...empty,
+  note: 'The registry’s RDAP service did not answer.',
+})
+
+export async function rdap(domain: string): Promise<Registration> {
   const body = await getJson<RdapDomain>(`${RDAP}/${encodeURIComponent(domain)}`, {
     headers: { Accept: 'application/rdap+json' },
   })
-  if (body === null) return { ...empty, note: 'The registry’s RDAP service did not answer.' }
+  if (body === null) return unanswered()
 
   const when = (action: string): string | undefined =>
     body.events?.find((e) => e.eventAction === action)?.eventDate

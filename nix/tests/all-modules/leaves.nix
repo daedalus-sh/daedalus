@@ -64,6 +64,11 @@
         "database.postgres.version" = "both";
         "database.postgres.mcp" = "both";
         "network.proxy.traefik" = "both";
+        "monitoring.jobs.version" = "both";
+        "monitoring.probes.version" = "both";
+        "monitoring.logs.alloy" = "both";
+        "monitoring.logs.build.loki" = "both";
+        "monitoring.metrics.version" = "both";
         "communications.bridge_report" = "both";
         "communications.matrix_report" = "both";
       };

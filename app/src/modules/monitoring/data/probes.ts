@@ -1,7 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
-import { monitoringGap } from './gap'
+import type { RunningVersion } from '../../../lib/dashboard/images'
+import { ownedGap, ownedImage } from './gap'
 
 // The Probes tab: gatus, read through prometheus — what is not answering
 // now, the worst 7-day uptimes, the slowest endpoints, the soonest cert.
@@ -31,12 +31,12 @@ export type ProbesData = {
 }
 
 export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
-  const running = await imageVersion('gatus')
+  const running = await ownedImage('monitoring.probes.version', 'gatus')
   if (ctx.prom.controllerMetric === 'monitor-probes')
     return {
       metricsState: 'pending',
       running,
-      gap: await monitoringGap('gatus', running.version),
+      gap: await ownedGap('monitoring.probes.version', 'gatus', running.version),
       up: null,
       down: null,
       uptime24h: null,
@@ -55,7 +55,7 @@ export async function loadProbes(ctx: Ctx): Promise<ProbesData> {
     ctx.prom.vector('bottomk(8, 100 * avg_over_time(gatus_results_endpoint_success[7d]))'),
     ctx.prom.bars('topk(8, gatus_results_duration_seconds)', 'name'),
     ctx.prom.vector('bottomk(1, gatus_results_certificate_expiration_seconds)'),
-    monitoringGap('gatus', running.version),
+    ownedGap('monitoring.probes.version', 'gatus', running.version),
   ])
 
   const soonest = certs[0]

@@ -442,6 +442,13 @@ in
       "network.general.history" = "HISTORY";
       "network.general.current" = "CURRENT";
       "network.outbound.metrics" = "OUTBOUND";
+      # The base domain's registry record (daily/inputs/vendors.rs).
+      # Versions and their release gaps (daily/inputs.rs).
+      "monitoring.jobs.version" = "JOBS_VERSION";
+      "monitoring.probes.version" = "PROBES_VERSION";
+      "monitoring.logs.alloy" = "ALLOY_VERSION";
+      "monitoring.logs.build.loki" = "LOKI_VERSION";
+      "monitoring.metrics.version" = "PROMETHEUS_VERSION";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [

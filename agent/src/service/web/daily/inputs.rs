@@ -12,7 +12,7 @@
 //! `_COMPARE_SOCKET`) names the metrics reader's socket, or `disabled`; a
 //! feed the input asks is the feed reader's own socket.
 use super::*;
-use daedalus_queries::labels::Series;
+use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
 
 pub(super) const HEADER: &str = "x-controller-inputs";
@@ -41,6 +41,56 @@ pub(super) struct Spec {
     fill: Fill,
 }
 pub(super) const SPECS: &[Spec] = &[
+    Spec {
+        id: "monitoring.jobs.version",
+        module: "monitoring",
+        tab: "jobs",
+        tag: "JOBS_VERSION",
+        fields: &["/running", "/gap"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(pinned(data, path, "healthchecks", "")),
+    },
+    Spec {
+        id: "monitoring.probes.version",
+        module: "monitoring",
+        tab: "probes",
+        tag: "PROBES_VERSION",
+        fields: &["/running", "/gap"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(pinned(data, path, "gatus", "")),
+    },
+    Spec {
+        id: "monitoring.logs.alloy",
+        module: "monitoring",
+        tab: "logs",
+        tag: "ALLOY_VERSION",
+        fields: &["/alloy"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(pinned(data, path, "alloy", "/alloy")),
+    },
+    Spec {
+        id: "monitoring.logs.build.loki",
+        module: "monitoring",
+        tab: "logs",
+        tag: "LOKI_VERSION",
+        fields: &["/loki"],
+        source: "metrics+feed",
+        moves: &[],
+        fill: |data, path| Box::pin(built(data, path, Build::Loki, "/loki")),
+    },
+    Spec {
+        id: "monitoring.metrics.version",
+        module: "monitoring",
+        tab: "metrics",
+        tag: "PROMETHEUS_VERSION",
+        fields: &["/version", "/gap"],
+        source: "metrics+feed",
+        moves: &[],
+        fill: |data, path| Box::pin(built(data, path, Build::Prometheus, "")),
+    },
     Spec {
         id: "network.proxy.traefik",
         module: "network",
@@ -311,6 +361,71 @@ fn console(data: &mut Value, version: Option<String>, gap: Value) {
     };
 }
 
+/// `imageVersion(container)` whole: `{version, source, revision}`.
+fn running(
+    images: &Images,
+    labels: &std::collections::BTreeMap<String, Labels>,
+    container: &str,
+) -> Value {
+    let (version, revision) = feeds::image_version(images, labels, container);
+    let label = labels.get(container);
+    let source = if feeds::as_version(images.tags.get(container).map(String::as_str)).is_some() {
+        "pin"
+    } else if feeds::as_version(label.and_then(|l| l.version.as_deref())).is_some() {
+        "label"
+    } else if feeds::as_version(label.and_then(|l| l.config_version.as_deref())).is_some() {
+        "config"
+    } else {
+        "unknown"
+    };
+    json!({"version": version, "source": source, "revision": revision})
+}
+
+/// A container's `running` (`imageVersion`) and its release gap, under
+/// `at` (`""` for the tab's own `running` and `gap`), as the monitoring
+/// tabs carry them (`monitoring/data/{jobs,probes,logs}.ts`). The binding
+/// is the container's name in `monitoring/feeds.json`.
+async fn pinned(data: &mut Value, socket: &Path, container: &str, at: &str) -> Result<()> {
+    let (images, labels) = tokio::join!(images(), image_labels());
+    let running = running(&images, &labels, container);
+    let version = running["version"].as_str().map(str::to_owned);
+    let gap = gap(socket, container, version).await?;
+    put(data, &format!("{at}/running"), running);
+    put(data, &format!("{at}/gap"), gap);
+    Ok(())
+}
+
+/// A monitoring server's own version (its `status/buildinfo`, through the
+/// metrics reader) and its release gap, under `at`
+/// (`monitoring/data/{metrics,logs}.ts`).
+async fn built(data: &mut Value, path: &Path, build: Build, at: &str) -> Result<()> {
+    let reply = read_fixed(
+        path.to_owned(),
+        build.frame(),
+        daedalus_queries::buildinfo::REPLY,
+    )
+    .await?;
+    let version = serde_json::from_slice::<Value>(&reply)?["version"]
+        .as_str()
+        .map(str::to_owned);
+    let binding = match build {
+        Build::Prometheus => "prometheus",
+        Build::Loki => "loki",
+    };
+    let gap = without_partial(
+        feed(&daedalus_queries::release::wire::Request::Gap(
+            daedalus_queries::release::wire::GapQuery {
+                binding: binding.into(),
+                running: version.clone(),
+            },
+        ))
+        .await?,
+    );
+    put(data, &format!("{at}/version"), json!(version));
+    put(data, &format!("{at}/gap"), gap);
+    Ok(())
+}
+
 /// Equal, or for a field that moves, two numbers within its allowance.
 fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
     match (a.and_then(Value::as_f64), b.and_then(Value::as_f64), moves) {
@@ -414,6 +529,37 @@ mod tests {
     use serde_json::Map;
     fn row(pairs: &[(&str, &str)]) -> Map<String, Value> {
         pairs.iter().map(|(k, v)| ((*k).into(), json!(v))).collect()
+    }
+    #[test]
+    fn running_is_image_version_s_ladder() {
+        let mut images = Images::default();
+        images.tags.insert("pinned".into(), "v4.2".into());
+        images.tags.insert("channel".into(), "latest".into());
+        let mut labels = std::collections::BTreeMap::new();
+        let label = |version: Option<&str>, config: Option<&str>| Labels {
+            version: version.map(str::to_owned),
+            revision: Some("0123456789abcdef".into()),
+            config_version: config.map(str::to_owned),
+        };
+        labels.insert("pinned".into(), label(None, Some("4.2.1")));
+        labels.insert("channel".into(), label(Some("v1.30.0-rc1"), None));
+        labels.insert("configured".into(), label(Some("main"), Some("7.1")));
+        assert_eq!(
+            running(&images, &labels, "pinned"),
+            json!({"version": "4.2.1", "source": "pin", "revision": "0123456"})
+        );
+        assert_eq!(
+            running(&images, &labels, "channel"),
+            json!({"version": "1.30.0", "source": "label", "revision": "0123456"})
+        );
+        assert_eq!(
+            running(&images, &labels, "configured"),
+            json!({"version": "7.1", "source": "config", "revision": "0123456"})
+        );
+        assert_eq!(
+            running(&images, &labels, "absent"),
+            json!({"version": null, "source": "unknown", "revision": null})
+        );
     }
     #[test]
     fn proxy_fields_are_load_traefik_s() {

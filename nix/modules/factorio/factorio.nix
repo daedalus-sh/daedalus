@@ -97,6 +97,8 @@ in
   config = lib.mkIf cfg.enable {
     fleet.daedalus.metricInputs = {
       "gaming.factorio.metrics" = "FACTORIO_METRICS";
+      # Wube's, the devs' and the wiki's feeds (daily/inputs/vendors.rs).
+      "gaming.factorio.feeds" = "FACTORIO_FEEDS";
       "gaming.activity.loki" = "GAME_LOGS";
     };
     # The preflight's question before a reboot (platform/upgrade-guard). No

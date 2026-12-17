@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { networkFacts } from '../../../host/contract/domains/network'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
@@ -11,7 +12,7 @@ import {
 } from '../../../lib/dns-zone'
 import { getJson } from '../../../lib/http'
 import type { ZoneData } from './dns'
-import { rdap } from './dns-registration'
+import { rdap, unanswered } from './dns-registration'
 import { lanIp, type TraefikRouter } from './shared'
 
 // Network › DNS, the zone: the base domain as Cloudflare holds it, sorted into
@@ -29,7 +30,9 @@ async function fetchZone(ctx: Ctx, domain: string) {
   const auth = { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } }
 
   const [registration, zone, recordsBody, lan, published, served, box] = await Promise.all([
-    rdap(domain),
+    // The controller reads the registry (`network.dns.registration`): leave
+    // it as an unanswered read gives it.
+    controllerInput('network.dns.registration') ? unanswered() : rdap(domain),
     getJson<{ result?: { status?: string; plan?: { name?: string }; created_on?: string } }>(
       `${CF_API}/zones/${zoneId}`,
       auth,

@@ -1,8 +1,9 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
+import type { RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
-import { monitoringGap } from './gap'
+import { ownedGap, ownedImage } from './gap'
 
 // The Logs tab: what Loki holds (volume, levels, stacks, the noisiest
 // containers) and the write path into it, from alloy's metrics in prometheus
@@ -71,7 +72,7 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
   const source = ctx.prom.controllerMetric
   const delegated = source === 'monitor-logs' || source === 'monitor-complete'
   const logs = source === 'loki-stats' || source === 'monitor-complete'
-  const alloyRunning = await imageVersion('alloy')
+  const alloyRunning = await ownedImage('monitoring.logs.alloy', 'alloy')
 
   const [
     lines1h,
@@ -122,8 +123,10 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
           retries: 'sum(increase(loki_write_batch_retries_total[24h]))',
           configOk: 'min(alloy_config_last_load_successful)',
         }),
-    getJson<{ version?: string }>(`${ctx.loki.url()}/loki/api/v1/status/buildinfo`),
-    monitoringGap('alloy', alloyRunning.version),
+    controllerInput('monitoring.logs.build.loki')
+      ? null
+      : getJson<{ version?: string }>(`${ctx.loki.url()}/loki/api/v1/status/buildinfo`),
+    ownedGap('monitoring.logs.alloy', 'alloy', alloyRunning.version),
   ])
 
   const lokiVersion = lokiBuild?.version ?? null
@@ -136,7 +139,7 @@ export async function loadLogs(ctx: Ctx): Promise<LogsData> {
       // Same interleaved release lines as Grafana's own repo — 3.7.x and
       // 3.6.x are cut alternately — but both share a major, so sameMajor
       // buys nothing here and cmp() orders them correctly on its own.
-      gap: await monitoringGap('loki', lokiVersion),
+      gap: await ownedGap('monitoring.logs.build.loki', 'loki', lokiVersion),
     },
     alloy: { running: alloyRunning, gap: alloyGap },
     lines1h,

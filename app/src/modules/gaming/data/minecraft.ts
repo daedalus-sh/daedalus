@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { ImageUpdateStatus } from '../../../host/image-update'
 import type { VersionUpdateStatus } from '../../../host/version-update'
@@ -107,6 +108,9 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   const logs = source === 'minecraft-logs' || source === 'minecraft-complete'
   const version = ctx.env('MINECRAFT_VERSION') ?? null
   const build = ctx.env('MINECRAFT_PAPER_BUILD') ?? null
+  // The controller reads Mojang's and Paper's feeds (`gaming.minecraft.feeds`):
+  // leave them as a failed read gives them.
+  const own = controllerInput('gaming.minecraft.feeds')
 
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
   const { readImageUpdateStatus } = await import('../../../host/image-update')
@@ -135,8 +139,8 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
     // draw — see promMatrix on why a finer step adds nothing.
     delegated ? [] : ctx.prom.series('max(minecraft_status_players_online_count)', 24 * 60, 300),
     delegated ? null : reportedVersion(ctx),
-    latestRelease(),
-    paperBuilds(version, build),
+    own ? null : latestRelease(),
+    own ? unreachedBuilds(version, build) : paperBuilds(version, build),
     logs ? [] : joinsAndLeaves(ctx),
     minecraftRoster(ctx, logs),
     readVersionUpdateStatus(ctx),
@@ -144,7 +148,12 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
     readImageUpdateStatus(ctx),
   ])
   // After the rest: it needs Mojang's newest release, which the batch above read.
-  const update = await loadMinecraftUpdate(ctx, { version, build }, latestVersion)
+  // With no pin it reads nothing and answers no update.
+  const update = await loadMinecraftUpdate(
+    ctx,
+    own ? { version: null, build: null } : { version, build },
+    latestVersion,
+  )
 
   return {
     ...(logs ? { logState: 'pending' as const } : {}),
@@ -261,6 +270,14 @@ async function latestRelease(): Promise<string | null> {
  *
  * Ordered oldest-first to match what that panel expects.
  */
+/** What `paperBuilds` answers when Paper's build API does not. */
+function unreachedBuilds(version: string | null, build: string | null): CommitGap {
+  const empty: CommitGap = { running: build, builtOn: null, behind: [], note: null }
+  return version === null || build === null
+    ? empty
+    : { ...empty, note: 'Could not reach the PaperMC build API.' }
+}
+
 async function paperBuilds(version: string | null, build: string | null): Promise<CommitGap> {
   const empty: CommitGap = { running: build, builtOn: null, behind: [], note: null }
   if (version === null || build === null) return empty

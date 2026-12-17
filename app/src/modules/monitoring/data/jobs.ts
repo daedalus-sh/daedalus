@@ -1,9 +1,9 @@
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts, type JobRun } from '../../../lib/dashboard/host-facts'
-import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
+import type { RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
-import { monitoringGap } from './gap'
+import { ownedGap, ownedImage } from './gap'
 
 // The Jobs tab: healthchecks' roster joined to the monitoredJobs registry and
 // the host's timer table. The fetches are loadJobs; the join and the ranking
@@ -76,7 +76,7 @@ type RegisteredJob = { unit: string; email: boolean; slug: string | null }
 
 export async function loadJobs(ctx: Ctx): Promise<JobsData> {
   const { monitoredJobsList } = await import('../../../host/contract/domains/jobs')
-  const running = await imageVersion('healthchecks')
+  const running = await ownedImage('monitoring.jobs.version', 'healthchecks')
 
   const [body, registry, gap, facts] = await Promise.all([
     getJson<{ checks?: HcCheck[] }>(`${ctx.hosts.base('healthchecks')}/api/v1/checks/`, {
@@ -86,7 +86,7 @@ export async function loadJobs(ctx: Ctx): Promise<JobsData> {
     // healthchecks numbers its releases with two segments — `v4.2`, `v4.1.1`
     // — so the default three-segment pattern matches none of them and would
     // report a project with 60 published releases as having none at all.
-    monitoringGap('healthchecks', running.version),
+    ownedGap('monitoring.jobs.version', 'healthchecks', running.version),
     hostFacts(),
   ])
 

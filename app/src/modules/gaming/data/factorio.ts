@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { VersionUpdateStatus } from '../../../host/version-update'
 import { getJson } from '../../../lib/http'
@@ -138,14 +139,21 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   const delegated = source === 'factorio' || source === 'factorio-complete'
   const logs = source === 'factorio-logs' || source === 'factorio-complete'
   const installed = ctx.env('FACTORIO_VERSION') ?? null
+  // The controller reads Wube's, the devs' and the wiki's feeds
+  // (`gaming.factorio.feeds`): leave them as a failed read gives them.
+  const own = controllerInput('gaming.factorio.feeds')
 
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
   const [releases, graph, feed, containerUp, gameLog, versionStatus] = await Promise.all([
-    getJson<{ stable?: { headless?: string } }>('https://factorio.com/api/latest-releases'),
-    getJson<Record<string, ({ from?: string; to?: string } & { stable?: string })[]>>(
-      'https://updater.factorio.com/get-available-versions',
-    ),
-    fetchFeed(),
+    own
+      ? null
+      : getJson<{ stable?: { headless?: string } }>('https://factorio.com/api/latest-releases'),
+    own
+      ? null
+      : getJson<Record<string, ({ from?: string; to?: string } & { stable?: string })[]>>(
+          'https://updater.factorio.com/get-available-versions',
+        ),
+    own ? [] : fetchFeed(),
     delegated ? null : ctx.prom.scalar('container_up{name="factorio"}'),
     logs ? { state: null, since: null, events: [] } : gameLines(ctx),
     readVersionUpdateStatus(ctx),
@@ -157,7 +165,7 @@ export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   // Fetched only for the releases actually shown. Nothing behind means the
   // one running, which keeps the panel useful rather than empty.
   const wanted = behind.length > 0 ? behind : installed === null ? [] : [installed]
-  const changelog = await fetchChangelog(wanted)
+  const changelog = own ? [] : await fetchChangelog(wanted)
 
   return {
     ...(logs ? { logState: 'pending' as const } : {}),

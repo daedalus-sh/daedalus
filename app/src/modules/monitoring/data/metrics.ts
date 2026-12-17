@@ -1,7 +1,8 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
-import { monitoringGap } from './gap'
+import { ownedGap } from './gap'
 
 // The Metrics tab: prometheus about itself — its targets (and why the dead
 // ones are dead), the TSDB's size and reach, and the binary's own version.
@@ -53,7 +54,9 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     delegated ? [] : ctx.prom.bars('topk(8, scrape_duration_seconds)', 'job'),
     delegated ? null : ctx.prom.scalar('prometheus_tsdb_lowest_timestamp_seconds'),
     // The HTTP API again: the binary's own version is not a metric.
-    getJson<{ data?: { version?: string } }>(`${ctx.prom.url()}/api/v1/status/buildinfo`),
+    controllerInput('monitoring.metrics.version')
+      ? null
+      : getJson<{ data?: { version?: string } }>(`${ctx.prom.url()}/api/v1/status/buildinfo`),
   ])
 
   const version = build?.data?.version ?? null
@@ -66,7 +69,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     // land between the 3.13.x ones — but both are major 3, so the filter would
     // not touch them; what keeps them out is that they sort BELOW what is
     // running and so are simply not "behind".
-    gap: await monitoringGap('prometheus', version),
+    gap: await ownedGap('monitoring.metrics.version', 'prometheus', version),
     targetsUp: targets.up,
     targetsDown: targets.down,
     down: targets.list,
