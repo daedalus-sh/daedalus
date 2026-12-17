@@ -21,11 +21,13 @@ async function start() {
 }
 start().catch((error) => {
   const failure = error instanceof ControllerError ? error : new ControllerError('unavailable')
+  // Signed out: go straight to the sign-in page, which returns here after.
+  if (failure.code === 'sign-in' && location.pathname !== '/login') {
+    location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search))
+    return
+  }
   const link = document.createElement('a')
-  const login = failure.code === 'sign-in' && location.pathname !== '/login'
-  link.href = login
-    ? '/login?next=' + encodeURIComponent(location.pathname + location.search)
-    : location.href
-  link.textContent = login ? 'Sign in' : 'Reload'
+  link.href = location.href
+  link.textContent = 'Reload'
   document.querySelector('main')?.replaceChildren(failure.message + ' ', link)
 })
