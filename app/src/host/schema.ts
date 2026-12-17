@@ -771,6 +771,12 @@ export type NodePolicy = {
    */
   alertLinkDown?: boolean
   /**
+   * The game readers on this machine: League of Legends, Age of Empires II
+   * and the picture of the game window (Daedalus 1.0 wave 6.3.7). Unset is
+   * on; the machine's own `allow` list can still refuse each.
+   */
+  gameReaders?: boolean
+  /**
    * The parts nothing in the machine reports — case, cooler, power supply —
    * chosen from lib/hardware/catalog.ts by id. Only the pages read these;
    * the agent never hears them.

@@ -457,6 +457,21 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     let mut client: Option<source::Found> = None;
     let mut looked: Option<Instant> = None;
     loop {
+        // The box turned the game readers off on this machine (6.3.7): let
+        // go of the client, say nothing is running, look for nothing.
+        if !shared.settings.policy().game_readers {
+            if client.take().is_some() {
+                tracing::info!("league: the box turned the readers off");
+                r.phase = None;
+                r.all_gone(&hub, &[LeagueKind::Lcu, LeagueKind::Live]);
+            }
+            looked = None;
+            hub.playing.set(false, None, None, None);
+            if stop.wait(TICK) {
+                return;
+            }
+            continue;
+        }
         let resync = hub.take_resync();
         if client.is_none() && looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY) {
             looked = Some(Instant::now());

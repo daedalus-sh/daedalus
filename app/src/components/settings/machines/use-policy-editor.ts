@@ -177,6 +177,15 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     showAlertLink(v)
     save(only('alertLinkDown', v))
   }
+  const [games, showGames] = useShown(
+    n.policy.gameReaders ?? POLICY_DEFAULTS.gameReaders,
+    busy,
+    failed,
+  )
+  const setGames = (v: boolean) => {
+    showGames(v)
+    save(only('gameReaders', v))
+  }
   const [runners, showRunners] = useShown(n.policy.runners ?? POLICY_DEFAULTS.runners, busy)
   const setRunners = (v: boolean) => {
     showRunners(v)
@@ -231,6 +240,8 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     setClaude,
     alertLink,
     setAlertLink,
+    games,
+    setGames,
     runners,
     setRunners,
     runnersParallel,

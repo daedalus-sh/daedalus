@@ -35,6 +35,7 @@ const POLICY_KEYS = [
   'alertLinkDown',
   'runners',
   'runnersParallel',
+  'gameReaders',
 ] as const satisfies readonly (keyof NodePolicy)[]
 
 const isPolicyKey = (k: unknown): k is (typeof POLICY_KEYS)[number] =>
@@ -175,6 +176,7 @@ function checkedPolicy(o: Record<string, unknown>): NodePolicy {
     'santree',
     'alertLinkDown',
     'runners',
+    'gameReaders',
   ] as const) {
     if (o[k] !== undefined) {
       if (typeof o[k] !== 'boolean') throw new Error(`${k} must be true or false`)

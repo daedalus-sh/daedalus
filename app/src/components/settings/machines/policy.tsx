@@ -22,6 +22,7 @@ import {
   policyAlert,
   policyAwake,
   policyClaude,
+  policyGames,
   policyHardware,
   policyRunners,
   policySantree,
@@ -30,9 +31,9 @@ import { type PolicyEditor, usePolicyEditor } from './use-policy-editor'
 
 // What the box asks of an approved machine, one row per thing it can ask:
 // its names, the model servers it offers, keeping it awake, alerting when it
-// is disconnected, Claude, santree, and the parts nothing in it reports. Each
-// row saves on its own (./use-policy-editor.ts). The groups below return rows,
-// not cards, so the whole policy stays one list.
+// is disconnected, Claude, the game readers, santree, and the parts nothing in
+// it reports. Each row saves on its own (./use-policy-editor.ts). The groups
+// below return rows, not cards, so the whole policy stays one list.
 
 export type Row = { k: string; v: ReactNode }
 
@@ -79,6 +80,7 @@ export function Policy({
                 ...policyAwake(ed),
                 ...policyAlert(ed),
                 ...policyClaude(ed, n),
+                ...policyGames(ed),
                 ...policySantree(ed, n, os, agentVersion),
                 ...policyRunners(ed, n),
                 ...policyHardware(ed, n, shape),

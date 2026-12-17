@@ -62,6 +62,7 @@ const POLICY_KEYS: &[&str] = &[
     "alertLinkDown",
     "runners",
     "runnersParallel",
+    "gameReaders",
 ];
 /// `LIFECYCLE_KEYS`: a provider's keys the install and power flows own.
 const LIFECYCLE_KEYS: &[&str] = &["pin", "wanted", "alwaysOn"];
@@ -417,6 +418,7 @@ fn checked_policy(o: &Map<String, Value>) -> Result<Map<String, Value>, String> 
         "santree",
         "alertLinkDown",
         "runners",
+        "gameReaders",
     ] {
         if let Some(v) = o.get(k) {
             let b = v

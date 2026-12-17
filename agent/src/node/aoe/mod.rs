@@ -519,6 +519,18 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     let hub = shared.aoe.clone();
     let mut r = Reader::new();
     loop {
+        // The box turned the game readers off on this machine (6.3.7): let
+        // go of the recording, say nothing is running, read nothing.
+        if !shared.settings.policy().game_readers {
+            if r.game.take().is_some() {
+                tracing::info!("aoe: the box turned the readers off");
+            }
+            hub.playing.set(false, None, None, None);
+            if stop.wait(TICK) {
+                return;
+            }
+            continue;
+        }
         let resync = hub.take_resync();
         r.tick(&hub, resync);
         let (running, phase, detail) = match &r.game {

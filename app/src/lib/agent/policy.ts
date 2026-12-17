@@ -24,6 +24,7 @@ export const POLICY_DEFAULTS = {
   claudeRemoteControl: true,
   santree: false,
   runners: false,
+  gameReaders: true,
   /** Not the agent's: the controller's, for Machine Link Down. */
   alertLinkDown: true,
 } as const
@@ -35,6 +36,7 @@ export type EffectivePolicy = {
   santree: boolean
   runners: boolean
   runnersParallel: number
+  gameReaders: boolean
   providers: Record<ProviderKind, { port: number }>
 }
 
@@ -46,6 +48,7 @@ export function effectivePolicy(p: NodePolicy): EffectivePolicy {
     santree: p.santree ?? POLICY_DEFAULTS.santree,
     runners: p.runners ?? POLICY_DEFAULTS.runners,
     runnersParallel: parallelOf(p.runnersParallel),
+    gameReaders: p.gameReaders ?? POLICY_DEFAULTS.gameReaders,
     // Every kind a node can offer, with the port it would be probed on.
     providers: Object.fromEntries(
       NODE_PROVIDER_KINDS.map((k) => [k, { port: p.providers?.[k]?.port ?? DEFAULT_PORT[k] }]),
@@ -95,6 +98,8 @@ export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
             },
           }
         : {}),
+      // Said only when off: absent is on (wave 6.3.7).
+      ...(e.gameReaders ? {} : { game_readers: false }),
     },
     offer_lemonade: p.providers?.lemonade?.offer === true,
     alert_link: p.alertLinkDown ?? POLICY_DEFAULTS.alertLinkDown,

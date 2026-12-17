@@ -671,10 +671,25 @@ pub struct Policy {
     /// `updates = "report"` still wins: then it is only reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_pin: Option<String>,
+    /// The game readers (League of Legends, Age of Empires II, and the
+    /// picture of the game window): whether the box lets this machine run
+    /// them (wave 6.3.7). Absent means on, as before the key existed; said
+    /// only when off. The machine's own `allow` list still refuses each on
+    /// its own.
+    #[serde(default = "on", skip_serializing_if = "is_on")]
+    pub game_readers: bool,
 }
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+fn on() -> bool {
+    true
+}
+
+fn is_on(b: &bool) -> bool {
+    *b
 }
 
 /// The session host as a machine is told it.
@@ -805,6 +820,7 @@ impl Default for Policy {
             session_host: None,
             runners: RunnersPolicy::default(),
             agent_pin: None,
+            game_readers: true,
         }
     }
 }

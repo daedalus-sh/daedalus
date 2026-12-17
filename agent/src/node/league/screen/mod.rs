@@ -159,6 +159,16 @@ pub fn parts_of(
     )
 }
 
+/// Whether the box lets this machine run the game readers (6.3.7), as the
+/// service's status says: absent is on. A service that does not answer
+/// could take no picture either.
+#[cfg(any(windows, target_os = "macos"))]
+fn readers_on() -> bool {
+    crate::ipc::local::call::<serde_json::Value>(&crate::ipc::local::LocalRequest::Status)
+        .map(|s| s["policy"]["game_readers"].as_bool().unwrap_or(true))
+        .unwrap_or(false)
+}
+
 /// The tray's taker (module doc), for the life of the tray.
 #[cfg(any(windows, target_os = "macos"))]
 pub fn run_taker() {
@@ -167,6 +177,11 @@ pub fn run_taker() {
     let mut last_error: Option<String> = None;
     loop {
         std::thread::sleep(EVERY);
+        // Not while the box turned the game readers off (6.3.7): no
+        // picture is taken at all.
+        if !readers_on() {
+            continue;
+        }
         let shot = match capture::game_window() {
             Ok(Some(shot)) => shot,
             Ok(None) => continue,

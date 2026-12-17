@@ -57,4 +57,12 @@ runners?: RunnersPolicy,
  * signed with a release key it trusts (node/update/). The machine's own
  * `updates = "report"` still wins: then it is only reported.
  */
-agent_pin?: string | null, };
+agent_pin?: string | null, 
+/**
+ * The game readers (League of Legends, Age of Empires II, and the
+ * picture of the game window): whether the box lets this machine run
+ * them (wave 6.3.7). Absent means on, as before the key existed; said
+ * only when off. The machine's own `allow` list still refuses each on
+ * its own.
+ */
+game_readers?: boolean, };

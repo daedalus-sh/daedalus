@@ -261,6 +261,7 @@ mod tests {
                 pin: None,
             },
             agent_pin: Some("0.39.0".into()),
+            game_readers: true,
         }
     }
 
