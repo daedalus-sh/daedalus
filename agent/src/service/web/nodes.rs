@@ -1286,7 +1286,87 @@ pub(super) fn box_head_entry(ctx: &super::operations::Context, v: Value) -> Entr
 ///
 /// The ids whose replies hold them, and the keys masked to null before the
 /// two replies are compared whole.
+///
+/// One explained difference, where Node is the one behind (2026-12-17): a
+/// connected machine's `status.policy` (`machine.report`,
+/// `claude.node_claude`, `machine.list` `machines[]`) is the policy the
+/// machine holds, link/wire.rs `Policy`. Node reads it through a decoder
+/// written before `runners`, `agent_pin` and the Lemonade policy's `pin`,
+/// `wanted`, `always_on` and `allowed_origins` (lib/agent/status.ts
+/// `policy`; generated/Policy.ts declares them all), and its `obj` drops what
+/// it does not list, so the page never receives them; no page reads them.
+/// Rust sends the document as the machine sent it. The comparison projects
+/// Rust's reply onto the keys Node's decoder keeps (`NODE_POLICY`) before
+/// the rest is compared; the reply itself is not cut.
 pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    match node_policy_view(id, rust) {
+        Some(projected) => {
+            projected.as_bytes() == legacy || masked_fields(id, projected.as_bytes(), legacy)
+        }
+        None => masked_fields(id, rust, legacy),
+    }
+}
+/// The keys of a machine's policy Node's status decoder keeps, by level:
+/// the policy's own, then under `providers`, then under `lemonade`.
+const NODE_POLICY: [&[&str]; 3] = [
+    &[
+        "awake_hold",
+        "claude_remote_control",
+        "claude_workdir",
+        "providers",
+        "santree",
+        "session_host",
+    ],
+    &["lemonade"],
+    &["port"],
+];
+/// Rust's reply with every `status.policy` cut to `NODE_POLICY`, for the ids
+/// that carry a machine's status; `None` for the others or a body that is no
+/// JSON.
+fn node_policy_view(id: &str, rust: &[u8]) -> Option<String> {
+    fn keep(v: &mut J, level: usize) {
+        let (J::Obj(fields), Some(keys)) = (v, NODE_POLICY.get(level)) else {
+            return;
+        };
+        fields.retain(|(k, _)| keys.iter().any(|key| *k == s16(key)));
+        for (_, child) in fields.iter_mut() {
+            keep(child, level + 1);
+        }
+    }
+    fn policy_of(status: &mut J) {
+        if let J::Obj(f) = status {
+            if let Some((_, p)) = f.iter_mut().find(|(k, _)| *k == s16("policy")) {
+                keep(p, 0);
+            }
+        }
+    }
+    fn field<'a>(v: &'a mut J, key: &str) -> Option<&'a mut J> {
+        match v {
+            J::Obj(f) => f.iter_mut().find(|(k, _)| *k == s16(key)).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    let list = match id {
+        "machine.report" | "claude.node_claude" => false,
+        "machine.list" => true,
+        _ => return None,
+    };
+    let mut v = parse(std::str::from_utf8(rust).ok()?)?;
+    let value = field(&mut v, "value")?;
+    if list {
+        if let Some(J::Arr(machines)) = field(value, "machines") {
+            for m in machines {
+                if let Some(status) = field(m, "status") {
+                    policy_of(status);
+                }
+            }
+        }
+    } else if let Some(status) = field(value, "status") {
+        policy_of(status);
+    }
+    Some(stringify(Some(&v)))
+}
+fn masked_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
     if id == "nodes.provider_models" {
         const SILENT: &str = "its agent has not reported for ";
         let masked = |body: &[u8]| -> Option<String> {
@@ -1608,5 +1688,32 @@ mod tests {
             read(serde_json::json!({ "dhcp": { "active": "yes" } })),
             None
         );
+    }
+
+    #[test]
+    fn a_policy_key_node_s_decoder_drops_is_an_explained_difference() {
+        let node = br#"{"version":1,"requestId":"r","value":{"status":{"policy":{"awake_hold":true,"providers":{"lemonade":{"port":13305}}}}}}"#;
+        let rust = br#"{"version":1,"requestId":"r","value":{"status":{"policy":{"awake_hold":true,"providers":{"lemonade":{"port":13305,"allowed_origins":["x"]}},"runners":true,"agent_pin":null}}}}"#;
+        assert!(own_fields("machine.report", rust, node));
+        assert!(own_fields("claude.node_claude", rust, node));
+        // A key Node keeps still counts.
+        let moved = br#"{"version":1,"requestId":"r","value":{"status":{"policy":{"awake_hold":false,"providers":{"lemonade":{"port":13305}}}}}}"#;
+        assert!(!own_fields("machine.report", moved, node));
+        // Only where a machine's status is: elsewhere the keys are compared.
+        assert!(!own_fields("machines.machine_nodes", rust, node));
+        let list = |s: &str| {
+            format!(
+                r#"{{"version":1,"requestId":"r","value":{{"machines":[{{"status":null}},{{"status":{s}}}],"sync":null}}}}"#
+            )
+        };
+        let (node_s, rust_s) = (
+            r#"{"policy":{"santree":false}}"#,
+            r#"{"policy":{"santree":false,"runners":false}}"#,
+        );
+        assert!(own_fields(
+            "machine.list",
+            list(rust_s).as_bytes(),
+            list(node_s).as_bytes()
+        ));
     }
 }
