@@ -226,12 +226,18 @@ type EnvRowData = {
 /**
  * One environment variable. A secret shows dots until revealed, and the value
  * is fetched at that moment rather than shipped with the page.
+ *
+ * The reveal may refuse, and that is an answer, not a fault: the door opens
+ * only to the owner, for a variable the registry declares, whose name does not
+ * read as a credential (spec 4). A refused row says why in the note's voice
+ * and stops offering the button; the dots stay.
  */
 function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin?: boolean }) {
   const [revealed, setRevealed] = useState<string | null>(null)
   const { run, busy, error } = useAction()
 
   const shown = v.secret ? revealed : v.value
+  const refused = error !== null && revealed === null
 
   return (
     <li className={cn(origin ? ORIGIN_ROW : ENV_ROW, TABLE_ROW, 'min-h-[2.75rem]')}>
@@ -250,7 +256,7 @@ function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin
             </code>
           )}
 
-          {v.secret && (
+          {v.secret && !refused && (
             <Button
               type="button"
               variant="ghost"
@@ -276,7 +282,9 @@ function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin
             </Button>
           )}
         </div>
-        {error !== null && <p className="mt-1 mb-0 text-[0.78rem] text-danger">{error}</p>}
+        {refused && (
+          <p className={cn(CELL_SUB, 'mt-0.5 whitespace-normal')}>Not revealed: {error}</p>
+        )}
         {v.note && <p className={cn(CELL_SUB, 'mt-0.5 whitespace-normal')}>{v.note}</p>}
       </div>
       {origin && (
