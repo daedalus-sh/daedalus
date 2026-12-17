@@ -368,11 +368,45 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
             )?;
             assert!(open()?.inspect_apply(f, id, check).is_err());
             recovery.0.execute(
-                "INSERT INTO apply_events VALUES(?,?,?)",
+                "INSERT INTO apply_events(run,seq,event) VALUES(?,?,?)",
                 params![id, seq, saved],
             )?;
         }
         if step == Step::Push {
+            let stale = seq;
+            for _ in 0..140 {
+                recovery.record_apply(f, id, seq, Event::NotApplied(step), check)?;
+                seq += 1;
+                recovery.record_apply(f, id, seq, start, check)?;
+                seq += 1;
+            }
+            // An attempt count cannot disappear without invalidating the
+            // independent checkpoint, even though the physical rows remain.
+            assert_eq!(
+                db.0.execute(
+                    "UPDATE apply_events SET repeats=139 WHERE run=? AND repeats=140",
+                    [id]
+                )?,
+                1
+            );
+            assert!(open()?.inspect_apply(f, id, check).is_err());
+            db.0.execute(
+                "UPDATE apply_events SET repeats=140 WHERE run=? AND repeats=139",
+                [id],
+            )?;
+            assert!(open()?.record_apply(f, id, stale, verified, check).is_err());
+            assert_eq!(
+                open()?.inspect_apply(f, id, check)?,
+                (seq, Decision::Inspect(step))
+            );
+            assert_eq!(
+                recovery.0.query_row(
+                    "SELECT count(*) FROM apply_events WHERE run=?",
+                    [id],
+                    |r| r.get::<_, i64>(0)
+                )?,
+                17
+            );
             recovery.record_apply(f, id, seq, Event::NotApplied(step), check)?;
             seq += 1;
             assert_eq!(

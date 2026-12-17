@@ -17,23 +17,24 @@ fn schema(tx: &Connection) -> Result<()> {
             "CREATE TABLE apply_plans(
        run INTEGER PRIMARY KEY REFERENCES runs(id),
        plan BLOB NOT NULL CHECK(length(plan)<=1024),
-       last_seq INTEGER NOT NULL DEFAULT 0 CHECK(last_seq BETWEEN 0 AND 256)
+       last_seq INTEGER NOT NULL DEFAULT 0 CHECK(last_seq>=0)
      ) STRICT;
      CREATE TABLE apply_events(
        run INTEGER NOT NULL REFERENCES apply_plans(run),
-       seq INTEGER NOT NULL CHECK(seq BETWEEN 1 AND 256),
+       seq INTEGER NOT NULL CHECK(seq>0),
        event BLOB NOT NULL CHECK(length(event)<=1024),
+       repeats INTEGER NOT NULL DEFAULT 1 CHECK(repeats>=1),
        PRIMARY KEY(run,seq)
      ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('apply',1);",
+     INSERT INTO migrations(area,version) VALUES('apply',2);",
         )?,
-        Some(1) => (),
+        Some(2) => (),
         _ => anyhow::bail!("incompatible Apply schema"),
     }
     Ok(())
 }
 
-fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u16, String)> {
+fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u64, String)> {
     ensure!(f.family == FAMILY, "not an Apply fence");
     require(db, f, false).or_else(|_| require(db, f, true))?;
     ensure!(
@@ -41,10 +42,10 @@ fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u16, String)
             "SELECT max(version) FROM migrations WHERE area='apply'",
             [],
             |r| r.get::<_, i64>(0)
-        )? == 1,
+        )? == 2,
         "incompatible Apply schema"
     );
-    let (bytes, digest, state, last): (Vec<u8>, Vec<u8>, String, u16) = db.query_row(
+    let (bytes, digest, state, last): (Vec<u8>, Vec<u8>, String, u64) = db.query_row(
         "SELECT p.plan,r.intent,r.state,p.last_seq FROM apply_plans p JOIN runs r ON r.id=p.run
    WHERE p.run=? AND r.family=? AND r.generation=?",
         params![id, f.family, f.generation],
@@ -53,16 +54,34 @@ fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u16, String)
     let plan: Plan = serde_json::from_slice(&bytes)?;
     ensure!(digest == plan.intent()?, "changed intent");
     let mut progress = plan.begin().context("invalid plan")?;
-    let mut stmt = db.prepare("SELECT seq,event FROM apply_events WHERE run=? ORDER BY seq")?;
+    let mut stmt =
+        db.prepare("SELECT seq,event,repeats FROM apply_events WHERE run=? ORDER BY seq")?;
     let mut rows = stmt.query([id])?;
-    let mut seq = 0u16;
+    let mut seq = 0u64;
     while let Some(row) = rows.next()? {
-        seq += 1;
-        ensure!(row.get::<_, u16>(0)? == seq, "missing Apply event");
+        seq = seq.checked_add(1).context("invalid Apply cursor")?;
+        ensure!(row.get::<_, u64>(0)? == seq, "missing Apply event");
         let bytes: Vec<u8> = row.get(1)?;
-        progress
-            .record(serde_json::from_slice(&bytes)?)
-            .context("invalid Apply history")?;
+        let event: Event = serde_json::from_slice(&bytes)?;
+        let repeats: u64 = row.get(2)?;
+        ensure!(repeats > 0, "invalid repeat count");
+        if repeats > 1 {
+            ensure!(
+                matches!(event, Event::NotApplied(_)),
+                "repeated Apply effect"
+            );
+            // Only identical Start/NotApplied pairs can be folded. Their
+            // effect on the cursor is the identity. Keep the logical sequence
+            // monotone so no stale worker can reuse an earlier reservation.
+            seq = seq
+                .checked_add(
+                    (repeats - 1)
+                        .checked_mul(2)
+                        .context("invalid retry count")?,
+                )
+                .context("invalid Apply cursor")?;
+        }
+        progress.record(event).context("invalid Apply history")?;
     }
     ensure!(seq == last, "truncated Apply history");
     ensure!(
@@ -119,7 +138,7 @@ impl Store {
 
     /// Only an append of Started at the returned sequence may dispatch work.
     /// Reading an outstanding attempt does not authorize repeating it.
-    pub fn inspect_apply(&self, f: Fence, id: i64, check: Check) -> Result<(u16, Decision)> {
+    pub fn inspect_apply(&self, f: Fence, id: i64, check: Check) -> Result<(u64, Decision)> {
         ensure!(check.authorized, "not authorized");
         let tx = self.0.unchecked_transaction()?;
         let (progress, seq, state) = recover(&tx, f, id)?;
@@ -139,7 +158,7 @@ impl Store {
         &mut self,
         f: Fence,
         id: i64,
-        expected: u16,
+        expected: u64,
         event: Event,
         check: Check,
     ) -> Result<()> {
@@ -155,6 +174,7 @@ impl Store {
         match event {
             Event::Started(step) => {
                 require(&tx, f, false)?;
+                ensure!(seq <= i64::MAX as u64 - 3, "Apply cursor exhausted");
                 ensure!(
                     progress.next(check) == Decision::Start(step),
                     "step not ready"
@@ -181,10 +201,31 @@ impl Store {
         } else {
             "uncertain"
         };
-        tx.execute(
-            "INSERT INTO apply_events VALUES(?,?,?)",
-            params![id, seq + 1, serde_json::to_vec(&event)?],
-        )?;
+        let bytes = serde_json::to_vec(&event)?;
+        // A verified non-application permits a retry. Identical failed
+        // attempts contain no receipt. Preserve their exact count, without
+        // ever compressing an outstanding attempt or a reboot or receipt.
+        let repeated = matches!(event, Event::NotApplied(_))
+            && tx.execute(
+                "UPDATE apply_events SET repeats=repeats+1
+             WHERE run=? AND seq=(SELECT max(seq) FROM apply_events WHERE run=? AND seq<?)
+               AND event=?",
+                params![id, id, seq, bytes],
+            )? == 1;
+        if repeated {
+            ensure!(
+                tx.execute(
+                    "DELETE FROM apply_events WHERE run=? AND seq=?",
+                    params![id, seq]
+                )? == 1,
+                "missing Apply attempt"
+            );
+        } else {
+            tx.execute(
+                "INSERT INTO apply_events(run,seq,event) VALUES(?,?,?)",
+                params![id, seq + 1, bytes],
+            )?;
+        }
         ensure!(
             tx.execute(
                 "UPDATE apply_plans SET last_seq=? WHERE run=? AND last_seq=?",

@@ -113,17 +113,52 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
     if address != host {
         return None;
     }
+    get(address, host, path, limit, None).await
+}
+pub(super) enum IndexerRead {
+    Status,
+    Health,
+    Stats,
+    Indexers,
+}
+
+pub(super) async fn indexer(
+    peer: std::net::SocketAddrV4,
+    key: &str,
+    operation: IndexerRead,
+) -> Option<Bytes> {
+    let path = match operation {
+        IndexerRead::Status => "/api/v1/system/status",
+        IndexerRead::Health => "/api/v1/health",
+        IndexerRead::Stats => "/api/v1/indexerstats",
+        IndexerRead::Indexers => "/api/v1/indexer",
+    };
+    let host = peer.to_string();
+    get(&host, &host, path.into(), 1024 * 1024, Some(key)).await
+}
+
+async fn get(
+    address: &str,
+    host: &str,
+    path: String,
+    limit: usize,
+    key: Option<&str>,
+) -> Option<Bytes> {
     let socket = TcpStream::connect(address).await.ok()?;
     let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
         .max_buf_size(16384)
         .handshake(TokioIo::new(socket))
         .await
         .ok()?;
-    let request = Request::get(path)
+    let mut request = Request::get(path)
         .header("host", host)
-        .header("connection", "close")
-        .body(Empty::<Bytes>::new())
-        .ok()?;
+        .header("connection", "close");
+    if let Some(key) = key {
+        let mut header = hyper::header::HeaderValue::from_str(key).ok()?;
+        header.set_sensitive(true);
+        request = request.header("x-api-key", header);
+    }
+    let request = request.body(Empty::<Bytes>::new()).ok()?;
     // Drive the HTTP exchange in the same task. Dropping the read closes
     // the upstream immediately, even if it never finishes its headers.
     let read = async {
