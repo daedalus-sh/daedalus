@@ -20,6 +20,11 @@
 #           and logs whether the two match. Only for an input listed in
 #           agent/controller-core/catalog/compared-inputs.json
 #
+# An input the catalog knows (agent/controller-core/catalog/inputs.json) that
+# no enabled module provides is inactive: kept in the file, warned about,
+# handed to the controller as DAEDALUS_DISPATCH_INACTIVE for its dispatch view,
+# and never wired. Switching the module back on applies it again.
+#
 # Anything else is refused at evaluation with its path in the file, and the
 # controller refuses the table again at start. The table is temporary: it
 # goes with the app at 6.10.1.
@@ -32,6 +37,14 @@ let
   handled = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-handlers.json
   );
+  # Every tab input the controller can fill: id -> the tag of its
+  # DAEDALUS_<TAG>_SOCKET variable. A module still names its own inputs in
+  # fleet.daedalus.metricInputs, inside its switch; this is what exists.
+  inputs = builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/inputs.json);
+  provided = config.fleet.daedalus.metricInputs;
+  inactive = builtins.filter (id: inputs ? ${id} && !(provided ? ${id})) (builtins.attrNames table);
+  # A provided input the catalog does not know, or knows by another tag.
+  uncatalogued = lib.filterAttrs (id: tag: (inputs.${id} or null) != tag) provided;
   # [id, module, function, builder, mode]
   browser = lib.listToAttrs (
     map (row: lib.nameValuePair (builtins.elemAt row 0) row) (
@@ -48,7 +61,7 @@ let
   compared = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/compared-inputs.json
   );
-  isInput = id: config.fleet.daedalus.metricInputs ? ${id} || id == "actions.runners.host";
+  isInput = id: inputs ? ${id} || id == "actions.runners.host";
   refusal =
     id: value:
     if browser ? ${id} then
@@ -68,7 +81,7 @@ let
       else
         null
     else
-      "unknown operation: neither a browser operation nor an input an enabled module provides";
+      "unknown operation: neither a browser operation nor an input in agent/controller-core/catalog/inputs.json";
   refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
   moved = lib.filterAttrs (_: value: value != "node") table;
 
@@ -150,7 +163,18 @@ in
           assertion = moved == { } || config.fleet.daedalus.privateWeb;
           message = "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them.";
         }
-      ];
+      ]
+      ++ lib.mapAttrsToList (id: tag: {
+        assertion = false;
+        message = "fleet.daedalus.metricInputs.${id} = \"${tag}\" is not in agent/controller-core/catalog/inputs.json: add it there with the same tag.";
+      }) uncatalogued;
+    warnings = map (
+      id:
+      "site/dispatch.json operations.${id}: no enabled module provides this input; it stays in the file, inactive, until one does."
+    ) inactive;
+    systemd.services.daedalus-controller.environment = lib.mkIf (inactive != [ ]) {
+      DAEDALUS_DISPATCH_INACTIVE = builtins.toJSON inactive;
+    };
     systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) (
       [
         (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
