@@ -1,0 +1,340 @@
+//! The host reader's reads: Pi-hole's FTL API on the host's loopback and the
+//! LAN router's onboarding page (`app/src/modules/network/data/`:
+//! `dns-resolver.ts`, `general.ts`'s `loadAsked` and `loadRouter`,
+//! `dhcp.ts`). A fixed frame per read, a fixed path, and a closed
+//! projection: each answer cut to the fields the app's loaders read, with
+//! the type they read them as. An answer that is missing, not JSON or of
+//! another shape is `null`, as `getJson` gives.
+use serde_json::{Map, Value};
+
+/// FTL's webserver on the host (`nix/modules/pihole`, `webserver.port`).
+pub const FTL: &str = "127.0.0.1:8080";
+/// The reply crossing the reader's socket, at most.
+pub const REPLY: usize = 256 * 1024;
+/// FTL's answer to one read, at most (the device table is the largest).
+pub const BODY: usize = 2 * 1024 * 1024;
+/// The router's page, at most.
+pub const PAGE: usize = 512 * 1024;
+/// A kept string longer than this is cut out (`null`).
+const TEXT: usize = 256;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    Upstreams,
+    Summary,
+    Ftl,
+    Metrics,
+    QueryTypes,
+    History,
+    Database,
+    Blocking,
+    TopDomains,
+    TopClients,
+    Devices,
+    /// The router's `/webpages/onboarding.html`, reduced to its version stamp.
+    Router,
+}
+
+pub const ALL: [Read; 12] = [
+    Read::Upstreams,
+    Read::Summary,
+    Read::Ftl,
+    Read::Metrics,
+    Read::QueryTypes,
+    Read::History,
+    Read::Database,
+    Read::Blocking,
+    Read::TopDomains,
+    Read::TopClients,
+    Read::Devices,
+    Read::Router,
+];
+
+/// What a projection keeps of an answer.
+enum Shape {
+    Num,
+    Str,
+    /// A JSON object with these keys, each kept when present and of its shape.
+    Obj(&'static [(&'static str, Shape)]),
+    /// An array of one shape; elements of another shape are dropped.
+    List(&'static Shape),
+    /// An object of numbers under any key (`query_types`).
+    Counts,
+}
+use Shape::*;
+
+const UPSTREAM: Shape = Obj(&[
+    ("ip", Str),
+    ("name", Str),
+    ("count", Num),
+    ("statistics", Obj(&[("response", Num)])),
+]);
+const BUCKET: Shape = Obj(&[
+    ("timestamp", Num),
+    ("total", Num),
+    ("cached", Num),
+    ("blocked", Num),
+    ("forwarded", Num),
+]);
+const DEVICE_IP: Shape = Obj(&[("ip", Str), ("name", Str), ("lastSeen", Num)]);
+const DEVICE: Shape = Obj(&[
+    ("hwaddr", Str),
+    ("interface", Str),
+    ("firstSeen", Num),
+    ("lastQuery", Num),
+    ("numQueries", Num),
+    ("ips", List(&DEVICE_IP)),
+]);
+const TOTAL: Shape = Obj(&[("total", Num)]);
+
+impl Read {
+    pub const fn frame(self) -> [u8; 16] {
+        match self {
+            Self::Upstreams => *b"HOST\nupstreams\0\0",
+            Self::Summary => *b"HOST\nsummary\0\0\0\0",
+            Self::Ftl => *b"HOST\nftl\0\0\0\0\0\0\0\0",
+            Self::Metrics => *b"HOST\nmetrics\0\0\0\0",
+            Self::QueryTypes => *b"HOST\nquerytypes\0",
+            Self::History => *b"HOST\nhistory\0\0\0\0",
+            Self::Database => *b"HOST\ndatabase\0\0\0",
+            Self::Blocking => *b"HOST\nblocking\0\0\0",
+            Self::TopDomains => *b"HOST\ntopdomains\0",
+            Self::TopClients => *b"HOST\ntopclients\0",
+            Self::Devices => *b"HOST\ndevices\0\0\0\0",
+            Self::Router => *b"HOST\nrouter\0\0\0\0\0",
+        }
+    }
+    pub fn decode(frame: [u8; 16]) -> Option<Self> {
+        ALL.into_iter().find(|r| r.frame() == frame)
+    }
+    /// The fixed path, on FTL or (for `Router`) on the gateway.
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::Upstreams => "/api/stats/upstreams",
+            Self::Summary => "/api/stats/summary",
+            Self::Ftl => "/api/info/ftl",
+            Self::Metrics => "/api/info/metrics",
+            Self::QueryTypes => "/api/stats/query_types",
+            Self::History => "/api/history",
+            Self::Database => "/api/info/database",
+            Self::Blocking => "/api/dns/blocking",
+            Self::TopDomains => "/api/stats/top_domains?count=12",
+            Self::TopClients => "/api/stats/top_clients?count=20",
+            Self::Devices => "/api/network/devices?max_devices=200&max_addresses=4",
+            Self::Router => "/webpages/onboarding.html",
+        }
+    }
+    /// Whether the app sends FTL's session id with this read (`piholeSid`:
+    /// the reads that carry identities, and DHCP's metrics).
+    pub const fn session(self) -> bool {
+        matches!(
+            self,
+            Self::TopDomains | Self::TopClients | Self::Devices | Self::Metrics
+        )
+    }
+    pub const fn limit(self) -> usize {
+        match self {
+            Self::Router => PAGE,
+            _ => BODY,
+        }
+    }
+    const fn shape(self) -> Shape {
+        match self {
+            Self::Upstreams => Obj(&[
+                ("upstreams", List(&UPSTREAM)),
+                ("total_queries", Num),
+                ("forwarded_queries", Num),
+            ]),
+            Self::Summary => Obj(&[
+                (
+                    "queries",
+                    Obj(&[("total", Num), ("blocked", Num), ("percent_blocked", Num)]),
+                ),
+                ("gravity", Obj(&[("domains_being_blocked", Num)])),
+            ]),
+            Self::Ftl => Obj(&[(
+                "ftl",
+                Obj(&[
+                    ("clients", Obj(&[("total", Num), ("active", Num)])),
+                    ("query_frequency", Num),
+                    (
+                        "database",
+                        Obj(&[("domains", Obj(&[("allowed", TOTAL), ("denied", TOTAL)]))]),
+                    ),
+                ]),
+            )]),
+            Self::Metrics => Obj(&[(
+                "metrics",
+                Obj(&[
+                    (
+                        "dns",
+                        Obj(&[(
+                            "cache",
+                            Obj(&[
+                                ("size", Num),
+                                ("inserted", Num),
+                                ("evicted", Num),
+                                ("expired", Num),
+                            ]),
+                        )]),
+                    ),
+                    (
+                        "dhcp",
+                        Obj(&[("offer", Num), ("ack", Num), ("decline", Num), ("nak", Num)]),
+                    ),
+                ]),
+            )]),
+            Self::QueryTypes => Obj(&[("types", Counts)]),
+            Self::History => Obj(&[("history", List(&BUCKET))]),
+            Self::Database => Obj(&[
+                ("size", Num),
+                ("queries_disk", Num),
+                ("earliest_timestamp_disk", Num),
+            ]),
+            Self::Blocking => Obj(&[("blocking", Str), ("timer", Num)]),
+            Self::TopDomains => Obj(&[
+                ("domains", List(&Obj(&[("domain", Str), ("count", Num)]))),
+                ("total_queries", Num),
+            ]),
+            Self::TopClients => Obj(&[("clients", List(&Obj(&[("ip", Str), ("count", Num)])))]),
+            Self::Devices => Obj(&[("devices", List(&DEVICE))]),
+            Self::Router => Num, // not JSON; see `project`
+        }
+    }
+    /// The reply for this read's answer (`None`: no answer).
+    pub fn project(self, body: Option<&[u8]>) -> Vec<u8> {
+        let reply = match (self, body) {
+            (Self::Router, Some(html)) => stamp(&String::from_utf8_lossy(html)),
+            (_, Some(body)) => match serde_json::from_slice::<Value>(body) {
+                Ok(v @ Value::Object(_)) => keep(&v, &self.shape()).unwrap_or(Value::Null),
+                _ => Value::Null,
+            },
+            (_, None) => Value::Null,
+        };
+        serde_json::to_vec(&reply).unwrap_or_else(|_| b"null".to_vec())
+    }
+}
+
+/// `value` cut to `shape`, or `None` where it is of another type.
+fn keep(value: &Value, shape: &Shape) -> Option<Value> {
+    match (shape, value) {
+        (Num, Value::Number(_)) => Some(value.clone()),
+        (Str, Value::String(s)) if s.len() <= TEXT => Some(value.clone()),
+        (Obj(fields), Value::Object(o)) => {
+            let mut kept = Map::new();
+            for (key, shape) in *fields {
+                if let Some(v) = o.get(*key).and_then(|v| keep(v, shape)) {
+                    kept.insert((*key).into(), v);
+                }
+            }
+            Some(Value::Object(kept))
+        }
+        (List(shape), Value::Array(items)) => Some(Value::Array(
+            items.iter().filter_map(|i| keep(i, shape)).collect(),
+        )),
+        (Counts, Value::Object(o)) => Some(Value::Object(
+            o.iter()
+                .filter(|(k, v)| k.len() <= TEXT && v.is_number())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        )),
+        _ => None,
+    }
+}
+
+/// `ROUTER_STAMP` (`/name="version"\s+content="([^"_]+?)_([^"_]+)_([^"]+)"/`)
+/// on the page: its three captures, or `null`.
+fn stamp(html: &str) -> Value {
+    let mut at = 0;
+    while let Some(found) = html[at..].find("name=\"version\"") {
+        let start = at + found + "name=\"version\"".len();
+        at = start;
+        let rest = &html[start..];
+        let spaced = rest.len() - rest.trim_start().len();
+        if spaced == 0 {
+            continue;
+        }
+        let Some(content) = rest[spaced..].strip_prefix("content=\"") else {
+            continue;
+        };
+        let Some(end) = content.find('"') else {
+            continue;
+        };
+        let value = &content[..end];
+        // The first capture is lazy and the second excludes `_`: the first
+        // two `_`-separated pieces, then everything after.
+        let mut parts = value.splitn(3, '_');
+        let (Some(a), Some(b), Some(c)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if a.is_empty() || b.is_empty() || c.is_empty() || a.len() + b.len() + c.len() > TEXT {
+            continue;
+        }
+        return serde_json::json!([a, b, c]);
+    }
+    Value::Null
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn frames_are_distinct_and_decode() {
+        for r in ALL {
+            assert_eq!(Read::decode(r.frame()), Some(r));
+            assert!(r.path().starts_with('/'));
+        }
+        let mut frames: Vec<_> = ALL.iter().map(|r| r.frame()).collect();
+        frames.sort();
+        frames.dedup();
+        assert_eq!(frames.len(), ALL.len());
+    }
+
+    #[test]
+    fn answers_are_cut_to_what_the_app_reads() {
+        let body = json!({
+            "upstreams": [
+                {"ip": "8.8.8.8", "name": "dns.google", "port": 53, "count": 10,
+                 "statistics": {"response": 0.012, "variance": 1}},
+                "junk",
+                {"ip": "cache", "count": "x"}
+            ],
+            "total_queries": 30, "forwarded_queries": 10, "took": 0.1
+        });
+        let reply: Value =
+            serde_json::from_slice(&Read::Upstreams.project(Some(body.to_string().as_bytes())))
+                .unwrap();
+        assert_eq!(
+            reply,
+            json!({"upstreams": [
+                {"ip": "8.8.8.8", "name": "dns.google", "count": 10, "statistics": {"response": 0.012}},
+                {"ip": "cache"}
+            ], "total_queries": 30, "forwarded_queries": 10})
+        );
+        let types = json!({"types": {"A": 5, "AAAA": 0, "x": "no"}});
+        assert_eq!(
+            Read::QueryTypes.project(Some(types.to_string().as_bytes())),
+            br#"{"types":{"A":5,"AAAA":0}}"#
+        );
+        assert_eq!(Read::Summary.project(None), b"null");
+        assert_eq!(Read::Summary.project(Some(b"[1]")), b"null");
+        assert_eq!(Read::Summary.project(Some(b"<html>")), b"null");
+    }
+
+    #[test]
+    fn the_router_page_gives_its_stamp_alone() {
+        let page = br#"<html><meta name="version" content="AXE75v1_1.2.0 Build 20240101_2024-01-02 10:11:12"><p>secret</p>"#;
+        assert_eq!(
+            Read::Router.project(Some(page)),
+            br#"["AXE75v1","1.2.0 Build 20240101","2024-01-02 10:11:12"]"#
+        );
+        assert_eq!(Read::Router.project(Some(b"<html></html>")), b"null");
+        assert_eq!(
+            Read::Router.project(Some(br#"name="version"content="a_b_c""#)),
+            b"null"
+        );
+        assert_eq!(Read::Router.project(None), b"null");
+    }
+}

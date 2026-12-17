@@ -4,6 +4,7 @@ mod actions;
 mod daily;
 mod diagnostics;
 mod feed;
+mod host;
 mod indexer;
 mod ingress;
 mod listener;
@@ -64,6 +65,7 @@ fn main() -> io::Result<()> {
                 | "--radarr-reader"
                 | "--metrics-reader"
                 | "--feed-reader"
+                | "--host-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -81,6 +83,8 @@ fn main() -> io::Result<()> {
             indexer::daemon()
         } else if role.as_deref() == Some("--feed-reader") {
             feed::live::daemon()
+        } else if role.as_deref() == Some("--host-reader") {
+            host::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {

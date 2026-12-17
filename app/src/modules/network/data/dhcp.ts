@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type NetworkFacts, networkFacts } from '../../../host/contract/domains/network'
 import { getJson } from '../../../lib/http'
@@ -60,11 +61,16 @@ type FtlDevice = {
  */
 async function loadDevices(ctx: Ctx, reservations: Dhcp['reservations']): Promise<Device[]> {
   const base = PIHOLE(ctx)
-  const sid = await piholeSid(base)
-  const body = await getJson<{ devices?: FtlDevice[] }>(
-    `${base}/api/network/devices?max_devices=200&max_addresses=4`,
-    sid === null ? {} : { headers: { sid } },
-  )
+  // The controller reads the table through its host reader once it owns it
+  // (`network.dhcp.devices`) and merges it the same way.
+  const own = controllerInput('network.dhcp.devices')
+  const sid = own ? null : await piholeSid(base)
+  const body = own
+    ? null
+    : await getJson<{ devices?: FtlDevice[] }>(
+        `${base}/api/network/devices?max_devices=200&max_addresses=4`,
+        sid === null ? {} : { headers: { sid } },
+      )
 
   const now = Date.now() / 1000
   const fixed = new Map(reservations.map((r) => [r.mac.toLowerCase(), r]))
@@ -182,10 +188,15 @@ async function loadReservationLines(ctx: Ctx): Promise<string[] | null> {
 
 export async function loadDhcp(ctx: Ctx): Promise<DhcpData> {
   const base = PIHOLE(ctx)
-  const [sid, admin] = await Promise.all([piholeSid(base), piholeAdmin()])
-  const metrics = await getJson<{
-    metrics?: { dhcp?: { offer?: number; ack?: number; decline?: number; nak?: number } }
-  }>(`${base}/api/info/metrics`, sid === null ? {} : { headers: { sid } })
+  // The controller reads the counters through its host reader once it owns
+  // them (`network.dhcp.counters`).
+  const own = controllerInput('network.dhcp.counters')
+  const [sid, admin] = await Promise.all([own ? null : piholeSid(base), piholeAdmin()])
+  const metrics = own
+    ? null
+    : await getJson<{
+        metrics?: { dhcp?: { offer?: number; ack?: number; decline?: number; nak?: number } }
+      }>(`${base}/api/info/metrics`, sid === null ? {} : { headers: { sid } })
 
   const dhcp = dhcpConfig(
     (await networkFacts()).dhcp,

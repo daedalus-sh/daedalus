@@ -5,6 +5,7 @@ pub mod actions;
 pub mod app_status;
 pub mod buildinfo;
 pub mod history;
+pub mod host;
 pub mod labels;
 pub mod loki;
 mod monitoring;

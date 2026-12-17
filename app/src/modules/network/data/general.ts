@@ -202,7 +202,8 @@ async function loadRouter(ctx: Ctx): Promise<{
   const blank = { model: null, hardware: null, firmware: null, built: null, product }
 
   const url = ctx.env('ROUTER_URL')
-  if (url === undefined) return blank
+  // The controller reads the stamp through its host reader once it owns it.
+  if (url === undefined || controllerInput('network.general.router')) return blank
 
   const html = await getText(`${url}/webpages/onboarding.html`)
   const m = html === null ? null : ROUTER_STAMP.exec(html)
@@ -229,18 +230,26 @@ const HOPS = [
 /** What the house looked up, and how much of it came from this box. */
 async function loadAsked(ctx: Ctx): Promise<GeneralData['dns']> {
   const base = PIHOLE(ctx)
-  const sid = await piholeSid(base)
+  // The controller reads either through its host reader once it owns it
+  // (`network.general.domains`, `network.general.clients`).
+  const ownDomains = controllerInput('network.general.domains')
+  const ownClients = controllerInput('network.general.clients')
+  const sid = ownDomains && ownClients ? null : await piholeSid(base)
   const h = sid === null ? {} : { headers: { sid } }
 
   const [domains, clients] = await Promise.all([
-    getJson<{ domains?: { domain?: string; count?: number }[]; total_queries?: number }>(
-      `${base}/api/stats/top_domains?count=12`,
-      h,
-    ),
-    getJson<{ clients?: { ip?: string; count?: number }[] }>(
-      `${base}/api/stats/top_clients?count=20`,
-      h,
-    ),
+    ownDomains
+      ? null
+      : getJson<{ domains?: { domain?: string; count?: number }[]; total_queries?: number }>(
+          `${base}/api/stats/top_domains?count=12`,
+          h,
+        ),
+    ownClients
+      ? null
+      : getJson<{ clients?: { ip?: string; count?: number }[] }>(
+          `${base}/api/stats/top_clients?count=20`,
+          h,
+        ),
   ])
 
   return {

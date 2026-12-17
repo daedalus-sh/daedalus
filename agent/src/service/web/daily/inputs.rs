@@ -14,6 +14,7 @@
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
+mod host;
 mod vendors;
 
 pub(super) const HEADER: &str = "x-controller-inputs";
@@ -32,8 +33,9 @@ pub(super) struct Spec {
     fields: &'static [&'static str],
     /// What it reads through, as `controller-core/catalog/input-sources.json`
     /// says (the evaluation gives it that socket): `metrics`, `feed`,
-    /// `metrics+feed` (the metrics socket, and `DAEDALUS_FEED_SOCKET`) or
-    /// `local` (a file the controller reads itself).
+    /// `metrics+feed` (the metrics socket, and `DAEDALUS_FEED_SOCKET`),
+    /// `local` (a file the controller reads itself) or `host` (the host
+    /// reader, `inputs/host.rs`).
     source: &'static str,
     /// Fields that are ages at the moment read (they move between the app's
     /// read and the controller's): at `both`, a number within this many
@@ -163,6 +165,157 @@ pub(super) const SPECS: &[Spec] = &[
         source: "metrics",
         moves: &[],
         fill: |data, path| Box::pin(routers(data, path)),
+    },
+    Spec {
+        id: "network.dns.upstreams",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_UPSTREAMS",
+        fields: &[
+            "/resolver/answered",
+            "/resolver/queries/total",
+            "/resolver/upstreams",
+        ],
+        source: "host",
+        moves: &[
+            ("/resolver/answered", 500.0),
+            ("/resolver/queries/total", 500.0),
+            ("/resolver/upstreams", 500.0),
+        ],
+        fill: |data, path| Box::pin(host::upstreams(data, path)),
+    },
+    Spec {
+        id: "network.dns.summary",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_SUMMARY",
+        fields: &["/resolver/queries/blockedPct", "/resolver/lists/gravity"],
+        source: "host",
+        moves: &[("/resolver/queries/blockedPct", 1.0)],
+        fill: |data, path| Box::pin(host::summary(data, path)),
+    },
+    Spec {
+        id: "network.dns.ftl",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_FTL",
+        fields: &[
+            "/resolver/queries/perSecond",
+            "/resolver/clients",
+            "/resolver/lists/allowed",
+            "/resolver/lists/denied",
+        ],
+        source: "host",
+        moves: &[
+            ("/resolver/queries/perSecond", 5.0),
+            ("/resolver/clients", 5.0),
+        ],
+        fill: |data, path| Box::pin(host::ftl(data, path)),
+    },
+    Spec {
+        id: "network.dns.cache",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_CACHE",
+        fields: &["/resolver/cache"],
+        source: "host",
+        moves: &[("/resolver/cache", 500.0)],
+        fill: |data, path| Box::pin(host::cache(data, path)),
+    },
+    Spec {
+        id: "network.dns.types",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_TYPES",
+        fields: &["/resolver/types"],
+        source: "host",
+        moves: &[("/resolver/types", 500.0)],
+        fill: |data, path| Box::pin(host::types(data, path)),
+    },
+    Spec {
+        id: "network.dns.history",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_HISTORY",
+        fields: &["/resolver/history"],
+        source: "host",
+        moves: &[("/resolver/history", 500.0)],
+        fill: |data, path| Box::pin(host::history(data, path)),
+    },
+    Spec {
+        id: "network.dns.store",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_STORE",
+        fields: &["/resolver/store"],
+        source: "host",
+        moves: &[("/resolver/store", 1048576.0)],
+        fill: |data, path| Box::pin(host::store(data, path)),
+    },
+    Spec {
+        id: "network.dns.blocking",
+        module: "network",
+        tab: "dns",
+        tag: "PIHOLE_BLOCKING",
+        fields: &["/resolver/blocking"],
+        source: "host",
+        moves: &[("/resolver/blocking", 60.0)],
+        fill: |data, path| Box::pin(host::blocking(data, path)),
+    },
+    Spec {
+        id: "network.general.domains",
+        module: "network",
+        tab: "general",
+        tag: "PIHOLE_DOMAINS",
+        fields: &["/dns/queries", "/dns/topDomains"],
+        source: "host",
+        moves: &[("/dns/queries", 500.0), ("/dns/topDomains", 500.0)],
+        fill: |data, path| Box::pin(host::domains(data, path)),
+    },
+    Spec {
+        id: "network.general.clients",
+        module: "network",
+        tab: "general",
+        tag: "PIHOLE_CLIENTS",
+        fields: &["/dns/fromBox"],
+        source: "host",
+        moves: &[("/dns/fromBox", 500.0)],
+        fill: |data, path| Box::pin(host::clients(data, path)),
+    },
+    Spec {
+        id: "network.general.router",
+        module: "network",
+        tab: "general",
+        tag: "ROUTER_STAMP",
+        fields: &[
+            "/router/model",
+            "/router/hardware",
+            "/router/firmware",
+            "/router/built",
+        ],
+        source: "host",
+        moves: &[],
+        fill: |data, path| Box::pin(host::router(data, path)),
+    },
+    Spec {
+        id: "network.dhcp.counters",
+        module: "network",
+        tab: "dhcp",
+        tag: "DHCP_COUNTERS",
+        fields: &["/dhcp/counters"],
+        source: "host",
+        moves: &[("/dhcp/counters", 50.0)],
+        fill: |data, path| Box::pin(host::counters(data, path)),
+    },
+    Spec {
+        id: "network.dhcp.devices",
+        module: "network",
+        tab: "dhcp",
+        tag: "DHCP_DEVICES",
+        fields: &["/devices"],
+        source: "host",
+        moves: &[("/devices", 500.0)],
+        fill: |data, path| Box::pin(host::devices(data, path)),
     },
     Spec {
         id: "network.proxy.traefik",
@@ -502,8 +655,22 @@ async fn built(data: &mut Value, path: &Path, build: Build, at: &str) -> Result<
 
 /// Equal, or for a field that moves, two numbers within its allowance.
 fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
-    match (a.and_then(Value::as_f64), b.and_then(Value::as_f64), moves) {
-        (Some(x), Some(y), Some(by)) => (x - y).abs() <= by,
+    let Some(by) = moves else { return a == b };
+    // A field that moves may be a structure of counts (a table, a chart):
+    // every number in it within the allowance, everything else equal.
+    match (a, b) {
+        (Some(Value::Number(x)), Some(Value::Number(y))) => match (x.as_f64(), y.as_f64()) {
+            (Some(x), Some(y)) => (x - y).abs() <= by,
+            _ => x == y,
+        },
+        (Some(Value::Array(x)), Some(Value::Array(y))) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(Some(x), Some(y), moves))
+        }
+        (Some(Value::Object(x)), Some(Value::Object(y))) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| same(Some(v), Some(w), moves)))
+        }
         _ => a == b,
     }
 }
@@ -685,7 +852,7 @@ mod tests {
             .collect();
         assert_eq!(ours, catalog);
         for spec in SPECS {
-            assert!(["metrics", "feed", "metrics+feed", "local"].contains(&spec.source));
+            assert!(["metrics", "feed", "metrics+feed", "local", "host"].contains(&spec.source));
         }
     }
     #[test]

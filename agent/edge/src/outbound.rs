@@ -153,7 +153,14 @@ pub(super) async fn indexer(
         IndexerRead::Indexers => "/api/v1/indexer",
     };
     let host = peer.to_string();
-    get(&host, &host, path.into(), 1024 * 1024, Some(key)).await
+    get(
+        &host,
+        &host,
+        path.into(),
+        1024 * 1024,
+        Some(Credential::ApiKey(key)),
+    )
+    .await
 }
 
 pub(super) enum WantedRead {
@@ -193,17 +200,60 @@ pub(super) async fn wanted(
         &host,
         format!("/api/v3/{path}"),
         1024 * 1024,
-        Some(key),
+        Some(Credential::ApiKey(key)),
     )
     .await
 }
 
-async fn get(
+/// The one credential a read may carry, each under a header name fixed
+/// here. Nothing else a reader sends is chosen at run time: `request` adds
+/// `host` and `connection` and this, and no other header exists to send.
+/// Above all no auth-proxy header (`X-Forwarded-Email`, `X-Forwarded-User`,
+/// `Remote-User`): the services behind them trust those as a sign-in.
+#[derive(Clone, Copy)]
+#[allow(dead_code)] // Bearer and Basic: the credentialed readers that use them come next.
+pub(super) enum Credential<'a> {
+    /// `x-api-key` (the *arrs, healthchecks, Pocket ID).
+    ApiKey(&'a str),
+    /// FTL's session id, `sid`.
+    Session(&'a str),
+    /// `authorization: Bearer …` (Cloudflare).
+    Bearer(&'a str),
+    /// `authorization: Basic …`, already encoded (Grafana).
+    Basic(&'a str),
+}
+
+impl Credential<'_> {
+    pub(super) fn header(self) -> Option<(&'static str, hyper::header::HeaderValue)> {
+        let (name, value) = match self {
+            Self::ApiKey(v) => ("x-api-key", v.to_owned()),
+            Self::Session(v) => ("sid", v.to_owned()),
+            Self::Bearer(v) => ("authorization", format!("Bearer {v}")),
+            Self::Basic(v) => ("authorization", format!("Basic {v}")),
+        };
+        let mut value = hyper::header::HeaderValue::from_str(&value).ok()?;
+        value.set_sensitive(true);
+        Some((name, value))
+    }
+}
+
+/// Every header name a reader can send.
+#[cfg(test)]
+pub(super) const SENT: [&str; 6] = [
+    "host",
+    "connection",
+    "content-type",
+    "x-api-key",
+    "sid",
+    "authorization",
+];
+
+pub(super) async fn get(
     address: &str,
     host: &str,
     path: String,
     limit: usize,
-    key: Option<&str>,
+    credential: Option<Credential<'_>>,
 ) -> Option<Bytes> {
     let socket = TcpStream::connect(address).await.ok()?;
     let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
@@ -214,10 +264,9 @@ async fn get(
     let mut request = Request::get(path)
         .header("host", host)
         .header("connection", "close");
-    if let Some(key) = key {
-        let mut header = hyper::header::HeaderValue::from_str(key).ok()?;
-        header.set_sensitive(true);
-        request = request.header("x-api-key", header);
+    if let Some(credential) = credential {
+        let (name, value) = credential.header()?;
+        request = request.header(name, value);
     }
     let request = request.body(Empty::<Bytes>::new()).ok()?;
     // Drive the HTTP exchange in the same task. Dropping the read closes
@@ -238,5 +287,86 @@ async fn get(
     tokio::select! {
         result=&mut read=>result,
         result=connection=>{result.ok()?; read.await}
+    }
+}
+
+/// FTL's session for the blank password (`piholeSid`): `POST /api/auth`
+/// with the one fixed body, the session id out of the answer, or `None`.
+/// The password is blank on purpose (`nix/modules/pihole`: the Pocket ID
+/// gate is the boundary), so there is no secret to bind.
+pub(super) async fn ftl_session(address: &str) -> Option<String> {
+    use http_body_util::Full;
+    let socket = TcpStream::connect(address).await.ok()?;
+    let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
+        .max_buf_size(16384)
+        .handshake(TokioIo::new(socket))
+        .await
+        .ok()?;
+    let request = Request::post("/api/auth")
+        .header("host", address)
+        .header("connection", "close")
+        .header("content-type", "application/json")
+        .body(Full::new(Bytes::from_static(br#"{"password":""}"#)))
+        .ok()?;
+    let read = async {
+        let response = sender.send_request(request).await.ok()?;
+        if response.status() != StatusCode::OK {
+            return None;
+        }
+        let body = Limited::new(response.into_body(), 16 * 1024)
+            .collect()
+            .await
+            .ok()?
+            .to_bytes();
+        let value: serde_json::Value = serde_json::from_slice(&body).ok()?;
+        value["session"]["sid"]
+            .as_str()
+            .filter(|sid| sid.len() <= 128 && sid.bytes().all(|b| b.is_ascii_graphic()))
+            .map(str::to_owned)
+    };
+    tokio::pin!(read);
+    tokio::select! {
+        result=&mut read=>result,
+        result=connection=>{result.ok()?; read.await}
+    }
+}
+
+#[cfg(test)]
+mod credential_tests {
+    use super::*;
+
+    /// No credential can put an auth-proxy header on the wire: every name a
+    /// credential sends is one of `SENT`, and none of those is a header the
+    /// services behind an auth proxy read as a sign-in.
+    #[test]
+    fn no_credential_sends_an_auth_proxy_header() {
+        const PROXY: [&str; 8] = [
+            "x-forwarded-email",
+            "x-forwarded-user",
+            "x-forwarded-preferred-username",
+            "x-forwarded-groups",
+            "x-webauth-user",
+            "remote-user",
+            "remote-email",
+            "x-auth-request-email",
+        ];
+        for credential in [
+            Credential::ApiKey("k"),
+            Credential::Session("s"),
+            Credential::Bearer("t"),
+            Credential::Basic("dTpw"),
+        ] {
+            let (name, value) = credential.header().unwrap();
+            assert!(SENT.contains(&name), "{name}");
+            assert!(value.is_sensitive());
+        }
+        for name in SENT {
+            assert!(!PROXY.contains(&name), "{name}");
+            assert!(!name.starts_with("x-forwarded"), "{name}");
+        }
+        // A value cannot smuggle a second header in.
+        assert!(Credential::ApiKey("k\r\nx-forwarded-email: a@b")
+            .header()
+            .is_none());
     }
 }

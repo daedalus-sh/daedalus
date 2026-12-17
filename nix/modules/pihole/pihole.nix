@@ -52,6 +52,23 @@ in
 
   config = lib.mkIf cfg.enable {
     fleet.daedalus.viewer.units = [ "pihole-ftl" ];
+    # Network's resolver, General's lookups and DHCP's counters and devices,
+    # read from FTL's API by the control plane's host reader
+    # (agent/edge/src/host.rs) on the host's loopback.
+    fleet.daedalus.metricInputs = {
+      "network.dns.upstreams" = "PIHOLE_UPSTREAMS";
+      "network.dns.summary" = "PIHOLE_SUMMARY";
+      "network.dns.ftl" = "PIHOLE_FTL";
+      "network.dns.cache" = "PIHOLE_CACHE";
+      "network.dns.types" = "PIHOLE_TYPES";
+      "network.dns.history" = "PIHOLE_HISTORY";
+      "network.dns.store" = "PIHOLE_STORE";
+      "network.dns.blocking" = "PIHOLE_BLOCKING";
+      "network.general.domains" = "PIHOLE_DOMAINS";
+      "network.general.clients" = "PIHOLE_CLIENTS";
+      "network.dhcp.counters" = "DHCP_COUNTERS";
+      "network.dhcp.devices" = "DHCP_DEVICES";
+    };
     # The census asks the resolver the house uses for one name of its own
     # and one on the internet (platform/census).
     fleet.census.checks.dns-answers = {

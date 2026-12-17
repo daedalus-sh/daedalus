@@ -59,8 +59,8 @@ let
   );
   # What each input reads through (agent/controller-core/catalog/
   # input-sources.json; an input it does not name reads the metrics reader):
-  # `metrics`, `feed`, `metrics+feed` or `local` (a file the controller
-  # reads itself). The socket a `rust` or `both` input is given is the one
+  # `metrics`, `feed`, `metrics+feed`, `local` (a file the controller
+  # reads itself) or `host` (the host reader, below). The socket a `rust` or `both` input is given is the one
   # it reads, so a feed-only input needs no monitoring.
   inputSources = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/input-sources.json
@@ -88,6 +88,8 @@ let
       "local"
     else if source == "feed" then
       "${feedsDir}/feed.sock"
+    else if source == "host" then
+      (if hostReachable input then "${hostDir}/host.sock" else "disabled")
     else if reachable input then
       metricsDir + "/metrics.sock"
     else
@@ -112,6 +114,22 @@ let
         && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable)
     );
   metricsReader = lib.any reachable activeInputs;
+  # The host reader (agent/edge/src/host.rs): Pi-hole's FTL on the host's
+  # loopback and the router's onboarding page, from the host's own network
+  # namespace, where both are. A unit, not a container: a container in the
+  # host netns would be the same reach with more machinery. It runs as a
+  # dynamic user, and its firewall admits 127.0.0.1 and the gateway alone;
+  # the controller trusts the owner of its socket's directory, which systemd
+  # creates for this unit. Pi-hole's reads are there only with Pi-hole, the
+  # router's only with a gateway bound.
+  hostDir = "/run/daedalus-host-ipc";
+  hostReachable =
+    input:
+    if input == "network.general.router" then
+      config.fleet.gateway != ""
+    else
+      config.fleet.modules.pihole.enable;
+  hostReader = lib.any (input: sourceOf input == "host" && hostReachable input) activeInputs;
   traefikReader = lib.any (input: readsTraefik input && reachable input) activeInputs;
   promReader = lib.any (input: !(readsTraefik input) && reachable input) activeInputs;
   viewerEnabled = reachable "viewer.loki" && builtins.elem "viewer.loki" selectedMetrics;
@@ -425,6 +443,8 @@ in
     # The control plane's own inputs, and those of the readers it runs on
     # (Prometheus, Loki). A catalog or host stack names its own.
     fleet.daedalus.metricInputs = {
+      # The router's version stamp, through the host reader (fleet.gateway).
+      "network.general.router" = "ROUTER_STAMP";
       "system.memory.metrics" = "MEMORY";
       "system.disks.metrics" = "DISKS";
       "system.host.metrics" = "HOST_METRICS";
@@ -742,6 +762,54 @@ in
         static_configs = [ { targets = [ "host.containers.internal:${toString statusPort}" ]; } ];
       }
     ];
+
+    systemd.services.daedalus-host-reader = lib.mkIf hostReader {
+      description = "Daedalus host reader: Pi-hole's API and the router's version stamp, for the controller";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "pihole-ftl.service" ];
+      serviceConfig = hardening // {
+        Type = "simple";
+        ExecStart = "${lib.getExe edge} --host-reader";
+        DynamicUser = true;
+        # The socket's directory: traversable by the controller, which
+        # connects; the reader answers the operator's uid alone.
+        RuntimeDirectory = baseNameOf hostDir;
+        RuntimeDirectoryMode = "0711";
+        ReadWritePaths = [ hostDir ];
+        Environment = [
+          "DAEDALUS_HOST_PEER_UID=${toString config.fleet.operator.uid}"
+          "DAEDALUS_HOST_GATEWAY=${config.fleet.gateway}"
+        ];
+        Restart = "always";
+        RestartSec = "5s";
+        # Two addresses: FTL on the loopback (its port is the reader's code)
+        # and the router (port 80, likewise). Nothing else, no name to look up.
+        IPAddressDeny = "any";
+        IPAddressAllow = [
+          "127.0.0.1"
+          config.fleet.gateway
+        ];
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+        ];
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateDevices = true;
+        ProtectProc = "invisible";
+        ProcSubset = "pid";
+        CapabilityBoundingSet = "";
+        AmbientCapabilities = "";
+        RestrictNamespaces = true;
+        MemoryDenyWriteExecute = true;
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [
+          "@system-service"
+          "~@privileged @resources"
+        ];
+        UMask = "0077";
+      };
+    };
 
     systemd.services.daedalus-controller = {
       description = "Daedalus controller: the agent on the box, the app's local API";

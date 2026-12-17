@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { networkFacts } from '../../../host/contract/domains/network'
 import { versionGap } from '../../../lib/dashboard/github'
@@ -27,38 +28,60 @@ type FtlHistoryBucket = {
   forwarded: number
 }
 
-/** Every FTL endpoint the tab reads, in one parallel round. Each is null when FTL did not answer. */
+/**
+ * Every FTL endpoint the tab reads, in one parallel round. Each is null when FTL
+ * did not answer, or when the controller reads it (`network.dns.*`, through its
+ * host reader) and fills the fields it shapes.
+ */
 async function fetchResolver(base: string) {
+  const own = <T>(id: string, read: () => Promise<T | null>) =>
+    controllerInput(id) ? Promise.resolve(null) : read()
   const [sources, summary, ftl, metrics, types, history, store, blocking] = await Promise.all([
-    getJson<{
-      upstreams?: FtlUpstream[]
-      total_queries?: number
-      forwarded_queries?: number
-    }>(`${base}/api/stats/upstreams`),
-    getJson<{
-      queries?: { total?: number; blocked?: number; percent_blocked?: number }
-      gravity?: { domains_being_blocked?: number }
-    }>(`${base}/api/stats/summary`),
-    getJson<{
-      ftl?: {
-        clients?: { total?: number; active?: number }
-        query_frequency?: number
-        database?: { domains?: { allowed?: { total?: number }; denied?: { total?: number } } }
-      }
-    }>(`${base}/api/info/ftl`),
-    getJson<{
-      metrics?: {
-        dns?: {
-          cache?: { size?: number; inserted?: number; evicted?: number; expired?: number }
-        }
-      }
-    }>(`${base}/api/info/metrics`),
-    getJson<{ types?: Record<string, number> }>(`${base}/api/stats/query_types`),
-    getJson<{ history?: FtlHistoryBucket[] }>(`${base}/api/history`),
-    getJson<{ size?: number; queries_disk?: number; earliest_timestamp_disk?: number }>(
-      `${base}/api/info/database`,
+    own('network.dns.upstreams', () =>
+      getJson<{
+        upstreams?: FtlUpstream[]
+        total_queries?: number
+        forwarded_queries?: number
+      }>(`${base}/api/stats/upstreams`),
     ),
-    getJson<{ blocking?: string; timer?: number | null }>(`${base}/api/dns/blocking`),
+    own('network.dns.summary', () =>
+      getJson<{
+        queries?: { total?: number; blocked?: number; percent_blocked?: number }
+        gravity?: { domains_being_blocked?: number }
+      }>(`${base}/api/stats/summary`),
+    ),
+    own('network.dns.ftl', () =>
+      getJson<{
+        ftl?: {
+          clients?: { total?: number; active?: number }
+          query_frequency?: number
+          database?: { domains?: { allowed?: { total?: number }; denied?: { total?: number } } }
+        }
+      }>(`${base}/api/info/ftl`),
+    ),
+    own('network.dns.cache', () =>
+      getJson<{
+        metrics?: {
+          dns?: {
+            cache?: { size?: number; inserted?: number; evicted?: number; expired?: number }
+          }
+        }
+      }>(`${base}/api/info/metrics`),
+    ),
+    own('network.dns.types', () =>
+      getJson<{ types?: Record<string, number> }>(`${base}/api/stats/query_types`),
+    ),
+    own('network.dns.history', () =>
+      getJson<{ history?: FtlHistoryBucket[] }>(`${base}/api/history`),
+    ),
+    own('network.dns.store', () =>
+      getJson<{ size?: number; queries_disk?: number; earliest_timestamp_disk?: number }>(
+        `${base}/api/info/database`,
+      ),
+    ),
+    own('network.dns.blocking', () =>
+      getJson<{ blocking?: string; timer?: number | null }>(`${base}/api/dns/blocking`),
+    ),
   ])
   return { sources, summary, ftl, metrics, types, history, store, blocking }
 }
