@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import serviceFeeds from '../../../lib/feeds.json'
 // The Health module's data half: a person's record and the services that feed
@@ -71,6 +72,7 @@ type RecordData = {
 async function loadRecord(ctx: Ctx): Promise<RecordData> {
   const relayVersion = await imageTag('getbased-relay')
   const ragUrl = ctx.hosts.base('getbased-rag')
+  const owned = controllerInput('health.record.rag')
   const [build, relayGap, agentsBuild, ragHealth] = await Promise.all([
     commitsSince(
       serviceFeeds['getbased'].repo,
@@ -83,7 +85,7 @@ async function loadRecord(ctx: Ctx): Promise<RecordData> {
       ctx.env('GETBASED_AGENTS_REV') || null,
       serviceFeeds['getbased-agents'].branch,
     ),
-    getJson<{ rag_ready?: boolean; chunks?: number }>(`${ragUrl}/health`),
+    owned ? null : getJson<{ rag_ready?: boolean; chunks?: number }>(`${ragUrl}/health`),
   ])
   return {
     url: ctx.hosts.base('getbased'),

@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
@@ -31,20 +32,23 @@ export type CalibreData = {
 export async function loadCalibre(ctx: Ctx): Promise<CalibreData> {
   const version = await imageTag('calibre-web')
   const mcpVersion = ctx.env('CALIBRE_WEB_MCP_VERSION') || null
+  const owned = controllerInput('media.calibre.stats')
 
   const [stats, disk, gap, mcpGap] = await Promise.all([
     // /opds is on calibre-web's forward-auth bypass and takes its own basic
     // auth (stacks/calibre-web), so this reads it with those credentials.
-    getJson<{ books?: number; authors?: number; categories?: number; series?: number }>(
-      `${ctx.hosts.base('calibre-web')}/opds/stats`,
-      {
-        headers: {
-          Authorization: `Basic ${Buffer.from(
-            `${ctx.secret('CALIBREWEB_USER')}:${ctx.secret('CALIBREWEB_PASS')}`,
-          ).toString('base64')}`,
-        },
-      },
-    ),
+    owned
+      ? null
+      : getJson<{ books?: number; authors?: number; categories?: number; series?: number }>(
+          `${ctx.hosts.base('calibre-web')}/opds/stats`,
+          {
+            headers: {
+              Authorization: `Basic ${Buffer.from(
+                `${ctx.secret('CALIBREWEB_USER')}:${ctx.secret('CALIBREWEB_PASS')}`,
+              ).toString('base64')}`,
+            },
+          },
+        ),
     { size: null, avail: null },
     imageTag('calibre-web').then((v) =>
       versionGap('crocodilestick/Calibre-Web-Automated', v, {

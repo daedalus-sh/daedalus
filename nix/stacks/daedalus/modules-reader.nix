@@ -1,6 +1,6 @@
-# The modules reader (agent/edge/src/modules.rs): the tabs of the catalog's
-# leaf modules — Health › Pantry (Grocy), Home › Tools (Stirling-PDF),
-# Media › Downloaders (MeTube) — read from each service's own API, by
+# The modules reader (agent/edge/src/modules.rs): the tabs of the leaf
+# modules (waves 6.1.4 and 6.1.5: Pantry, Record, Photos, Files, Tools,
+# MeTube, Jellyfin, Calibre, Open WebUI), read from each service's own API, by
 # the registered paths of agent/queries/src/service/registry.rs, and
 # projected in the reader (agent/queries/src/service/reader.rs).
 #
@@ -31,35 +31,98 @@ let
   host = hostUid uid;
   dir = "/run/daedalus-modules-ipc";
   binding = "/run/daedalus-modules-binding";
-  # Each input: its tag, the service it reads (reader.rs `Service::id`), the
-  # module that runs it, its web app (where its container and port are) and
-  # the dashboard service key it is read with (null: none).
+  # Each service it reads, by its id (reader.rs `Service::id`, also its web
+  # app's name): the module that runs it; the dashboard service keys it is
+  # read with (none, one, or a user and a password sent as Basic); whether
+  # it is asked under its published hostname (Nextcloud answers its trusted
+  # domains alone); and an isolated one's pair bridge pin. That bridge is
+  # guarded with its subnet (platform/isolation.nix `isolatedReaders`), so
+  # pinned; a host whose bridge predates the pin names the one it has
+  # (site/network.json, allocations.daedalus-modules-<service>).
+  serviceTable = {
+    grocy = {
+      module = "grocy";
+      keys = [ "GROCY_API_KEY" ];
+      pin = "10.89.246.0/24";
+    };
+    stirling-pdf.module = "stirling-pdf";
+    metube.module = "metube";
+    getbased-rag = {
+      module = "getbased";
+      pin = "10.89.245.0/24";
+    };
+    immich = {
+      module = "immich";
+      keys = [ "IMMICH_API_KEY" ];
+    };
+    nextcloud = {
+      module = "nextcloud";
+      keys = [ "NEXTCLOUD_KEY" ];
+      published = true;
+    };
+    jellyfin = {
+      module = "tv";
+      keys = [ "JELLYFIN_API_KEY" ];
+    };
+    calibre-web = {
+      module = "calibre-web";
+      keys = [
+        "CALIBREWEB_USER"
+        "CALIBREWEB_PASS"
+      ];
+      pin = "10.89.244.0/24";
+    };
+    open-webui = {
+      module = "open-webui";
+      keys = [ "OPENWEBUI_KEY" ];
+    };
+  };
+  svc =
+    name:
+    {
+      keys = [ ];
+      published = false;
+      pin = null;
+    }
+    // serviceTable.${name};
+  # Each input: its tag and the service it reads.
   reads = {
     "health.pantry.grocy" = {
       tag = "PANTRY_GROCY";
       service = "grocy";
-      module = "grocy";
-      key = "GROCY_API_KEY";
     };
     "home.tools.stirling" = {
       tag = "TOOLS_STIRLING";
       service = "stirling-pdf";
-      module = "stirling-pdf";
-      key = null;
     };
     "media.downloaders.metube" = {
       tag = "DOWNLOADS_METUBE";
       service = "metube";
-      module = "metube";
-      key = null;
     };
-  };
-  # The pair bridge of each isolated service: guarded with its subnet
-  # (platform/isolation.nix `isolatedReaders`), so pinned; a host whose
-  # bridge predates the pin names the one it has (site/network.json,
-  # allocations.<bridge>).
-  pins = {
-    grocy = "10.89.246.0/24";
+    "health.record.rag" = {
+      tag = "RECORD_RAG";
+      service = "getbased-rag";
+    };
+    "home.photos.immich" = {
+      tag = "PHOTOS_IMMICH";
+      service = "immich";
+    };
+    "home.files.nextcloud" = {
+      tag = "FILES_NEXTCLOUD";
+      service = "nextcloud";
+    };
+    "media.jellyfin.server" = {
+      tag = "JELLYFIN_SERVER";
+      service = "jellyfin";
+    };
+    "media.calibre.stats" = {
+      tag = "CALIBRE_STATS";
+      service = "calibre-web";
+    };
+    "ai.consumers.open-webui" = {
+      tag = "CONSUMERS_OPEN_WEBUI";
+      service = "open-webui";
+    };
   };
   web = service: config.fleet.webApps.${service};
   isolated = service: (web service).isolated or false;
@@ -76,24 +139,43 @@ let
   reachable =
     input:
     let
-      r = reads.${input};
+      name = reads.${input}.service;
+      s = svc name;
     in
-    (config.fleet.modules.${r.module}.enable or false)
-    && config.fleet.webApps ? ${r.service}
-    && (web r.service).serviceName != null
-    && (!(isolated r.service) || pins ? ${r.service})
-    && (r.key == null || config.sops.secrets ? daedalus-service-keys);
+    (config.fleet.modules.${s.module}.enable or false)
+    && config.fleet.webApps ? ${name}
+    && (web name).serviceName != null
+    && (!(isolated name) || s.pin != null)
+    && (s.keys == [ ] || config.sops.secrets ? daedalus-service-keys);
   read = builtins.filter reachable active;
   services = lib.unique (map (input: reads.${input}.service) read);
-  keyed = lib.unique (
-    map (input: reads.${input}) (builtins.filter (input: reads.${input}.key != null) read)
-  );
+  keyed = builtins.filter (name: (svc name).keys != [ ]) services;
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
   bridges = lib.unique (map bridge services);
   pairs = builtins.filter isolated services;
   on = read != [ ];
   edge = cfg.edgeAdapter;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
+  # A key file's content: the one key, or a user and password as Basic.
+  keyPrep =
+    name:
+    let
+      inherit ((svc name)) keys;
+      grep = k: "$(grep -m1 '^${k}=' ${serviceKeys} | cut -d= -f2-)";
+    in
+    if builtins.length keys == 1 then
+      ''
+        KEY=${grep (lib.head keys)}
+      ''
+    else
+      ''
+        U=${grep (lib.elemAt keys 0)}
+        P=${grep (lib.elemAt keys 1)}
+        test -n "$U"
+        test -n "$P"
+        KEY=$(printf '%s:%s' "$U" "$P" | base64 -w0)
+        unset U P
+      '';
 in
 {
   options.fleet.daedalus.adapterUids.modules = lib.mkOption {
@@ -137,7 +219,7 @@ in
         ];
         fleet.internalBridges = bridges;
         fleet.bridgeSubnets = lib.genAttrs (map bridge pairs) (
-          b: config.fleet.allocations.subnet b pins.${lib.removePrefix "daedalus-modules-" b}
+          b: config.fleet.allocations.subnet b (svc (lib.removePrefix "daedalus-modules-" b)).pin
         );
         fleet.isolatedReaders = lib.genAttrs (map bridge pairs) (b: {
           reader = "daedalus-modules";
@@ -158,7 +240,9 @@ in
             # The controller, as this container's user namespace sees it.
             DAEDALUS_MODULES_PEER_UID = "0";
             DAEDALUS_MODULES_SERVICES = lib.concatMapStringsSep "," (
-              service: "${service}=${(web service).serviceName}:${toString (web service).port}"
+              service:
+              "${service}=${(web service).serviceName}:${toString (web service).port}"
+              + lib.optionalString (svc service).published "@${(web service).hostname}"
             ) services;
           };
           volumes = [
@@ -169,16 +253,14 @@ in
         };
         # One key file per keyed service: its uid's alone, 0400.
         systemd.services = lib.mkMerge (
-          map (r: {
-            "daedalus-modules-${r.service}-key" = mkSecretRender {
-              description = "Render ${r.service}'s key for the modules reader";
-              prep = ''
-                KEY=$(grep -m1 '^${r.key}=' ${serviceKeys} | cut -d= -f2-)
-              '';
+          map (name: {
+            "daedalus-modules-${name}-key" = mkSecretRender {
+              description = "Render ${name}'s key for the modules reader";
+              prep = keyPrep name;
               content = "$KEY";
               gates = [ "podman-daedalus-modules.service" ];
               dir = binding;
-              file = "${binding}/${r.service}";
+              file = "${binding}/${name}";
               owner = host;
               group = host;
             };
@@ -187,7 +269,7 @@ in
             {
               podman-daedalus-modules =
                 let
-                  units = map (r: "daedalus-modules-${r.service}-key.service") keyed;
+                  units = map (name: "daedalus-modules-${name}-key.service") keyed;
                 in
                 {
                   requires = units;

@@ -108,6 +108,85 @@ async fn metube(data: &mut Value, socket: &Path) -> Result<()> {
     Ok(())
 }
 
+/// One read whose projection lands on the tab's own fields, with the
+/// version's gap from the feed reader when the tab carries one.
+async fn fields(
+    data: &mut Value,
+    socket: &Path,
+    which: Read,
+    at: &str,
+    fields: &[&str],
+    binding: Option<&str>,
+) -> Result<()> {
+    let mut p = read(socket, which).await?;
+    let gap = match binding {
+        Some(binding) => Some(gap(binding, &p["version"]).await?),
+        None => None,
+    };
+    copy(data, at, &mut p, fields);
+    if let Some(gap) = gap {
+        put(data, &format!("{at}/gap"), gap);
+    }
+    Ok(())
+}
+
+const PHOTOS: &[&str] = &[
+    "version",
+    "photos",
+    "videos",
+    "usageBytes",
+    "usagePhotos",
+    "usageVideos",
+    "users",
+];
+const FILES: &[&str] = &[
+    "version",
+    "freeBytes",
+    "numFiles",
+    "storages",
+    "users",
+    "shares",
+    "active",
+    "db",
+    "php",
+    "cache",
+];
+const JELLYFIN: &[&str] = &[
+    "version",
+    "serverName",
+    "pendingRestart",
+    "playing",
+    "counts",
+    "people",
+];
+const CALIBRE: &[&str] = &["books", "authors", "series", "categories"];
+const OPEN_WEBUI: &[&str] = &[
+    "version",
+    "selfLatest",
+    "generating",
+    "reach",
+    "counts",
+    "note",
+];
+
+/// AI › Consumers' Open WebUI section (`loadOpenWebUi`): what it reaches,
+/// its own update check, and the version's gap. The app writes null there
+/// when the module is off, and that stays.
+async fn open_webui(data: &mut Value, socket: &Path) -> Result<()> {
+    if !data["openWebui"].is_object() {
+        return Ok(());
+    }
+    fields(
+        data,
+        socket,
+        Read::OpenWebui,
+        "/openWebui",
+        OPEN_WEBUI,
+        Some("open-webui"),
+    )
+    .await
+}
+
 pub(in super::super) const SPECS: &[Spec] = &[
     Spec {
         id: "health.pantry.grocy",
@@ -159,6 +238,149 @@ pub(in super::super) const SPECS: &[Spec] = &[
             ("/metube/done", 2.0),
         ],
         fill: |data, path| Box::pin(metube(data, path)),
+    },
+    Spec {
+        id: "health.record.rag",
+        module: "health",
+        tab: "record",
+        tag: "RECORD_RAG",
+        fields: &["/agents/rag/health"],
+        source: "modules",
+        // A document can be indexed between the app's read and the reader's.
+        moves: &[("/agents/rag/health/chunks", 50.0)],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Rag,
+                "/agents/rag",
+                &["health"],
+                None,
+            ))
+        },
+    },
+    Spec {
+        id: "home.photos.immich",
+        module: "home",
+        tab: "photos",
+        tag: "PHOTOS_IMMICH",
+        fields: &[
+            "/version",
+            "/gap",
+            "/photos",
+            "/videos",
+            "/usageBytes",
+            "/usagePhotos",
+            "/usageVideos",
+            "/users",
+        ],
+        source: "modules+feed",
+        // An upload can land between the two reads.
+        moves: &[
+            ("/photos", 5.0),
+            ("/videos", 2.0),
+            ("/usageBytes", 5e8),
+            ("/usagePhotos", 5e8),
+            ("/usageVideos", 5e8),
+        ],
+        fill: |data, path| Box::pin(fields(data, path, Read::Photos, "", PHOTOS, Some("immich"))),
+    },
+    Spec {
+        id: "home.files.nextcloud",
+        module: "home",
+        tab: "files",
+        tag: "FILES_NEXTCLOUD",
+        fields: &[
+            "/version",
+            "/gap",
+            "/freeBytes",
+            "/numFiles",
+            "/storages",
+            "/users",
+            "/shares",
+            "/active",
+            "/db",
+            "/php",
+            "/cache",
+        ],
+        source: "modules+feed",
+        // Free space and the file count move with every sync.
+        moves: &[
+            ("/freeBytes", 5e8),
+            ("/numFiles", 20.0),
+            ("/php/opcacheHitRate", 1.0),
+            ("/db/sizeBytes", 5e7),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Files,
+                "",
+                FILES,
+                Some("nextcloud"),
+            ))
+        },
+    },
+    Spec {
+        id: "media.jellyfin.server",
+        module: "media",
+        tab: "jellyfin",
+        tag: "JELLYFIN_SERVER",
+        fields: &[
+            "/version",
+            "/gap",
+            "/serverName",
+            "/pendingRestart",
+            "/playing",
+            "/counts",
+            "/people",
+        ],
+        source: "modules+feed",
+        moves: &[
+            ("/counts/movies", 2.0),
+            ("/counts/series", 2.0),
+            ("/counts/episodes", 10.0),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Jellyfin,
+                "",
+                JELLYFIN,
+                Some("jellyfin"),
+            ))
+        },
+    },
+    Spec {
+        id: "media.calibre.stats",
+        module: "media",
+        tab: "calibre",
+        tag: "CALIBRE_STATS",
+        fields: &["/books", "/authors", "/series", "/categories"],
+        source: "modules",
+        moves: &[("/books", 2.0), ("/authors", 2.0), ("/series", 2.0)],
+        fill: |data, path| Box::pin(fields(data, path, Read::Calibre, "", CALIBRE, None)),
+    },
+    Spec {
+        id: "ai.consumers.open-webui",
+        module: "ai",
+        tab: "consumers",
+        tag: "CONSUMERS_OPEN_WEBUI",
+        fields: &[
+            "/openWebui/version",
+            "/openWebui/gap",
+            "/openWebui/selfLatest",
+            "/openWebui/generating",
+            "/openWebui/reach",
+            "/openWebui/counts",
+            "/openWebui/note",
+        ],
+        source: "modules+feed",
+        // A chat can start or end between the two reads.
+        moves: &[("/openWebui/generating", 2.0)],
+        fill: |data, path| Box::pin(open_webui(data, path)),
     },
 ];
 

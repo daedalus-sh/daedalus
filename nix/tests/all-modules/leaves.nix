@@ -72,6 +72,12 @@
         "health.pantry.grocy" = "both";
         "home.tools.stirling" = "both";
         "media.downloaders.metube" = "both";
+        "health.record.rag" = "both";
+        "home.photos.immich" = "both";
+        "home.files.nextcloud" = "both";
+        "media.jellyfin.server" = "both";
+        "media.calibre.stats" = "both";
+        "ai.consumers.open-webui" = "both";
         "network.dns.records" = "both";
         "network.dns.zone" = "both";
         "network.dns.dnssec" = "both";

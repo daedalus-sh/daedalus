@@ -1,5 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
 import { daysSince } from './shared'
 
@@ -35,32 +36,41 @@ export type JellyfinData = {
 
 export async function loadJellyfin(ctx: Ctx): Promise<JellyfinData> {
   const base = ctx.hosts.base('jellyfin')
+  const owned = controllerInput('media.jellyfin.server')
   // `Authorization: MediaBrowser Token=` is the only scheme Jellyfin 12 keeps;
   // X-Emby-Token is gated behind EnableLegacyAuthorization there and removed next.
   const h = { headers: { Authorization: `MediaBrowser Token="${ctx.secret('JELLYFIN_API_KEY')}"` } }
   const now = Date.now()
 
   const [info, counts, sessions, users, disk, growth] = await Promise.all([
-    getJson<{ Version?: string; ServerName?: string; HasPendingRestart?: boolean }>(
-      `${base}/System/Info`,
-      h,
-    ),
-    getJson<{ MovieCount?: number; SeriesCount?: number; EpisodeCount?: number }>(
-      `${base}/Items/Counts`,
-      h,
-    ),
-    getJson<
-      {
-        UserName?: string
-        DeviceName?: string
-        NowPlayingItem?: { Name?: string; SeriesName?: string; RunTimeTicks?: number }
-        PlayState?: { PositionTicks?: number; IsPaused?: boolean; PlayMethod?: string }
-      }[]
-    >(`${base}/Sessions`, h),
-    getJson<{ Name?: string; LastActivityDate?: string; LastLoginDate?: string }[]>(
-      `${base}/Users`,
-      h,
-    ),
+    owned
+      ? null
+      : getJson<{ Version?: string; ServerName?: string; HasPendingRestart?: boolean }>(
+          `${base}/System/Info`,
+          h,
+        ),
+    owned
+      ? null
+      : getJson<{ MovieCount?: number; SeriesCount?: number; EpisodeCount?: number }>(
+          `${base}/Items/Counts`,
+          h,
+        ),
+    owned
+      ? null
+      : getJson<
+          {
+            UserName?: string
+            DeviceName?: string
+            NowPlayingItem?: { Name?: string; SeriesName?: string; RunTimeTicks?: number }
+            PlayState?: { PositionTicks?: number; IsPaused?: boolean; PlayMethod?: string }
+          }[]
+        >(`${base}/Sessions`, h),
+    owned
+      ? null
+      : getJson<{ Name?: string; LastActivityDate?: string; LastLoginDate?: string }[]>(
+          `${base}/Users`,
+          h,
+        ),
     { size: null, avail: null },
     // One point every 12h over a month: the library grows in episode-sized
     // steps, so a finer step is a flat line with noise on it.
@@ -75,7 +85,9 @@ export async function loadJellyfin(ctx: Ctx): Promise<JellyfinData> {
     // Two-or-three segments: Jellyfin's stable line is `v10.11.11` but a `.0`
     // release is tagged `v12.0`, and a pattern that only matched three would
     // silently drop the release it is most important to notice.
-    gap: await versionGap('jellyfin/jellyfin', version, { tag: /^v?(\d+\.\d+(?:\.\d+)?)$/ }),
+    gap: owned
+      ? EMPTY_GAP
+      : await versionGap('jellyfin/jellyfin', version, { tag: /^v?(\d+\.\d+(?:\.\d+)?)$/ }),
     serverName: info?.ServerName ?? null,
     pendingRestart: info?.HasPendingRestart === true,
     // Only sessions actually playing something: every poller that has ever

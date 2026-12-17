@@ -213,19 +213,27 @@ type ImmichUser = {
 }
 
 async function loadPhotos(ctx: Ctx): Promise<PhotosData> {
+  const owned = controllerInput('home.photos.immich')
   const h = { headers: { 'x-api-key': ctx.secret('IMMICH_API_KEY') } }
   const base = ctx.hosts.base('immich')
 
   const [stats, ver, disk] = await Promise.all([
-    getJson<{
-      photos?: number
-      videos?: number
-      usage?: number
-      usagePhotos?: number
-      usageVideos?: number
-      usageByUser?: ImmichUser[]
-    }>(`${base}/api/server/statistics`, h),
-    getJson<{ major?: number; minor?: number; patch?: number }>(`${base}/api/server/version`, h),
+    owned
+      ? null
+      : getJson<{
+          photos?: number
+          videos?: number
+          usage?: number
+          usagePhotos?: number
+          usageVideos?: number
+          usageByUser?: ImmichUser[]
+        }>(`${base}/api/server/statistics`, h),
+    owned
+      ? null
+      : getJson<{ major?: number; minor?: number; patch?: number }>(
+          `${base}/api/server/version`,
+          h,
+        ),
     // Immich's own /api/server/storage needs the `server.storage` permission
     // this key does not carry. The dataset underneath it is the same disk and
     // node_exporter already reports it, so the denominator is real rather
@@ -241,7 +249,7 @@ async function loadPhotos(ctx: Ctx): Promise<PhotosData> {
   return {
     metricsState: 'pending' as const,
     version,
-    gap: await versionGap('immich-app/immich', version),
+    gap: owned ? EMPTY_GAP : await versionGap('immich-app/immich', version),
     photos: stats?.photos ?? null,
     videos: stats?.videos ?? null,
     usageBytes: stats?.usage ?? null,
@@ -298,48 +306,51 @@ type FilesData = {
 }
 
 async function loadFiles(ctx: Ctx): Promise<FilesData> {
-  const body = await getJson<{
-    ocs?: {
-      data?: {
-        nextcloud?: {
-          system?: {
-            version?: string
-            freespace?: number
-            'memcache.distributed'?: string
-          }
-          storage?: {
-            num_users?: number
-            num_disabled_users?: number
-            num_files?: number
-            num_storages?: number
-          }
-          shares?: {
-            num_shares?: number
-            num_shares_link?: number
-            num_shares_link_no_password?: number
-            num_shares_user?: number
-            num_shares_groups?: number
-            num_shares_mail?: number
+  const owned = controllerInput('home.files.nextcloud')
+  const body = owned
+    ? null
+    : await getJson<{
+        ocs?: {
+          data?: {
+            nextcloud?: {
+              system?: {
+                version?: string
+                freespace?: number
+                'memcache.distributed'?: string
+              }
+              storage?: {
+                num_users?: number
+                num_disabled_users?: number
+                num_files?: number
+                num_storages?: number
+              }
+              shares?: {
+                num_shares?: number
+                num_shares_link?: number
+                num_shares_link_no_password?: number
+                num_shares_user?: number
+                num_shares_groups?: number
+                num_shares_mail?: number
+              }
+            }
+            server?: {
+              php?: {
+                version?: string
+                opcache?: { opcache_statistics?: { opcache_hit_rate?: number } }
+              }
+              database?: { type?: string; version?: string; size?: string | number }
+            }
+            activeUsers?: {
+              last5minutes?: number
+              last1hour?: number
+              last24hours?: number
+              last7days?: number
+            }
           }
         }
-        server?: {
-          php?: {
-            version?: string
-            opcache?: { opcache_statistics?: { opcache_hit_rate?: number } }
-          }
-          database?: { type?: string; version?: string; size?: string | number }
-        }
-        activeUsers?: {
-          last5minutes?: number
-          last1hour?: number
-          last24hours?: number
-          last7days?: number
-        }
-      }
-    }
-  }>(`${ctx.hosts.base('nextcloud')}/ocs/v2.php/apps/serverinfo/api/v1/info?format=json`, {
-    headers: { 'NC-Token': ctx.secret('NEXTCLOUD_KEY'), 'OCS-APIRequest': 'true' },
-  })
+      }>(`${ctx.hosts.base('nextcloud')}/ocs/v2.php/apps/serverinfo/api/v1/info?format=json`, {
+        headers: { 'NC-Token': ctx.secret('NEXTCLOUD_KEY'), 'OCS-APIRequest': 'true' },
+      })
 
   const d = body?.ocs?.data
   const nc = d?.nextcloud
@@ -352,7 +363,7 @@ async function loadFiles(ctx: Ctx): Promise<FilesData> {
     // Nextcloud reports four segments (`34.0.2.1`); GitHub tags three
     // (`v34.0.2`). `cmp` walks as many segments as the longer side, so the
     // extra one is a tiebreak rather than a mismatch.
-    gap: await versionGap(serviceFeeds['nextcloud'].repo, version),
+    gap: owned ? EMPTY_GAP : await versionGap(serviceFeeds['nextcloud'].repo, version),
     freeBytes: nc?.system?.freespace ?? null,
     numFiles: nc?.storage?.num_files ?? null,
     storages: nc?.storage?.num_storages ?? null,

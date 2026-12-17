@@ -166,6 +166,7 @@ export const controllerMetric = () => metricInputs.getStore()
 // id in site/dispatch.json: the controller names those it fills in
 // `x-controller-inputs`, beside a challenge. Each id belongs to one tab.
 export const tabInputs: Record<string, readonly [string, string]> = {
+  'ai.consumers.open-webui': ['ai', 'consumers'],
   'communications.relay.grafana': ['communications', 'relay'],
   'database.garage.console': ['database', 'garage'],
   'database.garage.version': ['database', 'garage'],
@@ -174,8 +175,13 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'gaming.factorio.feeds': ['gaming', 'factorio'],
   'gaming.minecraft.feeds': ['gaming', 'minecraft'],
   'health.pantry.grocy': ['health', 'pantry'],
+  'health.record.rag': ['health', 'record'],
+  'home.files.nextcloud': ['home', 'files'],
+  'home.photos.immich': ['home', 'photos'],
   'home.tools.stirling': ['home', 'tools'],
+  'media.calibre.stats': ['media', 'calibre'],
   'media.downloaders.metube': ['media', 'downloaders'],
+  'media.jellyfin.server': ['media', 'jellyfin'],
   'monitoring.alerts.grafana': ['monitoring', 'alerts'],
   'monitoring.alerts.mcp': ['monitoring', 'alerts'],
   'monitoring.jobs.checks': ['monitoring', 'jobs'],

@@ -1,5 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { type ImageFreshness, imageFreshness } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
 
@@ -61,20 +62,30 @@ export type OpenWebUiData = {
 export async function loadOpenWebUi(ctx: Ctx): Promise<OpenWebUiData> {
   const base = ctx.hosts.base('open-webui')
   const auth = { headers: { Authorization: `Bearer ${ctx.secret('OPENWEBUI_KEY')}` } }
+  const owned = controllerInput('ai.consumers.open-webui')
 
   const [usage, ver, models, knowledge, tools, freshness] = await Promise.all([
-    getJson<{ model_ids?: string[] }>(`${base}/api/usage`, auth),
+    owned ? null : getJson<{ model_ids?: string[] }>(`${base}/api/usage`, auth),
     // The one service here that checks its own updates, which is why it is
     // kept alongside the release gap rather than replaced by it: two
     // independent answers to "is this current", and them disagreeing is
     // itself worth seeing.
-    getJson<{ current?: string; latest?: string }>(`${base}/api/version/updates`, auth),
-    getJson<{ data?: { id?: string; name?: string }[] }>(`${base}/api/models`, auth),
-    getJson<{ items?: { name?: string; file_count?: number }[] }>(
-      `${base}/api/v1/knowledge/`,
-      auth,
-    ),
-    getJson<{ name?: string; meta?: { description?: string } }[]>(`${base}/api/v1/tools/`, auth),
+    owned
+      ? null
+      : getJson<{ current?: string; latest?: string }>(`${base}/api/version/updates`, auth),
+    owned ? null : getJson<{ data?: { id?: string; name?: string }[] }>(`${base}/api/models`, auth),
+    owned
+      ? null
+      : getJson<{ items?: { name?: string; file_count?: number }[] }>(
+          `${base}/api/v1/knowledge/`,
+          auth,
+        ),
+    owned
+      ? null
+      : getJson<{ name?: string; meta?: { description?: string } }[]>(
+          `${base}/api/v1/tools/`,
+          auth,
+        ),
     // A third opinion beside the release gap and the app's own check, and the
     // only one about the artefact: has the `main` tag moved on from the pin.
     imageFreshness('open-webui'),
@@ -115,7 +126,7 @@ export async function loadOpenWebUi(ctx: Ctx): Promise<OpenWebUiData> {
   return {
     url: base,
     version,
-    gap: await versionGap('open-webui/open-webui', version),
+    gap: owned ? EMPTY_GAP : await versionGap('open-webui/open-webui', version),
     freshness,
     selfLatest: ver?.latest ?? null,
     generating: usage?.model_ids?.length ?? null,
