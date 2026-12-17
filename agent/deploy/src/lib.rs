@@ -16,6 +16,7 @@ pub mod builder;
 pub mod builds;
 pub mod create;
 pub mod decode;
+pub mod detect;
 pub mod dispatch;
 pub mod github_app;
 pub mod icons;

@@ -84,8 +84,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "builds.get",
         Read,
-        Partial,
-        "views::build_page; detection decode (lib/build-detect.ts readDetection) open, the host passes it",
+        Decided,
+        "views::build_page with detect::detection_from_status",
     ),
     op(
         "builds.list",

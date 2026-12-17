@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::apps::{effective_hostname, App, Site};
 use crate::builds::{iso, BuildState, Publish};
+use crate::detect::detection_from_status;
 use crate::ojson::OJson;
 use crate::queue::BuildRow;
 
@@ -132,9 +133,6 @@ pub struct BuildPageFacts<'a> {
     pub deployment: Option<Deployment>,
     /// The reporter's failure record (`reportFailureOf`), for an unreported build.
     pub report_failure: OJson,
-    /// `detectionFromStatus(row.detected)`, decoded by the host: the one
-    /// part of this page not ported (lib/build-detect.ts `readDetection`).
-    pub detection: OJson,
 }
 
 /// Whether `fetchBuild` reads the deployment of the row's digest.
@@ -156,7 +154,7 @@ pub fn build_page(app: &str, row: Option<&BuildRow>, facts: BuildPageFacts) -> O
     out.extend([
         ("app", OJson::str(&row.app)),
         ("reportFailure", facts.report_failure),
-        ("detection", facts.detection),
+        ("detection", detection_from_status(&row.detected)),
         ("warnings", value(&row.warnings)),
         (
             "checks",

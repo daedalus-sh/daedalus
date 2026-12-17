@@ -110,7 +110,6 @@ fn the_builds_pages_glue_reads_as_node_writes_it() {
         log: OJson::str("tail"),
         deployment: None,
         report_failure: OJson::Null,
-        detection: OJson::Null,
     };
     assert_eq!(
         views::build_page("hermes", Some(&queued), facts()),

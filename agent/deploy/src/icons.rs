@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use crate::apps::{effective_hostname, reachable, App, Site};
 use crate::builds::is_app_name;
+use crate::js::is_space;
 
 /// Paths tried after what the app's HTML declares, vector first.
 pub const FALLBACK_PATHS: [&str; 6] = [
@@ -82,26 +83,11 @@ pub fn sniff(body: &[u8]) -> Option<&'static str> {
         }
     }
     let head = String::from_utf8_lossy(&body[..body.len().min(512)]);
-    let head = head.trim_start_matches(js_space);
+    let head = head.trim_start_matches(is_space);
     if head.starts_with("<svg") || (head.starts_with("<?xml") && find_word(head, "<svg", 0)) {
         return Some("image/svg+xml");
     }
     None
-}
-
-/// JavaScript's WhiteSpace and LineTerminator, what `trimStart` and `\s` take.
-fn js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
 }
 
 fn word(c: char) -> bool {
@@ -132,14 +118,14 @@ fn attr_value(c: &[char], i: usize, name: &str) -> Option<(usize, usize)> {
         return None;
     }
     let mut j = i + name.chars().count();
-    while c.get(j).copied().is_some_and(js_space) {
+    while c.get(j).copied().is_some_and(is_space) {
         j += 1;
     }
     if c.get(j) != Some(&'=') {
         return None;
     }
     j += 1;
-    while c.get(j).copied().is_some_and(js_space) {
+    while c.get(j).copied().is_some_and(is_space) {
         j += 1;
     }
     if !matches!(c.get(j), Some('"' | '\'')) {
