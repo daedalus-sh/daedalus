@@ -117,13 +117,17 @@ export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
     // never learns the WAN address it is dialling out from, and neither does
     // anything else on this box behind NAT — the edge records the address the
     // connection arrived from, so this is the only vantage point on the box
-    // that can answer "what is our public IP" truthfully.
-    getJsonResult<{ result?: CfTunnel }>(
-      `https://api.cloudflare.com/client/v4/accounts/${ctx.env('CF_ACCOUNT_ID') ?? ''}/cfd_tunnel/${
-        ctx.env('CF_TUNNEL_ID') ?? ''
-      }`,
-      { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } },
-    ),
+    // that can answer "what is our public IP" truthfully. The controller's
+    // Cloudflare reader fills both fields once it owns them
+    // (`network.general.wan`): left empty, with no error to say.
+    controllerInput('network.general.wan')
+      ? { ok: true as const, value: {} as { result?: CfTunnel } }
+      : getJsonResult<{ result?: CfTunnel }>(
+          `https://api.cloudflare.com/client/v4/accounts/${ctx.env('CF_ACCOUNT_ID') ?? ''}/cfd_tunnel/${
+            ctx.env('CF_TUNNEL_ID') ?? ''
+          }`,
+          { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } },
+        ),
   ])
 
   return {

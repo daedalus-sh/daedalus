@@ -33,11 +33,21 @@ async function fetchZone(ctx: Ctx, domain: string) {
     // The controller reads the registry (`network.dns.registration`): leave
     // it as an unanswered read gives it.
     controllerInput('network.dns.registration') ? unanswered() : rdap(domain),
-    getJson<{ result?: { status?: string; plan?: { name?: string }; created_on?: string } }>(
-      `${CF_API}/zones/${zoneId}`,
-      auth,
-    ),
-    getJson<{ result?: CfRecord[] }>(`${CF_API}/zones/${zoneId}/dns_records?per_page=500`, auth),
+    // The controller's Cloudflare reader fills what each of the three reads
+    // gives once it owns it (`network.dns.zone`, `.records`, `.dnssec`): an
+    // owned read is left as a failed one.
+    controllerInput('network.dns.zone')
+      ? null
+      : getJson<{ result?: { status?: string; plan?: { name?: string }; created_on?: string } }>(
+          `${CF_API}/zones/${zoneId}`,
+          auth,
+        ),
+    controllerInput('network.dns.records')
+      ? null
+      : getJson<{ result?: CfRecord[] }>(
+          `${CF_API}/zones/${zoneId}/dns_records?per_page=500`,
+          auth,
+        ),
     networkFacts().then((n) => n.lanHosts),
     publishingFacts(),
     // The controller reads both router tables once it owns the served names
@@ -45,10 +55,9 @@ async function fetchZone(ctx: Ctx, domain: string) {
     controllerInput('network.dns.served') ? null : servedHosts(),
     lanIp(),
   ])
-  const dnssec = await getJson<{ result?: { status?: string } }>(
-    `${CF_API}/zones/${zoneId}/dnssec`,
-    auth,
-  )
+  const dnssec = controllerInput('network.dns.dnssec')
+    ? null
+    : await getJson<{ result?: { status?: string } }>(`${CF_API}/zones/${zoneId}/dnssec`, auth)
   return {
     registration,
     zone,

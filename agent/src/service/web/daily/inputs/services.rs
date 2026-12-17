@@ -53,7 +53,7 @@ fn mail_points(points: &Value) -> Value {
 }
 
 /// A JavaScript number as `JSON.stringify` writes it.
-fn num(n: f64) -> Value {
+pub(super) fn num(n: f64) -> Value {
     if !n.is_finite() {
         Value::Null
     } else if n.fract() == 0.0 && n.abs() < 9e15 {

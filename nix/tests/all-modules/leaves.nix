@@ -69,6 +69,12 @@
         "network.outbound.exits" = "both";
         "network.intercept.state" = "both";
         "communications.relay.grafana" = "both";
+        "network.dns.records" = "both";
+        "network.dns.zone" = "both";
+        "network.dns.dnssec" = "both";
+        "network.general.wan" = "both";
+        "network.wireguard.tunnel" = "both";
+        "network.wireguard.ingress" = "both";
         "network.proxy.traefik" = "both";
         "network.general.routers" = "both";
         "network.dns.upstreams" = "both";

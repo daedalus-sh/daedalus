@@ -84,6 +84,7 @@ let
       "feed"
       "metrics+feed"
       "services+feed"
+      "cloudflare+feed"
     ];
   inputSocket =
     input:
@@ -96,6 +97,8 @@ let
       "${feedsDir}/feed.sock"
     else if source == "host" then
       (if hostReachable input then "${hostDir}/host.sock" else "disabled")
+    else if readsCloudflare input then
+      (if cloudflareReachable input then "${cloudflareDir}/cloudflare.sock" else "disabled")
     else if readsServices input && !(readsMetrics input) then
       (if servicesReachable input then "${servicesDir}/services.sock" else "disabled")
     else if reachable input then
@@ -242,6 +245,36 @@ let
       )
     );
   servicesReader = servicesRead != [ ] || readsExits || readsIntercept;
+  # The Cloudflare reader (agent/edge/src/cloudflare.rs): the zone, its
+  # records and DNSSEC, and the tunnel and its ingress rules, from
+  # api.cloudflare.com with the box's one Cloudflare token. That token can
+  # edit the whole zone, so this reader is sealed: a container of its own
+  # with its own uid, the token its one bound file and nothing else of the
+  # box mounted, never beside the feed parser. The paths are fixed in code
+  # and built from the ids bound here. The tunnel's reads need cloudflared,
+  # whose ids the app reads too.
+  cloudflareDir = "/run/daedalus-cloudflare-ipc";
+  cloudflareBinding = "/run/daedalus-cloudflare-binding";
+  cloudflareUser = adapter "cloudflare";
+  cf = config.fleet.cloudflare;
+  readsCloudflare =
+    input:
+    builtins.elem (sourceOf input) [
+      "cloudflare"
+      "cloudflare+feed"
+    ];
+  readsTunnel =
+    input: lib.hasPrefix "network.general." input || lib.hasPrefix "network.wireguard." input;
+  cloudflareReachable =
+    input:
+    readsCloudflare input
+    && (
+      if readsTunnel input then
+        (config.fleet.modules.cloudflared.enable or false) && cf.accountId != "" && cf.tunnelId != ""
+      else
+        cf.zoneId != ""
+    );
+  cloudflareReader = lib.any cloudflareReachable activeInputs;
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -353,7 +386,8 @@ let
   ++ lib.optional metricsReader "daedalus-metrics"
   ++ lib.optional feedReader "daedalus-feeds"
   ++ lib.optional indexerComparison "daedalus-indexer"
-  ++ lib.optional servicesReader "daedalus-services";
+  ++ lib.optional servicesReader "daedalus-services"
+  ++ lib.optional cloudflareReader "daedalus-cloudflare";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -597,6 +631,7 @@ in
         "indexer"
         "feeds"
         "services"
+        "cloudflare"
       ]
       (
         name:
@@ -609,6 +644,7 @@ in
               indexer = 64003;
               feeds = 64004;
               services = 64005;
+              cloudflare = 64006;
             }
             .${name};
           description = ''
@@ -692,6 +728,14 @@ in
       "network.outbound.exits" = "OUTBOUND_EXITS";
       "monitoring.jobs.checks" = "HEALTHCHECKS_CHECKS";
       "monitoring.alerts.grafana" = "GRAFANA_ALERTS";
+      # Cloudflare's view of the zone and the tunnel, through the sealed
+      # Cloudflare reader (daily/inputs/cloudflare.rs).
+      "network.dns.records" = "DNS_RECORDS";
+      "network.dns.zone" = "DNS_ZONE";
+      "network.dns.dnssec" = "DNS_DNSSEC";
+      "network.general.wan" = "GENERAL_WAN";
+      "network.wireguard.tunnel" = "INBOUND_TUNNEL";
+      "network.wireguard.ingress" = "INBOUND_INGRESS";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [
@@ -752,6 +796,7 @@ in
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
     ++ lib.optional feedReader (serverDir feedsUser feedsDir)
     ++ lib.optional servicesReader (serverDir servicesUser servicesDir)
+    ++ lib.optional cloudflareReader (serverDir cloudflareUser cloudflareDir)
     # Root's alone to write; the reader traverses it to its one file.
     ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
@@ -872,6 +917,8 @@ in
         prometheus.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
       (lib.mkIf feedReader { daedalus-feeds = { }; })
+      # Its one route out, to api.cloudflare.com; no bridge to the box.
+      (lib.mkIf cloudflareReader { daedalus-cloudflare = { }; })
       (lib.mkIf (promReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
@@ -951,6 +998,29 @@ in
             "${servicesBinding}:/run/binding:ro"
           ];
           extraOptions = edgeOptions "--check-services";
+        };
+      })
+      (lib.mkIf cloudflareReader {
+        daedalus-cloudflare = mkRootlessContainer {
+          inherit (cloudflareUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--cloudflare-reader" ];
+          environment = {
+            # The controller, as this container's user namespace sees it.
+            DAEDALUS_CLOUDFLARE_PEER_UID = "0";
+            DAEDALUS_CF_ZONE_ID = cf.zoneId;
+          }
+          // lib.optionalAttrs (config.fleet.modules.cloudflared.enable or false) {
+            DAEDALUS_CF_ACCOUNT_ID = cf.accountId;
+            DAEDALUS_CF_TUNNEL_ID = cf.tunnelId;
+          };
+          # Its socket's directory and the token: nothing else of the box.
+          volumes = [
+            "${cloudflareDir}:/run/queries:rw"
+            "${cloudflareBinding}:/run/binding:ro"
+          ];
+          extraOptions = edgeOptions "--check-cloudflare";
         };
       })
       (lib.mkIf metricsReader {
@@ -1117,6 +1187,30 @@ in
         KEY=$(grep -m1 '^STATIC_API_KEY=' ${config.sops.secrets."pocket-id-env".path} | cut -d= -f2-)
       '' "$KEY"
     );
+    # The Cloudflare token, from its one encrypted home (site/vault, rendered
+    # by platform/site.nix as fleet.cloudflare.tokenEnvFile), into the
+    # reader's binding: its uid's alone, 0400. Never a copy kept anywhere
+    # else. The reader reads it at start, so a rotation (Settings ›
+    # Integrations) restarts the container, which re-runs this render first.
+    systemd.services.daedalus-cloudflare-key = lib.mkIf cloudflareReader (mkSecretRender {
+      description = "Render the Cloudflare token for the Cloudflare reader";
+      prep = ''
+        KEY=$(grep -m1 '^CF_DNS_API_TOKEN=' ${cf.tokenEnvFile} | cut -d= -f2- | tr -d '"')
+      '';
+      content = "$KEY";
+      gates = [ "podman-daedalus-cloudflare.service" ];
+      dir = cloudflareBinding;
+      file = "${cloudflareBinding}/token";
+      owner = cloudflareUser.host;
+      group = cloudflareUser.host;
+    });
+    systemd.services.podman-daedalus-cloudflare = lib.mkIf cloudflareReader {
+      requires = [ "daedalus-cloudflare-key.service" ];
+      after = [ "daedalus-cloudflare-key.service" ];
+    };
+    sops.templates."cloudflare-api-token.env".restartUnits = lib.mkIf cloudflareReader [
+      "podman-daedalus-cloudflare.service"
+    ];
     systemd.services.podman-daedalus-services =
       let
         keys = map (c: "daedalus-services-${c}-key.service") servicesRead;
@@ -1232,6 +1326,7 @@ in
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"
         ]
+        ++ lib.optional cloudflareReader "DAEDALUS_CLOUDFLARE_UID=${toString cloudflareUser.host}"
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [

@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod app_status;
 pub mod buildinfo;
+pub mod cloudflare;
 pub mod history;
 pub mod host;
 pub mod labels;

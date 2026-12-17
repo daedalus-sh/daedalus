@@ -213,6 +213,9 @@ type CfTunnelRead = JsonResult<{ result?: CfTunnel }>
  * it is empty.
  */
 async function cfTunnel(ctx: Ctx): Promise<CfTunnelRead> {
+  // The controller's Cloudflare reader fills every field this read gives once
+  // it owns them (`network.wireguard.tunnel`): left empty, with no error.
+  if (controllerInput('network.wireguard.tunnel')) return { ok: true, value: {} }
   return getJsonResult<{ result?: CfTunnel }>(
     `https://api.cloudflare.com/client/v4/accounts/${ctx.env('CF_ACCOUNT_ID') ?? ''}/cfd_tunnel/${
       ctx.env('CF_TUNNEL_ID') ?? ''
@@ -277,12 +280,21 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
     // The ingress rules, which are the literal answer to "what can be reached
     // from outside" — generated from every webApp with `exposeRemotely`, so
     // this is a readback of that decision rather than a restatement of it.
-    getJsonResult<{
-      result?: { config?: { ingress?: { hostname?: string; service?: string }[] } }
-    }>(
-      `https://api.cloudflare.com/client/v4/accounts/${account}/cfd_tunnel/${id}/configurations`,
-      auth,
-    ),
+    // The controller's Cloudflare reader fills them once it owns them
+    // (`network.wireguard.ingress`).
+    controllerInput('network.wireguard.ingress')
+      ? {
+          ok: true as const,
+          value: {} as {
+            result?: { config?: { ingress?: { hostname?: string; service?: string }[] } }
+          },
+        }
+      : getJsonResult<{
+          result?: { config?: { ingress?: { hostname?: string; service?: string }[] } }
+        }>(
+          `https://api.cloudflare.com/client/v4/accounts/${account}/cfd_tunnel/${id}/configurations`,
+          auth,
+        ),
   ])
   const rph = null
 

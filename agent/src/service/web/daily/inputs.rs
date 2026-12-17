@@ -14,6 +14,7 @@
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
+mod cloudflare;
 mod exits;
 mod host;
 mod intercept;
@@ -41,7 +42,9 @@ pub(super) struct Spec {
     /// `local` (a file the controller reads itself), `host` (the host
     /// reader, `inputs/host.rs`) or `services` (the services reader,
     /// `inputs/services.rs`; `services+feed` with `DAEDALUS_FEED_SOCKET`;
-    /// `metrics+services`, the metrics socket and `DAEDALUS_SERVICES_SOCKET`).
+    /// `metrics+services`, the metrics socket and `DAEDALUS_SERVICES_SOCKET`)
+    /// or `cloudflare` (the sealed Cloudflare reader, `inputs/cloudflare.rs`;
+    /// `cloudflare+feed` with `DAEDALUS_FEED_SOCKET`).
     source: &'static str,
     /// Fields that are ages at the moment read (they move between the app's
     /// read and the controller's): at `both`, a number within this many
@@ -421,6 +424,100 @@ pub(super) const SPECS: &[Spec] = &[
         source: "metrics",
         moves: &[],
         fill: |data, path| Box::pin(served(data, path)),
+    },
+    // Cloudflare's own view, through the sealed `daedalus-cloudflare`
+    // reader (`inputs/cloudflare.rs`), one id a read. The records fill
+    // after the served names: both write `/lan` (`served`, `public`).
+    Spec {
+        id: "network.dns.records",
+        module: "network",
+        tab: "dns",
+        tag: "DNS_RECORDS",
+        fields: &[
+            "/zone/cf/records",
+            "/zone/names",
+            "/zone/elsewhere",
+            "/zone/leftovers",
+            "/zone/mail",
+            "/zone/unclassified",
+            "/zone/tally",
+            "/zone/changed",
+            "/zone/lanOnly",
+            "/zone/drift/tunnelWithoutApp",
+            "/zone/note",
+            "/lan",
+        ],
+        source: "cloudflare",
+        // Each record's age, in seconds, read a moment apart.
+        moves: &[
+            ("/zone/names", 60.0),
+            ("/zone/elsewhere", 60.0),
+            ("/zone/leftovers", 60.0),
+            ("/zone/mail", 60.0),
+            ("/zone/unclassified", 60.0),
+            ("/zone/changed", 60.0),
+        ],
+        fill: |data, path| Box::pin(cloudflare::records(data, path)),
+    },
+    Spec {
+        id: "network.dns.zone",
+        module: "network",
+        tab: "dns",
+        tag: "DNS_ZONE",
+        fields: &["/zone/cf/status", "/zone/cf/plan", "/zone/cf/createdAgo"],
+        source: "cloudflare",
+        moves: &[("/zone/cf/createdAgo", 60.0)],
+        fill: |data, path| Box::pin(cloudflare::zone(data, path)),
+    },
+    Spec {
+        id: "network.dns.dnssec",
+        module: "network",
+        tab: "dns",
+        tag: "DNS_DNSSEC",
+        fields: &["/zone/cf/dnssec"],
+        source: "cloudflare",
+        moves: &[],
+        fill: |data, path| Box::pin(cloudflare::dnssec(data, path)),
+    },
+    Spec {
+        id: "network.general.wan",
+        module: "network",
+        tab: "general",
+        tag: "GENERAL_WAN",
+        fields: &["/router/wan", "/router/wanError"],
+        source: "cloudflare",
+        moves: &[],
+        fill: |data, path| Box::pin(cloudflare::wan(data, path)),
+    },
+    Spec {
+        id: "network.wireguard.tunnel",
+        module: "network",
+        tab: "wireguard",
+        tag: "INBOUND_TUNNEL",
+        fields: &[
+            "/tunnel/version",
+            "/tunnel/gap",
+            "/tunnel/status",
+            "/tunnel/connections",
+            "/tunnel/originIp",
+            "/tunnel/edges",
+            "/tunnel/heldForSeconds",
+            "/tunnel/cfError",
+            "/ddns/actual",
+        ],
+        source: "cloudflare+feed",
+        moves: &[("/tunnel/heldForSeconds", 60.0)],
+        fill: |data, path| Box::pin(cloudflare::tunnel(data, path)),
+    },
+    Spec {
+        id: "network.wireguard.ingress",
+        module: "network",
+        tab: "wireguard",
+        tag: "INBOUND_INGRESS",
+        fields: &["/tunnel/published"],
+        source: "cloudflare",
+        moves: &[],
+        fill: |data, path| Box::pin(cloudflare::ingress(data, path)),
     },
     Spec {
         id: "network.proxy.traefik",
@@ -1063,7 +1160,9 @@ mod tests {
                 "host",
                 "services",
                 "services+feed",
-                "metrics+services"
+                "metrics+services",
+                "cloudflare",
+                "cloudflare+feed"
             ]
             .contains(&spec.source));
         }

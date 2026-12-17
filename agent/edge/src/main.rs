@@ -1,6 +1,7 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
 mod actions;
+mod cloudflare;
 mod daily;
 mod diagnostics;
 mod feed;
@@ -51,6 +52,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-services") {
         return UnixStream::connect(services::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-cloudflare") {
+        return UnixStream::connect(cloudflare::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-feeds") {
         return feed::live::check();
     }
@@ -71,6 +75,7 @@ fn main() -> io::Result<()> {
                 | "--feed-reader"
                 | "--host-reader"
                 | "--services-reader"
+                | "--cloudflare-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -92,6 +97,8 @@ fn main() -> io::Result<()> {
             host::daemon()
         } else if role.as_deref() == Some("--services-reader") {
             services::daemon()
+        } else if role.as_deref() == Some("--cloudflare-reader") {
+            cloudflare::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {
