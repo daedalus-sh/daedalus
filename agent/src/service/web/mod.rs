@@ -4,6 +4,7 @@ pub(super) mod daily;
 mod dispatch;
 mod feeds;
 pub(super) mod machines;
+pub(super) mod nodes;
 mod operations;
 mod reports;
 mod routes;

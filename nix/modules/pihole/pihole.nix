@@ -202,6 +202,14 @@ in
           prep = "DHCP_HOSTS=$(cat ${config.sops.secrets."pihole-dhcp-hosts".path})";
           content = "$DHCP_HOSTS";
         });
+    # The controller answers the machine reads beside Node (wave 6.3.2) and
+    # names a household machine from the same render; it runs as the
+    # operator, the render's owner.
+    systemd.services.daedalus-controller.environment =
+      lib.mkIf (config.fleet.modules.daedalus.enable && haveReservations)
+        {
+          DAEDALUS_CONTROLLER_DHCP_HOSTS = "/run/pihole-daedalus/hosts";
+        };
 
     fleet.inboundSockets = {
       dns-tcp.port = 53;

@@ -47,8 +47,26 @@ pub(in crate::service) fn provide(api: Option<Arc<Api>>) {
     });
 }
 
+/// In tests, what the handlers read instead of the controller's API and the
+/// mirror's store: canned answers by method, and a store file of their own.
+#[cfg(test)]
+pub(super) type Answer = Box<dyn Fn(&ApiRequest) -> Result<Box<RawValue>, ApiError> + Send + Sync>;
+#[cfg(test)]
+pub(super) struct Fake {
+    pub(super) answer: Answer,
+    pub(super) store: PathBuf,
+}
+#[cfg(test)]
+tokio::task_local! {
+    pub(super) static FAKE: Fake;
+}
+
 /// One API method, on a blocking thread (the registry takes locks).
-async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, ApiError>, OpError> {
+pub(super) async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, ApiError>, OpError> {
+    #[cfg(test)]
+    if let Ok(answer) = FAKE.try_with(|f| (f.answer)(&request)) {
+        return Ok(answer);
+    }
     let api = SOURCES
         .get()
         .and_then(|s| s.api.clone())
@@ -61,7 +79,7 @@ async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, ApiError>, Op
 // ── actions.get ─────────────────────────────────────────────────────────────
 
 /// `NODE_ID` in `app/src/lib/contract/fields.ts`, as the API checks it too.
-fn node_id(id: &str) -> bool {
+pub(super) fn node_id(id: &str) -> bool {
     crate::api::wire::valid_node_id(id)
 }
 
@@ -91,9 +109,7 @@ pub(super) async fn provider_action(value: Value) -> Reply {
     }
     let In { machine, request } = input(value)?;
     // `nonBlankField`: JavaScript's `trim`, which also strips U+FEFF.
-    let blank = request
-        .chars()
-        .all(|c| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
+    let blank = request.chars().all(js_space);
     if !node_id(&machine) || blank {
         return Err(OpError::Invalid);
     }
@@ -113,6 +129,11 @@ fn action(answer: Result<Box<RawValue>, ApiError>) -> Reply {
     answer.map_err(|_| OpError::Failed)
 }
 
+/// What JavaScript's `trim` strips: White_Space but U+0085, and U+FEFF.
+pub(super) fn js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
 // ── santree.status ──────────────────────────────────────────────────────────
 
 /// `nodes.session_host` (`app/src/server/nodes.ts`, `readSessionHost`).
@@ -125,7 +146,7 @@ pub(super) async fn session_host(value: Value) -> Reply {
 /// `sessionHostLine` and `readSessionHost` (`app/src/host/session-host.ts`):
 /// null where the box has no session host, a line saying why when the
 /// controller could not read it.
-fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Reply {
+pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Reply {
     #[derive(Deserialize)]
     struct Status {
         state: State,
@@ -233,7 +254,17 @@ pub(super) async fn league_history(value: Value) -> Reply {
 
 /// `f` over the store's copy on a blocking thread, with the shared
 /// read-only connection.
-async fn with_reader(f: fn(&mut Reader) -> Reply) -> Reply {
+pub(super) async fn with_reader<T: Send + 'static>(
+    f: impl FnOnce(&mut Reader) -> Result<T, OpError> + Send + 'static,
+) -> Result<T, OpError> {
+    #[cfg(test)]
+    if let Ok(file) = FAKE.try_with(|f| f.store.clone()) {
+        return tokio::task::spawn_blocking(move || {
+            f(&mut Reader::open(&file).map_err(|_| OpError::Failed)?)
+        })
+        .await
+        .map_err(|_| OpError::Failed)?;
+    }
     let sources = SOURCES.get().ok_or(OpError::Failed)?;
     let file = sources.store.clone().ok_or(OpError::Failed)?;
     tokio::task::spawn_blocking(move || {
@@ -287,15 +318,15 @@ impl JsObject {
     }
 }
 
-fn s16(s: &str) -> Vec<u16> {
+pub(super) fn s16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
-fn member<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
+pub(super) fn member<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
     let key = s16(key);
     fields.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
 }
 /// `obj[key] = value` on a parsed object: in place when present, else last.
-fn assign(fields: &mut Vec<(Vec<u16>, J)>, key: &str, value: J) {
+pub(super) fn assign(fields: &mut Vec<(Vec<u16>, J)>, key: &str, value: J) {
     let key = s16(key);
     match fields.iter_mut().find(|(k, _)| *k == key) {
         Some(slot) => slot.1 = value,
@@ -313,7 +344,7 @@ fn property_key(v: &J) -> Option<String> {
 }
 /// `Date.prototype.toISOString` of a `timestamptz` as `to_jsonb` writes it,
 /// which postgres-js hands over as a `Date`: to the millisecond, truncated.
-fn iso(text: &str) -> Option<String> {
+pub(super) fn iso(text: &str) -> Option<String> {
     let t = chrono::DateTime::parse_from_rfc3339(text).ok()?;
     Some(
         t.with_timezone(&chrono::Utc)
@@ -321,7 +352,7 @@ fn iso(text: &str) -> Option<String> {
             .to_string(),
     )
 }
-fn micros(text: &str) -> Option<i64> {
+pub(super) fn micros(text: &str) -> Option<i64> {
     Some(
         chrono::DateTime::parse_from_rfc3339(text)
             .ok()?

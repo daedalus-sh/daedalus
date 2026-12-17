@@ -83,7 +83,14 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("claude.action", super::machines::claude_action_entry),
     ("league.history", super::machines::league_history_entry),
     ("nodes.session_host", super::machines::session_host_entry),
-    ("providers.provider_action", super::machines::provider_action_entry),
+    (
+        "providers.provider_action",
+        super::machines::provider_action_entry,
+    ),
+    ("machines.machine_nodes", super::nodes::machine_nodes_entry),
+    ("machine.list", super::nodes::machine_list_entry),
+    ("claude.node_claude", super::nodes::node_claude_entry),
+    ("nodes.nodes_change", super::nodes::nodes_change_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
@@ -123,7 +130,8 @@ pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) ->
         Ok(body)
             if body == legacy
                 || on_their_clocks(id, &body, legacy)
-                || super::machines::own_fields(id, &body, legacy) =>
+                || super::machines::own_fields(id, &body, legacy)
+                || super::nodes::own_fields(id, &body, legacy) =>
         {
             "match"
         }

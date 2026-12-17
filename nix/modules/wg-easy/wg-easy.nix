@@ -226,6 +226,11 @@ in
     fleet.networkRuns.wg-easy.attachments = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
     fleet.networkRuns.app-daedalus.attachments = lib.mkIf controlPlane [ "wg-easy-api" ];
     fleet.internalBridges = lib.optional controlPlane "wg-easy-api";
+    # Whether the app can make a phone's tunnel (lib/dashboard/machines.ts
+    # `canPair`), for the controller's answer beside the app's.
+    systemd.services.daedalus-controller.environment = lib.mkIf controlPlane {
+      DAEDALUS_CONTROLLER_CAN_PAIR = if config.fleet.podman.hostAlias != "" then "1" else "0";
+    };
 
     # What the control plane reads (the header): where the API is, the file
     # with the Basic credentials, and where the tunnel's host ports land.

@@ -1,0 +1,1454 @@
+//! Area 6.3's reads over the `nodes` table, answered beside Node (wave
+//! 6.3.2) from the passive copy the history mirror keeps of that table
+//! (`service/history.rs`, captured like the game tables) and the
+//! controller's own word, asked in-process through the verbs Node asks over
+//! the socket.
+//!
+//! | operation                 | Node                               | here                                                  |
+//! |---------------------------|------------------------------------|-------------------------------------------------------|
+//! | `machines.machine_nodes`  | `listNodes`, approved only         | the copy, `nodes.list`                                |
+//! | `machine.list`            | `loadMachines`                     | the copy, `nodes.list`, `system.info`, `santree.status`, the export |
+//! | `claude.node_claude`      | `loadNodeClaude`                   | the copy, `nodes.get`, `nodes.claude`, `nodes.claude_roster` |
+//! | `nodes.nodes_change`      | `nodesChange` (host/apply-flow.ts) | the copy, site/nodes.json, the export                 |
+//!
+//! A row is rebuilt as `lib/repo/nodes.ts` `row()` builds it, from the
+//! image `to_jsonb` wrote: timestamps as postgres-js hands them over (a
+//! `Date`, to the millisecond), `policy` and `device` as `JSON.parse` reads
+//! jsonb's text. Rows are listed in Node's order, `first_seen_at` then `id`.
+//!
+//! Known differences, kept: `localeCompare` is ICU's; the label order here
+//! is its root collation for ASCII (spaces and punctuation, then digits,
+//! then letters without case, lower case first on a tie), code points
+//! beyond. `nodesChange` walks the approved rows in the heap's order, which
+//! no read can know; here it is `first_seen_at` then `id`, so the words of a
+//! change that names several machines can come in another order. Node keeps
+//! the last good copy of an export it later cannot decode; here such a file
+//! is read as Node reads it the first time (as `feeds.rs`).
+use super::feeds::snapshot;
+use super::machines::{
+    call, iso, js_space, member, micros, node_id, s16, session_host_line, with_reader,
+};
+use super::operations::{input, OpError, Reply};
+use super::reports::{date_parse, number, parse, stringify, J};
+use crate::api::wire::{ApiRequest, NodeGet, NodeId};
+use crate::ipc::rpc::{ApiError, ErrorCode};
+use daedalus_controller_core::nodes_file::slug;
+use daedalus_store::history::read::{Field, Reader};
+use daedalus_store::history::Table;
+use serde::Deserialize;
+use serde_json::{value::RawValue, Value};
+use sha2::{Digest, Sha256};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+/// Where these reads find what is not the copy nor the API: the
+/// configuration checkout's `site/`, the host's export, the household's
+/// reservations, and whether the app can pair a phone.
+pub(super) struct Env {
+    pub(super) site: Option<PathBuf>,
+    pub(super) export: Option<PathBuf>,
+    /// The render the app mounts as `DHCP_HOSTS_PATH`.
+    pub(super) dhcp: Option<PathBuf>,
+    /// The app binds a wg-easy and knows where its ports land.
+    pub(super) can_pair: bool,
+}
+impl Env {
+    fn of(ctx: &super::operations::Context) -> Self {
+        Self {
+            site: std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from),
+            export: ctx.export.clone(),
+            dhcp: std::env::var_os("DAEDALUS_CONTROLLER_DHCP_HOSTS").map(PathBuf::from),
+            can_pair: std::env::var("DAEDALUS_CONTROLLER_CAN_PAIR").as_deref() == Ok("1"),
+        }
+    }
+}
+
+// ── the rows ────────────────────────────────────────────────────────────────
+
+/// One `nodes` row as postgres-js hands it to Node.
+#[derive(Clone, Debug)]
+pub(super) struct NodeRec {
+    pub(super) id: String,
+    public_key: String,
+    pub(super) state: String,
+    pub(super) hostname: String,
+    pub(super) os: String,
+    arch: J,
+    agent_version: J,
+    mac: Option<String>,
+    lan_ip: J,
+    first_seen: (i64, String),
+    last_seen_ms: f64,
+    approved_at: J,
+    approved_by: J,
+    revoked_at: J,
+    /// The jsonb column as `JSON.parse` reads its text.
+    pub(super) policy: J,
+    policy_changed_by: J,
+    policy_changed_at: J,
+    device: J,
+}
+
+fn text(v: Option<&J>) -> Option<String> {
+    match v? {
+        J::Str(s) => String::from_utf16(s).ok(),
+        _ => None,
+    }
+}
+fn nullable_text(v: Option<&J>) -> Option<J> {
+    match v? {
+        J::Null => Some(J::Null),
+        J::Str(s) => Some(J::Str(s.clone())),
+        _ => None,
+    }
+}
+/// A `timestamptz` column: `toISOString()` of the `Date`, or null.
+fn date(v: Option<&J>) -> Option<J> {
+    match v? {
+        J::Null => Some(J::Null),
+        J::Str(s) => Some(J::Str(s16(&iso(&String::from_utf16(s).ok()?)?))),
+        _ => None,
+    }
+}
+fn jstr(s: &str) -> J {
+    J::Str(s16(s))
+}
+fn obj(fields: Vec<(&str, J)>) -> J {
+    J::Obj(fields.into_iter().map(|(k, v)| (s16(k), v)).collect())
+}
+/// `Date.prototype.toISOString` of a time value in milliseconds.
+fn iso_ms(ms: f64) -> Option<String> {
+    let t = chrono::DateTime::from_timestamp_millis(ms as i64)?;
+    Some(t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+}
+
+impl NodeRec {
+    fn of_image(image: &str) -> Option<Self> {
+        let J::Obj(f) = parse(image)? else {
+            return None;
+        };
+        let at = |k: &str| member(&f, k);
+        let first = text(at("first_seen_at"))?;
+        let last = text(at("last_seen_at"))?;
+        Some(Self {
+            id: text(at("id"))?,
+            public_key: text(at("public_key"))?,
+            state: text(at("state"))?,
+            hostname: text(at("hostname"))?,
+            os: text(at("os"))?,
+            arch: nullable_text(at("arch"))?,
+            agent_version: nullable_text(at("agent_version"))?,
+            mac: match at("mac")? {
+                J::Null => None,
+                v => Some(text(Some(v))?),
+            },
+            lan_ip: nullable_text(at("lan_ip"))?,
+            first_seen: (micros(&first)?, iso(&first)?),
+            // `getTime()`: whole milliseconds, as the `Date` holds them.
+            last_seen_ms: micros(&last)?.div_euclid(1000) as f64,
+            approved_at: date(at("approved_at"))?,
+            approved_by: nullable_text(at("approved_by"))?,
+            revoked_at: date(at("revoked_at"))?,
+            policy: at("policy")?.clone(),
+            policy_changed_by: nullable_text(at("policy_changed_by"))?,
+            policy_changed_at: date(at("policy_changed_at"))?,
+            device: at("device")?.clone(),
+        })
+    }
+}
+
+/// Every row of the copy, in `listNodes`' order. A copy the mirror has not
+/// seeded yet is a failure, never an empty table.
+pub(super) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
+    let read = reader.read(|view| {
+        let mut rows = vec![];
+        view.rows(Table::Nodes, &[Field::Json("$")], |v| {
+            let image = v[0].as_deref().ok_or_else(|| anyhow::anyhow!("nodes"))?;
+            rows.push(NodeRec::of_image(image).ok_or_else(|| anyhow::anyhow!("nodes"))?);
+            Ok(())
+        })?;
+        Ok(rows)
+    });
+    let mut rows = match read {
+        Ok(Some((_, rows))) => rows,
+        _ => return Err(OpError::Failed),
+    };
+    rows.sort_by(|a, b| {
+        a.first_seen
+            .0
+            .cmp(&b.first_seen.0)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    Ok(rows)
+}
+
+/// The rows, read on the store's thread.
+pub(super) async fn rows() -> Result<Vec<NodeRec>, OpError> {
+    with_reader(all_rows).await
+}
+
+// ── the household's reservations (host/dhcp-hosts.ts) ───────────────────────
+
+/// `householdMacs`: the MACs the household's DHCP reservations name,
+/// lowercased, from the render the app mounts as `DHCP_HOSTS_PATH`; empty
+/// when there is no file to read.
+async fn household(env: &Env) -> HashSet<String> {
+    let Some(path) = &env.dhcp else {
+        return HashSet::new();
+    };
+    match tokio::fs::read(path).await {
+        Ok(bytes) => macs_of(&String::from_utf8_lossy(&bytes)),
+        Err(_) => HashSet::new(),
+    }
+}
+/// `macsOf`: every comma-separated field of every line that is a MAC.
+pub(super) fn macs_of(text: &str) -> HashSet<String> {
+    let mac = |f: &str| {
+        let b = f.as_bytes();
+        b.len() == 17
+            && b.iter().enumerate().all(|(i, c)| {
+                if i % 3 == 2 {
+                    *c == b':'
+                } else {
+                    c.is_ascii_digit() || (b'a'..=b'f').contains(c)
+                }
+            })
+    };
+    let mut out = HashSet::new();
+    for raw in text.split('\n') {
+        let line = raw.trim_matches(js_space);
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        for field in line.split(',') {
+            let f = field.trim_matches(js_space).to_lowercase();
+            if mac(&f) {
+                out.insert(f);
+            }
+        }
+    }
+    out
+}
+
+/// `fingerprintOf` (host/enroll.ts): the SHA-256 of the key's bytes, in
+/// colon-separated groups of four hex digits. `Buffer.from(hex, 'hex')`
+/// stops at the first pair that is not hex.
+pub(super) fn fingerprint(public_key: &str) -> String {
+    let bytes: Vec<u8> = public_key
+        .as_bytes()
+        .chunks_exact(2)
+        .map_while(|p| {
+            let pair = std::str::from_utf8(p).ok()?;
+            pair.bytes()
+                .all(|c| c.is_ascii_hexdigit())
+                .then(|| u8::from_str_radix(pair, 16).ok())?
+        })
+        .collect();
+    let hex = hex::encode(Sha256::digest(&bytes));
+    hex.as_bytes()
+        .chunks(4)
+        .map(|c| std::str::from_utf8(c).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+// ── JavaScript's view of a value ────────────────────────────────────────────
+
+pub(super) fn truthy(v: Option<&J>) -> bool {
+    match v {
+        None | Some(J::Null) => false,
+        Some(J::Bool(b)) => *b,
+        Some(J::Num(n)) => *n != 0.0 && !n.is_nan(),
+        Some(J::Str(s)) => !s.is_empty(),
+        Some(J::Arr(_) | J::Obj(_)) => true,
+    }
+}
+/// `String(v)` for what a template literal holds; None for what this read
+/// does not render (an array or an object).
+pub(super) fn js_string(v: &J) -> Option<String> {
+    match v {
+        J::Null => Some("null".into()),
+        J::Bool(b) => Some(b.to_string()),
+        J::Num(n) => Some(number(*n)),
+        J::Str(s) => String::from_utf16(s).ok(),
+        J::Arr(_) | J::Obj(_) => None,
+    }
+}
+/// `v?.[key]`: a member of an object; nothing for anything else.
+pub(super) fn prop<'a>(v: Option<&'a J>, key: &str) -> Option<&'a J> {
+    match v? {
+        J::Obj(f) => member(f, key),
+        _ => None,
+    }
+}
+/// `a ?? b`.
+fn or<'a>(a: Option<&'a J>, b: &'a J) -> &'a J {
+    match a {
+        None | Some(J::Null) => b,
+        Some(v) => v,
+    }
+}
+
+/// `netNameOf`: the policy's label, else the hostname's slug.
+pub(super) fn net_name(n: &NodeRec) -> J {
+    match prop(Some(&n.policy), "name") {
+        None | Some(J::Null) => jstr(&slug(&n.hostname)),
+        Some(v) => v.clone(),
+    }
+}
+
+/// `row()` (lib/repo/nodes.ts): one decided machine, with the controller's
+/// word joined in. `seen` is null when the controller could not be asked.
+fn node_row(
+    n: &NodeRec,
+    household: &HashSet<String>,
+    seen: Option<&HashMap<String, J>>,
+    now_ms: f64,
+) -> Result<J, OpError> {
+    let s = seen.and_then(|m| m.get(&n.id));
+    let policy = match &n.policy {
+        J::Null => obj(vec![]),
+        p => p.clone(),
+    };
+    // `policy.displayName?.trim() || n.hostname`.
+    let name = match prop(Some(&policy), "displayName") {
+        None | Some(J::Null) => n.hostname.clone(),
+        Some(J::Str(d)) => {
+            let d = String::from_utf16(d).map_err(|_| OpError::Failed)?;
+            match d.trim_matches(js_space) {
+                "" => n.hostname.clone(),
+                t => t.to_owned(),
+            }
+        }
+        Some(_) => return Err(OpError::Failed),
+    };
+    let heard = match prop(s, "last_seen") {
+        Some(J::Str(t)) => String::from_utf16(t)
+            .ok()
+            .as_deref()
+            .and_then(date_parse)
+            .unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    };
+    let last_seen = n
+        .last_seen_ms
+        .max(if heard.is_finite() { heard } else { 0.0 });
+    let device = match &n.device {
+        J::Null => J::Null,
+        J::Obj(f) => {
+            let mut f = f.clone();
+            let accessories = or(member(&f, "accessories"), &J::Arr(vec![])).clone();
+            super::machines::assign(&mut f, "accessories", accessories);
+            J::Obj(f)
+        }
+        _ => return Err(OpError::Failed),
+    };
+    Ok(obj(vec![
+        ("id", jstr(&n.id)),
+        ("publicKey", jstr(&n.public_key)),
+        ("fingerprint", jstr(&fingerprint(&n.public_key))),
+        ("state", jstr(&n.state)),
+        ("hostname", jstr(&n.hostname)),
+        ("name", jstr(&name)),
+        ("netName", net_name(n)),
+        (
+            "namedByHousehold",
+            J::Bool(
+                n.mac
+                    .as_ref()
+                    .is_some_and(|m| household.contains(&m.to_lowercase())),
+            ),
+        ),
+        ("os", jstr(&n.os)),
+        ("arch", n.arch.clone()),
+        (
+            "agentVersion",
+            or(prop(s, "agent_version"), &n.agent_version).clone(),
+        ),
+        ("mac", n.mac.as_deref().map_or(J::Null, jstr)),
+        ("lanIp", or(prop(s, "lan_ip"), &n.lan_ip).clone()),
+        ("firstSeenAt", jstr(&n.first_seen.1)),
+        (
+            "lastSeenAt",
+            jstr(&iso_ms(last_seen).ok_or(OpError::Failed)?),
+        ),
+        ("approvedAt", n.approved_at.clone()),
+        ("approvedBy", n.approved_by.clone()),
+        ("revokedAt", n.revoked_at.clone()),
+        ("policy", policy),
+        ("policyChangedBy", n.policy_changed_by.clone()),
+        ("policyChangedAt", n.policy_changed_at.clone()),
+        (
+            "connected",
+            match seen {
+                None => J::Null,
+                Some(_) => J::Bool(matches!(prop(s, "connected"), Some(J::Bool(true)))),
+            },
+        ),
+        ("claude", or(prop(s, "claude"), &J::Null).clone()),
+        ("lastSeenAgo", J::Num((now_ms - last_seen) / 1000.0)),
+        ("light", J::Bool(light(&n.os))),
+        ("device", device),
+    ]))
+}
+pub(super) fn light(os: &str) -> bool {
+    matches!(os, "ios" | "ipados")
+}
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+fn json(raw: &RawValue) -> Result<J, OpError> {
+    parse(raw.get()).ok_or(OpError::Failed)
+}
+fn reply(v: &J) -> Reply {
+    RawValue::from_string(stringify(Some(v))).map_err(|_| OpError::Failed)
+}
+
+/// A summary in the order Node's wire decoder rebuilds it (`nodeSummaryShape`
+/// in wire.ts): `kind` after `claude`, where the agent writes it after
+/// `state`. A pending machine's summary reaches the page as decoded.
+fn node_order(s: J) -> J {
+    let J::Obj(mut fields) = s else { return s };
+    if let Some(k) = fields.iter().position(|(key, _)| *key == s16("kind")) {
+        let kind = fields.remove(k);
+        let at = fields
+            .iter()
+            .position(|(key, _)| *key == s16("claude"))
+            .map_or(fields.len(), |c| c + 1);
+        fields.insert(at, kind);
+    }
+    J::Obj(fields)
+}
+
+/// `nodes.list`'s machines, or the controller's message when it could not
+/// be asked.
+async fn controller_list() -> Result<Result<Vec<J>, String>, OpError> {
+    Ok(match call(ApiRequest::NodesList).await? {
+        Ok(raw) => match prop(Some(&json(&raw)?), "nodes") {
+            Some(J::Arr(list)) => Ok(list.iter().cloned().map(node_order).collect()),
+            _ => return Err(OpError::Failed),
+        },
+        Err(e) => Err(e.msg),
+    })
+}
+fn by_id(list: &[J]) -> HashMap<String, J> {
+    list.iter()
+        .filter_map(|s| Some((text(prop(Some(s), "id"))?, s.clone())))
+        .collect()
+}
+
+/// `listNodes(ctx, seen)`: every decided machine.
+async fn list_nodes(env: &Env, seen: Option<&[J]>) -> Result<Vec<J>, OpError> {
+    let (rows, household) = (rows().await?, household(env).await);
+    let seen = seen.map(by_id);
+    let now = now_ms();
+    rows.iter()
+        .map(|n| node_row(n, &household, seen.as_ref(), now))
+        .collect()
+}
+
+// ── machines.machine_nodes ──────────────────────────────────────────────────
+
+/// `fetchMachineNodesFn`: every approved node, as the pickers offer them.
+pub(super) async fn machine_nodes(env: &Env, value: Value) -> Reply {
+    let () = input(value)?;
+    let seen = controller_list().await?.ok();
+    let list = list_nodes(env, seen.as_deref()).await?;
+    let approved = list
+        .into_iter()
+        .filter(|n| matches!(prop(Some(n), "state"), Some(J::Str(s)) if *s == s16("approved")))
+        .collect();
+    reply(&J::Arr(approved))
+}
+
+// ── machine.list (lib/dashboard/machines.ts) ────────────────────────────────
+
+/// Latin letters with a diacritic, and the letter ICU's root collation
+/// weighs them as at the primary level (the accent is the secondary level).
+const FOLD: &[(&str, char)] = &[
+    ("àáâãäåāăą", 'a'),
+    ("çćĉċč", 'c'),
+    ("ďđ", 'd'),
+    ("èéêëēĕėęě", 'e'),
+    ("ĝğġģ", 'g'),
+    ("ĥħ", 'h'),
+    ("ìíîïĩīĭįı", 'i'),
+    ("ĵ", 'j'),
+    ("ķ", 'k'),
+    ("ĺļľŀł", 'l'),
+    ("ñńņň", 'n'),
+    ("òóôõöøōŏő", 'o'),
+    ("ŕŗř", 'r'),
+    ("śŝşš", 's'),
+    ("ţťŧ", 't'),
+    ("ùúûüũūŭůűų", 'u'),
+    ("ŵ", 'w'),
+    ("ýÿŷ", 'y'),
+    ("źżž", 'z'),
+];
+/// A letter's base and whether it carried an accent.
+fn fold(c: char) -> (char, bool) {
+    let lower = c.to_lowercase().next().unwrap_or(c);
+    FOLD.iter()
+        .find(|(set, _)| set.contains(lower))
+        .map_or((lower, false), |(_, base)| (*base, true))
+}
+/// A primary weight under ICU's root collation, for the characters a
+/// machine's name holds: spaces and punctuation, then digits, then letters
+/// without case; anything else by its code point, after them.
+fn primary(c: char) -> (u8, u32) {
+    const PUNCT: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+    let (base, _) = fold(c);
+    if let Some(i) = PUNCT.find(c) {
+        (0, i as u32)
+    } else if c.is_ascii_digit() {
+        (1, c as u32)
+    } else if base.is_ascii_alphabetic() {
+        (2, base as u32)
+    } else {
+        (3, base as u32)
+    }
+}
+/// `a.localeCompare(b)` (ICU's root collation, approximated): primary
+/// weights first, then unaccented before accented, then lower case before
+/// upper.
+pub(super) fn locale_cmp(a: &str, b: &str) -> Ordering {
+    let p = |s: &str| s.chars().map(primary).collect::<Vec<_>>();
+    let accents = |s: &str| s.chars().map(|c| fold(c).1).collect::<Vec<_>>();
+    let case = |s: &str| s.chars().map(char::is_uppercase).collect::<Vec<_>>();
+    p(a).cmp(&p(b))
+        .then_with(|| accents(a).cmp(&accents(b)))
+        .then_with(|| case(a).cmp(&case(b)))
+}
+
+/// `controllerView`: where machines dial the controller, from `system.info`.
+async fn controller_view() -> Result<J, OpError> {
+    let info = match call(ApiRequest::SystemInfo).await? {
+        Ok(raw) => json(&raw)?,
+        Err(e) => {
+            return Ok(obj(vec![
+                ("reachable", J::Bool(false)),
+                ("error", jstr(&e.msg)),
+            ]))
+        }
+    };
+    let field = |k: &str| prop(Some(&info), k).cloned().ok_or(OpError::Failed);
+    match prop(Some(&info), "controller") {
+        Some(J::Null) | None => {
+            let mode = js_string(&field("mode")?).ok_or(OpError::Failed)?;
+            Ok(obj(vec![
+                ("reachable", J::Bool(false)),
+                (
+                    "error",
+                    jstr(&format!("the agent on the box runs as {mode}")),
+                ),
+            ]))
+        }
+        Some(c) => {
+            let address = match prop(Some(c), "advertise") {
+                Some(J::Arr(a)) => a.first().cloned().unwrap_or(J::Null),
+                _ => return Err(OpError::Failed),
+            };
+            Ok(obj(vec![
+                ("reachable", J::Bool(true)),
+                ("version", field("version")?),
+                ("address", address),
+                (
+                    "fingerprint",
+                    prop(Some(c), "fingerprint")
+                        .cloned()
+                        .ok_or(OpError::Failed)?,
+                ),
+                (
+                    "rotation",
+                    prop(Some(c), "rotation").cloned().ok_or(OpError::Failed)?,
+                ),
+            ]))
+        }
+    }
+}
+
+/// `lanDomain` (host/providers/fleet.ts) over `networkFacts`: the export's
+/// `lanDomain`, `lan` when it is empty or the file does not decode.
+pub(super) async fn lan_domain(export: Option<&std::path::Path>) -> String {
+    let decoded = match export {
+        Some(dir) => snapshot(&dir.join("network.json"), Some(&[1.0]), network_facts).await,
+        None => None,
+    };
+    match decoded {
+        Some(d) if !d.is_empty() => d,
+        _ => "lan".into(),
+    }
+}
+/// The `network.json` decoder (host/contract/domains/network.ts): the whole
+/// shape must hold for its `lanDomain` to be read.
+fn network_facts(v: Option<&Value>) -> Option<String> {
+    let o = v?.as_object()?;
+    let optional = |k: &str, check: &dyn Fn(&Value) -> bool| o.get(k).is_none_or(check);
+    let strs = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    let hosts = |v: &Value| {
+        v.as_array().is_some_and(|a| {
+            a.iter().all(|h| {
+                h.as_object().is_some_and(|h| {
+                    h.get("ip").is_some_and(Value::is_string)
+                        && h.get("host").is_some_and(Value::is_string)
+                })
+            })
+        })
+    };
+    let dhcp = |v: &Value| {
+        v.as_object().is_some_and(|d| {
+            d.get("active").is_none_or(Value::is_boolean)
+                && ["router", "start", "end", "leaseTime"]
+                    .iter()
+                    .all(|k| d.get(*k).is_none_or(Value::is_string))
+        })
+    };
+    let ok = optional("lanDomain", &Value::is_string)
+        && optional("lanHosts", &hosts)
+        && optional("dnsUpstreams", &strs)
+        && optional("dhcp", &dhcp);
+    ok.then(|| {
+        o.get("lanDomain")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .into()
+    })
+}
+
+/// `machine.list` (`fetchMachinesFn`, `loadMachines`): Settings ›
+/// Machines' cards.
+pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
+    let () = input(value)?;
+    let listed = controller_list().await?;
+    let (seen, list_error) = match &listed {
+        Ok(list) => (list.as_slice(), J::Null),
+        Err(msg) => (&[][..], jstr(msg)),
+    };
+    let rows = list_nodes(env, listed.as_ref().ok().map(Vec::as_slice)).await?;
+    let domain = lan_domain(env.export.as_deref()).await;
+    let view = controller_view().await?;
+    let session = json(&session_host_line(call(ApiRequest::SantreeStatus).await?)?)?;
+
+    // `joinMachines`: the decided rows, then every key waiting with no row.
+    let decided: HashSet<String> = rows
+        .iter()
+        .filter_map(|n| text(prop(Some(n), "id")))
+        .collect();
+    struct Machine {
+        node: Option<J>,
+        pending: Option<J>,
+    }
+    let mut machines: Vec<Machine> = rows
+        .into_iter()
+        .map(|node| Machine {
+            node: Some(node),
+            pending: None,
+        })
+        .chain(
+            seen.iter()
+                .filter(|s| {
+                    matches!(prop(Some(s), "state"), Some(J::Str(v)) if *v == s16("pending"))
+                        && !text(prop(Some(s), "id")).is_some_and(|id| decided.contains(&id))
+                })
+                .map(|s| Machine {
+                    node: None,
+                    pending: Some(s.clone()),
+                }),
+        )
+        .collect();
+    let label = |m: &Machine| -> String {
+        let pick = [
+            prop(m.node.as_ref(), "name"),
+            prop(m.pending.as_ref(), "hostname"),
+            prop(m.pending.as_ref(), "id"),
+        ];
+        pick.into_iter()
+            .flatten()
+            .find(|v| !matches!(v, J::Null))
+            .and_then(js_string)
+            .unwrap_or_default()
+    };
+    let rank = |m: &Machine| match prop(m.node.as_ref(), "state").and_then(js_string) {
+        None => 0,
+        Some(s) => match s.as_str() {
+            "pending" => 0,
+            "approved" => 1,
+            "revoked" => 2,
+            _ => 9,
+        },
+    };
+    machines.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| locale_cmp(&label(a), &label(b)))
+    });
+    let by = by_id(seen);
+    let cards = machines
+        .into_iter()
+        .map(|m| {
+            let mut status = J::Null;
+            let mut shape = J::Null;
+            if let Some(node) = &m.node {
+                let s = text(prop(Some(node), "id")).and_then(|id| by.get(&id));
+                let approved =
+                    matches!(prop(Some(node), "state"), Some(J::Str(v)) if *v == s16("approved"));
+                if let (true, true, Some(s)) = (approved, truthy(prop(Some(node), "connected")), s)
+                {
+                    status = prop(Some(s), "status").cloned().unwrap_or(J::Null);
+                    let (form, model) = (prop(Some(s), "form"), prop(Some(s), "model"));
+                    if !(matches!(form, Some(J::Null)) && matches!(model, Some(J::Null))) {
+                        shape = obj(vec![
+                            ("form", form.cloned().unwrap_or(J::Null)),
+                            ("model", model.cloned().unwrap_or(J::Null)),
+                        ]);
+                    }
+                }
+            }
+            obj(vec![
+                ("node", m.node.unwrap_or(J::Null)),
+                ("pending", m.pending.unwrap_or(J::Null)),
+                ("status", status),
+                ("shape", shape),
+            ])
+        })
+        .collect();
+    let can_pair = env.can_pair;
+    reply(&obj(vec![
+        ("lanDomain", jstr(&domain)),
+        ("controller", view),
+        // Node's record of its own last desired-set call (own_fields).
+        ("sync", J::Null),
+        ("sessionHost", session),
+        ("machines", J::Arr(cards)),
+        ("listError", list_error),
+        ("canPair", J::Bool(can_pair)),
+    ]))
+}
+
+// ── claude.node_claude (lib/dashboard/node-claude.ts) ───────────────────────
+
+#[derive(Deserialize)]
+struct IdIn {
+    id: String,
+}
+
+/// `readNode`: the controller's detail of one machine, or why there is none
+/// (`answered`: the controller said so, rather than could not be asked).
+pub(super) async fn read_node(id: &str, full: bool) -> Result<(Option<J>, J, bool), OpError> {
+    Ok(
+        match call(ApiRequest::NodesGet(NodeGet {
+            id: id.into(),
+            full,
+        }))
+        .await?
+        {
+            Ok(raw) => (Some(json(&raw)?), J::Null, true),
+            Err(ApiError {
+                code: ErrorCode::NotFound,
+                ..
+            }) => (
+                None,
+                jstr("not connected, and the controller has not heard from it since it started"),
+                true,
+            ),
+            Err(e) => (None, jstr(&format!("the controller: {}", e.msg)), false),
+        },
+    )
+}
+
+/// `getNode(id, read)`: the row with what the controller said of it.
+pub(super) async fn get_node(
+    env: &Env,
+    id: &str,
+    detail: Option<&J>,
+    answered: bool,
+) -> Result<Option<J>, OpError> {
+    let (rows, household) = (rows().await?, household(env).await);
+    let Some(n) = rows.iter().find(|n| n.id == id) else {
+        return Ok(None);
+    };
+    let seen = match detail {
+        Some(d) => Some(HashMap::from([(id.to_owned(), d.clone())])),
+        None if answered => Some(HashMap::new()),
+        None => None,
+    };
+    node_row(n, &household, seen.as_ref(), now_ms()).map(Some)
+}
+
+pub(super) async fn node_claude(env: &Env, value: Value) -> Reply {
+    let IdIn { id } = input(value)?;
+    if !node_id(&id) {
+        return Err(OpError::Invalid);
+    }
+    let (detail, error, answered) = read_node(&id, false).await?;
+    let Some(node) = get_node(env, &id, detail.as_ref(), answered).await? else {
+        return reply(&J::Null);
+    };
+    let with = |status: J, report: J, report_error: J, roster: J, missing: J, error: J| {
+        obj(vec![
+            ("node", node.clone()),
+            ("status", status),
+            ("report", report),
+            ("reportError", report_error),
+            ("roster", roster),
+            ("rosterMissing", missing),
+            ("error", error),
+        ])
+    };
+    let none = |error: J| with(J::Null, J::Null, J::Null, J::Null, J::Null, error);
+    let Some(d) = detail else {
+        return reply(&none(error));
+    };
+    let status = prop(Some(&d), "status").cloned().ok_or(OpError::Failed)?;
+    if status == J::Null {
+        return reply(&none(jstr(if truthy(prop(Some(&d), "connected")) {
+            "connected, but no status has arrived yet"
+        } else {
+            "not connected"
+        })));
+    }
+    let (report, report_error) =
+        match call(ApiRequest::NodesClaude(NodeId { id: id.clone() })).await? {
+            Ok(raw) => (
+                prop(Some(&json(&raw)?), "report")
+                    .cloned()
+                    .ok_or(OpError::Failed)?,
+                J::Null,
+            ),
+            Err(e) => (J::Null, jstr(&e.msg)),
+        };
+    let (roster, missing) = match call(ApiRequest::NodesClaudeRoster(NodeId { id })).await? {
+        Ok(raw) => match prop(Some(&json(&raw)?), "roster") {
+            Some(J::Null) => (
+                J::Null,
+                jstr("the machine has not sent a roster since the controller started"),
+            ),
+            Some(r) => (r.clone(), J::Null),
+            None => return Err(OpError::Failed),
+        },
+        Err(e) => (J::Null, jstr(&e.msg)),
+    };
+    reply(&with(
+        status,
+        report,
+        report_error,
+        roster,
+        missing,
+        J::Null,
+    ))
+}
+
+// ── nodes.nodes_change (host/apply-flow.ts `nodesChange`) ───────────────────
+
+/// `JSON.stringify(v, null, 2)`.
+pub(super) fn pretty(out: &mut String, v: &J, indent: &str) {
+    let inner = format!("{indent}  ");
+    match v {
+        J::Arr(items) if !items.is_empty() => {
+            out.push_str("[\n");
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&inner);
+                pretty(out, item, &inner);
+            }
+            out.push('\n');
+            out.push_str(indent);
+            out.push(']');
+        }
+        J::Obj(fields) if !fields.is_empty() => {
+            // `stringify` orders the keys as JavaScript does; take its order.
+            let J::Obj(ordered) = parse(&stringify(Some(&J::Obj(
+                fields.iter().map(|(k, _)| (k.clone(), J::Null)).collect(),
+            ))))
+            .unwrap_or(J::Obj(vec![])) else {
+                return;
+            };
+            out.push_str("{\n");
+            for (i, (k, _)) in ordered.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&inner);
+                out.push_str(&stringify(Some(&J::Str(k.clone()))));
+                out.push_str(": ");
+                let value = fields.iter().find(|(f, _)| f == k).map(|(_, v)| v);
+                pretty(out, value.unwrap_or(&J::Null), &inner);
+            }
+            out.push('\n');
+            out.push_str(indent);
+            out.push('}');
+        }
+        _ => out.push_str(&stringify(Some(v))),
+    }
+}
+
+/// `nodesForFile`, one approved machine: `{id, name, os, providers}`, every
+/// node provider kind with its port and offer (`providersOf`).
+struct Wanted {
+    id: String,
+    name: J,
+    os: String,
+    /// `(kind, port, offer)` for each kind of `NODE_PROVIDER_KINDS`.
+    providers: Vec<(&'static str, J, J)>,
+}
+/// `NODE_PROVIDER_KINDS` with `DEFAULT_PORT` (lib/providers/kinds.ts).
+const NODE_PROVIDER_KINDS: &[(&str, u16)] =
+    daedalus_controller_core::nodes_file::NODE_PROVIDER_KINDS;
+
+fn wanted(rows: &[NodeRec]) -> Vec<Wanted> {
+    rows.iter()
+        .filter(|n| n.state == "approved" && !light(&n.os))
+        .map(|n| {
+            let empty = obj(vec![]);
+            let p = or(Some(&n.policy), &empty);
+            Wanted {
+                id: n.id.clone(),
+                name: net_name(n),
+                os: n.os.clone(),
+                providers: NODE_PROVIDER_KINDS
+                    .iter()
+                    .map(|(k, port)| {
+                        let kind = prop(prop(Some(p), "providers"), k);
+                        (
+                            *k,
+                            or(prop(kind, "port"), &J::Num(f64::from(*port))).clone(),
+                            or(prop(kind, "offer"), &J::Bool(false)).clone(),
+                        )
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// `renderNodesFile`.
+fn render(wanted: &[Wanted]) -> String {
+    let mut sorted: Vec<&Wanted> = wanted.iter().collect();
+    sorted.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
+    let nodes = sorted
+        .iter()
+        .map(|n| {
+            let mut offered: Vec<_> = n
+                .providers
+                .iter()
+                .filter(|(_, _, offer)| truthy(Some(offer)))
+                .collect();
+            offered.sort_by(|a, b| a.0.cmp(b.0));
+            obj(vec![
+                ("id", jstr(&n.id)),
+                ("name", n.name.clone()),
+                ("os", jstr(&n.os)),
+                (
+                    "providers",
+                    J::Obj(
+                        offered
+                            .into_iter()
+                            .map(|(k, port, _)| (s16(k), obj(vec![("port", port.clone())])))
+                            .collect(),
+                    ),
+                ),
+            ])
+        })
+        .collect();
+    let mut out = String::new();
+    pretty(
+        &mut out,
+        &obj(vec![
+            ("schemaVersion", J::Num(1.0)),
+            ("nodes", J::Arr(nodes)),
+        ]),
+        "",
+    );
+    out.push('\n');
+    out
+}
+
+/// The `nodes.json` export (host/contract/domains/nodes.ts): who writes
+/// site/nodes.json, and the file the running generation was built from.
+struct Export {
+    core: bool,
+    sha256: Option<String>,
+    nodes: J,
+}
+fn nodes_export(v: Option<&Value>) -> Option<Export> {
+    let o = v?.as_object()?;
+    let core = match o.get("writer") {
+        None => false,
+        Some(Value::String(w)) if w == "legacy" => false,
+        Some(Value::String(w)) if w == "core" => true,
+        Some(_) => return None,
+    };
+    let (sha256, nodes) = match o.get("built") {
+        None => (None, J::Arr(vec![])),
+        Some(b) => {
+            let b = b.as_object()?;
+            let sha = match b.get("sha256")? {
+                Value::Null => None,
+                Value::String(s) => Some(s.clone()),
+                _ => return None,
+            };
+            let nodes = match b.get("nodes") {
+                None => J::Arr(vec![]),
+                Some(n @ Value::Array(_)) => parse(&n.to_string())?,
+                Some(_) => return None,
+            };
+            (sha, nodes)
+        }
+    };
+    Some(Export {
+        core,
+        sha256,
+        nodes,
+    })
+}
+
+/// `parseNodesFile`: each machine's id, name and offered kinds, sorted; None
+/// where Node throws.
+/// One machine of a nodes file: its id, name and offered kinds.
+type FileNode = (String, String, Vec<Vec<u16>>);
+fn parse_nodes_file(raw: &J) -> Option<Vec<FileNode>> {
+    let J::Obj(f) = raw else { return None };
+    let int = |v: Option<&J>| match v {
+        Some(J::Num(n)) => n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0,
+        _ => false,
+    };
+    if !int(member(f, "schemaVersion")) {
+        return None;
+    }
+    let J::Arr(list) = member(f, "nodes")? else {
+        return None;
+    };
+    let mut out = vec![];
+    for n in list {
+        let J::Obj(n) = n else { return None };
+        let field = |k: &str| text(member(n, k));
+        let (id, name, _os) = (field("id")?, field("name")?, field("os")?);
+        let kinds = match member(n, "providers") {
+            None => vec![],
+            Some(J::Obj(p)) => {
+                let mut kinds = vec![];
+                for (k, v) in p {
+                    let J::Obj(v) = v else { return None };
+                    if !int(member(v, "port")) {
+                        return None;
+                    }
+                    kinds.push(k.clone());
+                }
+                kinds.sort();
+                kinds
+            }
+            Some(_) => return None,
+        };
+        out.push((id, name, kinds));
+    }
+    if member(f, "schemaVersion") != Some(&J::Num(1.0)) {
+        return None;
+    }
+    let label = |s: &str| {
+        let b = s.as_bytes();
+        let ok = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+        !b.is_empty()
+            && b.len() <= 32
+            && ok(&b[0])
+            && ok(&b[b.len() - 1])
+            && b.iter().all(|c| ok(c) || *c == b'-')
+    };
+    let mut names = HashSet::new();
+    for (_, name, _) in &out {
+        if !label(name) || !names.insert(name.clone()) {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+const UNREADABLE: &str = "Cannot read nodes.json. Check file access before applying.";
+const NOT_YET: &str = "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.";
+const INVALID: &str =
+    "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
+
+/// `nodesChange`'s fields, or none when nothing would change.
+fn change(
+    rows: &[NodeRec],
+    export: &Export,
+    committed: Result<Option<String>, ()>,
+) -> Option<Vec<String>> {
+    let wanted = wanted(rows);
+    let text = render(&wanted);
+    let Ok(committed) = committed else {
+        return Some(vec![UNREADABLE.into()]);
+    };
+    let as_table =
+        committed.as_deref() == Some(text.as_str()) || (committed.is_none() && wanted.is_empty());
+    let before_nodes = if export.core {
+        if !as_table {
+            return Some(vec![NOT_YET.into()]);
+        }
+        let sha = committed
+            .as_ref()
+            .map(|t| hex::encode(Sha256::digest(t.as_bytes())));
+        if export.sha256 == sha {
+            return Some(vec![]);
+        }
+        Some(export.nodes.clone())
+    } else {
+        if as_table {
+            return Some(vec![]);
+        }
+        match &committed {
+            None => Some(J::Arr(vec![])),
+            // `JSON.parse(text).nodes`, null when that throws.
+            Some(t) => match parse(t) {
+                Some(J::Obj(f)) => member(&f, "nodes").cloned(),
+                Some(J::Null) | None => Some(J::Null),
+                Some(_) => None,
+            },
+        }
+    };
+    let mut wrapped = vec![(s16("schemaVersion"), J::Num(1.0))];
+    if let Some(n) = before_nodes {
+        wrapped.push((s16("nodes"), n));
+    }
+    let Some(before) = parse_nodes_file(&J::Obj(wrapped)) else {
+        return Some(vec![INVALID.into()]);
+    };
+    if !export.core {
+        if let Some(t) = &committed {
+            if parse(t).as_ref().and_then(parse_nodes_file).is_none() {
+                return Some(vec![INVALID.into()]);
+            }
+        }
+    }
+    // A Map: a repeated id keeps its first place and its last value.
+    let mut map: Vec<FileNode> = vec![];
+    for (id, name, kinds) in before {
+        match map.iter_mut().find(|(k, _, _)| *k == id) {
+            Some(slot) => (slot.1, slot.2) = (name, kinds),
+            None => map.push((id, name, kinds)),
+        }
+    }
+    let mut fields = vec![];
+    for n in &wanted {
+        // A label that is neither text nor a number is not one Node words.
+        let name = js_string(&n.name)?;
+        let mut offers: Vec<&str> = n
+            .providers
+            .iter()
+            .filter(|(_, _, offer)| truthy(Some(offer)))
+            .map(|(k, _, _)| *k)
+            .collect();
+        offers.sort_unstable();
+        let Some((_, was_name, was_kinds)) = map.iter().find(|(id, _, _)| *id == n.id) else {
+            fields.push(if offers.is_empty() {
+                format!("{name} joined")
+            } else {
+                format!("{name} joined (offers {})", offers.join(", "))
+            });
+            continue;
+        };
+        if !matches!(&n.name, J::Str(s) if *s == s16(was_name)) {
+            fields.push(format!("{was_name} renamed {name}"));
+        }
+        for k in &offers {
+            if !was_kinds.contains(&s16(k)) {
+                fields.push(format!("{name} offers {k}"));
+            }
+        }
+        for k in was_kinds {
+            let k = String::from_utf16_lossy(k);
+            if !offers.contains(&k.as_str()) {
+                fields.push(format!("{name} stops offering {k}"));
+            }
+        }
+    }
+    for (id, was_name, _) in &map {
+        if !wanted.iter().any(|n| n.id == *id) {
+            fields.push(format!("{was_name} left"));
+        }
+    }
+    if fields.is_empty() {
+        fields.push(format!("{} nodes", wanted.len()));
+    }
+    Some(fields)
+}
+
+pub(super) async fn nodes_change(env: &Env, value: Value) -> Reply {
+    let () = input(value)?;
+    let site = env.site.as_ref().ok_or(OpError::Failed)?;
+    let export = match &env.export {
+        Some(dir) => snapshot(&dir.join("nodes.json"), Some(&[1.0]), nodes_export).await,
+        None => None,
+    }
+    .unwrap_or(Export {
+        core: false,
+        sha256: None,
+        nodes: J::Arr(vec![]),
+    });
+    let rows = rows().await?;
+    let committed = match tokio::fs::read(site.join("nodes.json")).await {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(()),
+    };
+    let fields: Vec<J> = change(&rows, &export, committed)
+        .ok_or(OpError::Failed)?
+        .iter()
+        .map(|f| jstr(f))
+        .collect();
+    reply(&J::Arr(fields))
+}
+
+// ── the registry's entries (operations.rs `HANDLERS`) ──────────────────────
+
+type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
+pub(super) fn machine_nodes_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { machine_nodes(&Env::of(ctx), v).await })
+}
+pub(super) fn machine_list_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { machine_list(&Env::of(ctx), v).await })
+}
+pub(super) fn node_claude_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { node_claude(&Env::of(ctx), v).await })
+}
+pub(super) fn nodes_change_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { nodes_change(&Env::of(ctx), v).await })
+}
+
+// ── what each side answers from its own source ─────────────────────────────
+
+/// Fields each side answers from its own clock or memory (spec 4, listed
+/// with their reason, 2026-12-17):
+///
+/// - `lastSeenAgo`, on every machine row (`machines.machine_nodes`,
+///   `machine.list`, `claude.node_claude`): seconds from the row's last
+///   sighting to the moment that side read it, on its own clock.
+/// - `machine.list` `sync`: Node's record of its own last call that handed
+///   the controller the desired set (`lastDesiredSync`), kept in Node's
+///   memory; the controller holds no such record of a caller.
+///
+/// The ids whose replies hold them, and the keys masked to null before the
+/// two replies are compared whole.
+pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    let keys: &[&str] = match id {
+        "machines.machine_nodes" | "claude.node_claude" => &["lastSeenAgo"],
+        "machine.list" => &["lastSeenAgo", "sync"],
+        _ => return false,
+    };
+    let masked = |body: &[u8]| -> Option<String> {
+        let mut v = parse(std::str::from_utf8(body).ok()?)?;
+        mask(&mut v, keys, 0);
+        Some(stringify(Some(&v)))
+    };
+    matches!((masked(rust), masked(legacy)), (Some(a), Some(b)) if a == b)
+}
+/// The listed keys of the envelope's value: `sync` at the top, `lastSeenAgo`
+/// on a machine row wherever it sits (`value[]`, `value.node`,
+/// `value.machines[].node`).
+fn mask(v: &mut J, keys: &[&str], depth: usize) {
+    if depth > 4 {
+        return;
+    }
+    match v {
+        J::Obj(fields) => {
+            for (k, v) in fields.iter_mut() {
+                if keys.iter().any(|key| *k == s16(key)) {
+                    *v = J::Null;
+                } else {
+                    mask(v, keys, depth + 1);
+                }
+            }
+        }
+        J::Arr(items) => items.iter_mut().for_each(|v| mask(v, keys, depth + 1)),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::machines::{Fake, FAKE};
+    use super::super::operations::envelope;
+    use super::*;
+    use daedalus_store::history::{Change, Checkpoint};
+    use std::path::Path;
+
+    fn fixture() -> Value {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures/nodes.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+    fn api_error(code: &Value, msg: &Value) -> ApiError {
+        serde_json::from_value(serde_json::json!({ "code": code, "msg": msg })).unwrap()
+    }
+    /// The controller as the recorder played it: an answer per method, per
+    /// machine for `nodes.get`, and `unsupported` for a method the case
+    /// does not name.
+    fn controller(answers: Value) -> impl Fn(&ApiRequest) -> Result<Box<RawValue>, ApiError> {
+        move |request| {
+            let (method, id) = match request {
+                ApiRequest::NodesList => ("nodes.list", None),
+                ApiRequest::SystemInfo => ("system.info", None),
+                ApiRequest::SantreeStatus => ("santree.status", None),
+                ApiRequest::NodesGet(g) => ("nodes.get", Some(g.id.clone())),
+                ApiRequest::NodesClaude(n) => ("nodes.claude", Some(n.id.clone())),
+                ApiRequest::NodesClaudeRoster(n) => ("nodes.claude_roster", Some(n.id.clone())),
+                other => panic!("an unexpected call: {other:?}"),
+            };
+            let Some(a) = answers.get(method) else {
+                return Err(api_error(
+                    &"unsupported".into(),
+                    &format!("no {method} in this case").into(),
+                ));
+            };
+            let a = if a.get("ok").is_some() || a.get("err").is_some() {
+                a.clone()
+            } else {
+                a.get(id.unwrap_or_default())
+                    .cloned()
+                    .unwrap_or(serde_json::json!({ "err": ["not_found", "no such machine"] }))
+            };
+            match a["ok"].as_str() {
+                Some(ok) => Ok(RawValue::from_string(ok.into()).unwrap()),
+                None => Err(api_error(&a["err"][0], &a["err"][1])),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_nodes_reads_answer_as_node() {
+        let f = fixture();
+        let request = f["requestId"].as_str().unwrap();
+        let dir = std::env::temp_dir().join(format!("nodes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("core.sqlite");
+        let images: Vec<&str> = f["images"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i.as_str().unwrap())
+            .collect();
+        let changes: Vec<Change<'_>> = images
+            .iter()
+            .map(|json| Change {
+                table: Table::Nodes,
+                json,
+                delete: false,
+            })
+            .collect();
+        daedalus_store::Store::open(&file)
+            .unwrap()
+            .seed_history(
+                Checkpoint {
+                    epoch: [2; 16],
+                    position: 1,
+                },
+                &changes,
+            )
+            .unwrap();
+        let dhcp = dir.join("hosts");
+        std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();
+
+        let cases = f["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 30);
+        for (n, case) in cases.iter().enumerate() {
+            let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
+            let root = dir.join(format!("case-{n}"));
+            let (site, export) = (root.join("site"), root.join("export"));
+            std::fs::create_dir_all(&site).unwrap();
+            std::fs::create_dir_all(&export).unwrap();
+            if let Some(domain) = case["lanDomain"].as_str() {
+                let network = serde_json::json!({
+                    "daedalusExport": 1, "schemaVersion": 1, "generatedAt": "x",
+                    "data": { "lanDomain": domain },
+                });
+                std::fs::write(export.join("network.json"), network.to_string()).unwrap();
+            }
+            match &case["committed"] {
+                Value::String(s) if s == "dir" => {
+                    std::fs::create_dir(site.join("nodes.json")).unwrap()
+                }
+                Value::String(s) => std::fs::write(site.join("nodes.json"), s).unwrap(),
+                _ => {}
+            }
+            if let Some(e) = case["export"].as_str() {
+                std::fs::write(export.join("nodes.json"), e).unwrap();
+            }
+            let env = Env {
+                site: Some(site),
+                export: Some(export),
+                dhcp: Some(dhcp.clone()),
+                can_pair: case["canPair"].as_bool().unwrap_or(true),
+            };
+            let input = case.get("input").cloned().unwrap_or(Value::Null);
+            let fake = Fake {
+                answer: Box::new(controller(case["answers"].clone())),
+                store: file.clone(),
+            };
+            let reply = FAKE
+                .scope(fake, async {
+                    match op {
+                        "machines.machine_nodes" => machine_nodes(&env, input).await,
+                        "machine.list" => machine_list(&env, input).await,
+                        "claude.node_claude" => node_claude(&env, input).await,
+                        "nodes.nodes_change" => nodes_change(&env, input).await,
+                        other => panic!("{other}"),
+                    }
+                })
+                .await;
+            let rust = envelope(
+                request,
+                &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
+            )
+            .unwrap();
+            let node = case["reply"].as_str().unwrap().as_bytes();
+            assert!(
+                rust == node || own_fields(op, &rust, node),
+                "{op} {name}\nrust {}\nnode {}",
+                String::from_utf8_lossy(&rust),
+                String::from_utf8_lossy(node),
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn household_lines_read_as_node_reads_them() {
+        let macs = macs_of("# x\n AA:bb:cc:00:11:22, phone\n\nzz:01\ndhcp-host=de:ad:be:ef:00:02\n#de:ad:be:ef:00:01\n");
+        assert_eq!(macs, HashSet::from(["aa:bb:cc:00:11:22".to_owned()]));
+    }
+
+    #[test]
+    fn collation_sorts_as_node_sorts() {
+        let want: Vec<String> = serde_json::from_value(fixture()["collation"].clone()).unwrap();
+        let mut names = want.clone();
+        names.sort();
+        names.reverse();
+        names.sort_by(|a, b| locale_cmp(a, b));
+        assert_eq!(names, want);
+    }
+
+    #[test]
+    fn a_network_file_with_a_wrong_shape_has_no_domain() {
+        let read = |v: Value| network_facts(Some(&v));
+        assert_eq!(
+            read(serde_json::json!({ "lanDomain": "home.arpa" })),
+            Some("home.arpa".into())
+        );
+        assert_eq!(read(serde_json::json!({})), Some(String::new()));
+        assert_eq!(
+            read(serde_json::json!({ "lanDomain": "x", "dnsUpstreams": [1] })),
+            None
+        );
+        assert_eq!(
+            read(serde_json::json!({ "dhcp": { "active": "yes" } })),
+            None
+        );
+    }
+}
