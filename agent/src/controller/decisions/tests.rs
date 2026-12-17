@@ -360,3 +360,131 @@ fn the_box_provider_row_is_written_whole() {
         ]
     );
 }
+
+/// A step in the shape check-write-turns.sh's recorder writes Node's.
+fn step_json(s: &Step) -> Value {
+    let unsorted = |unset: &[String]| {
+        let mut u = unset.to_vec();
+        u.sort();
+        u
+    };
+    match s {
+        Step::DropToken { id } => json!({"step": "DropToken", "id": id}),
+        Step::SetApproved { id } => json!({"step": "SetApproved", "id": id}),
+        Step::Enroll { id } => json!({"step": "Enroll", "id": id}),
+        Step::SetRevoked { id } => json!({"step": "SetRevoked", "id": id}),
+        Step::SyncNow => json!({"step": "SyncNow"}),
+        Step::ReleaseTunnel { id } => json!({"step": "ReleaseTunnel", "id": id}),
+        Step::DeleteNode { id } => json!({"step": "DeleteNode", "id": id}),
+        Step::WritePolicy { id, set, unset } => {
+            json!({"step": "WritePolicy", "id": id, "set": set, "unset": unsorted(unset)})
+        }
+        Step::SantreeOn { id, public_key } => {
+            json!({"step": "SantreeOn", "id": id, "public_key": public_key})
+        }
+        Step::RefreshRunnerPins => json!({"step": "RefreshRunnerPins"}),
+        Step::AfterDecision => json!({"step": "AfterDecision"}),
+        Step::RestartSessionHost => json!({"step": "RestartSessionHost"}),
+        Step::GatewaySync => json!({"step": "GatewaySync"}),
+        Step::WriteSetting { key, value } => {
+            json!({"step": "WriteSetting", "key": key, "value": value})
+        }
+        Step::RequestGatewaySync => json!({"step": "RequestGatewaySync"}),
+        Step::TeachAoeName { kind, id, name } => {
+            json!({"step": "TeachAoeName", "kind": kind, "id": id, "name": name})
+        }
+    }
+}
+
+/// The view a recorded turn was decided on.
+fn view_of(v: &Value) -> View {
+    View {
+        row: v["row"].as_object().map(|r| Row {
+            approved: r["approved"].as_bool().expect("approved"),
+            light: r["light"].as_bool().expect("light"),
+            fingerprint: r["fingerprint"].as_str().expect("fingerprint").to_owned(),
+            public_key: r["public_key"].as_str().expect("public_key").to_owned(),
+            santree: r["santree"].as_bool().expect("santree"),
+            providers: Some(r["providers"].clone()).filter(|p| !p.is_null()),
+            watch: r["watch"].as_bool().expect("watch"),
+        }),
+        tunnel: v["tunnel"].as_bool().expect("tunnel"),
+        name_taken_by: v["name_taken_by"].as_str().map(str::to_owned),
+        session_host: v["session_host"].as_bool().expect("session_host"),
+    }
+}
+
+/// Whether a write changes a row on this view, as the recorder's tables
+/// answer: a row is there to change, a new key has none yet, santree only on
+/// the approved row with this key.
+fn changes(step: &Step, view: &View) -> bool {
+    match step {
+        Step::Enroll { .. } => view.row.is_none(),
+        Step::SantreeOn { public_key, .. } => view
+            .row
+            .as_ref()
+            .is_some_and(|r| r.approved && &r.public_key == public_key),
+        _ => view.row.is_some(),
+    }
+}
+
+/// A plan's reply once its steps ran against the recorder's effects: the
+/// root helper and the gateway sync answer what the recorder makes them.
+fn reply_of(p: &Plan, view: &View) -> Value {
+    match &p.reply {
+        Reply::Is(v) => v.clone(),
+        Reply::OkOf(i) => json!({"ok": changes(&p.steps[*i], view)}),
+        Reply::AnswerOf(i) => match p.steps[*i] {
+            Step::RestartSessionHost => json!({"ok": true, "restarted": "turn"}),
+            Step::GatewaySync => json!({"summary": "turn"}),
+            ref s => panic!("{s:?} answers nothing"),
+        },
+    }
+}
+
+/// One turn of each write on a snapshot of the box's machines, Node's real
+/// handlers with effects recorded (docs/daedalus-1.0/phases/6-rust,
+/// check-write-turns.sh, which names the file in `WRITE_TURNS`): the planner
+/// must plan the same steps in the same order and answer the same reply.
+#[test]
+#[ignore = "needs check-write-turns.sh's recording of a live snapshot"]
+fn write_turns_on_the_snapshot() {
+    let path = std::env::var("WRITE_TURNS").expect("WRITE_TURNS names the recording");
+    let rec: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("readable"))
+        .expect("the recording parses");
+    let cases = rec["cases"].as_array().expect("cases");
+    let mut diffs = vec![];
+    let mut by_op = std::collections::BTreeMap::<&str, usize>::new();
+    for c in cases {
+        let op = c["op"].as_str().expect("op");
+        let input: Value = serde_json::from_str(c["text"].as_str().expect("text")).expect("json");
+        let view = view_of(&c["view"]);
+        let (steps, reply) = match decode(op, &input).and_then(|d| plan(d, &view)) {
+            Err(_) => (json!([]), json!({"refused": true})),
+            Ok(p) => (
+                Value::Array(p.steps.iter().map(step_json).collect()),
+                json!({"value": reply_of(&p, &view)}),
+            ),
+        };
+        let node = &c["node"];
+        if steps != node["steps"] || reply != node["reply"] {
+            diffs.push(format!(
+                "DIFF {op} {}\n  node {} {}\n  rust {steps} {reply}",
+                c["text"], node["steps"], node["reply"]
+            ));
+        }
+        *by_op.entry(op).or_default() += 1;
+    }
+    for d in &diffs {
+        println!("{d}");
+    }
+    let counts: Vec<String> = by_op.iter().map(|(op, n)| format!("{op} {n}")).collect();
+    println!(
+        "{} {} turns ({}), {} differ",
+        if diffs.is_empty() { "PASS" } else { "FAIL" },
+        cases.len(),
+        counts.join(", "),
+        diffs.len()
+    );
+    assert!(diffs.is_empty());
+}
