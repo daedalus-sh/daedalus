@@ -25,6 +25,13 @@ pub enum Evidence<'a> {
         expected: Remote<'a>,
         observed: Remote<'a>,
     },
+    /// Only after the job has settled and the adapter independently
+    /// observed the previously approved remote tip still in place.
+    RejectedPush {
+        expected: Remote<'a>,
+        previous: &'a str,
+        observed: Remote<'a>,
+    },
     Activate {
         output: &'a str,
         observed: System<'a>,
@@ -57,7 +64,35 @@ fn identity(s: &str) -> bool {
     !s.trim().is_empty() && !s.chars().any(char::is_control)
 }
 
+impl Remote<'_> {
+    fn fingerprint(self) -> Option<[u8; 32]> {
+        if !super::checkout::oid(self.revision)
+            || !identity(self.upstream)
+            || !identity(self.branch)
+        {
+            return None;
+        }
+        Some(
+            Sha256::new()
+                .chain_update(b"daedalus/site.apply/push/v1\0")
+                .chain_update(serde_json::to_vec(&self).ok()?)
+                .finalize()
+                .into(),
+        )
+    }
+}
+
 impl Progress {
+    /// Require the same destination and commit before redispatch as
+    /// well as at receipt time. Initial pushes have no deferred target.
+    pub fn accepts_push_target(&self, retry: Option<Remote<'_>>) -> bool {
+        match (self.retry_target, retry) {
+            (Some(target), Some(remote)) => remote.fingerprint() == Some(target),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
     /// For a settled job only. The store rechecks the reservation and
     /// sequence when appending the event. None keeps the attempt uncertain.
     pub fn reconcile(
@@ -77,13 +112,33 @@ impl Progress {
         }
         let step = *self.sequence.get(self.done)?;
         match (step, receipt.evidence) {
-            (Step::Push, Evidence::Push { expected, observed }) => {
-                if !super::checkout::oid(expected.revision)
-                    || !identity(expected.upstream)
-                    || !identity(expected.branch)
+            (
+                Step::Push,
+                Evidence::RejectedPush {
+                    expected,
+                    previous,
+                    observed,
+                },
+            ) => {
+                let target = expected.fingerprint()?;
+                if !check.writer
+                    || self.retry_target.is_some()
+                    || previous == expected.revision
+                    || previous.len() != expected.revision.len()
+                    || !super::checkout::oid(previous)
+                    || observed.revision != previous
                     || expected.upstream != observed.upstream
                     || expected.branch != observed.branch
-                    || expected.revision != observed.revision
+                {
+                    return None;
+                }
+                self.verified(check, target)?;
+                return Some(Event::PushRejected(target));
+            }
+            (Step::Push, Evidence::Push { expected, observed }) => {
+                let target = expected.fingerprint()?;
+                if self.retry_target.is_some_and(|t| t != target)
+                    || target != observed.fingerprint()?
                 {
                     return None;
                 }
@@ -137,6 +192,7 @@ mod tests {
             done: 0,
             started: true,
             reboot: false,
+            retry_target: None,
             digest: [2; 32],
         };
         let check = Check {

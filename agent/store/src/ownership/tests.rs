@@ -290,11 +290,11 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
         Step::Stage,
         Step::Build,
         Step::Commit,
+        Step::Push,
         Step::BuildCommitted,
         Step::Activate,
         Step::Verify,
         Step::Publish,
-        Step::Push,
     ] {
         let mut worker = open()?;
         assert_eq!(
@@ -406,7 +406,7 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
                     [id],
                     |r| r.get::<_, i64>(0)
                 )?,
-                17
+                9
             );
             recovery.record_apply(f, id, seq, Event::NotApplied(step), check)?;
             seq += 1;
@@ -483,5 +483,187 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
     );
     assert_eq!(db.admit_apply(f, r, &p, true)?, Admission::Existing(id));
     assert!(db.uncertain(f, 0)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn rejected_backup_does_not_repeat_activation_or_hide_a_reboot() -> Result<()> {
+    use daedalus_controller_core::apply::{
+        receipts::{Evidence, Receipt, Remote, System},
+        Change, Check, Decision, EffectStatus, Event, History, Plan, Requirement, Step,
+    };
+    let dir = Fixture::new("backup");
+    let open = || Store::open(&dir.file());
+    let f = Fence {
+        family: "site.apply",
+        ..ORIGINAL
+    };
+    open()?.enroll_family(f)?;
+    for reboot in [false, true] {
+        let p = Plan {
+            digest: [1; 32],
+            prerequisites_digest: None,
+            change: Change::Topology,
+            history: History::CommitAndPush,
+            test_only: false,
+            publication: false,
+        };
+        let check = Check {
+            digest: p.digest,
+            authorized: true,
+            writer: true,
+            matches: true,
+            requirement: Requirement::Satisfied,
+        };
+        let r = Request {
+            operation: f.family,
+            target: "site.checkout",
+            key: if reboot { "boot" } else { "live" },
+            intent: &p.intent()?,
+            ..REQUEST
+        };
+        let Admission::New(id) = open()?.admit_apply(f, r, &p, true)? else {
+            panic!()
+        };
+        let read = || open()?.apply_status(f, id, check);
+        let append = |event| open()?.record_apply(f, id, read()?.0, event, check);
+        let confirm = |evidence| {
+            let sequence = read()?.0;
+            open()?.confirm_apply(
+                f,
+                id,
+                sequence,
+                Receipt {
+                    run: id,
+                    sequence,
+                    evidence,
+                },
+                check,
+            )
+        };
+        let start = |step| -> Result<()> {
+            assert_eq!(read()?.1, Decision::Start(step));
+            append(Event::Started(step))
+        };
+        let remote = Remote {
+            upstream: "origin",
+            branch: "main",
+            revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        };
+        let previous = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let rejection = Evidence::RejectedPush {
+            expected: remote,
+            previous,
+            observed: Remote {
+                revision: previous,
+                ..remote
+            },
+        };
+        let retry = |activation| -> Result<()> {
+            let (_, decision, status) = read()?;
+            assert_eq!(status.activation, activation);
+            assert_eq!(status.backup, EffectStatus::Pending);
+            assert_eq!(decision, Decision::Start(Step::Push));
+            assert!(append(Event::Started(Step::Push)).is_err());
+            assert!(open()?
+                .retry_apply_push(
+                    f,
+                    id,
+                    read()?.0,
+                    Remote {
+                        revision: previous,
+                        ..remote
+                    },
+                    check
+                )
+                .is_err());
+            open()?.retry_apply_push(f, id, read()?.0, remote, check)?;
+            assert!(confirm(rejection).is_err());
+            append(Event::NotApplied(Step::Push))?;
+            open()?.retry_apply_push(f, id, read()?.0, remote, check)?;
+            assert_eq!(read()?.2.backup, EffectStatus::Inspect);
+            for changed in [
+                Remote {
+                    branch: "other",
+                    ..remote
+                },
+                Remote {
+                    upstream: "other",
+                    ..remote
+                },
+                Remote {
+                    revision: previous,
+                    ..remote
+                },
+            ] {
+                assert!(confirm(Evidence::Push {
+                    expected: changed,
+                    observed: changed
+                })
+                .is_err());
+            }
+            confirm(Evidence::Push {
+                expected: remote,
+                observed: remote,
+            })?;
+            assert_eq!(read()?.2.backup, EffectStatus::Confirmed);
+            assert_eq!(read()?.2.activation, activation);
+            Ok(())
+        };
+        for step in [Step::Stage, Step::Build, Step::Commit] {
+            start(step)?;
+            append(Event::Verified(step, [1; 32]))?;
+        }
+        start(Step::Push)?;
+        assert!(open()?
+            .record_apply(
+                f,
+                id,
+                read()?.0,
+                Event::PushRejected([1; 32]),
+                Check {
+                    writer: false,
+                    ..check
+                }
+            )
+            .is_err());
+        assert_eq!(read()?.1, Decision::Inspect(Step::Push));
+        assert!(confirm(Evidence::RejectedPush {
+            expected: remote,
+            previous,
+            observed: remote
+        })
+        .is_err());
+        assert!(append(Event::PushRejected([1; 32])).is_err());
+        confirm(rejection)?;
+        start(Step::BuildCommitted)?;
+        append(Event::Verified(Step::BuildCommitted, [2; 32]))?;
+        start(Step::Activate)?;
+        if reboot {
+            append(Event::RebootRequired)?;
+            retry(EffectStatus::AwaitReboot)?;
+            assert_eq!(read()?.1, Decision::AwaitReboot);
+            assert!(append(Event::Started(Step::Activate)).is_err());
+        }
+        confirm(Evidence::Activate {
+            output: "new",
+            observed: System {
+                running: "new",
+                boot: "new",
+            },
+        })?;
+        start(Step::Verify)?;
+        confirm(Evidence::Ready {
+            target: "box",
+            observed_target: "box",
+            revision: remote.revision,
+            observed_revision: remote.revision,
+            proof: [3; 32],
+        })?;
+        if !reboot {
+            retry(EffectStatus::Confirmed)?;
+        }
+        assert_eq!(read()?.1, Decision::Complete);
+    }
     Ok(())
 }

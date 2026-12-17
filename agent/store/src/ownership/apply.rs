@@ -2,10 +2,14 @@
 //! The ownership row, compile-time plan type and sequence number prevent
 //! stale workers from acknowledging or repeating another run's step.
 use super::*;
-use daedalus_controller_core::apply::{receipts::Receipt, Step};
+use daedalus_controller_core::apply::{
+    receipts::{Receipt, Remote},
+    Step,
+};
 enum Entry<'a> {
     Event(Event),
     Receipt(Receipt<'a>),
+    Retry(Remote<'a>),
 }
 use daedalus_controller_core::apply::{Check, Decision, Event, Plan, Progress};
 
@@ -31,9 +35,9 @@ fn schema(tx: &Connection) -> Result<()> {
        repeats INTEGER NOT NULL DEFAULT 1 CHECK(repeats>=1),
        PRIMARY KEY(run,seq)
      ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('apply',2);",
+     INSERT INTO migrations(area,version) VALUES('apply',3);",
         )?,
-        Some(2) => (),
+        Some(3) => (),
         _ => anyhow::bail!("incompatible Apply schema"),
     }
     Ok(())
@@ -47,7 +51,7 @@ fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u64, String)
             "SELECT max(version) FROM migrations WHERE area='apply'",
             [],
             |r| r.get::<_, i64>(0)
-        )? == 2,
+        )? == 3,
         "incompatible Apply schema"
     );
     let (bytes, digest, state, last): (Vec<u8>, Vec<u8>, String, u64) = db.query_row(
@@ -144,6 +148,16 @@ impl Store {
     /// Only an append of Started at the returned sequence may dispatch work.
     /// Reading an outstanding attempt does not authorize repeating it.
     pub fn inspect_apply(&self, f: Fence, id: i64, check: Check) -> Result<(u64, Decision)> {
+        let (seq, decision, _) = self.apply_status(f, id, check)?;
+        Ok((seq, decision))
+    }
+
+    pub fn apply_status(
+        &self,
+        f: Fence,
+        id: i64,
+        check: Check,
+    ) -> Result<(u64, Decision, daedalus_controller_core::apply::Status)> {
         ensure!(check.authorized, "not authorized");
         let tx = self.0.unchecked_transaction()?;
         let (progress, seq, state) = recover(&tx, f, id)?;
@@ -156,7 +170,7 @@ impl Store {
         if matches!(decision, Decision::Start(_)) {
             require(&tx, f, false)?
         }
-        Ok((seq, decision))
+        Ok((seq, decision, progress.status()))
     }
 
     pub fn record_apply(
@@ -170,7 +184,8 @@ impl Store {
         ensure!(
             !matches!(
                 event,
-                Event::Verified(Step::Activate | Step::Test | Step::Verify | Step::Push, _)
+                Event::PushRejected(_)
+                    | Event::Verified(Step::Activate | Step::Test | Step::Verify | Step::Push, _)
             ),
             "typed evidence required"
         );
@@ -186,6 +201,19 @@ impl Store {
         check: Check,
     ) -> Result<()> {
         self.append_apply(f, id, expected, Entry::Receipt(receipt), check)
+    }
+
+    /// Reserve a deferred retry only for the original full revision.
+    /// The adapter must push this exact object without force.
+    pub fn retry_apply_push(
+        &mut self,
+        f: Fence,
+        id: i64,
+        expected: u64,
+        target: Remote<'_>,
+        check: Check,
+    ) -> Result<()> {
+        self.append_apply(f, id, expected, Entry::Retry(target), check)
     }
 
     fn append_apply(
@@ -206,7 +234,19 @@ impl Store {
             "stale Apply worker"
         );
         let event = match entry {
-            Entry::Event(event) => event,
+            Entry::Retry(remote) => {
+                ensure!(
+                    progress.accepts_push_target(Some(remote)),
+                    "different retry target"
+                );
+                Event::Started(Step::Push)
+            }
+            Entry::Event(event) => {
+                if event == Event::Started(Step::Push) {
+                    ensure!(progress.accepts_push_target(None), "retry target required");
+                }
+                event
+            }
             Entry::Receipt(receipt) => progress
                 .reconcile(check, id, seq, receipt)
                 .context("unconfirmed Apply receipt")?,
@@ -224,7 +264,7 @@ impl Store {
                 progress.verified(check, proof) == Some(event),
                 "stale observation"
             ),
-            Event::NotApplied(_) | Event::RebootRequired => {
+            Event::PushRejected(_) | Event::NotApplied(_) | Event::RebootRequired => {
                 // Both outcomes change what the next worker can attempt.
                 // A timeout or a stale observation must leave Inspect intact.
                 ensure!(

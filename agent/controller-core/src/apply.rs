@@ -88,6 +88,10 @@ pub enum Event {
     Verified(Step, [u8; 32]),
     /// Requires proof that no work remains running and no effect occurred.
     NotApplied(Step),
+    /// The first push was definitively rejected. Continue local work
+    /// and retry the same revision after verification or at reboot wait.
+    /// A timeout must stay in Inspect until the remote is reconciled.
+    PushRejected([u8; 32]),
     RebootRequired,
 }
 
@@ -97,6 +101,7 @@ pub struct Progress {
     done: usize,
     started: bool,
     reboot: bool,
+    retry_target: Option<[u8; 32]>,
     digest: [u8; 32],
 }
 impl Plan {
@@ -105,7 +110,7 @@ impl Plan {
     pub fn intent(&self) -> Result<[u8; 32], serde_json::Error> {
         use sha2::{Digest, Sha256};
         Ok(Sha256::new()
-            .chain_update(b"daedalus/site.apply/plan/v1\0")
+            .chain_update(b"daedalus/site.apply/plan/v2\0")
             .chain_update(serde_json::to_vec(self)?)
             .finalize()
             .into())
@@ -125,6 +130,9 @@ impl Plan {
         }
         if self.history != History::LocalOnly {
             sequence.push(Commit);
+            if self.history == History::CommitAndPush {
+                sequence.push(Push);
+            }
             // The committed Nix input can differ from the prepared dirty tree.
             if self.change == Change::Topology {
                 sequence.push(BuildCommitted)
@@ -140,19 +148,51 @@ impl Plan {
                 }
             }
         }
-        if self.history == History::CommitAndPush {
-            sequence.push(Push)
-        }
         Some(Progress {
             sequence,
             done: 0,
             started: false,
             reboot: false,
+            retry_target: None,
             digest: self.digest,
         })
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Status {
+    pub backup: EffectStatus,
+    pub activation: EffectStatus,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectStatus {
+    NotRequested,
+    Pending,
+    Inspect,
+    AwaitReboot,
+    Confirmed,
+}
+
 impl Progress {
+    /// Activation confirms the system profile. Readiness and publication
+    /// still require their own steps before the run can complete.
+    pub fn status(&self) -> Status {
+        let status = |steps: &[Step]| {
+            use EffectStatus::*;
+            match self.sequence.iter().position(|s| steps.contains(s)) {
+                None => NotRequested,
+                Some(i) if i < self.done => Confirmed,
+                Some(i) if self.reboot && self.sequence[i] == Step::Activate => AwaitReboot,
+                Some(i) if i == self.done && self.started => Inspect,
+                _ => Pending,
+            }
+        };
+        Status {
+            backup: status(&[Step::Push]),
+            activation: status(&[Step::Test, Step::Activate]),
+        }
+    }
+
     pub fn digest(&self) -> [u8; 32] {
         self.digest
     }
@@ -162,17 +202,40 @@ impl Progress {
     pub fn record(&mut self, event: Event) -> Option<()> {
         let next = *self.sequence.get(self.done)?;
         match event {
-            Event::Started(s) if !self.started && s == next => self.started = true,
+            Event::Started(s)
+                if !self.started && s == next && !(self.reboot && s == Step::Activate) =>
+            {
+                self.started = true
+            }
             Event::Verified(s, receipt) if self.started && s == next && receipt != [0; 32] => {
                 self.done += 1;
-                self.started = false;
-                self.reboot = false;
+                self.reboot &= s != Step::Activate;
+                // A push at a reboot checkpoint resumes observation of the
+                // existing activation. It never issues another activation.
+                self.started = self.reboot;
             }
-            Event::NotApplied(s) if self.started && s == next && !self.reboot => {
+            Event::PushRejected(target)
+                if target != [0; 32]
+                    && self.retry_target.is_none()
+                    && self.started
+                    && next == Step::Push
+                    && !self.reboot =>
+            {
+                self.retry_target = Some(target);
+                self.sequence[self.done..].rotate_left(1);
+                self.started = false;
+            }
+            Event::NotApplied(s)
+                if self.started && s == next && (!self.reboot || s == Step::Push) =>
+            {
                 self.started = false
             }
             Event::RebootRequired if self.started && next == Step::Activate && !self.reboot => {
-                self.reboot = true
+                self.reboot = true;
+                if self.sequence.last() == Some(&Step::Push) {
+                    self.sequence[self.done..].rotate_right(1);
+                    self.started = false;
+                }
             }
             _ => return None,
         }
@@ -188,7 +251,7 @@ impl Progress {
         };
         // Even a stale preview must reconcile an outstanding attempt. Inspect
         // cannot start a new effect or infer failure from a missing response.
-        if self.reboot {
+        if self.reboot && step == Step::Activate {
             return AwaitReboot;
         }
         if self.started {
@@ -258,7 +321,7 @@ mod tests {
             (Change::Metadata, vec![Stage, Commit, Push]),
             (
                 Change::Assignment,
-                vec![Stage, Commit, Deliver, Verify, Push],
+                vec![Stage, Commit, Push, Deliver, Verify],
             ),
             (
                 Change::Topology,
@@ -266,11 +329,11 @@ mod tests {
                     Stage,
                     Build,
                     Commit,
+                    Push,
                     BuildCommitted,
                     Activate,
                     Verify,
                     Publish,
-                    Push,
                 ],
             ),
         ] {
