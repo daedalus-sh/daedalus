@@ -560,6 +560,18 @@ in
     );
     fleet.internalBridges =
       lib.optional privateWeb "iso-daedalus-compare" ++ lib.optional metricsReader "daedalus-metrics";
+    # Traefik serves its API to named source ranges only (modules/traefik
+    # apiReaders); unnamed, every read the metrics reader makes there is a
+    # 403. So its bridge gets a pinned subnet and that subnet is named.
+    # `podman network create --ignore` never renumbers an existing bridge:
+    # a host whose bridge predates the pin records the subnet it has in
+    # site/network.json (allocations.daedalus-metrics).
+    fleet.bridgeSubnets.daedalus-metrics = lib.mkIf traefikReader (
+      config.fleet.allocations.subnet "daedalus-metrics" "10.89.250.0/24"
+    );
+    fleet.modules.traefik.apiReaders = lib.mkIf traefikReader [
+      config.fleet.bridgeSubnets.daedalus-metrics
+    ];
     fleet.logStacks.daedalus = edgeContainers;
     # The adapter has no release of its own: its Cargo version names no
     # change. It is compared as the engine commit it was built from, on the
