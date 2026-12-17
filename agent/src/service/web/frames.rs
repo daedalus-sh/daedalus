@@ -17,7 +17,7 @@
 //! The reads: `league.league_key` (`readKey`) and `league.screen`
 //! (`screenSince`), with `league.now` and `aoe.now` reading the same memory.
 use super::machines::{call, iso, node_id, s16, with_reader};
-use super::operations::{input, Context, OpError, Reply};
+use super::operations::{ignored, input, Context, OpError, Reply};
 use super::reports::{parse, stringify, J};
 use crate::api::wire::ApiRequest;
 use crate::ipc::rpc::Events;
@@ -503,13 +503,13 @@ pub(super) async fn league_screen(value: Value) -> Reply {
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
 pub(super) fn aoe_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
-        let () = input(v)?;
+        ignored(v);
         aoe::aoe_now(ctx.feeds.as_deref()).await
     })
 }
 pub(super) fn aoe_history_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
-        let () = input(v)?;
+        ignored(v);
         aoe::aoe_history(ctx.feeds.as_deref()).await
     })
 }
@@ -539,7 +539,7 @@ pub(super) fn league_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
 }
 pub(super) fn league_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
-        let () = input(v)?;
+        ignored(v);
         league::league_now(ctx.feeds.as_deref()).await
     })
 }

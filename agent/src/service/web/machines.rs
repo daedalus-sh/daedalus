@@ -13,7 +13,7 @@
 //! Writes stay with Node (spec 4): nothing here changes a machine, a table
 //! or a file. Every reply is the bytes Node writes; `own_fields` lists what
 //! each side answers from its own source, with the reason.
-use super::operations::{input, output, Context, OpError, Reply};
+use super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::reports::{number, parse, stringify, J};
 use crate::api::wire::{ActionQuery, ApiRequest};
 use crate::controller::api::Api;
@@ -144,7 +144,7 @@ pub(super) fn js_space(c: char) -> bool {
 /// `nodes.session_host` (`app/src/server/nodes.ts`, `readSessionHost`).
 /// Node declares no input.
 pub(super) async fn session_host(value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     session_host_line(call(ApiRequest::SantreeStatus).await?)
 }
 
@@ -253,7 +253,7 @@ const CHAMPIONS: &str = "/lol-champions/v1/owned-champions-minimal";
 /// `league.history` (`app/src/server/league.ts` → `core/league/read.ts`
 /// `readGames`). Node declares no input.
 pub(super) async fn league_history(value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     with_reader(league_games).await
 }
 
@@ -748,9 +748,10 @@ mod tests {
         }
         let ok = serde_json::json!({"machine": machine, "request": "\u{85}"});
         assert_eq!(provider_action(ok).await.unwrap_err(), OpError::Failed);
-        let empty = || serde_json::json!({});
-        assert_eq!(session_host(empty()).await.unwrap_err(), OpError::Invalid);
-        assert_eq!(league_history(empty()).await.unwrap_err(), OpError::Invalid);
+        // No input declared: what they are given is ignored, as Node does.
+        let given = || serde_json::json!({"x": 1});
+        assert_ne!(session_host(given()).await.err(), Some(OpError::Invalid));
+        assert_ne!(league_history(given()).await.err(), Some(OpError::Invalid));
     }
 
     #[test]

@@ -117,6 +117,9 @@ pub(super) fn handler(id: &str) -> Option<Handler> {
 
 /// The input as the handler's type. The serde error is dropped: it can quote
 /// the input.
+/// The input of a read Node declares none for: its handler never reads
+/// what it is given (callers send things), so neither does this one.
+pub(super) fn ignored(_: Value) {}
 pub(super) fn input<T: DeserializeOwned>(value: Value) -> Result<T, OpError> {
     serde_json::from_value(value).map_err(|_| OpError::Invalid)
 }
@@ -255,7 +258,7 @@ async fn report(
     which: super::reports::Report,
     value: Value,
 ) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| OpError::Failed)?
@@ -273,9 +276,9 @@ fn timezones_entry(
 /// names of the tzdata the host publishes. Node reads the same file, through
 /// its `/export` mount. Its fallback is the container's own tzdata; the
 /// controller's is the host's, which is the file the export copies. Node
-/// declares no input; the browser sends none, and none is all this takes.
+/// declares no input, and ignores what it is given; so does this.
 async fn timezones(ctx: &Context, value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let sources = ctx.export.iter().map(|dir| dir.join("zone.tab"));
     for path in sources.chain([ctx.zoneinfo.join("zone.tab")]) {
         if let Some(bytes) = read_bounded(&path, 1024 * 1024).await {
@@ -456,13 +459,19 @@ mod tests {
             bridge_status: None,
             matrix_status: None,
         };
-        let run = handler("settings.timezones").unwrap();
+        // A read that takes input refuses what is not it.
+        let run = handler("updates.changelog").unwrap();
         for value in [
             serde_json::json!({"secret": "x"}),
             serde_json::json!("x"),
             serde_json::json!([]),
         ] {
             assert_eq!(run(&ctx, value).await.unwrap_err(), OpError::Invalid);
+        }
+        // One that takes none ignores what it is given, as Node does.
+        let zones = handler("settings.timezones").unwrap();
+        for value in [serde_json::json!({"secret": "x"}), serde_json::json!("x")] {
+            assert!(zones(&ctx, value).await.is_ok());
         }
         assert_eq!(OpError::Invalid.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }

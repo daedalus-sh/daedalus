@@ -32,7 +32,7 @@ use super::feeds::snapshot;
 use super::machines::{
     assign, call, iso, js_space, member, micros, node_id, s16, session_host_line, with_reader,
 };
-use super::operations::{input, OpError, Reply};
+use super::operations::{ignored, input, OpError, Reply};
 use super::reports::{date_parse, number, parse, stringify, J};
 use crate::api::wire::{ApiRequest, NodeGet, NodeId};
 use crate::ipc::rpc::{ApiError, ErrorCode};
@@ -465,7 +465,7 @@ async fn list_nodes(env: &Env, seen: Option<&[J]>) -> Result<Vec<J>, OpError> {
 
 /// `fetchMachineNodesFn`: every approved node, as the pickers offer them.
 pub(super) async fn machine_nodes(env: &Env, value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let seen = controller_list().await?.ok();
     let list = list_nodes(env, seen.as_deref()).await?;
     let approved = list
@@ -633,7 +633,7 @@ fn network_facts(v: Option<&Value>) -> Option<String> {
 /// `machine.list` (`fetchMachinesFn`, `loadMachines`): Settings ›
 /// Machines' cards.
 pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let listed = controller_list().await?;
     let (seen, list_error) = match &listed {
         Ok(list) => (list.as_slice(), J::Null),
@@ -1190,7 +1190,7 @@ fn change(
 }
 
 pub(super) async fn nodes_change(env: &Env, value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let site = env.site.as_ref().ok_or(OpError::Failed)?;
     let export = match &env.export {
         Some(dir) => snapshot(&dir.join("nodes.json"), Some(&[1.0]), nodes_export).await,

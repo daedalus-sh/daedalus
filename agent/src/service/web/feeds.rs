@@ -17,7 +17,7 @@
 //! member of `Object.prototype` (`constructor`, `toString`) is an ordinary
 //! name here; a snapshot that fails to decode is read as Node reads it the
 //! first time, with no earlier good copy kept in memory.
-use super::operations::{input, output, Context, OpError, Reply};
+use super::operations::{ignored, output, Context, OpError, Reply};
 use daedalus_queries::release::wire::{
     ManualQuery, NixosQuery, NixosRelease, NotesQuery, Request, UpdateNotes, MAX_REPLY,
 };
@@ -439,7 +439,7 @@ pub(super) async fn changelog(ctx: &Context, value: Value) -> Reply {
 }
 
 pub(super) async fn nixos_release(ctx: &Context, value: Value) -> Reply {
-    let () = input(value)?;
+    ignored(value);
     let facts = match &ctx.export {
         Some(dir) => snapshot(&dir.join("site.json"), Some(&[1.0]), decode_site).await,
         None => None,
@@ -621,9 +621,10 @@ mod tests {
         let input = serde_json::json!({ "container": "grafana" });
         assert_eq!(changelog(&ctx, input).await.err(), Some(OpError::Failed));
         let nixos = handler("updates.nixos_release").unwrap();
+        // No input declared: what it is given is ignored, as Node does.
         assert_eq!(
             nixos(&ctx, serde_json::json!({})).await.err(),
-            Some(OpError::Invalid)
+            Some(OpError::Failed)
         );
         assert_eq!(nixos(&ctx, Value::Null).await.err(), Some(OpError::Failed));
         // A reply that is not the wire type is not passed on.
