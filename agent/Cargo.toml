@@ -42,7 +42,7 @@ required-features = ["tray"]
 default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
-controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
+controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
@@ -61,6 +61,8 @@ daedalus-edge-protocol = { path = "edge-protocol", optional = true }
 daedalus-store = { path = "store", optional = true }
 # Area 6.4: people and their browser sessions (service/web/access.rs).
 daedalus-people = { path = "people", optional = true }
+# Area 6.8: the deploy platform's passive copy (service/deploy.rs).
+daedalus-deploy = { path = "deploy", optional = true }
 # PKCE's verifier and challenge (enroll.rs); the League pictures' parts (node/league/screen/).
 base64 = "0.22"
 # The key, the link, the tunnel, the envelope: core/src/lib.rs.

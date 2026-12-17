@@ -105,6 +105,7 @@ pub struct ControllerDoors {
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
     _store: super::history::Held,
+    _deploy: super::deploy::Held,
     _web: Option<super::web::Server>,
 }
 
@@ -145,7 +146,12 @@ impl ControllerDoors {
         };
         // The store, and the game history's passive mirror following its
         // source into it where nix configured one (history.rs).
-        let store = super::history::start(super::store::open());
+        let opened = super::store::open();
+        let ready = opened.is_some();
+        let store = super::history::start(opened);
+        // The deploy platform's passive copy, where nix configured one
+        // (deploy.rs, wave 6.8.2): in the same store, after its validation.
+        let deploy = super::deploy::start(ready);
         // What the web front's own handlers read (web/machines.rs): the
         // same API methods the app calls, in-process.
         super::web::machines::provide(
@@ -183,6 +189,7 @@ impl ControllerDoors {
             _metrics: metrics,
             _edge: edge,
             _store: store,
+            _deploy: deploy,
             _web: web,
         })
     }

@@ -35,8 +35,9 @@ let
       (crate + "/updates/src")
       (crate + "/edge-protocol")
       (crate + "/edge/Cargo.toml")
-      # Dormant until 6.8.2: its manifest only, so the workspace loads.
+      # Area 6.8: the passive copy (wave 6.8.2) is the controller's.
       (crate + "/deploy/Cargo.toml")
+      (crate + "/deploy/src")
     ];
   };
   # That source's store path is content-addressed: its hash names the source

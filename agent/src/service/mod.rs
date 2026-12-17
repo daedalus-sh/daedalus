@@ -12,6 +12,8 @@ pub mod comparisons;
 #[cfg(feature = "controller")]
 mod controller;
 #[cfg(feature = "controller")]
+mod deploy;
+#[cfg(feature = "controller")]
 mod edge;
 #[cfg(feature = "controller")]
 mod history;

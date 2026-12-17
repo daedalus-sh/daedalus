@@ -642,6 +642,7 @@ dependencies = [
  "core-graphics",
  "daedalus-controller-core",
  "daedalus-core",
+ "daedalus-deploy",
  "daedalus-edge-protocol",
  "daedalus-people",
  "daedalus-queries",

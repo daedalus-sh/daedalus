@@ -24,6 +24,7 @@ pub mod github_app;
 pub mod icons;
 pub mod js;
 pub mod ledger;
+pub mod mirror;
 pub mod offbox;
 pub mod ojson;
 pub mod operations;

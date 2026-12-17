@@ -100,6 +100,7 @@
         "controller.nix"
         "daedalus-github.nix"
         "daedalus-runners.nix"
+        "daedalus-deploy.nix"
         "daedalus-nodes.nix"
         "daedalus-site.nix"
         "daedalus-snapshots.nix"
