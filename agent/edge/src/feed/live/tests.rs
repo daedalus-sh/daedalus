@@ -308,14 +308,12 @@ fn a_gap_by_binding_is_the_gap_of_its_notes() {
     assert!(compared >= 10, "{compared} gaps compared");
     // A binding the catalog does not hold is refused, unasked.
     let (live, net) = reader(BTreeMap::new());
-    for binding in ["no-such-binding"] {
-        let request = Request::Gap(GapQuery {
-            binding: binding.into(),
-            running: Some("1.0".into()),
-        });
-        assert!(live
-            .answer(&serde_json::to_vec(&request).unwrap())
-            .is_none());
-    }
+    let request = Request::Gap(GapQuery {
+        binding: "no-such-binding".into(),
+        running: Some("1.0".into()),
+    });
+    assert!(live
+        .answer(&serde_json::to_vec(&request).unwrap())
+        .is_none());
     assert!(net.asked.lock().unwrap().is_empty());
 }
