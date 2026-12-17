@@ -265,5 +265,6 @@ impl Store {
 }
 mod apply;
 pub mod machines;
+pub mod routes;
 #[cfg(test)]
 mod tests;

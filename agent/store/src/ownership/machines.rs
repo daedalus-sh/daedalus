@@ -47,19 +47,19 @@ fn schema(tx: &Connection) -> Result<()> {
      INSERT INTO machine_mirror(one,acked) VALUES(1,0);
      INSERT INTO migrations(area,version) VALUES('machines',1);",
         )?,
-        Some(1) => (),
+        Some(1) | Some(2) => (),
         _ => anyhow::bail!("incompatible machines schema"),
     }
-    Ok(())
+    routes::schema(tx)
 }
 
-fn installed(db: &Connection) -> Result<()> {
+pub(super) fn installed(db: &Connection) -> Result<()> {
     ensure!(
         db.query_row(
             "SELECT max(version) FROM migrations WHERE area='machines'",
             [],
             |r| r.get::<_, Option<i64>>(0)
-        )? == Some(1),
+        )? == Some(routes::VERSION),
         "the machines registry was never imported"
     );
     Ok(())
