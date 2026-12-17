@@ -496,6 +496,79 @@ register_run "$(printf '%s\n' '{"schemaVersion":2,"apps":{"iris":{"stage":"live"
 check "an awaiting entry may go again; with commits off it is staged, not committed" \
   '[ "$rc" -eq 0 ] && [ "$(git -C "$S" rev-parse HEAD)" = "$head1" ] && [ "$(git -C "$S" show :site/apps.json | jq -r ".apps | keys | join(\",\")")" = iris ]'
 
+# Exercise the real minter, narrow grant and revocation code with stubbed
+# signing and HTTP. Never let this test reach a key or the network.
+actions_case() (
+  local scenario="$1" want="$2" rc=0
+  local OWNER=example OWNER_ID=12
+  local run="$T/actions-$scenario"
+  mkdir -p "$run/tmp" "$run/out"
+  export TMPDIR="$run/tmp"
+  # shellcheck source=/dev/null
+  source "$HOST/github-lib.sh"
+  # shellcheck source=/dev/null
+  source "$HOST/github-actions-grant.sh"
+  gh_jwt() { printf 'mock.jwt.signature'; }
+  gh_api() {
+    printf '%s ' "$1" >>"$run/trace"
+    GH_STATUS=200
+    case "$1 $2" in
+    'GET /app/installations?per_page=100')
+      jq -n --arg s "$scenario" '[{id:99, account:{login:"Example",id:12}}]
+        | if $s=="wrong-installation" then .[0].id=11
+          elif $s=="wrong-account" then .[0].account.id=13
+          elif $s=="suspended" then .[0].suspended_at="today" else . end' >"$GH_TMP/body"
+      ;;
+    'POST /app/installations/99/access_tokens')
+      jq -e '. == {repository_ids:[45],permissions:{metadata:"read",actions:"read",contents:"read"}}' "$4" >/dev/null || return 1
+      GH_STATUS=201
+      jq --arg s "$scenario" '{token:"mock-secret",expires_at:(now+600|todateiso8601),permissions}
+        | if $s=="write" then .permissions.checks="write"
+          elif $s=="expired" then .expires_at=(now|todateiso8601) else . end' "$4" >"$GH_TMP/body"
+      ;;
+    'GET /installation/repositories?per_page=2')
+      grep -q 'Bearer mock-secret' "$3" || return 1
+      jq -n --arg s "$scenario" '{total_count:1,repositories:[{id:45,owner:{id:12},full_name:"Example/demo"}]}
+        | if $s=="other" then .total_count=2
+          elif $s=="renamed" then .repositories[0].full_name="Example/other"
+          elif $s=="replaced" then .repositories[0].id=46
+          elif $s=="transferred" then .repositories[0].owner.id=13 else . end' >"$GH_TMP/body"
+      ;;
+    'DELETE /installation/token')
+      grep -q 'Bearer mock-secret' "$3" || return 1
+      [ "$scenario" != revoke-failed ] || return 1
+      GH_STATUS=204
+      ;;
+    *) return 1 ;;
+    esac
+  }
+  gh_actions_check() {
+    printf 'READ ' >>"$run/trace"
+    [ "$(stat -c %a "$1/grant.json")" = 400 ] &&
+      [ "$(ls -A "$1")" = grant.json ] &&
+      jq -e '.repo=="example/demo" and .installation==99 and .generation>0 and
+        .expiresAt>now and .token=="mock-secret" and .permissions.actions=="read"' "$1/grant.json" >/dev/null &&
+      [ "$scenario" != reader-failed ]
+  }
+  gh_actions_with_grant demo 45 99 "$run/out" "$(id -u)" >"$run/log" 2>&1 || rc=$?
+  [ "$(cat "$run/trace")" = "$want " ] &&
+    [ -z "$(ls -A "$run/tmp")" ] && [ -z "$(ls -A "$run/out")" ] &&
+    ! grep -Eq 'mock-secret|mock.jwt' "$run/log" &&
+    { if [ "$scenario" = ok ]; then [ "$rc" = 0 ]; else [ "$rc" != 0 ]; fi; }
+)
+for scenario in wrong-installation wrong-account suspended; do
+  check "Actions refuses $scenario before minting" 'actions_case "$scenario" "GET"'
+done
+for scenario in write expired; do
+  check "Actions revokes $scenario before use" 'actions_case "$scenario" "GET POST DELETE"'
+done
+for scenario in other renamed replaced transferred; do
+  check "Actions refuses $scenario repository scope" 'actions_case "$scenario" "GET POST GET DELETE"'
+done
+for scenario in ok reader-failed revoke-failed; do
+  check "Actions always cleans up and propagates status ($scenario)" 'actions_case "$scenario" "GET POST GET READ DELETE"'
+done
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/register.out" 2>/dev/null || true
   cat "$T/apply.out"

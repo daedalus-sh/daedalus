@@ -50,6 +50,8 @@ impl Grant {
 enum Failure {
     Revoked,
     Limited,
+    Denied,
+    Missing,
     Unavailable,
     Invalid,
 }
@@ -90,7 +92,9 @@ fn fetch(path: &str, token: &str) -> Result<Vec<u8>, Failure> {
             return Err(Failure::Limited)
         }
         429 => return Err(Failure::Limited),
-        401 | 403 | 404 => return Err(Failure::Revoked),
+        401 => return Err(Failure::Revoked),
+        403 => return Err(Failure::Denied),
+        404 => return Err(Failure::Missing),
         500..=599 => return Err(Failure::Unavailable),
         _ => return Err(Failure::Invalid),
     }
@@ -127,6 +131,92 @@ fn read(
     Ok(page)
 }
 
+// A pilot samples one attempt and at most four files. All requests and
+// the final result must use the same grant, even across successful reads.
+fn sample(
+    grant: &Grant,
+    at: chrono::DateTime<chrono::Utc>,
+    mut current: impl FnMut() -> Result<Grant, Failure>,
+    now: impl Fn() -> u64,
+    mut exchange: impl FnMut(&str, &str) -> Result<Vec<u8>, Failure>,
+) -> Result<String, Failure> {
+    use chrono::Datelike;
+    use daedalus_queries::actions::minutes::{self, Kind, Repository};
+    let binding = grant.binding();
+    let mut pinned = || {
+        let g = current()?;
+        if g != *grant || !g.valid(now()) {
+            return Err(Failure::Revoked);
+        }
+        Ok(g)
+    };
+    let since = at
+        .checked_sub_days(chrono::Days::new(minutes::WINDOW_DAYS))
+        .ok_or(Failure::Invalid)?;
+    let mut page = |op| read(op, &mut pinned, &now, &mut exchange);
+    let workflows = page(Operation::Workflows)?;
+    let runs = page(Operation::Runs {
+        since: [
+            since.year() as u16,
+            since.month() as u16,
+            since.day() as u16,
+        ],
+    })?;
+    let rows = runs["workflow_runs"].as_array().ok_or(Failure::Invalid)?;
+    let mut jobs = std::collections::BTreeMap::new();
+    let mut job_total = 0;
+    if let Some(first) = rows.first() {
+        let run = first["id"].as_u64().ok_or(Failure::Invalid)?;
+        let attempt = first["attempt"].as_u64().ok_or(Failure::Invalid)? as u32;
+        let result = page(Operation::Jobs { run, attempt })?;
+        job_total = result["total_count"].as_u64().ok_or(Failure::Invalid)?;
+        jobs.insert((run, attempt), result);
+    }
+    let runners = match page(Operation::Runners) {
+        Ok(r) => r["total_count"].to_string(),
+        Err(Failure::Denied) => "denied".into(),
+        Err(Failure::Missing) => "unavailable".into(),
+        Err(e) => return Err(e),
+    };
+    let usage = minutes::assemble(
+        &[Repository {
+            binding,
+            kind: Kind::App,
+            runs: Some(&runs),
+            jobs: &jobs,
+        }],
+        at.timestamp_millis(),
+    )
+    .ok_or(Failure::Invalid)?;
+    let files = if grant.permissions.contains_key("contents") {
+        let mut get = |path: &str| {
+            pinned()?;
+            let result = exchange(path, &grant.token);
+            pinned()?;
+            result
+        };
+        match get(&binding.workflow_directory().ok_or(Failure::Invalid)?) {
+            Ok(bytes) => {
+                let files = binding
+                    .workflow_files(Some(binding), &bytes)
+                    .ok_or(Failure::Invalid)?;
+                for f in files.iter().take(4) {
+                    f.project(Some(binding), &get(&f.path())?)
+                        .ok_or(Failure::Invalid)?;
+                }
+                format!("{}/{}", files.len().min(4), files.len())
+            }
+            Err(Failure::Missing) => "unavailable".into(),
+            Err(e) => return Err(e),
+        }
+    } else {
+        "denied".into()
+    };
+    pinned()?;
+    Ok(format!("workflows={} runs={}/{} attempts={} jobs={}/{} weighted_minutes={} runners={runners} files={files}",
+ workflows["total_count"], rows.len(), runs["total_count"], jobs.len(), jobs.values().map(|j|j["jobs"].as_array().map_or(0,Vec::len)).sum::<usize>(), job_total, usage["totals"]["billed"]))
+}
+
 pub fn check() -> io::Result<()> {
     if std::env::args_os().len() != 2 {
         return Err(io::Error::other("unexpected Actions parameters"));
@@ -136,13 +226,10 @@ pub fn check() -> io::Result<()> {
             .duration_since(UNIX_EPOCH)
             .map_or(u64::MAX, |t| t.as_secs())
     };
-    let projected = read(Operation::Workflows, load, now, fetch)
+    let counts = load()
+        .and_then(|grant| sample(&grant, SystemTime::now().into(), load, now, fetch))
         .map_err(|e| io::Error::other(format!("Actions check: {e:?}")))?;
-    println!(
-        "workflows={} total={}",
-        projected["workflows"].as_array().map_or(0, Vec::len),
-        projected["total_count"]
-    );
+    println!("{counts}");
     Ok(())
 }
 
@@ -229,6 +316,44 @@ mod tests {
         assert_eq!(
             read(op, || Ok(grant()), || 1, |_, _| Ok(vec![0; LIMIT + 1])),
             Err(Failure::Invalid)
+        );
+    }
+
+    #[test]
+    fn sample_reports_gaps_and_rejects_rotation_between_pages() {
+        let at = chrono::DateTime::parse_from_rfc3339("2026-02-01T00:00:00Z")
+            .unwrap()
+            .to_utc();
+        let exchange = |path: &str, token: &str| {
+            if path.ends_with("/runners?per_page=100") {
+                return Err(Failure::Denied);
+            }
+            if path.ends_with("/runs?per_page=100&created=%3E%3D2026-01-02") {
+                return Ok(br#"{"total_count":101,"workflow_runs":[{"id":7,"workflow_id":3,"run_attempt":2,"event":"push","head_sha":"abc","created_at":"t","updated_at":"t","html_url":"https://github.com/org/app/actions/runs/7","repository":{"full_name":"org/app"}}]}"#.to_vec());
+            }
+            if path.ends_with("/runs/7/attempts/2/jobs?per_page=100") {
+                return Ok(br#"{"total_count":1,"jobs":[{"id":8,"run_id":7,"run_attempt":2,"name":"build","status":"completed","labels":["windows-latest"],"started_at":"2026-01-30T00:00:00Z","completed_at":"2026-01-30T00:01:01Z"}]}"#.to_vec());
+            }
+            reply(path, token)
+        };
+        assert_eq!(sample(&grant(),at,||Ok(grant()),||1,exchange).unwrap(),
+          "workflows=0 runs=1/101 attempts=1 jobs=1/1 weighted_minutes=4 runners=denied files=denied");
+        let mut n = 0;
+        assert_eq!(
+            sample(
+                &grant(),
+                at,
+                || {
+                    n += 1;
+                    Ok(Grant {
+                        generation: if n > 2 { 2 } else { 1 },
+                        ..grant()
+                    })
+                },
+                || 1,
+                exchange
+            ),
+            Err(Failure::Revoked)
         );
     }
 }

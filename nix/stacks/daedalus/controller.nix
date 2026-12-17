@@ -318,6 +318,18 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
+    system.build.daedalusActionsCheck =
+      lib.mkIf (import ./daedalus-lib.nix { inherit config lib pkgs; }).haveGithubApp
+        (
+          import ./actions-check.nix {
+            inherit
+              config
+              lib
+              pkgs
+              edge
+              ;
+          }
+        );
     fleet.statePaths.${dataDir}.mode = "0700";
     fleet.statePaths.${storeDir}.mode = "0700";
 

@@ -542,6 +542,7 @@ name = "daedalus-queries"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "daedalus-redact",
  "serde",
  "serde_json",

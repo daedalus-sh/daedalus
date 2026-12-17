@@ -8,6 +8,7 @@ mod ingress;
 mod mcp;
 mod observed;
 mod outbound;
+mod registration;
 mod service;
 mod viewer;
 use std::{io, os::unix::net::UnixStream, time::Duration};
@@ -22,7 +23,7 @@ fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
     if matches!(
         role.as_deref(),
-        Some("--check-feed" | "--check-observed" | "--check-actions")
+        Some("--check-feed" | "--check-observed" | "--check-actions" | "--check-registration")
     ) {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
@@ -32,6 +33,9 @@ fn main() -> io::Result<()> {
         }
         if role.as_deref() == Some("--check-actions") {
             return actions::check();
+        }
+        if role.as_deref() == Some("--check-registration") {
+            return registration::check();
         }
         return feed::check();
     }

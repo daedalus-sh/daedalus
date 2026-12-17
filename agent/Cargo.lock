@@ -714,6 +714,7 @@ dependencies = [
 name = "daedalus-edge"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "daedalus-edge-protocol",
  "daedalus-queries",
  "http-body-util",
@@ -725,6 +726,7 @@ dependencies = [
  "subtle",
  "tokio",
  "ureq",
+ "url",
 ]
 
 [[package]]
@@ -736,6 +738,7 @@ name = "daedalus-queries"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "daedalus-redact",
  "serde",
  "serde_json",
