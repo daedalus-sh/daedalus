@@ -1,9 +1,11 @@
-//! Passive game history. No live caller, subscriptions or authority. The
+//! Passive game history. No subscriptions or authority; read only by the
+//! handlers that answer beside Node (read.rs). The
 //! source must emit a consistent snapshot followed by committed batches in
 //! uninterrupted order. A database sequence assigned before commit does
 //! not satisfy that contract. Never run network code under this transaction.
 use super::*;
 pub mod follow;
+pub mod read;
 mod snapshot;
 use rusqlite::params;
 use serde_json::Value;

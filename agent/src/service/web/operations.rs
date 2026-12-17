@@ -80,6 +80,10 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("updates.nixos_release", nixos_release_entry),
     ("communications.bridge_report", bridge_report_entry),
     ("communications.matrix_report", matrix_report_entry),
+    ("claude.action", super::machines::claude_action_entry),
+    ("league.history", super::machines::league_history_entry),
+    ("nodes.session_host", super::machines::session_host_entry),
+    ("providers.provider_action", super::machines::provider_action_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
@@ -116,7 +120,13 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
 /// must be indistinguishable. Only this word is ever logged.
 pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
     match rust.and_then(|value| envelope(request_id, &value)) {
-        Ok(body) if body == legacy || on_their_clocks(id, &body, legacy) => "match",
+        Ok(body)
+            if body == legacy
+                || on_their_clocks(id, &body, legacy)
+                || super::machines::own_fields(id, &body, legacy) =>
+        {
+            "match"
+        }
         Ok(_) => "mismatch",
         Err(OpError::Invalid) => "rust-refused-input",
         Err(OpError::Failed) => "rust-failed",

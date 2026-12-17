@@ -146,6 +146,12 @@ impl ControllerDoors {
         // The store, and the game history's passive mirror following its
         // source into it where nix configured one (history.rs).
         let store = super::history::start(super::store::open());
+        // What the web front's own handlers read (web/machines.rs): the
+        // same API methods the app calls, in-process.
+        super::web::machines::provide(
+            role.api_socket
+                .then(|| Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg))),
+        );
         // Where nix names a web socket, the private UI is behind it: a
         // controller that cannot serve it is a failed controller, ended here
         // (and started again by systemd), never a green unit behind a 502.

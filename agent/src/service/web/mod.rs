@@ -3,6 +3,7 @@
 pub(super) mod daily;
 mod dispatch;
 mod feeds;
+pub(super) mod machines;
 mod operations;
 mod reports;
 mod routes;
