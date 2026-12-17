@@ -556,3 +556,32 @@ pub fn error_text(raw: &str) -> String {
     }
     out
 }
+
+const DAY_MS: i64 = 24 * 60 * 60_000;
+/// How long a webhook delivery is kept.
+pub const DELIVERY_RETENTION_MS: i64 = 7 * DAY_MS;
+/// How long a finished build keeps its detail.
+pub const BUILD_DETAIL_RETENTION_MS: i64 = 30 * DAY_MS;
+/// How long a deploy is kept.
+pub const DEPLOYMENT_RETENTION_MS: i64 = 365 * DAY_MS;
+
+/// The sweep's two retention steps (core/builds/sweep.ts `runSweep`):
+/// deliveries past a week go, then finished builds past a month are
+/// slimmed and deploys past a year go. The enroll codes Node prunes in the
+/// same step are not the deploy platform's. Each step's failure is the
+/// caller's to log and is no reason to skip the next, as `quietly` does.
+pub fn retention(
+    ledger: &mut Ledger,
+    now: i64,
+) -> (rusqlite::Result<usize>, rusqlite::Result<(usize, usize)>) {
+    let deliveries = ledger.prune_deliveries(now - DELIVERY_RETENTION_MS);
+    let rest = ledger
+        .slim_finished_builds(now - BUILD_DETAIL_RETENTION_MS)
+        .and_then(|s| Ok((s, ledger.prune_deployments(now - DEPLOYMENT_RETENTION_MS)?)));
+    (deliveries, rest)
+}
+
+/// The sweep's log line for pruned deliveries, when any went.
+pub fn pruned_deliveries_log(n: usize) -> Option<String> {
+    (n > 0).then(|| format!("[builds] pruned {n} webhook deliveries older than 7 days"))
+}

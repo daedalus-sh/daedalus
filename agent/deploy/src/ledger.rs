@@ -81,6 +81,22 @@ CREATE TABLE IF NOT EXISTS deploy_requests (
   at INTEGER NOT NULL,
   PRIMARY KEY (principal, operation, target, key)
 ) STRICT;
+-- An app's deploys, ingested from deploy.sh's journal (apps::deployments).
+CREATE TABLE IF NOT EXISTS deploy_deployments (
+  id TEXT PRIMARY KEY,
+  app_id TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  previous_digest TEXT,
+  result TEXT NOT NULL,
+  http_code TEXT,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  revision TEXT,
+  source_url TEXT,
+  image_created_at INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS deploy_deployments_app ON deploy_deployments (app_id, started_at);
 ";
 
 /// The queue's ledger over one connection the controller owns.
@@ -586,6 +602,17 @@ impl Ledger {
         )
     }
 
+    /// The lane's newest succeeded build in either publish mode
+    /// (`latestSucceeded(appId)`, the app overview's build).
+    pub fn latest_succeeded_any(&self, app_id: &str, lane: Lane) -> Result<Option<BuildRow>> {
+        one(
+            &self.db,
+            "WHERE app_id = ?1 AND lane = ?2 AND state = 'succeeded'
+             ORDER BY created_at DESC LIMIT 1",
+            params![app_id, word(lane)],
+        )
+    }
+
     /// Builds asked for at or after `since`, newest first (`buildsSince`).
     pub fn builds_since(&self, since: i64, limit: i64) -> Result<Vec<BuildRow>> {
         select(
@@ -602,6 +629,92 @@ impl Ledger {
             "WHERE check_run_id IS NOT NULL OR deployment_id IS NOT NULL
              ORDER BY created_at DESC, id DESC LIMIT ?1",
             params![limit],
+        )
+    }
+
+    /// The `digest@startedAt` keys of an app's deploys from `since` on
+    /// (`deploymentKeysSince`).
+    pub fn deployment_keys_since(
+        &self,
+        app_id: &str,
+        since: i64,
+    ) -> Result<std::collections::HashSet<String>> {
+        let mut stmt = self.db.prepare(
+            "SELECT digest, started_at FROM deploy_deployments WHERE app_id = ?1 AND started_at >= ?2",
+        )?;
+        let rows = stmt.query_map(params![app_id, since], |r| {
+            Ok(crate::deployments::deployment_key(
+                &r.get::<_, String>(0)?,
+                r.get(1)?,
+            ))
+        })?;
+        rows.collect()
+    }
+
+    /// Insert deploys; an id already held is left as it is.
+    pub fn insert_deployments(&mut self, rows: &[crate::deployments::Deployment]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for d in rows {
+            tx.execute(
+                "INSERT OR IGNORE INTO deploy_deployments
+                   (id, app_id, digest, previous_digest, result, http_code, started_at,
+                    finished_at, duration_ms, revision, source_url, image_created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    d.id,
+                    d.app_id,
+                    d.digest,
+                    d.previous_digest,
+                    d.result,
+                    d.http_code,
+                    d.started_at,
+                    d.finished_at,
+                    d.duration_ms,
+                    d.revision,
+                    d.source_url,
+                    d.image_created_at
+                ],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// An app's newest deploys (`listDeployments`).
+    pub fn list_deployments(
+        &self,
+        app_id: &str,
+        limit: i64,
+    ) -> Result<Vec<crate::deployments::Deployment>> {
+        let mut stmt = self.db.prepare(
+            "SELECT id, app_id, digest, previous_digest, result, http_code, started_at,
+                    finished_at, duration_ms, revision, source_url, image_created_at
+             FROM deploy_deployments WHERE app_id = ?1
+             ORDER BY started_at DESC, id DESC LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![app_id, limit], |r| {
+            Ok(crate::deployments::Deployment {
+                id: r.get(0)?,
+                app_id: r.get(1)?,
+                digest: r.get(2)?,
+                previous_digest: r.get(3)?,
+                result: r.get(4)?,
+                http_code: r.get(5)?,
+                started_at: r.get(6)?,
+                finished_at: r.get(7)?,
+                duration_ms: r.get(8)?,
+                revision: r.get(9)?,
+                source_url: r.get(10)?,
+                image_created_at: r.get(11)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Delete deploys started before `older_than` (`pruneDeployments`).
+    pub fn prune_deployments(&mut self, older_than: i64) -> Result<usize> {
+        self.db.execute(
+            "DELETE FROM deploy_deployments WHERE started_at < ?1",
+            params![older_than],
         )
     }
 

@@ -11,11 +11,13 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
+pub mod app_tab;
 pub mod apps;
 pub mod builder;
 pub mod builds;
 pub mod create;
 pub mod decode;
+pub mod deployments;
 pub mod detect;
 pub mod dispatch;
 pub mod github_app;

@@ -100,7 +100,12 @@ pub const SURFACE: &[Op] = &[
         "off-box sites; outside the build path",
     ),
     op("registry.app_preflight", Read, Decided, "create::preflight, create::gated_reference"),
-    op("registry.app_tab", Read, Open, ""),
+    op(
+        "registry.app_tab",
+        Read,
+        Decided,
+        "app_tab::app_tab; deployments::ingest (a write inside this read, as in Node); other areas' sections are host reads",
+    ),
     op("registry.new_app_options", Read, Decided, "create::new_app_options"),
     op("registry.offbox_site", Read, Open, ""),
     op(
@@ -269,8 +274,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "build scheduler (3 s busy / 30 s idle / hourly sweep)",
         Loop,
-        Decided,
-        "scheduler::run_tick, beat",
+        Partial,
+        "scheduler::run_tick, beat, retention; the sweep's GitHub pass (core/builds/sweep.ts sweepGithub) open",
     ),
     op("icon export", Loop, Decided, "icons::export_once every EXPORT_EVERY"),
 ];
