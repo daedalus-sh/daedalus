@@ -97,6 +97,8 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::nodes::accessory_system_entry,
     ),
     ("nodes.provider_models", super::nodes::provider_models_entry),
+    ("league.league_key", super::frames::league_key_entry),
+    ("league.screen", super::frames::league_screen_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

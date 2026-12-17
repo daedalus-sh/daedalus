@@ -152,6 +152,9 @@ impl ControllerDoors {
             role.api_socket
                 .then(|| Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg))),
         );
+        // The machines' newest game frames, off the same bus the app reads
+        // (web/frames.rs).
+        super::web::frames::start(&shared.events);
         // Where nix names a web socket, the private UI is behind it: a
         // controller that cannot serve it is a failed controller, ended here
         // (and started again by systemd), never a green unit behind a 502.
