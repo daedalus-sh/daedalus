@@ -11,9 +11,14 @@ fn project(source: &Source, view: &Snapshot, version: Option<&str>) -> io::Resul
     let range = view
         .range(source, version.unwrap_or_default())
         .map_err(io::Error::other)?;
-    if version.is_some() && !range.running_known {
-        return Err(io::Error::other("cannot place installed version"));
-    }
+    let note = match version {
+        Some(v) if !range.running_known => Some(
+            source
+                .unplaced_note(v)
+                .ok_or_else(|| io::Error::other("cannot place installed version"))?,
+        ),
+        _ => None,
+    };
     let prefix = source.rule().prefix.unwrap_or("v");
     let numeric = |r: Release<'_>| {
         r.version_tag
@@ -21,7 +26,9 @@ fn project(source: &Source, view: &Snapshot, version: Option<&str>) -> io::Resul
             .unwrap_or(r.version_tag)
             .to_owned()
     };
-    let installed = version.and_then(|v| source.running(v, &view.page.releases));
+    let installed = version
+        .filter(|_| range.running_known)
+        .and_then(|v| source.running(v, &view.page.releases));
     let visible = if version.is_none() && source.notes_when_unknown {
         &range.unpositioned
     } else {
@@ -53,7 +60,7 @@ fn project(source: &Source, view: &Snapshot, version: Option<&str>) -> io::Resul
     let behind = range.newer.iter().copied().map(numeric).collect::<Vec<_>>();
     Ok(json!({
         "gap":{"installed":installed, "latest":range.latest_seen.map(numeric), "behind":behind,
-               "releases":releases,"note":null},
+               "releases":releases,"note":note},
         "partial":range.coverage==Coverage::Partial,
         "runningKnown":range.running_known,
         "notesOmitted":visible.len()+usize::from(range.installed.is_some())>DISPLAY,
@@ -106,6 +113,24 @@ mod tests {
             failed_refresh: Some(super::super::Failure::Unavailable),
         }
     }
+    #[test]
+    fn unplaced_calendar_tag_is_a_warning_without_an_upgrade_list() {
+        let binding = source("hermes-agent").unwrap();
+        let view = Snapshot {
+            page: Arc::new(binding.decode(&b"[]"[..], false).unwrap()),
+            age: 0,
+            failed_refresh: None,
+        };
+        let row = project(&binding, &view, Some("v2026.9.15")).unwrap();
+        assert_eq!(row["runningKnown"], false);
+        assert_eq!(row["gap"]["installed"], Value::Null);
+        assert_eq!(row["gap"]["behind"], json!([]));
+        assert_eq!(row["gap"]["note"],"v2026.9.15 is not among NousResearch/hermes-agent's releases — cannot say how far behind");
+        for bad in ["latest", "v1..2", "1.2.3?x", "1.2.3\n"] {
+            assert!(project(&binding, &view, Some(bad)).is_err());
+        }
+    }
+
     #[test]
     fn distinguishes_missing_installed_notes_from_hidden_older_releases() {
         let binding = source("alloy").unwrap();

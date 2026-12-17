@@ -124,6 +124,25 @@ impl Source {
         }
     }
 
+    // Only title-based releases have an explicit "cannot place" state.
+    // Never echo arbitrary CLI text into a display note.
+    pub(super) fn unplaced_note(&self, installed: &str) -> Option<String> {
+        let bare = installed.strip_prefix('v').unwrap_or(installed);
+        if self.format != Format::Hermes
+            || bare.len() > 128
+            || bare.split('.').count() != 3
+            || !bare
+                .split('.')
+                .all(|s| s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u64>().is_ok())
+        {
+            return None;
+        }
+        Some(format!(
+            "{installed} is not among {}'s releases — cannot say how far behind",
+            self.repo
+        ))
+    }
+
     pub(super) fn running<'a>(&self, installed: &'a str, rows: &'a [Release]) -> Option<&'a str> {
         let bare = installed.strip_prefix('v').unwrap_or(installed);
         if self.format != Format::Hermes {
