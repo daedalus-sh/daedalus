@@ -48,10 +48,59 @@ let
       input: owner: owner == "both" && builtins.hasAttr input metricInputs
     ) config.fleet.daedalus.dispatch
   );
-  metricsReader =
-    (selectedMetrics != [ ] || comparedMetrics != [ ]) && config.fleet.modules.monitoring.enable;
-  viewerEnabled =
-    metricsReader && config.fleet.modules.logging.enable && builtins.elem "viewer.loki" selectedMetrics;
+  # What each input reads through (agent/controller-core/catalog/
+  # input-sources.json; an input it does not name reads the metrics reader):
+  # `metrics`, `feed`, `metrics+feed` or `local` (a file the controller
+  # reads itself). The socket a `rust` or `both` input is given is the one
+  # it reads, so a feed-only input needs no monitoring.
+  inputSources = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/input-sources.json
+  );
+  sourceOf = input: inputSources.${input} or "metrics";
+  activeInputs = selectedMetrics ++ comparedMetrics;
+  readsMetrics =
+    input:
+    builtins.elem (sourceOf input) [
+      "metrics"
+      "metrics+feed"
+    ];
+  readsFeed =
+    input:
+    builtins.elem (sourceOf input) [
+      "feed"
+      "metrics+feed"
+    ];
+  inputSocket =
+    input:
+    let
+      source = sourceOf input;
+    in
+    if source == "local" then
+      "local"
+    else if source == "feed" then
+      "${feedsDir}/feed.sock"
+    else if reachable input then
+      metricsDir + "/metrics.sock"
+    else
+      "disabled";
+  # What the metrics reader dials for an input: Traefik's API for the proxy's
+  # own reads, Loki for a `.loki` input, Prometheus for the rest. An input
+  # whose upstream this host does not run is disabled, never given a socket.
+  readsTraefik = input: lib.hasPrefix "network.proxy.traefik" input;
+  reachable =
+    input:
+    readsMetrics input
+    && (
+      if readsTraefik input then
+        config.fleet.modules.traefik.enable
+      else
+        config.fleet.modules.monitoring.enable
+        && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable)
+    );
+  metricsReader = lib.any reachable activeInputs;
+  traefikReader = lib.any (input: readsTraefik input && reachable input) activeInputs;
+  promReader = lib.any (input: !(readsTraefik input) && reachable input) activeInputs;
+  viewerEnabled = reachable "viewer.loki" && builtins.elem "viewer.loki" selectedMetrics;
   # Both ends check the same applied inventory. Private bridge streams
   # retain their existing Grafana path during the viewer transition.
   viewerSources =
@@ -102,10 +151,12 @@ let
   # reads the controller serves once site/dispatch.json gives them to Rust
   # (`rust`, or `both`, where Rust runs beside the app). Its own container:
   # the only edge role with a route out, and nothing of the box in it.
-  feedReader = lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
-    "updates.changelog"
-    "updates.nixos_release"
-  ];
+  feedReader =
+    lib.any readsFeed activeInputs
+    || lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
+      "updates.changelog"
+      "updates.nixos_release"
+    ];
   feedsDir = "/run/daedalus-feeds-ipc";
   inherit (config.fleet.daedalus) indexerComparison;
   indexerDir = "/run/daedalus-indexer-ipc";
@@ -512,19 +563,26 @@ in
         pinnedIn = "agent/edge/Cargo.toml";
         note = "The private service adapter moves with the engine.";
       };
-    # The metrics reader dials Prometheus (prometheus:9090) and Loki
-    # (loki:3100) and nothing else, so it sits on its own internal bridge
-    # with the two of them: no route out, no other neighbour. Their own
-    # memberships come first and stay as they are.
+    # The metrics reader dials Prometheus (prometheus:9090), Loki
+    # (loki:3100) and Traefik's API (traefik:8080) and nothing else, so it
+    # sits on its own internal bridge with them: no route out, no other
+    # neighbour. Their own memberships come first and stay as they are.
     fleet.networkRuns = lib.mkMerge [
       { daedalus-edge = { }; }
       (lib.mkIf metricsReader {
         daedalus-metrics.attachments = [ "daedalus-metrics" ];
+      })
+      (lib.mkIf promReader {
         prometheus.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
       (lib.mkIf feedReader { daedalus-feeds = { }; })
-      (lib.mkIf (metricsReader && config.fleet.modules.logging.enable) {
+      (lib.mkIf (promReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
+      })
+      # Traefik's API (traefik:8080, the bridge-only `traefik` entrypoint)
+      # for the proxy tab's version and overview. Joining recreates traefik.
+      (lib.mkIf traefikReader {
+        traefik.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
     ];
     # Keep the condition above each named definition so moduleInventory can
@@ -698,24 +756,10 @@ in
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
         ]
-        ++ map (
-          input:
-          "DAEDALUS_${metricInputs.${input}}_SOCKET=${
-            if metricsReader && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable) then
-              metricsDir + "/metrics.sock"
-            else
-              "disabled"
-          }"
-        ) selectedMetrics
+        ++ map (input: "DAEDALUS_${metricInputs.${input}}_SOCKET=${inputSocket input}") selectedMetrics
         # A compared input: the controller's own read, beside the app's.
         ++ map (
-          input:
-          "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${
-            if metricsReader && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable) then
-              metricsDir + "/metrics.sock"
-            else
-              "disabled"
-          }"
+          input: "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${inputSocket input}"
         ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))

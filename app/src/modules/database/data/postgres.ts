@@ -140,8 +140,12 @@ async function pgVersion(ctx: Ctx): Promise<string | null> {
   return v === null ? null : v.split(' ').slice(0, 2).join(' ')
 }
 
-/** The read-only MCP server's pin, or null on a host that runs none. */
+/**
+ * The read-only MCP server's pin, or null on a host that runs none — or
+ * when the controller reads it (`database.postgres.mcp`) and fills it.
+ */
 async function mcpServer(): Promise<PostgresData['mcp']> {
+  if (controllerInput('database.postgres.mcp')) return null
   const version = await imageTag('mcp-app-db')
   return version === null
     ? null

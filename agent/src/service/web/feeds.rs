@@ -89,7 +89,7 @@ fn optional_object(
 /// `readSnapshot`'s data, or `None` where it answers its fallback: a file
 /// that is missing, is not JSON, carries an envelope it does not accept, or
 /// whose payload `decode` refuses.
-async fn snapshot<T>(
+pub(super) async fn snapshot<T>(
     path: &Path,
     accept: Option<&[f64]>,
     decode: impl Fn(Option<&Value>) -> Option<T>,

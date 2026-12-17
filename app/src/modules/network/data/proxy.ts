@@ -1,6 +1,7 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { clientHost, idpClients, type PocketClient } from '../../../core/identity/pocket-id'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
 import { DAYS, type TraefikRouter } from './shared'
@@ -116,6 +117,9 @@ async function loadTraefik(
   dashboardUrl: string,
 ): Promise<TraefikData> {
   const api = 'http://traefik:8080/api'
+  // The controller reads the version and the overview, and fills what
+  // they give (`network.proxy.traefik`).
+  const own = controllerInput('network.proxy.traefik')
 
   const [
     version,
@@ -132,11 +136,15 @@ async function loadTraefik(
     tls,
     reload,
   ] = await Promise.all([
-    getJson<{ Version?: string; Codename?: string; startDate?: string }>(`${api}/version`),
-    getJson<{
-      http?: Record<string, { total?: number; errors?: number }>
-      tcp?: Record<string, { errors?: number }>
-    }>(`${api}/overview`),
+    own
+      ? null
+      : getJson<{ Version?: string; Codename?: string; startDate?: string }>(`${api}/version`),
+    own
+      ? null
+      : getJson<{
+          http?: Record<string, { total?: number; errors?: number }>
+          tcp?: Record<string, { errors?: number }>
+        }>(`${api}/overview`),
     getJson<TraefikRouter[]>(`${api}/http/routers`),
     clientsP,
     ctx.prom.controllerSummary
@@ -212,7 +220,7 @@ async function loadTraefik(
     dashboardUrl,
     version: version3,
     codename: version?.Codename ?? null,
-    gap: await versionGap('traefik/traefik', version3),
+    gap: own ? EMPTY_GAP : await versionGap('traefik/traefik', version3),
     upSeconds:
       version?.startDate === undefined ? null : (Date.now() - Date.parse(version.startDate)) / 1000,
     counts: {

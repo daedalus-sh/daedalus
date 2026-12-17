@@ -252,6 +252,8 @@ in
       "database.garage.metrics" = "GARAGE";
       # garage_build_info and the release feed (the version and its gap).
       "database.garage.version" = "GARAGE_VERSION";
+      # garage-ui's pin and labels, and its release gap.
+      "database.garage.console" = "GARAGE_CONSOLE";
     };
     fleet.daedalus.viewer.unitPatterns = [ "garage-.+\\.service" ];
 

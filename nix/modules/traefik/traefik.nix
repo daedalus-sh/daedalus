@@ -296,6 +296,9 @@ in
     # traefik-net is the shared ingress bridge; app-db appends pg-wire
     # membership to this list when the postgres TCP route is active.
     fleet.networkRuns.traefik.attachments = [ "traefik" ];
+    # The proxy tab's version, codename, uptime and router counts
+    # (Traefik's API, read by the metrics reader) and the release gap.
+    fleet.daedalus.metricInputs."network.proxy.traefik" = "TRAEFIK";
     # Pinned so TRUSTED_PROXIES-style consumers can reference it (see
     # bridgeSubnets in platform/podman.nix).
     fleet.bridgeSubnets.traefik = config.fleet.allocations.subnet "traefik" "10.89.7.0/24";

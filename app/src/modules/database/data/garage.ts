@@ -59,12 +59,14 @@ export type GarageData = {
 
 export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<GarageData> {
   if (ctx.prom.controllerMetric === 'garage') {
-    const [info, consoleRunning] = await Promise.all([garageBuild(ctx), imageVersion('garage-ui')])
+    const [info, consoleRunning] = await Promise.all([garageBuild(ctx), consoleImage()])
     const version = info[0]?.metric.version?.replace(/^v/, '') ?? null
     const own = controllerInput('database.garage.version')
     const [gap, consoleGap] = await Promise.all([
       own ? EMPTY_GAP : versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
-      versionGap('Noooste/garage-ui', consoleRunning.version),
+      controllerInput('database.garage.console')
+        ? EMPTY_GAP
+        : versionGap('Noooste/garage-ui', consoleRunning.version),
     ])
     return {
       metricsState: 'pending',
@@ -118,7 +120,7 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
     }),
     garageBuild(ctx),
     ctx.prom.scalar('container_up{name="garage-ui"}'),
-    imageVersion('garage-ui'),
+    consoleImage(),
   ])
 
   const by = (rows: { metric: Record<string, string>; value: [number, string] }[]) =>
@@ -170,8 +172,11 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
     s3Url: ctx.hosts.base('s3'),
     consoleUrl: ctx.hosts.base('garage'),
     // No liveness series and no pinned version = no console on this host.
-    console:
-      consoleUp === null && consoleRunning.version === null
+    // The controller fills the console's version and gap, and drops it when
+    // it has neither them nor `up` (`database.garage.console`).
+    console: controllerInput('database.garage.console')
+      ? { version: null, gap: EMPTY_GAP, up: consoleUp === null ? null : consoleUp >= 1 }
+      : consoleUp === null && consoleRunning.version === null
         ? null
         : {
             version: consoleRunning.version,
@@ -190,4 +195,11 @@ function garageBuild(ctx: Pick<Ctx, 'prom'>) {
   return controllerInput('database.garage.version')
     ? Promise.resolve([])
     : ctx.prom.vector('garage_build_info{job="garage"}')
+}
+
+/** garage-ui's running version, unless the controller reads it. */
+function consoleImage() {
+  return controllerInput('database.garage.console')
+    ? Promise.resolve({ version: null })
+    : imageVersion('garage-ui')
 }

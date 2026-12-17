@@ -345,6 +345,8 @@ in
       "database.postgres.metrics" = "POSTGRES";
       # pg_static and the release feed (the version and its gap).
       "database.postgres.version" = "POSTGRES_VERSION";
+      # The read-only MCP server's pin and its release gap.
+      "database.postgres.mcp" = "POSTGRES_MCP";
     };
     fleet.daedalus.viewer.units = [ "app-db-claude-ro" ];
 

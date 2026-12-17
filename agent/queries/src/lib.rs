@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 pub mod actions;
 pub mod app_status;
+pub mod buildinfo;
 pub mod history;
 pub mod labels;
 pub mod loki;
@@ -15,6 +16,7 @@ pub mod scope;
 pub mod service;
 pub mod summary;
 pub mod targets;
+pub mod traefik;
 pub mod vpn;
 
 /// Storage roots are resolved by the isolated reader, never by the caller.

@@ -1,1 +1,1 @@
-["database.garage.version","database.postgres.version","monitoring.metrics.targets"]
+["database.garage.console","database.garage.version","database.postgres.mcp","database.postgres.version","monitoring.metrics.targets","network.proxy.traefik"]

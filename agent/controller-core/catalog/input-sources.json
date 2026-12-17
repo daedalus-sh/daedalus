@@ -1,0 +1,7 @@
+{
+  "database.garage.console": "feed",
+  "database.garage.version": "metrics+feed",
+  "database.postgres.mcp": "feed",
+  "database.postgres.version": "metrics+feed",
+  "network.proxy.traefik": "metrics+feed"
+}

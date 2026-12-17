@@ -12,13 +12,19 @@
 //! `SPECS` and `controller-core/catalog/compared-inputs.json` list the same
 //! ids (a test holds them equal); the evaluation and the controller's start
 //! refuse `both` for any other input.
+//!
+//! The inputs of `inputs.rs` are compared by filling a copy of the app's
+//! reply (`inputs::compare`); this table holds the others.
 use super::*;
 use std::{future::Future, pin::Pin};
 
-type Run =
-    for<'a> fn(&'a Value, PathBuf) -> Pin<Box<dyn Future<Output = &'static str> + Send + 'a>>;
+type Run = for<'a> fn(
+    &'static str,
+    &'a Value,
+    PathBuf,
+) -> Pin<Box<dyn Future<Output = &'static str> + Send + 'a>>;
 
-pub(super) struct Spec {
+struct Spec {
     id: &'static str,
     module: &'static str,
     tab: &'static str,
@@ -27,40 +33,48 @@ pub(super) struct Spec {
     run: Run,
 }
 
-const SPECS: &[Spec] = &[
-    Spec {
-        id: "database.garage.version",
-        module: "database",
-        tab: "garage",
-        socket: "GARAGE_VERSION",
-        run: |node, path| Box::pin(inputs::compare("database.garage.version", node, path)),
-    },
-    Spec {
-        id: "database.postgres.version",
-        module: "database",
-        tab: "postgres",
-        socket: "POSTGRES_VERSION",
-        run: |node, path| Box::pin(inputs::compare("database.postgres.version", node, path)),
-    },
-    Spec {
-        id: "monitoring.metrics.targets",
-        module: "monitoring",
-        tab: "metrics",
-        socket: "MONITOR_TARGETS",
-        run: |node, path| Box::pin(targets::compare(node, path)),
-    },
-];
+const SPECS: &[Spec] = &[Spec {
+    id: "monitoring.metrics.targets",
+    module: "monitoring",
+    tab: "metrics",
+    socket: "MONITOR_TARGETS",
+    run: |_, node, path| Box::pin(targets::compare(node, path)),
+}];
+
+/// Every compared input: this table's and `inputs.rs`'s.
+fn all() -> impl Iterator<Item = Spec> {
+    let own = SPECS.iter().map(|s| Spec { ..*s });
+    let generic = inputs::SPECS.iter().map(|s| Spec {
+        id: s.id,
+        module: s.module,
+        tab: s.tab,
+        socket: s.tag,
+        run: |id, node, path| Box::pin(inputs::compare(id, node, path)),
+    });
+    own.chain(generic)
+}
 
 #[derive(Clone)]
-pub(in super::super) struct Compared(&'static Spec, PathBuf);
+pub(in super::super) struct Compared {
+    id: &'static str,
+    module: &'static str,
+    tab: &'static str,
+    run: Run,
+    path: PathBuf,
+}
 
 pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Compared> {
-    SPECS
-        .iter()
+    all()
         .filter_map(|spec| {
             let path = socket(&format!("{}_COMPARE", spec.socket))?;
             // A disabled reader has nothing to compare.
-            (path != Path::new("disabled")).then_some(Compared(spec, path))
+            (path != Path::new("disabled")).then_some(Compared {
+                id: spec.id,
+                module: spec.module,
+                tab: spec.tab,
+                run: spec.run,
+                path,
+            })
         })
         .collect()
 }
@@ -71,11 +85,10 @@ pub(in super::super) fn select(all: &[Compared], msg: &Envelope) -> Vec<Compared
         return vec![];
     }
     all.iter()
-        .filter(|Compared(spec, _)| msg.input == json!({"module":spec.module,"tab":spec.tab}))
+        .filter(|c| msg.input == json!({"module":c.module,"tab":c.tab}))
         .cloned()
         .collect()
 }
-
 /// Node's tab reply, after any `rust` inputs were filled, goes on as it is.
 /// On a 200 that is the tab asked for, each compared input runs once, after
 /// the reply is in hand.
@@ -96,7 +109,7 @@ pub(in super::super) async fn compose(
 }
 
 async fn run(selected: Vec<Compared>, request_id: String, reply: Value) {
-    for Compared(spec, path) in selected {
+    for spec in selected {
         let value = &reply["value"];
         let data = &value["data"];
         if reply["version"] != 1
@@ -107,9 +120,12 @@ async fn run(selected: Vec<Compared>, request_id: String, reply: Value) {
         {
             continue;
         }
-        let verdict = timeout(Duration::from_secs(10), (spec.run)(data, path))
-            .await
-            .unwrap_or("rust-failed");
+        let verdict = timeout(
+            Duration::from_secs(10),
+            (spec.run)(spec.id, data, spec.path),
+        )
+        .await
+        .unwrap_or("rust-failed");
         crate::service::comparisons::record(spec.id, verdict);
         if verdict == "match" {
             tracing::info!(input = spec.id, verdict, "dispatch comparison");
@@ -126,22 +142,11 @@ mod tests {
     fn specs_are_the_catalog() {
         let ids: Vec<String> =
             serde_json::from_str(daedalus_controller_core::operations::COMPARED_INPUTS).unwrap();
-        let mut specs: Vec<_> = SPECS.iter().map(|s| s.id.to_owned()).collect();
+        let mut specs: Vec<_> = all().map(|s| s.id.to_owned()).collect();
         let mut ids = ids;
         specs.sort();
         ids.sort();
         assert_eq!(specs, ids);
-    }
-    #[test]
-    fn generic_inputs_agree_with_their_table() {
-        for spec in SPECS {
-            if let Some(i) = inputs::SPECS.iter().find(|i| i.id == spec.id) {
-                assert_eq!(
-                    (i.module, i.tab, i.tag),
-                    (spec.module, spec.tab, spec.socket)
-                );
-            }
-        }
     }
     #[test]
     fn selection_is_exact() {

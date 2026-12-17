@@ -29,15 +29,56 @@ pub(super) struct Spec {
     /// The fields of `data` the input owns, as JSON pointers (`/version`,
     /// `/minecraft/latestVersion`): all it fills, all it compares.
     fields: &'static [&'static str],
+    /// What it reads through, as `controller-core/catalog/input-sources.json`
+    /// says (the evaluation gives it that socket): `metrics`, `feed`,
+    /// `metrics+feed` (the metrics socket, and `DAEDALUS_FEED_SOCKET`) or
+    /// `local` (a file the controller reads itself).
+    source: &'static str,
+    /// Fields that are ages at the moment read (they move between the app's
+    /// read and the controller's): at `both`, a number within this many
+    /// units of the app's is the same.
+    moves: &'static [(&'static str, f64)],
     fill: Fill,
 }
 pub(super) const SPECS: &[Spec] = &[
+    Spec {
+        id: "network.proxy.traefik",
+        module: "network",
+        tab: "proxy",
+        tag: "TRAEFIK",
+        fields: &["/version", "/codename", "/gap", "/upSeconds", "/counts"],
+        source: "metrics+feed",
+        moves: &[("/upSeconds", 60.0)],
+        fill: |data, path| Box::pin(traefik(data, path)),
+    },
+    Spec {
+        id: "database.postgres.mcp",
+        module: "database",
+        tab: "postgres",
+        tag: "POSTGRES_MCP",
+        fields: &["/mcp"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(postgres_mcp(data, path)),
+    },
+    Spec {
+        id: "database.garage.console",
+        module: "database",
+        tab: "garage",
+        tag: "GARAGE_CONSOLE",
+        fields: &["/console"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(garage_console(data, path)),
+    },
     Spec {
         id: "database.postgres.version",
         module: "database",
         tab: "postgres",
         tag: "POSTGRES_VERSION",
         fields: &["/version", "/gap"],
+        source: "metrics+feed",
+        moves: &[],
         fill: |data, path| Box::pin(postgres_version(data, path)),
     },
     Spec {
@@ -46,6 +87,8 @@ pub(super) const SPECS: &[Spec] = &[
         tab: "garage",
         tag: "GARAGE_VERSION",
         fields: &["/version", "/gap"],
+        source: "metrics+feed",
+        moves: &[],
         fill: |data, path| Box::pin(garage_version(data, path)),
     },
 ];
@@ -102,7 +145,11 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
                     put(data, field, value.unwrap_or(Value::Null));
                 }
             }
-            _ => tracing::warn!(input = spec.id, "tab input unavailable"),
+            _ => tracing::warn!(
+                input = spec.id,
+                source = spec.source,
+                "tab input unavailable"
+            ),
         }
     }
     Ok(())
@@ -115,15 +162,15 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
         return "rust-failed";
     };
     let mut copy = node.clone();
-    for field in spec.fields {
-        put(&mut copy, field, Value::Null);
-    }
     match (spec.fill)(&mut copy, &path).await {
         Ok(())
-            if spec
-                .fields
-                .iter()
-                .all(|f| copy.pointer(f) == node.pointer(f)) =>
+            if spec.fields.iter().all(|f| {
+                same(
+                    copy.pointer(f),
+                    node.pointer(f),
+                    spec.moves.iter().find(|m| m.0 == *f).map(|m| m.1),
+                )
+            }) =>
         {
             "match"
         }
@@ -187,6 +234,144 @@ fn garage_label(rows: &[serde_json::Map<String, Value>]) -> Option<String> {
     let v = rows.first()?.get("version")?.as_str()?;
     Some(v.strip_prefix('v').unwrap_or(v).to_owned())
 }
+
+use super::super::feeds::{self, Images, Labels};
+
+/// The export's image pins (`images.json`), or none, as `imageTagMap` falls
+/// back.
+async fn images() -> Images {
+    match env::var_os("DAEDALUS_CONTROLLER_EXPORT") {
+        Some(dir) => {
+            feeds::snapshot(
+                &Path::new(&dir).join("images.json"),
+                Some(&[2.0]),
+                feeds::decode_images,
+            )
+            .await
+        }
+        None => None,
+    }
+    .unwrap_or_default()
+}
+
+/// The running images' labels, or none.
+async fn image_labels() -> std::collections::BTreeMap<String, Labels> {
+    match env::var_os("DAEDALUS_CONTROLLER_IMAGE_LABELS") {
+        Some(path) => feeds::snapshot(Path::new(&path), None, feeds::decode_labels).await,
+        None => None,
+    }
+    .unwrap_or_default()
+}
+
+/// `versionGap` of one catalog binding through the feed reader at `socket`.
+async fn gap(socket: &Path, binding: &str, running: Option<String>) -> Result<Value> {
+    feeds::ask::<Value>(
+        socket,
+        &daedalus_queries::release::wire::Request::Gap(daedalus_queries::release::wire::GapQuery {
+            binding: binding.into(),
+            running,
+        }),
+    )
+    .await
+    .map(without_partial)
+    .context("feed unavailable")
+}
+
+/// `mcpServer()` (`database/data/postgres.ts`): the read-only MCP server's
+/// pin and its gap, or `null` on a host that runs none.
+async fn postgres_mcp(data: &mut Value, socket: &Path) -> Result<()> {
+    let images = images().await;
+    data["mcp"] = match feeds::as_version(images.tags.get("mcp-app-db").map(String::as_str)) {
+        None => Value::Null,
+        Some(version) => {
+            let gap = gap(socket, "mcp-app-db", Some(version.clone())).await?;
+            json!({"version": version, "gap": gap})
+        }
+    };
+    Ok(())
+}
+
+/// The garage tab's `console` (`database/data/garage.ts`): garage-ui's
+/// version (`imageVersion`) and gap. Its `up` is the metrics' (Node's, or the
+/// metrics route's); with neither a version nor `up` there is no console.
+async fn garage_console(data: &mut Value, socket: &Path) -> Result<()> {
+    let (images, labels) = tokio::join!(images(), image_labels());
+    let version = feeds::image_version(&images, &labels, "garage-ui").0;
+    let gap = gap(socket, "garage-ui", version.clone()).await?;
+    console(data, version, gap);
+    Ok(())
+}
+
+fn console(data: &mut Value, version: Option<String>, gap: Value) {
+    let up = data["console"]["up"].clone();
+    data["console"] = if up.is_null() && version.is_none() {
+        Value::Null
+    } else {
+        json!({"version": version, "gap": gap, "up": up})
+    };
+}
+
+/// Equal, or for a field that moves, two numbers within its allowance.
+fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
+    match (a.and_then(Value::as_f64), b.and_then(Value::as_f64), moves) {
+        (Some(x), Some(y), Some(by)) => (x - y).abs() <= by,
+        _ => a == b,
+    }
+}
+
+/// Traefik's version, codename, gap, uptime and table counts
+/// (`network/data/proxy.ts`, `loadTraefik`), from `/api/version` and
+/// `/api/overview` through the metrics reader.
+async fn traefik(data: &mut Value, path: &Path) -> Result<()> {
+    use daedalus_queries::traefik::{OVERVIEW, REPLY, VERSION};
+    let (version, overview) = tokio::join!(
+        read_fixed(path.to_owned(), VERSION, REPLY),
+        read_fixed(path.to_owned(), OVERVIEW, REPLY)
+    );
+    let version: Value = serde_json::from_slice(&version?)?;
+    let overview: Value = serde_json::from_slice(&overview?)?;
+    let running = version["Version"].as_str().map(str::to_owned);
+    let gap = feed(&daedalus_queries::release::wire::Request::Gap(
+        daedalus_queries::release::wire::GapQuery {
+            binding: "traefik".into(),
+            running,
+        },
+    ))
+    .await?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as f64;
+    proxy(data, &version, &overview, without_partial(gap), now);
+    Ok(())
+}
+/// `loadTraefik`'s fields from the two API answers (`null` where Traefik did
+/// not answer), the release gap and the clock in milliseconds.
+fn proxy(data: &mut Value, version: &Value, overview: &Value, gap: Value, now: f64) {
+    data["version"] = json!(version["Version"].as_str());
+    data["codename"] = json!(version["Codename"].as_str());
+    data["gap"] = gap;
+    // Node's `Date.parse` of a date it cannot read is NaN, written as null.
+    data["upSeconds"] = json!(version["startDate"].as_str().and_then(|start| {
+        chrono::DateTime::parse_from_rfc3339(start)
+            .map(|at| (now - at.timestamp_millis() as f64) / 1000.)
+            .ok()
+    }));
+    let http = &overview["http"];
+    let total = |table: &str| http[table]["total"].clone();
+    let errors: f64 = ["routers", "services", "middlewares"]
+        .iter()
+        .map(|t| http[*t]["errors"].as_f64().unwrap_or(0.))
+        .sum();
+    data["counts"] = json!({
+        "routers": total("routers"),
+        "services": total("services"),
+        "middlewares": total("middlewares"),
+        // A whole sum is written as one, as JSON.stringify does.
+        "errors": if errors.fract() == 0. && errors.abs() < 9e15 {
+            json!(errors as i64)
+        } else {
+            json!(errors)
+        },
+    });
+}
 /// Set the field at `pointer` (`/a/b`), making each missing object on the way.
 fn put(data: &mut Value, pointer: &str, value: Value) {
     let mut at = data;
@@ -229,6 +414,66 @@ mod tests {
     use serde_json::Map;
     fn row(pairs: &[(&str, &str)]) -> Map<String, Value> {
         pairs.iter().map(|(k, v)| ((*k).into(), json!(v))).collect()
+    }
+    #[test]
+    fn proxy_fields_are_load_traefik_s() {
+        let mut data = json!({"dashboardUrl": "kept"});
+        let version = json!({"Version": "3.6.2", "Codename": "ramequin", "startDate": "2026-12-17T00:00:00Z"});
+        let overview = json!({"http": {"routers": {"total": 40, "errors": 1}, "services": {"total": 30, "errors": 2}}});
+        let now = 1_797_465_600_000. + 90_000.;
+        proxy(&mut data, &version, &overview, json!({"behind": 0}), now);
+        assert_eq!(
+            data,
+            json!({"dashboardUrl": "kept", "version": "3.6.2", "codename": "ramequin",
+                   "gap": {"behind": 0}, "upSeconds": 90.0,
+                   "counts": {"routers": 40, "services": 30, "middlewares": null, "errors": 3}})
+        );
+        // Traefik did not answer either read: what `loadTraefik` gives then.
+        proxy(&mut data, &Value::Null, &Value::Null, json!(null), now);
+        assert_eq!(data["version"], Value::Null);
+        assert_eq!(data["upSeconds"], Value::Null);
+        assert_eq!(
+            data["counts"],
+            json!({"routers": null, "services": null, "middlewares": null, "errors": 0})
+        );
+    }
+
+    #[test]
+    fn sources_are_the_catalog() {
+        let catalog: std::collections::BTreeMap<String, String> = serde_json::from_str(
+            include_str!("../../../../controller-core/catalog/input-sources.json"),
+        )
+        .unwrap();
+        let ours: std::collections::BTreeMap<String, String> = SPECS
+            .iter()
+            .filter(|s| s.source != "metrics")
+            .map(|s| (s.id.into(), s.source.into()))
+            .collect();
+        assert_eq!(ours, catalog);
+        for spec in SPECS {
+            assert!(["metrics", "feed", "metrics+feed", "local"].contains(&spec.source));
+        }
+    }
+    #[test]
+    fn console_is_node_s_either_side_of_the_metrics() {
+        let gap = json!({"installed": null});
+        // Node's own `up`, kept; no version and no `up` is no console.
+        let mut data = json!({"console": {"version": null, "gap": {}, "up": true}});
+        console(&mut data, Some("1.2".into()), gap.clone());
+        assert_eq!(
+            data["console"],
+            json!({"version": "1.2", "gap": gap, "up": true})
+        );
+        let mut data = json!({"console": {"version": null, "gap": {}, "up": null}});
+        console(&mut data, None, gap.clone());
+        assert!(data["console"].is_null());
+        // The metrics route dropped it (no `up`, no version yet).
+        let mut data = json!({"console": null});
+        console(&mut data, Some("1.2".into()), gap.clone());
+        assert_eq!(
+            data["console"],
+            json!({"version": "1.2", "gap": gap, "up": null})
+        );
     }
     #[test]
     fn ids_are_unique_and_tags_known() {
@@ -297,7 +542,7 @@ mod tests {
             &configured(|_| Some("/nonexistent/metrics.sock".into())),
             &json!({"module":"database","tab":"postgres"}),
         );
-        let mut data = json!({"tab":"postgres","version":null,"gap":{"installed":null}});
+        let mut data = json!({"tab":"postgres","version":null,"gap":{"installed":null},"mcp":null});
         let before = data.clone();
         fill(&mut data, all.clone()).await.unwrap();
         assert_eq!(data, before);

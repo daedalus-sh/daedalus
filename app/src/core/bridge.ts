@@ -163,8 +163,11 @@ export const controllerMetric = () => metricInputs.getStore()
 // id in site/dispatch.json: the controller names those it fills in
 // `x-controller-inputs`, beside a challenge. Each id belongs to one tab.
 export const tabInputs: Record<string, readonly [string, string]> = {
+  'database.garage.console': ['database', 'garage'],
   'database.garage.version': ['database', 'garage'],
+  'database.postgres.mcp': ['database', 'postgres'],
   'database.postgres.version': ['database', 'postgres'],
+  'network.proxy.traefik': ['network', 'proxy'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */
 export function tabInputSelection(header: string, module: unknown, tab: unknown) {

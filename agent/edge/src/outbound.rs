@@ -47,6 +47,8 @@ pub(super) enum Endpoint<'a> {
     Targets,
     /// A version-label series (`daedalus_queries::labels`).
     Labels(daedalus_queries::labels::Series),
+    /// A monitoring server's own version (`daedalus_queries::buildinfo`).
+    BuildInfo(daedalus_queries::buildinfo::Build),
     TcpRouters,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
@@ -112,6 +114,13 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Targets => ("prometheus:9090", daedalus_queries::targets::PATH.into()),
         Endpoint::Labels(series) => ("prometheus:9090", series.path()),
+        Endpoint::BuildInfo(build) => (
+            match build {
+                daedalus_queries::buildinfo::Build::Prometheus => "prometheus:9090",
+                daedalus_queries::buildinfo::Build::Loki => "loki:3100",
+            },
+            build.path().into(),
+        ),
         Endpoint::TcpRouters => ("traefik:8080", "/api/tcp/routers".into()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
         Endpoint::Observed(component, time) => (component.address(), component.path(time)?),

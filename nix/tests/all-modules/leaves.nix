@@ -56,11 +56,14 @@
         "network.wireguard.loki"
         "network.outbound.metrics"
         "database.garage.version"
+        "database.garage.console"
       ] (_: "rust")
       # Compared inputs and the two status-file reports, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
         "database.postgres.version" = "both";
+        "database.postgres.mcp" = "both";
+        "network.proxy.traefik" = "both";
         "communications.bridge_report" = "both";
         "communications.matrix_report" = "both";
       };

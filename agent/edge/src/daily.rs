@@ -147,6 +147,28 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 let q = daedalus_queries::history::History::decode_app(frame, now, name)?;
                 q.project(&fetch(address, Endpoint::History(q)).await?)
             }
+        } else if frame == daedalus_queries::traefik::VERSION
+            || frame == daedalus_queries::traefik::OVERVIEW
+        {
+            // Traefik's API on its bridge; no answer is the app's `null`.
+            let upstream = if cfg!(test) { address } else { "traefik:8080" };
+            Some(if frame == daedalus_queries::traefik::VERSION {
+                daedalus_queries::traefik::version(
+                    fetch(upstream, Endpoint::Version).await.as_deref(),
+                )
+            } else {
+                daedalus_queries::traefik::overview(
+                    fetch(upstream, Endpoint::Overview).await.as_deref(),
+                )
+            })
+        } else if let Some(build) = daedalus_queries::buildinfo::Build::decode(frame) {
+            // Prometheus's or Loki's own API; no answer is the app's `null`.
+            let upstream = match build {
+                _ if cfg!(test) => address,
+                daedalus_queries::buildinfo::Build::Prometheus => SERVICE,
+                daedalus_queries::buildinfo::Build::Loki => "loki:3100",
+            };
+            Some(build.project(fetch(upstream, Endpoint::BuildInfo(build)).await.as_deref()))
         } else if let Some(series) = daedalus_queries::labels::Series::decode(frame) {
             series.project(&fetch(address, Endpoint::Labels(series)).await?)
         } else if frame == daedalus_queries::targets::FRAME {
@@ -360,6 +382,83 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+    /// One fixed GET to the named host, its body projected.
+    async fn one_read(frame: [u8; 16], path: &str, host: &str, body: &[u8]) -> Vec<u8> {
+        timeout(Duration::from_secs(3), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let (mut core, reader) = UnixStream::pair().unwrap();
+            let job = tokio::spawn(async move { serve(reader, &address).await });
+            core.write_all(&frame).await.unwrap();
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            assert!(
+                head.starts_with(&format!("GET {path} HTTP/1.1\r\n")),
+                "{head}"
+            );
+            assert!(head.contains(&format!("host: {host}")), "{head}");
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            socket.write_all(body).await.unwrap();
+            let mut reply = Vec::new();
+            core.read_to_end(&mut reply).await.unwrap();
+            job.await.unwrap().unwrap();
+            reply
+        })
+        .await
+        .unwrap()
+    }
+    #[tokio::test]
+    async fn traefik_and_build_frames_read_their_own_api() {
+        use daedalus_queries::{buildinfo::Build, traefik};
+        let version = one_read(
+            traefik::VERSION,
+            "/api/version",
+            "traefik:8080",
+            br#"{"Version":"3.6.2","Codename":"ramequin","startDate":"2026-12-17T00:00:00Z","x":1}"#,
+        )
+        .await;
+        assert_eq!(
+            version,
+            br#"{"Codename":"ramequin","Version":"3.6.2","startDate":"2026-12-17T00:00:00Z"}"#
+        );
+        let overview = one_read(
+            traefik::OVERVIEW,
+            "/api/overview",
+            "traefik:8080",
+            br#"{"http":{"routers":{"total":4,"warnings":0,"errors":1}},"tcp":{}}"#,
+        )
+        .await;
+        assert_eq!(overview, br#"{"http":{"routers":{"errors":1,"total":4}}}"#);
+        let prom = one_read(
+            Build::Prometheus.frame(),
+            "/api/v1/status/buildinfo",
+            "prometheus:9090",
+            br#"{"status":"success","data":{"version":"3.8.0"}}"#,
+        )
+        .await;
+        assert_eq!(prom, br#"{"version":"3.8.0"}"#);
+        let loki = one_read(
+            Build::Loki.frame(),
+            "/loki/api/v1/status/buildinfo",
+            "loki:3100",
+            br#"{"version":"3.6.3"}"#,
+        )
+        .await;
+        assert_eq!(loki, br#"{"version":"3.6.3"}"#);
     }
     #[tokio::test]
     async fn targets_frame_reads_one_fixed_path_and_projects() {
