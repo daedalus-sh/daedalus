@@ -5,7 +5,7 @@ import {
   type PinnedIn,
 } from '../../host/contract/domains/images'
 import { type CommitGap, commitsSince, EMPTY_GAP, type VersionGap, versionGap } from './github'
-import { type ReleaseSource, releaseSourceFor } from './image-repos'
+import { curatedReleaseSource, type ReleaseSource, releaseSourceFor } from './image-repos'
 import { type ImageFreshness, imageFreshness, imageVersion, type RunningVersion } from './images'
 
 // One pin as an update decision: what runs, what the registry has, and — for
@@ -180,14 +180,14 @@ export async function updateRows(containers?: readonly string[]): Promise<Contai
 
 /**
  * Where a manual pin's notes live: its own `upstream`, else whatever the
- * first container it builds already reads. A pin with neither has no notes.
+ * first container it builds has explicitly registered. A pin with neither has no notes.
  */
 async function manualSource(pin: ManualPin): Promise<ReleaseSource | null> {
   if (pin.upstream !== null) {
     return pin.branch === null ? { repo: pin.upstream } : { repo: pin.upstream, branch: pin.branch }
   }
   const first = pin.containers[0]
-  return first === undefined ? null : releaseSourceFor(first)
+  return first === undefined ? null : curatedReleaseSource(first)
 }
 
 /** A commit is shown short; the full one is what the notes compare from. */

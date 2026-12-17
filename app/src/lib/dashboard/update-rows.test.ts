@@ -30,6 +30,8 @@ vi.mock('./images', () => ({
 
 vi.mock('./image-repos', () => ({
   releaseSourceFor: async (container: string) =>
+    container === 'edge' ? { repo: 'example/engine' } : { repo: 'example/postgres-notes' },
+  curatedReleaseSource: (container: string) =>
     container === 'pg' ? { repo: 'example/postgres-notes' } : null,
 }))
 
@@ -91,6 +93,13 @@ beforeEach(() => {
 })
 
 describe('manualRows', () => {
+  it('never compares an internal package version to the image publisher’s releases', async () => {
+    h.manual = { edge: pin({ upstream: null, containers: ['edge'], version: '0.1.0' }) }
+    expect((await manualRows())[0]?.hasNotes).toBe(false)
+    expect(await loadUpdateNotes('edge')).toMatchObject({ repo: null, gap: null })
+    expect(h.asked).toEqual([])
+  })
+
   it('an image pin carries the probe verdict, the file it lives in, and no button', async () => {
     h.manual = { 'build-checks-node': pin() }
     h.freshness = { 'build-checks-node': probe({ moved: true, remoteDigest: 'sha256:bbbb' }) }

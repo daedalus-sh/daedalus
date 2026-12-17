@@ -74,6 +74,12 @@ const MODULE_SOURCES: Record<string, ReleaseSource> = Object.assign(
 // Exporters and sidecars without a dedicated service tab.
 const RELEASE_SOURCES: Record<string, ReleaseSource> = releaseSources(feeds)
 
+// A manual build dependency can borrow a reviewed binding. An OCI label
+// identifies the image publisher's repository, not the versioned dependency.
+export function curatedReleaseSource(container: string): ReleaseSource | null {
+  return MODULE_SOURCES[container] ?? RELEASE_SOURCES[container] ?? null
+}
+
 /**
  * Where to read this container's notes, or null if nowhere trustworthy.
  *
@@ -83,8 +89,8 @@ const RELEASE_SOURCES: Record<string, ReleaseSource> = releaseSources(feeds)
  * exactly what the curated table exists to override.
  */
 export async function releaseSourceFor(container: string): Promise<ReleaseSource | null> {
-  const curated = MODULE_SOURCES[container] ?? RELEASE_SOURCES[container]
-  if (curated !== undefined) return curated
+  const curated = curatedReleaseSource(container)
+  if (curated !== null) return curated
 
   const { source } = await imageLabels(container)
   if (source === null) return null
