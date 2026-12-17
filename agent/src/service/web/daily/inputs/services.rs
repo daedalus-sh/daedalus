@@ -34,6 +34,24 @@ pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
     Ok(serde_json::from_slice(&body)?)
 }
 
+/// Communications › Relay's Grafana sender (`senders.ts`: `grafanaMail`):
+/// how many of its contact points send mail. Grafana off (`own.grafana`
+/// null) is left as the app wrote it.
+pub(super) async fn mailers(data: &mut Value, socket: &Path) -> Result<()> {
+    if !data["own"]["grafana"].is_object() {
+        return Ok(());
+    }
+    let points = read(socket, Read::Mailers).await?;
+    data["own"]["grafana"]["contactPoints"] = mail_points(&points);
+    Ok(())
+}
+
+fn mail_points(points: &Value) -> Value {
+    points.as_array().map_or(Value::Null, |p| {
+        json!(p.iter().filter(|p| p["type"] == "email").count())
+    })
+}
+
 /// A JavaScript number as `JSON.stringify` writes it.
 fn num(n: f64) -> Value {
     if !n.is_finite() {
@@ -275,6 +293,15 @@ fn fill_alerts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_mail_contact_points_count() {
+        assert_eq!(
+            mail_points(&json!([{"type": "email"}, {"type": "slack"}, {"type": "email"}, {}])),
+            json!(2)
+        );
+        assert_eq!(mail_points(&Value::Null), Value::Null);
+    }
 
     #[test]
     fn jobs_join_rank_and_orphan_as_the_app_does() {

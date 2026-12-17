@@ -160,6 +160,11 @@ let
       module = "monitoring";
       container = "grafana";
     };
+    # Communications › Relay: Grafana's mail contact points.
+    "communications.relay.grafana" = {
+      module = "monitoring";
+      container = "grafana";
+    };
     # The routing table's Pocket ID clients (with Traefik's routers, through
     # the metrics reader).
     "network.proxy.routes" = {
@@ -679,6 +684,8 @@ in
       # reader with each one's key (daily/inputs/services.rs), and the
       # proxy's routing table with Pocket ID's clients (inputs/routes.rs).
       "network.proxy.routes" = "PROXY_ROUTES";
+      # Grafana's mail contact points (inputs/services.rs).
+      "communications.relay.grafana" = "RELAY_GRAFANA";
       # The intercept addon's state (inputs/intercept.rs).
       "network.intercept.state" = "INTERCEPT_STATE";
       # Each VPN exit's address and forwarded port (inputs/exits.rs).

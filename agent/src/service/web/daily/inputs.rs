@@ -334,6 +334,16 @@ pub(super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(routes::routes(data, path)),
     },
     Spec {
+        id: "communications.relay.grafana",
+        module: "communications",
+        tab: "relay",
+        tag: "RELAY_GRAFANA",
+        fields: &["/own/grafana"],
+        source: "services",
+        moves: &[],
+        fill: |data, path| Box::pin(services::mailers(data, path)),
+    },
+    Spec {
         id: "network.intercept.state",
         module: "network",
         tab: "intercept",

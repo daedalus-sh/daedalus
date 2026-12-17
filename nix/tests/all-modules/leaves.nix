@@ -68,6 +68,7 @@
         "network.proxy.routes" = "both";
         "network.outbound.exits" = "both";
         "network.intercept.state" = "both";
+        "communications.relay.grafana" = "both";
         "network.proxy.traefik" = "both";
         "network.general.routers" = "both";
         "network.dns.upstreams" = "both";

@@ -80,6 +80,8 @@ pub enum Read {
     Stats,
     /// The contact points, kept as their count.
     Contacts,
+    /// The contact points, cut to their type (`senders.ts`: the mail ones).
+    Mailers,
     Health,
     /// Pocket ID's admin lists (`idpClients` … `idpSettings`).
     Clients,
@@ -102,11 +104,12 @@ pub const RECENT: usize = 150;
 
 pub const AUDIT_PAGES: u8 = 6;
 
-pub const ALL: [Read; 24] = [
+pub const ALL: [Read; 25] = [
     Read::Checks,
     Read::Rules,
     Read::Stats,
     Read::Contacts,
+    Read::Mailers,
     Read::Health,
     Read::Clients,
     Read::Users,
@@ -242,6 +245,7 @@ impl Read {
             Self::Rules => b"rules",
             Self::Stats => b"stats",
             Self::Contacts => b"contacts",
+            Self::Mailers => b"mailers",
             Self::Health => b"health",
             Self::Clients => b"clients",
             Self::Users => b"users",
@@ -264,7 +268,9 @@ impl Read {
     pub const fn service(self) -> Service {
         match self {
             Self::Checks => Service::Healthchecks,
-            Self::Rules | Self::Stats | Self::Contacts | Self::Health => Service::Grafana,
+            Self::Rules | Self::Stats | Self::Contacts | Self::Mailers | Self::Health => {
+                Service::Grafana
+            }
             Self::PublicIp(n) | Self::PortForward(n) => Service::Exit(n),
             Self::InterceptState => Service::Intercept,
             _ => Service::PocketId,
@@ -277,7 +283,7 @@ impl Read {
             Self::Checks => "/api/v1/checks/".into(),
             Self::Rules => "/api/prometheus/grafana/api/v1/rules".into(),
             Self::Stats => "/api/admin/stats".into(),
-            Self::Contacts => "/api/v1/provisioning/contact-points".into(),
+            Self::Contacts | Self::Mailers => "/api/v1/provisioning/contact-points".into(),
             Self::Health => "/api/health".into(),
             Self::Clients => format!("/api/admin/clients?{PAGE}"),
             Self::Users => format!("/api/admin/users?{PAGE}"),
@@ -298,6 +304,7 @@ impl Read {
             Self::Rules => Obj(&[("data", Obj(&[("groups", List(&GROUP))]))]),
             Self::Stats => Obj(&[("dashboards", Num), ("datasources", Num)]),
             Self::Contacts => Len,
+            Self::Mailers => List(&Obj(&[("type", Str)])),
             Self::Health => Obj(&[("version", Str)]),
             Self::Clients => Obj(&[("data", List(&CLIENT))]),
             Self::Users => Obj(&[("data", List(&USER))]),
@@ -473,6 +480,12 @@ mod tests {
             b"2"
         );
         assert_eq!(Read::Contacts.project(Some(b"{}")), b"null");
+        assert_eq!(
+            Read::Mailers.project(Some(
+                br#"[{"name":"mail","type":"email","settings":{"addresses":"a@b"}},{"type":"slack"}]"#
+            )),
+            br#"[{"type":"email"},{"type":"slack"}]"#
+        );
         let settings = json!([{"key": "allowUserSignups", "value": "withInviteOnly"},
                               {"key": "smtpPassword", "value": "hunter2"}]);
         assert_eq!(

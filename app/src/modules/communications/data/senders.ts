@@ -1,4 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { basicAuth } from '../../../lib/http'
 import { listAppsLight } from '../../../lib/repo/apps'
@@ -42,12 +42,18 @@ export type OwnMailers = {
 type Reads = Pick<Ctx, 'http' | 'secret' | 'modules'>
 
 async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
-  const points = await ctx.http.getJson<{ type?: string }[]>(
-    'http://grafana:3000/api/v1/provisioning/contact-points',
-    {
-      headers: { Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')) },
-    },
-  )
+  // The controller counts them once it owns the read
+  // (`communications.relay.grafana`).
+  const points = controllerInput('communications.relay.grafana')
+    ? null
+    : await ctx.http.getJson<{ type?: string }[]>(
+        'http://grafana:3000/api/v1/provisioning/contact-points',
+        {
+          headers: {
+            Authorization: basicAuth(ctx.secret('GRAFANA_USER'), ctx.secret('GRAFANA_PASS')),
+          },
+        },
+      )
   return {
     contactPoints: points === null ? null : points.filter((p) => p.type === 'email').length,
     failed: null,

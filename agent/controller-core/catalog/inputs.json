@@ -12,6 +12,7 @@
   "communications.matrix.metrics": "MATRIX_METRICS",
   "communications.proton.loki": "PROTON_LOGS",
   "communications.proton.metrics": "PROTON_METRICS",
+  "communications.relay.grafana": "RELAY_GRAFANA",
   "communications.relay.loki": "RELAY_LOGS",
   "database.garage.console": "GARAGE_CONSOLE",
   "database.garage.metrics": "GARAGE",

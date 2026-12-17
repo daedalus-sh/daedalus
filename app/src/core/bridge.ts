@@ -166,6 +166,7 @@ export const controllerMetric = () => metricInputs.getStore()
 // id in site/dispatch.json: the controller names those it fills in
 // `x-controller-inputs`, beside a challenge. Each id belongs to one tab.
 export const tabInputs: Record<string, readonly [string, string]> = {
+  'communications.relay.grafana': ['communications', 'relay'],
   'database.garage.console': ['database', 'garage'],
   'database.garage.version': ['database', 'garage'],
   'database.postgres.mcp': ['database', 'postgres'],

@@ -1,4 +1,5 @@
 {
+  "communications.relay.grafana": "services",
   "database.garage.console": "feed",
   "database.garage.version": "metrics+feed",
   "database.postgres.mcp": "feed",
