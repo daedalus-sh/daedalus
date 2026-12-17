@@ -268,3 +268,4 @@ pub mod machines;
 pub mod routes;
 #[cfg(test)]
 mod tests;
+pub mod updates;
