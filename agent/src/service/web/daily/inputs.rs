@@ -14,6 +14,7 @@
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
+mod exits;
 mod host;
 mod routes;
 mod services;
@@ -330,6 +331,16 @@ pub(super) const SPECS: &[Spec] = &[
         source: "metrics+services",
         moves: &[],
         fill: |data, path| Box::pin(routes::routes(data, path)),
+    },
+    Spec {
+        id: "network.outbound.exits",
+        module: "network",
+        tab: "outbound",
+        tag: "OUTBOUND_EXITS",
+        fields: &["/tunnels"],
+        source: "services",
+        moves: &[],
+        fill: |data, path| Box::pin(exits::exits(data, path)),
     },
     Spec {
         id: "monitoring.jobs.checks",

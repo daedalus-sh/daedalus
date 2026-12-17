@@ -38,10 +38,29 @@ let
     address = ledger.peer (bridge role) "reader";
     inherit port;
   };
-  inbound = map (reader "proxy") proxyPorts ++ [
-    (reader "control" 8000)
-    (reader "metrics" 8001)
-  ];
+  # A second named reader of the control server (`fleet.vpnControlReader`),
+  # on the same link at its own ledger address.
+  controlReader = cfg.vpnControlReader;
+  controlReaderAddress = ledger.peer (bridge "control") "controllerReader";
+  inbound =
+    map (reader "proxy") proxyPorts
+    ++ [
+      (reader "control" 8000)
+      (reader "metrics" 8001)
+    ]
+    ++ lib.optional (controlReader != null) {
+      address = controlReaderAddress;
+      port = 8000;
+    };
+  members =
+    link:
+    lib.sort builtins.lessThan (
+      lib.attrNames (
+        lib.filterAttrs (
+          _: run: builtins.elem link (map (a: lib.head (lib.splitString ":" a)) (run.attachments or [ ]))
+        ) cfg.networkPlan
+      )
+    );
   extra = lib.filterAttrs (_: r: r.bridge != bridge "control") readers;
   grants = lib.concatLists (
     lib.mapAttrsToList (
@@ -88,6 +107,26 @@ in
     ++ [
       (checkReader "control" "app-daedalus")
       (checkReader "metrics" "prometheus")
+      {
+        # The control link holds a fixed, named list: the owner, the app and
+        # (when one is named) the control plane's second reader at its own
+        # address.
+        assertion =
+          members (bridge "control") == lib.sort builtins.lessThan (
+            [
+              name
+              "app-daedalus"
+            ]
+            ++ lib.optional (controlReader != null) controlReader
+          )
+          && (
+            controlReader != null
+            -> builtins.elem "${bridge "control"}:ip=${controlReaderAddress}" (
+              cfg.networkPlan.${controlReader}.attachments or [ ]
+            )
+          );
+        message = "VPN ${name}: its control link holds ${name}, app-daedalus and fleet.vpnControlReader (at its controllerReader address) alone";
+      }
       {
         assertion = !(builtins.elem (bridge "uplink") cfg.internalBridges);
         message = "VPN ${name} requires a routed uplink";

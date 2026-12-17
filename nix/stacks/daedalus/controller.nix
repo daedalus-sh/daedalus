@@ -191,13 +191,37 @@ let
   servicesReachable =
     input:
     readsServices input
-    && servicesOf ? ${input}
-    && config.fleet.modules.${servicesOf.${input}.module}.enable
-    && (config.sops.secrets ? ${serviceKeyStore.${servicesOf.${input}.container}});
+    && (
+      if input == "network.outbound.exits" then
+        exitNames != [ ]
+      else
+        servicesOf ? ${input}
+        && config.fleet.modules.${servicesOf.${input}.module}.enable
+        && (config.sops.secrets ? ${serviceKeyStore.${servicesOf.${input}.container}})
+    );
   servicesRead = lib.unique (
-    map (input: servicesOf.${input}.container) (lib.filter servicesReachable activeInputs)
+    map (input: servicesOf.${input}.container) (
+      lib.filter (input: servicesReachable input && servicesOf ? ${input}) activeInputs
+    )
   );
-  servicesReader = servicesRead != [ ];
+  # The VPN exits whose control servers the services reader reads (each on
+  # its `<exit>-control` link, at the ledger's `controllerReader` address;
+  # platform/lib/exit-links.nix admits it there), in the order both ends
+  # number them.
+  exitNames =
+    let
+      names = lib.sort builtins.lessThan (
+        lib.attrNames (lib.filterAttrs (_: e: e.bridged or false) config.fleet.vpnEgress)
+      );
+    in
+    # daedalus_queries::services::EXITS
+    assert lib.assertMsg (lib.length names <= 4) "the services reader reads at most four VPN exits";
+    names;
+  readsExits = builtins.elem "network.outbound.exits" activeInputs && exitNames != [ ];
+  exitLinks = map (
+    e: "${e}-control:ip=${config.fleet.allocations.peer "${e}-control" "controllerReader"}"
+  ) exitNames;
+  servicesReader = servicesRead != [ ] || readsExits;
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -613,6 +637,8 @@ in
       # reader with each one's key (daily/inputs/services.rs), and the
       # proxy's routing table with Pocket ID's clients (inputs/routes.rs).
       "network.proxy.routes" = "PROXY_ROUTES";
+      # Each VPN exit's address and forwarded port (inputs/exits.rs).
+      "network.outbound.exits" = "OUTBOUND_EXITS";
       "monitoring.jobs.checks" = "HEALTHCHECKS_CHECKS";
       "monitoring.alerts.grafana" = "GRAFANA_ALERTS";
     };
@@ -729,6 +755,7 @@ in
     fleet.bridgeSubnets.daedalus-services-hc = lib.mkIf (readsService "healthchecks") (
       config.fleet.allocations.subnet "daedalus-services-hc" "10.89.249.0/24"
     );
+    fleet.vpnControlReader = lib.mkIf readsExits "daedalus-services";
     fleet.isolatedReaders.daedalus-services-hc = lib.mkIf (readsService "healthchecks") {
       reader = "daedalus-services";
       service = "healthchecks";
@@ -786,7 +813,7 @@ in
       # The services reader's bridge: each service an active input reads
       # joins it, after its own memberships (joining recreates it once).
       (lib.mkIf servicesReader {
-        daedalus-services.attachments = servicesBridges;
+        daedalus-services.attachments = servicesBridges ++ lib.optionals readsExits exitLinks;
       })
       (lib.mkIf (readsService "healthchecks") {
         healthchecks.attachments = lib.mkAfter [ (servicesBridge "healthchecks") ];
@@ -839,6 +866,9 @@ in
           }
           // lib.optionalAttrs (readsService "healthchecks") {
             DAEDALUS_HEALTHCHECKS_HOST = config.fleet.webApps.healthchecks.hostname;
+          }
+          // lib.optionalAttrs readsExits {
+            DAEDALUS_SERVICES_EXITS = lib.concatStringsSep "," exitNames;
           };
           volumes = [
             "${servicesDir}:/run/queries:rw"
@@ -1126,6 +1156,7 @@ in
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"
         ]
+        ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [
           "DAEDALUS_FEED_SOCKET=${feedsDir}/feed.sock"

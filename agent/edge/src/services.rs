@@ -1,7 +1,9 @@
 //! The services reader: healthchecks, Grafana and Pocket ID, each read with
 //! its own key over private internal bridges shared with this container
 //! alone: healthchecks, which is isolated, on a pair bridge of its own
-//! (`nix/stacks/daedalus/controller.nix`). The services are
+//! (`nix/stacks/daedalus/controller.nix`); and each VPN exit's control
+//! server, without a credential, on that exit's control link (the exits are
+//! named by `DAEDALUS_SERVICES_EXITS`, and dialled on port 8000). The services are
 //! fixed (`daedalus_queries::services::Service`: a container name and port);
 //! each key is a file the host renders into `/run/binding`, read once at
 //! start; a service without one answers `null` without being dialled. Each
@@ -34,6 +36,8 @@ struct Binding {
     grafana: Option<String>,
     /// Pocket ID's `x-api-key`.
     pocket_id: Option<String>,
+    /// The VPN exits' container names, in the controller's order.
+    exits: Vec<String>,
 }
 
 /// One key file: its single line, of key characters only.
@@ -63,8 +67,13 @@ fn binding() -> io::Result<Binding> {
                 && h.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
         });
+    let exits = daedalus_queries::services::exits(
+        &std::env::var("DAEDALUS_SERVICES_EXITS").unwrap_or_default(),
+    )
+    .ok_or_else(|| io::Error::other("invalid DAEDALUS_SERVICES_EXITS"))?;
     Ok(Binding {
         peer,
+        exits,
         healthchecks: key(dir, "healthchecks"),
         healthchecks_host,
         grafana: key(dir, "grafana"),
@@ -76,14 +85,28 @@ pub(super) fn daemon() -> io::Result<()> {
     let binding = std::sync::Arc::new(binding()?);
     super::listener::listen(SOCKET, 4, Duration::from_secs(8), move |client| {
         let binding = binding.clone();
-        async move { serve(client, &binding, |s| s.address().to_owned()).await }
+        async move {
+            let exits = binding.exits.clone();
+            serve(client, &binding, move |s| address(&exits, s)).await
+        }
     })
+}
+
+/// Where a service is dialled: its fixed address, or an exit's control
+/// server by its place in the list (none past its end).
+fn address(exits: &[String], service: Service) -> Option<String> {
+    match service {
+        Service::Exit(n) => exits
+            .get(usize::from(n))
+            .map(|e| format!("{e}:{}", daedalus_queries::services::EXIT_PORT)),
+        s => s.address().map(str::to_owned),
+    }
 }
 
 async fn serve(
     mut client: UnixStream,
     binding: &Binding,
-    address: impl Fn(Service) -> String,
+    address: impl Fn(Service) -> Option<String>,
 ) -> io::Result<()> {
     if client.peer_cred()?.uid() != binding.peer {
         return Ok(());
@@ -100,8 +123,16 @@ async fn serve(
     client.write_all(&reply).await
 }
 
-async fn answer(read: Read, binding: &Binding, address: String) -> Vec<u8> {
+async fn answer(read: Read, binding: &Binding, address: Option<String>) -> Vec<u8> {
+    let Some(address) = address else {
+        return read.project(None);
+    };
     let (credential, host) = match read.service() {
+        // Gluetun's control server takes no key: the request is the bare GET.
+        Service::Exit(_) => {
+            let body = outbound::get(&address, &address, read.path(), BODY, None).await;
+            return read.project(body.as_deref());
+        }
         Service::Healthchecks => (
             binding.healthchecks.as_deref().map(Credential::ApiKey),
             binding.healthchecks_host.as_deref(),
@@ -154,6 +185,7 @@ mod tests {
             healthchecks_host: Some("healthchecks.example.org".into()),
             grafana: Some("dXNlcjpwYXNz".into()),
             pocket_id: Some("pid-key".into()),
+            exits: vec!["gluetun".into()],
         }
     }
 
@@ -163,7 +195,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let (mut core, reader) = UnixStream::pair().unwrap();
-        let job = tokio::spawn(async move { serve(reader, &binding, |_| address.clone()).await });
+        let job =
+            tokio::spawn(async move { serve(reader, &binding, |_| Some(address.clone())).await });
         core.write_all(&read.frame()).await.unwrap();
         let head = upstream(&listener, body).await;
         let mut reply = Vec::new();
@@ -200,11 +233,13 @@ mod tests {
         for read in daedalus_queries::services::ALL {
             let (head, _) = exchange(bound(), read, b"{}").await;
             let names = names(&head);
-            let expected = match read.service() {
-                Service::Grafana => "authorization",
-                _ => "x-api-key",
+            let expected: &[&str] = match read.service() {
+                Service::Grafana => &["host", "connection", "authorization"],
+                // An exit's control server: no credential at all.
+                Service::Exit(_) => &["host", "connection"],
+                _ => &["host", "connection", "x-api-key"],
             };
-            assert_eq!(names, ["host", "connection", expected], "{read:?}: {head}");
+            assert_eq!(names, expected, "{read:?}: {head}");
             for name in &names {
                 assert!(!PROXY.contains(&name.as_str()), "{read:?}: {name}");
                 assert!(!name.starts_with("x-forwarded-"), "{read:?}: {name}");
@@ -239,7 +274,7 @@ mod tests {
             peer: own_uid(),
             ..Binding::default()
         };
-        serve(reader, &binding, |_| "127.0.0.1:9".into())
+        serve(reader, &binding, |_| Some("127.0.0.1:9".into()))
             .await
             .unwrap();
         let mut reply = Vec::new();
@@ -252,7 +287,22 @@ mod tests {
             healthchecks_host: None,
             ..bound()
         };
-        serve(reader, &binding, |_| "127.0.0.1:9".into())
+        serve(reader, &binding, |_| Some("127.0.0.1:9".into()))
+            .await
+            .unwrap();
+        let mut reply = Vec::new();
+        core.read_to_end(&mut reply).await.unwrap();
+        assert_eq!(reply, b"null");
+        // An exit past the list: null, nothing dialled.
+        assert_eq!(address(&bound().exits, Service::Exit(1)), None);
+        assert_eq!(
+            address(&bound().exits, Service::Exit(0)).as_deref(),
+            Some("gluetun:8000")
+        );
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        core.write_all(&Read::PublicIp(1).frame()).await.unwrap();
+        let exits = bound().exits;
+        serve(reader, &bound(), move |s| address(&exits, s))
             .await
             .unwrap();
         let mut reply = Vec::new();
@@ -271,7 +321,7 @@ mod tests {
         ] {
             let (mut core, reader) = UnixStream::pair().unwrap();
             core.write_all(&frame).await.unwrap();
-            serve(reader, &binding, |_| "127.0.0.1:9".into())
+            serve(reader, &binding, |_| Some("127.0.0.1:9".into()))
                 .await
                 .unwrap();
             let mut reply = Vec::new();

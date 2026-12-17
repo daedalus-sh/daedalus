@@ -1,7 +1,9 @@
 //! The services reader's reads: healthchecks' roster, Grafana's ruler and
 //! counts, and Pocket ID's admin lists, each read on the reader's private
 //! bridge with that service's own key (`app/src/modules/monitoring/data/`:
-//! `jobs.ts`, `alerts.ts`; `app/src/core/identity/pocket-id.ts`). A fixed
+//! `jobs.ts`, `alerts.ts`; `app/src/core/identity/pocket-id.ts`), and each
+//! VPN exit's control server on its control link (`network/data/outbound.ts`:
+//! the exit address and the forwarded port; no credential). A fixed
 //! frame per read, a fixed service, path and credential kind, and a closed
 //! projection cut to the fields the app reads. An answer that is missing,
 //! not JSON or of another shape is `null`, as `getJson` gives.
@@ -19,17 +21,49 @@ pub enum Service {
     Healthchecks,
     Grafana,
     PocketId,
+    /// A VPN exit's control server, by its place in the reader's list of
+    /// exits (`DAEDALUS_SERVICES_EXITS`), on that exit's control link.
+    Exit(u8),
 }
 
+/// The exits one reader may know, at most.
+pub const EXITS: u8 = 4;
+/// Gluetun's control server, on every exit's control link.
+pub const EXIT_PORT: u16 = 8000;
+
 impl Service {
-    /// The container's name and port on the bridge.
-    pub const fn address(self) -> &'static str {
+    /// The container's name and port on the bridge; an exit's comes from the
+    /// reader's list.
+    pub const fn address(self) -> Option<&'static str> {
         match self {
-            Self::Healthchecks => "healthchecks:8000",
-            Self::Grafana => "grafana:3000",
-            Self::PocketId => "pocket-id:1411",
+            Self::Healthchecks => Some("healthchecks:8000"),
+            Self::Grafana => Some("grafana:3000"),
+            Self::PocketId => Some("pocket-id:1411"),
+            Self::Exit(_) => None,
         }
     }
+}
+
+/// An exit's name as the reader and the controller take it from their
+/// environment: a container name, a DNS label on its control link.
+pub fn exit_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    !b.is_empty()
+        && b.len() <= 63
+        && b[0].is_ascii_lowercase()
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// The exits named in `list` (comma-separated), in order; `None` when one is
+/// not a name or there are more than `EXITS`.
+pub fn exits(list: &str) -> Option<Vec<String>> {
+    let names: Vec<String> = list
+        .split(',')
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+        .collect();
+    (names.len() <= EXITS as usize && names.iter().all(|n| exit_name(n))).then_some(names)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,11 +84,15 @@ pub enum Read {
     Settings,
     /// One page of the audit log, newest first (`idpAuditLog`: 1 to 6).
     Audit(u8),
+    /// An exit's address as its public-IP lookup found it (`loadTunnel`).
+    PublicIp(u8),
+    /// An exit's forwarded port.
+    PortForward(u8),
 }
 
 pub const AUDIT_PAGES: u8 = 6;
 
-pub const ALL: [Read; 15] = [
+pub const ALL: [Read; 23] = [
     Read::Checks,
     Read::Rules,
     Read::Stats,
@@ -70,6 +108,14 @@ pub const ALL: [Read; 15] = [
     Read::Audit(4),
     Read::Audit(5),
     Read::Audit(6),
+    Read::PublicIp(0),
+    Read::PublicIp(1),
+    Read::PublicIp(2),
+    Read::PublicIp(3),
+    Read::PortForward(0),
+    Read::PortForward(1),
+    Read::PortForward(2),
+    Read::PortForward(3),
 ];
 
 /// The settings the app reads (`signin.ts`: `signups`).
@@ -138,10 +184,12 @@ impl Read {
             Self::Groups => b"groups",
             Self::Settings => b"settings",
             Self::Audit(_) => b"audit",
+            Self::PublicIp(_) => b"publicip",
+            Self::PortForward(_) => b"portforward",
         };
         frame[4..4 + name.len()].copy_from_slice(name);
-        if let Self::Audit(page) = self {
-            frame[15] = page;
+        if let Self::Audit(n) | Self::PublicIp(n) | Self::PortForward(n) = self {
+            frame[15] = n;
         }
         frame
     }
@@ -152,6 +200,7 @@ impl Read {
         match self {
             Self::Checks => Service::Healthchecks,
             Self::Rules | Self::Stats | Self::Contacts | Self::Health => Service::Grafana,
+            Self::PublicIp(n) | Self::PortForward(n) => Service::Exit(n),
             _ => Service::PocketId,
         }
     }
@@ -172,6 +221,8 @@ impl Read {
                 "/api/admin/audit-logs?{PAGE}&pagination%5Bpage%5D={page}\
                  &sort%5Bcolumn%5D=createdAt&sort%5Bdirection%5D=desc"
             ),
+            Self::PublicIp(_) => "/v1/publicip/ip".into(),
+            Self::PortForward(_) => "/v1/portforward".into(),
         }
     }
     const fn shape(self) -> Shape {
@@ -189,6 +240,15 @@ impl Read {
                 ("data", List(&EVENT)),
                 ("pagination", Obj(&[("totalPages", Num)])),
             ]),
+            Self::PublicIp(_) => Obj(&[
+                ("public_ip", Str),
+                ("country", Str),
+                ("city", Str),
+                ("region", Str),
+                ("organization", Str),
+                ("timezone", Str),
+            ]),
+            Self::PortForward(_) => Obj(&[("port", Num)]),
         }
     }
     /// The reply for this read's answer (`None`: no answer).
@@ -234,6 +294,47 @@ mod tests {
         assert_eq!(frames.len(), ALL.len());
         assert_eq!(Read::decode(Read::Audit(7).frame()), None);
         assert_eq!(Read::decode(Read::Audit(0).frame()), None);
+        assert_eq!(Read::decode(Read::PublicIp(EXITS).frame()), None);
+        assert_eq!(Read::PublicIp(2).service(), Service::Exit(2));
+        assert_eq!(Service::Exit(0).address(), None);
+    }
+
+    #[test]
+    fn exits_are_container_names() {
+        assert_eq!(
+            exits("gluetun,gluetun-argus"),
+            Some(vec!["gluetun".into(), "gluetun-argus".into()])
+        );
+        assert_eq!(exits(""), Some(vec![]));
+        for bad in [
+            "Gluetun",
+            "gluetun:8000",
+            "a,b,c,d,e",
+            "1x",
+            "g/../x",
+            "gluetun.example",
+        ] {
+            assert_eq!(exits(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_exit_answer_is_its_address_and_port() {
+        let ip = json!({"public_ip": "203.0.113.9", "country": "Netherlands", "city": "Amsterdam",
+                        "region": "North Holland", "organization": "AS9009 M247", "timezone": "Europe/Amsterdam",
+                        "hostname": "x", "location": "52.3,4.9"});
+        assert_eq!(
+            serde_json::from_slice::<Value>(
+                &Read::PublicIp(0).project(Some(ip.to_string().as_bytes()))
+            )
+            .unwrap(),
+            json!({"public_ip": "203.0.113.9", "country": "Netherlands", "city": "Amsterdam",
+                   "region": "North Holland", "organization": "AS9009 M247", "timezone": "Europe/Amsterdam"})
+        );
+        assert_eq!(
+            Read::PortForward(1).project(Some(br#"{"port":51413}"#)),
+            br#"{"port":51413}"#
+        );
     }
 
     #[test]

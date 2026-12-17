@@ -66,6 +66,7 @@
         "database.postgres.version" = "both";
         "database.postgres.mcp" = "both";
         "network.proxy.routes" = "both";
+        "network.outbound.exits" = "both";
         "network.proxy.traefik" = "both";
         "network.general.routers" = "both";
         "network.dns.upstreams" = "both";

@@ -196,6 +196,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.general.domains': ['network', 'general'],
   'network.general.router': ['network', 'general'],
   'network.general.routers': ['network', 'general'],
+  'network.outbound.exits': ['network', 'outbound'],
   'network.proxy.routes': ['network', 'proxy'],
   'network.proxy.traefik': ['network', 'proxy'],
   'network.wireguard.resolved': ['network', 'wireguard'],

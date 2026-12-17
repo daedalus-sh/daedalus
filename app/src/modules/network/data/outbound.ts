@@ -1,4 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
 import { controlOrigin } from '../../../lib/contract/vpn-egress'
@@ -133,20 +133,24 @@ async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
 // tenants' liveness (`network.outbound.metrics`), joined on `metricsJob`.
 async function loadTunnel(ctx: Ctx, d: VpnEgress): Promise<Tunnel> {
   const control = controlOrigin(d, ctx.hosts.hc)
+  // The controller reads both once it owns them (`network.outbound.exits`).
+  const owned = controllerInput('network.outbound.exits')
   const [ip, port] = await Promise.all([
     // Where this tunnel surfaces, as gluetun's public-IP lookup found it.
     // Nothing on this box can answer it locally — the container sees a tun0
     // with a private address, and the exit address is only knowable from
     // outside.
-    getJson<{
-      public_ip?: string
-      country?: string
-      city?: string
-      region?: string
-      organization?: string
-      timezone?: string
-    }>(`${control}/v1/publicip/ip`),
-    d.portForwarding ? getJson<{ port?: number }>(`${control}/v1/portforward`) : null,
+    owned
+      ? null
+      : getJson<{
+          public_ip?: string
+          country?: string
+          city?: string
+          region?: string
+          organization?: string
+          timezone?: string
+        }>(`${control}/v1/publicip/ip`),
+    !owned && d.portForwarding ? getJson<{ port?: number }>(`${control}/v1/portforward`) : null,
   ])
 
   const expiry = Date.parse(`${d.keyExpiry}T00:00:00Z`)
