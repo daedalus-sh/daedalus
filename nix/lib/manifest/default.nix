@@ -201,6 +201,35 @@ let
         ) (lib.attrNames m.native.listeners)
       )
     );
+    # A service read the module declares. Only its shape is checked here: the
+    # operation, GET path, inputs, fields and adapter must also match a read
+    # the reader registers (agent/queries/src/service/registry.rs), and the
+    # binding resolves through the host's publishing export, never a URL.
+    assert each "reads" (
+      p: r:
+      require "${p}.operation" (
+        builtins.match "[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*\\.v[1-9][0-9]*" r.operation != null
+      )
+      && require "${p}.binding" (
+        r.binding == "gateway"
+        || builtins.match "(web|service|tunnel):[a-z0-9-]+" r.binding != null
+        || builtins.match "host:[1-9][0-9]{0,4}" r.binding != null
+      )
+      && require "${p}.path" (
+        lib.hasPrefix "/" r.path
+        && !lib.hasInfix ".." r.path
+        && !lib.hasInfix "//" r.path
+        && builtins.match ".*[[:space:]#].*" r.path == null
+      )
+      && require "${p}.slot" (
+        !(r ? slot) || builtins.match "[A-Z][A-Z0-9_]*(:[A-Z][A-Z0-9_]*)?" r.slot != null
+      )
+      && require "${p}.inputs" (
+        lib.unique (r.inputs or [ ]) == (r.inputs or [ ])
+        && lib.all (i: builtins.match "[a-zA-Z][a-zA-Z0-9]*" i != null) (r.inputs or [ ])
+      )
+      && require "${p}.fields" (r.fields != [ ] && lib.unique r.fields == r.fields)
+    );
     assert each "services" (
       p: s:
       require "${p}.run" (m.runs ? ${s.run})

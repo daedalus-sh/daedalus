@@ -11,7 +11,8 @@
     "provides": {},
     "secrets": {},
     "setup": [],
-    "parts": []
+    "parts": [],
+    "reads": {}
   },
   "kinds": ["app", "feature", "infrastructure", "core"],
   "settings": ["boolean", "integer", "string", "enum", "stringList", "duration", "path", "reference"],
@@ -36,7 +37,8 @@
     "secrets": "map:secret",
     "setup": "list",
     "native": "native",
-    "scrape": "scrape"
+    "scrape": "scrape",
+    "reads": "map:read"
   },
   "records": {
     "setting": {"type": "string", "scope": "string", "label": "string", "default": "value", "min": "integer", "max": "integer", "choices": "list", "target": "string"},
@@ -51,7 +53,8 @@
     "scrape": {"path": "string", "interval": "string"},
     "native": {"requires": "map:string", "state": "list", "databases": "list", "slots": "list", "registrations": "list", "units": "list", "timers": "list", "routes": "map:route", "listeners": "map:listener"},
     "route": {"run": "id", "port": "integer", "probe": "string", "auth": "string", "reach": "string"},
-    "listener": {"exit": "id", "probe": "string"}
+    "listener": {"exit": "id", "probe": "string"},
+    "read": {"operation": "string", "binding": "string", "path": "string", "slot": "string", "inputs": "list", "fields": "list", "adapter": "string"}
   },
   "required": {
     "manifest": ["version", "id", "kind", "name", "icon"],
@@ -66,7 +69,8 @@
     "native": ["requires", "state", "databases", "slots", "registrations", "units", "timers", "routes", "listeners"],
     "route": ["run", "probe", "auth", "reach"],
     "listener": ["exit", "probe"],
-    "scrape": ["path", "interval"]
+    "scrape": ["path", "interval"],
+    "read": ["operation", "binding", "path", "fields"]
   },
   "effects": ["build", "credentials", "database", "devices", "gateway", "hostNetwork", "jobs", "namespace", "session", "storage", "game", "identity"]
 }

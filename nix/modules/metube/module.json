@@ -66,5 +66,8 @@
       "description": "yt-dlp web UI",
       "unauthenticatedGet": "/history"
     }
+  },
+  "reads": {
+    "history": {"operation": "media.downloads.metube.v1", "binding": "web:metube", "path": "/history", "fields": ["queued", "pending", "done", "recent"]}
   }
 }

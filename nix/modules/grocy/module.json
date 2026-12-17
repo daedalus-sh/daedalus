@@ -92,5 +92,12 @@
     "timers": [],
     "routes": {},
     "listeners": {}
+  },
+  "reads": {
+    "volatile": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/stock/volatile?days=3", "slot": "GROCY_API_KEY", "fields": ["missing", "due", "overdue", "expired"]},
+    "info": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/system/info", "slot": "GROCY_API_KEY", "fields": ["version", "releaseDate"]},
+    "stock": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/stock", "slot": "GROCY_API_KEY", "fields": ["inStock"]},
+    "chores": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/chores", "slot": "GROCY_API_KEY", "fields": ["chores"]},
+    "tasks": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/tasks", "slot": "GROCY_API_KEY", "fields": ["tasks"]}
   }
 }

@@ -77,4 +77,17 @@ assert reject {
     port = 0;
   };
 };
+# A declared read names a binding and a fixed GET path, never a URL or a method.
+assert (reader.read pdf.id (builtins.toJSON pdf)).reads.status.binding == "web:stirling-pdf";
+assert lib.all (r: reject { reads.status = pdf.reads.status // r; }) [
+  { binding = "https://stirling.example"; }
+  { binding = "host:0"; }
+  { path = "/api/../admin"; }
+  { path = "api/v1/info/status"; }
+  { slot = "stirling key"; }
+  { fields = [ ]; }
+  { method = "POST"; }
+  { operation = "home.tools.stirling"; }
+];
+assert reject { reads.status = removeAttrs pdf.reads.status [ "path" ]; };
 pkgs.runCommand "manifest-contract" { } "touch $out"
