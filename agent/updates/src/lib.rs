@@ -29,6 +29,8 @@ pub use driver::{Driver, Entry, Host, JournalError, Lost, Observation, Progress}
 #[cfg(test)]
 mod fake;
 #[cfg(test)]
+mod parity;
+#[cfg(test)]
 mod tests;
 
 /// The four kinds of update.

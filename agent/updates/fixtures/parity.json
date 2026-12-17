@@ -1,0 +1,1852 @@
+{
+  "armed": [
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": null
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": ""
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": "pg"
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": " pg "
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": "PG"
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": " pg "
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": "\tpg\n"
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": "pg."
+    },
+    {
+      "armed": true,
+      "ceremony": null,
+      "container": "pg",
+      "refusal": null,
+      "typed": "​pg"
+    },
+    {
+      "armed": false,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": null
+    },
+    {
+      "armed": false,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": ""
+    },
+    {
+      "armed": true,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": "pg"
+    },
+    {
+      "armed": true,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": " pg "
+    },
+    {
+      "armed": false,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": "PG"
+    },
+    {
+      "armed": true,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": " pg "
+    },
+    {
+      "armed": true,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": "\tpg\n"
+    },
+    {
+      "armed": false,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": "pg."
+    },
+    {
+      "armed": false,
+      "ceremony": "restarts every database tenant",
+      "container": "pg",
+      "refusal": "Updating pg restarts every database tenant. Pass confirm: \"pg\" to proceed.",
+      "typed": "​pg"
+    }
+  ],
+  "ceremonyFor": [
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": "rewrites the data directory",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "rewrites the data directory",
+        "tag": "16"
+      },
+      "toTag": "2024.1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": null
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": "migrates the schema",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "v3.1.0"
+      },
+      "toTag": "2024.1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "migrates the schema",
+        "tag": "latest"
+      },
+      "toTag": "2024.1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": null
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": "x",
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": "x",
+        "tag": "1"
+      },
+      "toTag": "2024.1"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": "restarts every tenant",
+      "pin": {
+        "ceremony": "restarts every tenant",
+        "majorCeremony": "y",
+        "tag": "16"
+      },
+      "toTag": "2024.1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": null
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "16"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "17"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "v3.1.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "v3.2.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "v4.0.0"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "latest"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "24-slim"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "25-slim"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "01"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "vv1"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "v"
+    },
+    {
+      "out": null,
+      "pin": {
+        "ceremony": null,
+        "majorCeremony": null,
+        "tag": "16"
+      },
+      "toTag": "2024.1"
+    }
+  ],
+  "lock": [
+    {
+      "after": "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"images\": {\n    \"immich\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000011\",\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.1.0\"\n    },\n    \"shared\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\",\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\"\n    },\n    \"zeta\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\",\n      \"repository\": \"docker.io/z\",\n      \"tag\": \"9\"\n    }\n  }\n}\n",
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "one move"
+    },
+    {
+      "after": "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"images\": {\n    \"immich\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000012\",\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\"\n    },\n    \"shared\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\",\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\"\n    },\n    \"zeta\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\",\n      \"repository\": \"docker.io/z\",\n      \"tag\": \"9\"\n    }\n  }\n}\n",
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000012",
+          "toTag": "v1.0.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000012",
+          "toTag": "v1.0.0"
+        }
+      ],
+      "name": "a re-pull"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": false,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "toTag": "v1.0.0"
+        }
+      ],
+      "name": "nothing changed"
+    },
+    {
+      "after": "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"images\": {\n    \"immich\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000011\",\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.1.0\"\n    },\n    \"shared\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000003\",\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.3\"\n    },\n    \"zeta\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\",\n      \"repository\": \"docker.io/z\",\n      \"tag\": \"9\"\n    }\n  }\n}\n",
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        },
+        {
+          "changed": true,
+          "container": "shared",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "litellm-a",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        },
+        {
+          "changed": true,
+          "container": "litellm-b",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        },
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "two names, one pin"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": null,
+      "lockedError": "conflicting moves for shared",
+      "moves": [
+        {
+          "changed": true,
+          "container": "litellm-a",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        },
+        {
+          "changed": true,
+          "container": "litellm-b",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
+          "toTag": "1.4"
+        }
+      ],
+      "name": "two names, two moves"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": null,
+      "lockedError": "conflicting moves for shared",
+      "moves": [
+        {
+          "changed": true,
+          "container": "litellm-a",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm-a",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        },
+        {
+          "changed": true,
+          "container": "litellm-b",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "fromTag": "1.2",
+          "repo": "ghcr.io/x/litellm-b",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "toTag": "1.3"
+        }
+      ],
+      "name": "two names, two repositories"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": null,
+      "lockedError": "unmanaged image pin: builder",
+      "moves": [
+        {
+          "changed": true,
+          "container": "builder",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "1",
+          "repo": "ghcr.io/x/builder",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "toTag": "2"
+        }
+      ],
+      "name": "an engine pin"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": null,
+      "lockedError": "unmanaged image pin: other",
+      "moves": [
+        {
+          "changed": true,
+          "container": "other",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "1",
+          "repo": "ghcr.io/x/other",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "toTag": "2"
+        }
+      ],
+      "name": "another file"
+    },
+    {
+      "after": null,
+      "afterError": null,
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": null,
+      "lockedError": "unmanaged image pin: ghost",
+      "moves": [
+        {
+          "changed": true,
+          "container": "ghost",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "1",
+          "repo": "ghcr.io/x/ghost",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "toTag": "2"
+        }
+      ],
+      "name": "no registry entry"
+    },
+    {
+      "after": null,
+      "afterError": "stale image pin: immich",
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000005\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "stale"
+    },
+    {
+      "after": null,
+      "afterError": "invalid image pin: immich",
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "-bad"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "-bad"
+        }
+      ],
+      "name": "bad tag"
+    },
+    {
+      "after": null,
+      "afterError": "invalid image pin: immich",
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:abc",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:abc",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "bad digest"
+    },
+    {
+      "after": null,
+      "afterError": "invalid image pin: immich",
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "upper-case digest"
+    },
+    {
+      "after": null,
+      "afterError": "invalid image lock",
+      "before": "{\n  \"version\": 1,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  },\n  \"extra\": 1\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "an extra key"
+    },
+    {
+      "after": null,
+      "afterError": "invalid image lock",
+      "before": "{\n  \"version\": 2,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "version 2"
+    },
+    {
+      "after": "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"images\": {\n    \"immich\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000011\",\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.1.0\"\n    },\n    \"shared\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\",\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\"\n    },\n    \"zeta\": {\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\",\n      \"repository\": \"docker.io/z\",\n      \"tag\": \"9\"\n    }\n  }\n}\n",
+      "afterError": null,
+      "before": "{\n  \"version\": 1.0,\n  \"managedBy\": \"daedalus\",\n  \"images\": {\n    \"zeta\": {\n      \"tag\": \"9\",\n      \"repository\": \"docker.io/z\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\n      \"note\": \"ü   \\\"q\\\" \\u001f / \\t\"\n    },\n    \"immich\": {\n      \"repository\": \"ghcr.io/x/immich\",\n      \"tag\": \"v1.0.0\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000001\"\n    },\n    \"shared\": {\n      \"repository\": \"ghcr.io/x/litellm\",\n      \"tag\": \"1.2\",\n      \"digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000002\"\n    }\n  }\n}",
+      "locked": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "lockedError": null,
+      "moves": [
+        {
+          "changed": true,
+          "container": "immich",
+          "fromDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "fromTag": "v1.0.0",
+          "repo": "ghcr.io/x/immich",
+          "toDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000011",
+          "toTag": "v1.1.0"
+        }
+      ],
+      "name": "version 1.0"
+    }
+  ],
+  "pins": {
+    "builder": {
+      "pinnedIn": {
+        "path": "nix/x.nix",
+        "repo": "engine"
+      },
+      "repo": "r",
+      "tag": "1",
+      "updatable": true
+    },
+    "immich": {
+      "pinnedIn": {
+        "path": "site/images.lock.json",
+        "repo": "config"
+      },
+      "repo": "r",
+      "tag": "1",
+      "updatable": true
+    },
+    "litellm-a": {
+      "pinnedIn": {
+        "path": "site/images.lock.json",
+        "pinId": "shared",
+        "repo": "config"
+      },
+      "repo": "r",
+      "tag": "1",
+      "updatable": true
+    },
+    "litellm-b": {
+      "pinnedIn": {
+        "path": "site/images.lock.json",
+        "pinId": "shared",
+        "repo": "config"
+      },
+      "repo": "r",
+      "tag": "1",
+      "updatable": true
+    },
+    "other": {
+      "pinnedIn": {
+        "path": "other.json",
+        "repo": "config"
+      },
+      "repo": "r",
+      "tag": "1",
+      "updatable": true
+    }
+  },
+  "queue": [
+    {
+      "item": {
+        "ceremony": null,
+        "container": "pg",
+        "lockstep": [],
+        "tag": "1",
+        "toTag": "17",
+        "typed": ""
+      },
+      "op": "with",
+      "out": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "17",
+          "typed": ""
+        }
+      ],
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "item": {
+        "ceremony": null,
+        "container": "grafana",
+        "lockstep": [],
+        "tag": "1",
+        "toTag": null,
+        "typed": ""
+      },
+      "op": "with",
+      "out": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "grafana",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        }
+      ],
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "item": {
+        "ceremony": null,
+        "container": "pg",
+        "lockstep": [],
+        "tag": "1",
+        "toTag": null,
+        "typed": ""
+      },
+      "op": "with",
+      "out": [
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        }
+      ],
+      "queue": []
+    },
+    {
+      "container": "pg",
+      "op": "without",
+      "out": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ],
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "container": "nope",
+      "op": "without",
+      "out": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ],
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "container": "immich-ml",
+      "op": "covered",
+      "out": "immich",
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "container": "immich",
+      "op": "covered",
+      "out": null,
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "container": "pg",
+      "op": "covered",
+      "out": null,
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    },
+    {
+      "container": "nope",
+      "op": "covered",
+      "out": null,
+      "queue": [
+        {
+          "ceremony": null,
+          "container": "immich",
+          "lockstep": [
+            "immich-ml"
+          ],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "pg",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": null,
+          "typed": ""
+        },
+        {
+          "ceremony": null,
+          "container": "jellyfin",
+          "lockstep": [],
+          "tag": "1",
+          "toTag": "10.11",
+          "typed": ""
+        }
+      ]
+    }
+  ]
+}
