@@ -160,3 +160,96 @@ fn contributor_baseline() {
         }
     }
 }
+
+#[test]
+#[ignore = "isolated same-address TLS reconnects, run with --test-threads=1"]
+fn contributor_burst() {
+    for n in [1, 10, 50] {
+        let ctl = controller(Limits {
+            heartbeat: cadence().heartbeat,
+            ..fast()
+        });
+        let ids: Vec<_> = (1..=n).map(id).collect();
+        ctl.registry.set_desired(
+            ids.iter()
+                .map(|nid| entry(nid, DesiredState::Approved, claude_policy()))
+                .collect(),
+        );
+        let mut samples = Vec::new();
+        let mut retries = 0;
+        let before = counters();
+        for round in 0..20 {
+            for nid in &ids {
+                for _ in 0..2 {
+                    assert!(
+                        ctl.registry
+                            .command(&nid.node_id(), Command::CheckUpdate)
+                            .unwrap()
+                            .queued
+                    );
+                }
+            }
+            assert_eq!(ctl.registry.queued_commands(), ids.len());
+            let start = Instant::now();
+            // All peers use one IP. Preserve the real admission limits and
+            // stagger only retries, with reproducible test-specific jitter.
+            let mut peers: Vec<_> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, nid)| {
+                    let target_ref = target(&ctl, pin_of(&ctl.id));
+                    let launch = move || {
+                        spawn_node(
+                            target_ref.clone(),
+                            nid.clone(),
+                            node_shared(),
+                            &format!("burst-{i}"),
+                        )
+                    };
+                    (launch, None, start, 0u32, false)
+                })
+                .collect();
+            until(|| {
+                for (i, (launch, node, next, attempt, received)) in peers.iter_mut().enumerate() {
+                    if node.as_ref().is_some_and(|p: &Node| p.thread.is_finished()) {
+                        node.take().unwrap().stop();
+                        assert!(!*received);
+                        retries += 1;
+                        let delay = 100u64 << (*attempt).min(3);
+                        *next = Instant::now()
+                            + Duration::from_millis(delay + (i as u64 * 37 + round * 13) % delay);
+                        *attempt += 1;
+                    }
+                    if node.is_none() && Instant::now() >= *next {
+                        *node = Some(launch());
+                    }
+                    if let Some(p) = node {
+                        *received |= p.shared.update.take_check_request();
+                    }
+                }
+                peers.iter().all(|p| p.4)
+            });
+            samples.push(start.elapsed().as_micros());
+            assert_eq!(ctl.registry.queued_commands(), 0);
+            assert_eq!(
+                ctl.registry.list().iter().filter(|p| p.connected).count(),
+                ids.len()
+            );
+            for (_, node, ..) in &peers {
+                node.as_ref().unwrap().stop.stop();
+            }
+            for (_, node, ..) in peers {
+                node.unwrap().stop();
+            }
+            until(|| ctl.registry.list().iter().all(|p| !p.connected));
+        }
+        let after = counters();
+        println!(
+            "n={n} retries={retries} ticks={} rssKiB={} bytes={}",
+            after[0] - before[0],
+            after[1],
+            after[2] - before[2]
+        );
+        report("burst until all consumed", samples);
+    }
+}

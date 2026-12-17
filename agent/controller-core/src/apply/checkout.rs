@@ -5,6 +5,7 @@ use super::Check;
 
 #[derive(Clone, Copy)]
 pub struct Base<'a> {
+    pub branch: &'a str,
     pub head: &'a str,
     pub tree: &'a str,
 }
@@ -28,6 +29,8 @@ pub enum Expected<'a> {
 /// including an unreadable index, instead of substituting empty output.
 #[derive(Clone, Copy)]
 pub struct Observation<'a> {
+    /// Full symbolic HEAD. Detached or unreadable is never a match.
+    pub branch: Option<&'a str>,
     pub head: &'a str,
     pub head_tree: &'a str,
     pub parents: &'a [&'a str],
@@ -46,7 +49,31 @@ pub(super) fn oid(s: &str) -> bool {
         && s.bytes().any(|c| c != b'0')
 }
 
+/// Compare the independently rendered tree only after validating the
+/// checkout. A separately committed app secret can still need activation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Candidate {
+    Changed,
+    Unchanged,
+    RebuildExisting,
+}
+
 impl Base<'_> {
+    /// Shadow classification only. Never grants permission to start work.
+    /// None for the vault comparison means the running revision is unknown.
+    pub fn classify(self, candidate: &str, vault_matches: Option<bool>) -> Option<Candidate> {
+        if !oid(self.tree) || !oid(candidate) || candidate.len() != self.tree.len() {
+            return None;
+        }
+        Some(if self.tree != candidate {
+            Candidate::Changed
+        } else if vault_matches == Some(true) {
+            Candidate::Unchanged
+        } else {
+            Candidate::RebuildExisting
+        })
+    }
+
     /// Narrow an existing check. This never grants authorization, obtains
     /// a lease, or clears a failed backend or ownership check.
     pub fn check(
@@ -58,7 +85,12 @@ impl Base<'_> {
     ) -> Check {
         let valid = |s: &str| oid(s) && s.len() == self.head.len();
         let base = seen.head == self.head && seen.head_tree == self.tree;
-        check.matches &= valid(self.head)
+        check.matches &= self
+            .branch
+            .strip_prefix("refs/heads/")
+            .is_some_and(|name| !name.is_empty())
+            && seen.branch == Some(self.branch)
+            && valid(self.head)
             && valid(self.tree)
             && valid(seen.index_tree)
             && !generation.is_empty()
@@ -98,10 +130,12 @@ mod tests {
         let rev = "c".repeat(40);
         let candidate = "d".repeat(40);
         let base = Base {
+            branch: "refs/heads/main",
             head: &head,
             tree: &tree,
         };
         let seen = Observation {
+            branch: Some(base.branch),
             head: &rev,
             head_tree: &candidate,
             parents: &[&head],

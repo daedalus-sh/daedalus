@@ -1099,6 +1099,11 @@ impl Registry {
         ok
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn queued_commands(&self) -> usize {
+        self.lock().queued.values().map(Vec::len).sum()
+    }
+
     /// Deliver `command` to machine `id` (module doc).
     pub fn command(&self, id: &str, command: Command) -> Result<CommandOk, ApiError> {
         let mut reg = self.lock();
