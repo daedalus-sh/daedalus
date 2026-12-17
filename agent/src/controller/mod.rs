@@ -6,6 +6,7 @@
 //! (root/), and the metrics page Prometheus scrapes (metrics_page.rs).
 
 pub mod api;
+pub mod decisions;
 pub mod link;
 pub mod machines;
 pub mod metrics_page;

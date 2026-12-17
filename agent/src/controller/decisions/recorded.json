@@ -1,0 +1,1244 @@
+{
+ "catalog": {
+  "case": [
+   "jonsbo-n4",
+   "nzxt-s340"
+  ],
+  "cooler": [
+   "noctua-nh-l9x65",
+   "thermalright-phantom-spirit-120-se"
+  ],
+  "psu": [
+   "evga-supernova-650-gm",
+   "msi-mpg-a1000g-pcie5"
+  ],
+  "finish": [
+   "space-black",
+   "silver"
+  ]
+ },
+ "cases": [
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"  Gaming   PC \"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "Gaming PC"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "displayName"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"éééééééééééééééééééééééééééééééééééééééé\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "éééééééééééééééééééééééééééééééééééééééé"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"a\\u0007b\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"ab\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"﻿a   b　\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "a b"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"a\\tb\\nc\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "displayName": "a b c"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":5}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"Gaming-PC\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "name": "gaming-pc"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\" tower \"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "name": "tower"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"-bad\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"bad-\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"K\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "name": "k"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"a_b\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "name"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"pinAddress\":true}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "pinAddress": true
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"pinAddress\":false}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "pinAddress"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"pinAddress\":\"yes\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"lemonade\":{\"port\":8000,\"offer\":true}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"subgen\":{\"port\":9000,\"offer\":false}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"subgen\":{\"port\":9000,\"offer\":false}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "subgen": {
+       "port": 9000,
+       "offer": false
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"Qwen3-8B-GGUF\":{\"alias\":\" Qwen-8B \",\"offer\":false,\"mode\":\"chat\"}}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "models": {
+        "Qwen3-8B-GGUF": {
+         "alias": "qwen-8b",
+         "offer": false,
+         "mode": "chat"
+        }
+       }
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"a\":{\"alias\":\"\"},\"b\":{},\"c\":{\"offer\":true}}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "models": {
+        "c": {
+         "offer": true
+        }
+       }
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"__proto__\":{\"alias\":\"x\"},\"m\":{\"alias\":\"y\"}}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "models": {
+        "m": {
+         "alias": "y"
+        }
+       }
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"\":{\"alias\":\"x\"}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\":{\"offer\":true}}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "models": {
+        "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm": {
+         "offer": true
+        }
+       }
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\":{\"offer\":true}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":{\"alias\":\"Bad Alias\"}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":{\"alias\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":{\"mode\":\"video\"}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":{\"offer\":\"no\"}}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":null}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":[]}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"models\":{\"m\":[]}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "models": {}
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"v2026.40.0\",\"url\":\"https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/lemonade.msi\",\"size\":1000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"wanted\":\"start\",\"alwaysOn\":true}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "pin": {
+        "version": "v2026.40.0",
+        "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/lemonade.msi",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       "wanted": "start",
+       "alwaysOn": true
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"v2026.40.0\",\"url\":\"https://example.org/x\",\"size\":1000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"2026.40.0\",\"url\":\"https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/lemonade.msi\",\"size\":1000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"v2026.40.0\",\"url\":\"https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/lemonade.msi\",\"size\":2147483649,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"v2026.40.0\",\"url\":\"https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/lemonade.msi\",\"size\":1000,\"sha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"pin\":{\"version\":\"v2026.40.0\",\"url\":\"https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/l.hidden\",\"size\":1000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "providers": {
+      "lemonade": {
+       "port": 8000,
+       "offer": true,
+       "pin": {
+        "version": "v2026.40.0",
+        "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.40.0/l.hidden",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      }
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"wanted\":\"go\"}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":true,\"alwaysOn\":\"x\"}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":0,\"offer\":true}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":65536,\"offer\":true}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000.5,\"offer\":true}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":{\"port\":8000,\"offer\":1}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "providers"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":[]}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "providers"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"ollama\":{}}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":{\"lemonade\":null}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"providers\":null}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"claudeWorkdir\":\"  C:\\\\work  \"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "claudeWorkdir": "C:\\work"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"claudeWorkdir\":\"a\\nb\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"claudeWorkdir\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "claudeWorkdir": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"claudeWorkdir\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"claudeWorkdir\":\"\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "claudeWorkdir"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"case\":\"jonsbo-n4\",\"cooler\":null,\"psu\":\"\",\"finish\":\"silver\"}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "hardware": {
+      "case": "jonsbo-n4",
+      "finish": "silver"
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"case\":\"nope\"}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"cooler\":\"jonsbo-n4\"}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"finish\":\"gold\"}}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"board\":\"x\",\"case\":\"nzxt-s340\"}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "hardware": {
+      "case": "nzxt-s340"
+     }
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{}}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "hardware"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":[]}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "hardware"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":null}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runnersParallel\":1}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "runnersParallel": 1
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runnersParallel\":4}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "runnersParallel": 4
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runnersParallel\":5}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runnersParallel\":2.5}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runnersParallel\":\"2\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"awakeHold\":true,\"claudeRemoteControl\":false,\"alertLinkDown\":true,\"runners\":true}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "awakeHold": true,
+     "claudeRemoteControl": false,
+     "alertLinkDown": true,
+     "runners": true
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"santree\":true}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"santree\":false}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "santree": false
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"runners\":\"x\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"watchName\":\"x\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"name\":\"tower\"},\"unset\":[\"displayName\",\"name\",\"displayName\"]}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "name": "tower"
+    },
+    "unset": [
+     "displayName"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{},\"unset\":[\"bogus\"]}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{},\"unset\":\"name\"}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"displayName\":\"\"},\"unset\":[\"name\",\"displayName\"]}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "name",
+     "displayName"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\"}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":null,\"unset\":[\"awakeHold\"]}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "awakeHold"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":[],\"unset\":[\"awakeHold\"]}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "awakeHold"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":[\"x\"]}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":\"x\",\"unset\":[\"awakeHold\"]}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"unset\":null}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"ABC\",\"set\":{\"awakeHold\":true}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"set\":{\"awakeHold\":true}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"awakeHold\":true},\"by\":\"someone\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "awakeHold": true
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "null",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "[]",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"  My   Watch \"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef.watch",
+    "phone": "0123456789abcdef",
+    "name": "My Watch"
+   }
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef.watch",
+    "phone": "0123456789abcdef",
+    "name": ""
+   }
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef.watch",
+    "phone": "0123456789abcdef",
+    "name": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+   }
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"a\\tb\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef.watch",
+    "phone": "0123456789abcdef",
+    "name": "a b"
+   }
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"ab\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":\"ab\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\",\"name\":5}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef\",\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"box\",\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"id\":\"0123456789abcdef.watch\\n\",\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "{\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "null",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_accessory_name",
+   "text": "5",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true,\"alias\":\" Whisper-L \"}}",
+   "ok": true,
+   "value": {
+    "subgen": {
+     "offer": true,
+     "alias": "whisper-l"
+    }
+   }
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":false,\"alias\":\"\"}}",
+   "ok": true,
+   "value": {
+    "subgen": {
+     "offer": false,
+     "alias": ""
+    }
+   }
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true,\"alias\":\"   \"}}",
+   "ok": true,
+   "value": {
+    "subgen": {
+     "offer": true,
+     "alias": ""
+    }
+   }
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true,\"alias\":\"bad alias\"}}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":\"yes\",\"alias\":\"w\"}}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true,\"alias\":5}}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true}}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":null}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":[]}",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "{\"subgen\":{\"offer\":true,\"alias\":\"w\",\"extra\":1},\"other\":2}",
+   "ok": true,
+   "value": {
+    "subgen": {
+     "offer": true,
+     "alias": "w"
+    }
+   }
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "[]",
+   "ok": false
+  },
+  {
+   "op": "nodes.save_box_providers",
+   "text": "null",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":4,\"name\":\"Archer\"}",
+   "ok": true,
+   "value": {
+    "kind": "unit",
+    "id": 4,
+    "name": "Archer"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"tech\",\"id\":0,\"name\":\"\"}",
+   "ok": true,
+   "value": {
+    "kind": "tech",
+    "id": 0,
+    "name": ""
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"civ\",\"id\":-0,\"name\":\"x\"}",
+   "ok": true,
+   "value": {
+    "kind": "civ",
+    "id": 0,
+    "name": "x"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":-1,\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":1.5,\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":9007199254740992,\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":9007199254740991,\"name\":\"x\"}",
+   "ok": true,
+   "value": {
+    "kind": "unit",
+    "id": 9007199254740991,
+    "name": "x"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+   "ok": true,
+   "value": {
+    "kind": "map",
+    "id": 1,
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+   "ok": true,
+   "value": {
+    "kind": "map",
+    "id": 1,
+    "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"hero\",\"id\":1,\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":\"1\",\"name\":\"x\"}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":1,\"name\":null}",
+   "ok": false
+  },
+  {
+   "op": "aoe.name",
+   "text": "{\"kind\":\"unit\",\"id\":1,\"name\":\"x\",\"more\":true}",
+   "ok": true,
+   "value": {
+    "kind": "unit",
+    "id": 1,
+    "name": "x"
+   }
+  },
+  {
+   "op": "aoe.name",
+   "text": "null",
+   "ok": false
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"0123456789abcdef\",\"fingerprint\":\"SHA256:abc\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "fingerprint": "SHA256:abc"
+   }
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"0123456789abcdef\",\"fingerprint\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+   }
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"0123456789abcdef\",\"fingerprint\":\"fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}",
+   "ok": true,
+   "value": {
+    "reply": {
+     "ok": false,
+     "reason": "That is not a key."
+    }
+   }
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"0123456789abcdef\",\"fingerprint\":5}",
+   "ok": false
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"x\",\"fingerprint\":\"f\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.grant_santree",
+   "text": "{\"id\":\"0123456789abcdef\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{\"id\":\"0123456789abcdef\"}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef"
+   }
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{\"id\":\"0123456789abcdef\",\"extra\":1}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef"
+   }
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{\"id\":\"0123456789ABCDEF\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{\"id\":\"0123456789abcdef0\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{\"id\":\"0123456789abcdef\\n\"}",
+   "ok": false
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "{}",
+   "ok": false
+  },
+  {
+   "op": "nodes.approve_node",
+   "text": "null",
+   "ok": false
+  }
+ ]
+}
