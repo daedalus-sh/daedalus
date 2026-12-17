@@ -234,8 +234,13 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "github_app::callback (finish + the redirect)",
     ),
-    op("GET app icon", Route, Open, ""),
-    op("GET screenshot (two routes)", Route, Open, ""),
+    op("GET app icon", Route, Decided, "icons::app_icon_route (fetches and the hour cache are the host's)"),
+    op(
+        "GET screenshot (two routes)",
+        Route,
+        Decided,
+        "icons::deploy_shot_path / shot_run_path / serve_shot",
+    ),
     // Verbs
     op(
         "build",
@@ -262,7 +267,7 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "scheduler::run_tick, beat",
     ),
-    op("icon export", Loop, Open, ""),
+    op("icon export", Loop, Decided, "icons::export_once every EXPORT_EVERY"),
 ];
 
 #[cfg(test)]

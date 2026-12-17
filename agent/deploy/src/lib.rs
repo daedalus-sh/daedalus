@@ -17,6 +17,7 @@ pub mod create;
 pub mod decode;
 pub mod dispatch;
 pub mod github_app;
+pub mod icons;
 pub mod js;
 pub mod ledger;
 pub mod ojson;
