@@ -140,3 +140,68 @@ impl Source {
         matched.next().is_none().then_some(version)
     }
 }
+
+// An explicit manual upstream describes the build dependency. Its pin ID
+// can also name an unrelated service. Never substitute that service, fall
+// through to a label or construct a request from the supplied strings.
+fn manual_binding<'a>(
+    catalog: &'a std::collections::BTreeMap<String, Source>,
+    repo: &str,
+    branch: Option<&str>,
+) -> io::Result<&'a str> {
+    let mut matches = catalog.iter().filter(|(_, s)| {
+        s.repo.eq_ignore_ascii_case(repo)
+            && s.branch.as_deref() == branch
+            && !s.same_major
+            && s.format == Format::Standard
+            && !s.notes_when_unknown
+    });
+    match (matches.next(), matches.next()) {
+        (Some((id, _)), None) => Ok(id),
+        _ => Err(io::Error::other("unknown or ambiguous manual upstream")),
+    }
+}
+
+// Resolve only. No request, including for a registered project.
+pub(super) fn check_manual(args: &[String]) -> io::Result<()> {
+    let (repo, branch) = match args {
+        [repo] => (repo, None),
+        [repo, branch] => (repo, Some(branch.as_str())),
+        _ => return Err(io::Error::other("expected project and optional branch")),
+    };
+    println!("{}", manual_binding(&inventory()?, repo, branch)?);
+    Ok(())
+}
+
+#[cfg(test)]
+mod manual_tests {
+    use super::*;
+
+    #[test]
+    fn manual_source_must_match_project_branch_and_policy() {
+        let mut all = inventory().unwrap();
+        for (repo, id) in [
+            ("nodejs/node", "node-runtime"),
+            ("python/cpython", "cpython"),
+            ("openSUSE/catatonit", "catatonit"),
+            ("railwayapp/railpack", "railpack"),
+        ] {
+            assert_eq!(manual_binding(&all, repo, None).unwrap(), id);
+        }
+        assert_eq!(
+            manual_binding(&all, "berriai/litellm-pgvector", Some("main")).unwrap(),
+            "litellm-pgvector"
+        );
+        for (repo, branch) in [
+            ("nodejs/node", Some("main")),
+            ("BerriAI/litellm-pgvector", None),
+            ("https://github.com/nodejs/node", None),
+            ("unknown/repo", None),
+            ("nodejs/node/..", None),
+        ] {
+            assert!(manual_binding(&all, repo, branch).is_err());
+        }
+        all.insert("duplicate".into(), source("node-runtime").unwrap());
+        assert!(manual_binding(&all, "nodejs/node", None).is_err());
+    }
+}

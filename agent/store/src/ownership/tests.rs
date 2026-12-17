@@ -247,6 +247,12 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
     };
     db.enroll_family(f)?;
     assert!(db.admit(f, r, true).is_err());
+    assert!(db.admit_apply(f, r, &p, true).is_err());
+    let intent = p.intent()?;
+    let r = Request {
+        intent: &intent,
+        ..r
+    };
     let Admission::New(id) = db.admit_apply(f, r, &p, true)? else {
         panic!()
     };
@@ -261,6 +267,22 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
             true
         )
         .is_err());
+    // A valid alternate plan with the same input digest must not recover
+    // under the original approval, even before the first event is written.
+    let alternate = Plan {
+        publication: false,
+        test_only: true,
+        ..p.clone()
+    };
+    db.0.execute(
+        "UPDATE apply_plans SET plan=? WHERE run=?",
+        params![serde_json::to_vec(&alternate)?, id],
+    )?;
+    assert!(open()?.inspect_apply(f, id, check).is_err());
+    db.0.execute(
+        "UPDATE apply_plans SET plan=? WHERE run=?",
+        params![serde_json::to_vec(&p)?, id],
+    )?;
     assert!(db.begin_effect(f, id, r, true).is_err());
     let mut seq = 0;
     for step in [

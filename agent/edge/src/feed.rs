@@ -347,6 +347,7 @@ pub fn check() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(2).collect();
     if let Some((flag, rest)) = args.split_first() {
         match flag.as_str() {
+            "--manual" => return catalog::check_manual(rest),
             "--batch" => return public::check(rest),
             "--notes" => return notes::check(rest),
             "--installer" => return installers::check(rest),

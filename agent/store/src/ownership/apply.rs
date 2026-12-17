@@ -51,7 +51,7 @@ fn recover(db: &Connection, f: Fence, id: i64) -> Result<(Progress, u16, String)
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     let plan: Plan = serde_json::from_slice(&bytes)?;
-    ensure!(digest == plan.digest, "changed intent");
+    ensure!(digest == plan.intent()?, "changed intent");
     let mut progress = plan.begin().context("invalid plan")?;
     let mut stmt = db.prepare("SELECT seq,event FROM apply_events WHERE run=? ORDER BY seq")?;
     let mut rows = stmt.query([id])?;
@@ -87,7 +87,7 @@ impl Store {
             "invalid Apply authority"
         );
         ensure!(
-            r.intent == &plan.digest && plan.begin().is_some(),
+            r.intent == &plan.intent()? && plan.begin().is_some(),
             "invalid Apply plan"
         );
         let bytes = serde_json::to_vec(plan)?;

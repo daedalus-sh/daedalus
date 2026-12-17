@@ -92,6 +92,17 @@ pub struct Progress {
     digest: [u8; 32],
 }
 impl Plan {
+    /// Bind the approved input digest to the precise execution choices.
+    /// The stable serialized form and domain are part of the journal format.
+    pub fn intent(&self) -> Result<[u8; 32], serde_json::Error> {
+        use sha2::{Digest, Sha256};
+        Ok(Sha256::new()
+            .chain_update(b"daedalus/site.apply/plan/v1\0")
+            .chain_update(serde_json::to_vec(self)?)
+            .finalize()
+            .into())
+    }
+
     pub fn begin(&self) -> Option<Progress> {
         use Step::*;
         if self.digest == [0; 32]

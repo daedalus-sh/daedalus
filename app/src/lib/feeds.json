@@ -55,5 +55,17 @@
   "litellm-pgvector": {
     "repo": "BerriAI/litellm-pgvector",
     "branch": "main"
+  },
+  "node-runtime": {
+    "repo": "nodejs/node"
+  },
+  "cpython": {
+    "repo": "python/cpython"
+  },
+  "catatonit": {
+    "repo": "openSUSE/catatonit"
+  },
+  "railpack": {
+    "repo": "railwayapp/railpack"
   }
 }
