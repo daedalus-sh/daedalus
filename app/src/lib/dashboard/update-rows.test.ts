@@ -43,6 +43,13 @@ vi.mock('./image-repos', () => ({
         : { repo, branch },
 }))
 
+vi.mock('./local-pins', () => ({
+  localNotes: async (container: string) => {
+    h.asked.push({ kind: 'local', container })
+    return { container, gap: null, build: null, repo: null }
+  },
+}))
+
 vi.mock('./postgres', () => ({
   postgresGap: async (installed: string | null) => {
     h.asked.push({ kind: 'postgres', installed })
@@ -72,6 +79,7 @@ const pin = (over: Partial<ManualPin> = {}): ManualPin => ({
   version: '24-slim',
   upstream: 'nodejs/node',
   branch: null,
+  local: false,
   parts: {},
   containers: [],
   note: null,
@@ -113,6 +121,26 @@ describe('manualRows', () => {
     expect((await manualRows())[0]?.hasNotes).toBe(false)
     expect(await loadUpdateNotes('edge')).toMatchObject({ repo: null, gap: null })
     expect(h.asked).toEqual([])
+  })
+
+  it('a local pin has notes, the configuration’s own history, and asks no one else', async () => {
+    const at = { repo: 'config', path: 'modules/m/m.nix' } as const
+    h.manual = {
+      mine: pin({
+        ...{ image: null, repo: null, tag: null, digest: null },
+        upstream: null,
+        version: '2',
+        local: true,
+        pinnedIn: at,
+      }),
+      engine: pin({ upstream: null, version: '2', local: true }),
+    }
+    const rows = await manualRows()
+    expect(rows.find((r) => r.container === 'mine')?.hasNotes).toBe(true)
+    await loadUpdateNotes('mine')
+    expect(h.asked).toEqual([{ kind: 'local', container: 'mine' }])
+    // Only the configuration's file is read: an engine pin is never local.
+    expect(rows.find((r) => r.container === 'engine')?.hasNotes).toBe(false)
   })
 
   it('an image pin carries the probe verdict, the file it lives in, and no button', async () => {

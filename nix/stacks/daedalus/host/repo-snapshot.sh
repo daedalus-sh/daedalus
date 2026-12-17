@@ -265,6 +265,86 @@ engine_lock() {
       } end' <<<"$lock" 2>/dev/null || echo null
 }
 
+# The `local` manual pins' notes, as facts: for each pin the export marks
+# `local` (an image built from the configuration itself, its version a number
+# kept by hand), the configuration's own history of the file that holds it.
+# The controller reads the same with the same two git commands
+# (agent/src/service/web/feeds/local.rs, which states the rule) and Node
+# builds the same notes from these facts (app/src/lib/dashboard/local-pins.ts),
+# so the two answers compare at `both`.
+#
+#   1. since: the newest commit, following renames, that changed how many
+#      times `version = "<v>";` occurs in the file;
+#   2. the commits to the file after it, up to HEAD, newest 101.
+#
+# The path is the export's pinnedIn (the file the module system says defined
+# the pin), never anything a reader chose, and must be a plain relative path;
+# the version a plain token. git runs as the operator, with no system or
+# global configuration, no optional locks and a deadline. Never fails: a pin
+# git could not answer for is `unread`.
+local_git() {
+  as_operator "$ENV_BIN" -i GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    GIT_TERMINAL_PROMPT=0 "$TIMEOUT" 5 "$GIT" -C "$REPO_DIR" --no-optional-locks \
+    -c core.fsmonitor=false -c log.showSignature=false -c core.quotePath=false "$@"
+}
+
+plain_path() {
+  local path="$1" segment
+  [ "${#path}" -le 256 ] || return 1
+  [[ $path =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || return 1
+  local IFS=/
+  for segment in $path; do
+    case "$segment" in
+    . | .. | -*) return 1 ;;
+    esac
+  done
+}
+
+local_pin() {
+  local path="$1" version="$2" line rev at log
+  if ! plain_path "$path" || ! [[ $version =~ ^[A-Za-z0-9._+-]{1,64}$ ]]; then
+    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unaskable" }'
+    return
+  fi
+  if ! line=$(local_git log -1 --follow --format=%H%x1f%cI -S "version = \"$version\";" HEAD -- "$path" 2>/dev/null); then
+    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unread" }'
+    return
+  fi
+  line=${line%%$'\n'*}
+  if [ -z "$line" ]; then
+    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "no-since" }'
+    return
+  fi
+  rev=${line%%$'\x1f'*}
+  at=${line#*$'\x1f'}
+  if ! [[ $rev =~ ^[0-9a-fA-F]{40}$ ]] ||
+    ! log=$(local_git log -n101 --follow --format=%H%x1f%cI%x1f%s "$rev..HEAD" -- "$path" 2>/dev/null); then
+    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unread" }'
+    return
+  fi
+  "$JQ" -n --arg p "$path" --arg v "$version" --arg rev "$rev" --arg at "$at" --arg log "$log" '{
+    path: $p, version: $v, state: "read",
+    since: { rev: $rev, committedAt: $at },
+    commits: ($log | split("\n") | map(select(length > 0) | split("\u001f")
+      | { rev: .[0], committedAt: .[1], subject: (.[2:] | join("\u001f")) }))
+  }'
+}
+
+local_pins() {
+  local pins id path version out="{}"
+  pins=$("$JQ" -r '
+    .data.manual // {} | to_entries[]
+    | select(.value.local == true and .value.pinnedIn.repo == "config")
+    | [.key, .value.pinnedIn.path, .value.version] | @tsv' "$EXPORT_IMAGES" 2>/dev/null || true)
+  while IFS=$'\t' read -r id path version; do
+    [ -n "$id" ] || continue
+    out=$("$JQ" --arg id "$id" --argjson pin "$(local_pin "$path" "$version")" '.[$id] = $pin' <<<"$out")
+  done <<EOF
+$pins
+EOF
+  echo "$out"
+}
+
 config_facts=$(repo_facts "$REPO_DIR")
 engine=$(engine_lock)
 
@@ -312,9 +392,11 @@ site=$("$JQ" -n \
   --argjson config "$config_facts" \
   --argjson site "$site" \
   --argjson engine "$engine" \
+  --argjson localPins "$(local_pins)" \
   '{
     daedalusExport: 1,
     domain: "repo",
+    # 8: localPins — git facts for the `local` manual pins, their notes.
     # 6: engine — the lock node of the daedalus flake input, for the Updates
     # page. Null when the lock has no such input.
     # 7: site.files gained nodes.json — the machines, rendered by an Apply.
@@ -323,11 +405,11 @@ site=$("$JQ" -n \
     # 4: site.files gained README.md and daedalus.json. The reader accepts the
     # older numbers too — for the minutes between a switch and the next run of
     # this timer, the file on disk is still the old shape.
-    schemaVersion: 7,
+    schemaVersion: 8,
     source: "host",
     revision: null,
     generatedAt: $g,
-    data: ({ path: $path } + $config + { site: $site, engine: $engine })
+    data: ({ path: $path } + $config + { site: $site, engine: $engine, localPins: $localPins })
   }' | write_json_atomic "$OUT_DIR/repo.json"
 
 config_line=$("$JQ" -r '"\(.branch // "?")@\(.head.rev // "-------" | .[0:7]) +\(.tree.modified)/\(.tree.untracked) dirty, \(.upstream.ahead // 0)/\(.upstream.behind // 0) vs \(.upstream.ref // "no upstream")"' <<<"$config_facts")

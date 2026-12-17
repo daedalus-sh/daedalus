@@ -1,5 +1,6 @@
 import type { SecretKeyHistory } from '../../../lib/apps/secret-keys'
 import {
+  arrayOf,
   bool,
   literal,
   nullable,
@@ -87,6 +88,21 @@ export type EngineLock = {
   ref: string | null
 }
 
+/**
+ * What git says about one `local` manual pin's file: the commit that set its
+ * version line, and the commits to the file since, newest first (at most
+ * 101). `unaskable`: the path or the version is not a plain one; `unread`: git
+ * did not answer; `no-since`: no commit sets the version line. The rule is
+ * in lib/dashboard/local-pins.ts.
+ */
+export type LocalPinFacts = {
+  path: string
+  version: string
+  state: 'read' | 'unread' | 'unaskable' | 'no-since'
+  since: { rev: string; committedAt: string } | null
+  commits: { rev: string; committedAt: string; subject: string }[]
+}
+
 export type RepoFacts = {
   path: string
   remote: string | null
@@ -102,6 +118,8 @@ export type RepoFacts = {
   site: SiteDir
   /** The pinned engine; see `EngineLock`. */
   engine: EngineLock | null
+  /** Manual pin id → its history facts; see `LocalPinFacts`. */
+  localPins: Record<string, LocalPinFacts>
 }
 
 const commit = obj({ rev: str, subject: optional(str, ''), committedAt: optional(str, '') })
@@ -156,6 +174,14 @@ const siteShape = obj({
   ),
 })
 
+const localPin = obj({
+  path: str,
+  version: str,
+  state: literal('read', 'unread', 'unaskable', 'no-since'),
+  since: optional(nullable(obj({ rev: str, committedAt: str })), null),
+  commits: optional(arrayOf(obj({ rev: str, committedAt: str, subject: str })), []),
+})
+
 const shape = obj({
   path: optional(str, ''),
   remote: optional(nullable(str), null),
@@ -184,6 +210,8 @@ const shape = obj({
     ),
     null,
   ),
+  // 8 on: absent from a 7.
+  localPins: optional(recordOf(localPin), {}),
 })
 
 export const NO_REPO: RepoFacts = {
@@ -196,6 +224,7 @@ export const NO_REPO: RepoFacts = {
   lastApply: null,
   site: NO_SITE_DIR,
   engine: null,
+  localPins: {},
 }
 
 /** The producing timer runs every 5 minutes; three misses is a stopped producer. */
@@ -206,7 +235,8 @@ export async function repoFacts(): Promise<SnapshotResult<RepoFacts>> {
     path: env.get('REPO_FACTS_PATH'),
     decoder: shape,
     fallback: NO_REPO,
-    acceptVersions: [7],
+    // 7 until the timer's first run after a switch.
+    acceptVersions: [7, 8],
     maxAgeMs: MAX_AGE_MS,
   })
 }

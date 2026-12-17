@@ -1,9 +1,10 @@
 import { cn } from '../lib/cn'
+import type { CommitGap } from '../lib/dashboard/github'
 import type { ManualRow } from '../lib/dashboard/update-rows'
 import { ENGINE_REPO } from '../lib/engine'
 import type { fetchUpdateNotes } from '../server/updates'
 import { Changelog } from './release-notes'
-import { EMPTY, MONO, MONO_FACE, NOTE } from './tokens'
+import { EMPTY, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Chip } from './viz'
 
 // The open half of an image row (./image-row.tsx): what a hand-moved pin says
@@ -89,7 +90,34 @@ export function NotesPanel({ notes, hasNotes }: { notes: Notes | null; hasNotes:
   return (
     <>
       {notes.data.anonymous !== undefined && <p className={NOTE}>{notes.data.anonymous}</p>}
-      <Changelog gap={notes.data.gap} build={notes.data.build} span={12} />
+      {notes.data.repo === null && notes.data.build !== null ? (
+        <LocalChangelog build={notes.data.build} />
+      ) : (
+        <Changelog gap={notes.data.gap} build={notes.data.build} span={12} />
+      )}
     </>
+  )
+}
+
+/**
+ * A `local` pin's notes (lib/dashboard/local-pins.ts): the configuration's
+ * own commits to the pin's file since its version line was last set.
+ */
+function LocalChangelog({ build }: { build: CommitGap }) {
+  const n = build.behind.length
+  return (
+    <Changelog
+      build={build}
+      span={12}
+      title={n === 0 ? 'No commits since' : `${String(n)} commits since`}
+      aside={<span className={NOTE}>this configuration</span>}
+      foot={
+        <p className={FOOT}>
+          {build.running === null
+            ? 'A number kept by hand, so its notes are this configuration’s own history of the file that holds it.'
+            : `The commits to the pin’s file since ${build.running} (${build.builtOn ?? '?'}) set its version, oldest at the top. A number kept by hand: bump it when one of them changes what the image is.`}
+        </p>
+      }
+    />
   )
 }

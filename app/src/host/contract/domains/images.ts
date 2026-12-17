@@ -73,6 +73,8 @@ const manualShape = obj({
   upstream: optional(nullable(str), null),
   /** Compare `version` as a commit on this branch. */
   branch: optional(nullable(str), null),
+  /** A number kept by hand: the notes are the configuration's own history of `pinnedIn`. */
+  local: optional(bool, false),
   /** Versions that move with this one, as a set. */
   parts: optional(recordOf(str), {}),
   containers: optional(arrayOf(str), []),

@@ -187,6 +187,7 @@ let
         version
         upstream
         branch
+        local
         parts
         containers
         note
@@ -338,6 +339,20 @@ in
                 default = null;
                 example = "main";
                 description = "Compare `version` as a commit on this branch of `upstream`, not as a release.";
+              };
+              local = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = ''
+                  A number kept by hand for an image built from the
+                  configuration itself, with no project upstream: its notes
+                  are the configuration checkout's own history of the file
+                  that holds the pin (`pinnedIn`), the commits to it since
+                  the one that last set `version = "<version>";`. The
+                  control plane reads them with git, from the committed
+                  HEAD; only a pin the configuration defines can be local,
+                  and never with `upstream`.
+                '';
               };
               parts = lib.mkOption {
                 type = lib.types.attrsOf lib.types.str;
@@ -709,6 +724,13 @@ in
       lib.mapAttrsToList (id: p: {
         assertion = (p.image == null || p.repo != null) && p.version != null;
         message = "fleet.manualPins.${id}: `image` must be `repo:tag@sha256:<digest>`, and a pin without one needs a `version`.";
+      }) cfg.manualPins
+      ++ lib.mapAttrsToList (id: p: {
+        # Its notes are the configuration's own history of one file: a
+        # project upstream would be a second source for the same row, and an
+        # engine file is not in the checkout the controller reads.
+        assertion = !p.local || (p.upstream == null && p.image == null && (pinnedIn id p).repo == "config");
+        message = "fleet.manualPins.${id}: a `local` pin has no `upstream` or `image`, and is defined in the configuration.";
       }) cfg.manualPins
       ++ [
         {

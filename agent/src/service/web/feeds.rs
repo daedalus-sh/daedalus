@@ -18,12 +18,17 @@
 //! name here; a snapshot that fails to decode is read as Node reads it the
 //! first time, with no earlier good copy kept in memory.
 use super::operations::{ignored, output, Context, OpError, Reply};
+mod local;
 use daedalus_queries::release::wire::{
     ManualQuery, NixosQuery, NixosRelease, NotesQuery, Request, UpdateNotes, MAX_REPLY,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use std::{collections::BTreeMap, path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// The reader's own budget is 30 s; a reply later than this is not waited for.
@@ -131,6 +136,9 @@ pub(super) struct Manual {
     pub(super) upstream: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) containers: Vec<String>,
+    /// Notes from the configuration's own history (`local`), of this file:
+    /// `pinnedIn.path` when the configuration holds it.
+    pub(super) local: Option<String>,
 }
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Images {
@@ -157,6 +165,7 @@ fn manual(v: &Value) -> Option<Manual> {
     let version = string(o.get("version"))?;
     let upstream = optional_nullable_string(o.get("upstream"))?;
     let branch = optional_nullable_string(o.get("branch"))?;
+    let local = o.get("local").map_or(Some(false), Value::as_bool)?;
     optional_record(o.get("parts"), |p| string(Some(p)))?;
     let containers = optional_strings(o.get("containers"))?;
     optional_nullable_string(o.get("note"))?;
@@ -167,7 +176,8 @@ fn manual(v: &Value) -> Option<Manual> {
     ) {
         return None;
     }
-    string(pinned_in.get("path"))?;
+    let path = string(pinned_in.get("path"))?;
+    let in_config = pinned_in.get("repo").and_then(Value::as_str) == Some("config");
     optional_bool(o.get("updatable"))?;
     optional_nullable_string(o.get("ceremony"))?;
     optional_nullable_string(o.get("majorCeremony"))?;
@@ -176,6 +186,7 @@ fn manual(v: &Value) -> Option<Manual> {
         upstream,
         branch,
         containers,
+        local: (local && in_config).then_some(path),
     })
 }
 pub(super) fn decode_images(v: Option<&Value>) -> Option<Images> {
@@ -423,6 +434,14 @@ pub(super) async fn changelog(ctx: &Context, value: Value) -> Reply {
         None => None,
     }
     .unwrap_or_default();
+    if let Some(pin) = images.manual.get(&container) {
+        if let Some(path) = &pin.local {
+            let git = std::env::var_os("DAEDALUS_GIT").map(PathBuf::from);
+            let site = std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from);
+            let notes = local_notes(git, site, &container, path, &pin.version).await;
+            return output(&notes);
+        }
+    }
     let labels = match &ctx.labels {
         Some(path) => snapshot(path, None, decode_labels).await,
         None => None,
@@ -436,6 +455,38 @@ pub(super) async fn changelog(ctx: &Context, value: Value) -> Reply {
         return Err(OpError::Failed);
     }
     output(&notes)
+}
+
+/// A `local` pin's notes (`feeds/local.rs`): the configuration checkout is
+/// the site directory's parent, as the host sets both.
+async fn local_notes(
+    git: Option<PathBuf>,
+    site: Option<PathBuf>,
+    container: &str,
+    path: &str,
+    version: &str,
+) -> UpdateNotes {
+    let repo = site
+        .as_deref()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
+    let facts = match (git, repo) {
+        (Some(git), Some(repo)) => {
+            let (path, version) = (path.to_owned(), version.to_owned());
+            tokio::task::spawn_blocking(move || local::read(&git, &repo, &path, &version))
+                .await
+                .ok()
+                .flatten()
+        }
+        _ => None,
+    };
+    UpdateNotes {
+        container: container.to_owned(),
+        gap: None,
+        build: Some(local::gap(facts.as_ref(), path, version)),
+        repo: None,
+        anonymous: None,
+    }
 }
 
 pub(super) async fn nixos_release(ctx: &Context, value: Value) -> Reply {

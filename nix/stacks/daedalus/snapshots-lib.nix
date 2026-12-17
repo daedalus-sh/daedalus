@@ -267,6 +267,9 @@ let
       JQ = "${pkgs.jq}/bin/jq";
       AWK = "${pkgs.gawk}/bin/awk";
       DATE = "${pkgs.coreutils}/bin/date";
+      TIMEOUT = "${pkgs.coreutils}/bin/timeout";
+      # The export's pins, for the `local` ones' notes (export.nix's publishDir).
+      EXPORT_IMAGES = "/run/daedalus-export/images.json";
     };
     files = [
       ./host/lib.sh

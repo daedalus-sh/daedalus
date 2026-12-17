@@ -12,6 +12,7 @@ import {
   upstreamSource,
 } from './image-repos'
 import { type ImageFreshness, imageFreshness, imageVersion, type RunningVersion } from './images'
+import { localNotes } from './local-pins'
 import { postgresGap } from './postgres'
 
 // One pin as an update decision: what runs, what the registry has, and — for
@@ -233,7 +234,7 @@ export async function manualRows(): Promise<ManualRow[]> {
         },
         freshness,
         verdict,
-        hasNotes: source !== null,
+        hasNotes: isLocal(pin) || source !== null,
         target: updatable && pin.tag !== null ? targetOf(verdict, pin.tag, freshness) : null,
         candidates: updatable ? (freshness?.candidates ?? []) : [],
         updatable,
@@ -275,9 +276,15 @@ export type UpdateNotes = {
 }
 
 /** `container` is a container name or a manual pin's id; manual ids win. */
+/** A number kept by hand, whose notes are the configuration's own history (local-pins.ts). */
+function isLocal(pin: ManualPin): boolean {
+  return pin.local && pin.pinnedIn.repo === 'config'
+}
+
 export async function loadUpdateNotes(container: string): Promise<UpdateNotes> {
   const manual = (await manualPins())[container]
   if (manual !== undefined) {
+    if (isLocal(manual)) return localNotes(container, manual)
     const source = await manualSource(manual)
     if (source === null) return { container, gap: null, build: null, repo: null }
     // A pin's own branch compares its own commit; a borrowed source that

@@ -214,14 +214,20 @@ export function Changelog({
         <ul className="m-0 flex list-none flex-col p-0">
           {build.behind.map((c) => (
             <li key={c.sha} className={COMMIT}>
-              <a
-                className={cn(MONO, 'text-muted-foreground no-underline hover:text-foreground')}
-                href={c.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {c.sha}
-              </a>
+              {/* A commit of the configuration has no page to open: nothing
+                  here knows where (or whether) that repository is published. */}
+              {c.url === '' ? (
+                <span className={cn(MONO, 'text-muted-foreground')}>{c.sha}</span>
+              ) : (
+                <a
+                  className={cn(MONO, 'text-muted-foreground no-underline hover:text-foreground')}
+                  href={c.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {c.sha}
+                </a>
+              )}
               <span className="truncate text-foreground max-[40rem]:col-span-2 max-[40rem]:row-start-2 max-[40rem]:whitespace-normal!">
                 {c.subject}
               </span>

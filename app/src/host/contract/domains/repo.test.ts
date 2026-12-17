@@ -118,6 +118,32 @@ describe('repoFacts', () => {
     expect((await repoFacts()).data.engine).toBeNull()
   })
 
+  it('reads the local pins facts from an 8, and none from a 7', async () => {
+    const facts = {
+      path: 'modules/m/m.nix',
+      version: '2',
+      state: 'read',
+      since: { rev: 'a'.repeat(40), committedAt: '2026-11-04T14:29:50-03:00' },
+      commits: [{ rev: 'b'.repeat(40), committedAt: '2026-12-01T10:00:00-03:00', subject: 'x' }],
+    }
+    await publish(
+      envelope(
+        {
+          path: '/etc/nixos',
+          localPins: { m: facts, n: { path: 'p', version: '1', state: 'unread' } },
+        },
+        new Date().toISOString(),
+        8,
+      ),
+    )
+    expect((await repoFacts()).data.localPins).toEqual({
+      m: facts,
+      n: { path: 'p', version: '1', state: 'unread', since: null, commits: [] },
+    })
+    await publish(envelope({ path: '/etc/nixos' }))
+    expect((await repoFacts()).data.localPins).toEqual({})
+  })
+
   it('reports a stopped producer as stale, not as empty', async () => {
     await publish(envelope({ path: '/etc/nixos' }, new Date(Date.now() - 3_600_000).toISOString()))
     const r = await repoFacts()
