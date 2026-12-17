@@ -233,6 +233,7 @@ fn apply_recovery_at_each_boundary() -> Result<()> {
     };
     let p = Plan {
         digest: *r.intent,
+        prerequisites_digest: None,
         change: Change::Topology,
         history: History::CommitAndPush,
         test_only: false,

@@ -2,6 +2,9 @@
 //! access. The executor owns the lease, stores the intent before a step,
 //! and reconciles a missing result against the actual target before retry.
 use serde::{Deserialize, Serialize};
+pub mod checkout;
+pub mod files;
+pub mod prerequisites;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Change {
@@ -23,6 +26,9 @@ pub enum History {
 #[serde(deny_unknown_fields)]
 pub struct Plan {
     pub digest: [u8; 32],
+    /// Fingerprint of the ordered prerequisites, including private target IDs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prerequisites_digest: Option<[u8; 32]>,
     pub change: Change,
     pub history: History,
     pub test_only: bool,
@@ -41,7 +47,8 @@ pub enum Step {
     Publish,
     Push,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Requirement {
     Satisfied,
     Automatic,
@@ -228,6 +235,7 @@ mod tests {
     fn plan(change: Change) -> Plan {
         Plan {
             digest: READY.digest,
+            prerequisites_digest: None,
             change,
             history: History::CommitAndPush,
             test_only: false,
