@@ -274,8 +274,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "build scheduler (3 s busy / 30 s idle / hourly sweep)",
         Loop,
-        Partial,
-        "scheduler::run_tick, beat, retention; the sweep's GitHub pass (core/builds/sweep.ts sweepGithub) open",
+        Decided,
+        "scheduler::run_tick, beat; sweep::run_sweep (retention, then the GitHub pass)",
     ),
     op("icon export", Loop, Decided, "icons::export_once every EXPORT_EVERY"),
 ];

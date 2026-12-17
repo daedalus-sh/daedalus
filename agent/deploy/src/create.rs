@@ -157,6 +157,9 @@ pub struct InstallationRepo {
     pub id: i64,
     pub name: String,
     pub full_name: String,
+    /// What the sweep reads the head of.
+    #[serde(default)]
+    pub default_branch: String,
 }
 
 pub trait LinkHost {
