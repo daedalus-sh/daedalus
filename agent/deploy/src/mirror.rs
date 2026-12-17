@@ -353,6 +353,14 @@ impl Mirror {
 
     /// One table's images, in `id` order, and the checkpoint they stand at.
     pub fn rows(&mut self, table: Table) -> Result<Option<(Checkpoint, Vec<String>)>> {
+        Ok(self
+            .tables(&[table])?
+            .map(|(at, mut all)| (at, all.pop().unwrap_or_default())))
+    }
+
+    /// Several tables' images, each in `id` order, read in one transaction so
+    /// that together they stand at one checkpoint.
+    pub fn tables(&mut self, tables: &[Table]) -> Result<Option<(Checkpoint, Vec<Vec<String>>)>> {
         let Some(at) = self.checkpoint()? else {
             return Ok(None);
         };
@@ -363,14 +371,17 @@ impl Mirror {
             |r| r.get(0),
         )?;
         ensure!(same, "deploy history moved during read");
-        let rows = {
+        let mut all = Vec::with_capacity(tables.len());
+        {
             let mut query = tx
                 .prepare("SELECT image FROM deploy_mirror_rows WHERE source=? ORDER BY identity")?;
-            let rows = query.query_map([table.name()], |r| r.get::<_, String>(0))?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()?
-        };
+            for table in tables {
+                let rows = query.query_map([table.name()], |r| r.get::<_, String>(0))?;
+                all.push(rows.collect::<std::result::Result<Vec<_>, _>>()?);
+            }
+        }
         tx.commit()?;
-        Ok(Some((at, rows)))
+        Ok(Some((at, all)))
     }
 
     /// One unit of work: seed, advance by one transaction, replace after a
