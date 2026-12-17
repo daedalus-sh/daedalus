@@ -2,7 +2,7 @@
 # placeholder inputs. Documentation values only; a pin of all zeros evaluates
 # and pulls nothing; the `*.sops` files under example-host/site/vault/modules/ are placeholders too
 # (sops-nix takes a path at evaluation and reads it only when it builds).
-{ config, ... }:
+{ config, lib, ... }:
 {
   fleet = {
     # Not a catalog module but the control plane's opt-in part: evaluated here
@@ -12,8 +12,9 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
-    # Every input the engine itself provides; a host stack names its own.
-    daedalus.rustInputs = [
+    # Every input the engine itself provides, given to Rust as site/dispatch.json
+    # would; a host stack names its own.
+    daedalus.dispatch = lib.genAttrs [
       "database.postgres.metrics"
       "database.garage.metrics"
       "system.memory.metrics"
@@ -53,7 +54,7 @@
       "network.wireguard.metrics"
       "network.wireguard.loki"
       "network.outbound.metrics"
-    ];
+    ] (_: "rust");
     modules = {
       factorio = {
         enable = true;

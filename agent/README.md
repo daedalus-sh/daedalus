@@ -915,21 +915,43 @@ Normal page loads do no extra work. Before serving this series, replace
 the legacy input in the loader, retain browser authorization and ensure
 the same request cannot fetch the input twice.
 
-### Rust-owned operations
+### Dispatch
 
 The private web front (`src/service/web/`) routes every browser operation
 the catalog lists, on its two channels: the browser's `POST
 /operations/<id>` and the reader's `GET`. By default the app serves all of
-them. A host moves one to the controller with
-`fleet.daedalus.rustOperations` (`nix/stacks/daedalus/rust-operations.nix`),
-which reaches the controller as `DAEDALUS_RUST_OPERATIONS`, comma-separated.
-An id is accepted only if it is a browser operation, not a sign-in door,
-and has a handler in `src/service/web/operations.rs`; the ids with one are
-`controller-core/catalog/rust-handlers.json`, which the evaluation checks
-the host list against. Any other id, a duplicate or an empty item stops the
-controller at start: it never serves part of a list.
+them. Until the app is retired (6.10.1) the host's `site/dispatch.json`
+says who serves each one that is moving: `node`, `both` or `rust` (the file,
+and what the evaluation refuses: nix/README.md, "The controller"). The
+applied table reaches the controller whole as `DAEDALUS_DISPATCH`, one JSON
+object, and `Catalog::assign` (`controller-core/src/operations.rs`) applies
+it: a browser operation at `rust` or `both` must not be a sign-in door and
+must have a handler in `src/service/web/operations.rs` (the ids with one are
+`controller-core/catalog/rust-handlers.json`, which the evaluation checks the
+file against), and at `both` it must be a read. Any other id is a tab input,
+which the controller fills through its `DAEDALUS_<TAG>_SOCKET` (the host sets
+one for each input at `rust`); an input at `both` has no comparison path and
+is refused. A malformed table, a duplicate id or any refusal stops the
+controller at start: it never serves part of a table.
 
-The app stays the authority. For a Rust-owned operation the front sends the
+**`both`.** The app serves the request exactly as for `node`, with no
+authorize-only header, and its reply goes to the browser unchanged. Only on
+its 200 does the front then run the handler on the same input, off the
+request's path, rebuild the envelope with the same `requestId`, and compare
+the two bodies byte for byte. It logs `dispatch comparison` with the
+operation id and one verdict, `match`, `mismatch`, `rust-refused-input` or
+`rust-failed` (a warning unless it matched), and never the input or either
+value. A reply over 8 MiB or one that cannot be read is a 502.
+
+**Who serves what.** `GET /api/dispatch`, for an administrator's browser
+(the same check of the app as the log viewer: the bootstrap with a fresh
+`x-controller-viewer` echo), answers `{"version":1,"requestedError":…,
+"operations":[{id, effective, requested, pending, reason}]}`: the owner this
+controller applied, the one the checkout's `site/dispatch.json` asks for
+now, whether that change waits for the next Apply, and why, in a sentence.
+It carries ids and owners alone.
+
+The app stays the authority. For an operation at `rust` the front sends the
 app the request it would have forwarded, plus `x-controller-authorize-only:
 <32 hex, fresh per request>`. `app/src/core/dispatch.ts` runs every check
 it runs today (actor, role, origin, content type, required role, envelope,

@@ -33,13 +33,13 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb metricInputs viewer;
-  selectedInputs = lib.unique config.fleet.daedalus.rustInputs;
-  selectedMetrics = builtins.filter (input: builtins.hasAttr input metricInputs) selectedInputs;
-  # A selected input no enabled module provides: its owner is switched off
-  # (or the name is wrong). Served as absent, and said at build time.
-  unprovidedInputs = builtins.filter (
-    input: !(builtins.hasAttr input metricInputs) && input != "actions.runners.host"
-  ) selectedInputs;
+  # The inputs site/dispatch.json gives to Rust (dispatch.nix refuses one no
+  # enabled module provides).
+  selectedMetrics = builtins.attrNames (
+    lib.filterAttrs (
+      input: owner: owner == "rust" && builtins.hasAttr input metricInputs
+    ) config.fleet.daedalus.dispatch
+  );
   metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
   viewerEnabled =
     metricsReader && config.fleet.modules.logging.enable && builtins.elem "viewer.loki" selectedMetrics;
@@ -90,9 +90,10 @@ let
   metricsDir = "/run/daedalus-metrics-ipc";
   feedsUser = adapter "feeds";
   # The live feed reader (agent/edge/src/feed/live.rs), for the two Updates
-  # reads the controller serves once they are Rust-owned. Its own container:
+  # reads the controller serves once site/dispatch.json gives them to Rust
+  # (`rust`, or `both`, where Rust runs beside the app). Its own container:
   # the only edge role with a route out, and nothing of the box in it.
-  feedReader = lib.any (id: builtins.elem id config.fleet.daedalus.rustOperations) [
+  feedReader = lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
     "updates.changelog"
     "updates.nixos_release"
   ];
@@ -255,16 +256,6 @@ in
     '';
   };
 
-  options.fleet.daedalus.rustInputs = lib.mkOption {
-    type = lib.types.listOf (lib.types.strMatching "[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+");
-    default = [ ];
-    description = ''
-      Named web inputs served by the Rust controller after private tab
-      authorization: keys of `fleet.daedalus.metricInputs`, or
-      `actions.runners.host`. A name no enabled module provides is not
-      served, with a warning.
-    '';
-  };
   options.fleet.daedalus.metricInputs = lib.mkOption {
     type = lib.types.attrsOf (lib.types.strMatching "[A-Z][A-Z0-9_]*");
     default = { };
@@ -406,11 +397,6 @@ in
       "zfs-scrub"
       "zfs-zed"
     ];
-    warnings = map (
-      input:
-      "fleet.daedalus.rustInputs names `${input}`, which no enabled module provides (fleet.daedalus.metricInputs): it is not served."
-    ) unprovidedInputs;
-
     system.build.daedalusActionsCheck =
       lib.mkIf (import ./daedalus-lib.nix { inherit config lib pkgs; }).haveGithubApp
         (
@@ -473,10 +459,6 @@ in
             && (config.sops.secrets ? daedalus-service-keys)
           );
         message = "Indexer comparison requires its own private Prowlarr link and dashboard key store.";
-      }
-      {
-        assertion = selectedInputs == [ ] || privateWeb;
-        message = "Rust tab inputs require privateWeb.";
       }
       {
         assertion = !privateWeb || config.fleet.daedalus.source == "local";

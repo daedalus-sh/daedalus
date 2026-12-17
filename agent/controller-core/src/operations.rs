@@ -1,6 +1,6 @@
 //! Only the migration bridge may translate a selected legacy adapter into
 //! an invocation. Routing metadata is never proof of caller identity.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -22,34 +22,86 @@ pub enum Policy {
 }
 /// Who serves an operation's browser channels. Authorization stays with the
 /// legacy authority either way during the transition: a `Rust` operation is
-/// first granted by Node (authorize-only), then run by the controller.
+/// first granted by Node (authorize-only), then run by the controller; a
+/// `Compare` one is served by Node as before, and the controller runs its
+/// handler on the same input afterwards and logs whether the replies match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
     Legacy,
     Rust,
+    Compare,
 }
-/// The operation ids that have a Rust handler. The host list
-/// (`fleet.daedalus.rustOperations`) is checked against this file at
-/// evaluation time, and the controller checks its registry matches it.
+/// The operation ids that have a Rust handler. The host's
+/// `site/dispatch.json` is checked against this file at evaluation time,
+/// and the controller checks its registry matches it.
 pub const RUST_HANDLERS: &str = include_str!("../catalog/rust-handlers.json");
-/// Parses `DAEDALUS_RUST_OPERATIONS`: comma-separated ids, empty for none.
-/// Empty items and duplicates are refused rather than ignored.
-pub fn parse_owners(raw: &str) -> Result<Vec<String>, String> {
+/// One entry of the host's `site/dispatch.json`: who serves the operation
+/// while it moves to Rust (Phase 6, until 6.10.1).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Dispatch {
+    /// The app serves it.
+    Node,
+    /// The app serves it; Rust runs beside it and the two are compared.
+    Both,
+    /// Rust serves it, the app still authorizing each request.
+    Rust,
+}
+/// The applied table, operation id → owner.
+pub type DispatchTable = BTreeMap<String, Dispatch>;
+/// Parses `DAEDALUS_DISPATCH`: the applied `site/dispatch.json` operations
+/// as one JSON object. Unset (empty) is the empty table. A duplicate id, an
+/// unknown value or a malformed id is refused rather than ignored.
+pub fn parse_dispatch(raw: &str) -> Result<DispatchTable, String> {
     if raw.is_empty() {
-        return Ok(Vec::new());
+        return Ok(DispatchTable::new());
     }
-    let mut seen = BTreeSet::new();
-    raw.split(',')
-        .map(|id| {
-            if id.is_empty() {
-                return Err("empty Rust operation id".into());
+    let Table(table) = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    for id in table.keys() {
+        if !valid_dispatch_id(id) {
+            return Err(format!("invalid operation id {id}"));
+        }
+    }
+    Ok(table)
+}
+/// An operation id (`apply`, `area.function`) or a tab input
+/// (`area.name.source`): dot-separated lowercase segments.
+fn valid_dispatch_id(id: &str) -> bool {
+    id.split('.').all(|part| {
+        part.starts_with(|c: char| c.is_ascii_lowercase())
+            && part
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
+    })
+}
+/// A JSON object whose keys must be unique (serde keeps the last).
+struct Table(DispatchTable);
+impl<'de> Deserialize<'de> for Table {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Visit;
+        impl<'de> serde::de::Visitor<'de> for Visit {
+            type Value = Table;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an object of operation id to node, both or rust")
             }
-            if !seen.insert(id) {
-                return Err(format!("duplicate Rust operation {id}"));
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Table, A::Error> {
+                let mut table = DispatchTable::new();
+                while let Some((id, owner)) = map.next_entry::<String, Dispatch>()? {
+                    if table.contains_key(&id) {
+                        return Err(serde::de::Error::custom(format!(
+                            "duplicate operation {id}"
+                        )));
+                    }
+                    table.insert(id, owner);
+                }
+                Ok(Table(table))
             }
-            Ok(id.to_owned())
-        })
-        .collect()
+        }
+        d.deserialize_map(Visit)
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Endpoint {
@@ -222,32 +274,49 @@ impl Catalog {
         }
         Ok(())
     }
-    /// Moves the browser channels of `ids` to Rust. Fails closed: an id the
-    /// catalog does not route to the browser, a sign-in door, or one with no
-    /// handler refuses the whole list, and nothing is reassigned.
-    pub fn assign_rust(
+    /// Applies the dispatch table to the browser channels. Fails closed: a
+    /// sign-in door, an operation with no handler, a write at `both` or a
+    /// tab input at `both` (none has a comparison path) refuses the whole
+    /// table, and nothing is reassigned. An id that is not a browser
+    /// operation is a tab input: the controller fills it through its query
+    /// socket, which the host wires from the same table, so it is not routed
+    /// here.
+    pub fn assign(
         &mut self,
-        ids: &[String],
+        table: &DispatchTable,
         has_handler: impl Fn(&str) -> bool,
     ) -> Result<(), String> {
         let browser = self
             .rows
             .get(&Endpoint::Browser)
             .ok_or("no browser operations")?;
-        for id in ids {
-            let adapter = browser
-                .get(id)
-                .ok_or_else(|| format!("unknown browser operation {id}"))?;
+        let mut owners = Vec::new();
+        for (id, dispatch) in table {
+            let Some(adapter) = browser.get(id) else {
+                if *dispatch == Dispatch::Both {
+                    return Err(format!("no comparison path for input {id}"));
+                }
+                continue;
+            };
+            let owner = match dispatch {
+                Dispatch::Node => continue,
+                Dispatch::Rust => Owner::Rust,
+                Dispatch::Both => Owner::Compare,
+            };
             if adapter.policy == Policy::SignIn {
                 return Err(format!("sign-in operation {id} stays legacy"));
             }
             if !has_handler(id) {
                 return Err(format!("no Rust handler for {id}"));
             }
+            if owner == Owner::Compare && adapter.mode != Mode::Read {
+                return Err(format!("write {id} cannot run beside the app"));
+            }
+            owners.push((id, owner));
         }
         let browser = self.rows.get_mut(&Endpoint::Browser).unwrap();
-        for id in ids {
-            browser.get_mut(id).unwrap().owner = Owner::Rust;
+        for (id, owner) in owners {
+            browser.get_mut(id).unwrap().owner = owner;
         }
         Ok(())
     }
@@ -310,35 +379,59 @@ mod tests {
         }
     }
     #[test]
-    fn owner_list_parses_strictly() {
-        assert_eq!(parse_owners("").unwrap(), Vec::<String>::new());
-        assert_eq!(
-            parse_owners("settings.timezones,apps.list").unwrap(),
-            ["settings.timezones", "apps.list"]
-        );
-        for bad in [",", "a,", ",a", "a,,b", "a,a"] {
-            assert!(parse_owners(bad).is_err(), "{bad}");
+    fn dispatch_parses_strictly() {
+        assert!(parse_dispatch("").unwrap().is_empty());
+        let table =
+            parse_dispatch(r#"{"settings.timezones":"both","ai.hermes-agent.metrics":"rust"}"#)
+                .unwrap();
+        assert_eq!(table["settings.timezones"], Dispatch::Both);
+        assert_eq!(table["ai.hermes-agent.metrics"], Dispatch::Rust);
+        for bad in [
+            "settings.timezones",
+            "[]",
+            r#"{"a.b":"later"}"#,
+            r#"{"a.b":"rust","a.b":"node"}"#,
+            r#"{"":"rust"}"#,
+            r#"{"A.b":"rust"}"#,
+            r#"{"a..b":"rust"}"#,
+            r#"{"a.b":"rust"} x"#,
+        ] {
+            assert!(parse_dispatch(bad).is_err(), "{bad}");
         }
     }
     #[test]
-    fn rust_ownership_fails_closed() {
-        let handled = |id: &str| id == "settings.timezones" || id == "identity.login";
-        let ids = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        for (list, error) in [
-            (&["absent"][..], "unknown browser operation absent"),
-            (&["aoe.screen"], "unknown browser operation aoe.screen"),
-            (&["apps.list"], "no Rust handler for apps.list"),
+    fn dispatch_fails_closed() {
+        let handled = |id: &str| {
+            matches!(
+                id,
+                "settings.timezones" | "identity.login" | "apply" | "apps.list"
+            )
+        };
+        let table = |raw: &str| parse_dispatch(raw).unwrap();
+        for (raw, error) in [
             (
-                &["identity.login"],
+                r#"{"apply.preview":"rust"}"#,
+                "no Rust handler for apply.preview",
+            ),
+            (
+                r#"{"identity.login":"both"}"#,
                 "sign-in operation identity.login stays legacy",
             ),
             (
-                &["settings.timezones", "apps.list"],
-                "no Rust handler for apps.list",
+                r#"{"apply":"both"}"#,
+                "write apply cannot run beside the app",
+            ),
+            (
+                r#"{"system.memory.metrics":"both"}"#,
+                "no comparison path for input system.memory.metrics",
+            ),
+            (
+                r#"{"settings.timezones":"rust","apply.preview":"both"}"#,
+                "no Rust handler for apply.preview",
             ),
         ] {
             let mut catalog = Catalog::load().unwrap();
-            assert_eq!(catalog.assign_rust(&ids(list), handled).unwrap_err(), error);
+            assert_eq!(catalog.assign(&table(raw), handled).unwrap_err(), error);
             let timezones = catalog
                 .lookup(&Endpoint::Browser, "settings.timezones")
                 .unwrap();
@@ -346,16 +439,34 @@ mod tests {
         }
         let mut catalog = Catalog::load().unwrap();
         catalog
-            .assign_rust(&ids(&["settings.timezones"]), handled)
+            .assign(
+                &table(
+                    r#"{"settings.timezones":"rust","apps.list":"both","apply":"node","system.memory.metrics":"rust","system.disks.metrics":"node"}"#,
+                ),
+                handled,
+            )
             .unwrap();
-        for (endpoint, table) in &catalog.rows {
-            for (id, adapter) in table {
-                let rust = *endpoint == Endpoint::Browser && id == "settings.timezones";
-                assert_eq!(adapter.owner == Owner::Rust, rust, "{id}");
+        for (endpoint, rows) in &catalog.rows {
+            for (id, adapter) in rows {
+                let expected = match (endpoint, id.as_str()) {
+                    (Endpoint::Browser, "settings.timezones") => Owner::Rust,
+                    (Endpoint::Browser, "apps.list") => Owner::Compare,
+                    _ => Owner::Legacy,
+                };
+                assert_eq!(adapter.owner, expected, "{id}");
             }
         }
         let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
-        let mut catalog = Catalog::load().unwrap();
-        catalog.assign_rust(&exported, |_| true).unwrap();
+        for owner in ["rust", "both"] {
+            let raw = serde_json::to_string(
+                &exported
+                    .iter()
+                    .map(|id| (id.clone(), owner))
+                    .collect::<BTreeMap<_, _>>(),
+            )
+            .unwrap();
+            let mut catalog = Catalog::load().unwrap();
+            catalog.assign(&table(&raw), |_| true).unwrap();
+        }
     }
 }

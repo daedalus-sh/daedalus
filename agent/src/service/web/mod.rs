@@ -1,12 +1,15 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 pub(super) mod daily;
+mod dispatch;
 mod feeds;
 mod operations;
 mod routes;
 mod viewer;
 use anyhow::{ensure, Context, Result};
-use daedalus_controller_core::operations::{parse_owners, Catalog, Endpoint, Owner};
+use daedalus_controller_core::operations::{
+    parse_dispatch, Catalog, DispatchTable, Endpoint, Owner,
+};
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -52,6 +55,10 @@ struct Web {
     host: String,
     revision: String,
     csp: String,
+    /// The applied `site/dispatch.json` (`DAEDALUS_DISPATCH`).
+    dispatch: DispatchTable,
+    /// The checkout's site directory, for what the next Apply will apply.
+    site: Option<PathBuf>,
 }
 pub(super) struct Server {
     _stop: oneshot::Sender<()>,
@@ -67,14 +74,14 @@ impl Server {
             assets.join("index.html").is_file(),
             "missing controller build"
         );
-        let owners = env::var_os("DAEDALUS_RUST_OPERATIONS").unwrap_or_default();
-        assign_owners(
+        let raw = env::var_os("DAEDALUS_DISPATCH").unwrap_or_default();
+        let dispatch = assign_dispatch(
             &mut catalog,
-            owners
-                .to_str()
-                .context("DAEDALUS_RUST_OPERATIONS: not UTF-8")?,
+            raw.to_str().context("DAEDALUS_DISPATCH: not UTF-8")?,
         )?;
         let web = Arc::new(Web {
+            dispatch,
+            site: env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from),
             catalog: Arc::new(catalog),
             handlers: operations::Context::configured(),
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
@@ -173,18 +180,55 @@ impl Server {
     }
 }
 
-/// The host list (`fleet.daedalus.rustOperations`, comma-separated). An id
-/// that is not a routed browser operation with a handler refuses the whole
-/// start: the controller fails rather than serving a partial list.
-fn assign_owners(catalog: &mut Catalog, raw: &str) -> Result<()> {
-    parse_owners(raw)
-        .and_then(|ids| catalog.assign_rust(&ids, |id| operations::handler(id).is_some()))
-        .map_err(|e| anyhow::anyhow!("DAEDALUS_RUST_OPERATIONS: {e}"))
+/// The applied `site/dispatch.json` (one JSON object). An entry the
+/// controller cannot serve as asked refuses the whole start: it fails
+/// rather than serving part of the table.
+fn assign_dispatch(catalog: &mut Catalog, raw: &str) -> Result<DispatchTable> {
+    parse_dispatch(raw)
+        .and_then(|table| {
+            catalog.assign(&table, |id| operations::handler(id).is_some())?;
+            Ok(table)
+        })
+        .map_err(|e| anyhow::anyhow!("DAEDALUS_DISPATCH: {e}"))
 }
 /// Sent to Node in place of a request for a Rust-owned operation: run every
 /// check you run today, then answer 204 echoing this nonce instead of calling
 /// the handler. Never on the inbound allow-list, so only this process sets it.
 const AUTHORIZE_ONLY: &str = "x-controller-authorize-only";
+/// The largest app reply a `both` comparison reads; above it the request
+/// fails rather than reaching the browser cut short.
+const COMPARE_LIMIT: usize = 8 * 1024 * 1024;
+/// The `both` comparison, after Node's reply has gone: the handler on the
+/// same input, and one logged verdict.
+async fn compared(
+    handler: operations::Handler,
+    context: operations::Context,
+    msg: Envelope,
+    reply: Bytes,
+) {
+    let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
+        .await
+        .unwrap_or(Err(operations::OpError::Failed));
+    let verdict = operations::verdict(&reply, &msg.request_id, rust);
+    if verdict == "match" {
+        tracing::info!(operation = %msg.id, verdict, "dispatch comparison");
+    } else {
+        tracing::warn!(operation = %msg.id, verdict, "dispatch comparison");
+    }
+}
+/// Node's whole reply for a `both` comparison, at most `COMPARE_LIMIT`.
+async fn read_reply(mut body: Body) -> Option<Bytes> {
+    let mut bytes = Vec::new();
+    while let Some(frame) = body.frame().await {
+        if let Some(data) = frame.ok()?.data_ref() {
+            if data.len() > COMPARE_LIMIT - bytes.len() {
+                return None;
+            }
+            bytes.extend_from_slice(data);
+        }
+    }
+    Some(bytes.into())
+}
 fn nonce() -> String {
     use rand_core::{OsRng, RngCore};
     let mut random = [0; 16];
@@ -233,10 +277,13 @@ impl Web {
         let mut selection = None;
         // A Rust-owned operation: Node authorizes it, the controller serves it.
         let mut rust = None;
+        // A `both` operation: Node serves it, the controller compares after.
+        let mut compare = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
             Route::Viewer => return viewer::handle(self, parts, body).await,
+            Route::Dispatch => return dispatch::handle(self, parts).await,
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
             Route::Resource => Request::new(Limited::new(body, 32 * 1024 * 1024).boxed_unsync()),
@@ -269,10 +316,10 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                if self.rust_owned(id) {
-                    rust = Some(msg);
-                } else {
-                    selection = daily::Selection::new(&self.metrics, &msg);
+                match self.owner(id) {
+                    Owner::Rust => rust = Some(msg),
+                    Owner::Compare => compare = Some(msg),
+                    Owner::Legacy => selection = daily::Selection::new(&self.metrics, &msg),
                 }
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut r = Request::new(full(""));
@@ -314,10 +361,10 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                if self.rust_owned(id) {
-                    rust = Some(msg);
-                } else {
-                    selection = daily::Selection::new(&self.metrics, &msg);
+                match self.owner(id) {
+                    Owner::Rust => rust = Some(msg),
+                    Owner::Compare => compare = Some(msg),
+                    Owner::Legacy => selection = daily::Selection::new(&self.metrics, &msg),
                 }
                 let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
@@ -432,13 +479,45 @@ impl Web {
         if let Some((nonce, msg)) = rust {
             return self.serve(&nonce, msg, response).await;
         }
+        if let Some(msg) = compare {
+            return self.compare(msg, response).await;
+        }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
         daily::compose(selection, response).await
     }
-    fn rust_owned(&self, id: &str) -> bool {
+    fn owner(&self, id: &str) -> Owner {
         self.catalog
             .lookup(&Endpoint::Browser, id)
-            .is_some_and(|a| a.owner == Owner::Rust)
+            .map_or(Owner::Legacy, |a| a.owner)
+    }
+    /// `both`: Node served the request as it always does, and its reply goes
+    /// to the browser unchanged. Only a 200 is compared: the handler then
+    /// runs on the same input, off the request's path, and the verdict alone
+    /// is logged, never the input or either value. A refusal is Node's, as
+    /// sent: nothing runs.
+    async fn compare(&self, msg: Envelope, response: Response<Body>) -> Result<Response<Body>> {
+        if response.status() != StatusCode::OK {
+            return Ok(response);
+        }
+        if response.headers().contains_key(header::CONTENT_ENCODING) {
+            tracing::warn!(operation = %msg.id, "dispatch comparison skipped: encoded reply");
+            return Ok(response);
+        }
+        let (parts, body) = response.into_parts();
+        let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
+            tracing::warn!(operation = %msg.id, "dispatch comparison: unreadable app reply");
+            return Ok(refuse(StatusCode::BAD_GATEWAY));
+        };
+        let Some(handler) = operations::handler(&msg.id) else {
+            return Ok(Response::from_parts(parts, full(legacy)));
+        };
+        tokio::spawn(compared(
+            handler,
+            self.handlers.clone(),
+            msg,
+            legacy.clone(),
+        ));
+        Ok(Response::from_parts(parts, full(legacy)))
     }
     /// After an authorize-only request: Node's refusal passes through as Node
     /// sent it; only a 204 carrying this request's nonce, once, runs the

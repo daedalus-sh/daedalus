@@ -70,6 +70,11 @@ let
   storageFile = "${cfg.site.source}/storage.json";
   storage = import ./lib/storage-lib.nix { inherit lib; } (builtins.readFile storageFile);
 
+  # site/dispatch.json — who serves each migrating operation (lib/dispatch-lib.nix
+  # reads it; stacks/daedalus/dispatch.nix checks each id). Optional: no file
+  # leaves every operation with the app.
+  dispatchFile = "${cfg.site.source}/dispatch.json";
+
   modulesFile = "${cfg.site.source}/modules.json";
   policy =
     if builtins.pathExists modulesFile then
@@ -222,6 +227,7 @@ in
             builtins.isPath cfg.site.source
             && (
               builtins.pathExists modulesFile
+              || builtins.pathExists dispatchFile
               || builtins.pathExists storageFile
               || builtins.pathExists imageLock
               || builtins.pathExists cfg.site.moduleVault
@@ -233,6 +239,7 @@ in
                 path: _:
                 !(builtins.elem path (
                   map (name: toString (cfg.site.source + "/${name}")) [
+                    "dispatch.json"
                     "modules.json"
                     "network.json"
                     "storage.json"
@@ -428,6 +435,11 @@ in
         zfs = { inherit (storage.zfs) datasets arcMaxBytes; };
         backup.replications = storage.backup.replications;
       };
+    })
+    (lib.mkIf (builtins.pathExists dispatchFile) {
+      fleet.daedalus.dispatch = import ./lib/dispatch-lib.nix { inherit lib; } (
+        builtins.readFile dispatchFile
+      );
     })
     {
       fleet.modules = policy.modules;

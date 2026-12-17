@@ -28,7 +28,7 @@ export async function dispatch(request: Request) {
   const id = url.pathname.slice('/api/controller/'.length)
   const revision = request.headers.get('x-controller-revision')
   const challenge = request.headers.get('x-controller-daily')
-  // The controller serves this operation itself (fleet.daedalus.rustOperations)
+  // The controller serves this operation itself (`rust` in site/dispatch.json)
   // and asks only for the verdict: every check below runs as it always does,
   // and a request that passes them is answered 204, echoing this nonce, with
   // the handler never called. Only the controller can set it on this socket.

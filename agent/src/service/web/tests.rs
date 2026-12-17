@@ -12,6 +12,8 @@ fn fixture(legacy: PathBuf) -> Arc<Web> {
         assets: "/unused".into(),
         host: "controller.invalid".into(),
         csp: "default-src 'self'".into(),
+        dispatch: DispatchTable::new(),
+        site: None,
     })
 }
 
@@ -164,9 +166,9 @@ async fn single_dispatch_with_a_disconnected_writer() {
     std::fs::remove_file(socket).unwrap();
 }
 
-fn rust_fixture(legacy: PathBuf) -> Arc<Web> {
+fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
     let mut catalog = Catalog::load().unwrap();
-    assign_owners(&mut catalog, "settings.timezones").unwrap();
+    let dispatch = assign_dispatch(&mut catalog, table).unwrap();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");
     Arc::new(Web {
         catalog: Arc::new(catalog),
@@ -182,28 +184,40 @@ fn rust_fixture(legacy: PathBuf) -> Arc<Web> {
         assets: "/unused".into(),
         host: "controller.invalid".into(),
         csp: "default-src 'self'".into(),
+        dispatch,
+        site: None,
     })
 }
 
 #[test]
-fn owner_list_refuses_to_start() {
+fn dispatch_refuses_to_start() {
     for (raw, error) in [
-        ("apps.list", "no Rust handler for apps.list"),
-        ("absent", "unknown browser operation absent"),
-        ("settings.timezones,settings.timezones", "duplicate"),
-        ("settings.timezones,", "empty"),
+        (r#"{"apps.list":"rust"}"#, "no Rust handler for apps.list"),
+        (
+            r#"{"system.memory.metrics":"both"}"#,
+            "no comparison path for input system.memory.metrics",
+        ),
+        (
+            r#"{"settings.timezones":"rust","settings.timezones":"node"}"#,
+            "duplicate",
+        ),
+        (r#"{"settings.timezones":"later"}"#, "unknown variant"),
+        ("settings.timezones", "expected"),
     ] {
         let mut catalog = Catalog::load().unwrap();
-        let e = assign_owners(&mut catalog, raw).unwrap_err().to_string();
+        let e = assign_dispatch(&mut catalog, raw).unwrap_err().to_string();
         assert!(
-            e.starts_with("DAEDALUS_RUST_OPERATIONS: ") && e.contains(error),
+            e.starts_with("DAEDALUS_DISPATCH: ") && e.contains(error),
             "{e}"
         );
     }
     let mut catalog = Catalog::load().unwrap();
-    assign_owners(&mut catalog, "").unwrap();
-    // Both browser channels stay routed after the move.
-    assign_owners(&mut catalog, "settings.timezones").unwrap();
+    assert!(assign_dispatch(&mut catalog, "").unwrap().is_empty());
+    // An input is the query socket's business, not a route's.
+    assign_dispatch(&mut catalog, r#"{"system.memory.metrics":"rust"}"#).unwrap();
+    // Both browser channels stay routed after the move, either way.
+    assign_dispatch(&mut catalog, r#"{"settings.timezones":"both"}"#).unwrap();
+    assign_dispatch(&mut catalog, r#"{"settings.timezones":"rust"}"#).unwrap();
     for (method, route) in [
         (Method::POST, Route::Operation("settings.timezones")),
         (Method::GET, Route::Reader("settings.timezones")),
@@ -311,7 +325,7 @@ fn grant(nonce: Option<String>) -> Response<Body> {
 #[tokio::test]
 async fn authorize_only_round_trip() {
     let socket = env::temp_dir().join(format!("authorize-{}.sock", std::process::id()));
-    let web = rust_fixture(socket.clone());
+    let web = rust_fixture(socket.clone(), r#"{"settings.timezones":"rust"}"#);
     let expected: serde_json::Value = serde_json::from_slice(
         &std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures/timezones.json"),
@@ -427,4 +441,165 @@ async fn authorize_only_round_trip() {
     let seen = node.await.unwrap();
     assert_eq!(seen[0].1, None);
     std::fs::remove_file(socket).unwrap();
+}
+
+/// `both`: Node serves, as it always did; the browser gets Node's bytes and
+/// no grant is asked for. The verdict itself is `operations::verdict`'s test.
+#[tokio::test]
+async fn both_serves_node_and_compares_after() {
+    let socket = env::temp_dir().join(format!("compare-{}.sock", std::process::id()));
+    let web = rust_fixture(socket.clone(), r#"{"settings.timezones":"both"}"#);
+    fn reply() -> String {
+        let fixture: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("src/service/web/fixtures/timezones.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        fixture["zone.tab"]["reply"].as_str().unwrap().to_owned()
+    }
+    let node = fake_node(&socket, |nonce| {
+        assert!(nonce.is_none(), "a compared operation asks for no grant");
+        Response::builder()
+            .status(200)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(full(reply()))
+            .unwrap()
+    });
+    for reader in [false, true] {
+        let res = call(web.clone(), "settings.timezones", reader, &[]).await;
+        assert_eq!(res.status(), 200);
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(body, reply().as_bytes());
+    }
+    assert_eq!(node.await.unwrap().len(), 2);
+    // A refusal is Node's, as sent.
+    let node = fake_node(&socket, |_| refuse(StatusCode::FORBIDDEN));
+    assert_eq!(
+        call(web.clone(), "settings.timezones", false, &[])
+            .await
+            .status(),
+        403
+    );
+    node.await.unwrap();
+    std::fs::remove_file(socket).unwrap();
+}
+
+#[tokio::test]
+async fn dispatch_view_shows_owner_reason_and_pending() {
+    use routes::Route;
+    let catalog = Catalog::load().unwrap();
+    assert_eq!(
+        route(&catalog, &Method::GET, "/api/dispatch"),
+        Route::Dispatch
+    );
+    assert_eq!(
+        route(&catalog, &Method::POST, "/api/dispatch"),
+        Route::Missing
+    );
+    let web = rust_fixture(
+        env::temp_dir().join("absent-node.sock"),
+        r#"{"settings.timezones":"both","system.memory.metrics":"rust"}"#,
+    );
+    let requested =
+        |raw: &str| -> Result<DispatchTable, &'static str> { Ok(parse_dispatch(raw).unwrap()) };
+    let view = serde_json::to_value(dispatch::view(
+        &web,
+        requested(
+            r#"{"settings.timezones":"rust","system.memory.metrics":"rust","apps.list":"node"}"#,
+        ),
+    ))
+    .unwrap();
+    assert_eq!(view["version"], 1);
+    assert_eq!(view["requestedError"], serde_json::Value::Null);
+    let rows = view["operations"].as_array().unwrap();
+    let ids: Vec<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        ids,
+        ["apps.list", "settings.timezones", "system.memory.metrics"]
+    );
+    assert_eq!(rows[0]["effective"], "node");
+    assert_eq!(rows[0]["pending"], false);
+    assert_eq!(
+        rows[0]["reason"],
+        "Not in the applied site/dispatch.json: the app serves it."
+    );
+    assert_eq!(rows[1]["effective"], "both");
+    assert_eq!(rows[1]["requested"], "rust");
+    assert_eq!(rows[1]["pending"], true);
+    assert!(rows[1]["reason"]
+        .as_str()
+        .unwrap()
+        .ends_with("site/dispatch.json asks for rust: pending until the next Apply."));
+    assert_eq!(rows[2]["effective"], "rust");
+    assert_eq!(rows[2]["pending"], false);
+    assert_eq!(
+        rows[2]["reason"],
+        "The controller fills this input inside the app's reply."
+    );
+    // An unreadable checkout file: the applied owners, no request, said why.
+    let view =
+        serde_json::to_value(dispatch::view(&web, Err("site/dispatch.json is invalid"))).unwrap();
+    assert_eq!(view["requestedError"], "site/dispatch.json is invalid");
+    assert_eq!(view["operations"][0]["requested"], serde_json::Value::Null);
+    assert_eq!(view["operations"][0]["pending"], false);
+
+    // The checkout's file, as an Apply would read it.
+    let dir = env::temp_dir().join(format!("dispatch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("dispatch.json");
+    assert!(dispatch::requested(&file).await.unwrap().is_empty());
+    std::fs::write(
+        &file,
+        "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\n    \"settings.timezones\": \"rust\"\n  }\n}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        dispatch::requested(&file).await.unwrap(),
+        parse_dispatch(r#"{"settings.timezones":"rust"}"#).unwrap()
+    );
+    for bad in [
+        r#"{"managedBy":"daedalus","version":2,"operations":{}}"#,
+        r#"{"managedBy":"daedalus","version":1,"operations":{},"extra":1}"#,
+        r#"{"managedBy":"daedalus","version":1,"operations":{"a.b":"x"}}"#,
+    ] {
+        std::fs::write(&file, bad).unwrap();
+        assert!(dispatch::requested(&file).await.is_err(), "{bad}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // Only an administrator's browser reads it: no cookie, or Node not
+    // answering the check, is a 403.
+    for headers in [&[][..], &[("cookie", "a=1"), ("x-proxy-proof", "p")][..]] {
+        let (client, server) = UnixStream::pair().unwrap();
+        let w = web.clone();
+        tokio::spawn(async move {
+            let service = service_fn(move |req| {
+                let w = w.clone();
+                async move {
+                    Ok::<_, Infallible>(
+                        w.handle(req)
+                            .await
+                            .unwrap_or_else(|_| refuse(StatusCode::BAD_GATEWAY)),
+                    )
+                }
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(server), service)
+                .await;
+        });
+        let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(client))
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        let mut req = Request::get("/api/dispatch").header("host", "controller.invalid");
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        let res = tx.send_request(req.body(full("")).unwrap()).await.unwrap();
+        assert_eq!(res.status(), 403);
+    }
 }

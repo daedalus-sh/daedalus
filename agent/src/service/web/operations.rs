@@ -1,7 +1,8 @@
 //! The Rust handlers the web front may serve in place of Node, by operation
 //! id. A handler only runs for an id the host moved to Rust
-//! (`fleet.daedalus.rustOperations`), and only after Node granted that very
-//! request (authorize-only, `mod.rs`). It never authorizes anything itself.
+//! (`rust` in `site/dispatch.json`), and only after Node granted that very
+//! request (authorize-only, `mod.rs`); or beside Node (`both`), after Node
+//! served the request itself, to compare. It never authorizes anything.
 //!
 //! The browser must not be able to tell who answered: the reply is the bytes
 //! `dispatch.ts` `invoke` writes (`Response.json({ version, requestId, value })`,
@@ -34,6 +35,7 @@ pub(super) type Handler =
     for<'a> fn(&'a Context, Value) -> Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
 /// What handlers may read, fixed when the server starts.
+#[derive(Clone)]
 pub(super) struct Context {
     /// `/run/daedalus-export`: the host's published files, the directory the
     /// app sees as `/export`.
@@ -58,7 +60,7 @@ impl Context {
 }
 
 /// Every handler, by operation id. `catalog/rust-handlers.json` lists the
-/// same ids (a test holds them equal): it is what the host list is checked
+/// same ids (a test holds them equal): it is what `site/dispatch.json` is checked
 /// against when the configuration evaluates.
 const HANDLERS: &[(&str, Handler)] = &[
     ("settings.timezones", timezones_entry),
@@ -95,6 +97,17 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
     .map_err(|_| OpError::Failed)
 }
 
+/// `both`: Node's reply, as it went to the browser, against the reply the
+/// handler makes for the same request. Byte for byte, since the Rust reply
+/// must be indistinguishable. Only this word is ever logged.
+pub(super) fn verdict(legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
+    match rust.and_then(|value| envelope(request_id, &value)) {
+        Ok(body) if body == legacy => "match",
+        Ok(_) => "mismatch",
+        Err(OpError::Invalid) => "rust-refused-input",
+        Err(OpError::Failed) => "rust-failed",
+    }
+}
 fn changelog_entry(
     ctx: &Context,
     input: Value,
@@ -129,7 +142,7 @@ async fn timezones(ctx: &Context, value: Value) -> Reply {
     }
     output(&Vec::<String>::new())
 }
-async fn read_bounded(path: &std::path::Path, limit: u64) -> Option<Vec<u8>> {
+pub(super) async fn read_bounded(path: &std::path::Path, limit: u64) -> Option<Vec<u8>> {
     let file = tokio::fs::File::open(path).await.ok()?;
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes).await.ok()?;
@@ -229,6 +242,22 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fallback.get(), expected["zone.tab"]["value"].to_string());
+    }
+
+    #[test]
+    fn comparison_is_byte_for_byte() {
+        let value = || output(&["UTC"]);
+        let node = br#"{"version":1,"requestId":"r","value":["UTC"]}"#;
+        assert_eq!(verdict(node, "r", value()), "match");
+        assert_eq!(verdict(node, "other", value()), "mismatch");
+        // Same value, another key order: the browser could tell them apart.
+        let reordered = br#"{"requestId":"r","version":1,"value":["UTC"]}"#;
+        assert_eq!(verdict(reordered, "r", value()), "mismatch");
+        assert_eq!(
+            verdict(node, "r", Err(OpError::Invalid)),
+            "rust-refused-input"
+        );
+        assert_eq!(verdict(node, "r", Err(OpError::Failed)), "rust-failed");
     }
 
     #[tokio::test]

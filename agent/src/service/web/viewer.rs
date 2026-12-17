@@ -51,40 +51,59 @@ fn now() -> Option<u64> {
         .as_secs()
         .checked_sub(2)
 }
+/// The browser's identity, as Node's bootstrap reads it, and nothing else.
+pub(super) fn identity(web: &Web, h: &HeaderMap) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    for name in ["host", "cookie", "x-proxy-proof", "user-agent"] {
+        for v in h.get_all(name) {
+            headers.append(name, v.clone());
+        }
+    }
+    headers.insert("x-forwarded-host", web.host.parse()?);
+    headers.insert("x-forwarded-proto", "https".parse()?);
+    headers.insert("x-controller-revision", web.revision.parse()?);
+    Ok(headers)
+}
+/// Asks Node, now, whether the browser behind `headers` is an
+/// administrator: the bootstrap with a fresh check it must echo beside the
+/// owner. None on any doubt; nothing is kept.
+pub(super) async fn administrator(legacy: PathBuf, headers: HeaderMap) -> Option<String> {
+    timeout(Duration::from_secs(3), async {
+        let check = format!("{:032x}", u128::from_le_bytes(nonce()));
+        let mut req = Request::get("/api/controller/bootstrap")
+            .body(Full::new(Bytes::new()))
+            .ok()?;
+        *req.headers_mut() = headers;
+        req.headers_mut()
+            .insert("x-controller-viewer", check.parse().ok()?);
+        let socket = UnixStream::connect(&legacy).await.ok()?;
+        if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
+            return None;
+        }
+        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+            .await
+            .ok()?;
+        tokio::spawn(async move {
+            let _ = timeout(Duration::from_secs(3), conn).await;
+        });
+        let response = sender.send_request(req).await.ok()?;
+        if response.status() != StatusCode::OK {
+            return None;
+        }
+        let bytes = Limited::new(response.into_body(), 2048)
+            .collect()
+            .await
+            .ok()?
+            .to_bytes();
+        let g: Grant = serde_json::from_slice(&bytes).ok()?;
+        (g.check == check && !g.owner.is_empty()).then_some(g.owner)
+    })
+    .await
+    .ok()?
+}
 impl Session {
     async fn authorize(&self) -> Option<String> {
-        timeout(Duration::from_secs(3), async {
-            let check = format!("{:032x}", u128::from_le_bytes(nonce()));
-            let mut req = Request::get("/api/controller/bootstrap")
-                .body(Full::new(Bytes::new()))
-                .ok()?;
-            *req.headers_mut() = self.headers.clone();
-            req.headers_mut()
-                .insert("x-controller-viewer", check.parse().ok()?);
-            let socket = UnixStream::connect(&self.legacy).await.ok()?;
-            if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
-                return None;
-            }
-            let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
-                .await
-                .ok()?;
-            tokio::spawn(async move {
-                let _ = timeout(Duration::from_secs(3), conn).await;
-            });
-            let response = sender.send_request(req).await.ok()?;
-            if response.status() != StatusCode::OK {
-                return None;
-            }
-            let bytes = Limited::new(response.into_body(), 2048)
-                .collect()
-                .await
-                .ok()?
-                .to_bytes();
-            let g: Grant = serde_json::from_slice(&bytes).ok()?;
-            (g.check == check && !g.owner.is_empty()).then_some(g.owner)
-        })
-        .await
-        .ok()?
+        administrator(self.legacy.clone(), self.headers.clone()).await
     }
     async fn page(&self, range: Range, end: u64) -> Option<daedalus_queries::loki::viewer::Page> {
         let q = Query {
@@ -186,15 +205,7 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
     let Ok(input) = serde_json::from_slice::<Input>(&bytes.to_bytes()) else {
         return Ok(refuse(StatusCode::BAD_REQUEST));
     };
-    let mut headers = HeaderMap::new();
-    for name in ["host", "cookie", "x-proxy-proof", "user-agent"] {
-        for v in h.get_all(name) {
-            headers.append(name, v.clone());
-        }
-    }
-    headers.insert("x-forwarded-host", web.host.parse()?);
-    headers.insert("x-forwarded-proto", "https".parse()?);
-    headers.insert("x-controller-revision", web.revision.parse()?);
+    let headers = identity(web, h)?;
     let allowed = serde_json::from_str(&env::var("DAEDALUS_VIEWER_SOURCES")?)?;
     let mut session = Session {
         headers,

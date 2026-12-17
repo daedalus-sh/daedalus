@@ -7,6 +7,7 @@ pub(super) enum Route<'a> {
     Operation(&'a str),
     Bootstrap,
     Viewer,
+    Dispatch,
     Reader(&'a str),
     Resource,
     Page,
@@ -41,6 +42,9 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
     }
     if path == "/api/log-viewer" && method == Method::POST {
         return Viewer;
+    }
+    if path == "/api/dispatch" && method == Method::GET {
+        return Dispatch;
     }
     let parts: Vec<_> = path[1..].split('/').collect();
     let valid = match parts.as_slice() {

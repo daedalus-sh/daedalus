@@ -1,0 +1,106 @@
+# Who serves each operation while Phase 6 moves them from the app to Rust:
+# the host's site/dispatch.json (read and form-checked by platform/site.nix
+# through lib/dispatch-lib.nix), checked here against what the engine can
+# actually serve, and handed to the controller as DAEDALUS_DISPATCH. Two
+# kinds of id share the table:
+#
+#   a browser operation (agent/controller-core/catalog/browser.json)
+#     node  the app serves it (the default for every id the file omits)
+#     rust  the controller's handler serves it, after the app grants the
+#           request (agent/README.md "Dispatch"); needs a Rust handler
+#           (agent/controller-core/catalog/rust-handlers.json)
+#     both  the app still serves it; the controller runs its handler beside
+#           it on the same input and logs whether the two replies match.
+#           Needs a handler, and a read: a write would run twice.
+#   a tab input (a key of fleet.daedalus.metricInputs, or
+#   actions.runners.host)
+#     node  the app computes it
+#     rust  the controller fills it inside the app's reply
+#     both  refused: no input has a comparison path yet
+#
+# Anything else is refused at evaluation with its path in the file, and the
+# controller refuses the table again at start. The table is temporary: it
+# goes with the app at 6.10.1.
+# Part of the daedalus stack (daedalus.nix holds the switch); never imports
+# its siblings.
+{ config, lib, ... }:
+
+let
+  table = config.fleet.daedalus.dispatch;
+  handled = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-handlers.json
+  );
+  # [id, module, function, builder, mode]
+  browser = lib.listToAttrs (
+    map (row: lib.nameValuePair (builtins.elemAt row 0) row) (
+      builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/browser.json)
+    )
+  );
+  signIn =
+    id:
+    builtins.elemAt browser.${id} 3 == "publicFn"
+    || builtins.elem id [
+      "identity.session"
+      "shell.login_shell"
+    ];
+  isInput = id: config.fleet.daedalus.metricInputs ? ${id} || id == "actions.runners.host";
+  refusal =
+    id: value:
+    if browser ? ${id} then
+      if value == "node" then
+        null
+      else if signIn id then
+        "a sign-in operation stays with the app"
+      else if !(builtins.elem id handled) then
+        "has no Rust handler (agent/controller-core/catalog/rust-handlers.json)"
+      else if value == "both" && builtins.elemAt browser.${id} 4 != "R" then
+        "only a read can run beside the app: a write would run twice"
+      else
+        null
+    else if isInput id then
+      if value == "both" then "an input has no comparison path yet: use node or rust" else null
+    else
+      "unknown operation: neither a browser operation nor an input an enabled module provides";
+  refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
+  moved = lib.filterAttrs (_: value: value != "node") table;
+in
+{
+  options.fleet.daedalus.dispatch = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.enum [
+        "node"
+        "both"
+        "rust"
+      ]
+    );
+    default = { };
+    example = {
+      "settings.timezones" = "both";
+      "system.memory.metrics" = "rust";
+    };
+    description = ''
+      Who serves each operation during the move to Rust: operation id →
+      `node`, `both` or `rust`. Defined from the host's `site/dispatch.json`
+      by `platform/site.nix`; set it there, not here. An id it omits stays
+      with the app. See `nix/stacks/daedalus/dispatch.nix` for what each
+      value means and needs. Anything but `node` needs `privateWeb`.
+    '';
+  };
+
+  config = lib.mkIf config.fleet.modules.daedalus.enable {
+    assertions =
+      lib.mapAttrsToList (id: why: {
+        assertion = false;
+        message = "site/dispatch.json operations.${id}: ${why}.";
+      }) refused
+      ++ [
+        {
+          assertion = moved == { } || config.fleet.daedalus.privateWeb;
+          message = "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them.";
+        }
+      ];
+    systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) [
+      (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
+    ];
+  };
+}

@@ -156,7 +156,9 @@ And from `site/site.json`, which `platform/site.nix` turns into options
 
 plus files beside it: `site/apps.json` (the app registry),
 `site/nodes.json` (the approved nodes — id, name, OS and what each offers,
-read into `fleet.nodes`; optional, a box without machines has none) and
+read into `fleet.nodes`; optional, a box without machines has none),
+`site/dispatch.json` (who serves each operation while it moves to Rust,
+read into `fleet.daedalus.dispatch`; optional, below under "The controller") and
 `site/vault/cloudflare-api-token.sops` (the one API token; the engine
 renders it for every consumer).
 
@@ -323,6 +325,28 @@ included. The full transcripts are in `~/.claude/projects`. The journal
 pipeline's URL-credential redaction (`modules/logging`) is repeated there,
 since a file source skips it. The page's Connection board reads the
 `[HH:MM:SS]` event lines.
+
+**Dispatch** (temporary, until the app is retired at 6.10.1).
+`site/dispatch.json` names, by operation id, who serves each operation
+moving from the app to Rust: `node` (the app; the default for every id it
+omits), `rust` (the controller) or `both` (the app serves, the controller
+runs its handler beside it and logs whether the replies match). Its first
+line is `{"managedBy":"daedalus","version":1,`, its one field `operations`,
+its keys sorted; `platform/lib/dispatch-lib.nix` refuses any other form, a
+duplicate key or another value, by path. `stacks/daedalus/dispatch.nix` then
+checks each id against what the engine can serve: a browser operation
+(`agent/controller-core/catalog/browser.json`) at `rust` needs a handler
+(`catalog/rust-handlers.json`) and is no sign-in door; at `both` it must also
+be a read, since a write would run twice. A tab input (a key of
+`fleet.daedalus.metricInputs`, or `actions.runners.host`) takes `node` or
+`rust`; none has a comparison path yet, so `both` is refused. Any other id is
+refused, which means an input whose module is switched off must leave the
+file first. Anything but `node` needs `privateWeb`. The table reaches the
+controller whole, as `DAEDALUS_DISPATCH`, and each `rust` input as its
+`DAEDALUS_<TAG>_SOCKET`; the controller checks the table again at start
+(agent/README.md "Dispatch"). An edit takes effect at the next Apply: until
+then the controller's `GET /api/dispatch` (administrators) shows it as
+pending beside the applied owner and the reason.
 
 **The root helper** (`stacks/daedalus/root-helper.nix`) is ARCHITECTURE.md's
 "The root helper": nix renders `fleet.daedalus.rootVerbs` into its table, has

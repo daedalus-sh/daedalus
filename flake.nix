@@ -104,10 +104,10 @@
         "daedalus-verbs.nix"
         "daedalus.nix"
         "dashboard-keys.nix"
+        "dispatch.nix"
         "engine-update.nix"
         "railpack.nix"
         "root-helper.nix"
-        "rust-operations.nix"
         "session-host.nix"
         "switch-quiet.nix"
         "version-update.nix"
@@ -265,18 +265,34 @@
                     fleet.daedalus = {
                       source = "local";
                       privateWeb = true;
-                      rustInputs = [
-                        "network.proxy.daily"
-                        "viewer.loki"
-                        "diagnostics.search.loki"
-                        "diagnostics.errors.loki"
-                      ];
-                      rustOperations = [ "settings.timezones" ];
+                      # In place of the example's site/dispatch.json.
+                      dispatch = nixpkgs.lib.mkForce {
+                        "network.proxy.daily" = "rust";
+                        "viewer.loki" = "rust";
+                        "diagnostics.search.loki" = "rust";
+                        "diagnostics.errors.loki" = "rust";
+                        "settings.timezones" = "both";
+                      };
                     };
                   }
                 ];
               }).config;
             env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
+            refusing =
+              (host.extendModules {
+                modules = [
+                  {
+                    fleet.daedalus.dispatch = nixpkgs.lib.mkForce {
+                      "apps.list" = "rust";
+                      "identity.login" = "rust";
+                      "nope.nope" = "node";
+                      "settings.timezones" = "rust";
+                      "viewer.loki" = "both";
+                    };
+                  }
+                ];
+              }).config;
+            dispatchEnv = builtins.filter (nixpkgs.lib.hasPrefix ''"DAEDALUS_DISPATCH='') env;
             # The two Updates reads moved to Rust: their feed reader joins,
             # with its socket as its one mount, on the default network.
             feeds =
@@ -286,10 +302,10 @@
                     fleet.daedalus = {
                       source = "local";
                       privateWeb = true;
-                      rustOperations = [
-                        "updates.changelog"
-                        "updates.nixos_release"
-                      ];
+                      dispatch = nixpkgs.lib.mkForce {
+                        "updates.changelog" = "rust";
+                        "updates.nixos_release" = "rust";
+                      };
                     };
                   }
                 ];
@@ -297,7 +313,9 @@
             feedsEnv = feeds.systemd.services.daedalus-controller.serviceConfig.Environment;
             reader = feeds.virtualisation.oci-containers.containers.daedalus-feeds;
           in
-          assert builtins.elem "DAEDALUS_RUST_OPERATIONS=updates.changelog,updates.nixos_release" feedsEnv;
+          assert builtins.elem
+            (builtins.toJSON "DAEDALUS_DISPATCH={\"updates.changelog\":\"rust\",\"updates.nixos_release\":\"rust\"}")
+            feedsEnv;
           assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" feedsEnv;
           assert builtins.elem "DAEDALUS_FEEDS_UID=164003" feedsEnv;
           assert reader.user == "64004:64004";
@@ -311,11 +329,43 @@
           assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-feeds);
           assert !(builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_FEED_SOCKET=") env);
           assert !unmonitored.fleet.modules.monitoring.enable;
-          assert builtins.elem "DAEDALUS_RUST_OPERATIONS=settings.timezones" env;
+          # The whole table, one variable, as the controller parses it.
           assert
-            !(builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_RUST_OPERATIONS=") (
-              host.config.systemd.services.daedalus-controller.serviceConfig.Environment or [ ]
-            ));
+            map builtins.fromJSON dispatchEnv == [
+              ''DAEDALUS_DISPATCH={"diagnostics.errors.loki":"rust","diagnostics.search.loki":"rust","network.proxy.daily":"rust","settings.timezones":"both","viewer.loki":"rust"}''
+            ];
+          # The example's sample (every id at node) evaluates on the published host.
+          assert builtins.all (owner: owner == "node") (
+            builtins.attrValues host.config.fleet.daedalus.dispatch
+          );
+          assert host.config.fleet.daedalus.dispatch != { };
+          # What the engine cannot serve is refused, each id by its path.
+          assert
+            map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
+              "site/dispatch.json operations.apps.list: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
+              "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
+              "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation nor an input an enabled module provides."
+              "site/dispatch.json operations.viewer.loki: an input has no comparison path yet: use node or rust."
+              "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
+            ];
+          # The file's form: header, field, values, duplicates, order.
+          assert
+            let
+              read = import ./nix/platform/lib/dispatch-lib.nix { inherit (nixpkgs) lib; };
+              ok = source: (builtins.tryEval (builtins.deepSeq (read source) true)).success;
+              doc = body: ''{"managedBy":"daedalus","version":1,'' + "\n" + body + "\n";
+            in
+            ok (doc ''"operations":{"a.b":"rust","c.d":"node"}}'')
+            && read (doc ''"operations":{"a.b":"both"}}'') == { "a.b" = "both"; }
+            && builtins.all (source: !(ok source)) [
+              (doc ''"operations":{"c.d":"node","a.b":"rust"}}'')
+              (doc ''"operations":{"a.b":"rust","a.b":"node"}}'')
+              (doc ''"operations":{"a.b":"later"}}'')
+              (doc ''"operations":{"a..b":"rust"}}'')
+              (doc ''"operations":{},"extra":1}'')
+              ''{"managedBy":"daedalus","version":1,"operations":{}}''
+              (''{"version":1,"managedBy":"daedalus","operations":{}}'' + "\n")
+            ];
           assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics);
           assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [
             "DAILY"
