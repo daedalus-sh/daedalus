@@ -11,12 +11,14 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
+pub mod apps;
 pub mod builds;
 pub mod decode;
 pub mod dispatch;
 pub mod github_app;
 pub mod js;
 pub mod ledger;
+pub mod ojson;
 pub mod operations;
 pub mod push;
 pub mod queue;
