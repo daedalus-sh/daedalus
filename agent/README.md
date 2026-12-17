@@ -909,3 +909,37 @@ This explicit check makes a second upstream read and reports counts only.
 Normal page loads do no extra work. Before serving this series, replace
 the legacy input in the loader, retain browser authorization and ensure
 the same request cannot fetch the input twice.
+
+### Rust-owned operations
+
+The private web front (`src/service/web/`) routes every browser operation
+the catalog lists, on its two channels: the browser's `POST
+/operations/<id>` and the reader's `GET`. By default the app serves all of
+them. A host moves one to the controller with
+`fleet.daedalus.rustOperations` (`nix/stacks/daedalus/rust-operations.nix`),
+which reaches the controller as `DAEDALUS_RUST_OPERATIONS`, comma-separated.
+An id is accepted only if it is a browser operation, not a sign-in door,
+and has a handler in `src/service/web/operations.rs`; the ids with one are
+`controller-core/catalog/rust-handlers.json`, which the evaluation checks
+the host list against. Any other id, a duplicate or an empty item stops the
+controller at start: it never serves part of a list.
+
+The app stays the authority. For a Rust-owned operation the front sends the
+app the request it would have forwarded, plus `x-controller-authorize-only:
+<32 hex, fresh per request>`. `app/src/core/dispatch.ts` runs every check
+it runs today (actor, role, origin, content type, required role, envelope,
+revision) and, where all pass, answers `204` with the same header echoed and
+calls no handler. The front runs its handler only on that 204 with exactly
+one matching echo. A refusal (401, 403, 412, any non-2xx) reaches the
+browser as the app sent it; any other success (no echo, a wrong one, a 200)
+is a 502. No grant is kept. The header is not on the inbound allow-list,
+and the app refuses it beside a daily challenge or on bootstrap.
+
+A handler takes the envelope's `input` as a typed value and returns its
+value serialized, so the reply is byte for byte what `dispatch.ts` writes:
+`{"version":1,"requestId":…,"value":…}`. Every failure is the app's empty
+500; nothing from the input is echoed or logged. Each handler has a parity
+test against the app's own output: `settings.timezones`, the first, against
+`src/service/web/fixtures/timezones.json`, which
+`src/service/web/fixtures/timezones.sh` writes by running the app's
+TypeScript in a throwaway node:24.

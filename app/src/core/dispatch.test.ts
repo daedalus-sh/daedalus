@@ -12,10 +12,15 @@ import { dispatch } from './dispatch'
 
 const { invoke, state } = vi.hoisted(() => ({
   invoke: vi.fn(async () => 'ok'),
-  state: { actor: { ok: true, value: 'owner' }, admin: true, role: 'guest' as 'guest' | 'member' },
+  state: {
+    actor: { ok: true, value: 'owner' },
+    admin: true,
+    role: 'guest' as 'guest' | 'member',
+    verdict: 'proxied' as 'proxied' | 'reader',
+  },
 }))
 vi.mock('./authz', () => ({ authorize: async () => state }))
-vi.mock('./request-gate', () => ({ verdictOf: () => 'proxied' }))
+vi.mock('./request-gate', () => ({ verdictOf: () => state.verdict }))
 vi.mock('./session', () => ({ originOf: () => 'https://controller.invalid' }))
 vi.mock('./legacy.gen', () => ({
   legacy: new Map([
@@ -366,4 +371,118 @@ it('limits log viewer rechecks to a current owner on the private socket', async 
   } finally {
     state.admin = was
   }
+})
+
+describe('authorize-only', () => {
+  const nonce = 'c'.repeat(32)
+  const ask = (
+    id: string,
+    { revision = 'one', required = 'owner', grant = nonce as string | null, extra = {} } = {},
+  ) =>
+    runOnControllerSocket(() =>
+      dispatch(
+        new Request('https://controller.invalid/api/controller/' + id, {
+          method: 'POST',
+          headers: {
+            'x-controller-revision': 'one',
+            'x-controller-required': required,
+            origin: 'https://controller.invalid',
+            'content-type': 'application/json',
+            ...(grant === null ? {} : { 'x-controller-authorize-only': grant }),
+            ...extra,
+          },
+          body: JSON.stringify({ id, requestId: 'request', version: 1, revision }),
+        }),
+      ),
+    )
+  const read = (id: string, grant = nonce) =>
+    runOnControllerSocket(() =>
+      dispatch(
+        new Request('https://controller.invalid/api/controller/' + id, {
+          headers: {
+            'x-controller-revision': 'one',
+            'x-controller-authorize-only': grant,
+            'x-controller-read': Buffer.from(
+              JSON.stringify({ id, requestId: 'request', version: 1, revision: 'one' }),
+            ).toString('base64'),
+          },
+        }),
+      ),
+    )
+  const granted = async (response: Response) => {
+    expect(response.status).toBe(204)
+    expect(response.headers.get('x-controller-authorize-only')).toBe(nonce)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.text()).toBe('')
+  }
+
+  it('grants what the same request would be allowed, and never calls the handler', async () => {
+    invoke.mockClear()
+    try {
+      await granted(await ask('apps.list'))
+      await granted(await ask('apply'))
+      // The same refusals, in the same order, as a request that would run.
+      expect((await ask('apps.list', { revision: 'old' })).status).toBe(412)
+      expect((await ask('apps.list', { required: 'signin' })).status).toBe(403)
+      expect(
+        (await ask('apps.list', { extra: { origin: 'https://outside.invalid' } })).status,
+      ).toBe(403)
+      expect((await ask('apps.list', { extra: { 'content-type': 'text/plain' } })).status).toBe(415)
+      expect((await ask('absent')).status).toBe(404)
+      state.admin = false
+      for (const role of ['member', 'guest'] as const) {
+        state.role = role
+        for (const id of ['apps.list', 'apps.variable_reveal', 'apply']) {
+          expect((await ask(id)).status).toBe(403)
+        }
+        const self = await ask('profile.account', { required: 'self' })
+        if (role === 'member') await granted(self)
+        else expect(self.status).toBe(403)
+      }
+      state.actor.ok = false
+      expect((await ask('apps.list')).status).toBe(401)
+      expect(invoke).not.toHaveBeenCalled()
+    } finally {
+      state.actor.ok = true
+      state.admin = true
+      state.role = 'guest'
+      invoke.mockClear()
+    }
+  })
+
+  it('refuses a malformed nonce, a daily challenge beside it, and bootstrap', async () => {
+    invoke.mockClear()
+    for (const grant of ['', 'C'.repeat(32), 'c'.repeat(31), 'g'.repeat(32)]) {
+      expect((await ask('apps.list', { grant })).status).toBe(400)
+    }
+    const daily = await ask('tab.read', { extra: { 'x-controller-daily': 'a'.repeat(32) } })
+    expect(daily.status).toBe(400)
+    const bootstrap = await runOnControllerSocket(() =>
+      dispatch(
+        new Request('https://controller.invalid/api/controller/bootstrap', {
+          headers: { 'x-controller-revision': 'one', 'x-controller-authorize-only': nonce },
+        }),
+      ),
+    )
+    expect(bootstrap.status).toBe(400)
+    // Without the header nothing changes: the handler runs and answers.
+    const legacy = await ask('apps.list', { grant: null })
+    expect(legacy.status).toBe(200)
+    expect(legacy.headers.get('x-controller-authorize-only')).toBeNull()
+    expect(invoke).toHaveBeenCalledTimes(1)
+    invoke.mockClear()
+  })
+
+  it('grants the reader channel its reads only', async () => {
+    invoke.mockClear()
+    state.verdict = 'reader'
+    try {
+      await granted(await read('tab.read'))
+      expect((await read('apps.list')).status).toBe(403)
+      expect((await read('tab.read', 'bad')).status).toBe(400)
+      expect(invoke).not.toHaveBeenCalled()
+    } finally {
+      state.verdict = 'proxied'
+    }
+  })
 })

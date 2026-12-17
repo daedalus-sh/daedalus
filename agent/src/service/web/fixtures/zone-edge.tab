@@ -1,0 +1,18 @@
+﻿XX	+0	Bom/First
+# comment	x	Commented/Out
+AA	+1	Europe/Oslo
+AA	+1	Europe/Oslo
+AA	+1	Nel/Kept
+AA	+1	 Nbsp/Trimmed 
+AA	+1	﻿Feff/Trimmed﻿
+AA	+1	Z/｡high
+AA	+1	Z/😀astral
+AA	+1	Bad/��Bytes
+AA	+1
+AA
+AA	+1	   
+AA	+1	Extra/Fields	extra	more
+
+AA	+1	UTC
+  # not a comment	+1	Indented/Hash
+AA	+1	 Ls/Trimmed 

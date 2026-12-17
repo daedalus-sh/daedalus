@@ -1,10 +1,11 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 pub(super) mod daily;
+mod operations;
 mod routes;
 mod viewer;
 use anyhow::{ensure, Context, Result};
-use daedalus_controller_core::operations::Catalog;
+use daedalus_controller_core::operations::{parse_owners, Catalog, Endpoint, Owner};
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -43,6 +44,7 @@ fn refuse(status: StatusCode) -> Response<Body> {
 }
 struct Web {
     catalog: Arc<Catalog>,
+    handlers: operations::Context,
     assets: PathBuf,
     legacy: PathBuf,
     metrics: daily::Inputs,
@@ -54,7 +56,7 @@ pub(super) struct Server {
     _stop: oneshot::Sender<()>,
 }
 impl Server {
-    pub(super) fn start(catalog: Arc<Catalog>) -> Result<Option<Self>> {
+    pub(super) fn start(mut catalog: Catalog) -> Result<Option<Self>> {
         use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
         let Some(path) = env::var_os("DAEDALUS_WEB_SOCKET").map(PathBuf::from) else {
             return Ok(None);
@@ -64,8 +66,16 @@ impl Server {
             assets.join("index.html").is_file(),
             "missing controller build"
         );
+        let owners = env::var_os("DAEDALUS_RUST_OPERATIONS").unwrap_or_default();
+        assign_owners(
+            &mut catalog,
+            owners
+                .to_str()
+                .context("DAEDALUS_RUST_OPERATIONS: not UTF-8")?,
+        )?;
         let web = Arc::new(Web {
-            catalog,
+            catalog: Arc::new(catalog),
+            handlers: operations::Context::configured(),
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
             assets,
             metrics: daily::Inputs::configured(),
@@ -152,6 +162,25 @@ impl Server {
     }
 }
 
+/// The host list (`fleet.daedalus.rustOperations`, comma-separated). An id
+/// that is not a routed browser operation with a handler refuses the whole
+/// start: the controller fails rather than serving a partial list.
+fn assign_owners(catalog: &mut Catalog, raw: &str) -> Result<()> {
+    parse_owners(raw)
+        .and_then(|ids| catalog.assign_rust(&ids, |id| operations::handler(id).is_some()))
+        .map_err(|e| anyhow::anyhow!("DAEDALUS_RUST_OPERATIONS: {e}"))
+}
+/// Sent to Node in place of a request for a Rust-owned operation: run every
+/// check you run today, then answer 204 echoing this nonce instead of calling
+/// the handler. Never on the inbound allow-list, so only this process sets it.
+const AUTHORIZE_ONLY: &str = "x-controller-authorize-only";
+fn nonce() -> String {
+    use rand_core::{OsRng, RngCore};
+    let mut random = [0; 16];
+    OsRng.fill_bytes(&mut random);
+    format!("{:032x}", u128::from_le_bytes(random))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Envelope {
@@ -191,6 +220,8 @@ impl Web {
             && !headers.contains_key(header::COOKIE)
             && !headers.contains_key(header::AUTHORIZATION);
         let mut selection = None;
+        // A Rust-owned operation: Node authorizes it, the controller serves it.
+        let mut rust = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
@@ -227,7 +258,11 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                selection = daily::Selection::new(&self.metrics, &msg);
+                if self.rust_owned(id) {
+                    rust = Some(msg);
+                } else {
+                    selection = daily::Selection::new(&self.metrics, &msg);
+                }
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut r = Request::new(full(""));
                 r.headers_mut().insert("x-controller-read", encoded.clone());
@@ -268,7 +303,11 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
-                selection = daily::Selection::new(&self.metrics, &msg);
+                if self.rust_owned(id) {
+                    rust = Some(msg);
+                } else {
+                    selection = daily::Selection::new(&self.metrics, &msg);
+                }
                 let access = self.catalog.access(id).context("missing operation role")?;
                 parts.uri = format!("/api/controller/{id}").parse()?;
                 let mut request = Request::new(full(bytes));
@@ -333,6 +372,10 @@ impl Web {
         if let Some(s) = &mut selection {
             s.attach(&mut request)?;
         }
+        let rust = rust.map(|msg| (nonce(), msg));
+        if let Some((nonce, _)) = &rust {
+            request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
+        }
         let pending = if resource && !headers.contains_key("x-reader-token") {
             daily::diagnostics::attach(
                 &mut request,
@@ -375,8 +418,53 @@ impl Web {
             response.headers_mut().remove(name);
         }
         let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
+        if let Some((nonce, msg)) = rust {
+            return self.serve(&nonce, msg, response).await;
+        }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
         daily::compose(selection, response).await
+    }
+    fn rust_owned(&self, id: &str) -> bool {
+        self.catalog
+            .lookup(&Endpoint::Browser, id)
+            .is_some_and(|a| a.owner == Owner::Rust)
+    }
+    /// After an authorize-only request: Node's refusal passes through as Node
+    /// sent it; only a 204 carrying this request's nonce, once, runs the
+    /// handler. Any other success is refused: Node did not grant this
+    /// request, or ran the handler itself. A grant is never kept.
+    async fn serve(
+        &self,
+        nonce: &str,
+        msg: Envelope,
+        mut response: Response<Body>,
+    ) -> Result<Response<Body>> {
+        let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1;
+        let echo = response.headers_mut().remove(AUTHORIZE_ONLY);
+        let status = response.status();
+        if !status.is_success() && !status.is_informational() {
+            return Ok(response);
+        }
+        let Some(handler) = operations::handler(&msg.id).filter(|_| {
+            status == StatusCode::NO_CONTENT && unique && echo.is_some_and(|v| v == nonce)
+        }) else {
+            tracing::warn!(operation = %msg.id, %status, "authorize-only answer without its grant");
+            return Ok(refuse(StatusCode::BAD_GATEWAY));
+        };
+        drop(response);
+        let body = match handler(&self.handlers, msg.input)
+            .await
+            .and_then(|value| operations::envelope(&msg.request_id, &value))
+        {
+            Ok(body) => body,
+            Err(error) => return Ok(refuse(error.status())),
+        };
+        Ok(Response::builder()
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_LENGTH, body.len())
+            .header(header::CACHE_CONTROL, "no-store")
+            .header("x-content-type-options", "nosniff")
+            .body(full(body))?)
     }
     async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {
         // Assets are a read-only Nix output. Reject links escaping the root

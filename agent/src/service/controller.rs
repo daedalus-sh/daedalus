@@ -156,7 +156,7 @@ impl ControllerDoors {
                     operations = catalog.operation_count(),
                     "legacy dispatch ready"
                 );
-                super::web::Server::start(Arc::new(catalog)).context("the web adapter")?
+                super::web::Server::start(catalog).context("the web adapter")?
             }
             Err(error) if web_configured => {
                 anyhow::bail!("the web adapter: operation catalog unavailable: {error}")

@@ -5,6 +5,7 @@ use tokio::net::UnixStream;
 fn fixture(legacy: PathBuf) -> Arc<Web> {
     Arc::new(Web {
         catalog: Arc::new(Catalog::load().unwrap()),
+        handlers: operations::Context::configured(),
         legacy,
         metrics: daily::Inputs::default(),
         revision: "one".into(),
@@ -160,5 +161,268 @@ async fn single_dispatch_with_a_disconnected_writer() {
     );
     assert_eq!(send(web, host, origin, "one").await.status(), 502);
     backend.await.unwrap();
+    std::fs::remove_file(socket).unwrap();
+}
+
+fn rust_fixture(legacy: PathBuf) -> Arc<Web> {
+    let mut catalog = Catalog::load().unwrap();
+    assign_owners(&mut catalog, "settings.timezones").unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");
+    Arc::new(Web {
+        catalog: Arc::new(catalog),
+        handlers: operations::Context {
+            export: Some(fixtures.join("export")),
+            zoneinfo: fixtures.join("absent"),
+        },
+        legacy,
+        metrics: daily::Inputs::default(),
+        revision: "one".into(),
+        assets: "/unused".into(),
+        host: "controller.invalid".into(),
+        csp: "default-src 'self'".into(),
+    })
+}
+
+#[test]
+fn owner_list_refuses_to_start() {
+    for (raw, error) in [
+        ("apps.list", "no Rust handler for apps.list"),
+        ("absent", "unknown browser operation absent"),
+        ("settings.timezones,settings.timezones", "duplicate"),
+        ("settings.timezones,", "empty"),
+    ] {
+        let mut catalog = Catalog::load().unwrap();
+        let e = assign_owners(&mut catalog, raw).unwrap_err().to_string();
+        assert!(
+            e.starts_with("DAEDALUS_RUST_OPERATIONS: ") && e.contains(error),
+            "{e}"
+        );
+    }
+    let mut catalog = Catalog::load().unwrap();
+    assign_owners(&mut catalog, "").unwrap();
+    // Both browser channels stay routed after the move.
+    assign_owners(&mut catalog, "settings.timezones").unwrap();
+    for (method, route) in [
+        (Method::POST, Route::Operation("settings.timezones")),
+        (Method::GET, Route::Reader("settings.timezones")),
+    ] {
+        assert_eq!(
+            routes::route(&catalog, &method, "/operations/settings.timezones"),
+            route
+        );
+    }
+}
+
+const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
+
+/// One request through `Web::handle`, as the browser (POST) or the reader
+/// (GET with the reader token).
+async fn call(web: Arc<Web>, id: &str, reader: bool, extra: &[(&str, &str)]) -> Response<Incoming> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let (client, server) = UnixStream::pair().unwrap();
+    tokio::spawn(async move {
+        let service = service_fn(move |req| {
+            let web = web.clone();
+            async move {
+                Ok::<_, Infallible>(
+                    web.handle(req)
+                        .await
+                        .unwrap_or_else(|_| refuse(StatusCode::BAD_GATEWAY)),
+                )
+            }
+        });
+        let _ = hyper::server::conn::http1::Builder::new()
+            .keep_alive(false)
+            .serve_connection(TokioIo::new(server), service)
+            .await;
+    });
+    let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(client))
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    let msg = serde_json::json!({"id":id,"version":1,"revision":"one","requestId":REQUEST_ID})
+        .to_string();
+    let mut builder = Request::builder()
+        .uri(format!("/operations/{id}"))
+        .header("host", "controller.invalid");
+    builder = if reader {
+        builder
+            .method(Method::GET)
+            .header("x-reader-token", "reader")
+            .header("x-controller-read", STANDARD.encode(&msg))
+    } else {
+        builder
+            .method(Method::POST)
+            .header("origin", "https://controller.invalid")
+            .header("content-type", "application/json")
+    };
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    let body = if reader { String::new() } else { msg };
+    tx.send_request(builder.body(full(body)).unwrap())
+        .await
+        .unwrap()
+}
+
+/// What the stand-in saw: path, authorize-only nonce, required role.
+type Seen = (String, Option<String>, Option<String>);
+/// A stand-in for Node's socket: answers each connection with `answer`,
+/// given the request's authorize-only nonce, and reports what it saw.
+fn fake_node(
+    socket: &Path,
+    answer: fn(Option<String>) -> Response<Body>,
+) -> tokio::task::JoinHandle<Vec<Seen>> {
+    let _ = std::fs::remove_file(socket);
+    let listener = UnixListener::bind(socket).unwrap();
+    tokio::spawn(async move {
+        let mut seen = Vec::new();
+        while let Ok(Ok((io, _))) = timeout(Duration::from_millis(500), listener.accept()).await {
+            let (tx, rx) = oneshot::channel();
+            let tx = std::sync::Mutex::new(Some(tx));
+            let service = service_fn(move |req: Request<Incoming>| {
+                let header = |n: &str| req.headers().get(n).map(|v| v.to_str().unwrap().to_owned());
+                let nonce = header(AUTHORIZE_ONLY);
+                let required = header("x-controller-required");
+                if let Some(tx) = tx.lock().unwrap().take() {
+                    let _ = tx.send((req.uri().path().to_owned(), nonce.clone(), required));
+                }
+                async move { Ok::<_, Infallible>(answer(nonce)) }
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(io), service)
+                .await;
+            seen.push(rx.await.unwrap());
+        }
+        seen
+    })
+}
+fn grant(nonce: Option<String>) -> Response<Body> {
+    Response::builder()
+        .status(204)
+        .header(AUTHORIZE_ONLY, nonce.unwrap_or_default())
+        .body(full(""))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn authorize_only_round_trip() {
+    let socket = env::temp_dir().join(format!("authorize-{}.sock", std::process::id()));
+    let web = rust_fixture(socket.clone());
+    let expected: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures/timezones.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+
+    // Node down: nothing ran, the browser sees the adapter's 502.
+    let _ = std::fs::remove_file(&socket);
+    assert_eq!(
+        call(web.clone(), "settings.timezones", false, &[])
+            .await
+            .status(),
+        502
+    );
+
+    // Granted, on both channels: the handler's reply, byte for byte Node's.
+    let node = fake_node(&socket, grant);
+    for reader in [false, true] {
+        let res = call(web.clone(), "settings.timezones", reader, &[]).await;
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!res.headers().contains_key(AUTHORIZE_ONLY));
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            body,
+            expected["zone.tab"]["reply"].as_str().unwrap().as_bytes()
+        );
+    }
+    let seen = node.await.unwrap();
+    assert_eq!(seen.len(), 2);
+    for (i, (path, nonce, required)) in seen.iter().enumerate() {
+        assert_eq!(path, "/api/controller/settings.timezones");
+        let nonce = nonce.as_deref().unwrap();
+        assert!(nonce.len() == 32 && nonce.bytes().all(|c| c.is_ascii_hexdigit()));
+        // The operation channel names the role; the reader channel has none.
+        assert_eq!(required.as_deref(), (i == 0).then_some("owner"));
+    }
+    assert_ne!(seen[0].1, seen[1].1, "a fresh nonce per request");
+
+    // Node refuses: its answer, as it sent it, and the handler never runs.
+    for (status, answer) in [
+        (401, (|_| refuse(StatusCode::UNAUTHORIZED)) as fn(_) -> _),
+        (403, |_| refuse(StatusCode::FORBIDDEN)),
+        (412, |_| refuse(StatusCode::PRECONDITION_FAILED)),
+        (500, |_| refuse(StatusCode::INTERNAL_SERVER_ERROR)),
+    ] {
+        let node = fake_node(&socket, answer);
+        let res = call(web.clone(), "settings.timezones", false, &[]).await;
+        assert_eq!(res.status(), status);
+        assert!(res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty());
+        node.await.unwrap();
+    }
+
+    // No grant for this request: a wrong or missing echo, a second echo, a
+    // 204 Node answered for some other reason, or a 200 (Node ran it).
+    for answer in [
+        (|_| grant(Some("0".repeat(32)))) as fn(_) -> _,
+        |_| refuse(StatusCode::NO_CONTENT),
+        |n: Option<String>| {
+            Response::builder()
+                .status(204)
+                .header(AUTHORIZE_ONLY, n.clone().unwrap())
+                .header(AUTHORIZE_ONLY, n.unwrap())
+                .body(full(""))
+                .unwrap()
+        },
+        |n: Option<String>| {
+            Response::builder()
+                .status(200)
+                .header(AUTHORIZE_ONLY, n.unwrap())
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(full(r#"{"version":1,"requestId":"x","value":[]}"#))
+                .unwrap()
+        },
+    ] {
+        let node = fake_node(&socket, answer);
+        let res = call(web.clone(), "settings.timezones", false, &[]).await;
+        assert_eq!(res.status(), 502);
+        node.await.unwrap();
+    }
+
+    // A legacy operation is forwarded as before, and the browser cannot
+    // send the authorize-only header (or a grant) through.
+    let node = fake_node(&socket, |n| {
+        assert!(n.is_none());
+        Response::builder()
+            .status(200)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(full("legacy"))
+            .unwrap()
+    });
+    let res = call(
+        web.clone(),
+        "apps.list",
+        false,
+        &[(AUTHORIZE_ONLY, &"a".repeat(32))],
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        res.into_body().collect().await.unwrap().to_bytes(),
+        "legacy"
+    );
+    let seen = node.await.unwrap();
+    assert_eq!(seen[0].1, None);
     std::fs::remove_file(socket).unwrap();
 }

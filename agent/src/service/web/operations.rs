@@ -1,0 +1,220 @@
+//! The Rust handlers the web front may serve in place of Node, by operation
+//! id. A handler only runs for an id the host moved to Rust
+//! (`fleet.daedalus.rustOperations`), and only after Node granted that very
+//! request (authorize-only, `mod.rs`). It never authorizes anything itself.
+//!
+//! The browser must not be able to tell who answered: the reply is the bytes
+//! `dispatch.ts` `invoke` writes (`Response.json({ version, requestId, value })`,
+//! keys in that order), and every failure is its empty 500 — Node's validator
+//! and handler throw into the same catch. A handler therefore returns its
+//! value already serialized, so a typed output keeps Node's key order, and an
+//! error carries no text: nothing from the input is echoed or logged.
+use hyper::StatusCode;
+use serde::{de::DeserializeOwned, Serialize};
+use serde_json::{value::RawValue, Value};
+use std::{collections::HashSet, future::Future, path::PathBuf, pin::Pin};
+use tokio::io::AsyncReadExt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OpError {
+    /// The input is not the handler's type.
+    Invalid,
+    /// The handler could not produce its value.
+    Failed,
+}
+impl OpError {
+    pub(super) fn status(self) -> StatusCode {
+        match self {
+            Self::Invalid | Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+pub(super) type Reply = Result<Box<RawValue>, OpError>;
+pub(super) type Handler =
+    for<'a> fn(&'a Context, Value) -> Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
+
+/// What handlers may read, fixed when the server starts.
+pub(super) struct Context {
+    /// `/run/daedalus-export`: the host's published files, the directory the
+    /// app sees as `/export`.
+    pub(super) export: Option<PathBuf>,
+    /// The host's tzdata.
+    pub(super) zoneinfo: PathBuf,
+}
+impl Context {
+    pub(super) fn configured() -> Self {
+        Self {
+            export: std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(PathBuf::from),
+            zoneinfo: "/etc/zoneinfo".into(),
+        }
+    }
+}
+
+/// Every handler, by operation id. `catalog/rust-handlers.json` lists the
+/// same ids (a test holds them equal): it is what the host list is checked
+/// against when the configuration evaluates.
+const HANDLERS: &[(&str, Handler)] = &[("settings.timezones", timezones_entry)];
+
+pub(super) fn handler(id: &str) -> Option<Handler> {
+    HANDLERS.iter().find(|(key, _)| *key == id).map(|(_, h)| *h)
+}
+
+/// The input as the handler's type. The serde error is dropped: it can quote
+/// the input.
+pub(super) fn input<T: DeserializeOwned>(value: Value) -> Result<T, OpError> {
+    serde_json::from_value(value).map_err(|_| OpError::Invalid)
+}
+pub(super) fn output<T: Serialize>(value: &T) -> Reply {
+    serde_json::value::to_raw_value(value).map_err(|_| OpError::Failed)
+}
+/// The success body, byte for byte what Node writes.
+pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, OpError> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Envelope<'a> {
+        version: u32,
+        request_id: &'a str,
+        value: &'a RawValue,
+    }
+    serde_json::to_vec(&Envelope {
+        version: 1,
+        request_id,
+        value,
+    })
+    .map_err(|_| OpError::Failed)
+}
+
+fn timezones_entry(
+    ctx: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
+    Box::pin(timezones(ctx, input))
+}
+/// `settings.timezones` (`app/src/core/settings/timezones.ts`): the zone
+/// names of the tzdata the host publishes. Node reads the same file, through
+/// its `/export` mount. Its fallback is the container's own tzdata; the
+/// controller's is the host's, which is the file the export copies. Node
+/// declares no input; the browser sends none, and none is all this takes.
+async fn timezones(ctx: &Context, value: Value) -> Reply {
+    let () = input(value)?;
+    let sources = ctx.export.iter().map(|dir| dir.join("zone.tab"));
+    for path in sources.chain([ctx.zoneinfo.join("zone.tab")]) {
+        if let Some(bytes) = read_bounded(&path, 1024 * 1024).await {
+            return output(&parse_zone_tab(&String::from_utf8_lossy(&bytes)));
+        }
+    }
+    output(&Vec::<String>::new())
+}
+async fn read_bounded(path: &std::path::Path, limit: u64) -> Option<Vec<u8>> {
+    let file = tokio::fs::File::open(path).await.ok()?;
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes).await.ok()?;
+    (bytes.len() as u64 <= limit).then_some(bytes)
+}
+/// `parseZoneTab` (`app/src/lib/timezones.ts`), to the code unit: JavaScript's
+/// `trim` (which strips U+FEFF and keeps U+0085, unlike `str::trim`) and its
+/// UTF-16 sort.
+pub(super) fn parse_zone_tab(body: &str) -> Vec<String> {
+    let trim = |s: &str| {
+        s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+            .to_owned()
+    };
+    let mut names = HashSet::from(["UTC".to_owned()]);
+    for line in body.split('\n') {
+        if line.starts_with('#') {
+            continue;
+        }
+        let name = trim(line.split('\t').nth(2).unwrap_or(""));
+        if !name.is_empty() {
+            names.insert(name);
+        }
+    }
+    let mut names: Vec<_> = names.into_iter().collect();
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use daedalus_controller_core::operations::RUST_HANDLERS;
+
+    #[test]
+    fn registry_matches_the_exported_list() {
+        let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
+        let ids: Vec<_> = HANDLERS.iter().map(|(id, _)| id.to_string()).collect();
+        assert_eq!(ids, exported);
+        assert!(handler("apps.list").is_none());
+    }
+
+    /// Expected values are Node's own: `fixtures/timezones.json` is written by
+    /// running the real `parseZoneTab` over each fixture, decoded as
+    /// `readTimezones` decodes it, and `JSON.stringify` of the reply `invoke`
+    /// sends: `fixtures/timezones.sh` writes it.
+    #[tokio::test]
+    async fn timezones_match_node() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");
+        let expected: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("timezones.json")).unwrap()).unwrap();
+        for (name, path) in [
+            ("zone.tab", "export/zone.tab"),
+            ("zone-edge.tab", "zone-edge.tab"),
+        ] {
+            let body = std::fs::read(dir.join(path)).unwrap();
+            let names = parse_zone_tab(&String::from_utf8_lossy(&body));
+            assert_eq!(
+                serde_json::to_value(&names).unwrap(),
+                expected[name]["value"],
+                "{name}"
+            );
+        }
+        // The whole reply, through the handler: the export file first.
+        let ctx = Context {
+            export: Some(dir.join("export")),
+            zoneinfo: dir.join("absent"),
+        };
+        let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
+            .await
+            .unwrap();
+        let body = envelope(expected["requestId"].as_str().unwrap(), &value).unwrap();
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            expected["zone.tab"]["reply"].as_str().unwrap()
+        );
+        // Neither source: an empty list, as Node answers.
+        let ctx = Context {
+            export: None,
+            zoneinfo: dir.join("absent"),
+        };
+        let value = handler("settings.timezones").unwrap()(&ctx, Value::Null)
+            .await
+            .unwrap();
+        assert_eq!(value.get(), "[]");
+        // The fallback when the export has not been published yet.
+        let ctx = Context {
+            export: Some(dir.join("absent")),
+            zoneinfo: dir.join("export"),
+        };
+        let fallback = handler("settings.timezones").unwrap()(&ctx, Value::Null)
+            .await
+            .unwrap();
+        assert_eq!(fallback.get(), expected["zone.tab"]["value"].to_string());
+    }
+
+    #[tokio::test]
+    async fn invalid_input_is_an_opaque_failure() {
+        let ctx = Context {
+            export: None,
+            zoneinfo: "/nonexistent".into(),
+        };
+        let run = handler("settings.timezones").unwrap();
+        for value in [
+            serde_json::json!({"secret": "x"}),
+            serde_json::json!("x"),
+            serde_json::json!([]),
+        ] {
+            assert_eq!(run(&ctx, value).await.unwrap_err(), OpError::Invalid);
+        }
+        assert_eq!(OpError::Invalid.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+}

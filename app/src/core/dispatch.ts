@@ -28,11 +28,19 @@ export async function dispatch(request: Request) {
   const id = url.pathname.slice('/api/controller/'.length)
   const revision = request.headers.get('x-controller-revision')
   const challenge = request.headers.get('x-controller-daily')
+  // The controller serves this operation itself (fleet.daedalus.rustOperations)
+  // and asks only for the verdict: every check below runs as it always does,
+  // and a request that passes them is answered 204, echoing this nonce, with
+  // the handler never called. Only the controller can set it on this socket.
+  const authorizeOnly = request.headers.get('x-controller-authorize-only')
   if (!revision || url.search) return reject(400)
+  if (authorizeOnly !== null && (!/^[0-9a-f]{32}$/.test(authorizeOnly) || challenge !== null))
+    return reject(400)
   // The automation channel has no user identity. Its GETs can never call
   // an adminFn (even a read) or a publicFn (even logout).
   if (reader) {
     if (id === 'bootstrap') {
+      if (authorizeOnly !== null) return reject(400)
       const ids = Array.from(legacy)
         .filter(([, row]) => row.read)
         .map(([key]) => key)
@@ -50,6 +58,7 @@ export async function dispatch(request: Request) {
         JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
         challenge,
         null,
+        authorizeOnly,
       )
     } catch {
       return reject(400)
@@ -63,6 +72,7 @@ export async function dispatch(request: Request) {
     publicOperation(key) ||
     (actor.ok && (admin || (!owner && role === 'member' && ownProfile(key))))
   if (request.method === 'GET' && id === 'bootstrap') {
+    if (authorizeOnly !== null) return reject(400)
     // Only the controller can supply this header on its private socket.
     const check = request.headers.get('x-controller-viewer')
     if (check !== null) {
@@ -83,7 +93,7 @@ export async function dispatch(request: Request) {
   // so a mismatched controller and legacy bridge fail closed.
   const required = publicOperation(id) ? 'signin' : ownProfile(id) ? 'self' : 'owner'
   if (request.headers.get('x-controller-required') !== required) return reject(403)
-  return invoke(id, row, revision, body, challenge, actor.ok ? actor.value : null)
+  return invoke(id, row, revision, body, challenge, actor.ok ? actor.value : null, authorizeOnly)
 }
 async function invoke(
   id: string,
@@ -92,9 +102,16 @@ async function invoke(
   body: unknown,
   challenge: string | null,
   owner: string | null,
+  authorizeOnly: string | null,
 ) {
   if (!isRecord(body) || body.id !== id || typeof body.requestId !== 'string') return reject(400)
   if (body.version !== 1 || body.revision !== revision) return reject(412)
+  // Granted, for this request alone: the controller keeps no grant.
+  if (authorizeOnly !== null)
+    return new Response(null, {
+      status: 204,
+      headers: { ...headers, 'x-controller-authorize-only': authorizeOnly },
+    })
   try {
     // Invoke the SSR function with the same request context, validator,
     // audit and admin middleware as the original route.

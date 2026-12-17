@@ -20,9 +20,36 @@ pub enum Policy {
     TokenRead,
     TokenWrite,
 }
+/// Who serves an operation's browser channels. Authorization stays with the
+/// legacy authority either way during the transition: a `Rust` operation is
+/// first granted by Node (authorize-only), then run by the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
     Legacy,
+    Rust,
+}
+/// The operation ids that have a Rust handler. The host list
+/// (`fleet.daedalus.rustOperations`) is checked against this file at
+/// evaluation time, and the controller checks its registry matches it.
+pub const RUST_HANDLERS: &str = include_str!("../catalog/rust-handlers.json");
+/// Parses `DAEDALUS_RUST_OPERATIONS`: comma-separated ids, empty for none.
+/// Empty items and duplicates are refused rather than ignored.
+pub fn parse_owners(raw: &str) -> Result<Vec<String>, String> {
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut seen = BTreeSet::new();
+    raw.split(',')
+        .map(|id| {
+            if id.is_empty() {
+                return Err("empty Rust operation id".into());
+            }
+            if !seen.insert(id) {
+                return Err(format!("duplicate Rust operation {id}"));
+            }
+            Ok(id.to_owned())
+        })
+        .collect()
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Endpoint {
@@ -195,6 +222,35 @@ impl Catalog {
         }
         Ok(())
     }
+    /// Moves the browser channels of `ids` to Rust. Fails closed: an id the
+    /// catalog does not route to the browser, a sign-in door, or one with no
+    /// handler refuses the whole list, and nothing is reassigned.
+    pub fn assign_rust(
+        &mut self,
+        ids: &[String],
+        has_handler: impl Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let browser = self
+            .rows
+            .get(&Endpoint::Browser)
+            .ok_or("no browser operations")?;
+        for id in ids {
+            let adapter = browser
+                .get(id)
+                .ok_or_else(|| format!("unknown browser operation {id}"))?;
+            if adapter.policy == Policy::SignIn {
+                return Err(format!("sign-in operation {id} stays legacy"));
+            }
+            if !has_handler(id) {
+                return Err(format!("no Rust handler for {id}"));
+            }
+        }
+        let browser = self.rows.get_mut(&Endpoint::Browser).unwrap();
+        for id in ids {
+            browser.get_mut(id).unwrap().owner = Owner::Rust;
+        }
+        Ok(())
+    }
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
     }
@@ -252,5 +308,54 @@ mod tests {
                 assert_eq!(adapter.owner, Owner::Legacy);
             }
         }
+    }
+    #[test]
+    fn owner_list_parses_strictly() {
+        assert_eq!(parse_owners("").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            parse_owners("settings.timezones,apps.list").unwrap(),
+            ["settings.timezones", "apps.list"]
+        );
+        for bad in [",", "a,", ",a", "a,,b", "a,a"] {
+            assert!(parse_owners(bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
+    fn rust_ownership_fails_closed() {
+        let handled = |id: &str| id == "settings.timezones" || id == "identity.login";
+        let ids = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for (list, error) in [
+            (&["absent"][..], "unknown browser operation absent"),
+            (&["aoe.screen"], "unknown browser operation aoe.screen"),
+            (&["apps.list"], "no Rust handler for apps.list"),
+            (
+                &["identity.login"],
+                "sign-in operation identity.login stays legacy",
+            ),
+            (
+                &["settings.timezones", "apps.list"],
+                "no Rust handler for apps.list",
+            ),
+        ] {
+            let mut catalog = Catalog::load().unwrap();
+            assert_eq!(catalog.assign_rust(&ids(list), handled).unwrap_err(), error);
+            let timezones = catalog
+                .lookup(&Endpoint::Browser, "settings.timezones")
+                .unwrap();
+            assert_eq!(timezones.owner, Owner::Legacy, "partial assignment");
+        }
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign_rust(&ids(&["settings.timezones"]), handled)
+            .unwrap();
+        for (endpoint, table) in &catalog.rows {
+            for (id, adapter) in table {
+                let rust = *endpoint == Endpoint::Browser && id == "settings.timezones";
+                assert_eq!(adapter.owner == Owner::Rust, rust, "{id}");
+            }
+        }
+        let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
+        let mut catalog = Catalog::load().unwrap();
+        catalog.assign_rust(&exported, |_| true).unwrap();
     }
 }

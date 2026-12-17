@@ -107,6 +107,7 @@
         "engine-update.nix"
         "railpack.nix"
         "root-helper.nix"
+        "rust-operations.nix"
         "session-host.nix"
         "switch-quiet.nix"
         "version-update.nix"
@@ -270,6 +271,7 @@
                         "diagnostics.search.loki"
                         "diagnostics.errors.loki"
                       ];
+                      rustOperations = [ "settings.timezones" ];
                     };
                   }
                 ];
@@ -277,6 +279,11 @@
             env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
           in
           assert !unmonitored.fleet.modules.monitoring.enable;
+          assert builtins.elem "DAEDALUS_RUST_OPERATIONS=settings.timezones" env;
+          assert
+            !(builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_RUST_OPERATIONS=") (
+              host.config.systemd.services.daedalus-controller.serviceConfig.Environment or [ ]
+            ));
           assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics);
           assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [
             "DAILY"
