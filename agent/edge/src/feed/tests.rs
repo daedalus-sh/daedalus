@@ -143,7 +143,7 @@ fn last_allowed_response_still_obeys_reset() {
             .read(|| FRESH, || true, || panic!())
             .unwrap()
             .failed_refresh,
-        Some(Failure::Quota(600))
+        Some(Failure::Quota(600 - FRESH))
     );
     assert!(cache
         .read(|| 600, || true, good)

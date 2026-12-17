@@ -22,6 +22,7 @@ mod games;
 mod installers;
 mod nixos;
 mod postgres;
+mod public;
 use catalog::{source, valid_repo, Source, GARAGE};
 
 #[derive(Debug, Deserialize)]
@@ -243,6 +244,29 @@ struct Snapshot {
     age: u64,
     failed_refresh: Option<Failure>,
 }
+impl Snapshot {
+    fn range<'a>(
+        &'a self,
+        source: &Source,
+        installed: &str,
+    ) -> Result<release::Range<'a>, &'static str> {
+        let running = source.running(installed, &self.page.releases);
+        source.rule().range(
+            self.page.releases.iter().filter_map(|row| {
+                Some(release::Release {
+                    version_tag: source.version_tag(row)?,
+                    tag: &row.tag_name,
+                    link: &row.html_url,
+                    prerelease: row.prerelease,
+                    notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
+                })
+            }),
+            running,
+            self.page.more,
+            self.failed_refresh.is_some(),
+        )
+    }
+}
 impl Cache {
     // The cell lock coalesces cold and stale reads for this source only.
     // Check current authority even on hits, and again after a slow fetch.
@@ -267,8 +291,11 @@ impl Cache {
                 });
             }
         }
-        let error = if let Some((_, e)) = cell.failure.filter(|(until, _)| now < *until) {
-            e
+        let error = if let Some((until, e)) = cell.failure.filter(|(until, _)| now < *until) {
+            match e {
+                Failure::Quota(_) => Failure::Quota(until - now),
+                _ => e,
+            }
         } else {
             let result = fetch();
             let at = clock();
@@ -318,6 +345,7 @@ pub fn check() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(2).collect();
     if let Some((flag, rest)) = args.split_first() {
         match flag.as_str() {
+            "--batch" => return public::check(rest),
             "--installer" => return installers::check(rest),
             "--nixos" => return nixos::check(rest),
             "--msi" => return board::check(rest),
@@ -365,24 +393,7 @@ pub fn check() -> io::Result<()> {
     }
     if let Some(installed) = args.first() {
         // Operator-only evidence, never accepted as a URL or a source.
-        let running = source.running(installed, &warm.page.releases);
-        let range = source
-            .rule()
-            .range(
-                warm.page.releases.iter().filter_map(|row| {
-                    Some(release::Release {
-                        version_tag: source.version_tag(row)?,
-                        tag: &row.tag_name,
-                        link: &row.html_url,
-                        prerelease: row.prerelease,
-                        notes: row.body.as_deref().filter(|s| !s.trim().is_empty()),
-                    })
-                }),
-                running,
-                warm.page.more,
-                warm.failed_refresh.is_some(),
-            )
-            .map_err(io::Error::other)?;
+        let range = warm.range(&source, installed).map_err(io::Error::other)?;
         if range.stale || !range.running_known {
             return Err(io::Error::other("release comparison unavailable"));
         }
