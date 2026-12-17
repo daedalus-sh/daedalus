@@ -333,4 +333,299 @@ mod tests {
         s.foreign_alias = true;
         assert_eq!(s.next(), Step::Conflict);
     }
+
+    /// An in-memory gateway that carries out the planner's steps, with the
+    /// failures a real one has: an add that fails, an acknowledgement lost
+    /// after the change was made (the next snapshot is then not current
+    /// until a fresh read).
+    type A = Assignment<'static>;
+
+    struct Gateway {
+        /// Every assignment the scenario names: a planned step is mapped
+        /// back to one of them.
+        known: [A; 2],
+        routes: Vec<A>,
+        active: Option<A>,
+        verified: Option<A>,
+        current: bool,
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Fault {
+        None,
+        FailAdd,
+        LostAck,
+    }
+
+    impl Gateway {
+        fn serving(a: A, known: [A; 2]) -> Self {
+            Gateway {
+                known,
+                routes: vec![a],
+                active: Some(a),
+                verified: Some(a),
+                current: true,
+            }
+        }
+
+        fn plan(&self, desired: Desired<'static>, offers: &[Offer<'static>]) -> Step<'static> {
+            let step = Snapshot {
+                desired,
+                owned: &self.routes,
+                offers,
+                current: self.current,
+                active: self.active,
+                foreign_alias: false,
+                verified: self.verified,
+            }
+            .next();
+            let own = |x: Assignment<'_>| {
+                *self
+                    .known
+                    .iter()
+                    .find(|k| **k == x)
+                    .expect("a known assignment")
+            };
+            match step {
+                Step::Wait => Step::Wait,
+                Step::Conflict => Step::Conflict,
+                Step::Keep => Step::Keep,
+                Step::Stage(x) => Step::Stage(own(x)),
+                Step::Verify(x) => Step::Verify(own(x)),
+                Step::Activate(x) => Step::Activate(own(x)),
+                Step::Retire(x) => Step::Retire(own(x)),
+            }
+        }
+
+        fn apply(&mut self, step: Step<'static>, fault: Fault) {
+            match step {
+                Step::Stage(a) if fault != Fault::FailAdd => self.routes.push(a),
+                Step::Verify(a) => self.verified = Some(a),
+                Step::Activate(a) => self.active = Some(a),
+                Step::Retire(a) => {
+                    self.routes.retain(|r| *r != a);
+                    if self.active == Some(a) {
+                        self.active = None;
+                    }
+                    if self.verified == Some(a) {
+                        self.verified = None;
+                    }
+                }
+                _ => {}
+            }
+            self.current = fault != Fault::LostAck;
+        }
+
+        /// Plans and applies until the planner rests, `faults` taken in order
+        /// by the effects (a fresh read follows each lost acknowledgement).
+        /// After every step: the public alias never points at a machine the
+        /// operator did not assign (`assigned`), and while the desired target
+        /// is not active, a permitted prior route is never retired unless its
+        /// own machine refused it.
+        fn settle(
+            &mut self,
+            desired: Desired<'static>,
+            offers: &[Offer<'static>],
+            assigned: &[&str],
+            faults: &[Fault],
+        ) -> Vec<Step<'static>> {
+            let mut faults = faults.iter().copied();
+            let mut trace = Vec::new();
+            for _ in 0..16 {
+                let step = self.plan(desired, offers);
+                trace.push(step);
+                match step {
+                    Step::Keep | Step::Conflict => return trace,
+                    Step::Wait if self.current => return trace,
+                    Step::Wait => self.current = true,
+                    Step::Retire(r) => {
+                        let refused = offers.iter().any(|o| o.current_for(r) && !o.allowed);
+                        let replaced = matches!(desired, Desired::Serve(w) if self.active == Some(w) && r != w);
+                        let withdrawn = matches!(desired, Desired::Withdraw { .. });
+                        assert!(refused || replaced || withdrawn, "retired {r:?} early");
+                        self.apply(step, faults.next().unwrap_or(Fault::None));
+                    }
+                    _ => self.apply(step, faults.next().unwrap_or(Fault::None)),
+                }
+                if let Some(a) = self.active {
+                    assert!(assigned.contains(&a.node), "routed to unassigned {a:?}");
+                }
+            }
+            panic!("no rest: {trace:?}");
+        }
+    }
+
+    #[test]
+    fn follow_up_cases_and_manual_placement_replayed_against_a_gateway() {
+        let a = Assignment {
+            alias: "personal-chat",
+            node: "id-a",
+            model: "m",
+            revision: 1,
+            gateway: Some("gw"),
+        };
+        let b = Assignment {
+            node: "id-b",
+            revision: 2,
+            ..a
+        };
+        let offer = |node, revision| Offer {
+            node,
+            model: "m",
+            revision,
+            fresh: true,
+            allowed: true,
+            ready: true,
+            origin: Origin::Unknown,
+        };
+        let (a1, b1, b2, a2) = (
+            offer("id-a", 1),
+            offer("id-b", 1),
+            offer("id-b", 2),
+            offer("id-a", 2),
+        );
+        let only_a = ["id-a"];
+
+        // Follow-up case 1: the same alias offered by A and B. The 5ea25483
+        // gateway produced A, then A and B when A fell silent, then A. Here:
+        // A, still only A while A is silent (sleep keeps the assignment and
+        // sends nothing to B), A again when it returns.
+        let mut gw = Gateway::serving(a, [a, b]);
+        let desired = Desired::Serve(a);
+        assert_eq!(gw.settle(desired, &[a1, b1], &only_a, &[]), [Step::Keep]);
+        let asleep = Offer { fresh: false, ..a1 };
+        for offers in [&[b1][..], &[asleep, b1][..], &[b1, asleep][..]] {
+            assert_eq!(gw.settle(desired, offers, &only_a, &[]), [Step::Wait]);
+            assert_eq!(gw.routes, [a]);
+            assert_eq!(gw.active, Some(a));
+        }
+        assert_eq!(gw.settle(desired, &[b1, a1], &only_a, &[]), [Step::Keep]);
+        assert_eq!(gw.routes, [a]);
+
+        // Duplicate offers: two current reports for the assigned machine are
+        // a conflict, never a choice, and change nothing.
+        assert_eq!(
+            gw.settle(desired, &[a1, a1, b1], &only_a, &[]),
+            [Step::Conflict]
+        );
+        assert_eq!(gw.routes, [a]);
+
+        // Follow-up case 2: the 5ea25483 gateway removed the prior route
+        // before adding the new one, and a failed add left zero routes.
+        // Here the operator moves the name to B; the add fails twice and an
+        // acknowledgement is lost; A serves throughout, and is retired only
+        // once B is verified and active.
+        let ab = ["id-a", "id-b"];
+        let desired = Desired::Serve(b);
+        let offers = [a1, b2];
+        let trace = gw.settle(desired, &offers, &ab, &[Fault::FailAdd]);
+        assert_eq!(
+            trace,
+            [
+                Step::Stage(b),
+                Step::Stage(b),
+                Step::Verify(b),
+                Step::Activate(b),
+                Step::Retire(a),
+                Step::Keep
+            ]
+        );
+        assert_eq!((gw.routes.as_slice(), gw.active), (&[b][..], Some(b)));
+        let mut gw = Gateway::serving(a, [a, b]);
+        let trace = gw.settle(
+            desired,
+            &offers,
+            &ab,
+            &[
+                Fault::FailAdd,
+                Fault::FailAdd,
+                Fault::None,
+                Fault::None,
+                Fault::LostAck,
+            ],
+        );
+        assert_eq!(
+            trace,
+            [
+                Step::Stage(b),
+                Step::Stage(b),
+                Step::Stage(b),
+                Step::Verify(b),
+                Step::Activate(b),
+                Step::Wait,
+                Step::Retire(a),
+                Step::Keep
+            ]
+        );
+        // B not ready yet: staged privately at most, the alias stays on A.
+        let mut gw = Gateway::serving(a, [a, b]);
+        let unready = [a1, Offer { ready: false, ..b2 }];
+        assert_eq!(gw.settle(desired, &unready, &ab, &[]), [Step::Wait]);
+        assert_eq!((gw.routes.as_slice(), gw.active), (&[a][..], Some(a)));
+
+        // Late reconnect: A comes back after the move, even reporting the
+        // revision it was assigned at or claiming the new one. A late
+        // report cannot undo the move.
+        let mut gw = Gateway::serving(b, [a, b]);
+        for offers in [&[a1, b2][..], &[b2, a1][..], &[a2, b2][..]] {
+            assert_eq!(gw.settle(desired, offers, &ab, &[]), [Step::Keep]);
+            assert_eq!((gw.routes.as_slice(), gw.active), (&[b][..], Some(b)));
+        }
+
+        // Local refusal: B declines. Stop using B, and recovery does not
+        // restore A, which is no longer assigned, however ready it is.
+        let refused = Offer {
+            allowed: false,
+            ..b2
+        };
+        assert_eq!(
+            gw.settle(desired, &[a1, refused], &ab, &[]),
+            [Step::Retire(b), Step::Wait]
+        );
+        assert_eq!((gw.routes.as_slice(), gw.active), (&[][..], None));
+        assert_eq!(
+            gw.settle(desired, &[a1, a2, refused], &ab, &[]),
+            [Step::Wait]
+        );
+        assert!(gw.routes.is_empty());
+        // B allows it again: back on B, never on A.
+        assert_eq!(
+            gw.settle(desired, &[a1, b2], &ab, &[]),
+            [
+                Step::Stage(b),
+                Step::Verify(b),
+                Step::Activate(b),
+                Step::Keep
+            ]
+        );
+
+        // A refusal by the serving machine while the move is under way:
+        // the refused route goes at once, even before B is ready.
+        let mut gw = Gateway::serving(a, [a, b]);
+        let declined = [
+            Offer {
+                allowed: false,
+                ..a1
+            },
+            Offer { ready: false, ..b2 },
+        ];
+        assert_eq!(
+            gw.settle(desired, &declined, &ab, &[]),
+            [Step::Retire(a), Step::Wait]
+        );
+
+        // The operator withdraws the service: retired, and never restored.
+        let mut gw = Gateway::serving(b, [a, b]);
+        let withdraw = Desired::Withdraw {
+            gateway: "gw",
+            alias: "personal-chat",
+            revision: 3,
+        };
+        assert_eq!(
+            gw.settle(withdraw, &[a1, b2], &ab, &[]),
+            [Step::Retire(b), Step::Keep]
+        );
+        assert_eq!(gw.settle(withdraw, &[a1, b2], &ab, &[]), [Step::Keep]);
+        assert!(gw.routes.is_empty() && gw.active.is_none());
+    }
 }
