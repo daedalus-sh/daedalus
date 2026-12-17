@@ -96,6 +96,7 @@ const HANDLERS: &[(&str, Handler)] = &[
         "machines.accessory_system",
         super::nodes::accessory_system_entry,
     ),
+    ("nodes.provider_models", super::nodes::provider_models_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

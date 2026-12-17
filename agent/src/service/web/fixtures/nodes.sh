@@ -6,7 +6,13 @@
 #   machines.machine_nodes  `listNodes` (lib/repo/nodes.ts), approved only;
 #   machine.list            `loadMachines` (lib/dashboard/machines.ts);
 #   claude.node_claude      `loadNodeClaude` (lib/dashboard/node-claude.ts);
-#   nodes.nodes_change      `nodesChange` (host/apply-flow.ts).
+#   nodes.nodes_change      `nodesChange` (host/apply-flow.ts);
+#   machine.report          `loadNodeSystem` (lib/dashboard/node-system.ts);
+#   machines.accessory_system  `loadAccessorySystem`
+#                           (lib/dashboard/accessory-system.ts), the feed
+#                           reader's replies canned and recorded per case;
+#   nodes.provider_models   `fetchProviderModelsFn` (server/nodes.ts), its
+#                           validator and handler called as they are.
 #
 # The rows are written here once as PostgreSQL's `to_jsonb` text (the
 # images the history mirror keeps); the database is played from them the
@@ -59,6 +65,16 @@ export const macosReleases = async (os_version, model) => globalThis.__vendor({ 
     './ios-releases': `export * from 'file:///w/app/src/lib/dashboard/ios-releases.ts'
 export const iosReleases = async (os, os_version, model) => globalThis.__vendor({ feed: 'apple', os, os_version, model })`,
   },
+  // A server function is its validator and its handler, called as they are.
+  '/server/nodes.ts': {
+    './fn': `const fn = { validator: (v) => ({ handler: (h) => ({ v, h }) }), handler: (h) => ({ v: (x) => x, h }) }
+export const readFn = fn, adminFn = fn, publicFn = fn`,
+  },
+  // Vite's module list, which no read here consults.
+  '/lib/contract/fields.ts': { '../modules/registry': 'export const isModuleId=()=>false' },
+  '/host/providers/fleet.ts': {
+    '../contract/domains/network': 'export const networkFacts=async()=>({lanDomain:globalThis.__lanDomain})',
+  },
 }
 registerHooks({
   resolve(id, ctx, next) {
@@ -79,6 +95,7 @@ const { loadNodeClaude } = await import('/w/app/src/lib/dashboard/node-claude.ts
 const { nodesChange } = await import('/w/app/src/host/apply-flow.ts')
 const { loadNodeSystem } = await import('/w/app/src/lib/dashboard/node-system.ts')
 const { loadAccessorySystem } = await import('/w/app/src/lib/dashboard/accessory-system.ts')
+const { fetchProviderModelsFn } = await import('/w/app/src/server/nodes.ts')
 console.error = () => {}
 console.warn = () => {}
 const requestId = '7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51'
@@ -118,7 +135,7 @@ const rows = [
     first_seen_at: '2026-10-01T08:00:00.123456+00:00', last_seen_at: '2026-12-16T22:10:05.999999+00:00',
     approved_at: '2026-10-01T08:05:00.5+00:00',
     policy: { name: 'gaming-pc', displayName: '  Gaming PC ', santree: true, '10': 'x', '2': 'y',
-      providers: { lemonade: { port: 13305, offer: true, models: { 'Qwen3-8B': { alias: 'chat' } } } } },
+      providers: { lemonade: { port: 13305, offer: true, models: { 'Qwen3-8B': { alias: 'chat' }, Kokoro: { offer: false, mode: 'chat' }, 'SD-Turbo': { alias: null, offer: 'x' }, SystemOne: 7, 'bge-reranker': { mode: null, offer: null } } } } },
     policy_changed_by: 'admin@example.test', policy_changed_at: '2026-11-02T09:00:00+00:00',
   },
   {
@@ -595,6 +612,70 @@ for (const [name, c] of Object.entries(systemCases)) {
     op: c.op, name, input: c.input, answers: c.answers, boards: c.boards ?? {}, vendor: asked,
     reply: failed ? null : reply(value),
   })
+}
+
+// ── nodes.provider_models ────────────────────────────────────────────────
+// The controller's providers document, as the fixture's report with what
+// each case changes. A received_at in the future is never stale on either
+// clock; one long past is stale on both (the minutes are each side's own).
+const fxProviders = fx('nodes.providers')
+const fxReport = fxProviders.providers[0]
+const report = (o: Record<string, unknown> = {}) => ({ ...fxReport, ...o })
+const providers = (id: string, o: Record<string, unknown>) =>
+  ({ ok: JSON.stringify({ ...fxProviders, id, received_at: '2999-01-01T00:00:00Z', ...o }) })
+const catalog = [
+  { id: 'Qwen3-8B', labels: ['tool-calling', 'vision'], downloaded: true, size_gb: 5.25, recipe: 'llamacpp' },
+  { id: 'Gemma-4-12b-it-GGUF', labels: ['reasoning'], downloaded: false, size_gb: null, recipe: null },
+  { id: 'nomic-embed-text-v2-moe-GGUF', labels: ['embeddings'], downloaded: true, size_gb: 0.5, recipe: 'llamacpp' },
+  { id: 'Whisper-Large-v3', labels: ['transcription'], downloaded: true, size_gb: 1, recipe: 'whispercpp' },
+  { id: 'Kokoro', labels: ['tts'], downloaded: true, size_gb: 0.3, recipe: 'kokoro' },
+  { id: 'SD-Turbo', labels: ['image', 'edit'], downloaded: true, size_gb: 2, recipe: 'sd-cpp' },
+  { id: 'Flux-Kontext', labels: ['edit'], downloaded: true, size_gb: 2, recipe: 'sd-cpp' },
+  { id: 'bge-reranker', labels: ['reranking'], downloaded: true, size_gb: 0.2, recipe: 'llamacpp' },
+  { id: 'SystemOne', labels: ['systemone', 'classification'], downloaded: true, size_gb: 0.1, recipe: 'flm' },
+]
+const loaded = [{ id: 'Qwen3-8B', device: 'gpu', max_context: 32768, pinned: false }]
+const lemonade = (o: Record<string, unknown> = {}) => report({ models: catalog, loaded, ...o })
+const modelCases: Record<string, { input: unknown; answers: Answers }> = {
+  serving: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [report({ kind: 'unknown' }), lemonade({ error: 'one model failed to load' })] }) } },
+  noPolicy: { input: { id: ids[1], kind: 'lemonade', extra: 1 }, answers: { 'nodes.providers': providers(ids[1], { providers: [lemonade()], received_at: null }) } },
+  oddPolicy: { input: { id: ids[4], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[4], { providers: [lemonade()] }) } },
+  offline: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { connected: false, providers: [lemonade()] }) } },
+  stale: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [lemonade()], received_at: '2020-01-01T00:00:00Z' }) } },
+  stopped: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [lemonade({ running: false, error: null })] }) } },
+  stoppedSaying: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [lemonade({ running: false, error: 'crashed' })] }) } },
+  noCatalog: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [lemonade({ models: null, error: null })] }) } },
+  noReport: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: null }) } },
+  noneOfKind: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': providers(ids[0], { providers: [report({ kind: 'unknown' })] }) } },
+  unasked: { input: { id: ids[0], kind: 'lemonade' }, answers: { 'nodes.providers': { err: ['busy', 'too many requests'] } } },
+  subgen: { input: { id: ids[0], kind: 'subgen' }, answers: {} },
+  phone: { input: { id: ids[3], kind: 'lemonade' }, answers: {} },
+  revoked: { input: { id: ids[2], kind: 'lemonade' }, answers: {} },
+  noRow: { input: { id: 'abcdefabcdefabcd', kind: 'lemonade' }, answers: {} },
+  badKind: { input: { id: ids[0], kind: 'ollama' }, answers: {} },
+  badId: { input: { id: 'ABCDEF', kind: 'lemonade' }, answers: {} },
+  notAnObject: { input: [ids[0]], answers: {} },
+}
+g.__lanDomain = 'lan'
+for (const [name, c] of Object.entries(modelCases)) {
+  const context = {
+    ctx: async () => ({
+      controller: controller(c.answers),
+      modules: { enabled: () => true },
+      store: { read: async () => ({ subgen: { offer: true } }) },
+      hosts: { service: (s: string) => `http://${s}:9000` },
+      site: { baseDomain: 'example.test' },
+    }),
+  }
+  const fn = fetchProviderModelsFn as unknown as { v: (x: unknown) => unknown; h: (a: unknown) => Promise<unknown> }
+  let value: unknown
+  let failed = false
+  try {
+    value = await fn.h({ data: fn.v(c.input), context })
+  } catch {
+    failed = true
+  }
+  cases.push({ op: 'nodes.provider_models', name, input: c.input, answers: c.answers, reply: failed ? null : reply(value) })
 }
 
 // Names as localeCompare orders them (ICU root), for the collation the

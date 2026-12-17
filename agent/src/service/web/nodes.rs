@@ -24,6 +24,7 @@
 //! change that names several machines can come in another order. Node keeps
 //! the last good copy of an export it later cannot decode; here such a file
 //! is read as Node reads it the first time (as `feeds.rs`).
+mod models;
 mod system;
 
 use super::feeds::snapshot;
@@ -1234,6 +1235,9 @@ pub(super) fn machine_report_entry(ctx: &super::operations::Context, v: Value) -
 pub(super) fn accessory_system_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
     Box::pin(async move { system::accessory_system(&Env::of(ctx), v).await })
 }
+pub(super) fn provider_models_entry(ctx: &super::operations::Context, v: Value) -> Entry<'_> {
+    Box::pin(async move { models::provider_models(&Env::of(ctx), v).await })
+}
 
 // ── what each side answers from its own source ─────────────────────────────
 
@@ -1259,9 +1263,29 @@ pub(super) fn accessory_system_entry(ctx: &super::operations::Context, v: Value)
 ///   `machines.accessory_system` `accessory`): the moment of the read when
 ///   the phone's sample does not say when the watch was read.
 ///
+/// - `nodes.provider_models` `error`, when both say a connected machine's
+///   agent has not reported for some minutes: the minutes are counted on
+///   each side's clock.
+///
 /// The ids whose replies hold them, and the keys masked to null before the
 /// two replies are compared whole.
 pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    if id == "nodes.provider_models" {
+        const SILENT: &str = "its agent has not reported for ";
+        let masked = |body: &[u8]| -> Option<String> {
+            let mut v = parse(std::str::from_utf8(body).ok()?)?;
+            let J::Obj(f) = &mut v else { return None };
+            let (_, value) = f.iter_mut().find(|(k, _)| *k == s16("value"))?;
+            let J::Obj(f) = value else { return None };
+            let (_, error) = f.iter_mut().find(|(k, _)| *k == s16("error"))?;
+            match error {
+                J::Str(s) if String::from_utf16_lossy(s).starts_with(SILENT) => *error = J::Null,
+                _ => return None,
+            }
+            Some(stringify(Some(&v)))
+        };
+        return matches!((masked(rust), masked(legacy)), (Some(a), Some(b)) if a == b);
+    }
     let paths: &[&[&str]] = match id {
         "machine.report" => &[
             &["node", "lastSeenAgo"],
@@ -1395,6 +1419,7 @@ mod tests {
                 ApiRequest::NodesGet(g) => ("nodes.get", Some(g.id.clone())),
                 ApiRequest::NodesClaude(n) => ("nodes.claude", Some(n.id.clone())),
                 ApiRequest::NodesClaudeRoster(n) => ("nodes.claude_roster", Some(n.id.clone())),
+                ApiRequest::NodesProviders(n) => ("nodes.providers", Some(n.id.clone())),
                 other => panic!("an unexpected call: {other:?}"),
             };
             let Some(a) = answers.get(method) else {
@@ -1453,7 +1478,7 @@ mod tests {
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();
 
         let cases = f["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 49);
+        assert_eq!(cases.len(), 67);
         for (n, case) in cases.iter().enumerate() {
             let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
             let root = dir.join(format!("case-{n}"));
@@ -1507,6 +1532,7 @@ mod tests {
                         "nodes.nodes_change" => nodes_change(&env, input).await,
                         "machine.report" => system::machine_report(&env, input).await,
                         "machines.accessory_system" => system::accessory_system(&env, input).await,
+                        "nodes.provider_models" => models::provider_models(&env, input).await,
                         other => panic!("{other}"),
                     }
                 })
