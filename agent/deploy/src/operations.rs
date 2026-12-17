@@ -115,14 +115,14 @@ pub const SURFACE: &[Op] = &[
     op(
         "builds.retry_report",
         Write,
-        Partial,
-        "actions::retry_report_target; the GitHub write is a host effect",
+        Decided,
+        "actions::retry_report (the GitHub write is report.rs through the host)",
     ),
     op(
         "builds.set_build_settings",
         Write,
-        Validated,
-        "registry::validate_build_settings",
+        Decided,
+        "actions::set_build_settings",
     ),
     op(
         "deploy.trigger",

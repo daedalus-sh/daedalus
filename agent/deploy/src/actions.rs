@@ -224,3 +224,85 @@ pub fn retry_report_target<'a>(
         Some(r) => Ok(Some(r)),
     }
 }
+
+/// What Set build settings reads and writes.
+pub trait BuildSettingsHost {
+    /// `(managedInNix, sourceMode)` of the app, or None for no such app.
+    fn app(&mut self, name: &str) -> Option<(bool, String)>;
+    fn update(&mut self, app: &str, patch: &crate::registry::BuildSettingsPatch);
+    fn log(&mut self, line: &str);
+}
+
+/// `setBuildSettingsFn`. The outer Err is the validator's throw; the inner
+/// result is the page's `{ok, reason}`.
+pub fn set_build_settings(
+    host: &mut dyn BuildSettingsHost,
+    actor: &str,
+    input: &crate::registry::Ordered,
+) -> Result<Result<(), String>, String> {
+    let as_value = serde_json::Value::Object(input.0.iter().cloned().collect());
+    let (app, patch) = crate::registry::validate_build_settings(&as_value)?;
+    let Some((managed, source)) = host.app(&app) else {
+        return Ok(Err(format!("No app named {app}.")));
+    };
+    if managed || source == "local" {
+        return Ok(Err(format!(
+            "{app} runs its working tree; it has no builds to set."
+        )));
+    }
+    host.update(&app, &patch);
+    // `Object.keys(patch)`: the request's own order.
+    let keys: Vec<&str> = input
+        .0
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| *k != "app")
+        .collect();
+    host.log(&format!(
+        "[builds] {actor} set {} on {app}",
+        keys.join(", ")
+    ));
+    Ok(Ok(()))
+}
+
+/// The reporter's failure record for a build.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ReportFailure {
+    pub kind: String,
+    pub status: Option<u16>,
+}
+
+pub trait RetryReportHost {
+    fn build(&mut self, id: &str) -> Option<BuildRow>;
+    /// `retryReport`: clear the failure record and report again.
+    fn retry_report(&mut self, id: &str);
+    fn report_failure(&mut self, id: &str) -> Option<ReportFailure>;
+    fn log(&mut self, line: &str);
+}
+
+/// `retryReportFn`: Ok when the build is reported now (or already was).
+pub fn retry_report(
+    host: &mut dyn RetryReportHost,
+    actor: &str,
+    app: &str,
+    id: &str,
+) -> Result<(), String> {
+    let row = host.build(id);
+    let Some(row) = retry_report_target(row.as_ref(), app)? else {
+        return Ok(());
+    };
+    let (sha, id) = (row.sha.clone(), row.id.clone());
+    host.retry_report(&id);
+    host.log(&format!(
+        "[builds] {actor} retried the GitHub report of {app}@{} ({id})",
+        &sha[..sha.len().min(7)]
+    ));
+    match host.report_failure(&id) {
+        None => Ok(()),
+        Some(f) => Err(format!(
+            "GitHub refused it again: {}{}.",
+            f.kind,
+            f.status.map_or(String::new(), |s| format!(" (HTTP {s})"))
+        )),
+    }
+}
