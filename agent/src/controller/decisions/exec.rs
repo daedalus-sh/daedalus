@@ -261,6 +261,7 @@ pub fn run(
     })
 }
 
+pub mod mirror;
 pub mod routes;
 #[cfg(test)]
 mod tests;

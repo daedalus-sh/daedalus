@@ -1,0 +1,205 @@
+//! 6.3.4, dormant: Postgres's side of the machines handoff. While Rust owns
+//! the family, its journal feeds `nodes` in order as a passive copy until
+//! 6.3.5; the way back hands Node that copy at the latest checkpoint.
+//!
+//! Every write is a whole row, so replaying a batch is harmless and a lost
+//! answer is simply sent again; the checkpoint moves only after Postgres
+//! committed, and only to the next batch (a gap or a duplicate is refused
+//! by the store). Equality is Postgres's own: the registry's images are
+//! sent as JSON, typed through `nodes`'s row type, and compared row by row
+//! with the table, so a timestamp's spelling never decides it.
+//!
+//! The order of a handoff, both ways: the dispatch already sends machine
+//! writes to the new owner (which refuses them until it owns the family),
+//! the old owner is paused, the copy is read or caught up, the two are
+//! compared, then the transfer and the resume.
+use anyhow::{ensure, Context, Result};
+use daedalus_store::{
+    ownership::{
+        machines::{Entry, Image},
+        Executor, Fence,
+    },
+    Store,
+};
+use serde_json::Value;
+
+/// One SQL script in, one text value per line out.
+pub trait Sql {
+    fn run(&mut self, script: &str) -> Result<Vec<String>>;
+}
+
+/// Every row of `nodes`, in one read-only snapshot.
+pub const READ: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT to_jsonb(n)::text FROM nodes n ORDER BY id;
+COMMIT;";
+
+fn ident(k: &str) -> Result<String> {
+    ensure!(
+        !k.is_empty()
+            && k.len() <= 63
+            && k.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+            && k.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+        "not a column name: {k}"
+    );
+    Ok(format!("\"{k}\""))
+}
+
+/// A string literal (standard_conforming_strings, Postgres's default).
+fn literal(s: &str) -> Result<String> {
+    ensure!(!s.contains('\0'), "a NUL in a value");
+    Ok(format!("'{}'", s.replace('\'', "''")))
+}
+
+/// The rows `READ` printed.
+pub fn rows(lines: &[String]) -> Result<Vec<Image>> {
+    lines
+        .iter()
+        .filter(|l| !l.is_empty())
+        .map(|l| match serde_json::from_str(l)? {
+            Value::Object(m) => Ok(m),
+            _ => anyhow::bail!("a row that is not an object"),
+        })
+        .collect()
+}
+
+/// One batch of the journal as one transaction.
+pub fn batch(entries: &[Entry]) -> Result<String> {
+    let mut sql = String::from("BEGIN;\nSET LOCAL statement_timeout='10s';\n");
+    for (_, id, image) in entries {
+        match image {
+            Some(image) => {
+                let set = image
+                    .keys()
+                    .filter(|k| *k != "id")
+                    .map(|k| ident(k).map(|c| format!("{c}=EXCLUDED.{c}")))
+                    .collect::<Result<Vec<_>>>()?;
+                ensure!(!set.is_empty(), "{id}: an image with no columns");
+                sql.push_str(&format!(
+                    "INSERT INTO nodes SELECT * FROM jsonb_populate_record(NULL::nodes,{}::jsonb) ON CONFLICT (id) DO UPDATE SET {};\n",
+                    literal(&serde_json::to_string(image)?)?,
+                    set.join(",")
+                ));
+            }
+            None => sql.push_str(&format!("DELETE FROM nodes WHERE id={};\n", literal(id)?)),
+        }
+    }
+    sql.push_str("COMMIT;\n");
+    Ok(sql)
+}
+
+/// How many rows of `nodes` differ from these images, typed by Postgres.
+pub fn differences(images: &[Image]) -> Result<String> {
+    let all = literal(&serde_json::to_string(images)?)?;
+    Ok(format!(
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT count(*) FROM nodes n FULL JOIN (
+  SELECT r.* FROM jsonb_array_elements({all}::jsonb) e, jsonb_populate_record(NULL::nodes,e) r
+) x USING (id)
+WHERE n.id IS NULL OR x.id IS NULL OR to_jsonb(n) <> to_jsonb(x);
+COMMIT;"
+    ))
+}
+
+fn equal(sql: &mut dyn Sql, images: &[Image]) -> Result<()> {
+    let out = sql.run(&differences(images)?)?;
+    let n: i64 = out
+        .iter()
+        .find(|l| !l.is_empty())
+        .context("no count")?
+        .trim()
+        .parse()?;
+    ensure!(n == 0, "{n} rows of nodes differ from the registry");
+    Ok(())
+}
+
+/// Send what Postgres has not acknowledged, at most `limit` entries; how
+/// many went. An error leaves the checkpoint where it was.
+pub fn push(store: &mut Store, sql: &mut dyn Sql, limit: u32) -> Result<usize> {
+    let (acked, _) = store.mirror_position()?;
+    let entries = store.machine_journal(acked, limit)?;
+    let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
+        return Ok(0);
+    };
+    sql.run(&batch(&entries)?)?;
+    store.ack_mirror(first.0, last.0)?;
+    Ok(entries.len())
+}
+
+/// Node to Rust: under the paused legacy owner, the registry becomes the
+/// table as one snapshot reads it, checked equal by Postgres, then Rust
+/// owns the family. Answers the Rust fence.
+pub fn to_rust<'a>(store: &mut Store, legacy: Fence<'a>, sql: &mut dyn Sql) -> Result<Fence<'a>> {
+    ensure!(legacy.executor == Executor::Legacy, "not the legacy owner");
+    store.pause(legacy)?;
+    let images = rows(&sql.run(READ)?)?;
+    let sum = store.import_machines(legacy, &images)?;
+    equal(sql, &store.machines()?)?;
+    let rust = store.transfer(legacy, Executor::Rust, &sum, &sum)?;
+    store.resume(rust, &sum)?;
+    Ok(rust)
+}
+
+/// The way back: Rust paused, the copy caught up and checked equal by
+/// Postgres, then Node owns the family again. Answers the legacy fence.
+pub fn to_node<'a>(store: &mut Store, rust: Fence<'a>, sql: &mut dyn Sql) -> Result<Fence<'a>> {
+    ensure!(rust.executor == Executor::Rust, "not the Rust owner");
+    store.pause(rust)?;
+    while push(store, sql, 256)? > 0 {}
+    let sum = store.machines_handback(rust)?;
+    equal(sql, &store.machines()?)?;
+    let legacy = store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    store.resume(legacy, &sum)?;
+    Ok(legacy)
+}
+
+/// `psql` as a child, the script on stdin, its password in a pgpass file
+/// only the child sees.
+pub struct Psql {
+    pub bin: std::path::PathBuf,
+    pub dsn: String,
+    pub passfile: std::path::PathBuf,
+}
+
+impl Sql for Psql {
+    fn run(&mut self, script: &str) -> Result<Vec<String>> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(&self.bin)
+            .args([
+                "--no-psqlrc",
+                "--no-password",
+                "--quiet",
+                "--no-align",
+                "--tuples-only",
+                "--set=ON_ERROR_STOP=1",
+                "--dbname",
+                &self.dsn,
+            ])
+            .env_clear()
+            .env("PGPASSFILE", &self.passfile)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .context("starting psql")?;
+        child
+            .stdin
+            .take()
+            .context("psql stdin")?
+            .write_all(script.as_bytes())?;
+        let out = child.wait_with_output()?;
+        ensure!(out.status.success(), "psql failed: {}", out.status);
+        Ok(String::from_utf8(out.stdout)?
+            .lines()
+            .map(str::to_owned)
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests;

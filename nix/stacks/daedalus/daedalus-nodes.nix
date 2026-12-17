@@ -140,6 +140,29 @@ let
     };
     text = builtins.readFile ./assets/history-capture.sh;
   };
+
+  # Who owns the machines (wave 6.3.4, the option below). At `rust` the
+  # controller's store is the authority and `nodes` its passive copy, fed
+  # with a role of its own that may write that table alone.
+  machinesRust = config.fleet.daedalus.machinesOwner == "rust";
+  machinesRole = "daedalus_machines";
+  machinesDir = "${config.fleet.machineState}/controller-machines";
+  machinesPassFile = "${machinesDir}/pgpass";
+  machinesWriter = pkgs.writeShellApplication {
+    name = "daedalus-machines-writer";
+    runtimeInputs = [
+      pkgs.podman
+      pkgs.coreutils
+      pkgs.gnugrep
+    ];
+    runtimeEnv = {
+      MODE = if machinesRust then "install" else "remove";
+      DB = "daedalus";
+      ROLE = machinesRole;
+      PASSFILE = machinesPassFile;
+    };
+    text = builtins.readFile ./assets/machines-writer.sh;
+  };
 in
 
 {
@@ -152,6 +175,24 @@ in
       a passive copy of that history in the controller's store, compared
       with the source at its checkpoint. Postgres stays the authority. Off
       removes the capture.
+    '';
+  };
+
+  options.fleet.daedalus.machinesOwner = lib.mkOption {
+    type = lib.types.enum [
+      "node"
+      "rust"
+    ];
+    default = "node";
+    description = ''
+      Who owns the machines (Daedalus 1.0 wave 6.3.4). `node`: the app's
+      `nodes` table is the authority, as before. `rust`: the controller's
+      store is, its writes journalled in order into `nodes` as a passive copy
+      (through the `daedalus_machines` role, which may write that table
+      alone) until 6.3.5; back to `node` reverses the handoff at the latest
+      checkpoint. Needs `nodesWriter = "core"`. Run the wave's preflight
+      (runner queue empty, no install running) before either move.
+      `node_tokens` and `node_tunnels` stay the app's until 6.4.3.
     '';
   };
 
@@ -174,6 +215,70 @@ in
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
+      # Wave 6.3.4's writer role, converged both ways like the capture: at
+      # `node` (the default) it removes the role's login, a no-op until
+      # the switch was ever on.
+      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
+        assertions = [
+          {
+            assertion = machinesRust -> writer == "core";
+            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.nodesWriter = \"core\": an Apply must not render nodes.json from the passive copy.";
+          }
+        ];
+        systemd.services.daedalus-machines-writer = {
+          description = "Converge the role the controller writes the machines' copy with";
+          requires = [ "podman-pg.service" ];
+          after = [
+            "podman-pg.service"
+            "state-paths.service"
+            "app-db-daedalus-bootstrap.service"
+            "podman-app-daedalus.service"
+          ];
+          wantedBy = [
+            "multi-user.target"
+            "podman-pg.service"
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            User = config.fleet.operator.user;
+            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+            ExecStart = lib.getExe machinesWriter;
+            Restart = "on-failure";
+            RestartSec = "15s";
+          };
+          unitConfig.StartLimitIntervalSec = 0;
+        };
+        fleet.statePaths.${machinesDir}.mode = "0700";
+        fleet.monitoredJobs.daedalus-machines-writer = { };
+        fleet.daedalus.viewer.units = [ "daedalus-machines-writer" ];
+      })
+
+      # The controller's half, at `rust` only: who owns the machines, and
+      # the psql child that feeds the copy (the history mirror's TLS door).
+      (lib.mkIf (machinesRust && config.fleet.modules.app-db.enable && historyDb != null) {
+        systemd.services.daedalus-controller = {
+          wants = [ "daedalus-machines-writer.service" ];
+          after = [ "daedalus-machines-writer.service" ];
+          environment = {
+            DAEDALUS_MACHINES_OWNER = "rust";
+            DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
+            DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
+            DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [
+              "host=postgres.${config.fleet.baseDomain}"
+              "port=5432"
+              "dbname=daedalus"
+              "user=${machinesRole}"
+              "sslmode=verify-full"
+              "sslnegotiation=direct"
+              "sslrootcert=${config.security.pki.caBundle}"
+              "connect_timeout=10"
+              "application_name=daedalus-machines"
+            ];
+          };
+        };
+      })
+
       (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
         assertions = [
           {
