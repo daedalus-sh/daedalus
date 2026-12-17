@@ -1,6 +1,7 @@
 //! Public game feeds. No update authority. The supplied reader must enforce a
 //! total deadline, response limit, no redirects and no credentials. A partial
 //! snapshot cannot establish freshness or a complete changelog.
+use super::entities;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -248,26 +249,6 @@ fn mojang_notes(
     Some(out)
 }
 
-// Decode once, for text nodes only.
-fn entities(s: &str) -> String {
-    let mut parts = s.split('&');
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let (ch, tail) = match part.split_once(';') {
-            Some(("amp", tail)) => ('&', tail),
-            Some(("lt", tail)) => ('<', tail),
-            Some(("gt", tail)) => ('>', tail),
-            Some(("quot", tail)) => ('"', tail),
-            Some(("#39", tail)) => ('\'', tail),
-            Some(("nbsp", tail)) => (' ', tail),
-            Some(("#8212", tail)) => ('—', tail),
-            _ => ('&', part),
-        };
-        out.push(ch);
-        out.push_str(tail);
-    }
-    out
-}
 fn plain(s: &str) -> String {
     entities(s).split_whitespace().collect::<Vec<_>>().join(" ")
 }

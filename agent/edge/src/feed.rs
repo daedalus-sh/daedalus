@@ -15,9 +15,13 @@ const FRESH: u64 = 180;
 const STALE: u64 = 3600;
 
 mod apple;
+mod board;
 mod browser;
 mod catalog;
 mod games;
+mod installers;
+mod nixos;
+mod postgres;
 use catalog::{source, valid_repo, Source, GARAGE};
 
 #[derive(Debug, Deserialize)]
@@ -312,14 +316,17 @@ impl Cache {
 
 pub fn check() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(2).collect();
-    if args.first().is_some_and(|a| a == "--game") {
-        return game_check(&args[1..]);
-    }
-    if args.first().is_some_and(|a| a == "--browsers") {
-        return browser::check(&args[1..]);
-    }
-    if args.first().is_some_and(|a| a == "--apple") {
-        return apple::check(&args[1..]);
+    if let Some((flag, rest)) = args.split_first() {
+        match flag.as_str() {
+            "--installer" => return installers::check(rest),
+            "--nixos" => return nixos::check(rest),
+            "--msi" => return board::check(rest),
+            "--postgres" => return postgres::check(rest),
+            "--game" => return game_check(rest),
+            "--browsers" => return browser::check(rest),
+            "--apple" => return apple::check(rest),
+            _ => {}
+        }
     }
     let (component, args) = match args.as_slice() {
         [flag, id, rest @ ..] if flag == "--component" => (id.as_str(), rest),
@@ -434,4 +441,24 @@ fn game_check(args: &[String]) -> io::Result<()> {
     .ok_or_else(|| io::Error::other("game release unavailable"))?;
     println!("{result}");
     Ok(())
+}
+// Decode once, for text nodes only.
+fn entities(s: &str) -> String {
+    let mut parts = s.split('&');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (ch, tail) = match part.split_once(';') {
+            Some(("amp", tail)) => ('&', tail),
+            Some(("lt", tail)) => ('<', tail),
+            Some(("gt", tail)) => ('>', tail),
+            Some(("quot", tail)) => ('"', tail),
+            Some(("#39", tail)) => ('\'', tail),
+            Some(("nbsp", tail)) => (' ', tail),
+            Some(("#8212", tail)) => ('—', tail),
+            _ => ('&', part),
+        };
+        out.push(ch);
+        out.push_str(tail);
+    }
+    out
 }

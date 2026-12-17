@@ -715,8 +715,10 @@ name = "daedalus-edge"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "crc32fast",
  "daedalus-edge-protocol",
  "daedalus-queries",
+ "flate2",
  "http-body-util",
  "hyper",
  "hyper-util",
