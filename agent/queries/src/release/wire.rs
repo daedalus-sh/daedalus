@@ -112,6 +112,18 @@ pub enum VendorQuery {
         /// The controller's UTC offset in minutes, for `expiresOn`'s local day.
         offset_minutes: i32,
     },
+    /// `worthOf(patch)` (`app/src/core/league/catalogue.ts`): what each
+    /// purchasable Summoner's Rift item costs in full, from Data Dragon's list
+    /// for the client's patch (the newest without one) in `locale`:
+    /// `{version, totals: [[id, total], …]}`, no reply when Data Dragon gave none.
+    League {
+        patch: Option<String>,
+        locale: String,
+    },
+    /// `names()`'s fetched half (`app/src/core/aoe/catalogue.ts`): the
+    /// SiegeEngineers datasets as the tables `parseNames` reads, with `whole`
+    /// false when the reference data or the tree did not answer.
+    Aoe,
     /// `resolvePublic(name)` (`network/data/wireguard.ts`): the name's first
     /// A record as 1.1.1.1 answers it over HTTPS, `{ip, ttl}`, both `null`
     /// when it has none or does not answer. An empty name is asked nothing.

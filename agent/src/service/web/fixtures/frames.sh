@@ -5,6 +5,9 @@
 #
 #   league.league_key  `readKey` (core/league/read.ts) over `ingest`'s memory
 #       (core/league/ingest.ts), filled first from league_latest;
+#   league.now         `readLive` (core/league/read.ts) over the same memory,
+#       the machines' names from the nodes copy and Data Dragon's prices as
+#       the feed reader hands them over;
 #   league.screen      `fetchLeagueScreenFn` (server/league.ts) over
 #       `takePart`'s pictures (core/league/screen.ts).
 #
@@ -40,6 +43,10 @@ const byParent: Record<string, Record<string, string>> = {
 export const readFn = fn, adminFn = fn, publicFn = fn`,
   },
   '/lib/contract/fields.ts': { '../modules/registry': 'export const isModuleId=()=>false' },
+  '/core/league/read.ts': {
+    './catalogue': `export const worthOf=async()=>{const t=new Map(globalThis.__totals);return (id)=>t.get(id)}`,
+    '../../lib/repo/nodes': 'export const allNodeRows=async()=>globalThis.__nodeRows',
+  },
 }
 registerHooks({
   resolve(id, ctx, next) {
@@ -83,6 +90,19 @@ const latest = [
   { node_id: A, kind: 'client', key: '', seq: 4, at: '2026-12-16T20:00:01+00:00', body: { running: false } },
   { node_id: B, kind: 'live', key: '/liveclientdata/allgamedata', seq: 9, at: '2026-12-16T21:30:00.5+00:00', body: null },
 ]
+// The machines' rows, as the nodes copy keeps them and allNodeRows reads them.
+const NODE_COLUMNS = ['id', 'public_key', 'state', 'hostname', 'os', 'arch', 'agent_version', 'mac', 'lan_ip', 'first_seen_at', 'last_seen_at', 'approved_at', 'approved_by', 'revoked_at', 'policy', 'policy_changed_by', 'policy_changed_at', 'device']
+const nodeRow = (id: string, hostname: string, policy: unknown) => ({
+  id, public_key: '01'.repeat(32), state: 'approved', hostname, os: 'windows', arch: 'x86_64', agent_version: '0.40.1',
+  mac: null, lan_ip: null, first_seen_at: '2026-10-01T08:00:00+00:00', last_seen_at: '2026-12-16T22:10:05+00:00',
+  approved_at: null, approved_by: null, revoked_at: null, policy, policy_changed_by: null, policy_changed_at: null, device: null,
+})
+const nodeRows = [nodeRow(A, 'Gaming-PC', { displayName: '  Gaming PC ' }), nodeRow(B, 'Laptop', { displayName: '   ' })]
+const nodes = nodeRows.map((r) => `{${NODE_COLUMNS.map((c) => `"${c}": ${jsonb((r as any)[c])}`).join(', ')}}`)
+g.__nodeRows = nodes.map((t) => JSON.parse(t))
+const totals = [[3020, 1100], [1001, 300.5]]
+g.__totals = totals
+const vendor = JSON.stringify({ version: '16.24.1', totals })
 const images = latest.map((r) => `{${COLUMNS.map((c) => `"${c}": ${jsonb((r as any)[c])}`).join(', ')}}`)
 // As drizzle hands them over: from the jsonb text, so the bodies keep its key order.
 g.__latestRows = images.map((t) => JSON.parse(t)).map((r) => ({ nodeId: r.node_id, kind: r.kind, key: r.key, seq: r.seq, at: new Date(r.at), body: r.body }))
@@ -90,7 +110,7 @@ g.__latestRows = images.map((t) => JSON.parse(t)).map((r) => ({ nodeId: r.node_i
 const { ingest } = await import('/w/app/src/core/league/ingest.ts')
 const { takePart } = await import('/w/app/src/core/league/screen.ts')
 const { readKey } = await import('/w/app/src/core/league/read.ts')
-const { fetchLeagueScreenFn, fetchLeagueKeyFn } = await import('/w/app/src/server/league.ts')
+const { fetchLeagueScreenFn, fetchLeagueKeyFn, fetchLeagueLiveFn } = await import('/w/app/src/server/league.ts')
 
 const league = (id: string, seq: number, kind: string, key: string, body: unknown) =>
   serde({ e: 'nodes.league', p: { id, frame: { seq, at: `2026-12-17T10:00:${String(seq).padStart(2, '0')}.250Z`, kind, key, body } } })
@@ -100,7 +120,24 @@ const lines = [
   league(A, 10, 'client', '', { running: true, phase: 'InProgress' }),
   league(A, 11, 'lcu', '/lol-gameflow/v1/session', { gameData: { gameId: 7, queue: { id: 420 } }, phase: 'InProgress', note: 'quote " and é  ' }),
   league(A, 12, 'live', '/liveclientdata/allgamedata', { gameData: { gameTime: 61.5 }, n: 1e21, m: -0.0, big: 12345678901234567 }),
-  league(A, 13, 'live', '/liveclientdata/allgamedata', { gameData: { gameTime: 62.75 } }),
+  league(A, 13, 'live', '/liveclientdata/allgamedata', {
+    activePlayer: { riotId: 'Me#EUW', currentGold: 512.25, level: 7, championStats: { attackDamage: 70.5, '2': 'two', b: null } },
+    allPlayers: [
+      { riotId: 'Me#EUW', championName: 'Ahri', team: 'ORDER', position: 'MIDDLE', level: 7, scores: { kills: 2, deaths: 1, assists: 3, creepScore: 51, wardScore: 4.5 },
+        items: [{ itemID: 3020, displayName: 'Sorcerer\'s Shoes', count: 1, price: 350, slot: 0 }, { itemID: 2003, displayName: 'Potion', count: 2, price: 50, slot: 1 }, { itemID: 1001, count: 1 }],
+        summonerSpells: { summonerSpellOne: { displayName: 'Flash' }, summonerSpellTwo: { displayName: '' } }, runes: { keystone: { displayName: 'Electrocute' } }, isDead: false, respawnTimer: 0 },
+      { summonerName: 'Bot Annie', championName: 'Annie', team: 'CHAOS', isBot: true, isDead: true, respawnTimer: 12.5, scores: { kills: 1 } },
+      { riotId: '', team: '1', scores: {} },
+    ],
+    events: { Events: [{ EventID: 0, EventName: 'GameStart', EventTime: 0.05 }, { EventID: 1, EventName: 'ChampionKill', EventTime: 50.25, KillerName: 'Me', '7': 1, Assisters: ['x'] }, 3] },
+    gameData: { gameTime: 62.75, gameMode: 'CLASSIC', mapName: '' },
+  }),
+  league(A, 14, 'lcu', '/lol-champions/v1/owned-champions-minimal', [{ id: 103, name: 'Ahri' }, { id: 1, name: 'Annie' }, { id: 'x', name: 'Bad' }, { id: 1.5, name: 'Half' }, { id: 103, name: 'Ahri again' }]),
+  league(A, 15, 'lcu', '/lol-champ-select/v1/session', { gameId: 7, myTeam: [] }),
+  league(A, 16, 'lcu', '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19', { games: {} }),
+  league(A, 17, 'lcu', '/lol-ranked/v1/current-ranked-stats', null),
+  league(A, 18, 'client', '', { running: true, phase: 'InProgress', tls: 'ok', errors: ['e1'], dropped: 2 }),
+  league(C, 2, 'client', '', { running: false, errors: null, install: 'C:/Riot' }),
   league(C, 1, 'lcu', '/lol-summoner/v1/current-summoner', null),
   part(A, 5, 0, 2, 'game', 'AAAA'),
   part(A, 5, 1, 2, 'game', 'BBBB/+=='),
@@ -160,6 +197,7 @@ const screenCases: Record<string, unknown> = {
 for (const [name, input] of Object.entries(screenCases)) {
   cases.push({ op: 'league.screen', name, input, reply: await run(fetchLeagueScreenFn as never, input) })
 }
-process.stdout.write(`${JSON.stringify({ requestId, images, lines, connected: [A, B], cases }, null, 1)}\n`)
+cases.push({ op: 'league.now', name: 'all', input: null, reply: await run(fetchLeagueLiveFn as never, null) })
+process.stdout.write(`${JSON.stringify({ requestId, images, nodes, vendor, lines, connected: [A, B], cases }, null, 1)}\n`)
 TS
 echo "wrote $here/frames.json"

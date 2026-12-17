@@ -70,9 +70,10 @@ pub(super) enum Provider {
     Apple,
     Doh,
     Python,
+    Riot,
 }
 impl Provider {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -88,6 +89,7 @@ impl Provider {
         Self::Apple,
         Self::Doh,
         Self::Python,
+        Self::Riot,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -112,6 +114,8 @@ impl Provider {
             Self::Doh => &["1.1.1.1"],
             // One list, every CPython release (`catalog::PYTHON`).
             Self::Python => &["www.python.org"],
+            // Data Dragon: the item list the League pages price items with.
+            Self::Riot => &["ddragon.leagueoflegends.com"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -134,6 +138,8 @@ impl Provider {
             // One question per WireGuard tab read, uncached as in Node.
             Self::Doh => 120,
             Self::Garage | Self::Raw => 60,
+            // The version list every six hours and one item list per patch.
+            Self::Riot => 30,
         }
     }
     fn of(url: &str) -> Option<Self> {

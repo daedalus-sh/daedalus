@@ -20,6 +20,7 @@
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
+use crate::feed::catalogues;
 use crate::feed::{
     apple::{self, releases},
     board, browser, games, installers, postgres,
@@ -64,6 +65,25 @@ const RDAP_DEADLINE: Duration = Duration::from_secs(8);
 /// Node's ladder for 1.1.1.1 ends well inside this.
 const DOH_DEADLINE: Duration = Duration::from_secs(5);
 
+/// Data Dragon (`core/league/catalogue.ts`): a failed read waits a minute.
+const LEAGUE_RETRY: u64 = 60;
+const LEAGUE_DEADLINE: Duration = Duration::from_secs(10);
+/// Patch lists kept: a client moves patch every two weeks.
+const LEAGUE_LISTS: usize = 8;
+/// The AoE datasets (`core/aoe/catalogue.ts`): a day, or a minute when a half failed.
+const AOE_KEEP: u64 = 24 * 60 * 60;
+const AOE_RETRY: u64 = 60;
+const AOE_DEADLINE: Duration = Duration::from_secs(25);
+
+/// What Data Dragon gave: the version list and when, each patch's totals,
+/// and when a read last failed.
+#[derive(Default)]
+pub(super) struct League {
+    versions: Option<(u64, Vec<String>)>,
+    lists: Vec<(String, Value)>,
+    failed: Option<u64>,
+}
+
 /// The most browser kinds a request may name: Node's list is four.
 const KINDS: usize = 8;
 
@@ -79,6 +99,8 @@ pub(super) struct Caches {
     apple_feed: Swr<Vec<u8>>,
     apple_notes: Swr<(String, Value)>,
     apple_security: Swr<(Option<usize>, Option<String>)>,
+    league: std::sync::Mutex<League>,
+    aoe: std::sync::Mutex<Option<(u64, bool, Value)>>,
 }
 
 impl Caches {
@@ -95,6 +117,8 @@ impl Caches {
             apple_feed: Swr::new(SIX_HOURS, PG_RETRY, STALE, 1),
             apple_notes: Swr::new(SIX_HOURS, PG_RETRY, STALE, 64),
             apple_security: Swr::new(SIX_HOURS, PG_RETRY, STALE, 128),
+            league: Default::default(),
+            aoe: Default::default(),
         }
     }
 }
@@ -152,6 +176,8 @@ impl Live {
                 model,
             } => self.apple(os, os_version, model.as_deref()),
             VendorQuery::Resolve { name } => self.resolve(name),
+            VendorQuery::League { patch, locale } => self.league(patch.as_deref(), locale),
+            VendorQuery::Aoe => self.aoe(),
         };
         value.ok_or(())
     }
@@ -168,6 +194,104 @@ impl Live {
         let url = format!("https://1.1.1.1/dns-query?name={name}&type=A");
         let body = self.body(&url, Instant::now() + DOH_DEADLINE);
         Some(first_a(body.as_deref()))
+    }
+
+    /// `catalogue(patch, locale)` → `worthOf`: the version list kept six
+    /// hours, each patch's list for as long as the reader runs, and a failed
+    /// read not tried again for a minute. A list with no item in it, or a
+    /// version list that is not a list, answers nothing and is not a failure.
+    fn league(&self, patch: Option<&str>, locale: &str) -> Option<Value> {
+        if patch.is_some_and(|p| !plain(p, 16))
+            || locale.is_empty()
+            || locale.len() > 8
+            || !locale.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')
+        {
+            return None;
+        }
+        let mut slot = self.vendors.league.lock().ok()?;
+        let now = (self.now)();
+        if slot
+            .failed
+            .is_some_and(|at| now.saturating_sub(at) < LEAGUE_RETRY)
+        {
+            return None;
+        }
+        let deadline = Instant::now() + LEAGUE_DEADLINE;
+        let fresh = slot
+            .versions
+            .as_ref()
+            .is_some_and(|(at, _)| now.saturating_sub(*at) <= SIX_HOURS);
+        if !fresh {
+            let url = format!("{}/api/versions.json", catalogues::DDRAGON);
+            let read = self
+                .body(&url, deadline)
+                .ok_or(())
+                .and_then(|b| catalogues::versions(&b));
+            match read {
+                Err(()) => {
+                    slot.failed = Some(now);
+                    return None;
+                }
+                Ok(None) => return None,
+                Ok(Some(list)) => slot.versions = Some((now, list)),
+            }
+        }
+        let version = catalogues::version_of(&slot.versions.as_ref()?.1, patch)?;
+        let key = format!("{version} {locale}");
+        if let Some((_, totals)) = slot.lists.iter().find(|(k, _)| *k == key) {
+            return Some(json!({"version": version, "totals": totals}));
+        }
+        let url = format!(
+            "{}/cdn/{version}/data/{locale}/item.json",
+            catalogues::DDRAGON
+        );
+        match self
+            .body(&url, deadline)
+            .ok_or(())
+            .and_then(|b| catalogues::totals(&b))
+        {
+            Err(()) => {
+                slot.failed = Some(now);
+                None
+            }
+            Ok(None) => None,
+            Ok(Some(totals)) => {
+                if slot.lists.len() >= LEAGUE_LISTS {
+                    slot.lists.remove(0);
+                }
+                slot.lists.push((key, totals.clone()));
+                Some(json!({"version": version, "totals": totals}))
+            }
+        }
+    }
+
+    /// `fetched()`: the three datasets, kept a day when the reference data
+    /// and the tree both answered and a minute when not; when neither did, an
+    /// earlier read's tables stay.
+    fn aoe(&self) -> Option<Value> {
+        let mut slot = self.vendors.aoe.lock().ok()?;
+        let now = (self.now)();
+        if let Some((at, whole, v)) = slot.as_ref() {
+            let keep = if *whole { AOE_KEEP } else { AOE_RETRY };
+            if now.saturating_sub(*at) < keep {
+                return Some(v.clone());
+            }
+        }
+        let deadline = Instant::now() + AOE_DEADLINE;
+        let [reference, tree, strings] = catalogues::aoe_urls().map(|u| self.body(&u, deadline));
+        let parses = |b: &Option<Vec<u8>>| {
+            b.as_deref()
+                .is_some_and(|b| serde_json::from_slice::<serde::de::IgnoredAny>(b).is_ok())
+        };
+        if parses(&reference) || parses(&tree) || slot.is_none() {
+            let v =
+                catalogues::aoe_names(reference.as_deref(), tree.as_deref(), strings.as_deref());
+            let whole = v["whole"] == Value::Bool(true);
+            *slot = Some((now, whole, v));
+        } else if let Some(s) = slot.as_mut() {
+            s.0 = now;
+        }
+        slot.as_ref().map(|(_, _, v)| v.clone())
     }
 
     fn postgres(&self, reported: Option<&str>) -> Option<Value> {

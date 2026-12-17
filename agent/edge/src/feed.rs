@@ -21,6 +21,7 @@ mod apple;
 mod board;
 mod browser;
 mod catalog;
+mod catalogues;
 mod games;
 mod installers;
 pub mod live;

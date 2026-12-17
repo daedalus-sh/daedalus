@@ -29,6 +29,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+mod league;
+
 /// How long a machine that left keeps its frames here: AoE's "heard lately"
 /// (core/aoe/read.ts `HEARD_MS`), the only grace Node's memory knows.
 pub(super) const GRACE: Duration = Duration::from_secs(30);
@@ -43,8 +45,6 @@ const MAX_AOE: usize = 4;
 pub(super) struct Latest {
     pub(super) kind: String,
     pub(super) key: String,
-    // Read by league.now's list of keys.
-    #[allow(dead_code)]
     pub(super) seq: f64,
     pub(super) at: String,
     pub(super) body: String,
@@ -293,6 +293,20 @@ pub(super) fn feed(line: &str) {
     }
 }
 
+/// The feed reader's reply to one vendor query; none when it gave none.
+async fn vendor(
+    feeds: Option<&std::path::Path>,
+    query: daedalus_queries::release::wire::VendorQuery,
+) -> Option<String> {
+    let request = daedalus_queries::release::wire::Request::Vendor(query);
+    #[cfg(test)]
+    if let Ok(answer) = super::machines::FAKE.try_with(|f| (f.vendor)(&request)) {
+        return answer;
+    }
+    let raw: Box<RawValue> = super::feeds::ask(feeds?, &request).await?;
+    Some(raw.get().to_owned())
+}
+
 // ── league.league_key (`readKey`, core/league/read.ts) ──────────────────────
 
 /// One `league_latest` row of the copy, as `latest()` fills memory from it.
@@ -432,6 +446,12 @@ pub(super) async fn league_screen(value: Value) -> Reply {
 }
 
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
+pub(super) fn league_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(async move {
+        let () = input(v)?;
+        league::league_now(ctx.feeds.as_deref()).await
+    })
+}
 pub(super) fn league_key_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(league_key(v))
 }
@@ -506,6 +526,7 @@ mod tests {
     async fn the_frame_reads_answer_as_node() {
         use super::super::machines::{Fake, FAKE};
         use super::super::operations::envelope;
+        use daedalus_queries::release::wire::{Request, VendorQuery};
         use daedalus_store::history::{Change, Checkpoint};
         let f: Value = serde_json::from_slice(
             &std::fs::read(
@@ -525,6 +546,13 @@ mod tests {
             .iter()
             .map(|t| t.as_str().unwrap().to_owned())
             .collect();
+        let nodes: Vec<String> = f["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.as_str().unwrap().to_owned())
+            .collect();
+        let vendor = f["vendor"].as_str().unwrap().to_owned();
         let changes: Vec<Change<'_>> = images
             .iter()
             .map(|json| Change {
@@ -532,6 +560,11 @@ mod tests {
                 json,
                 delete: false,
             })
+            .chain(nodes.iter().map(|json| Change {
+                table: Table::Nodes,
+                json,
+                delete: false,
+            }))
             .collect();
         daedalus_store::Store::open(&file)
             .unwrap()
@@ -562,7 +595,16 @@ mod tests {
                     ApiRequest::NodesList => Ok(RawValue::from_string(list.clone()).unwrap()),
                     other => panic!("an unexpected call: {other:?}"),
                 }),
-                vendor: Box::new(|_| None),
+                vendor: {
+                    let vendor = vendor.clone();
+                    Box::new(move |r| match r {
+                        Request::Vendor(VendorQuery::League {
+                            patch: None,
+                            locale,
+                        }) if locale == "en_US" => Some(vendor.clone()),
+                        other => panic!("an unexpected question: {other:?}"),
+                    })
+                },
                 store: file.clone(),
             };
             let input = case["input"].clone();
@@ -571,6 +613,7 @@ mod tests {
                     match op {
                         "league.league_key" => league_key(input).await,
                         "league.screen" => league_screen(input).await,
+                        "league.now" => league::league_now(None).await,
                         other => panic!("{other}"),
                     }
                 })
