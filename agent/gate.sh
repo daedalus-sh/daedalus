@@ -25,6 +25,9 @@
 # behind fails the session host's CI. It says when it changed the lock;
 # commit it with the bump.
 #
+# The edge crate compiles the feed catalogue in from app/src (feed/catalog.rs),
+# so app/ is mounted read-only beside the agent.
+#
 # The Linux tray links GTK, so the container gets GTK's and AppIndicator's
 # development packages (cached in /tmp/agent-apt between runs), and
 # musl-tools for the static build.
@@ -44,10 +47,31 @@ here="$(cd "$(dirname "$0")" && pwd)"
 what="${1:-all}"
 app_gen="$here/../app/src/host/controller/generated"
 gen="${AGENT_GEN_DIR:-$app_gen}"
-mkdir -p /tmp/agent-apt /tmp/agent-cargo /tmp/agent-target "$gen"
+# The build directory is keyed by the state of the tree it builds: HEAD,
+# the uncommitted diff and every untracked file under the paths the crates
+# read. Agents sharing this checkout in different states never reuse each
+# other's artifacts, and a gate run on an unchanged tree reuses its own.
+# AGENT_TARGET_DIR names another. Each is tens of GB: beyond the three
+# most recently used, one untouched for three hours (no run still in it) goes.
+root="$here/.."
+if [ -z "${AGENT_TARGET_DIR:-}" ]; then
+  key=$(cd "$root" && {
+    git rev-parse HEAD
+    git diff HEAD --binary -- agent nix session-host app/src
+    git ls-files -o --exclude-standard -z -- agent nix session-host app/src | xargs -0r sha256sum
+  } | sha256sum | cut -c1-16)
+  AGENT_TARGET_DIR=/tmp/agent-targets/$key
+  ls -1dt /tmp/agent-targets/*/ 2>/dev/null | tail -n +4 | while read -r old; do
+    if [ -n "$(find "$old" -maxdepth 0 -mmin +180)" ]; then rm -rf "$old"; fi
+  done
+fi
+mkdir -p /tmp/agent-apt /tmp/agent-cargo "$AGENT_TARGET_DIR" "$gen"
+touch "$AGENT_TARGET_DIR"
+echo "--- target $AGENT_TARGET_DIR"
 set +e
 podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
-  -v /tmp/agent-cargo:/tmp/agent-cargo -v /tmp/agent-target:/tmp/agent-target \
+  -v "$here/../app":/w/app:ro \
+  -v /tmp/agent-cargo:/tmp/agent-cargo -v "$AGENT_TARGET_DIR":/tmp/agent-target \
   -v /tmp/agent-apt:/var/cache/apt/archives \
   -v "$gen":/gen -e DAEDALUS_TS_DIR=/gen \
   -e CARGO_HOME=/tmp/agent-cargo -e CARGO_TARGET_DIR=/tmp/agent-target \
