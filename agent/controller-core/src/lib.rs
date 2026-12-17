@@ -76,9 +76,11 @@ mod tests {
     }
 }
 
+pub mod apply;
 pub mod games;
 pub mod gateway;
 pub mod operations;
 pub mod placement;
 pub mod record;
+pub mod render;
 pub mod runners;

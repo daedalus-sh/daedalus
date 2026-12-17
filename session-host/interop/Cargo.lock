@@ -573,6 +573,7 @@ name = "daedalus-store"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "daedalus-controller-core",
  "rusqlite",
  "serde",
  "serde_json",

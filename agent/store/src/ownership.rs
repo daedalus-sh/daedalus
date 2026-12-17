@@ -97,10 +97,21 @@ impl Store {
     /// Resume inspection after a crash. This never grants a claim or exposes
     /// a request body. The caller supplies the epoch from outside the store.
     pub fn uncertain(&self, f: Fence, after: i64) -> Result<Vec<(i64, String, String)>> {
+        self.outstanding(f, after, "uncertain")
+    }
+
+    /// An admitted request can outlive its worker before any effect starts.
+    /// Discovery alone grants no right to act. Resume with begin_effect only
+    /// after reconstructing the original request and rechecking authority.
+    pub fn pending(&self, f: Fence, after: i64) -> Result<Vec<(i64, String, String)>> {
+        self.outstanding(f, after, "pending")
+    }
+
+    fn outstanding(&self, f: Fence, after: i64, state: &str) -> Result<Vec<(i64, String, String)>> {
         let tx = self.0.unchecked_transaction()?;
         require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
-        let mut stmt=tx.prepare("SELECT id,operation,target FROM runs WHERE family=? AND generation=? AND state='uncertain' AND id>? ORDER BY id LIMIT 64")?;
-        let rows = stmt.query_map(params![f.family, f.generation, after], |r| {
+        let mut stmt=tx.prepare("SELECT id,operation,target FROM runs WHERE family=? AND generation=? AND state=? AND id>? ORDER BY id LIMIT 64")?;
+        let rows = stmt.query_map(params![f.family, f.generation, state, after], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -109,34 +120,40 @@ impl Store {
     /// The transaction commits before returning the run. Retry lookup is
     /// authorized just like first admission, even for completed requests.
     pub fn admit(&mut self, f: Fence, r: Request, permitted: bool) -> Result<Admission> {
+        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         ensure!(permitted, "not authorized");
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let admission = Self::reserve(&tx, f, r)?;
+        tx.commit()?;
+        Ok(admission)
+    }
+
+    fn reserve(tx: &Connection, f: Fence, r: Request) -> Result<Admission> {
         ensure!(
             [r.principal, r.operation, r.target, r.key]
                 .into_iter()
                 .all(valid),
             "invalid request"
         );
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(tx, f, false)?;
         let existing=tx.query_row("SELECT id,intent,family FROM runs WHERE principal=? AND operation=? AND target=? AND request_key=?",
             params![r.principal,r.operation,r.target,r.key],|row|Ok((row.get::<_,i64>(0)?,row.get::<_,Vec<u8>>(1)?,row.get::<_,String>(2)?))).optional()?;
         if let Some((id, intent, family)) = existing {
             ensure!(intent == r.intent && family == f.family, "request conflict");
-            tx.commit()?;
             return Ok(Admission::Existing(id));
         }
         tx.execute("INSERT INTO runs(family,generation,principal,operation,target,request_key,intent,state) VALUES(?,?,?,?,?,?,?,'pending')",
             params![f.family,f.generation,r.principal,r.operation,r.target,r.key,r.intent])?;
         let id = tx.last_insert_rowid();
-        tx.commit()?;
         Ok(Admission::New(id))
     }
 
     /// Exactly one caller may take the stable run ID to the effect boundary.
     /// The endpoint must check the fence and local consent again there.
     pub fn begin_effect(&mut self, f: Fence, id: i64, r: Request, permitted: bool) -> Result<()> {
+        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         ensure!(permitted, "not authorized");
         let tx = self
             .0
@@ -148,9 +165,26 @@ impl Store {
         Ok(())
     }
 
+    /// Release only a reservation that never reached its effect boundary.
+    /// If another worker started first, the caller must reconcile instead.
+    pub fn cancel_pending(&mut self, f: Fence, id: i64, permitted: bool) -> Result<()> {
+        ensure!(permitted, "not authorized");
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require(&tx, f, false)?;
+        ensure!(tx.execute(
+            "UPDATE runs SET state='cancelled' WHERE id=? AND family=? AND generation=? AND state='pending'",
+            params![id,f.family,f.generation]
+        )? == 1, "not a pending reservation");
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Only verified observations can release a resource. Missing evidence
     /// leaves the attempt uncertain, including during a paused handoff.
     pub fn observe(&mut self, f: Fence, id: i64, observed: Observation) -> Result<()> {
+        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -168,6 +202,13 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, false)?;
+        // Pausing a multi-step writer mid-run would strand its next step.
+        // Drain before transfer, including partial success and pending reboot.
+        if f.family == apply::FAMILY {
+            ensure!(!tx.query_row(
+             "SELECT EXISTS(SELECT 1 FROM runs WHERE family=? AND generation=? AND state='uncertain')",
+             params![f.family,f.generation],|row|row.get::<_,bool>(0))?,"drain Apply before handoff");
+        }
         tx.execute(
             "UPDATE owners SET paused=1,checkpoint=NULL WHERE family=?",
             [f.family],
@@ -222,5 +263,6 @@ impl Store {
         Ok(())
     }
 }
+mod apply;
 #[cfg(test)]
 mod tests;

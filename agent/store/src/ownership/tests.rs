@@ -173,3 +173,201 @@ fn no_work_on_missing_locked_or_full_store() -> Result<()> {
     assert!(full);
     Ok(())
 }
+
+#[test]
+fn recover_reservations_without_releasing_in_flight_work() -> Result<()> {
+    let dir = Fixture::new("reservations");
+    let mut store = Store::open(&dir.file())?;
+    store.enroll_family(ORIGINAL)?;
+    let Admission::New(id) = store.admit(ORIGINAL, REQUEST, true)? else {
+        panic!()
+    };
+    drop(store);
+    let mut worker = Store::open(&dir.file())?;
+    let mut recovery = Store::open(&dir.file())?;
+    assert_eq!(
+        recovery.pending(ORIGINAL, 0)?,
+        [(id, REQUEST.operation.into(), REQUEST.target.into())]
+    );
+    assert!(recovery.pending(ORIGINAL, id)?.is_empty());
+    assert!(recovery.uncertain(ORIGINAL, 0)?.is_empty());
+    let stale = Fence {
+        generation: 2,
+        ..ORIGINAL
+    };
+    assert!(recovery.pending(stale, 0).is_err());
+    assert!(recovery.cancel_pending(stale, id, true).is_err());
+    assert!(recovery.cancel_pending(ORIGINAL, id, false).is_err());
+    recovery.cancel_pending(ORIGINAL, id, true)?;
+    assert!(worker.begin_effect(ORIGINAL, id, REQUEST, true).is_err());
+    let retry = Request {
+        key: "new",
+        ..REQUEST
+    };
+    let Admission::New(next) = worker.admit(ORIGINAL, retry, true)? else {
+        panic!()
+    };
+    worker.begin_effect(ORIGINAL, next, retry, true)?;
+    assert!(recovery.cancel_pending(ORIGINAL, next, true).is_err());
+    assert!(recovery.pending(ORIGINAL, 0)?.is_empty());
+    assert_eq!(recovery.uncertain(ORIGINAL, 0)?[0].0, next);
+    Ok(())
+}
+
+#[test]
+fn apply_recovery_at_each_boundary() -> Result<()> {
+    use daedalus_controller_core::apply::{
+        Change, Check, Decision, Event, History, Plan, Requirement, Step,
+    };
+    let dir = Fixture::new("apply");
+    let open = || Store::open(&dir.file());
+    let mut db = open()?;
+    let f = Fence {
+        family: "site.apply",
+        ..ORIGINAL
+    };
+    let r = Request {
+        operation: f.family,
+        target: "site.checkout",
+        ..REQUEST
+    };
+    let p = Plan {
+        digest: *r.intent,
+        change: Change::Topology,
+        history: History::CommitAndPush,
+        test_only: false,
+        publication: true,
+    };
+    let check = Check {
+        authorized: true,
+        digest: p.digest,
+        writer: true,
+        matches: true,
+        requirement: Requirement::Satisfied,
+    };
+    db.enroll_family(f)?;
+    assert!(db.admit(f, r, true).is_err());
+    let Admission::New(id) = db.admit_apply(f, r, &p, true)? else {
+        panic!()
+    };
+    assert!(db
+        .admit_apply(
+            f,
+            r,
+            &Plan {
+                publication: false,
+                ..p.clone()
+            },
+            true
+        )
+        .is_err());
+    assert!(db.begin_effect(f, id, r, true).is_err());
+    let mut seq = 0;
+    for step in [
+        Step::Stage,
+        Step::Build,
+        Step::Commit,
+        Step::BuildCommitted,
+        Step::Activate,
+        Step::Verify,
+        Step::Publish,
+        Step::Push,
+    ] {
+        let mut worker = open()?;
+        assert_eq!(
+            worker.inspect_apply(f, id, check)?,
+            (seq, Decision::Start(step))
+        );
+        let start = Event::Started(step);
+        assert!(worker
+            .record_apply(
+                f,
+                id,
+                seq,
+                start,
+                Check {
+                    matches: false,
+                    ..check
+                }
+            )
+            .is_err());
+        worker.record_apply(f, id, seq, start, check)?;
+        drop(worker);
+        assert!(db.record_apply(f, id, seq, start, check).is_err());
+        seq += 1;
+        let mut recovery = open()?;
+        assert_eq!(
+            recovery.inspect_apply(f, id, check)?,
+            (seq, Decision::Inspect(step))
+        );
+        assert!(recovery.observe(f, id, Observation::Applied).is_err());
+        assert!(recovery.pause(f).is_err());
+        let verified = Event::Verified(step, [5; 32]);
+        assert!(recovery
+            .record_apply(
+                f,
+                id,
+                seq,
+                verified,
+                Check {
+                    digest: [3; 32],
+                    ..check
+                }
+            )
+            .is_err());
+        if step == Step::Activate {
+            for stale in [
+                Check {
+                    writer: false,
+                    ..check
+                },
+                Check {
+                    matches: false,
+                    ..check
+                },
+                Check {
+                    digest: [3; 32],
+                    ..check
+                },
+            ] {
+                for event in [Event::NotApplied(step), Event::RebootRequired] {
+                    assert!(recovery.record_apply(f, id, seq, event, stale).is_err());
+                }
+            }
+            // Removing just the last Start must never rewind to Start(Activate).
+            let saved: Vec<u8> = recovery.0.query_row(
+                "SELECT event FROM apply_events WHERE run=? AND seq=?",
+                params![id, seq],
+                |r| r.get(0),
+            )?;
+            recovery.0.execute(
+                "DELETE FROM apply_events WHERE run=? AND seq=?",
+                params![id, seq],
+            )?;
+            assert!(open()?.inspect_apply(f, id, check).is_err());
+            recovery.0.execute(
+                "INSERT INTO apply_events VALUES(?,?,?)",
+                params![id, seq, saved],
+            )?;
+        }
+        if step == Step::Push {
+            recovery.record_apply(f, id, seq, Event::NotApplied(step), check)?;
+            seq += 1;
+            assert_eq!(
+                open()?.inspect_apply(f, id, check)?,
+                (seq, Decision::Start(Step::Push))
+            );
+            recovery.record_apply(f, id, seq, start, check)?;
+            seq += 1;
+        }
+        recovery.record_apply(f, id, seq, verified, check)?;
+        seq += 1;
+    }
+    assert_eq!(
+        open()?.inspect_apply(f, id, check)?,
+        (seq, Decision::Complete)
+    );
+    assert_eq!(db.admit_apply(f, r, &p, true)?, Admission::Existing(id));
+    assert!(db.uncertain(f, 0)?.is_empty());
+    Ok(())
+}

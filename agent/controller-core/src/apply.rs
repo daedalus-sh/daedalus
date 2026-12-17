@@ -1,0 +1,374 @@
+//! Pure decisions for the shadow Apply path. No commands, keys, or host
+//! access. The executor owns the lease, stores the intent before a step,
+//! and reconciles a missing result against the actual target before retry.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Change {
+    Metadata,
+    Assignment,
+    Topology,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum History {
+    LocalOnly,
+    Commit,
+    CommitAndPush,
+}
+
+/// The plan digest binds exact input bytes, target, backend version,
+/// policy, recovery epoch, observed base and approved consequences.
+/// The same digest must be recomputed against the stage's expected state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub digest: [u8; 32],
+    pub change: Change,
+    pub history: History,
+    pub test_only: bool,
+    pub publication: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Step {
+    Stage,
+    Build,
+    Commit,
+    BuildCommitted,
+    Deliver,
+    Activate,
+    Test,
+    Verify,
+    Publish,
+    Push,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Requirement {
+    Satisfied,
+    Automatic,
+    Approval,
+    Guided,
+    Unsupported,
+}
+#[derive(Clone, Copy)]
+pub struct Check {
+    pub digest: [u8; 32],
+    pub authorized: bool,
+    /// True only under the common writer lock. Reading prior results never
+    /// conveys ownership of a writer lease.
+    pub writer: bool,
+    /// The host checks parent, index, worktree, candidate and generation
+    /// against the expected checkpoint, including the planned paths.
+    pub matches: bool,
+    pub requirement: Requirement,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Refresh,
+    Refuse,
+    WaitForWriter,
+    Meet(Requirement),
+    Start(Step),
+    Inspect(Step),
+    AwaitReboot,
+    Complete,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Event {
+    Started(Step),
+    /// Evidence is the digest of the correlated receipt, not the command's
+    /// exit status. A failed push leaves the preceding verified steps intact.
+    Verified(Step, [u8; 32]),
+    /// Requires proof that no work remains running and no effect occurred.
+    NotApplied(Step),
+    RebootRequired,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    sequence: Vec<Step>,
+    done: usize,
+    started: bool,
+    reboot: bool,
+    digest: [u8; 32],
+}
+impl Plan {
+    pub fn begin(&self) -> Option<Progress> {
+        use Step::*;
+        if self.digest == [0; 32]
+            || (self.change != Change::Topology && (self.test_only || self.publication))
+            || self.test_only && self.publication
+        {
+            return None;
+        }
+        let mut sequence = vec![Stage];
+        if self.change == Change::Topology {
+            sequence.push(Build)
+        }
+        if self.history != History::LocalOnly {
+            sequence.push(Commit);
+            // The committed Nix input can differ from the prepared dirty tree.
+            if self.change == Change::Topology {
+                sequence.push(BuildCommitted)
+            }
+        }
+        match self.change {
+            Change::Metadata => {}
+            Change::Assignment => sequence.extend([Deliver, Verify]),
+            Change::Topology => {
+                sequence.extend([if self.test_only { Test } else { Activate }, Verify]);
+                if self.publication {
+                    sequence.push(Publish)
+                }
+            }
+        }
+        if self.history == History::CommitAndPush {
+            sequence.push(Push)
+        }
+        Some(Progress {
+            sequence,
+            done: 0,
+            started: false,
+            reboot: false,
+            digest: self.digest,
+        })
+    }
+}
+impl Progress {
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest
+    }
+
+    /// The journal is indexed by run and sequence number. Reject missing,
+    /// duplicate or out-of-order outcomes when reconstructing the cursor.
+    pub fn record(&mut self, event: Event) -> Option<()> {
+        let next = *self.sequence.get(self.done)?;
+        match event {
+            Event::Started(s) if !self.started && s == next => self.started = true,
+            Event::Verified(s, receipt) if self.started && s == next && receipt != [0; 32] => {
+                self.done += 1;
+                self.started = false;
+                self.reboot = false;
+            }
+            Event::NotApplied(s) if self.started && s == next && !self.reboot => {
+                self.started = false
+            }
+            Event::RebootRequired if self.started && next == Step::Activate && !self.reboot => {
+                self.reboot = true
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+    pub fn next(&self, check: Check) -> Decision {
+        use Decision::*;
+        if !check.authorized {
+            return Refuse;
+        }
+        let Some(&step) = self.sequence.get(self.done) else {
+            return Complete;
+        };
+        // Even a stale preview must reconcile an outstanding attempt. Inspect
+        // cannot start a new effect or infer failure from a missing response.
+        if self.reboot {
+            return AwaitReboot;
+        }
+        if self.started {
+            return Inspect(step);
+        }
+        if check.digest != self.digest || !check.matches {
+            return Refresh;
+        }
+        match check.requirement {
+            Requirement::Unsupported => return Refuse,
+            Requirement::Satisfied => {}
+            mode => return Meet(mode),
+        }
+        if !check.writer && step != Step::Verify {
+            return WaitForWriter;
+        }
+        Start(step)
+    }
+    /// Verification may run outside the lease. Discard a check whose input
+    /// changed while it ran, even if the target returned success.
+    pub fn verified(&self, check: Check, receipt: [u8; 32]) -> Option<Event> {
+        if !check.authorized
+            || !check.matches
+            || check.digest != self.digest
+            || check.requirement != Requirement::Satisfied
+            || receipt == [0; 32]
+            || !self.started
+        {
+            return None;
+        }
+        Some(Event::Verified(*self.sequence.get(self.done)?, receipt))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const READY: Check = Check {
+        digest: [1; 32],
+        matches: true,
+        authorized: true,
+        writer: true,
+        requirement: Requirement::Satisfied,
+    };
+    fn plan(change: Change) -> Plan {
+        Plan {
+            digest: READY.digest,
+            change,
+            history: History::CommitAndPush,
+            test_only: false,
+            publication: change == Change::Topology,
+        }
+    }
+    fn replay(plan: &Plan, events: &[Event]) -> Progress {
+        let mut state = plan.begin().unwrap();
+        let wire = serde_json::to_vec(events).unwrap();
+        for event in serde_json::from_slice::<Vec<Event>>(&wire).unwrap() {
+            state.record(event).unwrap()
+        }
+        state
+    }
+    #[test]
+    fn restart_before_and_after_every_effect() {
+        use Step::*;
+        for (kind, expected) in [
+            (Change::Metadata, vec![Stage, Commit, Push]),
+            (
+                Change::Assignment,
+                vec![Stage, Commit, Deliver, Verify, Push],
+            ),
+            (
+                Change::Topology,
+                vec![
+                    Stage,
+                    Build,
+                    Commit,
+                    BuildCommitted,
+                    Activate,
+                    Verify,
+                    Publish,
+                    Push,
+                ],
+            ),
+        ] {
+            let plan = plan(kind);
+            let mut events = Vec::new();
+            for step in expected {
+                let mut before = replay(&plan, &events);
+                assert_eq!(before.next(READY), Decision::Start(step));
+                assert_eq!(
+                    before.next(Check {
+                        matches: false,
+                        ..READY
+                    }),
+                    Decision::Refresh
+                );
+                assert_eq!(
+                    before.next(Check {
+                        writer: false,
+                        ..READY
+                    }),
+                    if step == Verify {
+                        Decision::Start(Verify)
+                    } else {
+                        Decision::WaitForWriter
+                    }
+                );
+                assert!(before.record(Event::Verified(step, [2; 32])).is_none());
+                events.push(Event::Started(step));
+                let mut uncertain = replay(&plan, &events);
+                assert_eq!(uncertain.next(READY), Decision::Inspect(step));
+                assert!(uncertain.record(Event::Started(step)).is_none());
+                assert!(uncertain
+                    .verified(
+                        Check {
+                            matches: false,
+                            ..READY
+                        },
+                        [2; 32]
+                    )
+                    .is_none());
+                assert_eq!(
+                    uncertain.next(Check {
+                        authorized: false,
+                        ..READY
+                    }),
+                    Decision::Refuse
+                );
+                uncertain.record(Event::NotApplied(step)).unwrap();
+                assert_eq!(uncertain.next(READY), Decision::Start(step));
+                let uncertain = replay(&plan, &events);
+                events.push(uncertain.verified(READY, [2; 32]).unwrap());
+            }
+            assert_eq!(replay(&plan, &events).next(READY), Decision::Complete);
+        }
+    }
+    #[test]
+    fn pending_reboot_cannot_push_or_repeat_activation() {
+        let mut p = plan(Change::Topology);
+        p.history = History::LocalOnly;
+        let mut state = p.begin().unwrap();
+        for s in [Step::Stage, Step::Build] {
+            state.record(Event::Started(s)).unwrap();
+            state.record(Event::Verified(s, [3; 32])).unwrap();
+        }
+        state.record(Event::Started(Step::Activate)).unwrap();
+        state.record(Event::RebootRequired).unwrap();
+        assert_eq!(state.next(READY), Decision::AwaitReboot);
+        assert!(state.record(Event::NotApplied(Step::Activate)).is_none());
+        state
+            .record(Event::Verified(Step::Activate, [4; 32]))
+            .unwrap();
+        assert_eq!(state.next(READY), Decision::Start(Step::Verify));
+    }
+    #[test]
+    fn recheck_after_guidance_and_deny_unsupported_plans() {
+        let state = plan(Change::Topology).begin().unwrap();
+        for requirement in [
+            Requirement::Automatic,
+            Requirement::Guided,
+            Requirement::Approval,
+        ] {
+            assert_eq!(
+                state.next(Check {
+                    requirement,
+                    ..READY
+                }),
+                Decision::Meet(requirement)
+            );
+        }
+        assert_eq!(
+            state.next(Check {
+                requirement: Requirement::Unsupported,
+                ..READY
+            }),
+            Decision::Refuse
+        );
+        assert_eq!(
+            state.next(Check {
+                digest: [2; 32],
+                ..READY
+            }),
+            Decision::Refresh
+        );
+        assert!(Plan {
+            test_only: true,
+            ..plan(Change::Topology)
+        }
+        .begin()
+        .is_none());
+        let p = Plan {
+            test_only: true,
+            publication: false,
+            history: History::LocalOnly,
+            ..plan(Change::Topology)
+        };
+        assert_eq!(
+            p.begin().unwrap().sequence,
+            [Step::Stage, Step::Build, Step::Test, Step::Verify]
+        );
+    }
+}
