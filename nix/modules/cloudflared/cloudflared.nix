@@ -122,6 +122,7 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.cloudflared.enable {
+    fleet.daedalus.viewer.units = [ "cloudflared-route-sync" ];
     # The box's one Cloudflare API token is platform (platform/site.nix renders
     # site/vault/cloudflare-api-token.sops as `fleet.cloudflare.tokenEnvFile`);
     # this stack is one of its readers. A rotation re-runs the DNS reconciler.

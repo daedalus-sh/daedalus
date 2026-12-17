@@ -341,6 +341,8 @@ in
       "pg"
       "app-db-exporter"
     ];
+    fleet.daedalus.metricInputs."database.postgres.metrics" = "POSTGRES";
+    fleet.daedalus.viewer.units = [ "app-db-claude-ro" ];
 
     # LAN access for direct-TLS postgres clients (DBeaver, psql, JDBC).
     # One shared hostname for the whole cluster; the client picks the

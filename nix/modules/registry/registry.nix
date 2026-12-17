@@ -197,6 +197,8 @@ in
     };
 
     fleet.logStacks.registry = [ "zot" ];
+    fleet.daedalus.metricInputs."registry.images.metrics" = "REGISTRY_IMAGES";
+    fleet.daedalus.viewer.units = [ "registry-config-render" ];
 
     # zot prints its whole configuration at INFO on every start, and masks only
     # the secrets it knows to be secrets (the OIDC client secret). That line

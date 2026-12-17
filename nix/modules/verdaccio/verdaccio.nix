@@ -72,6 +72,8 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.verdaccio.enable {
+    fleet.daedalus.metricInputs."registry.packages.metrics" = "REGISTRY_PACKAGES";
+    fleet.daedalus.viewer.units = [ "verdaccio-image-build" ];
     fleet.manualPins = lib.mkMerge [
       verdaccioImage.pins
       {

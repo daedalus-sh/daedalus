@@ -194,6 +194,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    fleet.daedalus.metricInputs = {
+      "network.wireguard.metrics" = "INBOUND";
+      "network.wireguard.loki" = "DDNS_LOGS";
+    };
     # INIT_USERNAME + INIT_PASSWORD, decrypted to /run/secrets/wg-easy-env
     # at activation from the host's `site/vault/modules/wg-easy/env.sops`.
     sops.secrets."wg-easy-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/wg-easy/env.sops");

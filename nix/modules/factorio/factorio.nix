@@ -95,6 +95,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    fleet.daedalus.metricInputs = {
+      "gaming.factorio.metrics" = "FACTORIO_METRICS";
+      "gaming.activity.loki" = "GAME_LOGS";
+    };
     # The preflight's question before a reboot (platform/upgrade-guard). No
     # RCON port reaches the host (the manager drives RCON itself), so the
     # count is unknowable from here; what is knowable is whether a game runs.

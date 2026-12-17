@@ -446,6 +446,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    fleet.daedalus.viewer.units = [ "host-liveness-exporter" ];
     # The census asks Prometheus what it knows: firing alerts, targets down,
     # failed probes, machines whose link is down (platform/census).
     fleet.census.checks =

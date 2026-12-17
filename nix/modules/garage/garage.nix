@@ -248,6 +248,8 @@ in
     fleet.networkRuns.traefik.attachments = lib.mkOrder 1100 [ "garage" ];
 
     fleet.logStacks.garage = [ "garage" ];
+    fleet.daedalus.metricInputs."database.garage.metrics" = "GARAGE";
+    fleet.daedalus.viewer.unitPatterns = [ "garage-.+\\.service" ];
 
     # The S3 API for the operator's own clients, LAN only. Signed requests
     # only, so no forward-auth: a gate in front of SigV4 would break every

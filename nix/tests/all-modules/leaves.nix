@@ -12,14 +12,12 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
+    # Every input the engine itself provides; a host stack names its own.
     daedalus.rustInputs = [
       "database.postgres.metrics"
       "database.garage.metrics"
       "system.memory.metrics"
       "system.disks.metrics"
-      "communications.matrix.metrics"
-      "communications.proton.metrics"
-      "communications.proton.loki"
       "builds.builder.loki"
       "settings.mail.loki"
       "system.remote.loki"
@@ -29,17 +27,9 @@
       "monitoring.probes.metrics"
       "monitoring.logs.metrics"
       "monitoring.logs.loki"
-      "home.photos.storage"
-      "media.calibre.storage"
-      "gaming.minecraft.metrics"
       "gaming.activity.loki"
-      "media.cleanup.loki"
-      "media.wanted.loki"
       "gaming.factorio.metrics"
       "actions.runners.host"
-      "media.downloaders.metrics"
-      "ai.gateway.metrics"
-      "ai.hermes-agent.metrics"
       "registry.images.metrics"
       "registry.packages.metrics"
       "app.overview.metrics"
@@ -54,7 +44,6 @@
       "app.status.metrics"
       "machine.cpu.history"
       "shell.status.metrics"
-      "media.jellyfin.storage"
       "system.host.metrics"
       "system.build.metrics"
       "network.proxy.daily"
@@ -64,7 +53,6 @@
       "network.wireguard.metrics"
       "network.wireguard.loki"
       "network.outbound.metrics"
-      "network.intercept.metrics"
     ];
     modules = {
       factorio = {

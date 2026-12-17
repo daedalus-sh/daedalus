@@ -51,6 +51,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    fleet.daedalus.viewer.units = [ "pihole-ftl" ];
     # The census asks the resolver the house uses for one name of its own
     # and one on the internet (platform/census).
     fleet.census.checks.dns-answers = {

@@ -30,62 +30,14 @@ let
 
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
-  inherit (config.fleet.daedalus) privateWeb;
-  metricInputs = {
-    "database.postgres.metrics" = "POSTGRES";
-    "database.garage.metrics" = "GARAGE";
-    "system.memory.metrics" = "MEMORY";
-    "system.disks.metrics" = "DISKS";
-    "communications.matrix.metrics" = "MATRIX_METRICS";
-    "communications.proton.metrics" = "PROTON_METRICS";
-    "communications.proton.loki" = "PROTON_LOGS";
-    "builds.builder.loki" = "WEBHOOK_FAILURES";
-    "settings.mail.loki" = "LAST_SEND";
-    "system.remote.loki" = "REMOTE_EVENTS";
-    "communications.relay.loki" = "RELAY_LOGS";
-    "monitoring.alerts.loki" = "ALERT_MAIL";
-    "monitoring.metrics.tsdb" = "MONITOR_METRICS";
-    "monitoring.probes.metrics" = "MONITOR_PROBES";
-    "monitoring.logs.metrics" = "MONITOR_LOGS";
-    "monitoring.logs.loki" = "LOKI_STATS";
-    "home.photos.storage" = "PHOTOS_STORAGE";
-    "media.calibre.storage" = "BOOKS_STORAGE";
-    "gaming.minecraft.metrics" = "MINECRAFT_METRICS";
-    "gaming.activity.loki" = "GAME_LOGS";
-    "media.cleanup.loki" = "MEDIA_CLEANUP";
-    "media.wanted.loki" = "MEDIA_WANTED";
-    "gaming.factorio.metrics" = "FACTORIO_METRICS";
-    "media.downloaders.metrics" = "DOWNLOADS_METRICS";
-    "ai.gateway.metrics" = "GATEWAY_METRICS";
-    "ai.hermes-agent.metrics" = "HERMES_METRICS";
-    "registry.images.metrics" = "REGISTRY_IMAGES";
-    "registry.packages.metrics" = "REGISTRY_PACKAGES";
-    "app.overview.metrics" = "APP_OVERVIEW";
-    "app.overview.loki" = "APP_VOLUME";
-    "viewer.loki" = "VIEWER";
-    "diagnostics.search.loki" = "LOG_SEARCH";
-    "diagnostics.errors.loki" = "ERROR_SUMMARY";
-    "app.access.loki" = "APP_ACCESS";
-    "app.deployments.loki" = "APP_ACTIVITY";
-    "app.database.metrics" = "APP_DATABASE";
-    "app.vpn.metrics" = "APP_VPN";
-    "app.status.metrics" = "APP_STATUS";
-    "machine.cpu.history" = "NODE_CPU";
-    "shell.status.metrics" = "STATUS_METRICS";
-    "media.jellyfin.storage" = "TV_STORAGE";
-    "system.host.metrics" = "HOST_METRICS";
-    "system.build.metrics" = "BUILD_METRICS";
-    "network.proxy.daily" = "DAILY";
-    "network.proxy.summary" = "SUMMARY";
-    "network.general.history" = "HISTORY";
-    "network.general.current" = "CURRENT";
-    "network.wireguard.metrics" = "INBOUND";
-    "network.wireguard.loki" = "DDNS_LOGS";
-    "network.outbound.metrics" = "OUTBOUND";
-    "network.intercept.metrics" = "INTERCEPT";
-  };
+  inherit (config.fleet.daedalus) privateWeb metricInputs viewer;
   selectedInputs = lib.unique config.fleet.daedalus.rustInputs;
   selectedMetrics = builtins.filter (input: builtins.hasAttr input metricInputs) selectedInputs;
+  # A selected input no enabled module provides: its owner is switched off
+  # (or the name is wrong). Served as absent, and said at build time.
+  unprovidedInputs = builtins.filter (
+    input: !(builtins.hasAttr input metricInputs) && input != "actions.runners.host"
+  ) selectedInputs;
   metricsReader = selectedMetrics != [ ] && config.fleet.modules.monitoring.enable;
   viewerEnabled =
     metricsReader && config.fleet.modules.logging.enable && builtins.elem "viewer.loki" selectedMetrics;
@@ -94,70 +46,25 @@ let
   viewerSources =
     let
       containers = builtins.attrNames config.virtualisation.oci-containers.containers;
-      visible = name: !(lib.hasPrefix "matrix" name || lib.hasPrefix "proton" name);
+      visible = name: !(lib.any (prefix: lib.hasPrefix prefix name) viewer.privatePrefixes);
       stacks = lib.filterAttrs (
         name: members: visible name && members != [ ] && lib.all visible members
       ) config.fleet.logStacks;
-      units = builtins.filter (name: builtins.hasAttr name config.systemd.services) [
-        "app-db-bootstrap"
-        "app-db-claude-ro"
-        "app-db-mcp-dsn"
-        "claude-mcp-json"
-        "cloudflared-route-sync"
-        "daedalus-boot-quiet"
-        "daedalus-build@"
-        "daedalus-claude-rc"
-        "daedalus-image-snapshot"
-        "daedalus-switch-quiet"
-        "daedalus-system-snapshot"
-        "daedalus-version-update@"
-        "ddclient"
-        "grafana-mcp-litellm-token"
-        "grafana-mcp-token"
-        "ha-dbus-relay"
-        "hc-ping@"
-        "host-liveness-exporter"
-        "intercept-ca"
-        "minecraft-backup"
-        "minecraft-roster"
-        "nextcloud-cron"
-        "nextcloud-image-build"
-        "pihole-ftl"
-        "pocket-id-clients"
-        "registry-config-render"
-        "shotter-image"
-        "shotter-prune"
-        "smartd"
-        "sso-client-secrets"
-        "t3code-projects"
-        "t3code-status"
-        "t3code"
-        "verdaccio-image-build"
-        "zfs-converge"
-        "zfs-scrub"
-        "zfs-zed"
-      ];
+      # Sorted by unit file name, whichever module named them.
+      units = lib.sort (a: b: a + ".service" < b + ".service") (
+        builtins.filter (name: builtins.hasAttr name config.systemd.services) (lib.unique viewer.units)
+      );
     in
     builtins.toJSON (
       map (container: { inherit container; }) (builtins.filter visible containers)
       ++ map (stack: { inherit stack; }) (
-        builtins.attrNames stacks
-        ++ [
-          "kernel"
-          "lemonade"
-        ]
+        builtins.attrNames stacks ++ lib.sort lib.lessThan (lib.unique ([ "kernel" ] ++ viewer.stacks))
       )
       ++ map (name: { unit = name + ".service"; }) units
       ++ [ { unit = "init.scope"; } ]
       ++ lib.optional (config.systemd.services ? "notify-email@") { units = "notify-email@.+"; }
-      ++ lib.optional (stacks ? garage) { units = "garage-.+\\.service"; }
-      ++ lib.optionals (stacks ? hermes-agent) (
-        map (job: { inherit job; }) [
-          "hermes-agent-gateway"
-          "hermes-agent-errors"
-          "hermes-agent-agent"
-        ]
-      )
+      ++ map (pattern: { units = pattern; }) viewer.unitPatterns
+      ++ map (job: { inherit job; }) viewer.jobs
     );
   metricsDir = "/run/daedalus-metrics";
   inherit (config.fleet.daedalus) indexerComparison;
@@ -309,11 +216,62 @@ in
   };
 
   options.fleet.daedalus.rustInputs = lib.mkOption {
-    type = lib.types.listOf (
-      lib.types.enum ((builtins.attrNames metricInputs) ++ [ "actions.runners.host" ])
-    );
+    type = lib.types.listOf (lib.types.strMatching "[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+");
     default = [ ];
-    description = "Named web inputs served by the Rust controller after private tab authorization.";
+    description = ''
+      Named web inputs served by the Rust controller after private tab
+      authorization: keys of `fleet.daedalus.metricInputs`, or
+      `actions.runners.host`. A name no enabled module provides is not
+      served, with a warning.
+    '';
+  };
+  options.fleet.daedalus.metricInputs = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.strMatching "[A-Z][A-Z0-9_]*");
+    default = { };
+    description = ''
+      The inputs the metrics reader can serve: input name -> the tag of the
+      `DAEDALUS_<TAG>_SOCKET` variable the controller reads it through. The
+      control plane names its own; every other stack names the inputs about
+      itself, inside its own switch.
+    '';
+    example = {
+      "media.library.metrics" = "LIBRARY_METRICS";
+    };
+  };
+  options.fleet.daedalus.viewer = {
+    privatePrefixes = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Container and log-stack name prefixes the log viewer never lists: a
+        stack whose logs hold private content names its own.
+      '';
+      example = [ "chat" ];
+    };
+    stacks = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Log `stack` labels the viewer lists beside `fleet.logStacks` (`kernel` always).";
+    };
+    units = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        systemd services (names without `.service`; a template keeps its
+        `@`) the viewer lists. Each module names its own glue units; a name
+        the generation does not define is skipped.
+      '';
+    };
+    unitPatterns = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Unit-name regular expressions the viewer lists, for a module's family of units.";
+    };
+    jobs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Log `job` labels the viewer lists, in order.";
+    };
   };
   options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Rust controller UI with a matching local API-only image";
   options.fleet.daedalus.controllerPort = lib.mkOption {
@@ -328,6 +286,62 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
+    # The control plane's own inputs, and those of the readers it runs on
+    # (Prometheus, Loki). A catalog or host stack names its own.
+    fleet.daedalus.metricInputs = {
+      "system.memory.metrics" = "MEMORY";
+      "system.disks.metrics" = "DISKS";
+      "system.host.metrics" = "HOST_METRICS";
+      "system.build.metrics" = "BUILD_METRICS";
+      "system.remote.loki" = "REMOTE_EVENTS";
+      "builds.builder.loki" = "WEBHOOK_FAILURES";
+      "settings.mail.loki" = "LAST_SEND";
+      "communications.relay.loki" = "RELAY_LOGS";
+      "monitoring.alerts.loki" = "ALERT_MAIL";
+      "monitoring.metrics.tsdb" = "MONITOR_METRICS";
+      "monitoring.probes.metrics" = "MONITOR_PROBES";
+      "monitoring.logs.metrics" = "MONITOR_LOGS";
+      "monitoring.logs.loki" = "LOKI_STATS";
+      "app.overview.metrics" = "APP_OVERVIEW";
+      "app.overview.loki" = "APP_VOLUME";
+      "app.access.loki" = "APP_ACCESS";
+      "app.deployments.loki" = "APP_ACTIVITY";
+      "app.database.metrics" = "APP_DATABASE";
+      "app.vpn.metrics" = "APP_VPN";
+      "app.status.metrics" = "APP_STATUS";
+      "viewer.loki" = "VIEWER";
+      "diagnostics.search.loki" = "LOG_SEARCH";
+      "diagnostics.errors.loki" = "ERROR_SUMMARY";
+      "machine.cpu.history" = "NODE_CPU";
+      "shell.status.metrics" = "STATUS_METRICS";
+      "network.proxy.daily" = "DAILY";
+      "network.proxy.summary" = "SUMMARY";
+      "network.general.history" = "HISTORY";
+      "network.general.current" = "CURRENT";
+      "network.outbound.metrics" = "OUTBOUND";
+    };
+    # The platform's and the control plane's own units.
+    fleet.daedalus.viewer.units = [
+      "claude-mcp-json"
+      "daedalus-boot-quiet"
+      "daedalus-build@"
+      "daedalus-claude-rc"
+      "daedalus-image-snapshot"
+      "daedalus-switch-quiet"
+      "daedalus-system-snapshot"
+      "daedalus-version-update@"
+      "ddclient"
+      "hc-ping@"
+      "smartd"
+      "zfs-converge"
+      "zfs-scrub"
+      "zfs-zed"
+    ];
+    warnings = map (
+      input:
+      "fleet.daedalus.rustInputs names `${input}`, which no enabled module provides (fleet.daedalus.metricInputs): it is not served."
+    ) unprovidedInputs;
+
     system.build.daedalusActionsCheck =
       lib.mkIf (import ./daedalus-lib.nix { inherit config lib pkgs; }).haveGithubApp
         (
@@ -416,8 +430,8 @@ in
     fleet.bridgeSubnets.iso-daedalus-compare = lib.mkIf privateWeb (
       config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24"
     );
-    fleet.internalBridges = lib.optional privateWeb "iso-daedalus-compare";
-    fleet.networkRuns.daedalus-edge = { };
+    fleet.internalBridges =
+      lib.optional privateWeb "iso-daedalus-compare" ++ lib.optional metricsReader "daedalus-metrics";
     fleet.logStacks.daedalus = edgeContainers;
     fleet.manualPins.daedalus-edge = {
       inherit (edge) version;
@@ -425,7 +439,20 @@ in
       pinnedIn = "agent/edge/Cargo.toml";
       note = "The private service adapter moves with the engine.";
     };
-    fleet.networkRuns.daedalus-metrics = lib.mkIf metricsReader { attachments = [ "monitoring" ]; };
+    # The metrics reader dials Prometheus (prometheus:9090) and Loki
+    # (loki:3100) and nothing else, so it sits on its own internal bridge
+    # with the two of them: no route out, no other neighbour. Their own
+    # memberships come first and stay as they are.
+    fleet.networkRuns = lib.mkMerge [
+      { daedalus-edge = { }; }
+      (lib.mkIf metricsReader {
+        daedalus-metrics.attachments = [ "daedalus-metrics" ];
+        prometheus.attachments = lib.mkAfter [ "daedalus-metrics" ];
+      })
+      (lib.mkIf (metricsReader && config.fleet.modules.logging.enable) {
+        loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
+      })
+    ];
     # Keep the condition above each named definition so moduleInventory can
     # attribute the image to its source without interpreting module directives.
     virtualisation.oci-containers.containers = lib.mkMerge [
