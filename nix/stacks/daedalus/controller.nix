@@ -17,6 +17,7 @@
   lib,
   pkgs,
   mkRootlessContainer,
+  hostUid,
   ...
 }:
 
@@ -66,9 +67,28 @@ let
       ++ map (pattern: { units = pattern; }) viewer.unitPatterns
       ++ map (job: { inherit job; }) viewer.jobs
     );
-  metricsDir = "/run/daedalus-metrics";
+  # Each adapter container runs as a user of its own (`adapterUids`), never
+  # as container root, which is the operator: what an escape from one
+  # reaches is its own sockets and files. `uid` is the container's id, `host`
+  # the uid the controller's peer checks see and the files are owned by.
+  adapter = name: rec {
+    uid = config.fleet.daedalus.adapterUids.${name};
+    host = hostUid uid;
+    user = "${toString uid}:${toString uid}";
+  };
+  edgeUser = adapter "edge";
+  metricsUser = adapter "metrics";
+  indexerUser = adapter "indexer";
+  # A socket an adapter serves lives in a directory of its own, outside the
+  # unit's RuntimeDirectory (which holds only podman's ctr-id): owned by the
+  # operator, who dials it, and writable by the adapter's group alone.
+  serverDir = user: dir: "d ${dir} 0770 ${config.fleet.operator.user} ${toString user.host} -";
+  # A socket the controller serves for the edge: the edge's group may only
+  # traverse the directory, and the controller's peer check is the gate.
+  clientDir = dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString edgeUser.host} -";
+  metricsDir = "/run/daedalus-metrics-ipc";
   inherit (config.fleet.daedalus) indexerComparison;
-  indexerDir = "/run/daedalus-indexer";
+  indexerDir = "/run/daedalus-indexer-ipc";
   indexerPlan = config.fleet.networkPlan.daedalus-indexer;
   indexerPeer = indexerPlan.peers.prowlarr.address;
   indexerAddress = config.fleet.allocations.peer indexerPeer.bridge "exit";
@@ -273,6 +293,33 @@ in
       description = "Log `job` labels the viewer lists, in order.";
     };
   };
+  options.fleet.daedalus.adapterUids =
+    lib.genAttrs
+      [
+        "edge"
+        "metrics"
+        "indexer"
+      ]
+      (
+        name:
+        lib.mkOption {
+          type = lib.types.ints.between 1 65535;
+          default =
+            {
+              edge = 64001;
+              metrics = 64002;
+              indexer = 64003;
+            }
+            .${name};
+          description = ''
+            The container uid the `daedalus-${name}` adapter runs as, mapped
+            into the operator's subordinate range (`hostUid`). Never 0, which
+            is the operator, and none another container runs as: the
+            controller's peer checks and the adapter's socket directory and
+            files admit exactly this uid.
+          '';
+        }
+      );
   options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Rust controller UI with a matching local API-only image";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
@@ -374,26 +421,25 @@ in
       }
     ];
 
-    # Podman recreates RuntimeDirectory on every start, after tmpfiles.
-    # Keep the socket directories private across restarts as well as boot.
-    systemd.services.podman-daedalus-indexer = lib.mkIf indexerComparison {
-      serviceConfig.RuntimeDirectoryMode = "0700";
-    };
-    systemd.services.podman-daedalus-metrics = lib.mkIf metricsReader {
-      serviceConfig.RuntimeDirectoryMode = "0700";
-    };
-
     systemd.tmpfiles.rules = [
       "d ${configDir} 0755 root root -"
       "L+ ${configDir}/config.toml - - - - ${configFile}"
-      "d ${edgeDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
+      (clientDir edgeDir)
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ]
-    ++ lib.optional indexerComparison "d ${indexerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
-    ++ lib.optional metricsReader "d ${metricsDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
-    ++ lib.optional privateWeb "d ${webDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -";
+    ++ lib.optional indexerComparison (serverDir indexerUser indexerDir)
+    ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
+    ++ lib.optional privateWeb (clientDir webDir);
 
     assertions = [
+      {
+        assertion =
+          let
+            uids = lib.attrValues config.fleet.daedalus.adapterUids;
+          in
+          lib.length (lib.unique uids) == lib.length uids;
+        message = "fleet.daedalus.adapterUids: each adapter needs a uid of its own.";
+      }
       {
         assertion =
           !indexerComparison
@@ -458,6 +504,7 @@ in
     virtualisation.oci-containers.containers = lib.mkMerge [
       {
         daedalus-edge = mkRootlessContainer {
+          inherit (edgeUser) user;
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           networkVariant = if privateWeb then "ordinary" else "offline";
@@ -469,6 +516,7 @@ in
       }
       (lib.mkIf indexerComparison {
         daedalus-indexer = mkRootlessContainer {
+          inherit (indexerUser) user;
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           cmd = [ "--indexer-daemon" ];
@@ -482,6 +530,7 @@ in
       })
       (lib.mkIf metricsReader {
         daedalus-metrics = mkRootlessContainer {
+          inherit (metricsUser) user;
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           cmd = [ "--metrics-reader" ];
@@ -592,6 +641,9 @@ in
         WorkingDirectory = dataDir;
         Environment = [
           "DAEDALUS_EDGE_SOCKET=${edgeDir}/core.sock"
+          # The uids the controller admits on the edge's sockets and expects
+          # serving the metrics reader's (adapterUids).
+          "DAEDALUS_EDGE_UID=${toString edgeUser.host}"
           "DAEDALUS_CONTROLLER_STORE=${storeDir}/core.sqlite"
           "DAEDALUS_CONTROLLER_SITE=${config.fleet.config.repo}/site"
           "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
@@ -607,6 +659,7 @@ in
               "disabled"
           }"
         ) selectedMetrics
+        ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"

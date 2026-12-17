@@ -1,4 +1,7 @@
-//! Private Unix listener. The host provides a dedicated mode-0700 directory.
+//! Private Unix listener. The host provides a dedicated directory only the
+//! operator (who dials it) and this adapter's group can traverse; the
+//! socket is open (0666) so the operator can connect to a socket this
+//! adapter's own user owns, and the directory is the gate.
 use std::{future::Future, io, time::Duration};
 use tokio::{net::UnixStream, time::timeout};
 
@@ -21,7 +24,7 @@ where
             fs::remove_file(socket)?;
         }
         let listener=UnixListener::bind(socket)?;
-        fs::set_permissions(socket,fs::Permissions::from_mode(0o600))?;
+        fs::set_permissions(socket,fs::Permissions::from_mode(0o666))?;
         let slots=Arc::new(Semaphore::new(capacity));
         loop {
             // A failed accept (EMFILE, ENFILE, a peer gone) is passing: wait and go on.

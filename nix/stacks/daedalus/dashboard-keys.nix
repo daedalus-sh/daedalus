@@ -16,12 +16,14 @@
   lib,
   mkDotenvSecret,
   mkSecretRender,
+  hostUid,
   ...
 }:
 
 let
   storePath = config.fleet.site.moduleVault + "/daedalus/service-keys.sops";
   storeFile = if builtins.pathExists storePath then storePath else null;
+  indexerUid = hostUid config.fleet.daedalus.adapterUids.indexer;
 
   # The Vercel token the off-box list reads with: set from Settings ›
   # Integrations, which seals it into site/vault/. Until that first Apply
@@ -67,6 +69,10 @@ in
             [[ "$key" =~ ^[a-fA-F0-9]{32}$ ]] || exit 1
           '';
           content = "$key";
+          # Read by the comparison reader alone, under its own uid
+          # (controller.nix, `adapterUids`), never by the operator's.
+          owner = indexerUid;
+          group = indexerUid;
         });
     systemd.services.podman-daedalus-indexer = lib.mkIf config.fleet.daedalus.indexerComparison {
       requires = [ "daedalus-indexer-key.service" ];

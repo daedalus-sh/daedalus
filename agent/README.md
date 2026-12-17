@@ -882,8 +882,13 @@ fixtures. The current NixOS service keeps its Controller role.
 link the agent or controller. Run `sh check-boundaries.sh` from this
 directory to check resolved dependencies. The NixOS service mounts only
 the private readiness socket directory into the adapter, read-only. The
-socket admits the controller UID and accepts a single versioned handshake
-per connection. It has no dispatch or forwarding commands. A failed
+adapter runs as an unprivileged container user of its own, never as
+container root (the operator), and the socket admits only that user's host
+uid (`DAEDALUS_EDGE_UID`), through a directory only the operator and the
+adapter's group can traverse. It accepts a single versioned handshake
+per connection. The metrics reader likewise runs as a user of its own, and
+the controller dials its socket only when that uid (`DAEDALUS_QUERY_UID`)
+serves it. It has no dispatch or forwarding commands. A failed
 probe leaves the machine link and existing API running. The adapter has
 no network until a service explicitly requires one.
 

@@ -144,7 +144,12 @@ impl Selection {
 }
 
 async fn series(socket: PathBuf, grant: Authorized) -> Result<Vec<Value>> {
-    let (points, _) = read(grant, UnixStream::connect(socket).await?).await?;
+    let (points, _) = read(
+        grant,
+        UnixStream::connect(socket).await?,
+        super::super::edge::adapter_uid("QUERY"),
+    )
+    .await?;
     points
         .iter()
         .map(|point| {
@@ -308,7 +313,7 @@ pub(super) async fn read_fixed<const N: usize>(
     ensure!(socket.is_absolute(), "missing query socket");
     let mut edge = UnixStream::connect(socket).await?;
     ensure!(
-        Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
+        Some(edge.peer_cred()?.uid()) == super::super::edge::adapter_uid("QUERY"),
         "unexpected query peer"
     );
     edge.write_all(&frame).await?;
@@ -545,9 +550,14 @@ async fn authorize(
         result=conn=>{result?; receive.await}
     }
 }
-async fn read(grant: Authorized, mut edge: UnixStream) -> Result<(Vec<Point>, Value)> {
+/// `peer`: the uid the reader must run as.
+async fn read(
+    grant: Authorized,
+    mut edge: UnixStream,
+    peer: Option<u32>,
+) -> Result<(Vec<Point>, Value)> {
     ensure!(
-        Some(edge.peer_cred()?.uid()) == crate::os::own_uid(),
+        peer.is_some() && Some(edge.peer_cred()?.uid()) == peer,
         "unexpected query peer"
     );
     edge.write_all(&grant.0.encode()).await?;
@@ -623,7 +633,11 @@ pub fn check_daily(args: &[String]) -> Result<()> {
                     || SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() == started,
                 "legacy window crossed a second, comparison inconclusive"
             );
-            let (points, legacy) = timeout(Duration::from_secs(3), read(grant, edge)).await??;
+            let (points, legacy) = timeout(
+                Duration::from_secs(3),
+                read(grant, edge, crate::os::own_uid()),
+            )
+            .await??;
             if parity {
                 compare(&Local, &legacy, &points)?;
             }
@@ -887,7 +901,8 @@ mod tests {
         });
         assert!(read(
             Authorized(Daily::now(1800000000).unwrap(), Value::Null),
-            core
+            core,
+            crate::os::own_uid()
         )
         .await
         .is_err());

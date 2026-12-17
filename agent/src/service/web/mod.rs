@@ -84,9 +84,17 @@ impl Server {
             csp: env::var("DAEDALUS_WEB_CSP")?,
         });
         let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
+        // The ingress adapter, under a user of its own, reaches the socket
+        // through the directory's group, which may only traverse it; the
+        // socket is then open and the peer check is the gate. This uid
+        // stays admitted for the `check-daily` diagnostic.
+        let edge = super::edge::adapter_uid("EDGE")
+            .ok_or_else(|| anyhow::anyhow!("invalid DAEDALUS_EDGE_UID"))?;
+        let shared = edge != uid;
+        let closed = if shared { 0o067 } else { 0o077 };
         let dir = std::fs::symlink_metadata(path.parent().unwrap())?;
         ensure!(
-            dir.is_dir() && dir.uid() == uid && dir.mode() & 0o077 == 0,
+            dir.is_dir() && dir.uid() == uid && dir.mode() & closed == 0,
             "unsafe web socket directory"
         );
         if let Ok(meta) = std::fs::symlink_metadata(&path) {
@@ -102,7 +110,8 @@ impl Server {
             }
         }
         let listener = std::os::unix::net::UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        let mode = if shared { 0o666 } else { 0o600 };
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))?;
         listener.set_nonblocking(true)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -123,7 +132,8 @@ impl Server {
                             tokio::time::sleep(Duration::from_millis(100)).await;
                             continue;
                         };
-                        if socket.peer_cred().map(|c| c.uid()).ok() != Some(uid) {
+                        let peer = socket.peer_cred().map(|c| c.uid()).ok();
+                        if peer != Some(edge) && peer != Some(uid) {
                             continue;
                         }
                         let Ok(slot) = slots.clone().try_acquire_owned() else {
