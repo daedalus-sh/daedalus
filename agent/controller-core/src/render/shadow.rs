@@ -47,7 +47,8 @@ struct Candidate {
     files: String,
 }
 
-fn summary(changes: &[preview::Change]) -> String {
+/// The commit subject's words for what an Apply carries (the app's `summarise`).
+pub fn summary(changes: &[preview::Change]) -> String {
     match changes {
         [] => "no-op re-export".into(),
         [one] if matches!(one.name.as_str(), "site" | "nodes") => one.fields.join(", "),
@@ -86,6 +87,7 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
             Baseline::Missing => preview::NodesFile::Missing,
             Baseline::Unreadable => preview::NodesFile::Unreadable,
         },
+        writer: preview::Writer::Legacy,
         running: input.running.as_deref(),
     })
     .ok_or(Invalid)?;
@@ -116,7 +118,7 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
         let rendered = Rendered {
             change: ChangeSet::Registry {
                 apps: &registry::render(&input.records).ok_or(Invalid)?,
-                nodes: &nodes::render(&input.rows).ok_or(Invalid)?,
+                nodes: Some(&nodes::render(&input.rows).ok_or(Invalid)?),
             },
             site: site.as_deref(),
             readme: &super::readme(&input.desired).ok_or(Invalid)?,

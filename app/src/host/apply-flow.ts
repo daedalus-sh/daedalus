@@ -361,8 +361,37 @@ const apply = defineFlow<
   },
 })
 
-export function runApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
-  return apply({ ctx, actor })
+export async function runApply(
+  ctx: Pick<Ctx, 'controller'>,
+  actor: string,
+): Promise<ApplyOutcome> {
+  const { applyByController } = await import('./contract/domains/apply')
+  return (await applyByController()) ? controllerApply(ctx, actor) : apply({ ctx, actor })
+}
+
+/**
+ * The Apply with the controller as its planner (`fleet.daedalus.applyOwner =
+ * "rust"`, wave 6.5.4): the same gate, the machines handed over first as
+ * `prepare` does, then `apply.run`, which reconciles the last operation,
+ * plans, approves and starts it. Its answer is translated into this flow's
+ * outcome, so every door's shape is the one it always was.
+ */
+function controllerApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
+  return gate.serialised(async (): Promise<ApplyOutcome> => {
+    const busy = await gate.blocked({ ctx })
+    if (busy !== null) return busy
+    const { nodesExport } = await import('./contract/domains/nodes')
+    if ((await nodesExport()).writer === 'core') {
+      const { syncNodesFile } = await import('./nodes-file-sync')
+      await syncNodesFile(ctx, actor)
+    }
+    // The controller may wait on the rebuild lock to reconcile, and on the
+    // helper to start the run.
+    const r = await ctx.controller.call('apply.run', { actor }, { waitMs: 150_000 })
+    if (r.outcome === 'started' && r.id !== null) return { ok: true, id: r.id, changed: r.changed }
+    if (r.outcome === 'started') return { ok: false, code: 'unavailable', reason: 'no run id' }
+    return { ok: false, code: r.outcome, reason: r.reason }
+  })
 }
 
 /**
@@ -519,6 +548,11 @@ export async function applyPreview(ctx: Pick<Ctx, 'controller'>): Promise<{
   /** Why a new Apply would be refused right now, or null. */
   blocked: string | null
 }> {
+  const { applyByController } = await import('./contract/domains/apply')
+  if (await applyByController()) {
+    const p = await ctx.controller.call('apply.preview')
+    return { changed: p.changed, site: p.site, blocked: p.blocked }
+  }
   let running: string | null = null
   const [{ changed, site, nodesFile, compare }, blocker] = await Promise.all([
     currentChanges(),

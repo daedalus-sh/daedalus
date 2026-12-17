@@ -192,6 +192,7 @@ mod tests {
     }
 }
 
+pub mod apply_ops;
 pub mod catalog;
 pub mod draft;
 pub mod history;

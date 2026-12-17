@@ -65,6 +65,9 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SiteDraft::export_all(cfg)?;
     SiteDraftWritten::export_all(cfg)?;
     SiteDraftHandedOff::export_all(cfg)?;
+    ApplyPreviewed::export_all(cfg)?;
+    ApplySiteDocument::export_all(cfg)?;
+    ApplyRan::export_all(cfg)?;
     crate::ipc::rpc::ApiError::export_all(cfg)?;
     // The parameters.
     HelloParams::export_all(cfg)?;
@@ -87,6 +90,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     NodesWriteFile::export_all(cfg)?;
     SiteDraftWrite::export_all(cfg)?;
     SiteDraftHandoff::export_all(cfg)?;
+    ApplyRun::export_all(cfg)?;
     // The events.
     ApiEvent::export_all(cfg)?;
     // Logging in: the app's redeem route (enroll.rs).

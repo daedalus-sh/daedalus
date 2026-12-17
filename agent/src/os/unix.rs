@@ -328,7 +328,7 @@ fn peer_cred(s: &std::os::unix::net::UnixStream) -> (Option<u32>, Option<u32>) {
 }
 
 /// The uid on the other end of a unix socket, as the kernel states it.
-fn peer_uid(s: &std::os::unix::net::UnixStream) -> Option<u32> {
+pub fn peer_uid(s: &std::os::unix::net::UnixStream) -> Option<u32> {
     peer_cred(s).0
 }
 

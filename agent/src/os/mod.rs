@@ -99,6 +99,9 @@ pub use imp::{connect_local, local_allowed, local_socket_path, serve_local, Loca
 pub use self::unix::user_name;
 #[cfg(unix)]
 pub use imp::{operator_allowed, operator_uid};
+// who is on the other end of a blocking unix socket (controller/api/apply.rs)
+#[cfg(unix)]
+pub use self::unix::peer_uid;
 // Claude Code
 pub use imp::{claude_holder, claude_keychain_login, process_stats, CLAUDE_CLI_NAMES};
 

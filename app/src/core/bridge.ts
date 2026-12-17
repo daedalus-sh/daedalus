@@ -20,7 +20,10 @@ export function publicOperation(id: string) {
 export function openControllerRequest(path: string, method: string) {
   return (
     onControllerSocket() &&
-    ((method === 'GET' && path === '/api/controller/bootstrap') ||
+    ((method === 'GET' &&
+      (path === '/api/controller/bootstrap' ||
+        // The controller's own read for its Apply (host/apply-inputs.ts).
+        path === '/api/controller/apply-inputs')) ||
       (method === 'POST' &&
         path.startsWith('/api/controller/') &&
         publicOperation(path.slice('/api/controller/'.length))))

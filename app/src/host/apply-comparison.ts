@@ -45,7 +45,7 @@ function record(source: Source, outcome: Outcome) {
   console.info(`apply.compare ${key}`)
 }
 
-function project(r: AppRecord) {
+export function project(r: AppRecord) {
   // Never forward the database row itself or nested storage metadata.
   return {
     name: r.name,

@@ -56,6 +56,7 @@ fn fields(a: &Site, b: &Site) -> Vec<&'static str> {
 }
 
 /// A read error is distinct from confirmed absence, including on empty sites.
+#[derive(Clone, Copy)]
 pub enum NodesFile<'a> {
     Missing,
     Read(&'a [u8]),
@@ -74,8 +75,23 @@ pub struct Snapshot<'a> {
     pub secrets_moved: &'a BTreeSet<String>,
     pub machines: &'a Value,
     pub nodes_file: NodesFile<'a>,
+    pub writer: Writer<'a>,
     /// Phase from an already reconciled running status, None otherwise.
     pub running: Option<&'a str>,
+}
+
+/// Who writes nodes.json, and so what the machines are measured from.
+#[derive(Clone, Copy)]
+pub enum Writer<'a> {
+    /// Every Apply renders the file from the table and writes it.
+    Legacy,
+    /// The controller commits it (wave 6.3.3). An Apply measures the file
+    /// against the one the running generation was built from: its digest
+    /// (None when there was none) and its machines, as the export holds them.
+    Core {
+        built_sha: Option<&'a str>,
+        built: &'a Value,
+    },
 }
 
 #[derive(Serialize)]
@@ -94,6 +110,7 @@ pub struct Preview {
 }
 
 const UNREADABLE: &str = "Cannot read nodes.json. Check file access before applying.";
+const PENDING: &str = "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.";
 const INVALID: &str =
     "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
 
@@ -146,11 +163,24 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         NodesFile::Read(bytes) => Some(bytes),
         NodesFile::Missing | NodesFile::Unreadable => None,
     };
-    let comparison = nodes::compare(input.machines, file);
+    // Err(None): the rows themselves are bad, and nothing is compared.
+    let comparison = match input.writer {
+        Writer::Legacy => nodes::compare(input.machines, file).map_err(|e| match e {
+            nodes::Invalid::Desired => None,
+            nodes::Invalid::Committed => Some(INVALID),
+        }),
+        Writer::Core { built_sha, built } => {
+            nodes::compare_built(input.machines, file, built_sha, built).map_err(|e| match e {
+                nodes::Core::Desired => None,
+                nodes::Core::Pending => Some(PENDING),
+                nodes::Core::Built => Some(INVALID),
+            })
+        }
+    };
     let warning = match comparison {
-        Err(nodes::Invalid::Desired) => return None,
+        Err(None) => return None,
         _ if matches!(input.nodes_file, NodesFile::Unreadable) => Some(UNREADABLE),
-        Err(nodes::Invalid::Committed) => Some(INVALID),
+        Err(Some(reason)) => Some(reason),
         Ok(diff) => {
             if diff.changed {
                 changed.push(Change {

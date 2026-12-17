@@ -17,6 +17,16 @@ export type PendingApply = {
 }
 
 export async function pendingApply(ctx: Pick<Ctx, 'controller'>): Promise<PendingApply> {
+  // With the controller as the planner (wave 6.5.4) the changes are its
+  // preview; the status is the same file either way.
+  const { applyByController } = await import('./contract/domains/apply')
+  if (await applyByController()) {
+    const [preview, status] = await Promise.all([
+      ctx.controller.call('apply.preview'),
+      readApplyStatus(ctx),
+    ])
+    return { changed: preview.changed, status }
+  }
   const [{ changed, nodesFile, compare }, status] = await Promise.all([
     currentChanges(),
     readApplyStatus(ctx),

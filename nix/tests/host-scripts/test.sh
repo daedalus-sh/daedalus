@@ -839,9 +839,90 @@ fg_case throttled "$THROTTLED"
 check "feeds-grant asks GitHub at most once a minute" \
   '[ -z "$(fg_trace throttled)" ] && fg_file throttled ".token==\"old-secret\"" && [ "$(cat "$T/fg-throttled/rc")" = 0 ]'
 
+# ── 16. the controller's Apply: its base, its operation, its reconcile ─────
+# Wave 6.5.4 (agent controller/api/apply.rs): an Apply the controller planned
+# carries an operation and the base it read. A base that moved is refused
+# before a byte is written; a commit carries the operation as a trailer, and
+# apply-reconcile finds it again by that alone.
+echo "# apply: the controller's operation"
+stub daedalus-agent <<'EOF'
+[ "$1" = outcome ] || exit 2
+printf '%s %s\n' "$2" "$3" >>"$LOGGED"
+printf '%s\n' "$3"
+EOF
+: >"$LOGGED"
+stub nixos-rebuild <<'EOF'
+echo "$1" >>"$CALLS"
+EOF
+: >"$CALLS"
+O="$T/opconf"
+mkdir -p "$O/site" "$T/opprev"
+git init -q "$O"
+echo '{"a":1}' >"$O/site/site.json"
+git -C "$O" add -A
+git -C "$O" commit -qm init
+op_head="$(git -C "$O" rev-parse HEAD)"
+op_site="$(sha256sum <"$O/site/site.json" | cut -d' ' -f1)"
+agent "$T/apply-op.sh" 'VAULT_APP_SECRETS=(); quiet_begin() { :; }; quiet_end() { :; }' lib.sh site-lib.sh apply.sh
+agent "$T/reconcile.sh" 'set -euo pipefail' lib.sh site-lib.sh apply-reconcile.sh
+# $1 the run, $2 the operation, $3 the base.
+op_apply() {
+  local A="$T/op-$1"
+  mkdir -p "$A/creds"
+  jq -n --arg id "$1" --arg op "$2" --argjson base "$3" \
+    '{id: $id, verb: "apply", selectors: {}, payload: ({commit: true, summary: "timezone", actor: "test", operation: $op, base: $base, files: {"site.json": "{\"a\":2}\n"}} | tojson)}' \
+    >"$A/creds/request"
+  op_rc=0
+  CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" PREV_DIR="$T/opprev" FLAKE="$O" SITE_DIR="$O/site" ENGINE_CLONE="$T/none" \
+    LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-op.sh" >"$T/apply-op.out" 2>&1 || op_rc=$?
+}
+# $1 the operation, $2 the base's head; the last word lands in $LOGGED.
+op_reconcile() {
+  mkdir -p "$T/rec/creds"
+  jq -n --arg op "$1" --arg head "$2" \
+    '{id: "rec1", verb: "apply-reconcile", selectors: {}, payload: ({operation: $op, base: {head: $head, files: {}}} | tojson)}' \
+    >"$T/rec/creds/request"
+  : >"$LOGGED"
+  CREDENTIALS_DIRECTORY="$T/rec/creds" PREV_DIR="$T/opprev" SITE_DIR="$O/site" LOCKFILE="$T/rebuild.lock" \
+    SITE_LOCK="$T/site.lock" bash "$T/reconcile.sh" >"$T/reconcile.out" 2>&1
+}
+OP1=0123456789abcdef
+op_apply op1 "$OP1" "$(jq -nc --arg h "$op_head" '{head: $h, files: {"site.json": ("0" * 64)}}')"
+check "a moved base is refused before anything is written" \
+  '[ "$op_rc" -ne 0 ] && jq -e ".state == \"failed\" and .phase == \"validating\" and (.error | startswith(\"stale: site/site.json changed\")) and .operation == \"$OP1\"" "$T/op-op1/apply-status.json" >/dev/null && [ "$(git -C "$O" rev-parse HEAD)" = "$op_head" ] && [ "$(cat "$O/site/site.json")" = "{\"a\":1}" ] && [ ! -s "$CALLS" ]'
+op_apply op1b "$OP1" "$(jq -nc --arg h "$(printf 'f%.0s' {1..40})" --arg s "$op_site" '{head: $h, files: {"site.json": $s}}')"
+check "a moved HEAD is refused too" \
+  '[ "$op_rc" -ne 0 ] && jq -e ".error | startswith(\"stale: the checkout\")" "$T/op-op1b/apply-status.json" >/dev/null && [ "$(git -C "$O" rev-parse HEAD)" = "$op_head" ]'
+op_reconcile "$OP1" "$op_head"
+check "an operation that wrote nothing reconciles absent" 'grep -qx "done absent" "$LOGGED"'
+OP2=fedcba9876543210
+op_apply op2 "$OP2" "$(jq -nc --arg h "$op_head" --arg s "$op_site" '{head: $h, files: {"site.json": $s, "nodes.json": "absent"}}')"
+check "the base holds: the Apply commits with the operation's trailer" \
+  '[ "$op_rc" -eq 0 ] && jq -e ".state == \"done\" and .operation == \"$OP2\"" "$T/op-op2/apply-status.json" >/dev/null && git -C "$O" log -1 --format=%B | grep -qx "Daedalus-Operation: $OP2" && [ "$(cat "$O/site/site.json")" = "{\"a\":2}" ]'
+op_commit="$(git -C "$O" rev-parse HEAD)"
+op_reconcile "$OP2" "$op_head"
+check "reconcile finds the commit by its trailer; no generation built from it runs here" \
+  'grep -qx "done committed $op_commit unbuilt" "$LOGGED"'
+op_reconcile "$OP2" "$op_commit"
+check "a commit before the base is not the operation's" 'grep -qx "done absent" "$LOGGED"'
+echo '{"a":1}' >"$O/site/site.json"
+git -C "$O" commit -qm "site: revert" -m "Daedalus-Operation: $OP2" -- site/site.json
+op_reconcile "$OP2" "$op_head"
+check "a commit and its rollback's reconcile absent" 'grep -qx "done absent" "$LOGGED"'
+op_reconcile "not-an-op" "$op_head"
+check "reconcile refuses a payload with no operation" 'grep -q "^refused the payload names no operation" "$LOGGED"'
+mkdir -p "$T/op-plain/creds"
+jq -n '{id: "plain", verb: "apply", selectors: {}, payload: ({commit: true, summary: "s", actor: "test", files: {"site.json": "{\"a\":3}\n"}} | tojson)}' >"$T/op-plain/creds/request"
+rc=0
+CREDENTIALS_DIRECTORY="$T/op-plain/creds" VERBS_DIR="$T/op-plain" PREV_DIR="$T/opprev" FLAKE="$O" SITE_DIR="$O/site" ENGINE_CLONE="$T/none" \
+  LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-op.sh" >"$T/apply-op.out" 2>&1 || rc=$?
+check "the app's own Apply carries no operation and no trailer" \
+  '[ "$rc" -eq 0 ] && jq -e ".operation == \"\"" "$T/op-plain/apply-status.json" >/dev/null && ! git -C "$O" log -1 --format=%B | grep -q Daedalus-Operation'
+
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/register.out" 2>/dev/null || true
-  cat "$T/nf.out" "$T/apply-core.out" 2>/dev/null || true
+  cat "$T/nf.out" "$T/apply-core.out" "$T/apply-op.out" "$T/reconcile.out" 2>/dev/null || true
   cat "$T/apply.out"
   echo "$fails check(s) failed"
   exit 1

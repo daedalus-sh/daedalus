@@ -240,6 +240,10 @@ pub enum Capability {
     /// nix turned it on and named the store.
     #[serde(rename = "site.draft")]
     SiteDraft,
+    /// The controller runs Apply (`apply.run`, wave 6.5.4): nix made it the
+    /// owner, beside the draft in its store and the app's legacy socket.
+    #[serde(rename = "apply.runner")]
+    ApplyRunner,
     #[serde(rename = "unknown", other)]
     Unknown,
 }

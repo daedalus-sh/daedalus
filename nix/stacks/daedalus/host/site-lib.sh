@@ -164,8 +164,12 @@ site_commit() {
   # cannot fail the commit.
   mapfile -t changed < <(git_op "$SITE_DIR" diff --cached --name-only -- "${paths[@]}")
   [ "${#changed[@]}" -gt 0 ] || return 0
+  # $SITE_TRAILER, when set, is the commit's last paragraph: an Apply the
+  # controller planned names its operation there (host/apply.sh).
+  local -a trailer=()
+  [ -z "${SITE_TRAILER-}" ] || trailer=(-m "$SITE_TRAILER")
   git_op "$top" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-    commit -q -m "$summary" -m "Applied from daedalus by $actor." -- "${changed[@]}"
+    commit -q -m "$summary" -m "Applied from daedalus by $actor." "${trailer[@]}" -- "${changed[@]}"
   git_op "$SITE_DIR" rev-parse --short HEAD
   if git_op "$SITE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
     git_op "$SITE_DIR" push -q >/dev/null 2>&1 || echo "site: push failed (the commit is local only)" >&2

@@ -226,13 +226,12 @@ export function changesBetween(committed: SiteDocument, desired: SiteDocument): 
 export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
   const committed = await readCommittedSite()
   const committedDoc = committed.ok ? committed.value.doc : null
-  const base = committedDoc ?? (await runningSite(ctx))
-  const draft = await readDraft(ctx)
-  // A draft only carries the editable fields' intent: everything else comes
-  // from the base, so a hostname or Cloudflare id the configuration moved
-  // can never be pinned to a stale value by an old draft.
-  const desired =
-    draft === null ? base : EDITABLE.reduce((acc, f) => setField(acc, f, getField(draft, f)), base)
+  const { applyByController } = await import('../../host/contract/domains/apply')
+  const desired = (await applyByController())
+    ? // The controller plans the Apply (wave 6.5.4): the document it would
+      // write is its own overlay of the draft it holds.
+      decodeSiteDocument(JSON.parse((await ctx.controller.call('apply.site')).desired))
+    : await overlay(ctx, committedDoc)
   const {
     hiddenProjectChangeWords,
     moduleChangeWords,
@@ -262,6 +261,17 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
           ],
     render: { before: committed.ok ? committed.value.bytes : null, after: renderSiteFile(desired) },
   }
+}
+
+// A draft only carries the editable fields' intent: everything else comes
+// from the base, so a hostname or Cloudflare id the configuration moved can
+// never be pinned to a stale value by an old draft.
+async function overlay(ctx: Ctx, committedDoc: SiteDocument | null): Promise<SiteDocument> {
+  const base = committedDoc ?? (await runningSite(ctx))
+  const draft = await readDraft(ctx)
+  return draft === null
+    ? base
+    : EDITABLE.reduce((acc, f) => setField(acc, f, getField(draft, f)), base)
 }
 
 /**
@@ -532,16 +542,27 @@ export async function renderSiteMeta(
   doc: SiteDocument,
   actor: string,
 ): Promise<{ 'README.md': string; 'daedalus.json': string }> {
-  const [engine, repo, identity] = await Promise.all([engineFacts(), repoFacts(), siteIdentity()])
   return {
     'README.md': renderSiteReadme(doc),
     'daedalus.json': renderSiteStamp({
       writtenAt: new Date().toISOString(),
       writtenBy: { actor, door: 'apply' },
-      engine,
-      config: { revision: nonEmpty(fresh(repo)?.head?.rev) },
-      nixos: { version: nonEmpty(fresh(identity)?.nixos.version) },
+      ...(await siteStampFacts()),
     }),
+  }
+}
+
+/**
+ * What the stamp says beside who wrote it and when: the engine, the
+ * configuration's HEAD before the write, the NixOS version. The controller's
+ * Apply (wave 6.5.4) stamps with these too (host/apply-inputs.ts).
+ */
+export async function siteStampFacts() {
+  const [engine, repo, identity] = await Promise.all([engineFacts(), repoFacts(), siteIdentity()])
+  return {
+    engine,
+    config: { revision: nonEmpty(fresh(repo)?.head?.rev) },
+    nixos: { version: nonEmpty(fresh(identity)?.nixos.version) },
   }
 }
 

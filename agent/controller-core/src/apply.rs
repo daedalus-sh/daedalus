@@ -3,6 +3,7 @@
 //! and reconciles a missing result against the actual target before retry.
 use serde::{Deserialize, Serialize};
 pub mod checkout;
+pub mod executor;
 pub mod files;
 pub mod prerequisites;
 pub mod receipts;

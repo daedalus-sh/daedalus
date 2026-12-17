@@ -5,6 +5,10 @@ import type { ActionOutcome } from './ActionOutcome'
 import type { ActionQueryParams } from './ActionQueryParams'
 import type { ApplyCompare } from './ApplyCompare'
 import type { ApplyComparison } from './ApplyComparison'
+import type { ApplyPreviewed } from './ApplyPreviewed'
+import type { ApplyRan } from './ApplyRan'
+import type { ApplyRunParams } from './ApplyRunParams'
+import type { ApplySiteDocument } from './ApplySiteDocument'
 import type { ClaudeRosterGet } from './ClaudeRosterGet'
 import type { ClaudeSessionParams } from './ClaudeSessionParams'
 import type { ClaudeSessionSent } from './ClaudeSessionSent'
@@ -86,6 +90,9 @@ export type Methods = {
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
   'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]
+  'apply.preview': [null, ApplyPreviewed]
+  'apply.site': [null, ApplySiteDocument]
+  'apply.run': [ApplyRunParams, ApplyRan]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]

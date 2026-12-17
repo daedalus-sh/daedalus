@@ -332,6 +332,12 @@ fn named_fields(input: &Value) -> bool {
             .is_none_or(|gh| gh.get("app").is_some_and(|v| v.is_null() || v.is_object()))
 }
 
+/// Whether a document decodes as a v1 site: the app reads a committed
+/// site.json that does not as no committed document at all.
+pub fn decodes(input: &Value) -> bool {
+    decode_site(input).is_some()
+}
+
 fn decode_site(input: &Value) -> Option<Site> {
     if input["network"].get("interface").is_none()
         || input["network"].get("gateway").is_none()
@@ -498,6 +504,7 @@ mod tests {
             secrets_moved: &moved,
             machines: &empty,
             nodes_file: NodesFile::Read(b"private-machine"),
+            writer: preview::Writer::Legacy,
             running: Some("building"),
         };
         let result = apply(snapshot()).unwrap();

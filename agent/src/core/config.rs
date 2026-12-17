@@ -236,6 +236,10 @@ pub struct ControllerConfig {
     /// 6.5.3). Off unless nix says so: the app's setting holds it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub site_draft: bool,
+    /// Run Apply here (`apply.run`, wave 6.5.4): plan, approve and start the
+    /// root helper's `apply` verb. Off unless nix says so: the app runs it then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub apply_runner: bool,
 }
 
 /// `[controller.session_host]`: nix's, from session-host.nix, so the two

@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum ChangeSet<'a> {
     Registry {
         apps: &'a [u8],
-        nodes: &'a [u8],
+        /// None with the controller as the writer of nodes.json: an Apply
+        /// never carries it then.
+        nodes: Option<&'a [u8]>,
     },
     Rotation {
         input: &'a vault::Input<'a>,
@@ -47,7 +49,9 @@ impl Rendered<'_> {
         match &self.change {
             ChangeSet::Registry { apps, nodes } => {
                 expected.insert("apps.json", *apps);
-                expected.insert("nodes.json", *nodes);
+                if let Some(nodes) = nodes {
+                    expected.insert("nodes.json", *nodes);
+                }
             }
             ChangeSet::Rotation {
                 input,
@@ -154,7 +158,7 @@ mod tests {
         let ordinary = Rendered {
             change: ChangeSet::Registry {
                 apps: b"a",
-                nodes: b"n",
+                nodes: Some(b"n"),
             },
             site: None,
             readme: b"r\n",

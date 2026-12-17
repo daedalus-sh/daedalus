@@ -39,7 +39,7 @@ LOGFILE="$VERBS_DIR/apply-last.log"
 # torn status reads as "idle" in the app, which mid-rebuild is a lie.
 write_status() {
   write_json_atomic "$STATUS" <<EOF
-{"id":"$REQ_ID","state":"$1","phase":"$2","error":$(jq -Rn --arg e "${3-}" '$e'),"startedAt":"$STARTED_AT","finishedAt":"$(date -Is)","commit":"${COMMIT_SHA-}"}
+{"id":"$REQ_ID","state":"$1","phase":"$2","error":$(jq -Rn --arg e "${3-}" '$e'),"startedAt":"$STARTED_AT","finishedAt":"$(date -Is)","commit":"${COMMIT_SHA-}","operation":"${OPERATION-}"}
 EOF
 }
 
@@ -87,6 +87,52 @@ REQ_JSON="$(jq -c 'del(.files)' "$PAYLOAD_COPY")"
 
 COMMIT_SHA=""
 
+# --- the controller's operation (wave 6.5.4) --------------------------------
+# An Apply the controller planned (agent controller/api/apply.rs) carries
+# its operation's id and the base it was planned against: the checkout's
+# HEAD and the digests of site.json and nodes.json as it read them. The id
+# goes into the status and the commit's `Daedalus-Operation:` trailer, which
+# is how an Apply nobody saw end is found again (host/apply-reconcile.sh).
+# The base is checked under the locks below, before a byte is written. The
+# app's own Apply carries neither, and none of this applies to it.
+OPERATION="$(jq -r 'if (.operation | type) == "string" then .operation else "" end' <<<"$REQ_JSON")"
+if [ -n "$OPERATION" ] && ! [[ "$OPERATION" =~ ^[0-9a-f]{16}$ ]]; then
+  OPERATION=""
+  fail validating "the operation id is not sixteen lowercase hex. Nothing was changed."
+fi
+
+# The digest of site/$1 as it stands, read as the operator, or `absent`.
+base_digest() {
+  if as_operator test -e "$SITE_DIR/$1"; then
+    read_as_operator "$SITE_DIR/$1" | sha256sum | cut -d' ' -f1
+  else
+    echo absent
+  fi
+}
+
+# Why the checkout is not the base the operation was planned against, or
+# nothing when it is.
+base_moved() {
+  local want got f
+  want="$(jq -r '.base.head // ""' <<<"$REQ_JSON")"
+  if [ -n "$want" ]; then
+    got="$(git_op "$SITE_DIR" rev-parse HEAD 2>/dev/null || true)"
+    if [ "$got" != "$want" ]; then
+      echo "the checkout's HEAD moved since the Apply was planned"
+      return
+    fi
+  fi
+  for f in site.json nodes.json; do
+    want="$(jq -r --arg f "$f" '.base.files[$f] // ""' <<<"$REQ_JSON")"
+    [ -n "$want" ] || continue
+    got="$(base_digest "$f" || echo unreadable)"
+    if [ "$got" != "$want" ]; then
+      echo "site/$f changed since the Apply was planned"
+      return
+    fi
+  done
+}
+
 # --- serialise against every other rebuild --------------------------------
 # One lock for anything that rebuilds this system or commits to the configuration repo.
 # The other holder in practice is flake-autoupgrade, which does `nix flake
@@ -113,6 +159,13 @@ fi
 # secret write holds for seconds.
 if ! site_lock 120; then
   fail waiting "a secret write held $SITE_LOCK for 2 minutes. Nothing was changed."
+fi
+
+if [ -n "$OPERATION" ]; then
+  MOVED="$(base_moved)"
+  [ -z "$MOVED" ] || fail validating "stale: $MOVED. Nothing was changed; Apply again."
+  # The commit below, and its rollback's, carry the operation.
+  export SITE_TRAILER="Daedalus-Operation: $OPERATION"
 fi
 
 write_status running validating ""

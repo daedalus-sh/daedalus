@@ -1,0 +1,14 @@
+{
+  "outcome": "started",
+  "id": "00112233445566ff",
+  "operation": "0123456789abcdef",
+  "changed": [
+    {
+      "name": "site",
+      "fields": [
+        "mail.sender"
+      ]
+    }
+  ],
+  "reason": ""
+}

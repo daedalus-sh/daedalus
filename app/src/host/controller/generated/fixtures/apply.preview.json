@@ -1,0 +1,14 @@
+{
+  "changed": [
+    {
+      "name": "site",
+      "fields": [
+        "mail.sender"
+      ]
+    }
+  ],
+  "site": [
+    "mail.sender"
+  ],
+  "blocked": null
+}

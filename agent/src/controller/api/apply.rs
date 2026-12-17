@@ -1,0 +1,660 @@
+//! `apply.preview`, `apply.site` and `apply.run` (wave 6.5.4): the Apply
+//! planned, approved and started by the controller, behind
+//! `fleet.daedalus.applyOwner = "rust"` (the `apply.runner` capability).
+//!
+//! What the app still owns is read from it, once per call, through one
+//! declared read on its socket (`GET /api/controller/apply-inputs`, the
+//! app's host/apply-inputs.ts): the registry's rows and apps.json as it
+//! renders them (the registry's authority stays the app's until 6.8, and the
+//! bytes must be the ones controller-core renders from those rows, or nothing
+//! is planned), the manifest, the moved secrets, the machines' rows, the
+//! nodes export, the status file, the commit switch, the stamp's facts and
+//! the running document. Bounded, from this agent's own uid only, and
+//! decoded strictly. Everything else is read here: site.json, nodes.json and
+//! the checkout's HEAD (the base the host rechecks under the rebuild lock),
+//! and the draft from the store, which must own it.
+//!
+//! An Apply is one operation (store `apply_ops`): its intent is written,
+//! with the approval's digest, before the helper is asked; the helper's run
+//! settles it. One that nobody saw end is reconciled before the next Apply
+//! from the status file, or from the commit the host made with the
+//! operation's `Daedalus-Operation:` trailer (the `apply-reconcile` verb).
+use std::collections::BTreeSet;
+use std::io::{Read, Write as _};
+use std::path::Path;
+
+use daedalus_controller_core::apply::executor::{self, Base, Binding, Inputs, Refusal};
+use daedalus_controller_core::nodes_file::sha256_hex;
+use daedalus_controller_core::render::{self, preview};
+use daedalus_store::apply_ops::State;
+use daedalus_store::draft::Owner;
+use daedalus_store::Store;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::*;
+
+/// The helper's verb that writes, commits and rebuilds (host/apply.sh).
+pub const APPLY_VERB: &str = "apply";
+/// The helper's verb that says what became of an operation nobody saw end
+/// (host/apply-reconcile.sh).
+pub const RECONCILE_VERB: &str = "apply-reconcile";
+
+/// The app's read, and how much of it is taken.
+const INPUTS_PATH: &str = "/api/controller/apply-inputs";
+const INPUTS_MAX: usize = 4 << 20;
+const INPUTS_WAIT: Duration = Duration::from_secs(20);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fetched {
+    version: u8,
+    records: Value,
+    registry: String,
+    manifest: Value,
+    moved: BTreeSet<String>,
+    rows: Value,
+    nodes: NodesExport,
+    status: Status,
+    commit: bool,
+    facts: Value,
+    site: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NodesExport {
+    writer: WriterName,
+    built: Built,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum WriterName {
+    Legacy,
+    Core,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Built {
+    sha256: Option<String>,
+    nodes: Value,
+}
+
+/// The status file, as the host wrote it (`{}` is idle).
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Status {
+    id: Option<String>,
+    state: String,
+    phase: String,
+    operation: Option<String>,
+    commit: Option<String>,
+}
+
+fn unavailable(m: impl Into<String>) -> ApiError {
+    ApiError::new(ErrorCode::Unavailable, m)
+}
+
+/// One GET on the app's socket: HTTP/1.0, so the answer ends with the
+/// connection; never chunked, never larger than `INPUTS_MAX`.
+fn fetch() -> Result<Fetched, ApiError> {
+    let socket = std::env::var_os("DAEDALUS_WEB_LEGACY")
+        .ok_or_else(|| unavailable("the controller is not told where the app is"))?;
+    let mut s = std::os::unix::net::UnixStream::connect(&socket)
+        .map_err(|e| unavailable(format!("the app cannot be reached ({})", e.kind())))?;
+    if crate::os::peer_uid(&s).is_none() || crate::os::peer_uid(&s) != crate::os::own_uid() {
+        return Err(unavailable(
+            "the app's socket is not served by this agent's user",
+        ));
+    }
+    s.set_read_timeout(Some(INPUTS_WAIT))
+        .and_then(|()| s.set_write_timeout(Some(INPUTS_WAIT)))
+        .map_err(|e| unavailable(format!("the app's socket ({})", e.kind())))?;
+    s.write_all(
+        format!(
+            "GET {INPUTS_PATH} HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n"
+        )
+        .as_bytes(),
+    )
+    .map_err(|e| unavailable(format!("asking the app ({})", e.kind())))?;
+    let mut raw = Vec::new();
+    s.take(INPUTS_MAX as u64 + 1)
+        .read_to_end(&mut raw)
+        .map_err(|e| unavailable(format!("reading the app ({})", e.kind())))?;
+    if raw.len() > INPUTS_MAX {
+        return Err(unavailable("the app's inputs are too large"));
+    }
+    let body = body(&raw).ok_or_else(|| unavailable("the app did not answer its inputs"))?;
+    let fetched: Fetched =
+        serde_json::from_slice(body).map_err(|_| unavailable("the app's inputs do not decode"))?;
+    if fetched.version != 1 {
+        return Err(unavailable("the app's inputs are another version"));
+    }
+    Ok(fetched)
+}
+
+/// The body of a 200 that is not chunked and is as long as it says.
+fn body(raw: &[u8]) -> Option<&[u8]> {
+    let end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&raw[..end]).ok()?;
+    let body = &raw[end + 4..];
+    let mut lines = head.split("\r\n");
+    let status = lines.next()?;
+    let mut words = status.split(' ');
+    if !words.next()?.starts_with("HTTP/1.") || words.next()? != "200" {
+        return None;
+    }
+    for line in lines {
+        let (name, value) = line.split_once(':')?;
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("content-length") && value.parse::<usize>().ok()? != body.len()
+        {
+            return None;
+        }
+    }
+    Some(body)
+}
+
+/// What the files under site/ are now: read once, for both the plan and its
+/// base.
+struct SiteRead {
+    committed: Option<Value>,
+    nodes: Result<Option<Vec<u8>>, ()>,
+    base: Base,
+}
+
+fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
+    let file = |name: &str| match std::fs::read(site.join(name)) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(()),
+    };
+    let site_bytes =
+        file("site.json").map_err(|()| unavailable("site/site.json cannot be read"))?;
+    let nodes = file("nodes.json");
+    let digest = |b: &Option<Vec<u8>>| b.as_deref().map_or_else(|| "absent".into(), sha256_hex);
+    let mut files = std::collections::BTreeMap::new();
+    files.insert("site.json", digest(&site_bytes));
+    if let Ok(n) = &nodes {
+        files.insert("nodes.json", digest(n));
+    }
+    let committed = site_bytes
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(render::decodes);
+    Ok(SiteRead {
+        committed,
+        nodes,
+        base: Base {
+            head: site.parent().and_then(head),
+            files,
+        },
+    })
+}
+
+/// The checkout's HEAD, read from its files (git is not on this PATH): the
+/// branch's loose ref, else its packed one; a detached HEAD as it stands.
+fn head(checkout: &Path) -> Option<String> {
+    let git = checkout.join(".git");
+    let valid = |s: &str| {
+        matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    let text = std::fs::read_to_string(git.join("HEAD")).ok()?;
+    let text = text.trim();
+    let Some(name) = text.strip_prefix("ref: ") else {
+        return valid(text).then(|| text.to_string());
+    };
+    if !name.starts_with("refs/heads/") || name.split('/').any(|p| p.is_empty() || p == "..") {
+        return None;
+    }
+    if let Ok(loose) = std::fs::read_to_string(git.join(name)) {
+        let loose = loose.trim();
+        return valid(loose).then(|| loose.to_string());
+    }
+    let packed = std::fs::read_to_string(git.join("packed-refs")).ok()?;
+    packed.lines().find_map(|l| {
+        let (sha, r) = l.split_once(' ')?;
+        (r == name && valid(sha)).then(|| sha.to_string())
+    })
+}
+
+fn open_store() -> Result<Store, ApiError> {
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+        .ok_or_else(|| unavailable("the controller is not told where its store is"))?;
+    Store::open(Path::new(&file))
+        .map_err(|_| unavailable("the controller's store cannot be opened"))
+}
+
+/// The draft the store owns, as a document, and its epoch.
+fn draft(store: &Store) -> Result<(Option<Value>, String), ApiError> {
+    let d = store
+        .draft_read()
+        .map_err(|_| unavailable("the site draft cannot be read"))?;
+    if d.owner != Owner::Store {
+        return Err(unavailable(
+            "the site draft is not the controller's yet (site.draft.handoff)",
+        ));
+    }
+    let doc = d
+        .document
+        .map(|b| serde_json::from_slice::<Value>(&b))
+        .transpose()
+        .map_err(|_| unavailable("the site draft does not decode"))?;
+    Ok((doc, format!("draft {}.{}", d.generation, d.revision)))
+}
+
+/// Everything one call decides from.
+struct Gathered {
+    fetched: Fetched,
+    read: SiteRead,
+    draft: Option<Value>,
+    epoch: String,
+    /// The phase of an Apply under way, once a status that says `running`
+    /// is known not to have ended.
+    running: Option<String>,
+}
+
+impl Gathered {
+    fn inputs(&self) -> Inputs<'_> {
+        let f = &self.fetched;
+        Inputs {
+            committed: self.read.committed.as_ref(),
+            running_site: &f.site,
+            draft: self.draft.as_ref(),
+            records: &f.records,
+            registry: &f.registry,
+            manifest: &f.manifest,
+            secrets_moved: &f.moved,
+            machines: &f.rows,
+            nodes_file: match &self.read.nodes {
+                Ok(Some(b)) => preview::NodesFile::Read(b),
+                Ok(None) => preview::NodesFile::Missing,
+                Err(()) => preview::NodesFile::Unreadable,
+            },
+            writer: match f.nodes.writer {
+                WriterName::Legacy => preview::Writer::Legacy,
+                WriterName::Core => preview::Writer::Core {
+                    built_sha: f.nodes.built.sha256.as_deref(),
+                    built: &f.nodes.built.nodes,
+                },
+            },
+            running: self.running.as_deref(),
+        }
+    }
+}
+
+fn change(c: preview::Change) -> wire::ApplyChange {
+    wire::ApplyChange {
+        name: c.name,
+        fields: c.fields,
+    }
+}
+
+impl Api {
+    fn site_dir(&self) -> Result<&Path, ApiError> {
+        self.site
+            .as_deref()
+            .ok_or_else(|| unavailable("the controller is not told where site/ is"))
+    }
+
+    fn gather(&self, store: &Store) -> Result<Gathered, ApiError> {
+        let site = self.site_dir()?;
+        let fetched = fetch()?;
+        let read = read_site(site)?;
+        let (draft, epoch) = draft(store)?;
+        let running = (fetched.status.state == "running" && !self.ended(&fetched.status))
+            .then(|| fetched.status.phase.clone());
+        Ok(Gathered {
+            fetched,
+            read,
+            draft,
+            epoch,
+            running,
+        })
+    }
+
+    /// Whether the run a `running` status names has ended (the app's
+    /// `runEnded`): from the run store, else from whether the verb's unit
+    /// runs at all; not ended when neither can say.
+    fn ended(&self, status: &Status) -> bool {
+        let Some(id) = status.id.as_deref() else {
+            return false;
+        };
+        if let Some(f) = self.runs.follow(id, u64::MAX) {
+            return f.summary.outcome.is_some();
+        }
+        let Ok(s) = self.root_run(wire::RootRun {
+            verb: "status".into(),
+            selectors: Default::default(),
+            payload: None,
+            detach: None,
+        }) else {
+            return false;
+        };
+        s.verbs.unwrap_or_default().iter().any(|v| {
+            v.verb == APPLY_VERB && matches!(v.active_state.as_deref(), Some("inactive" | "failed"))
+        })
+    }
+
+    /// `apply.preview`: the app's `applyPreview`.
+    pub(super) fn apply_preview(&self) -> Result<wire::ApplyPreviewed, ApiError> {
+        let store = open_store()?;
+        let g = self.gather(&store)?;
+        let p = executor::preview(&g.inputs())
+            .ok_or_else(|| unavailable("the inputs do not compare"))?
+            .preview;
+        let blocked = match &g.running {
+            Some(phase) => Some(format!("an apply is already running ({phase})")),
+            None => p.blocked,
+        };
+        Ok(wire::ApplyPreviewed {
+            changed: p.changed.into_iter().map(change).collect(),
+            site: p.site.iter().map(|s| (*s).to_string()).collect(),
+            blocked,
+        })
+    }
+
+    /// `apply.site`: the desired document (the app's `siteEdit` desired).
+    pub(super) fn apply_site(&self) -> Result<wire::ApplySiteDocument, ApiError> {
+        let store = open_store()?;
+        let site = self.site_dir()?;
+        let read = read_site(site)?;
+        let (draft, _) = draft(&store)?;
+        let base = match &read.committed {
+            Some(c) => c.clone(),
+            // No committed document: the app's running one, which only it reads.
+            None => fetch()?.site,
+        };
+        let desired = executor::desired(&base, draft.as_ref())
+            .ok_or_else(|| unavailable("the draft does not lay over the document"))?;
+        Ok(wire::ApplySiteDocument {
+            desired: serde_json::to_string(&desired)
+                .map_err(|_| ApiError::new(ErrorCode::Internal, "the document"))?,
+        })
+    }
+
+    /// `apply.run`: reconcile the last operation, plan, write the intent,
+    /// start the helper's `apply`.
+    pub(super) fn apply_run(&self, p: wire::ApplyRun) -> Result<wire::ApplyRan, ApiError> {
+        use wire::ApplyRunOutcome as O;
+        if p.actor.is_empty() || p.actor.len() > 200 || p.actor.chars().any(char::is_control) {
+            return Err(ApiError::new(
+                ErrorCode::BadRequest,
+                "`apply.run`: actor is 1 to 200 characters, none a control character",
+            ));
+        }
+        let refused = |outcome, reason: String| wire::ApplyRan {
+            outcome,
+            id: None,
+            operation: None,
+            changed: vec![],
+            reason,
+        };
+        let mut store = open_store()?;
+        let g = self.gather(&store)?;
+        if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
+            return Ok(refused(O::Busy, reason));
+        }
+        let generation = std::fs::read_link("/run/current-system")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "unknown".into());
+        let written_at = written_at();
+        let binding = Binding {
+            actor: &p.actor,
+            backend_version: crate::VERSION,
+            epoch: &g.epoch,
+            base: &g.read.base,
+            generation: &generation,
+            commit: g.fetched.commit,
+            written_at: &written_at,
+            facts: &g.fetched.facts,
+        };
+        let planned = match executor::plan(&g.inputs(), &binding) {
+            Ok(planned) => planned,
+            Err(Refusal::Noop) => return Ok(refused(O::Noop, "nothing to apply".into())),
+            Err(Refusal::Busy(r)) => return Ok(refused(O::Busy, r)),
+            Err(Refusal::Unavailable(r)) => return Ok(refused(O::Unavailable, r)),
+            Err(Refusal::Invalid(what)) => {
+                return Ok(refused(
+                    O::Unavailable,
+                    format!("the Apply could not be planned ({what})"),
+                ))
+            }
+        };
+        let operation = crate::util::mint_id();
+        let payload = executor::payload(&planned, &binding, &operation)
+            .ok_or_else(|| ApiError::new(ErrorCode::Internal, "the Apply's payload"))?;
+        let base = serde_json::to_string(&g.read.base)
+            .map_err(|_| ApiError::new(ErrorCode::Internal, "the base"))?;
+        store
+            .apply_op_intent(&operation, &planned.digest, &base, &p.actor)
+            .map_err(|e| unavailable(format!("the operation was not recorded: {e}")))?;
+        tracing::info!(operation = %operation, "apply: asking the helper");
+        let started = self.root_run(wire::RootRun {
+            verb: APPLY_VERB.into(),
+            selectors: Default::default(),
+            payload: Some(payload),
+            detach: Some(true),
+        });
+        let changed: Vec<_> = planned.changed.into_iter().map(change).collect();
+        match started {
+            Ok(r) if r.outcome.is_none() => {
+                // Recorded or not, the run is under way: the next Apply
+                // reconciles an operation still `intent` from its trailer.
+                let _ = store.apply_op_started(&operation, &r.run);
+                Ok(wire::ApplyRan {
+                    outcome: O::Started,
+                    id: Some(r.run),
+                    operation: Some(operation),
+                    changed,
+                    reason: String::new(),
+                })
+            }
+            // The helper refused the run (one already under way), or the
+            // verb refused before writing (a stale base): nothing written.
+            Ok(r) if r.outcome == Some(wire::Outcome::Refused) => {
+                let _ = store.apply_op_settle(&operation, State::NotApplied, None);
+                let reason = if r.detail.is_empty() {
+                    "the apply was refused".into()
+                } else {
+                    r.detail
+                };
+                Ok(refused(O::Busy, reason))
+            }
+            // Ended already, or no answer: whatever it did, the next Apply
+            // reconciles it before planning.
+            Ok(r) => Ok(wire::ApplyRan {
+                outcome: O::Started,
+                id: Some(r.run),
+                operation: Some(operation),
+                changed,
+                reason: String::new(),
+            }),
+            Err(e) => Ok(refused(O::Unavailable, e.msg)),
+        }
+    }
+
+    /// Settle the last operation if it can be; Some(reason) while it is
+    /// still under way.
+    fn reconcile(&self, store: &mut Store, status: &Status) -> Result<Option<String>, ApiError> {
+        let Some(op) = store
+            .apply_op_unsettled()
+            .map_err(|_| unavailable("the operations cannot be read"))?
+        else {
+            return Ok(None);
+        };
+        let settle = |store: &mut Store, state, commit: Option<&str>| {
+            store
+                .apply_op_settle(&op.id, state, commit)
+                .map_err(|e| unavailable(format!("the operation was not settled: {e}")))
+        };
+        let ours = status.operation.as_deref() == Some(op.id.as_str());
+        if ours {
+            match status.state.as_str() {
+                "done" => {
+                    let commit = status.commit.as_deref().filter(|c| !c.is_empty());
+                    settle(store, State::Applied, commit)?;
+                    return Ok(None);
+                }
+                // Failed, or killed (the reaper's `failed`): what stayed is
+                // the checkout's to say, below. A run killed after its commit
+                // left it there; a rollback committed the restore beside it.
+                "running" if !self.ended(status) => {
+                    return Ok(Some(format!(
+                        "an apply is already running ({})",
+                        status.phase
+                    )))
+                }
+                _ => {}
+            }
+        } else if let Some(run) = op.run.as_deref() {
+            if self
+                .runs
+                .follow(run, u64::MAX)
+                .is_some_and(|f| f.summary.outcome.is_none())
+            {
+                return Ok(Some("an apply is already running (starting)".into()));
+            }
+        }
+        // Nobody saw it end: ask the checkout what it holds.
+        let payload = serde_json::to_string(&serde_json::json!({
+            "operation": op.id,
+            "base": serde_json::from_str::<Value>(&op.base).unwrap_or(Value::Null),
+        }))
+        .map_err(|_| ApiError::new(ErrorCode::Internal, "the reconcile payload"))?;
+        let answer = self.root_run(wire::RootRun {
+            verb: RECONCILE_VERB.into(),
+            selectors: Default::default(),
+            payload: Some(payload),
+            detach: None,
+        })?;
+        match reconciled(answer.outcome, &answer.detail) {
+            Some(Reconciled::Absent) if ours && status.state == "failed" => {
+                settle(store, State::Failed, None)?
+            }
+            Some(Reconciled::Absent) => settle(store, State::NotApplied, None)?,
+            Some(Reconciled::Built(c)) => settle(store, State::Applied, Some(&c))?,
+            Some(Reconciled::Unbuilt(c)) => settle(store, State::Committed, Some(&c))?,
+            None => {
+                return Ok(Some(format!(
+                    "the last Apply could not be reconciled: {}",
+                    answer.detail
+                )))
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Reconciled {
+    /// No commit carries the operation: it wrote nothing that stayed.
+    Absent,
+    /// Its commit is in the running generation.
+    Built(String),
+    /// Its commit landed; no generation built from it runs.
+    Unbuilt(String),
+}
+
+/// The `apply-reconcile` verb's last word.
+fn reconciled(outcome: Option<wire::Outcome>, detail: &str) -> Option<Reconciled> {
+    if outcome != Some(wire::Outcome::Done) {
+        return None;
+    }
+    let words: Vec<&str> = detail.split(' ').collect();
+    let sha = |s: &str| {
+        (matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+            .then(|| s.to_string())
+    };
+    match words.as_slice() {
+        ["absent"] => Some(Reconciled::Absent),
+        ["committed", c, "built"] => sha(c).map(Reconciled::Built),
+        ["committed", c, "unbuilt"] => sha(c).map(Reconciled::Unbuilt),
+        _ => None,
+    }
+}
+
+/// Now, as the app's `toISOString` writes it.
+fn written_at() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = crate::time::rfc3339_of(now.as_secs());
+    format!("{}.{:03}Z", secs.trim_end_matches('Z'), now.subsec_millis())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_body_is_a_whole_200() {
+        assert_eq!(
+            body(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"),
+            Some(&b"{}"[..])
+        );
+        assert_eq!(body(b"HTTP/1.1 200 OK\r\n\r\n{}"), Some(&b"{}"[..]));
+        assert_eq!(body(b"HTTP/1.1 403 Forbidden\r\n\r\n{}"), None);
+        assert_eq!(
+            body(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{}"),
+            None
+        );
+        assert_eq!(
+            body(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n"),
+            None
+        );
+        assert_eq!(body(b"HTTP/1.1 200 OK"), None);
+    }
+
+    #[test]
+    fn the_reconcile_verb_is_read_strictly() {
+        let c = "a".repeat(40);
+        let done = Some(wire::Outcome::Done);
+        assert_eq!(reconciled(done, "absent"), Some(Reconciled::Absent));
+        assert_eq!(
+            reconciled(done, &format!("committed {c} built")),
+            Some(Reconciled::Built(c.clone()))
+        );
+        assert_eq!(
+            reconciled(done, &format!("committed {c} unbuilt")),
+            Some(Reconciled::Unbuilt(c.clone()))
+        );
+        assert_eq!(reconciled(done, "committed xyz built"), None);
+        assert_eq!(reconciled(Some(wire::Outcome::Refused), "absent"), None);
+        assert_eq!(reconciled(None, "absent"), None);
+    }
+
+    #[test]
+    fn head_follows_the_branch() {
+        let dir = std::env::temp_dir().join(format!("apply-head-{}", std::process::id()));
+        let git = dir.join(".git");
+        std::fs::create_dir_all(git.join("refs/heads")).unwrap();
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(
+            git.join("packed-refs"),
+            format!("# pack\n{b} refs/heads/main\n"),
+        )
+        .unwrap();
+        assert_eq!(head(&dir), Some(b.clone()));
+        std::fs::write(git.join("refs/heads/main"), format!("{a}\n")).unwrap();
+        assert_eq!(head(&dir), Some(a.clone()));
+        std::fs::write(git.join("HEAD"), format!("{b}\n")).unwrap();
+        assert_eq!(head(&dir), Some(b));
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/../x\n").unwrap();
+        assert_eq!(head(&dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn written_at_is_iso_with_milliseconds() {
+        let w = written_at();
+        assert_eq!(w.len(), 24, "{w}");
+        assert!(w.ends_with('Z') && w.as_bytes()[19] == b'.', "{w}");
+    }
+}

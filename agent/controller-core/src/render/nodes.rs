@@ -163,33 +163,43 @@ pub(super) fn compare(rows: &Value, committed: Option<&[u8]>) -> Result<Preview,
 
 fn diff(wanted: Document, text: String, committed: Option<&[u8]>) -> Option<Preview> {
     if committed == Some(text.as_bytes()) || (committed.is_none() && wanted.nodes.is_empty()) {
-        return Some(Preview {
-            text,
-            changed: false,
-            fields: vec![],
-        });
+        return Some(unchanged(text));
     }
     let before = match committed {
         None => vec![],
-        Some(bytes) => {
-            // serde structs also accept positional arrays. Require object
-            // syntax at every level before the duplicate-checking typed pass.
-            let raw: Value = serde_json::from_slice(bytes).ok()?;
-            for node in raw.get("nodes")?.as_array()? {
-                node.as_object()?;
-                if let Some(providers) = node.get("providers") {
-                    for provider in providers.as_object()?.values() {
-                        provider.as_object()?;
-                    }
-                }
-            }
-            let doc: Document = serde_json::from_slice(bytes).ok()?;
-            if !doc.valid() {
-                return None;
-            }
-            doc.nodes
-        }
+        Some(bytes) => parse(bytes)?,
     };
+    Some(fields(wanted, text, before))
+}
+
+fn unchanged(text: String) -> Preview {
+    Preview {
+        text,
+        changed: false,
+        fields: vec![],
+    }
+}
+
+/// A committed (or built) file, read strictly: object syntax at every level,
+/// no duplicate providers, a valid v1 document.
+fn parse(bytes: &[u8]) -> Option<Vec<Node>> {
+    // serde structs also accept positional arrays. Require object
+    // syntax at every level before the duplicate-checking typed pass.
+    let raw: Value = serde_json::from_slice(bytes).ok()?;
+    for node in raw.get("nodes")?.as_array()? {
+        node.as_object()?;
+        if let Some(providers) = node.get("providers") {
+            for provider in providers.as_object()?.values() {
+                provider.as_object()?;
+            }
+        }
+    }
+    let doc: Document = serde_json::from_slice(bytes).ok()?;
+    doc.valid().then_some(doc.nodes)
+}
+
+/// Name the machines' difference from `before` in the bar's words.
+fn fields(wanted: Document, text: String, before: Vec<Node>) -> Preview {
     let mut previous: BTreeMap<_, _> = before.iter().map(|n| (&n.id, n)).collect();
     let mut fields = Vec::new();
     for n in &wanted.nodes {
@@ -223,11 +233,51 @@ fn diff(wanted: Document, text: String, committed: Option<&[u8]>) -> Option<Prev
     if fields.is_empty() {
         fields.push(format!("{} nodes", wanted.nodes.len()));
     }
-    Some(Preview {
+    Preview {
         text,
         changed: true,
         fields,
-    })
+    }
+}
+
+/// Why the machines cannot be compared with the controller as the writer.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Core {
+    /// The rows do not render a valid file.
+    Desired,
+    /// The committed file is not the table yet: the controller commits it.
+    Pending,
+    /// The built generation's machines cannot be read.
+    Built,
+}
+
+/// With the controller as the writer of nodes.json (wave 6.3.3): the
+/// committed file must BE the table rendered, and the change is measured
+/// from the file the running generation was built from (`built_sha`, the
+/// export's digest, None when there was none, and its machines). Mirrors the
+/// app's `nodesChange` with writer `core`.
+pub(super) fn compare_built(
+    rows: &Value,
+    committed: Option<&[u8]>,
+    built_sha: Option<&str>,
+    built: &Value,
+) -> Result<Preview, Core> {
+    let wanted = Document::desired(rows).ok_or(Core::Desired)?;
+    let text =
+        String::from_utf8(wanted.bytes().ok_or(Core::Desired)?).map_err(|_| Core::Desired)?;
+    let as_table =
+        committed == Some(text.as_bytes()) || (committed.is_none() && wanted.nodes.is_empty());
+    if !as_table {
+        return Err(Core::Pending);
+    }
+    let sha = committed.map(crate::nodes_file::sha256_hex);
+    if sha.as_deref() == built_sha {
+        return Ok(unchanged(text));
+    }
+    let doc = serde_json::to_vec(&serde_json::json!({"schemaVersion": 1, "nodes": built}))
+        .map_err(|_| Core::Built)?;
+    let before = parse(&doc).ok_or(Core::Built)?;
+    Ok(fields(wanted, text, before))
 }
 
 #[cfg(test)]

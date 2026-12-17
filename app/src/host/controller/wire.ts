@@ -160,6 +160,7 @@ const capability = oneOf<Capability>({
   controller: true,
   'nodes.file': true,
   'site.draft': true,
+  'apply.runner': true,
   unknown: true,
 })
 const outcome = nullable(oneOf({ done: true, refused: true, failed: true }))
@@ -169,6 +170,7 @@ const draftOwner = oneOf({
   store: true,
   'moving-out': true,
 })
+const applyChange = obj({ name: str, fields: arrayOf(str) })
 const ids = arrayOf(str)
 
 const controllerInfo = reads<ControllerInfo>()(
@@ -457,6 +459,19 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   ),
   'site.draft.handoff': reads<Methods['site.draft.handoff'][1]>()(
     obj({ owner: draftOwner, generation: int, revision: int }),
+  ),
+  'apply.preview': reads<Methods['apply.preview'][1]>()(
+    obj({ changed: arrayOf(applyChange), site: arrayOf(str), blocked: nstr }),
+  ),
+  'apply.site': reads<Methods['apply.site'][1]>()(obj({ desired: str })),
+  'apply.run': reads<Methods['apply.run'][1]>()(
+    obj({
+      outcome: oneOf({ started: true, noop: true, busy: true, unavailable: true }),
+      id: nstr,
+      operation: nstr,
+      changed: arrayOf(applyChange),
+      reason: str,
+    }),
   ),
   'apply.compare': reads<Methods['apply.compare'][1]>()(
     oneOf({

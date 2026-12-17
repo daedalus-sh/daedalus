@@ -94,6 +94,12 @@ api_methods! {
     "site.draft.write" => SiteDraftWrite(SiteDraftWrite): SiteDraftWritten,
     /// One step of moving the draft between the app's setting and the store.
     "site.draft.handoff" => SiteDraftHandoff(SiteDraftHandoff): SiteDraftHandedOff,
+    /// What the next Apply would carry, as the controller plans it (wave 6.5.4).
+    "apply.preview" => ApplyPreview: ApplyPreviewed,
+    /// The desired site document: the committed one with the draft laid over it.
+    "apply.site" => ApplySite: ApplySiteDocument,
+    /// Plan, approve and start an Apply as `actor`, through the root helper.
+    "apply.run" => ApplyRun(ApplyRun): ApplyRan,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
@@ -1005,6 +1011,72 @@ pub struct SiteDraftHandedOff {
     pub revision: i64,
 }
 
+/// One entry of what an Apply carries: an app and its fields, `site` and
+/// the bar's words for its fields, or `nodes` and the machines' words.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ApplyChange {
+    pub name: String,
+    pub fields: Vec<String>,
+}
+
+/// `apply.preview` (wave 6.5.4): the app's `applyPreview` shape, planned by
+/// the controller. `blocked` is why an Apply would be refused now.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ApplyPreviewed {
+    pub changed: Vec<ApplyChange>,
+    pub site: Vec<String>,
+    pub blocked: Option<String>,
+}
+
+/// `apply.site`: the desired site document as JSON text, the draft laid
+/// over the committed document (the app's `siteEdit`). Never logged.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, PartialEq, Serialize)]
+pub struct ApplySiteDocument {
+    pub desired: String,
+}
+
+impl std::fmt::Debug for ApplySiteDocument {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApplySiteDocument { .. }")
+    }
+}
+
+/// `apply.run`: who pressed Apply (the app resolved and authorized them).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "ApplyRunParams"))]
+pub struct ApplyRun {
+    pub actor: String,
+}
+
+/// How an `apply.run` ended: the app's `runApply` codes.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyRunOutcome {
+    Started,
+    Noop,
+    Busy,
+    Unavailable,
+}
+
+/// `apply.run`'s answer. `started`: `id` is the helper's run, `operation`
+/// the id the commit carries, `changed` what it carries. Otherwise `reason`
+/// is the sentence the doors show.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ApplyRan {
+    pub outcome: ApplyRunOutcome,
+    pub id: Option<String>,
+    pub operation: Option<String>,
+    pub changed: Vec<ApplyChange>,
+    pub reason: String,
+}
+
 /// `root.run`'s parameters: one of the root helper's verbs, its selectors
 /// and, for a verb that takes one, a payload (root/mod.rs, "The run file").
 /// The helper's table is the authority; this side checks only the shape of
@@ -1585,6 +1657,36 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 owner: SiteDraftOwner::MovingIn,
                 generation: 2,
                 revision: 6,
+            }),
+        ),
+        (
+            "apply.preview",
+            v(&ApplyPreviewed {
+                changed: vec![ApplyChange {
+                    name: "site".into(),
+                    fields: vec!["mail.sender".into()],
+                }],
+                site: vec!["mail.sender".into()],
+                blocked: None,
+            }),
+        ),
+        (
+            "apply.site",
+            v(&ApplySiteDocument {
+                desired: "{\"schemaVersion\":1}".into(),
+            }),
+        ),
+        (
+            "apply.run",
+            v(&ApplyRan {
+                outcome: ApplyRunOutcome::Started,
+                id: Some("00112233445566ff".into()),
+                operation: Some("0123456789abcdef".into()),
+                changed: vec![ApplyChange {
+                    name: "site".into(),
+                    fields: vec!["mail.sender".into()],
+                }],
+                reason: String::new(),
             }),
         ),
         (

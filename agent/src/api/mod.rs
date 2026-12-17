@@ -79,6 +79,10 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if role.api_socket && cfg.controller.site_draft {
         c.push(Capability::SiteDraft);
     }
+    // Apply runs here (wave 6.5.4), only where nix made the controller its owner.
+    if role.api_socket && cfg.controller.apply_runner {
+        c.push(Capability::ApplyRunner);
+    }
     c
 }
 

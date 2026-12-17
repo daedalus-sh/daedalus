@@ -82,6 +82,9 @@
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
+//! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): the app's `applyPreview` `{changed, site, blocked}` | `site.draft` |
+//! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
+//! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy` or `unavailable` | `apply.runner` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
@@ -138,6 +141,7 @@
 //! not read fills its queue (`EVENT_QUEUE`) and loses the events after
 //! that, never the connection. Everything else is read when it is wanted.
 
+mod apply;
 pub mod conn;
 mod draft;
 
@@ -478,6 +482,20 @@ impl Api {
             R::SiteDraftHandoff(p) => {
                 self.has(Capability::SiteDraft)?;
                 to_value(&draft::handoff(p)?)
+            }
+            // Reads, beside the app's own Apply too: only the draft must be
+            // the store's, since they plan from it.
+            R::ApplyPreview => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&self.apply_preview()?)
+            }
+            R::ApplySite => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&self.apply_site()?)
+            }
+            R::ApplyRun(p) => {
+                self.has(Capability::ApplyRunner)?;
+                to_value(&self.apply_run(p)?)
             }
             R::RootRun(p) => {
                 self.has(Capability::Root)?;

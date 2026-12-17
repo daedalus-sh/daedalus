@@ -361,6 +361,10 @@ let
       # Where the site draft lives (daedalus-site.nix): `site.draft.*`.
       site_draft = true;
     }
+    // lib.optionalAttrs (config.fleet.daedalus.applyOwner == "rust") {
+      # Who plans and starts an Apply (daedalus-site.nix): `apply.*`.
+      apply_runner = true;
+    }
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).
       session_host = {
