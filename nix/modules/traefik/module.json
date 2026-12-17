@@ -6,5 +6,8 @@
   "icon": "icon-traefik.svg",
   "provides": {
     "ingress": "traefik"
-  }
+  },
+  "faces": {"pages": {
+    "proxy": {"category": "network", "order": 30, "probes": ["traefik-dashboard"]}
+  }}
 }

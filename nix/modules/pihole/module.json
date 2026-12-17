@@ -6,5 +6,9 @@
   "icon": "icon-pihole.svg",
   "provides": {
     "dns": "pihole"
-  }
+  },
+  "faces": {"pages": {
+    "dns": {"category": "network", "order": 40, "probes": ["pihole"]},
+    "dhcp": {"category": "network", "order": 50, "probes": ["pihole"]}
+  }}
 }

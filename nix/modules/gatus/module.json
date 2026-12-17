@@ -6,5 +6,8 @@
   "icon": "icon-gatus.svg",
   "provides": {
     "probes": "gatus"
-  }
+  },
+  "faces": {"pages": {
+    "probes": {"category": "monitoring", "order": 20, "probes": ["gatus"]}
+  }}
 }

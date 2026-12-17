@@ -42,8 +42,10 @@
       "description": "PDF toolbox (split, merge, OCR)"
     }
   },
-  "faces": {"page": "home/tools", "probe": "stirling-pdf"},
   "reads": {
     "status": {"operation": "home.tools.stirling.v1", "binding": "web:stirling-pdf", "path": "/api/v1/info/status", "fields": ["version", "status"]}
-  }
+  },
+  "faces": {"pages": {
+    "tools": {"category": "home", "order": 60, "probes": ["stirling-pdf"]}
+  }}
 }

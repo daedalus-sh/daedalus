@@ -10,6 +10,7 @@ pub(super) mod nodes;
 mod operations;
 mod reports;
 mod routes;
+mod tabs;
 mod viewer;
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::{

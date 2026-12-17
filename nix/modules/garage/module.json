@@ -6,5 +6,8 @@
   "icon": "icon-garage.svg",
   "provides": {
     "object-storage": "garage"
-  }
+  },
+  "faces": {"pages": {
+    "garage": {"category": "database", "order": 20}
+  }}
 }

@@ -6,5 +6,8 @@
   "icon": "icon-postgres.svg",
   "provides": {
     "database": "app-db"
-  }
+  },
+  "faces": {"pages": {
+    "postgres": {"category": "database", "order": 10}
+  }}
 }

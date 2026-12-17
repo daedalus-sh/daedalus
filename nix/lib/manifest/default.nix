@@ -240,6 +240,23 @@ let
       )
       && require p (s.reach == "home" && s.signIn == "box" && pathOK s.healthPath)
     );
+    # A page the module fronts: `<category>/<key>` in the control plane's
+    # rail. Its owner places it (order) and names what dots it (probes); a
+    # module that only shares it joins, and says nothing about its look. The
+    # view a page opens is the UI's own reviewed code, selected by the page
+    # id (or `view`), never carried here.
+    assert lib.all (
+      k:
+      let
+        p = m.faces.pages.${k};
+        at = "root.faces.pages.${k}";
+      in
+      if p.join or false then
+        require at (!(p ? order) && !(p ? probes) && !(p ? view))
+      else
+        require "${at}.order" ((p.order or (-1)) >= 0)
+        && require "${at}.probes" (lib.unique (p.probes or [ ]) == (p.probes or [ ]))
+    ) (lib.attrNames (m.faces.pages or { }));
     m;
 in
 {

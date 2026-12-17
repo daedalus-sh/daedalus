@@ -90,4 +90,97 @@ assert lib.all (r: reject { reads.status = pdf.reads.status // r; }) [
   { operation = "home.tools.stirling"; }
 ];
 assert reject { reads.status = removeAttrs pdf.reads.status [ "path" ]; };
+# A page is placed by its owner; a module that joins it says nothing of its look.
+assert pdf.faces.pages.tools.category == "home";
+assert lib.all (p: reject { faces.pages.tools = p; }) [
+  { order = 1; }
+  {
+    category = "home";
+    join = true;
+    order = 1;
+  }
+  {
+    category = "home";
+    join = true;
+    probes = [ "x" ];
+  }
+  {
+    category = "home";
+    order = -1;
+  }
+  {
+    category = "home/x";
+    order = 1;
+  }
+  {
+    category = "home";
+    order = 1;
+    probes = [
+      "a"
+      "a"
+    ];
+  }
+  {
+    category = "home";
+    order = 1;
+    script = "x";
+  }
+];
+assert reject { faces.page = "home/tools"; };
+# Across modules: one owner per page, and a joined page must have one.
+assert
+  let
+    faces = import ../lib/manifest/faces.nix { inherit lib; };
+    def = pages: {
+      kind = "app";
+      faces.pages = pages;
+    };
+    run =
+      defs:
+      faces {
+        definitions = defs;
+        enabled = id: id != "off";
+      };
+    ok = run {
+      a = def {
+        t.category = "c";
+        t.order = 10;
+      };
+      off = def {
+        t = {
+          category = "c";
+          join = true;
+        };
+      };
+      none.kind = "app";
+    };
+  in
+  ok.errors == [ ]
+  &&
+    lib.attrNames ok.data.modules == [
+      "a"
+      "off"
+    ]
+  && !ok.data.modules.off.enabled
+  && ok.data.modules.a.enabled
+  &&
+    (run {
+      b = def {
+        t = {
+          category = "c";
+          join = true;
+        };
+      };
+    }).errors != [ ]
+  &&
+    (run {
+      a = def {
+        t.category = "c";
+        t.order = 1;
+      };
+      b = def {
+        t.category = "c";
+        t.order = 2;
+      };
+    }).errors != [ ];
 pkgs.runCommand "manifest-contract" { } "touch $out"

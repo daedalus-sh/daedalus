@@ -6,5 +6,8 @@
   "icon": "icon-healthchecks.svg",
   "provides": {
     "heartbeats": "healthchecks"
-  }
+  },
+  "faces": {"pages": {
+    "jobs": {"category": "monitoring", "order": 50, "probes": ["healthchecks"]}
+  }}
 }

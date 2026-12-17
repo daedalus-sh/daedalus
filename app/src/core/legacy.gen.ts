@@ -80,6 +80,7 @@ export const legacy = new Map<string, Row>([
   ['modules.module_switches', { admin: false, read: true, call: m9.fetchModuleSwitches }],
   ['modules.set_module_enabled', { admin: true, read: false, call: m9.setModuleEnabledFn }],
   ['modules.set_module_web', { admin: true, read: false, call: m9.setModuleWebFn }],
+  ['modules.tabs', { admin: false, read: true, call: m9.fetchModuleTabs }],
   ['nodes.add_phone', { admin: true, read: false, call: m10.addPhoneFn }],
   ['nodes.approve_node', { admin: true, read: false, call: m10.approveNodeFn }],
   ['nodes.box_providers', { admin: false, read: true, call: m10.fetchBoxProvidersFn }],

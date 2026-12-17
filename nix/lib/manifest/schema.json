@@ -48,7 +48,8 @@
     "resource": {"uid": "integer", "target": "string", "option": "id", "mode": "string", "state": "string", "data": "string", "native": "string"},
     "run": {"component": "id", "mounts": "list", "environment": "map:literal", "dependsOn": "list", "ports": "list", "externalRoots": "boolean"},
     "service": {"run": "id", "port": "integer", "healthPath": "string", "reach": "string", "signIn": "string", "groups": "id", "description": "string", "allowPublic": "boolean", "unauthenticatedGet": "string", "isolated": "boolean"},
-    "faces": {"page": "string", "probe": "id"},
+    "faces": {"pages": "map:page"},
+    "page": {"category": "id", "order": "integer", "probes": "list", "join": "boolean", "view": "id"},
     "secret": {"source": "string", "required": "boolean", "readers": "list", "delivery": "string", "owner": "id"},
     "scrape": {"path": "string", "interval": "string"},
     "native": {"requires": "map:string", "state": "list", "databases": "list", "slots": "list", "registrations": "list", "units": "list", "timers": "list", "routes": "map:route", "listeners": "map:listener"},
@@ -70,7 +71,8 @@
     "route": ["run", "probe", "auth", "reach"],
     "listener": ["exit", "probe"],
     "scrape": ["path", "interval"],
-    "read": ["operation", "binding", "path", "fields"]
+    "read": ["operation", "binding", "path", "fields"],
+    "page": ["category"]
   },
   "effects": ["build", "credentials", "database", "devices", "gateway", "hostNetwork", "jobs", "namespace", "session", "storage", "game", "identity"]
 }

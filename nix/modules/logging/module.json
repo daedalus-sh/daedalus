@@ -6,5 +6,8 @@
   "icon": "icon-loki.svg",
   "provides": {
     "logs": "logging"
-  }
+  },
+  "faces": {"pages": {
+    "logs": {"category": "monitoring", "order": 40}
+  }}
 }

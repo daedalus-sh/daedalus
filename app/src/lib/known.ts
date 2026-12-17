@@ -40,6 +40,16 @@ export function attachRouter(r: Router): void {
   }
 }
 
+/**
+ * A refusal of the caller rather than a failure of the read: the
+ * controller client's `sign-in`, `denied` and `stale` (controller-web/
+ * client.ts), matched by shape so this module stays free of it.
+ */
+export function lostAccess(e: unknown): boolean {
+  const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined
+  return code === 'sign-in' || code === 'denied' || code === 'stale'
+}
+
 export async function known<T>(
   key: string,
   read: () => Promise<T>,
@@ -59,8 +69,16 @@ export async function known<T>(
   })
   if (store.has(key)) {
     // The refresh's failure is not this navigation's: the page has an
-    // answer, and the next read will try again.
-    reading.catch(() => {})
+    // answer, and the next read will try again. Unless the failure is the
+    // caller losing access (signed out, a role taken away while the page
+    // was open): then nothing remembered is theirs to see any more, so it
+    // is all forgotten and the page reloads, and its loaders read fresh
+    // and meet the refusal themselves.
+    reading.catch((e: unknown) => {
+      if (!lostAccess(e)) return
+      store.clear()
+      void router?.invalidate()
+    })
     return hit as T
   }
   return reading

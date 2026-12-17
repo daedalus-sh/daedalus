@@ -6,5 +6,9 @@
   "icon": "icon-grafana.svg",
   "provides": {
     "monitoring": "monitoring"
-  }
+  },
+  "faces": {"pages": {
+    "alerts": {"category": "monitoring", "order": 10, "probes": ["grafana"]},
+    "metrics": {"category": "monitoring", "order": 30, "probes": ["prometheus"]}
+  }}
 }

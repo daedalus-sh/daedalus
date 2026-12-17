@@ -69,5 +69,8 @@
   },
   "reads": {
     "history": {"operation": "media.downloads.metube.v1", "binding": "web:metube", "path": "/history", "fields": ["queued", "pending", "done", "recent"]}
-  }
+  },
+  "faces": {"pages": {
+    "downloaders": {"category": "media", "order": 60, "probes": ["qbittorrent", "nzbget", "metube", "shelfmark"]}
+  }}
 }

@@ -7,9 +7,12 @@ import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
 import { isAccessPage } from '../lib/browser-sign-in'
 import { known } from '../lib/known'
+import { composeModules } from '../lib/modules/faces'
+import { MODULES } from '../lib/modules/registry'
 import { useResolvedScheme } from '../lib/scheme'
 import { SiteProvider } from '../lib/site-context'
 import { presetById, themeCss } from '../lib/theme'
+import { fetchModuleTabs } from '../server/modules'
 import { fetchAccount } from '../server/profile'
 import { fetchLoginShell, fetchShell } from '../server/shell'
 
@@ -49,10 +52,28 @@ export const Route = createRootRoute({
   // frame below. Only the palette and the identity the document needs. The
   // controller's own sign-in pages (/access…, lib/browser-sign-in.ts) are the
   // same: their session is the controller's, which this server never sees.
-  loader: async ({ location }) =>
-    location.pathname === '/login' || isAccessPage(location.pathname)
-      ? { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
-      : { ...(await known('shell', fetchShell)), account: fetchAccount() },
+  //
+  // The rail's rows themselves are composed here (lib/modules/faces.ts):
+  // which pages are offered, in what order and fronted by which modules is
+  // `modules.tabs`, the modules' manifests once the controller answers it;
+  // how each looks is the shell's copy of the trusted views. Remembered like
+  // the shell, and read beside it.
+  loader: async ({ location }) => {
+    if (location.pathname === '/login' || isAccessPage(location.pathname))
+      return {
+        ...(await fetchLoginShell()),
+        modules: null,
+        unbound: [],
+        engineOverride: false,
+        account: null,
+      }
+    const [shell, tabs] = await Promise.all([
+      known('shell', fetchShell),
+      known('tabs', fetchModuleTabs),
+    ])
+    const { modules, missing } = composeModules(tabs, MODULES, shell.modules)
+    return { ...shell, modules, unbound: missing, account: fetchAccount() }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

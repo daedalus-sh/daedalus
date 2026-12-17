@@ -70,6 +70,7 @@
   ["modules.module_switches", "owner"],
   ["modules.set_module_enabled", "owner"],
   ["modules.set_module_web", "owner"],
+  ["modules.tabs", "owner"],
   ["nodes.add_phone", "owner"],
   ["nodes.approve_node", "owner"],
   ["nodes.box_providers", "owner"],

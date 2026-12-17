@@ -3,5 +3,26 @@
   "id": "daedalus",
   "kind": "core",
   "name": "Daedalus",
-  "icon": "icon-nixos.webp"
+  "icon": "icon-nixos.webp",
+  "faces": {"pages": {
+    "providers": {"category": "ai", "order": 10, "probes": ["lemonade"]},
+    "league": {"category": "gaming", "order": 30},
+    "aoe": {"category": "gaming", "order": 40},
+    "general": {"category": "network", "order": 10},
+    "relay": {"category": "communications", "order": 10},
+    "host": {"category": "system", "order": 10},
+    "memory": {"category": "system", "order": 20},
+    "disks": {"category": "system", "order": 30},
+    "pools": {"category": "system", "order": 40},
+    "build": {"category": "system", "order": 50},
+    "board": {"category": "system", "order": 60},
+    "updates": {"category": "system", "order": 70},
+    "backups": {"category": "system", "order": 80},
+    "claude": {"category": "system", "order": 90},
+    "shotter": {"category": "system", "order": 100},
+    "runs": {"category": "actions", "order": 10},
+    "workflows": {"category": "actions", "order": 20},
+    "minutes": {"category": "actions", "order": 30},
+    "runners": {"category": "actions", "order": 40}
+  }}
 }

@@ -6,5 +6,8 @@
   "icon": "icon-pocket-id.svg",
   "provides": {
     "sign-in": "pocket-id"
-  }
+  },
+  "faces": {"pages": {
+    "signin": {"category": "home", "order": 40, "probes": ["pocket-id"]}
+  }}
 }

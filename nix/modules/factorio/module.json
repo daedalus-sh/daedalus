@@ -79,5 +79,8 @@
       }
     },
     "listeners": {}
-  }
+  },
+  "faces": {"pages": {
+    "factorio": {"category": "gaming", "order": 10, "probes": ["factorio-admin"]}
+  }}
 }

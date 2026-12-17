@@ -18,6 +18,10 @@ let
     )
   ) selected;
   roles = builtins.listToAttrs providers;
+  faces = import ./faces.nix { inherit lib; } {
+    inherit definitions;
+    enabled = id: config.fleet.modules.${id}.enable or false;
+  };
   resolved = import ./resolve.nix { inherit lib; } {
     inherit selected roles;
     definitions = lib.attrValues definitions;
@@ -34,7 +38,16 @@ in
     inherit lib;
     inherit (config) fleet;
   };
+  # The rail's pages, by the module that fronts each (faces.nix).
+  config.fleet.export.domains.faces = {
+    schemaVersion = 1;
+    inherit (faces) data;
+  };
   config.assertions = lib.mkBefore [
+    {
+      assertion = faces.errors == [ ];
+      message = "module.json faces: ${lib.concatStringsSep "; " faces.errors}";
+    }
     {
       assertion = lib.length providers == lib.length (lib.attrNames roles);
       message = "Multiple active providers for a singleton role";

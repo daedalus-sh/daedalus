@@ -55,6 +55,7 @@
   "modules.module_switches": ["modules", "fetchModuleSwitches", "readFn", "R"],
   "modules.set_module_enabled": ["modules", "setModuleEnabledFn", "adminFn", "W"],
   "modules.set_module_web": ["modules", "setModuleWebFn", "adminFn", "W"],
+  "modules.tabs": ["modules", "fetchModuleTabs", "readFn", "R"],
   "nodes.add_phone": ["nodes", "addPhoneFn", "adminFn", "W"],
   "nodes.approve_node": ["nodes", "approveNodeFn", "adminFn", "W"],
   "nodes.box_providers": ["nodes", "fetchBoxProvidersFn", "readFn", "R"],

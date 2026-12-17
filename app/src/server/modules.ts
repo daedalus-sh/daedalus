@@ -61,6 +61,17 @@ export const fetchActiveModules = readFn.handler(async ({ context }): Promise<Mo
   })
 })
 
+/**
+ * The rail's pages by category, on or off, with the modules that front each
+ * (`modules.tabs`, lib/modules/faces.ts). Node answers from the UI's own tab
+ * lists; the controller answers from the modules' manifests, and in `both`
+ * the two are compared. The browser composes the rail from whichever answers.
+ */
+export const fetchModuleTabs = readFn.handler(async ({ context }) => {
+  const { legacyTabs } = await import('../lib/modules/faces')
+  return legacyTabs(MODULES, (await context.ctx()).modules.state)
+})
+
 /* ── switching a module off, and on ───────────────────────────────────── */
 
 /** Every switch the box declares, with what a move would take (core/site/switches.ts). */
