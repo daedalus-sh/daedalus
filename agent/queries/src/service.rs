@@ -1,6 +1,10 @@
 //! Registered service projections. Credentials and destinations stay in the outbound role.
 mod arr;
+pub mod home;
 pub mod indexer;
+pub mod library;
+pub mod open_webui;
+mod projection;
 pub mod wanted;
 use serde::{Deserialize, Serialize};
 
