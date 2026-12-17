@@ -215,6 +215,14 @@ in
       # cluster's TLS door (verify-full against the system trust store), its
       # password in a pgpass file only the child is pointed at.
       (lib.mkIf (mirror && config.fleet.modules.app-db.enable && historyDb != null) {
+        # After the capture has minted the reader's pgpass and granted the
+        # role: started before it, the first reads fail their sign-in.
+        # `wants`, not `requires`: a capture waiting on the app's migrations
+        # must not hold the controller down; the mirror retries on its own.
+        systemd.services.daedalus-controller = {
+          wants = [ "daedalus-history-capture.service" ];
+          after = [ "daedalus-history-capture.service" ];
+        };
         systemd.services.daedalus-controller.environment = {
           DAEDALUS_HISTORY_PSQL = "${psql}/bin/psql";
           DAEDALUS_HISTORY_PASSFILE = historyPassFile;

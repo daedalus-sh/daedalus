@@ -369,6 +369,8 @@ impl Psql {
         let mut child = Command::new(&config.psql)
             .args([
                 "--no-psqlrc",
+                // Never a password prompt: the pgpass file or a refusal.
+                "--no-password",
                 "--quiet",
                 "--no-align",
                 "--tuples-only",

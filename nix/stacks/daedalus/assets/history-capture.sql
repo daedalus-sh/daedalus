@@ -21,6 +21,14 @@
 -- uses it. A TRUNCATE of a game table rotates the epoch too. To force a
 -- reseed by hand after any other repair: SELECT history.rotate();
 SET client_min_messages = warning;
+-- No role makes temporary tables here through PUBLIC: the reader can then
+-- leave nothing behind in the app's database. The app's role owns the
+-- database and keeps TEMP as its owner; no other role that connects
+-- (daedalus_history, claude_ro) needs it. app-db's bootstrap revokes ALL
+-- from PUBLIC already; this holds it for the reader whatever that does.
+DO $$ BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END $$;
 CREATE SCHEMA IF NOT EXISTS history AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA history FROM PUBLIC;
 
