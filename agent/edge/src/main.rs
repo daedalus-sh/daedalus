@@ -83,7 +83,13 @@ fn main() -> io::Result<()> {
         };
     }
     if std::env::args().nth(1).as_deref() == Some("--check") {
-        return check();
+        check()?;
+        // The ingress relays to the controller's web socket: a dead adapter
+        // behind a live core socket is an unhealthy edge, not a green one.
+        if std::env::var_os("DAEDALUS_INGRESS").is_some() {
+            return ingress::check();
+        }
+        return Ok(());
     }
     if std::env::var_os("DAEDALUS_INGRESS").is_some() {
         return ingress::run();

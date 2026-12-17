@@ -143,28 +143,36 @@ impl ControllerDoors {
                 None
             }
         };
+        let store = super::store::open();
+        // Where nix names a web socket, the private UI is behind it: a
+        // controller that cannot serve it is a failed controller, ended here
+        // (and started again by systemd), never a green unit behind a 502.
+        // A panic on the adapter's thread aborts the process (the release
+        // profile's `panic = "abort"`).
+        let web_configured = std::env::var_os("DAEDALUS_WEB_SOCKET").is_some();
+        let web = match daedalus_controller_core::operations::Catalog::load() {
+            Ok(catalog) => {
+                tracing::info!(
+                    operations = catalog.operation_count(),
+                    "legacy dispatch ready"
+                );
+                super::web::Server::start(Arc::new(catalog)).context("the web adapter")?
+            }
+            Err(error) if web_configured => {
+                anyhow::bail!("the web adapter: operation catalog unavailable: {error}")
+            }
+            Err(error) => {
+                tracing::error!(%error, "operation catalog unavailable");
+                None
+            }
+        };
         Ok(Self {
             _listener: listener,
             _api: api,
             _metrics: metrics,
             _edge: edge,
-            _store: super::store::open(),
-            _web: match daedalus_controller_core::operations::Catalog::load() {
-                Ok(catalog) => {
-                    tracing::info!(
-                        operations = catalog.operation_count(),
-                        "legacy dispatch ready"
-                    );
-                    super::web::Server::start(Arc::new(catalog)).unwrap_or_else(|error| {
-                        tracing::error!(%error, "web adapter unavailable");
-                        None
-                    })
-                }
-                Err(error) => {
-                    tracing::error!(%error, "operation catalog unavailable");
-                    None
-                }
-            },
+            _store: store,
+            _web: web,
         })
     }
 }

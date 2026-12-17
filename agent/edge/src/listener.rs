@@ -24,7 +24,12 @@ where
         fs::set_permissions(socket,fs::Permissions::from_mode(0o600))?;
         let slots=Arc::new(Semaphore::new(capacity));
         loop {
-            let (client,_)=listener.accept().await?;
+            // A failed accept (EMFILE, ENFILE, a peer gone) is passing: wait and go on.
+            let client=match listener.accept().await {Ok((client,_))=>client,Err(error)=>{
+                eprintln!("{socket}: accept failed: {error}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }};
             let Ok(slot)=slots.clone().try_acquire_owned() else {continue};
             let request=serve(client);
             tokio::spawn(async move {

@@ -133,6 +133,74 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
 mod tests {
     use super::*;
 
+    use serde_json::json;
+
+    /// A committed site (render.rs's fixture: the shape `site/site.json`
+    /// has on a host), a draft that changes the mail sender, no app rows,
+    /// no machines and no nodes.json, and the reference answer the legacy
+    /// preview gives for it.
+    fn snapshot() -> Value {
+        let before = json!({"schemaVersion":1,
+        "identity":{"hostname":"box","baseDomain":"example.test","operator":{"group":"users","user":"operator"},"timezone":"UTC","owner":"org"},
+        "network":{"wanHost":"example.test","lanIp":"192.0.2.1","gateway":null,"interface":null,
+         "dhcp":{"active":false,"router":"","start":"","end":"","leaseTime":""},
+         "dnsUpstreams":["192.0.2.2","192.0.2.1"],"ddns":{"host":"box.example.test","interval":"300s"}},
+        "mail":{"sender":"a@example.test","alertTo":"b@example.test"},
+        "cloudflare":{"accountId":"one","zoneId":"two","tunnelId":"three"}});
+        let mut desired = before.clone();
+        desired["mail"]["sender"] = json!("c@example.test");
+        json!({
+            "before": before,
+            "desired": desired,
+            "records": [],
+            "manifest": [],
+            "moved": [],
+            "rows": [],
+            "nodes": "missing",
+            "running": null,
+            "expected": {
+                "changed": [{"name": "site", "fields": ["mail.sender"]}],
+                "site": ["mail.sender"],
+                "blocked": null
+            },
+            "candidate": null
+        })
+    }
+
+    #[test]
+    fn matches_a_reference_answer_that_agrees() {
+        assert_eq!(compare(&snapshot().to_string()), Ok(()));
+        // An unchanged draft agrees with an empty answer too.
+        let mut same = snapshot();
+        same["desired"] = same["before"].clone();
+        same["expected"] = json!({"changed": [], "site": [], "blocked": null});
+        assert_eq!(compare(&same.to_string()), Ok(()));
+    }
+
+    #[test]
+    fn names_the_field_that_disagrees() {
+        let cases = [
+            ("changed", json!([]), Difference::Changed),
+            ("site", json!(["mail.alertTo"]), Difference::Site),
+            (
+                "blocked",
+                json!("an apply is already running"),
+                Difference::Blocked,
+            ),
+        ];
+        for (field, wrong, expected) in cases {
+            let mut input = snapshot();
+            input["expected"][field] = wrong;
+            assert_eq!(compare(&input.to_string()), Err(expected), "{field}");
+        }
+        let mut busy = snapshot();
+        busy["running"] = json!("building");
+        assert_eq!(compare(&busy.to_string()), Err(Difference::Blocked));
+        let mut candidate = snapshot();
+        candidate["candidate"] = json!({"summary": "mail.alertTo", "files": "{}"});
+        assert_eq!(compare(&candidate.to_string()), Err(Difference::Summary));
+    }
+
     #[test]
     fn refuses_malformed_unbounded_and_missing_snapshots() {
         for raw in ["{}", "null", "{", &" ".repeat(512 * 1024 + 1)] {
