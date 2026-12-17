@@ -136,6 +136,32 @@ export function gatewayModelsOf(body: unknown): GatewayModel[] {
   return out
 }
 
+// LiteLLM can expose many external aliases with the same deployment ID.
+// Retain each alias for collision checks. Only uniquely identified managed
+// rows can ever be removed by ID, regardless of response order.
+export function syncInventory(body: unknown): GatewayModel[] {
+  const rows = gatewayModelsOf(body)
+  const invalid = () => new Error('Gateway returned an incomplete route inventory')
+  if (!isRecord(body) || !Array.isArray(body.data) || rows.length !== body.data.length)
+    throw invalid()
+  const ids = new Map<string, Set<string> | null>()
+  for (const row of rows) {
+    if (!row.id.trim() || !row.modelName.trim()) throw invalid()
+    const prior = ids.get(row.id)
+    if (Object.hasOwn(row.modelInfo, 'daedalus')) {
+      if (!row.tag || prior !== undefined || !row.tag.node || !row.tag.kind || !row.tag.id)
+        throw invalid()
+      ids.set(row.id, null)
+    } else {
+      if (prior === null || prior?.has(row.modelName)) throw invalid()
+      const aliases = prior ?? new Set<string>()
+      aliases.add(row.modelName)
+      ids.set(row.id, aliases)
+    }
+  }
+  return rows
+}
+
 function litellmClient(gateway: Gateway): GatewayClient {
   const headers = {
     Authorization: `Bearer ${gateway.apiKey}`,
@@ -159,17 +185,7 @@ function litellmClient(gateway: Gateway): GatewayClient {
   return {
     info: async () => {
       const body = await call('/model/info', { method: 'GET' })
-      const rows = gatewayModelsOf(body)
-      if (
-        !isRecord(body) ||
-        !Array.isArray(body.data) ||
-        rows.length !== body.data.length ||
-        new Set(rows.map((r) => r.id)).size !== rows.length ||
-        rows.some((r) => !r.id)
-      ) {
-        throw new Error('Gateway returned an incomplete route inventory')
-      }
-      return rows
+      return syncInventory(body)
     },
     add: async (route) => {
       await call('/model/new', { method: 'POST', body: JSON.stringify(route) })

@@ -7,6 +7,7 @@ import {
   gatewayModelsOf,
   planRoutes,
   reconcile,
+  syncInventory,
 } from './gateway-sync'
 import type { FleetProvider } from './providers/fleet'
 import { NO_DETAIL, nodeReading, type ProviderReading } from './providers/read'
@@ -572,5 +573,52 @@ describe('a node its agent has not reported for', () => {
     )
     expect(stale.reachable).toBe(false)
     expect(stale.error).toMatch(/not reported for 10 minutes/)
+  })
+})
+
+describe('gateway inventory before writes', () => {
+  const external = (name: string) => ({
+    model_name: name,
+    model_info: { id: 'shared', db_model: true },
+  })
+  const managed = {
+    model_name: 'mine',
+    model_info: {
+      id: 'shared',
+      db_model: true,
+      daedalus: { node: 'pc', kind: 'lemonade', id: 'm' },
+    },
+  }
+
+  it('keeps every external alias even when their deployment IDs coincide', async () => {
+    const data = Array.from({ length: 103 }, (_, i) => external(String(i)))
+    const inventory = syncInventory({ data })
+    expect(inventory.map((row) => row.modelName)).toEqual(data.map((row) => row.model_name))
+    const gw = {
+      info: async () => inventory,
+      add: async () => {
+        throw new Error('unexpected add')
+      },
+      remove: async () => {
+        throw new Error('unexpected remove')
+      },
+    }
+    const summary = await reconcile(gw, [], () => undefined, 0)
+    expect(summary.deleted).toEqual([])
+  })
+
+  it('refuses shared managed IDs in either order, malformed tags and incomplete rows', () => {
+    for (const data of [
+      [managed, external('other')],
+      [external('other'), managed],
+      [managed, { ...managed, model_name: 'another' }],
+      [external('same'), external('same')],
+      [{ ...managed, model_info: { id: 'id', daedalus: {} } }],
+      [external('ok'), {}],
+      [external(' ')],
+      [{ ...managed, model_info: { id: '' } }],
+    ]) {
+      expect(() => syncInventory({ data })).toThrow('incomplete route inventory')
+    }
   })
 })

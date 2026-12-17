@@ -19,10 +19,20 @@ pub enum Step<'a> {
     Retire(Assignment<'a>),
 }
 
+#[derive(Clone, Copy)]
+pub enum Desired<'a> {
+    Serve(Assignment<'a>),
+    /// Explicit tombstone from the current site, strictly newer than
+    /// the routes it removes. A missing document is never a withdrawal.
+    Withdraw {
+        gateway: &'a str,
+        alias: &'a str,
+        revision: u64,
+    },
+}
+
 pub struct Snapshot<'a> {
-    /// Current site binding. None means an explicit removal, never an
-    /// unreadable site document. The caller checks the site revision.
-    pub desired: Option<Assignment<'a>>,
+    pub desired: Desired<'a>,
     /// Only owned routes for this alias from a complete gateway listing.
     pub owned: &'a [Assignment<'a>],
     pub offers: &'a [Offer<'a>],
@@ -55,19 +65,29 @@ impl<'a> Snapshot<'a> {
         {
             return Step::Conflict;
         }
-        let Some(want) = self.desired else {
-            return match self.owned {
-                [] => Step::Keep,
-                [one] => Step::Retire(*one),
-                [a, b]
-                    if a.alias == b.alias && a.gateway == b.gateway && a.revision != b.revision =>
+        let want = match self.desired {
+            Desired::Serve(want) => want,
+            Desired::Withdraw {
+                gateway,
+                alias,
+                revision,
+            } => {
+                if gateway.is_empty()
+                    || alias.is_empty()
+                    || revision == 0
+                    || self.owned.iter().any(|r| {
+                        r.gateway != Some(gateway) || r.alias != alias || r.revision >= revision
+                    })
                 {
-                    // Withdrawal during a move must stop the serving route
-                    // first. Re-read before removing the remaining stage.
-                    Step::Retire(self.active.unwrap_or(*a))
+                    return Step::Conflict;
                 }
-                _ => Step::Conflict,
-            };
+                return match self.owned {
+                    [] => Step::Keep,
+                    [one] => Step::Retire(*one),
+                    [a, b] if a.revision != b.revision => Step::Retire(self.active.unwrap_or(*a)),
+                    _ => Step::Conflict,
+                };
+            }
         };
         if want.node.is_empty()
             || want.model.is_empty()
@@ -82,9 +102,21 @@ impl<'a> Snapshot<'a> {
         {
             return Step::Conflict;
         }
-        let mut matching = self.offers.iter().filter(|o| {
-            o.node == want.node && o.model == want.model && o.revision == want.revision && o.fresh
-        });
+        // While preparing a replacement, the old target can still be
+        // serving. A fresh refusal by that exact target takes priority,
+        // even when the replacement is missing. Sleep alone is not refusal.
+        if let Some(active) = self.active.filter(|a| *a != want) {
+            let mut prior = self.offers.iter().filter(|o| o.current_for(active));
+            if let Some(offer) = prior.next() {
+                if prior.next().is_some() {
+                    return Step::Conflict;
+                }
+                if !offer.allowed {
+                    return Step::Retire(active);
+                }
+            }
+        }
+        let mut matching = self.offers.iter().filter(|o| o.current_for(want));
         let Some(offer) = matching.next() else {
             return Step::Wait;
         };
@@ -152,7 +184,7 @@ mod tests {
         let pc = Offer { node: "pc", ..mac };
         let old_routes = [old];
         let mut s = Snapshot {
-            desired: Some(new),
+            desired: Desired::Serve(new),
             owned: &old_routes,
             offers: &[],
             current: true,
@@ -161,6 +193,82 @@ mod tests {
             verified: Some(old),
         };
         assert_eq!(s.next(), Step::Wait);
+        for (gateway, alias, revision) in [
+            ("other", "chat", 2),
+            ("gw", "other", 2),
+            ("gw", "chat", 1),
+            ("gw", "chat", 0),
+        ] {
+            assert_eq!(
+                Snapshot {
+                    desired: Desired::Withdraw {
+                        gateway,
+                        alias,
+                        revision
+                    },
+                    ..s
+                }
+                .next(),
+                Step::Conflict
+            );
+        }
+        // Two offers with one public name. Silence cannot select the other
+        // provider. If staging fails, observing the old route retries only
+        // private preparation, never removal or a public alias change.
+        let serving = Offer { revision: 1, ..pc };
+        let assigned = Snapshot {
+            desired: Desired::Serve(old),
+            ..s
+        };
+        for offers in [&[serving, mac][..], &[mac][..], &[mac, serving][..]] {
+            let view = Snapshot { offers, ..assigned };
+            assert_eq!(
+                view.next(),
+                if offers.len() == 1 {
+                    Step::Wait
+                } else {
+                    Step::Keep
+                }
+            );
+        }
+        let failed = Snapshot {
+            offers: &[mac],
+            ..s
+        };
+        assert_eq!(failed.next(), Step::Stage(new));
+        assert_eq!(
+            Snapshot {
+                current: false,
+                ..failed
+            }
+            .next(),
+            Step::Wait
+        );
+        assert_eq!(failed.next(), Step::Stage(new));
+        let denied_old = Offer {
+            revision: 1,
+            allowed: false,
+            ..pc
+        };
+        assert_eq!(
+            Snapshot {
+                offers: &[denied_old],
+                ..s
+            }
+            .next(),
+            Step::Retire(old)
+        );
+        assert_eq!(
+            Snapshot {
+                offers: &[Offer {
+                    fresh: false,
+                    ..denied_old
+                }],
+                ..s
+            }
+            .next(),
+            Step::Wait
+        );
         for offers in [[mac, pc], [pc, mac]] {
             let view = Snapshot {
                 offers: &offers,
@@ -178,7 +286,14 @@ mod tests {
         assert_eq!(s.next(), Step::Verify(new));
         s.verified = Some(new);
         assert_eq!(s.next(), Step::Activate(new));
-        let withdrawn = Snapshot { desired: None, ..s };
+        let withdrawn = Snapshot {
+            desired: Desired::Withdraw {
+                gateway: "gw",
+                alias: "chat",
+                revision: 3,
+            },
+            ..s
+        };
         assert_eq!(withdrawn.next(), Step::Retire(old));
         s.current = false;
         assert_eq!(s.next(), Step::Wait);
@@ -186,7 +301,14 @@ mod tests {
         // Even a successful probe does not imply that the public alias moved.
         assert_eq!(s.next(), Step::Activate(new));
         s.active = Some(new);
-        let withdrawn = Snapshot { desired: None, ..s };
+        let withdrawn = Snapshot {
+            desired: Desired::Withdraw {
+                gateway: "gw",
+                alias: "chat",
+                revision: 3,
+            },
+            ..s
+        };
         assert_eq!(withdrawn.next(), Step::Retire(new));
         assert_eq!(s.next(), Step::Retire(old));
         let stable = [new];

@@ -25,6 +25,15 @@ pub struct Offer<'a> {
     pub ready: bool,
     pub origin: Origin<'a>,
 }
+impl Offer<'_> {
+    pub(crate) fn current_for(&self, target: Assignment<'_>) -> bool {
+        self.fresh
+            && self.node == target.node
+            && self.model == target.model
+            && self.revision == target.revision
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route<'a> {
     Direct,
@@ -78,12 +87,7 @@ pub fn resolve<'a>(
     {
         return Access::Denied;
     }
-    let mut matches = offers.iter().filter(|o| {
-        o.node == binding.node
-            && o.model == binding.model
-            && o.revision == binding.revision
-            && o.fresh
-    });
+    let mut matches = offers.iter().filter(|o| o.current_for(binding));
     let Some(offer) = matches.next() else {
         return Access::Waiting;
     };
