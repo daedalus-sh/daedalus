@@ -65,6 +65,7 @@
         "monitoring.metrics.targets" = "both";
         "database.postgres.version" = "both";
         "database.postgres.mcp" = "both";
+        "network.proxy.routes" = "both";
         "network.proxy.traefik" = "both";
         "network.general.routers" = "both";
         "network.dns.upstreams" = "both";

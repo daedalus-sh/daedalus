@@ -15,6 +15,7 @@ use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
 mod host;
+mod routes;
 mod services;
 mod vendors;
 
@@ -37,7 +38,8 @@ pub(super) struct Spec {
     /// `metrics+feed` (the metrics socket, and `DAEDALUS_FEED_SOCKET`),
     /// `local` (a file the controller reads itself), `host` (the host
     /// reader, `inputs/host.rs`) or `services` (the services reader,
-    /// `inputs/services.rs`; `services+feed` with `DAEDALUS_FEED_SOCKET`).
+    /// `inputs/services.rs`; `services+feed` with `DAEDALUS_FEED_SOCKET`;
+    /// `metrics+services`, the metrics socket and `DAEDALUS_SERVICES_SOCKET`).
     source: &'static str,
     /// Fields that are ages at the moment read (they move between the app's
     /// read and the controller's): at `both`, a number within this many
@@ -320,6 +322,16 @@ pub(super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(host::devices(data, path)),
     },
     Spec {
+        id: "network.proxy.routes",
+        module: "network",
+        tab: "proxy",
+        tag: "PROXY_ROUTES",
+        fields: &["/routes", "/routerNames"],
+        source: "metrics+services",
+        moves: &[],
+        fill: |data, path| Box::pin(routes::routes(data, path)),
+    },
+    Spec {
         id: "monitoring.jobs.checks",
         module: "monitoring",
         tab: "jobs",
@@ -455,6 +467,18 @@ pub(super) fn header(selected: &[Enabled]) -> String {
         .map(|Enabled(spec, _)| spec.id)
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// The inputs that fill before the tab's route kinds: they give the rows a
+/// route kind joins on (the proxy's routing table and its router names,
+/// which the summary's request counts are joined to).
+const BEFORE_ROUTES: &[&str] = &["network.proxy.routes"];
+
+/// `selected`, as (the inputs that fill before the route kinds, the rest).
+pub(super) fn before_routes(selected: Vec<Enabled>) -> (Vec<Enabled>, Vec<Enabled>) {
+    selected
+        .into_iter()
+        .partition(|Enabled(spec, _)| BEFORE_ROUTES.contains(&spec.id))
 }
 
 /// Fill every selected input. One that fails keeps the app's value and is
@@ -996,7 +1020,8 @@ mod tests {
                 "local",
                 "host",
                 "services",
-                "services+feed"
+                "services+feed",
+                "metrics+services"
             ]
             .contains(&spec.source));
         }

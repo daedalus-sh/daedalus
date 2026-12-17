@@ -99,7 +99,10 @@ export type TraefikData = {
  * unprotected one does not. One request, for one column.
  */
 export async function loadProxy(ctx: Ctx): Promise<TraefikData> {
-  return loadTraefik(idpClients(ctx), `${ctx.hosts.base('traefik-dashboard')}/dashboard/`)
+  // The controller builds the routing table once it owns it
+  // (`network.proxy.routes`): neither the routers nor the clients are read here.
+  const clients = controllerInput('network.proxy.routes') ? Promise.resolve([]) : idpClients(ctx)
+  return loadTraefik(clients, `${ctx.hosts.base('traefik-dashboard')}/dashboard/`)
 }
 
 /**
@@ -128,7 +131,9 @@ async function loadTraefik(
           http?: Record<string, { total?: number; errors?: number }>
           tcp?: Record<string, { errors?: number }>
         }>(`${api}/overview`),
-    getJson<TraefikRouter[]>(`${api}/http/routers`),
+    controllerInput('network.proxy.routes')
+      ? null
+      : getJson<TraefikRouter[]>(`${api}/http/routers`),
     clientsP,
   ])
 

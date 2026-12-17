@@ -76,6 +76,7 @@ let
     builtins.elem (sourceOf input) [
       "metrics"
       "metrics+feed"
+      "metrics+services"
     ];
   readsFeed =
     input:
@@ -95,7 +96,7 @@ let
       "${feedsDir}/feed.sock"
     else if source == "host" then
       (if hostReachable input then "${hostDir}/host.sock" else "disabled")
-    else if readsServices input then
+    else if readsServices input && !(readsMetrics input) then
       (if servicesReachable input then "${servicesDir}/services.sock" else "disabled")
     else if reachable input then
       metricsDir + "/metrics.sock"
@@ -109,11 +110,13 @@ let
     builtins.elem input [
       "network.dns.served"
       "network.general.routers"
+      "network.proxy.routes"
       "network.proxy.traefik"
     ];
   reachable =
     input:
     readsMetrics input
+    && (!(readsServices input) || servicesReachable input)
     && (
       if readsTraefik input then
         config.fleet.modules.traefik.enable
@@ -157,6 +160,19 @@ let
       module = "monitoring";
       container = "grafana";
     };
+    # The routing table's Pocket ID clients (with Traefik's routers, through
+    # the metrics reader).
+    "network.proxy.routes" = {
+      module = "pocket-id";
+      container = "pocket-id";
+    };
+  };
+  # Where each service's key comes from: the dashboard's service keys, or
+  # Pocket ID's own env (its STATIC_API_KEY stays in that stack's secret).
+  serviceKeyStore = {
+    healthchecks = "daedalus-service-keys";
+    grafana = "daedalus-service-keys";
+    pocket-id = "pocket-id-env";
   };
   # The bridge each service is read on. healthchecks is isolated (it signs
   # in whoever X-Forwarded-Email names), so it shares no bridge with another
@@ -170,13 +186,14 @@ let
     builtins.elem (sourceOf input) [
       "services"
       "services+feed"
+      "metrics+services"
     ];
   servicesReachable =
     input:
     readsServices input
     && servicesOf ? ${input}
     && config.fleet.modules.${servicesOf.${input}.module}.enable
-    && (config.sops.secrets ? daedalus-service-keys);
+    && (config.sops.secrets ? ${serviceKeyStore.${servicesOf.${input}.container}});
   servicesRead = lib.unique (
     map (input: servicesOf.${input}.container) (lib.filter servicesReachable activeInputs)
   );
@@ -593,7 +610,9 @@ in
       "monitoring.logs.build.loki" = "LOKI_VERSION";
       "monitoring.metrics.version" = "PROMETHEUS_VERSION";
       # healthchecks' roster and Grafana's ruler, through the services
-      # reader with each one's key (daily/inputs/services.rs).
+      # reader with each one's key (daily/inputs/services.rs), and the
+      # proxy's routing table with Pocket ID's clients (inputs/routes.rs).
+      "network.proxy.routes" = "PROXY_ROUTES";
       "monitoring.jobs.checks" = "HEALTHCHECKS_CHECKS";
       "monitoring.alerts.grafana" = "GRAFANA_ALERTS";
     };
@@ -774,6 +793,9 @@ in
       })
       (lib.mkIf (readsService "grafana") {
         grafana.attachments = lib.mkAfter [ (servicesBridge "grafana") ];
+      })
+      (lib.mkIf (readsService "pocket-id") {
+        pocket-id.attachments = lib.mkAfter [ (servicesBridge "pocket-id") ];
       })
     ];
     # Keep the condition above each named definition so moduleInventory can
@@ -984,14 +1006,19 @@ in
         unset U P
       '' "$BASIC"
     );
-    systemd.services.podman-daedalus-services = lib.mkIf servicesReader {
-      requires =
-        lib.optional (readsService "healthchecks") "daedalus-services-healthchecks-key.service"
-        ++ lib.optional (readsService "grafana") "daedalus-services-grafana-key.service";
-      after =
-        lib.optional (readsService "healthchecks") "daedalus-services-healthchecks-key.service"
-        ++ lib.optional (readsService "grafana") "daedalus-services-grafana-key.service";
-    };
+    systemd.services.daedalus-services-pocket-id-key = lib.mkIf (readsService "pocket-id") (
+      serviceKey "pocket-id" "Render Pocket ID's key for the services reader" ''
+        KEY=$(grep -m1 '^STATIC_API_KEY=' ${config.sops.secrets."pocket-id-env".path} | cut -d= -f2-)
+      '' "$KEY"
+    );
+    systemd.services.podman-daedalus-services =
+      let
+        keys = map (c: "daedalus-services-${c}-key.service") servicesRead;
+      in
+      lib.mkIf servicesReader {
+        requires = keys;
+        after = keys;
+      };
 
     systemd.services.daedalus-host-reader = lib.mkIf hostReader {
       description = "Daedalus host reader: Pi-hole's API and the router's version stamp, for the controller";
@@ -1095,7 +1122,10 @@ in
           input: "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${inputSocket input}"
         ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
-        ++ lib.optional servicesReader "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
+        ++ lib.optionals servicesReader [
+          "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
+          "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"
+        ]
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [
           "DAEDALUS_FEED_SOCKET=${feedsDir}/feed.sock"

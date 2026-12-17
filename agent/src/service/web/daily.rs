@@ -233,6 +233,11 @@ pub(super) async fn compose(
                         .map_or_else(|| selected.module(), |e| e.route.module)),
         "stale or unrelated tab"
     );
+    // The inputs a route kind joins on fill first (`inputs::before_routes`).
+    let (early, late) = inputs::before_routes(selected.inputs);
+    if reply["value"]["off"] != true && !early.is_empty() {
+        inputs::fill(&mut reply["value"]["data"], early).await?;
+    }
     if let Some((path, target)) = selected.direct {
         reply["value"] = target
             .populate(reply["value"].take(), path, selected.query)
@@ -286,8 +291,8 @@ pub(super) async fn compose(
             populate(data, state, values)?;
         }
     }
-    if reply["value"]["off"] != true && !selected.inputs.is_empty() {
-        inputs::fill(&mut reply["value"]["data"], selected.inputs).await?;
+    if reply["value"]["off"] != true && !late.is_empty() {
+        inputs::fill(&mut reply["value"]["data"], late).await?;
     }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::ETAG);

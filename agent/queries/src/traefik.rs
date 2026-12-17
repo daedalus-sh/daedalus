@@ -12,6 +12,11 @@ pub const OVERVIEW: [u8; 16] = *b"TRAEFIK\noverview";
 pub const SERVED: [u8; 16] = *b"TRAEFIK\nserved\0\0";
 /// The served names' reply, at most.
 pub const SERVED_REPLY: usize = crate::service::ROUTER_REPLY;
+/// The HTTP routers as the routing table reads them (`buildRoutes`,
+/// `network/data/proxy.ts`).
+pub const ROUTES: [u8; 16] = *b"TRAEFIK\nroutes\0\0";
+/// The routes' reply, at most.
+pub const ROUTES_REPLY: usize = crate::service::ROUTER_REPLY;
 /// What crosses the reader's socket, at most.
 pub const REPLY: usize = 4 * 1024;
 /// A string longer than this is not one these fields hold.
@@ -82,9 +87,88 @@ pub fn served(http: Option<&[u8]>, tcp: Option<&[u8]>) -> Vec<u8> {
     }
 }
 
+/// `/Host\(`([^`]+)`\)/.exec(rule)?.[1]`: the first `Host()` whose name runs
+/// to the closing backtick and parenthesis.
+fn first_host(rule: &str) -> Option<&str> {
+    let mut rest = rule;
+    while let Some(at) = rest.find("Host(`") {
+        rest = &rest[at + "Host(`".len()..];
+        let end = rest.find('`')?;
+        if end > 0 && rest[end..].starts_with("`)") {
+            return Some(&rest[..end]);
+        }
+    }
+    None
+}
+
+/// Each HTTP router with a `Host()`, in Traefik's order: its name, that
+/// host, whether it is on the tunnel's entry point (`cfweb`), its first
+/// `oidc-` middleware and whether it is enabled. `null` when Traefik gave
+/// no table, as `getJson` gives (the app then reads it as no routers).
+pub fn routes(http: Option<&[u8]>) -> Vec<u8> {
+    let text = |v: &Value| v.as_str().filter(|s| s.len() <= 256).map(str::to_owned);
+    let rows = http
+        .filter(|b| b.len() <= crate::service::ROUTER_BODY)
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+        .and_then(|v| v.as_array().cloned())
+        .filter(|rows| rows.len() <= 1024)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let host = first_host(r["rule"].as_str()?)?;
+                    (host.len() <= 256).then_some(())?;
+                    let strings = |key: &str| -> Vec<String> {
+                        r[key]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    };
+                    let oidc = strings("middlewares")
+                        .into_iter()
+                        .find(|m| m.starts_with("oidc-") && m.len() <= 256);
+                    Some(json!({
+                        "name": text(&r["name"]),
+                        "host": host,
+                        "remote": strings("entryPoints").iter().any(|e| e == "cfweb"),
+                        "oidc": oidc,
+                        // `status !== undefined && status !== 'enabled'`.
+                        "disabled": r.get("status").is_some_and(|s| s != "enabled"),
+                    }))
+                })
+                .collect::<Vec<_>>()
+        });
+    match serde_json::to_vec(&rows) {
+        Ok(bytes) if bytes.len() <= ROUTES_REPLY => bytes,
+        _ => b"null".to_vec(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn routes_keep_what_the_table_reads() {
+        let http = br#"[
+            {"name":"a@file","rule":"Host(`a.example`) || Host(`b.example`)","entryPoints":["websecure","cfweb"],
+             "middlewares":["headers@file","oidc-a@file"],"status":"enabled","service":"s","tls":{}},
+            {"name":"api@internal","rule":"PathPrefix(`/api`)"},
+            {"name":"x","rule":"Host(`bad`b`) || Host(`c.example`)","status":"disabled"},
+            {"rule":"Host(``)"}
+        ]"#;
+        let reply: Value = serde_json::from_slice(&routes(Some(http))).unwrap();
+        assert_eq!(
+            reply,
+            json!([
+                {"name": "a@file", "host": "a.example", "remote": true, "oidc": "oidc-a@file", "disabled": false},
+                {"name": "x", "host": "c.example", "remote": false, "oidc": null, "disabled": true}
+            ])
+        );
+        assert_eq!(routes(None), b"null");
+        assert_eq!(routes(Some(b"{}")), b"null");
+    }
     #[test]
     fn served_is_both_tables_names_or_nothing() {
         let http =

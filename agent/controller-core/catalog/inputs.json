@@ -68,6 +68,7 @@
   "network.intercept.metrics": "INTERCEPT",
   "network.outbound.metrics": "OUTBOUND",
   "network.proxy.daily": "DAILY",
+  "network.proxy.routes": "PROXY_ROUTES",
   "network.proxy.summary": "SUMMARY",
   "network.proxy.traefik": "TRAEFIK",
   "network.wireguard.loki": "DDNS_LOGS",

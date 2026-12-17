@@ -178,6 +178,12 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
                 http.as_deref(),
                 tcp.as_deref(),
             ))
+        } else if frame == daedalus_queries::traefik::ROUTES {
+            // The HTTP router table, on Traefik's bridge; missing is `null`.
+            let upstream = if cfg!(test) { address } else { "traefik:8080" };
+            Some(daedalus_queries::traefik::routes(
+                fetch(upstream, Endpoint::Routers).await.as_deref(),
+            ))
         } else if let Some(build) = daedalus_queries::buildinfo::Build::decode(frame) {
             // Prometheus's or Loki's own API; no answer is the app's `null`.
             let upstream = match build {
