@@ -8,6 +8,8 @@
 //! all down in order.
 
 #[cfg(feature = "controller")]
+pub mod comparisons;
+#[cfg(feature = "controller")]
 mod controller;
 #[cfg(feature = "controller")]
 mod edge;
