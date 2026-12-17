@@ -2,7 +2,7 @@
 //! token, arbitrary destination or update decision. One bounded cache cell
 //! per registered source and credential generation. Run on a blocking worker.
 use daedalus_queries::release;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read},
     sync::{Arc, Mutex},
@@ -26,7 +26,7 @@ mod postgres;
 mod public;
 use catalog::{source, valid_repo, Source, GARAGE};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Release {
     tag_name: String,
     name: Option<String>,
@@ -36,13 +36,13 @@ struct Release {
     draft: bool,
     prerelease: bool,
 }
-#[derive(Debug)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Page {
     releases: Vec<Release>,
     more: bool,
     backoff: Option<u64>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 enum Failure {
     Revoked,
     Quota(u64),
@@ -54,12 +54,23 @@ impl Source {
         let bytes = bounded(reader)?;
         let mut rows: Vec<Release> =
             serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
+        self.validate(&rows, self.page_size())?;
+        let more = more || rows.len() == self.page_size();
+        rows.retain(|r| !r.draft);
+        Ok(Page {
+            releases: rows,
+            more,
+            backoff: None,
+        })
+    }
+
+    fn validate(&self, rows: &[Release], limit: usize) -> Result<(), Failure> {
         let prefix = if self.repo == GARAGE {
             format!("https://{GARAGE}/releases/tag/")
         } else {
             format!("https://github.com/{}/releases/tag/", self.repo)
         };
-        if rows.len() > self.page_size()
+        if rows.len() > limit
             || rows.iter().any(|r| {
                 r.tag_name.trim().is_empty()
                     || r.tag_name.len() > 256
@@ -78,13 +89,7 @@ impl Source {
         {
             return Err(Failure::Invalid);
         }
-        let more = more || rows.len() == self.page_size();
-        rows.retain(|r| !r.draft);
-        Ok(Page {
-            releases: rows,
-            more,
-            backoff: None,
-        })
+        Ok(())
     }
 
     // One refresh has a single deadline and at most two requests. Never
@@ -348,7 +353,8 @@ pub fn check() -> io::Result<()> {
     if let Some((flag, rest)) = args.split_first() {
         match flag.as_str() {
             "--manual" => return catalog::check_manual(rest),
-            "--batch" => return public::check(rest),
+            "--batch" => return public::check(rest, false),
+            "--scheduled" => return public::check(rest, true),
             "--notes" => return notes::check(rest),
             "--installer" => return installers::check(rest),
             "--nixos" => return nixos::check(rest),

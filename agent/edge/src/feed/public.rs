@@ -3,6 +3,7 @@
 //! after lookup. Never use this store for installation-authorized traffic.
 use super::{catalog, Cache, Failure, Page, Snapshot, Source, GARAGE};
 use daedalus_queries::release::{Coverage, Release};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -11,18 +12,25 @@ use std::{
     time::Instant,
 };
 
+mod scheduled;
+
 const MAX_COMPONENTS: usize = 8;
 const HOURLY_REQUESTS: usize = 40;
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Budget {
     requests: VecDeque<u64>,
     until: u64,
 }
 impl Budget {
-    fn start(&mut self, now: u64) -> Result<(), Failure> {
-        if now < self.until {
-            return Err(Failure::Quota(self.until - now));
+    fn next_allowed(&self) -> u64 {
+        if self.requests.len() >= HOURLY_REQUESTS {
+            self.until.max(self.requests[0].saturating_add(3600))
+        } else {
+            self.until
         }
+    }
+    fn start(&mut self, now: u64) -> Result<(), Failure> {
         while self
             .requests
             .front()
@@ -30,10 +38,9 @@ impl Budget {
         {
             self.requests.pop_front();
         }
-        if self.requests.len() >= HOURLY_REQUESTS {
-            return Err(Failure::Quota(
-                self.requests[0].saturating_add(3600).saturating_sub(now),
-            ));
+        let next = self.next_allowed();
+        if now < next {
+            return Err(Failure::Quota(next - now));
         }
         self.requests.push_back(now);
         Ok(())
@@ -95,12 +102,7 @@ impl Reader {
                         .map_err(|_| Failure::Unavailable)?
                         .start(clock())?;
                     let response = request(source, n);
-                    let pause = match &response {
-                        Ok(p) => p.backoff,
-                        Err(Failure::Quota(wait)) => Some(*wait),
-                        _ => None,
-                    };
-                    if let Some(delay) = pause {
+                    if let Some(delay) = pause_for(&response) {
                         budget
                             .lock()
                             .map_err(|_| Failure::Unavailable)?
@@ -110,6 +112,14 @@ impl Reader {
                 })
             },
         )
+    }
+}
+
+fn pause_for(response: &Result<Page, Failure>) -> Option<u64> {
+    match response {
+        Ok(p) => p.backoff,
+        Err(Failure::Quota(wait)) => Some(*wait),
+        _ => None,
     }
 }
 
@@ -131,7 +141,7 @@ fn failure(f: Failure) -> Value {
         Failure::Revoked => json!({"error":"access"}),
     }
 }
-pub(super) fn check(args: &[String]) -> io::Result<()> {
+pub(super) fn check(args: &[String], scheduled: bool) -> io::Result<()> {
     let pairs = args
         .iter()
         .map(|a| {
@@ -146,22 +156,26 @@ pub(super) fn check(args: &[String]) -> io::Result<()> {
     let start = Instant::now();
     let mut rows = BTreeMap::new();
     for (id, version) in pairs {
-        let snap = reader.read(
-            id,
-            || start.elapsed().as_secs(),
-            |s, n| {
-                let timeout = std::time::Duration::from_secs(18)
-                    .checked_sub(start.elapsed())
-                    .filter(|t| !t.is_zero())
-                    .ok_or(Failure::Unavailable)?;
-                s.fetch_page(n, timeout.min(std::time::Duration::from_secs(6)))
-            },
-        );
-        rows.insert(
-            id,
-            snap.and_then(|v| row(&reader.sources[id], version, v))
-                .unwrap_or_else(failure),
-        );
+        let request = |s: &Source, n| {
+            let timeout = std::time::Duration::from_secs(18)
+                .checked_sub(start.elapsed())
+                .filter(|t| !t.is_zero())
+                .ok_or(Failure::Unavailable)?;
+            s.fetch_page(n, timeout.min(std::time::Duration::from_secs(6)))
+        };
+        let source = &reader.sources[id];
+        let result = if scheduled {
+            scheduled::check(source, request).and_then(|(view, next)| {
+                let mut item = row(source, version, view)?;
+                item["refreshAfterSeconds"] = json!(next);
+                Ok(item)
+            })
+        } else {
+            reader
+                .read(id, || start.elapsed().as_secs(), request)
+                .and_then(|view| row(source, version, view))
+        };
+        rows.insert(id, result.unwrap_or_else(failure));
     }
     println!("{}", json!(rows));
     Ok(())
