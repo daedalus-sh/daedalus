@@ -178,6 +178,27 @@ let
       ownerService.serviceConfig.SuccessExitStatus = lib.mkForce "";
       ownerService.serviceConfig.ExecStartPre = lib.mkBefore [ (lib.getExe drain) ];
       ownerService.serviceConfig.ExecStartPost = [ (lib.getExe load) ];
+      # The policy of THIS generation, held on a live owner. A switch that
+      # stops the owner can see it pulled up again (a tenant's deploy, a
+      # timer) before its daemon-reload, under the old unit: its
+      # ExecStartPost then loads the old policy, and the switch's later
+      # start of an active owner is a no-op. This unit loads the same
+      # policy again, idempotently; `stopIfChanged = false` makes a switch
+      # RESTART it after the reload when the policy changed, even if
+      # something started it in between, so the new rules always land.
+      fenceService = {
+        description = "Hold ${name}'s namespace policy to this generation's";
+        after = [ unit ];
+        bindsTo = [ unit ];
+        partOf = [ unit ];
+        wantedBy = [ unit ];
+        stopIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = lib.getExe load;
+        };
+      };
       tenantService = {
         after = [ unit ];
         # Requeue the tenant on automatic recovery as well as an explicit

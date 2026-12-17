@@ -195,6 +195,17 @@ in
   };
   systemd.services = {
     "podman-${name}" = policy.ownerService;
+    # Run as the owner's ExecStartPost runs: the operator's rootless podman.
+    "${name}-fence" = lib.recursiveUpdate policy.fenceService {
+      serviceConfig = {
+        User = cfg.operator.user;
+        Group = cfg.operator.group;
+        Environment = [
+          "HOME=${cfg.operator.home}"
+          "XDG_RUNTIME_DIR=${cfg.operator.runtimeDir}"
+        ];
+      };
+    };
   }
   // lib.genAttrs (map (id: "podman-${id}") tenants) (_: policy.tenantService);
 }

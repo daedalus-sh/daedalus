@@ -14,7 +14,11 @@ let
   inherit (import ./fence.nix { inherit pkgs; }) lifecycle peerRule;
   input = map (peerRule "saddr") inbound;
   output = map (peerRule "daddr") outbound;
+  # One transaction that replaces whatever table is loaded, so the load
+  # runs again in a live owner (the fence unit below) with no open window.
   rules = pkgs.writeText "vpn-local.nft" ''
+    add table inet exit_local
+    flush table inet exit_local
     table inet exit_local {
       chain input {
         type filter hook input priority -5; policy accept;
