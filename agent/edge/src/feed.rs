@@ -21,6 +21,7 @@ mod catalog;
 mod games;
 mod installers;
 mod nixos;
+mod notes;
 mod postgres;
 mod public;
 use catalog::{source, valid_repo, Source, GARAGE};
@@ -31,6 +32,7 @@ struct Release {
     name: Option<String>,
     html_url: String,
     body: Option<String>,
+    published_at: Option<String>,
     draft: bool,
     prerelease: bool,
 }
@@ -346,6 +348,7 @@ pub fn check() -> io::Result<()> {
     if let Some((flag, rest)) = args.split_first() {
         match flag.as_str() {
             "--batch" => return public::check(rest),
+            "--notes" => return notes::check(rest),
             "--installer" => return installers::check(rest),
             "--nixos" => return nixos::check(rest),
             "--msi" => return board::check(rest),

@@ -1,6 +1,7 @@
 //! Ordered upstream release evidence, independent of image, tag or build
 //! identity. Gaps here never authorize an install or imply a digest match.
 use std::collections::BTreeMap;
+pub mod notes;
 
 #[derive(Clone, Copy)]
 pub struct Numeric<'a> {
@@ -24,6 +25,9 @@ pub struct Range<'a> {
     pub installed: Option<Release<'a>>,
     /// Known newer stable releases, oldest first. May be incomplete.
     pub newer: Vec<Release<'a>>,
+    /// Stable history for notes when the deployed version is unknown.
+    /// Never interpret this as an upgrade list.
+    pub unpositioned: Vec<Release<'a>>,
     pub latest_seen: Option<Release<'a>>,
     pub coverage: Coverage,
     pub stale: bool,
@@ -82,6 +86,7 @@ impl Numeric<'_> {
             installed: None,
             newer: vec![],
             latest_seen: None,
+            unpositioned: vec![],
             running_known: installed.is_some(),
             stale,
             coverage: if partial {
@@ -100,6 +105,8 @@ impl Numeric<'_> {
             out.latest_seen = Some(row);
             if installed.is_some_and(|n| v > n) {
                 out.newer.push(row)
+            } else if installed.is_none() {
+                out.unpositioned.push(row)
             }
         }
         Ok(out)
