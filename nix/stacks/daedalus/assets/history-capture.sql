@@ -2,8 +2,9 @@
 -- Applied by daedalus-history-capture (history.nix) as the cluster's
 -- superuser on every start; every statement is idempotent. Never by hand.
 --
--- Node's seven game tables stay authoritative and untouched; this adds a
--- `history` schema beside them. Every write to a game table takes one
+-- Node's tables of area 6.3 (the seven game tables and `nodes`) stay
+-- authoritative and untouched; this adds a `history` schema beside them.
+-- Every write to a captured table takes one
 -- writer lock (history.head), so committed transactions get consecutive
 -- positions in commit order, and each committed transaction leaves one
 -- complete batch of row images: a new image per insert or update, a key
@@ -160,6 +161,7 @@ BEGIN
             WHEN 'aoe_names' THEN old_key := jsonb_build_object('kind', OLD.kind, 'id', OLD.id);
             WHEN 'aoe_games' THEN old_key := jsonb_build_object('key', OLD.key);
             WHEN 'aoe_ops' THEN old_key := jsonb_build_object('key', OLD.key, 'first', OLD.first);
+            WHEN 'nodes' THEN old_key := jsonb_build_object('id', OLD.id);
         END CASE;
         IF image_new @> old_key THEN
             old_key := NULL;
@@ -236,12 +238,18 @@ END $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA history FROM PUBLIC;
 
+-- A table captured for the first time holds rows no batch ever carried:
+-- the epoch rotates once, so the reader takes a snapshot that has them.
 DO $$
-DECLARE name text;
+DECLARE
+    name text;
+    added boolean := false;
 BEGIN
     FOREACH name IN ARRAY ARRAY['league_games', 'league_frames', 'league_latest',
-                                'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops']
+                                'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes']
     LOOP
+        added := added OR NOT EXISTS (SELECT 1 FROM pg_trigger
+            WHERE tgrelid = format('public.%I', name)::regclass AND tgname = 'history_record');
         EXECUTE format('CREATE OR REPLACE TRIGGER history_truncate AFTER TRUNCATE
             ON public.%I FOR EACH STATEMENT EXECUTE FUNCTION history.truncated()', name);
         EXECUTE format('CREATE OR REPLACE TRIGGER history_lock BEFORE INSERT OR UPDATE OR DELETE
@@ -249,6 +257,9 @@ BEGIN
         EXECUTE format('CREATE OR REPLACE TRIGGER history_record AFTER INSERT OR UPDATE OR DELETE
             ON public.%I FOR EACH ROW EXECUTE FUNCTION history.record()', name);
     END LOOP;
+    IF added THEN
+        PERFORM history.rotate();
+    END IF;
 END $$;
 
 SELECT history.bootstrap();

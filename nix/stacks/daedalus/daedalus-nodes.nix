@@ -109,7 +109,7 @@ let
     ];
   };
 
-  # The game history's change stream (wave 6.3.2). Node's seven game tables
+  # Area 6.3's change stream (wave 6.3.2). Node's game tables and `nodes`
   # stay the authority; assets/history-capture.sql adds triggers that queue
   # every committed change, in commit order, in a bounded `history` schema
   # beside them, and the controller follows that queue into its own store:

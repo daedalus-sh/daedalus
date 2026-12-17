@@ -1,4 +1,4 @@
-//! The passive mirror of the game history (wave 6.3.2). Node's seven game
+//! The passive mirror of area 6.3's history (wave 6.3.2). Node's eight
 //! tables in PostgreSQL stay the authority; the capture nix installs beside
 //! them (nix/stacks/daedalus/assets/history-capture.sql) queues every
 //! committed change in commit order, and this thread follows that queue
@@ -617,7 +617,7 @@ mod tests {
             );
             assert_eq!(Table::from_name(t.name()), Some(t));
         }
-        assert_eq!(Table::from_name("nodes"), None);
+        assert_eq!(Table::from_name("node_tokens"), None);
     }
 
     #[test]

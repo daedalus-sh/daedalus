@@ -1,5 +1,6 @@
-//! Passive game history. No subscriptions or authority; read only by the
-//! handlers that answer beside Node (read.rs). The
+//! Passive history of area 6.3: the game tables and `nodes`. No
+//! subscriptions or authority; read only by the handlers that answer
+//! beside Node (read.rs). The
 //! source must emit a consistent snapshot followed by committed batches in
 //! uninterrupted order. A database sequence assigned before commit does
 //! not satisfy that contract. Never run network code under this transaction.
@@ -24,9 +25,10 @@ pub enum Table {
     AoeGames,
     AoeOps,
     AoeNames,
+    Nodes,
 }
 impl Table {
-    pub const ALL: [Table; 7] = [
+    pub const ALL: [Table; 8] = [
         Self::LeagueGames,
         Self::LeagueFrames,
         Self::LeagueLatest,
@@ -34,6 +36,7 @@ impl Table {
         Self::AoeGames,
         Self::AoeOps,
         Self::AoeNames,
+        Self::Nodes,
     ];
     /// The source table's name, as PostgreSQL and the change stream spell it.
     pub fn name(self) -> &'static str {
@@ -51,6 +54,7 @@ impl Table {
             Self::AoeGames => ("aoe_games", &["key"]),
             Self::AoeOps => ("aoe_ops", &["key", "first"]),
             Self::AoeNames => ("aoe_names", &["kind", "id"]),
+            Self::Nodes => ("nodes", &["id"]),
         }
     }
     fn key(self, value: &Value) -> Result<String> {
@@ -59,6 +63,9 @@ impl Table {
             let part = &value[field];
             let valid = match field {
                 "game_id" => part.as_i64().is_some(),
+                "id" if self == Self::Nodes => part
+                    .as_str()
+                    .is_some_and(|s| !s.contains('\0') && s.len() <= 4096),
                 "n" | "first" | "id" => part.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
                 _ => part
                     .as_str()
@@ -325,6 +332,7 @@ mod tests {
             (AoeGames, r#"{"key":"a"}"#),
             (AoeOps, r#"{"key":"a","first":2}"#),
             (AoeNames, r#"{"kind":"x","id":2}"#),
+            (Nodes, r#"{"id":"n1"}"#),
             (LeagueLatest, r#"{"node_id":"a","kind":"x|a","key":"b"}"#),
         ];
         let rows = cases.map(|(table, json)| Change {
