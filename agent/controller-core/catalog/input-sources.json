@@ -5,6 +5,7 @@
   "database.postgres.version": "metrics+feed",
   "gaming.factorio.feeds": "feed",
   "gaming.minecraft.feeds": "feed",
+  "monitoring.alerts.mcp": "feed",
   "monitoring.jobs.version": "feed",
   "monitoring.logs.alloy": "feed",
   "monitoring.logs.build.loki": "metrics+feed",

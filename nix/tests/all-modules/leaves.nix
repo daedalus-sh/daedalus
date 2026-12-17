@@ -65,6 +65,7 @@
         "database.postgres.mcp" = "both";
         "network.proxy.traefik" = "both";
         "monitoring.jobs.version" = "both";
+        "monitoring.alerts.mcp" = "both";
         "monitoring.probes.version" = "both";
         "monitoring.logs.alloy" = "both";
         "monitoring.logs.build.loki" = "both";

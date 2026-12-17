@@ -169,6 +169,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'database.postgres.version': ['database', 'postgres'],
   'gaming.factorio.feeds': ['gaming', 'factorio'],
   'gaming.minecraft.feeds': ['gaming', 'minecraft'],
+  'monitoring.alerts.mcp': ['monitoring', 'alerts'],
   'monitoring.jobs.version': ['monitoring', 'jobs'],
   'monitoring.logs.alloy': ['monitoring', 'logs'],
   'monitoring.logs.build.loki': ['monitoring', 'logs'],

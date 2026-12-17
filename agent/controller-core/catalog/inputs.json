@@ -34,6 +34,7 @@
   "media.jellyfin.storage": "TV_STORAGE",
   "media.wanted.loki": "MEDIA_WANTED",
   "monitoring.alerts.loki": "ALERT_MAIL",
+  "monitoring.alerts.mcp": "GRAFANA_MCP",
   "monitoring.jobs.version": "JOBS_VERSION",
   "monitoring.logs.alloy": "ALLOY_VERSION",
   "monitoring.logs.build.loki": "LOKI_VERSION",

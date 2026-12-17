@@ -172,7 +172,7 @@ pub(super) const SPECS: &[Spec] = &[
         fields: &["/mcp"],
         source: "feed",
         moves: &[],
-        fill: |data, path| Box::pin(postgres_mcp(data, path)),
+        fill: |data, path| Box::pin(mcp(data, path, "mcp-app-db")),
     },
     Spec {
         id: "database.garage.console",
@@ -390,14 +390,15 @@ async fn gap(socket: &Path, binding: &str, running: Option<String>) -> Result<Va
     .context("feed unavailable")
 }
 
-/// `mcpServer()` (`database/data/postgres.ts`): the read-only MCP server's
-/// pin and its gap, or `null` on a host that runs none.
-async fn postgres_mcp(data: &mut Value, socket: &Path) -> Result<()> {
+/// `mcpServer()` (`database/data/postgres.ts`, `monitoring/data/alerts.ts`):
+/// a read-only MCP server's pin and its gap, or `null` on a host that runs
+/// none. The container's name is its binding in the module's `feeds.json`.
+async fn mcp(data: &mut Value, socket: &Path, container: &str) -> Result<()> {
     let images = images().await;
-    data["mcp"] = match feeds::as_version(images.tags.get("mcp-app-db").map(String::as_str)) {
+    data["mcp"] = match feeds::as_version(images.tags.get(container).map(String::as_str)) {
         None => Value::Null,
         Some(version) => {
-            let gap = gap(socket, "mcp-app-db", Some(version.clone())).await?;
+            let gap = gap(socket, container, Some(version.clone())).await?;
             json!({"version": version, "gap": gap})
         }
     };

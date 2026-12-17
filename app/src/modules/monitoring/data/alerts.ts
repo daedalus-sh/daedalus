@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
@@ -109,8 +110,12 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
   }
 }
 
-/** The read-only MCP server's pin, or null on a host that runs none. */
+/**
+ * The read-only MCP server's pin, or null on a host that runs none (and while
+ * the controller fills it: `monitoring.alerts.mcp`).
+ */
 async function mcpServer(): Promise<AlertsData['mcp']> {
+  if (controllerInput('monitoring.alerts.mcp')) return null
   const version = await imageTag('mcp-grafana')
   return version === null ? null : { version, gap: await monitoringGap('mcp-grafana', version) }
 }
