@@ -43,7 +43,7 @@ pub fn summarize(row: &BuildRow) -> Vec<(&'static str, OJson)> {
 }
 
 fn timings(t: &Map<String, Value>) -> OJson {
-    OJson::from(&Value::Object(t.clone()))
+    OJson::jsonb(&Value::Object(t.clone()))
 }
 
 /// `fetchBuilds`: None for an app the registry does not know.
@@ -141,7 +141,7 @@ pub fn wants_deployment(row: &BuildRow) -> bool {
 }
 
 fn value(v: &Option<Value>) -> OJson {
-    v.as_ref().map_or(OJson::Null, OJson::from)
+    v.as_ref().map_or(OJson::Null, OJson::jsonb)
 }
 
 /// `fetchBuild`: one build as its page shows it; None for an unknown id or
@@ -159,7 +159,7 @@ pub fn build_page(app: &str, row: Option<&BuildRow>, facts: BuildPageFacts) -> O
         (
             "checks",
             row.checks.as_ref().map_or(OJson::Null, |c| {
-                OJson::from(&serde_json::to_value(c).unwrap_or(Value::Null))
+                OJson::jsonb(&serde_json::to_value(c).unwrap_or(Value::Null))
             }),
         ),
         ("digest", opt_str(&row.digest)),

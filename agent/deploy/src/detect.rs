@@ -5,13 +5,13 @@
 //! Node reads `detected` back from a Postgres jsonb column, which keeps an
 //! object's keys shortest first, then bytewise: so where Node's answer
 //! follows an object's own key order (the resolved packages after node and
-//! pnpm, the secrets of a map), this follows [`jsonb_keys`].
+//! pnpm, the secrets of a map), this follows [`crate::ojson::jsonb_keys`].
 
 use std::collections::BTreeSet;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use crate::ojson::OJson;
+use crate::ojson::{jsonb_keys, OJson};
 
 const INFO_KEYS: [&str; 6] = [
     "success",
@@ -24,13 +24,6 @@ const INFO_KEYS: [&str; 6] = [
 const RUNTIME_APT_STEP: &str = "packages:apt:runtime";
 const APT_NAME_PREFIX: &str = "install apt packages: ";
 const APT_CMD: &str = "apt-get install -y ";
-
-/// An object's keys in the order Postgres jsonb keeps them.
-pub fn jsonb_keys(m: &Map<String, Value>) -> Vec<&String> {
-    let mut keys: Vec<&String> = m.keys().collect();
-    keys.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
-    keys
-}
 
 /// `text`: a non-empty string.
 fn text(v: Option<&Value>) -> Option<&str> {

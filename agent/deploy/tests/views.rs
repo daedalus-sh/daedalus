@@ -152,3 +152,43 @@ fn the_builds_pages_glue_reads_as_node_writes_it() {
         r#"{"message":"","author":"al","authoredAt":null,"htmlUrl":null}"#
     );
 }
+
+#[test]
+fn jsonb_columns_read_back_in_postgres_order() {
+    // jsonb keeps an object's keys shortest first, then bytewise, and Node
+    // hands them on in that order: so do timings, facts, warnings, checks.
+    let mut r = exchanges()[0]["input"]["args"].clone();
+    r["timings"] = json!({ "publishing": 3, "clone": 1, "build": 2, "zz": 0 });
+    r["facts"] = json!({ "railpackVersion": "1", "nested": { "bb": 1, "a": 2 }, "x": [ { "long": 1, "s": 2 } ] });
+    r["warnings"] = json!([{ "message": "m", "code": "c" }]);
+    let row = row(&r);
+    let page = bytes(&views::build_page(
+        &row.app.clone(),
+        Some(&row),
+        BuildPageFacts {
+            app: None,
+            log: OJson::Null,
+            deployment: None,
+            report_failure: OJson::Null,
+        },
+    ));
+    assert!(
+        page.contains(r#""timings":{"zz":0,"build":2,"clone":1,"publishing":3}"#),
+        "{page}"
+    );
+    assert!(
+        page.contains(
+            r#""facts":{"x":[{"s":2,"long":1}],"nested":{"a":2,"bb":1},"railpackVersion":"1"}"#
+        ),
+        "{page}"
+    );
+    assert!(
+        page.contains(r#""warnings":[{"code":"c","message":"m"}]"#),
+        "{page}"
+    );
+    let now = bytes(&views::builder_now(std::slice::from_ref(&row)));
+    assert!(
+        now.contains(r#""timings":{"zz":0,"build":2,"clone":1,"publishing":3}"#),
+        "{now}"
+    );
+}

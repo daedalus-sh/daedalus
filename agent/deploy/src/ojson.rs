@@ -236,6 +236,31 @@ impl<'de> Deserialize<'de> for OJson {
     }
 }
 
+/// An object's keys in the order Postgres jsonb keeps them, and so the
+/// order Node reads a jsonb column back in: shortest first, then bytewise.
+pub fn jsonb_keys(m: &serde_json::Map<String, Value>) -> Vec<&String> {
+    let mut keys: Vec<&String> = m.keys().collect();
+    keys.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    keys
+}
+
+impl OJson {
+    /// A value as Node reads it back from a jsonb column: every object's
+    /// keys in [`jsonb_keys`] order.
+    pub fn jsonb(v: &Value) -> Self {
+        match v {
+            Value::Array(a) => OJson::Array(a.iter().map(OJson::jsonb).collect()),
+            Value::Object(o) => OJson::Object(
+                jsonb_keys(o)
+                    .into_iter()
+                    .map(|k| (k.clone(), OJson::jsonb(&o[k])))
+                    .collect(),
+            ),
+            other => OJson::from(other),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
