@@ -112,6 +112,10 @@ pub enum VendorQuery {
         /// The controller's UTC offset in minutes, for `expiresOn`'s local day.
         offset_minutes: i32,
     },
+    /// `resolvePublic(name)` (`network/data/wireguard.ts`): the name's first
+    /// A record as 1.1.1.1 answers it over HTTPS, `{ip, ttl}`, both `null`
+    /// when it has none or does not answer. An empty name is asked nothing.
+    Resolve { name: String },
 }
 
 /// `loadUpdateNotes(container)`'s local half, already resolved by the

@@ -191,6 +191,8 @@ fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64
             "Accept",
             if url.starts_with("https://api.github.com/") {
                 "application/vnd.github+json"
+            } else if url.starts_with("https://1.1.1.1/dns-query?") {
+                "application/dns-json"
             } else {
                 "*/*"
             },

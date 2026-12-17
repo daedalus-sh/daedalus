@@ -44528,5 +44528,127 @@
    "nameservers": [],
    "note": "The registry’s RDAP service did not answer."
   }
+ },
+ {
+  "name": "resolve, an A record",
+  "feed": "resolve",
+  "args": {
+   "name": "example.com"
+  },
+  "upstream": {
+   "https://1.1.1.1/dns-query?name=example.com&type=A": {
+    "status": 200,
+    "file": "doh-example.com.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A"
+  ],
+  "value": {
+   "ip": "172.66.147.243",
+   "ttl": 147
+  }
+ },
+ {
+  "name": "resolve, a CNAME, then its A",
+  "feed": "resolve",
+  "args": {
+   "name": "www.github.com"
+  },
+  "upstream": {
+   "https://1.1.1.1/dns-query?name=www.github.com&type=A": {
+    "status": 200,
+    "file": "doh-www.github.com.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://1.1.1.1/dns-query?name=www.github.com&type=A"
+  ],
+  "value": {
+   "ip": "4.228.31.150",
+   "ttl": 60
+  }
+ },
+ {
+  "name": "resolve, no such name",
+  "feed": "resolve",
+  "args": {
+   "name": "nothing.example.invalid"
+  },
+  "upstream": {
+   "https://1.1.1.1/dns-query?name=nothing.example.invalid&type=A": {
+    "status": 200,
+    "file": "doh-nxdomain.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://1.1.1.1/dns-query?name=nothing.example.invalid&type=A"
+  ],
+  "value": {
+   "ip": null,
+   "ttl": null
+  }
+ },
+ {
+  "name": "resolve, 1.1.1.1 down",
+  "feed": "resolve",
+  "args": {
+   "name": "example.com"
+  },
+  "upstream": {
+   "https://1.1.1.1/dns-query?name=example.com&type=A": {
+    "status": 503,
+    "body": ""
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A"
+  ],
+  "value": {
+   "ip": null,
+   "ttl": null
+  }
+ },
+ {
+  "name": "resolve, not JSON",
+  "feed": "resolve",
+  "args": {
+   "name": "example.com"
+  },
+  "upstream": {
+   "https://1.1.1.1/dns-query?name=example.com&type=A": {
+    "status": 200,
+    "body": "<html>"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A",
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A",
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A",
+   "GET https://1.1.1.1/dns-query?name=example.com&type=A"
+  ],
+  "value": {
+   "ip": null,
+   "ttl": null
+  }
+ },
+ {
+  "name": "resolve, an empty name",
+  "feed": "resolve",
+  "args": {
+   "name": ""
+  },
+  "upstream": {},
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [],
+  "value": {
+   "ip": null,
+   "ttl": null
+  }
  }
 ]

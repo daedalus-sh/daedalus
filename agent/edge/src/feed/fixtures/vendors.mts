@@ -26,7 +26,7 @@ const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
 type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
 type Case = {
   name: string
-  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board' | 'apple'
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board' | 'apple' | 'resolve'
   args: unknown
   upstream: Record<string, Reply>
   /** Node's value differs from Rust's on purpose; the parity test names how. */
@@ -121,6 +121,16 @@ const factorio = (name: string, installed: string, upstream = faFeeds, divergenc
 // ── RDAP ──────────────────────────────────────────────────────────────────
 
 const RDAP = 'https://rdap.identitydigital.services/rdap/domain/about.me'
+
+// ── 1.1.1.1 ───────────────────────────────────────────────────────────────
+
+const DOH = (name: string) => `https://1.1.1.1/dns-query?name=${encodeURIComponent(name)}&type=A`
+const resolve = (name: string, host: string, upstream: Record<string, Reply>): Case => ({
+  name: `resolve, ${name}`,
+  feed: 'resolve',
+  args: { name: host },
+  upstream,
+})
 
 // ── installers ────────────────────────────────────────────────────────────
 
@@ -335,6 +345,13 @@ const CASES: Case[] = [
   { name: 'registration, about.me', feed: 'registration', args: { domain: 'about.me' }, upstream: { [RDAP]: file('rdap.json') } },
   { name: 'registration, down', feed: 'registration', args: { domain: 'about.me' }, upstream: { [RDAP]: down },
     divergence: null },
+
+  resolve('an A record', 'example.com', { [DOH('example.com')]: file('doh-example.com.json') }),
+  resolve('a CNAME, then its A', 'www.github.com', { [DOH('www.github.com')]: file('doh-www.github.com.json') }),
+  resolve('no such name', 'nothing.example.invalid', { [DOH('nothing.example.invalid')]: file('doh-nxdomain.json') }),
+  resolve('1.1.1.1 down', 'example.com', { [DOH('example.com')]: down }),
+  resolve('not JSON', 'example.com', { [DOH('example.com')]: { status: 200, body: '<html>' } }),
+  resolve('an empty name', '', {}),
 ]
 
 // ── one case ──────────────────────────────────────────────────────────────
@@ -478,6 +495,11 @@ switch (c.feed) {
   case 'registration': {
     const { rdap } = await import('/tmp/app/src/modules/network/data/dns-registration.ts')
     value = await rdap(args.domain)
+    break
+  }
+  case 'resolve': {
+    const { resolvePublic } = await import('/tmp/app/src/modules/network/data/wireguard.ts')
+    value = await resolvePublic(args.name)
     break
   }
 }

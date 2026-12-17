@@ -10,6 +10,7 @@
 //! - `factorio`: the Factorio tab's `fetchFeed`, `chain`, `fetchChangelog`
 //!   and `factorioOptions`: Wube's release API, update graph, blog and wiki.
 //! - `registration`: `rdap(domain)`, the `.me` registry's RDAP record.
+//! - `resolve`: `resolvePublic(name)`, one A record from 1.1.1.1 over HTTPS.
 //! - `apple`: `macosReleases(osVersion, target)` and `iosReleases(os,
 //!   osVersion, model)`: Apple's security table and pages, its version feed
 //!   (over Apple's pinned root) and its developer release notes.
@@ -60,6 +61,8 @@ const PG_DEADLINE: Duration = Duration::from_secs(15);
 const BROWSER_DEADLINE: Duration = Duration::from_secs(10);
 const GAMES_DEADLINE: Duration = Duration::from_secs(25);
 const RDAP_DEADLINE: Duration = Duration::from_secs(8);
+/// Node's ladder for 1.1.1.1 ends well inside this.
+const DOH_DEADLINE: Duration = Duration::from_secs(5);
 
 /// The most browser kinds a request may name: Node's list is four.
 const KINDS: usize = 8;
@@ -134,8 +137,23 @@ impl Live {
                 os_version,
                 model,
             } => self.apple(os, os_version, model.as_deref()),
+            VendorQuery::Resolve { name } => self.resolve(name),
         };
         value.ok_or(())
+    }
+
+    /// `resolvePublic(name)`. A name that is not a plain hostname is not
+    /// asked: no reply. Any failure is Node's `{ip: null, ttl: null}`.
+    fn resolve(&self, name: &str) -> Option<Value> {
+        if name.is_empty() {
+            return Some(json!({"ip": null, "ttl": null}));
+        }
+        if !plain(name, 253) {
+            return None;
+        }
+        let url = format!("https://1.1.1.1/dns-query?name={name}&type=A");
+        let body = self.body(&url, Instant::now() + DOH_DEADLINE);
+        Some(first_a(body.as_deref()))
     }
 
     fn postgres(&self, reported: Option<&str>) -> Option<Value> {
@@ -622,3 +640,20 @@ fn failed(f: &super::Failure, host: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// `(body?.Answer ?? []).find((r) => r.type === 1)`, as `{ip, ttl}`.
+fn first_a(body: Option<&[u8]>) -> Value {
+    let answer = body
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+        .and_then(|v| {
+            v.get("Answer")?
+                .as_array()?
+                .iter()
+                .find(|r| r["type"].as_f64() == Some(1.0))
+                .cloned()
+        });
+    match answer {
+        Some(a) => json!({"ip": a.get("data"), "ttl": a.get("TTL")}),
+        None => json!({"ip": null, "ttl": null}),
+    }
+}

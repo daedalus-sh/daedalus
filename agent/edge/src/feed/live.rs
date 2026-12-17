@@ -67,9 +67,10 @@ pub(super) enum Provider {
     Registry,
     Msi,
     Apple,
+    Doh,
 }
 impl Provider {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -83,6 +84,7 @@ impl Provider {
         Self::Registry,
         Self::Msi,
         Self::Apple,
+        Self::Doh,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -102,6 +104,9 @@ impl Provider {
             Self::Msi => &["download.msi.com", "download-2.msi.com"],
             // gdmf is read only through `Live::pinned`, over Apple's own root.
             Self::Apple => &["support.apple.com", "developer.apple.com", "gdmf.apple.com"],
+            // Cloudflare's resolver by address, as Node asks it: never this
+            // box's own, which answers the base domain with the LAN address.
+            Self::Doh => &["1.1.1.1"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -121,6 +126,8 @@ impl Provider {
             // A cold list is the table, the version feed and up to three
             // pages per release listed: 26 for a phone, 23 for a Mac.
             Self::Apple => 200,
+            // One question per WireGuard tab read, uncached as in Node.
+            Self::Doh => 120,
             Self::Garage | Self::Raw => 60,
         }
     }

@@ -26,6 +26,7 @@ podman run --rm --network none --log-driver=none -e TZ=UTC -e DATABASE_URL=postg
     ln -s /modules /tmp/app/node_modules
     printf "\nexport { latestRelease, paperBuilds }\n" >>/tmp/app/src/modules/gaming/data/minecraft.ts
     printf "\nexport { fetchFeed, chain, fetchChangelog }\n" >>/tmp/app/src/modules/gaming/data/factorio.ts
+    printf "\nexport { resolvePublic }\n" >>/tmp/app/src/modules/network/data/wireguard.ts
     cp /w/agent/edge/src/feed/fixtures/vendors.mts /tmp/app/vendors.mts
     cd /tmp/app
     for n in $(node_modules/.bin/tsx vendors.mts --list); do
