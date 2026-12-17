@@ -31,6 +31,32 @@ export type ModuleTab = {
   owners: string[]
   /** The gatus endpoints that dot the page, in declared order. */
   probes: string[]
+  /** The reviewed view the page selects (`GENERIC_VIEWS`); absent for a page drawn by its own. */
+  view?: string
+  /** A generic page's name and mark (a file under public/), from its manifest. */
+  label?: string
+  logo?: string
+}
+
+/**
+ * The views a manifest may select, by id: release code reviewed with this
+ * build (components/modules/generic.tsx). Anything else selects nothing.
+ */
+export const GENERIC_VIEWS: ReadonlySet<string> = new Set(['generic'])
+
+/** A mark the UI ships, by its file name; never a path or a URL. */
+const SHIPPED_MARK = /^icon-[a-z0-9-]+\.(?:svg|png)$/
+
+/**
+ * The tab a generic page wears: plain text and a shipped mark from its
+ * manifest, the shell's own look for the rest.
+ */
+function genericTab(page: ModuleTab): TabSpec {
+  return {
+    id: page.id,
+    label: page.label ?? page.id,
+    ...(page.logo !== undefined && SHIPPED_MARK.test(page.logo) ? { logo: `/${page.logo}` } : {}),
+  }
 }
 
 /** The `modules.tabs` answer: category id → its offered pages. Keys sorted. */
@@ -83,15 +109,28 @@ export function composeModules(
     const pages =
       (Object.hasOwn(tabs.categories, category.id) ? tabs.categories[category.id] : []) ?? []
     const offered = pages.flatMap((page): TabSpec[] => {
-      const view = category.tabs.find((t) => t.id === page.id)
-      if (view === undefined) {
+      const own = category.tabs.find((t) => t.id === page.id)
+      // A page selects a reviewed view by id, or is drawn by its own;
+      // a view this build does not ship is a missing binding.
+      const look =
+        page.view === undefined
+          ? own === undefined
+            ? undefined
+            : lookOf(own)
+          : GENERIC_VIEWS.has(page.view)
+            ? genericTab(page)
+            : undefined
+      if (look === undefined) {
         missing.push(`${category.id}/${page.id}`)
         return []
       }
-      const face = view.brand === undefined ? undefined : brandOf(named, category.id, page.id)
+      const face =
+        page.view === undefined && own?.brand !== undefined
+          ? brandOf(named, category.id, page.id)
+          : undefined
       return [
         {
-          ...lookOf(view),
+          ...look,
           ...(face ?? {}),
           ...(page.probes.length > 0 ? { probes: page.probes } : {}),
           ...(page.owners.length > 0 ? { nix: page.owners } : {}),

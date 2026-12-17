@@ -94,12 +94,41 @@ describe('composeModules over the legacy answer', () => {
     ).modules[0]?.tabs[0]
     expect(tab?.label).toBe('Tools')
   })
+
+  it('draws a generic page with its manifest’s name and a shipped mark only', () => {
+    const page = {
+      id: 'zot',
+      state: 'off' as const,
+      owners: ['registry'],
+      probes: ['registry'],
+      view: 'generic',
+      label: 'Zot',
+    }
+    const draw = (extra: object) =>
+      composeModules({ categories: { system: [{ ...page, ...extra }] } }, MODULES)
+    const tab = draw({ logo: 'icon-zot.png' }).modules[0]?.tabs[0]
+    expect(tab).toEqual({
+      id: 'zot',
+      label: 'Zot',
+      logo: '/icon-zot.png',
+      probes: ['registry'],
+      nix: ['registry'],
+      off: true,
+    })
+    // A mark that is not a file the UI ships is dropped, never fetched.
+    for (const logo of ['https://x/y.svg', '../icon-zot.png', 'icon-zot.png?x', 'zot.svg'])
+      expect(draw({ logo }).modules[0]?.tabs[0]?.logo).toBeUndefined()
+    // A view this build does not ship is a missing binding.
+    const unknown = draw({ view: 'custom' })
+    expect(unknown.modules).toEqual([])
+    expect(unknown.missing).toEqual(['system/zot'])
+  })
 })
 
 /* ── the manifests themselves ─────────────────────────────────────────── */
 
-type Page = { category: string; order?: number; probes?: string[]; join?: boolean }
-type Def = { kind: string; pages: Record<string, Page> }
+type Page = { category: string; order?: number; probes?: string[]; join?: boolean; view?: string }
+type Def = { kind: string; name: string; icon: string; pages: Record<string, Page> }
 
 const engine = join(fileURLToPath(new URL('.', import.meta.url)), '../../../..')
 function definitions(roots: string[]): Record<string, Def> {
@@ -113,7 +142,7 @@ function definitions(roots: string[]): Record<string, Def> {
         continue
       }
       const m = JSON.parse(raw)
-      out[id] = { kind: m.kind, pages: m.faces?.pages ?? {} }
+      out[id] = { kind: m.kind, name: m.name, icon: m.icon, pages: m.faces?.pages ?? {} }
     }
   return out
 }
@@ -122,7 +151,13 @@ function definitions(roots: string[]): Record<string, Def> {
 function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): ModuleTabs {
   const pages = new Map<
     string,
-    { order: number; probes: string[]; owners: string[]; on: boolean }
+    {
+      order: number
+      probes: string[]
+      owners: string[]
+      on: boolean
+      generic?: { view: string; label: string; logo: string }
+    }
   >()
   const entries = Object.entries(defs).flatMap(([id, d]) =>
     Object.entries(d.pages).map(([key, p]) => ({ id, d, key, p })),
@@ -133,6 +168,7 @@ function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): M
       probes: p.probes ?? [],
       owners: d.kind === 'core' ? [] : [id],
       on: d.kind === 'core' || enabled(id),
+      ...(p.view === undefined ? {} : { generic: { view: p.view, label: d.name, logo: d.icon } }),
     })
   for (const { id, key, p } of entries.filter((e) => e.p.join === true)) {
     const page = pages.get(`${p.category}/${key}`)
@@ -148,7 +184,13 @@ function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): M
     const [category = '', id = ''] = page.split('/')
     const list = categories[category] ?? []
     categories[category] = list
-    list.push({ id, state: v.on ? 'on' : 'off', owners: v.owners.sort(), probes: v.probes })
+    list.push({
+      id,
+      state: v.on ? 'on' : 'off',
+      owners: v.owners.sort(),
+      probes: v.probes,
+      ...(v.generic ?? {}),
+    })
   }
   return {
     categories: Object.fromEntries(Object.entries(categories).sort(([a], [b]) => (a < b ? -1 : 1))),
@@ -168,7 +210,7 @@ describe('the modules’ manifests', () => {
 
   it('place the engine’s pages where the UI lists them', () => {
     const today = legacyTabs(MODULES, () => 'on').categories
-    for (const [category, pages] of Object.entries(resolve(defs, () => true).categories)) {
+    for (const [category, pages] of Object.entries(own(resolve(defs, () => true)).categories)) {
       const order = (today[category] ?? []).map((p) => p.id)
       const ids = pages.map((p) => p.id)
       expect(ids).toEqual(order.filter((id) => ids.includes(id)))
@@ -190,6 +232,40 @@ describe('the modules’ manifests', () => {
       join(engine, 'nix/stacks'),
       priv as string,
     ])
-    expect(resolve(all, () => true)).toEqual(legacyTabs(MODULES, () => 'on'))
+    expect(own(resolve(all, () => true))).toEqual(legacyTabs(MODULES, () => 'on'))
+  })
+
+  // 6.6.2: pages with no UI code of their own, the generic view drawing them.
+  it('give three modules that had no page a generic one, beside today’s', () => {
+    const r = resolve(defs, () => true)
+    const generic = Object.entries(r.categories).flatMap(([c, ps]) =>
+      ps.filter((p) => p.view !== undefined).map((p) => `${c}/${p.id}:${p.owners.join()}`),
+    )
+    expect(generic.sort()).toEqual([
+      'network/speed:myspeed',
+      'system/verdaccio:verdaccio',
+      'system/zot:registry',
+    ])
+    const today = legacyTabs(MODULES, () => 'on').categories
+    for (const g of generic) {
+      const [category = '', rest = ''] = g.split('/')
+      const id = rest.split(':')[0]
+      expect(today[category]?.some((p) => p.id === id)).toBe(false)
+    }
+    const { modules, missing } = composeModules(r, MODULES)
+    expect(missing).toEqual([])
+    const zot = modules.find((m) => m.id === 'system')?.tabs.find((t) => t.id === 'zot')
+    expect(zot).toMatchObject({ label: 'Zot', logo: '/icon-zot.png', nix: ['registry'] })
   })
 })
+
+/** The pages drawn by their own view: today's rail, without 6.6.2's generic ones. */
+function own(tabs: ModuleTabs): ModuleTabs {
+  return {
+    categories: Object.fromEntries(
+      Object.entries(tabs.categories)
+        .map(([c, ps]) => [c, ps.filter((p) => p.view === undefined)] as const)
+        .filter(([, ps]) => ps.length > 0),
+    ),
+  }
+}

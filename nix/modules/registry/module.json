@@ -6,5 +6,8 @@
   "icon": "icon-zot.png",
   "provides": {
     "registry": "registry"
-  }
+  },
+  "faces": {"pages": {
+    "zot": {"category": "system", "order": 120, "view": "generic"}
+  }}
 }

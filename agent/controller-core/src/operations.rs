@@ -559,10 +559,25 @@ mod tests {
             }
         }
         let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
+        // A write runs on one side only, never beside the app: it is
+        // assignable to Rust, and refused at `both`.
+        let loaded = Catalog::load().unwrap();
+        let write = |id: &str| {
+            loaded
+                .lookup(&Endpoint::Browser, id)
+                .is_some_and(|a| a.mode != Mode::Read)
+        };
+        assert!(exported.iter().any(|id| write(id)));
+        for id in exported.iter().filter(|id| write(id)) {
+            let raw = format!(r#"{{"{id}":"both"}}"#);
+            let mut catalog = Catalog::load().unwrap();
+            assert!(catalog.assign(&table(&raw), |_| true).is_err(), "{id}");
+        }
         for owner in ["rust", "both"] {
             let raw = serde_json::to_string(
                 &exported
                     .iter()
+                    .filter(|id| owner == "rust" || !write(id))
                     .map(|id| (id.clone(), owner))
                     .collect::<BTreeMap<_, _>>(),
             )

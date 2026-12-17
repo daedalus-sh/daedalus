@@ -183,4 +183,142 @@ assert
         t.order = 2;
       };
     }).errors != [ ];
+# A declaration selects a reviewed view, and an action a fixed verb by name;
+# neither carries code, a unit or an argument.
+assert lib.all (p: reject { faces.pages.tools = p; }) [
+  {
+    category = "home";
+    order = 1;
+    view = "custom";
+  }
+  {
+    category = "home";
+    order = 1;
+    view = "../x";
+  }
+];
+assert lib.all (a: reject { actions.restart = a; }) [
+  { label = "Restart"; }
+  {
+    label = "Restart";
+    verb = "x";
+  }
+  {
+    label = "Restart";
+    verb = "x y";
+    confirm = "Ends it.";
+  }
+  {
+    label = "Restart";
+    verb = "x";
+    confirm = "Ends it.";
+    unit = "x.service";
+  }
+];
+assert
+  (reader.read pdf.id (
+    builtins.toJSON (
+      pdf
+      // {
+        actions.restart = {
+          label = "Restart";
+          verb = "stirling-restart";
+          confirm = "Ends every open job.";
+        };
+      }
+    )
+  )).actions.restart.verb == "stirling-restart";
+# A generic page carries its subject from provenance, its probes defaulting
+# to the module's own webApps; an action resolves only to a parameterless
+# verb its own module contributes, and only where that module is on.
+assert
+  let
+    faces = import ../lib/manifest/faces.nix { inherit lib; };
+    verb =
+      owners: extra:
+      {
+        unit = "a-restart.service";
+        timeoutSec = 60;
+        selectors = { };
+        patterns = { };
+        inherit owners;
+      }
+      // extra;
+    run =
+      verbs: actions: on:
+      faces {
+        definitions.a = {
+          kind = "app";
+          name = "A";
+          icon = "a.svg";
+          settings.groups = {
+            type = "stringList";
+            label = "Groups";
+          };
+          settings.root = {
+            type = "path";
+            label = "Root";
+          };
+          faces.pages.t = {
+            category = "c";
+            order = 10;
+            view = "generic";
+          };
+          inherit actions;
+        };
+        enabled = _: on;
+        inventory.a = {
+          runs.a-server = { };
+          services = [
+            "a"
+            "gone"
+          ];
+          unitContributions = [
+            "podman-a-server"
+            "a-render"
+          ];
+        };
+        webApps.a = {
+          hostname = "a.example.org";
+          healthPath = "/health";
+        };
+        settingOf =
+          _: n:
+          {
+            groups = [ "admins" ];
+            root = "/srv/a";
+          }
+          .${n};
+        inherit verbs;
+      };
+    restart.restart = {
+      label = "Restart";
+      verb = "a-restart";
+      confirm = "Ends it.";
+    };
+    good = run { a-restart = verb [ "a" ] { }; } restart true;
+    page = good.data.modules.a.pages.t;
+  in
+  good.errors == [ ]
+  && page.probes == [ "a" ]
+  && page.subject.runs == [ "a-server" ]
+  &&
+    page.subject.services == [
+      {
+        name = "a";
+        host = "a";
+        healthPath = "/health";
+      }
+    ]
+  && page.subject.units == [ "a-render" ]
+  && page.subject.settings.groups.value == [ "admins" ]
+  && page.subject.settings.root.value == null
+  && good.data.modules.a.actions.restart.unit == "a-restart.service"
+  && (run { } restart true).errors != [ ]
+  && (run { a-restart = verb [ "b" ] { }; } restart true).errors != [ ]
+  && (run { a-restart = verb [ "a" "b" ] { }; } restart true).errors != [ ]
+  && (run { a-restart = verb [ "a" ] { selectors.x = [ "1" ]; }; } restart true).errors != [ ]
+  && (run { a-restart = verb [ "a" ] { unit = "a@{x}.service"; }; } restart true).errors != [ ]
+  && (run { } restart false).errors == [ ]
+  && !((run { } restart false).data.modules.a ? actions);
 pkgs.runCommand "manifest-contract" { } "touch $out"

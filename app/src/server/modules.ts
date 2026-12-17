@@ -1,7 +1,9 @@
+import type { RootAnswer } from '../host/root'
 import {
   arrayOf,
   asValidator,
   bool,
+  is,
   nullable,
   obj,
   optional,
@@ -71,6 +73,122 @@ export const fetchModuleTabs = readFn.handler(async ({ context }) => {
   const { legacyTabs } = await import('../lib/modules/faces')
   return legacyTabs(MODULES, (await context.ctx()).modules.state)
 })
+
+/* ── the generic module page and named actions (6.6.2) ────────────────── */
+
+// A manifest's ids (nix/lib/manifest/default.nix `id`): a module, a page, a
+// category or an action, never a path or a unit.
+const declaredId = withMessage(
+  is(
+    (v): v is string =>
+      typeof v === 'string' && v.length <= 64 && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(v),
+    'an id',
+  ),
+  'expected an id',
+)
+
+/** A setting's value as the manifest types it (`boolean`, `integer`, `string`, `enum`, `stringList`, `duration`). */
+export type SettingValue = string | number | boolean | string[] | null
+
+/** What a generic page shows (nix/lib/manifest/faces.nix `subject`). */
+export type ModuleSubject = {
+  name: string
+  icon: string
+  runs: string[]
+  services: { name: string; host: string; healthPath: string | null }[]
+  units: string[]
+  /** A setting's value on this host; null for a path or a reference, never sent. */
+  settings: Record<string, { label: string; type: string; value: SettingValue }>
+  setup: string[]
+}
+
+/** A generic page, as the controller answers it (module_page.rs). */
+export type ModulePage = {
+  module: string
+  /** False for a module switched off: the page offers its switch, and no action. */
+  enabled: boolean
+  subject: ModuleSubject
+  /** Its named actions, by name and label, on a module that is on. */
+  actions: { name: string; label: string }[]
+}
+
+/**
+ * A generic page's subject, from the modules' manifests. Only the controller
+ * reads those (agent/src/service/web/module_page.rs): here there is none,
+ * and none is offered, since the rail Node answers has no generic page.
+ */
+export const fetchModulePage = readFn
+  .validator(
+    asValidator(
+      withMessage(obj({ category: declaredId, page: declaredId }), 'expected { category, page }'),
+    ),
+  )
+  .handler(async (): Promise<ModulePage | null> => null)
+
+/** Each named probe's last three minutes (lib/dashboard/health.ts): up, down, or never seen. */
+export const fetchProbeHealth = readFn
+  .validator(
+    asValidator(withMessage(obj({ probes: arrayOf(declaredId) }), 'expected { probes: [id] }')),
+  )
+  .handler(async ({ data, context }) => {
+    const { loadHealth } = await import('../lib/dashboard/health')
+    const h = await loadHealth(await context.ctx())
+    const seen = new Map(h.probes.map((p) => [p.name, p.healthy]))
+    return Object.fromEntries(
+      data.probes.map((name) => [name, h.unavailable ? null : (seen.get(name) ?? null)]),
+    ) as Record<string, boolean | null>
+  })
+
+/** What a named action would do, and the binding its click must bring back. */
+export type ActionPreview = {
+  module: string
+  action: string
+  label: string
+  confirm: string
+  binding: string
+}
+
+const actionRef = withMessage(
+  obj({ module: declaredId, action: declaredId }),
+  'expected { module, action }',
+)
+
+/**
+ * A module's named action as its manifest declares it. The controller reads
+ * the manifests (module_page.rs); here there are none, so nothing is offered
+ * and a page keeps its own control.
+ */
+export const previewModuleAction = readFn
+  .validator(asValidator(actionRef))
+  .handler(async (): Promise<ActionPreview | null> => null)
+
+/**
+ * Run a named action: the controller recomputes the binding from the
+ * manifests it reads at that moment and refuses any change since the
+ * preview. Node has no manifests to check it against, so it refuses.
+ */
+export const runModuleAction = adminFn
+  .validator(
+    asValidator(
+      withMessage(
+        obj({
+          module: declaredId,
+          action: declaredId,
+          binding: withMessage(
+            is((v): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v), 'a binding'),
+            'expected a binding',
+          ),
+        }),
+        'expected { module, action, binding }',
+      ),
+    ),
+  )
+  .handler(
+    async (): Promise<RootAnswer> => ({
+      outcome: 'refused',
+      detail: 'Named actions run on the controller.',
+    }),
+  )
 
 /* ── switching a module off, and on ───────────────────────────────────── */
 

@@ -256,6 +256,9 @@ let
       else
         require "${at}.order" ((p.order or (-1)) >= 0)
         && require "${at}.probes" (lib.unique (p.probes or [ ]) == (p.probes or [ ]))
+        # A declaration selects one of the views the release reviewed
+        # (`schema.views`); it never carries code or a path to some.
+        && require "${at}.view" (!(p ? view) || builtins.elem p.view schema.views)
     ) (lib.attrNames (m.faces.pages or { }));
     m;
 in

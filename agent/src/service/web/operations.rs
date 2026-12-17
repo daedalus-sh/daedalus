@@ -116,6 +116,9 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("aoe.history", super::frames::aoe_history_entry),
     ("aoe.match", super::frames::aoe_match_entry),
     ("modules.tabs", super::tabs::tabs_entry),
+    ("modules.page", super::module_page::page_entry),
+    ("modules.action_preview", super::module_page::preview_entry),
+    ("modules.action_run", super::module_page::run_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

@@ -1,5 +1,10 @@
 # Validate declared edges before evaluating generated service definitions.
-{ lib, config, ... }:
+{
+  lib,
+  config,
+  options,
+  ...
+}:
 let
   definitions = config.fleet.moduleDefinitions;
   selected = lib.mapAttrsToList (id: _: {
@@ -18,9 +23,40 @@ let
     )
   ) selected;
   roles = builtins.listToAttrs providers;
+  # The module a definition comes from, by the file that wrote it
+  # (inventory.nix's rule): what lets an action name only its own verb.
+  owner =
+    file:
+    let
+      match = builtins.match ".*/(modules|stacks)/([^/]+)/.*" file;
+    in
+    if match == null then null else builtins.elemAt match 1;
+  verbOpt = options.fleet.daedalus.rootVerbs or null;
+  verbOwners =
+    if verbOpt == null then
+      { }
+    else
+      lib.zipAttrsWith (_: lib.unique) (
+        map (d: lib.mapAttrs (_: _: owner d.file) d.value) verbOpt.definitionsWithLocations
+      );
+  verbs = lib.mapAttrs (name: v: {
+    inherit (v)
+      unit
+      timeoutSec
+      selectors
+      patterns
+      ;
+    owners = verbOwners.${name} or [ ];
+  }) (config.fleet.daedalus.rootVerbs or { });
   faces = import ./faces.nix { inherit lib; } {
-    inherit definitions;
+    inherit definitions verbs;
     enabled = id: config.fleet.modules.${id}.enable or false;
+    inventory = (import ./inventory.nix { inherit lib; } { inherit config options; }).modules;
+    webApps = lib.mapAttrs (_: w: {
+      inherit (w) hostname;
+      healthPath = w.healthPath or null;
+    }) config.fleet.webApps;
+    settingOf = id: name: config.fleet.modules.${id}.${name} or null;
   };
   resolved = import ./resolve.nix { inherit lib; } {
     inherit selected roles;

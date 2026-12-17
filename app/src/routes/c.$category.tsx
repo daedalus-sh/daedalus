@@ -3,6 +3,7 @@ import { AccessoryHead, BoardsPlaceholder, NodeHead, TabNav } from '../component
 import { GuardedAwait } from '../components/error'
 import { MachinePicker } from '../components/machine-picker'
 import { ModuleBoards } from '../components/modules/boards'
+import { GenericModulePage } from '../components/modules/generic'
 import { PageHead } from '../components/page'
 import { BoardsSkeleton, ServiceHeadSkeleton, StripSkeleton } from '../components/skeleton'
 import { TabBar } from '../components/tabs'
@@ -28,7 +29,7 @@ import {
   fetchMachineNodesFn,
   fetchNodeSystemFn,
 } from '../server/machines'
-import { fetchModuleBoards } from '../server/modules'
+import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 import { fetchTabStatus } from '../server/tab-status'
 
 // One page per module, and a tab per subject inside it.
@@ -92,8 +93,18 @@ export const Route = createFileRoute('/c/$category')({
     // one, so anything else got here by hand-editing the URL.
     if (spec === undefined) throw notFound()
 
-    const tab = resolveTabOf(spec, deps.tab)
-    const picker = spec.machinePicker === true
+    // A page the manifests add with the generic view (6.6.2): the category's
+    // own tabs do not list it, so the controller says which module fronts
+    // it and what that module is. Remembered like the frame's other reads.
+    const asked = deps.tab
+    const generic =
+      asked !== undefined && !spec.tabs.some((t) => t.id === asked)
+        ? await known(`page:${spec.id}/${asked}`, () =>
+            fetchModulePage({ data: { category: spec.id, page: asked } }),
+          )
+        : null
+    const tab = generic !== null && asked !== undefined ? asked : resolveTabOf(spec, deps.tab)
+    const picker = spec.machinePicker === true && generic === null
     // A node only makes sense on a module with a picker; elsewhere the
     // search param is ignored rather than honoured.
     const machine = picker && deps.machine !== 'box' ? (deps.machine ?? null) : null
@@ -165,7 +176,11 @@ export const Route = createFileRoute('/c/$category')({
       // The box's boards are not fetched behind a node's page: the picker
       // switched the subject, and a dozen prometheus queries for a page
       // nobody is reading is the cost of pretending it did not.
-      boards: machine === null ? fetchModuleBoards({ data: { module: spec.id, tab } }) : null,
+      boards:
+        machine === null && generic === null
+          ? fetchModuleBoards({ data: { module: spec.id, tab } })
+          : null,
+      generic,
       // Only where a tab actually wears a dot. All three ways of declaring one
       // count; testing `probe` alone would skip the request for a module whose
       // tabs each hold several services, and then draw grey dots over health
@@ -181,6 +196,7 @@ function CategoryPage() {
     spec,
     tab,
     boards,
+    generic,
     tabStatus,
     nodes,
     nodeOs,
@@ -327,6 +343,8 @@ function CategoryPage() {
                 {(status) => <TabNav spec={spec} category={category} tab={tab} status={status} />}
               </GuardedAwait>
             ))}
+
+          {generic !== null && <GenericModulePage page={generic} />}
 
           {boards !== null && (
             <GuardedAwait

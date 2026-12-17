@@ -6,5 +6,8 @@
   "icon": "icon-verdaccio.png",
   "provides": {
     "package-mirror": "verdaccio"
-  }
+  },
+  "faces": {"pages": {
+    "verdaccio": {"category": "system", "order": 130, "view": "generic"}
+  }}
 }

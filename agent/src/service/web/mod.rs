@@ -8,6 +8,7 @@ mod feeds;
 pub(super) mod frames;
 pub(super) mod machines;
 mod mcp;
+mod module_page;
 pub(super) mod nodes;
 mod operations;
 mod reports;

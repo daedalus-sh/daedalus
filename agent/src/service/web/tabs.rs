@@ -16,6 +16,11 @@
 //! (`app/src/lib/modules/faces.ts`). Node answers the same operation from the
 //! UI's own tab lists (`legacyTabs`), byte for byte this shape, so `both`
 //! compares the manifests against today's rail.
+//!
+//! A page that selects the generic view (6.6.2) carries that view's id, and
+//! the name and mark from its subject, so the rail can label it before the
+//! page loads; its subject itself is `modules.page`'s (`module_page.rs`).
+//! Node's lists have no such page: `both` reports one as a mismatch.
 use super::operations::{ignored, output, read_bounded, Context, OpError, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,20 +39,23 @@ struct Export {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Data {
-    modules: BTreeMap<String, Module>,
+pub(super) struct Data {
+    pub(super) modules: BTreeMap<String, Module>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Module {
-    kind: String,
-    enabled: bool,
-    pages: BTreeMap<String, Page>,
+pub(super) struct Module {
+    pub(super) kind: String,
+    pub(super) enabled: bool,
+    pub(super) pages: BTreeMap<String, Page>,
+    /// Named actions, on a module that is on (`module_page.rs`).
+    #[serde(default)]
+    pub(super) actions: BTreeMap<String, Action>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Page {
-    category: String,
+pub(super) struct Page {
+    pub(super) category: String,
     #[serde(default)]
     order: Option<i64>,
     #[serde(default)]
@@ -55,7 +63,21 @@ struct Page {
     #[serde(default)]
     join: bool,
     #[serde(default)]
-    view: Option<String>,
+    pub(super) view: Option<String>,
+    /// What a generic page shows (`faces.nix`): passed on as the host wrote it.
+    #[serde(default)]
+    pub(super) subject: Option<Value>,
+}
+/// One fixed root verb a module names (`faces.nix` checked it is the
+/// module's own and takes no parameter).
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Action {
+    pub(super) label: String,
+    pub(super) verb: String,
+    pub(super) confirm: String,
+    pub(super) unit: String,
+    pub(super) timeout_sec: u64,
 }
 
 /// One offered page, in the key order Node writes.
@@ -65,6 +87,15 @@ pub(super) struct Tab {
     state: &'static str,
     owners: Vec<String>,
     probes: Vec<String>,
+    /// The reviewed view a page selects; absent for a page drawn by its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    view: Option<String>,
+    /// A generic page's name and mark, from its subject: plain text and a
+    /// file name under the UI's own `public/`, never markup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logo: Option<String>,
 }
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub(super) struct Tabs {
@@ -79,43 +110,63 @@ pub(super) fn tabs_entry(
 }
 async fn tabs(ctx: &Context, input: Value) -> Reply {
     ignored(input);
+    output(&resolve(&read_faces(ctx).await?)?)
+}
+
+/// A text field of a generic page's subject.
+fn subject_text(p: &Page, field: &str) -> Option<String> {
+    let s = p.subject.as_ref()?.get(field)?.as_str()?;
+    Some(s.to_owned())
+}
+
+/// The export's bytes, as the host wrote them.
+pub(super) async fn read_faces(ctx: &Context) -> Result<Vec<u8>, OpError> {
     let path = ctx
         .export
         .as_ref()
         .ok_or(OpError::Failed)?
         .join("faces.json");
-    let bytes = read_bounded(&path, LIMIT).await.ok_or(OpError::Failed)?;
-    output(&resolve(&bytes)?)
+    read_bounded(&path, LIMIT).await.ok_or(OpError::Failed)
+}
+
+/// The table this version knows, or a failure: another domain or version,
+/// or an unknown field anywhere in it.
+pub(super) fn parse(bytes: &[u8]) -> Result<Data, OpError> {
+    let export: Export = serde_json::from_slice(bytes).map_err(|_| OpError::Failed)?;
+    if export.domain != "faces" || export.schema_version != 1 {
+        return Err(OpError::Failed);
+    }
+    Ok(export.data)
 }
 
 /// The rail from the export's bytes. Anything that is not the table this
 /// version knows — another domain or version, an unknown field, a page with
 /// two owners — is a failure, never a partial rail.
 pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
-    let export: Export = serde_json::from_slice(bytes).map_err(|_| OpError::Failed)?;
-    if export.domain != "faces" || export.schema_version != 1 {
-        return Err(OpError::Failed);
-    }
+    let data = parse(bytes)?;
     struct Owned {
         order: i64,
         probes: Vec<String>,
+        view: Option<String>,
+        label: Option<String>,
+        logo: Option<String>,
         owners: Vec<String>,
         on: bool,
     }
     let mut pages: BTreeMap<(String, String), Owned> = BTreeMap::new();
-    let modules = &export.data.modules;
+    let modules = &data.modules;
     for (id, m) in modules {
         let core = m.kind == "core";
         for (key, p) in m.pages.iter().filter(|(_, p)| !p.join) {
             let Some(order) = p.order.filter(|o| *o >= 0) else {
                 return Err(OpError::Failed);
             };
-            // A page that selects a view other than its own is the generic
-            // module page (6.6.2); the rail offers it like any other.
-            let _ = &p.view;
             let owned = Owned {
                 order,
                 probes: p.probes.clone(),
+                view: p.view.clone(),
+                label: subject_text(p, "name"),
+                logo: subject_text(p, "icon"),
                 owners: if core { vec![] } else { vec![id.clone()] },
                 on: core || m.enabled,
             };
@@ -153,6 +204,9 @@ pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
             state: if page.on { "on" } else { "off" },
             owners: page.owners,
             probes: page.probes,
+            view: page.view,
+            label: page.label,
+            logo: page.logo,
         });
     }
     Ok(Tabs { categories })
@@ -249,6 +303,23 @@ mod tests {
             json!({"b": {"kind": "app", "enabled": true, "pages": {"t": {"category": "c", "join": true}}}}),
         );
         assert!(resolve(&bytes).unwrap().categories.is_empty());
+    }
+
+    #[test]
+    fn a_generic_page_carries_its_view_name_and_mark_and_no_other_does() {
+        let bytes = export(json!({
+            "zot": {"kind": "infrastructure", "enabled": true, "pages": {"zot": {
+                "category": "system", "order": 110, "view": "generic", "probes": ["registry"],
+                "subject": {"name": "Zot", "icon": "icon-zot.png", "runs": ["zot"]}}},
+                "actions": {"restart": {"label": "Restart", "verb": "zot-restart",
+                    "confirm": "Ends pulls.", "unit": "zot-restart.service", "timeoutSec": 60}}},
+            "a": {"kind": "app", "enabled": true, "pages": {"a": page("system", 10)}}
+        }));
+        let text = serde_json::to_string(&resolve(&bytes).unwrap()).unwrap();
+        assert_eq!(
+            text,
+            r#"{"categories":{"system":[{"id":"a","state":"on","owners":["a"],"probes":[]},{"id":"zot","state":"on","owners":["zot"],"probes":["registry"],"view":"generic","label":"Zot","logo":"icon-zot.png"}]}}"#
+        );
     }
 
     #[tokio::test]

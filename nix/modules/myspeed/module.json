@@ -65,5 +65,8 @@
       "description": "Internet speed tracker",
       "allowPublic": true
     }
-  }
+  },
+  "faces": {"pages": {
+    "speed": {"category": "network", "order": 80, "view": "generic"}
+  }}
 }
