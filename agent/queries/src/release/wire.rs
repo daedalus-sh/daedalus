@@ -24,6 +24,35 @@ pub const MAX_REPLY: usize = 2 * 1024 * 1024;
 pub enum Request {
     Notes(NotesQuery),
     Nixos(NixosQuery),
+    Vendor(VendorQuery),
+}
+
+/// One of the outside feeds that is not a GitHub release list, with only
+/// the facts its tab reads locally: a version, a build, a node's platform,
+/// the applied domain. Never a URL: each feed's hosts are the reader's own.
+/// The reply is the reader's JSON value for that tab (`feed/live/vendors.rs`
+/// names the Node function each one answers for).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "feed", rename_all = "lowercase")]
+pub enum VendorQuery {
+    /// `postgresGap(reported)`: the server's reported version.
+    Postgres { reported: Option<String> },
+    /// `browserLatest(kinds, os, arch)`: a node's browsers and platform.
+    Browsers {
+        kinds: Vec<String>,
+        os: String,
+        arch: String,
+    },
+    /// The Minecraft tab's feeds: the pinned game and Paper build.
+    Minecraft { version: String, build: String },
+    /// The Factorio tab's feeds: the pinned headless version.
+    Factorio { installed: String },
+    /// `rdap(domain)`: the applied base domain.
+    Registration {
+        domain: String,
+        /// The controller's UTC offset in minutes, for `expiresOn`'s local day.
+        offset_minutes: i32,
+    },
 }
 
 /// `loadUpdateNotes(container)`'s local half, already resolved by the

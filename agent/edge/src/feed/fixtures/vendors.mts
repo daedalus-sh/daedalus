@@ -1,0 +1,247 @@
+// What Node's real collectors answer for the outside feeds that are not
+// GitHub release lists: PostgreSQL's release pages, the Chromium browsers'
+// vendor feeds, Paper and Mojang for Minecraft, Wube for Factorio, and the
+// registry's RDAP. Recorded for the Rust parity test (agent/edge/src/feed/
+// live/vendors.rs `parity`). Run by vendors.sh, one case per process so that
+// no case sees another's cache; never by hand.
+//
+// The code under test is the app's own: postgresGap, browserLatest,
+// loadMinecraftUpdate, rdap, and the unexported readers of the two game tabs
+// (minecraft.ts latestRelease and paperBuilds, factorio.ts fetchFeed, chain
+// and fetchChangelog), which vendors.sh exports from the copy and nothing
+// else. The Factorio projection below is loadFactorio's own glue, line for
+// line, without its Loki, Prometheus and site reads. Only the outside is
+// replaced: `fetch` answers from the replies recorded in fixtures/vendors
+// (real replies of 2026-12-17, trimmed to what the readers use; an
+// unrecorded URL is a network failure), and the clock is fixed.
+import { readFileSync } from 'node:fs'
+
+const NOW = '2026-12-17T15:00:00.000Z'
+const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
+
+type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
+type Case = {
+  name: string
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration'
+  args: unknown
+  upstream: Record<string, Reply>
+  /** Node's value differs from Rust's on purpose; the parity test names how. */
+  divergence?: string
+}
+
+const file = (name: string): Reply => ({ status: 200, file: name })
+const down: Reply = { status: 503, body: '' }
+const moved: Reply = { status: 302, body: '', headers: { location: 'https://www.postgresql.org/docs/release/18.6/' } }
+
+// ── PostgreSQL ────────────────────────────────────────────────────────────
+
+const PG = 'https://www.postgresql.org'
+const pgPages = {
+  [`${PG}/versions.json`]: file('pg-versions.json'),
+  [`${PG}/docs/release/18.7/`]: file('pg-18.7.html'),
+  [`${PG}/docs/release/18.6/`]: file('pg-18.6.html'),
+  [`${PG}/docs/release/18.5/`]: moved,
+  [`${PG}/docs/release/18.4/`]: file('pg-18.4.html'),
+  [`${PG}/docs/release/17.12/`]: file('pg-17.12.html'),
+}
+const postgres = (name: string, reported: string | null, upstream = pgPages, divergence?: string): Case => ({
+  name: `postgres, ${name}`,
+  feed: 'postgres',
+  args: { reported },
+  upstream,
+  divergence,
+})
+
+// ── browsers ──────────────────────────────────────────────────────────────
+
+const CHROME = (p: string) =>
+  `https://versionhistory.googleapis.com/v1/chrome/platforms/${p}/channels/stable/versions?pageSize=1`
+const EDGE = 'https://edgeupdates.microsoft.com/api/products?view=enterprise'
+const BRAVE = 'https://api.github.com/repos/brave/brave-browser/releases/latest'
+const browserFeeds = {
+  [CHROME('win64')]: file('chrome-win64.json'),
+  [CHROME('mac_arm64')]: file('chrome-mac_arm64.json'),
+  [CHROME('mac')]: file('chrome-mac.json'),
+  [CHROME('linux')]: file('chrome-linux.json'),
+  [EDGE]: file('edge.json'),
+  [BRAVE]: file('brave.json'),
+}
+const browsers = (name: string, kinds: string[], os: string, arch: string, upstream = browserFeeds, divergence?: string): Case => ({
+  name: `browsers, ${name}`,
+  feed: 'browsers',
+  args: { kinds, os, arch },
+  upstream,
+  divergence,
+})
+
+// ── Minecraft ─────────────────────────────────────────────────────────────
+
+const PAPER = 'https://fill.papermc.io/v3/projects/paper'
+const MANIFEST = 'https://launchermeta.mojang.com/mc/game/version_manifest_v2.json'
+const NOTES = 'https://launchercontent.mojang.com/v2'
+const mcFeeds = {
+  [MANIFEST]: file('mc-manifest.json'),
+  [PAPER]: file('paper.json'),
+  [`${PAPER}/versions/26.3/builds`]: file('paper-26.3.json'),
+  [`${PAPER}/versions/26.4/builds`]: file('paper-26.4.json'),
+  [`${NOTES}/javaPatchNotes.json`]: file('mojang-notes.json'),
+  [`${NOTES}/javaPatchNotes/26-4.json`]: file('mojang-26-4.json'),
+}
+const minecraft = (name: string, version: string, build: string, upstream = mcFeeds, divergence?: string): Case => ({
+  name: `minecraft, ${name}`,
+  feed: 'minecraft',
+  args: { version, build },
+  upstream,
+  divergence,
+})
+
+// ── Factorio ──────────────────────────────────────────────────────────────
+
+const WIKI = (series: string) =>
+  'https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2' +
+  `&prop=wikitext&page=${encodeURIComponent(`Version_history/${series}`)}`
+const faFeeds = {
+  'https://factorio.com/api/latest-releases': file('fa-latest.json'),
+  'https://updater.factorio.com/get-available-versions': file('fa-graph.json'),
+  'https://factorio.com/blog/rss': file('fa-rss.xml'),
+  [WIKI('2.1.0')]: file('fa-wiki-2.1.json'),
+}
+const factorio = (name: string, installed: string, upstream = faFeeds, divergence?: string): Case => ({
+  name: `factorio, ${name}`,
+  feed: 'factorio',
+  args: { installed },
+  upstream,
+  divergence,
+})
+
+// ── RDAP ──────────────────────────────────────────────────────────────────
+
+const RDAP = 'https://rdap.identitydigital.services/rdap/domain/about.me'
+
+const CASES: Case[] = [
+  postgres('three minors behind, one never released', '18.4.0', pgPages,
+    'Rust drops 18.5 from behind: the 18.6 notes say it was never released; Node counts it and lists it as a pending release'),
+  postgres('current', '18.7.0'),
+  postgres('two segments, other major', '17.12'),
+  postgres('a major the index no longer lists', '19.0'),
+  postgres('index down', '18.4.0', { ...pgPages, [`${PG}/versions.json`]: down }),
+  postgres('notes down', '18.7', { [`${PG}/versions.json`]: file('pg-versions.json') }),
+  postgres('nothing reported', null),
+
+  browsers('windows x64, every kind', ['chrome', 'edge', 'brave', 'arc', 'chrome'], 'windows', 'x86_64'),
+  browsers('mac arm', ['edge', 'chrome'], 'macos', 'arm64'),
+  browsers('mac intel', ['chrome', 'brave'], 'macos', 'x86_64'),
+  browsers('linux', ['chrome', 'edge'], 'linux', 'x86_64', browserFeeds,
+    'Node reads Windows feeds for a Linux node (chromePlatform and edge fall through to win64 and Windows); Rust reads the linux channel and the Linux Edge build'),
+  browsers('every feed down', ['chrome', 'edge', 'brave'], 'windows', 'x86_64', {}),
+
+  minecraft('pinned on the newest build of an older game', '26.3', '277'),
+  minecraft('behind on builds and a game', '26.3', '266'),
+  minecraft('on the newest game', '26.4', '30'),
+  minecraft('patch notes down', '26.3', '266', { ...mcFeeds, [`${NOTES}/javaPatchNotes.json`]: down }),
+  minecraft('Paper down', '26.3', '266', { [MANIFEST]: file('mc-manifest.json') }),
+
+  factorio('behind stable', '2.1.20'),
+  factorio('on stable', '2.1.25'),
+  factorio('wiki and feed down', '2.1.20', {
+    'https://factorio.com/api/latest-releases': file('fa-latest.json'),
+    'https://updater.factorio.com/get-available-versions': file('fa-graph.json'),
+  }),
+  factorio('no graph', '2.1.20', { ...faFeeds, 'https://updater.factorio.com/get-available-versions': down }),
+
+  { name: 'registration, about.me', feed: 'registration', args: { domain: 'about.me' }, upstream: { [RDAP]: file('rdap.json') } },
+  { name: 'registration, down', feed: 'registration', args: { domain: 'about.me' }, upstream: { [RDAP]: down },
+    divergence: null },
+]
+
+// ── one case ──────────────────────────────────────────────────────────────
+
+const arg = process.argv[2]
+if (arg === '--list') {
+  process.stdout.write(`${CASES.map((_, i) => i).join('\n')}\n`)
+  process.exit(0)
+}
+const c = CASES[Number(arg)]
+if (c === undefined) throw new Error(`no case ${arg}`)
+
+const fixed = Date.parse(NOW)
+const RealDate = Date
+globalThis.Date = class extends RealDate {
+  constructor(...args: unknown[]) {
+    super(...((args.length === 0 ? [fixed] : args) as [number]))
+  }
+  static now() {
+    return fixed
+  }
+} as DateConstructor
+
+const asked: string[] = []
+globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+  const url = String(input)
+  asked.push(`${init?.method ?? 'GET'} ${url}`)
+  const reply = c.upstream[url]
+  if (reply === undefined) throw new TypeError('fetch failed')
+  const body = reply.file !== undefined ? readFileSync(`${FIXTURES}/${reply.file}`) : reply.body
+  return new Response(body === '' || body === undefined ? null : body, {
+    status: reply.status,
+    headers: reply.headers,
+  })
+}) as typeof fetch
+
+const args = c.args as Record<string, never>
+let value: unknown
+switch (c.feed) {
+  case 'postgres': {
+    const { postgresGap } = await import('/tmp/app/src/lib/dashboard/postgres.ts')
+    value = await postgresGap(args.reported)
+    break
+  }
+  case 'browsers': {
+    const { browserLatest } = await import('/tmp/app/src/lib/dashboard/browser-releases.ts')
+    value = await browserLatest(args.kinds, args.os, args.arch)
+    break
+  }
+  case 'minecraft': {
+    const mc = await import('/tmp/app/src/modules/gaming/data/minecraft.ts')
+    const { loadMinecraftUpdate } = await import('/tmp/app/src/modules/gaming/data/minecraft-update.ts')
+    const pinned = { version: args.version, build: args.build }
+    // loadMinecraft's order: the manifest and the builds, then the update.
+    const [latestVersion, builds] = await Promise.all([
+      mc.latestRelease(),
+      mc.paperBuilds(pinned.version, pinned.build),
+    ])
+    const update = await loadMinecraftUpdate({} as never, pinned, latestVersion)
+    value = { minecraft: { latestVersion }, builds, update }
+    break
+  }
+  case 'factorio': {
+    const fa = await import('/tmp/app/src/modules/gaming/data/factorio.ts')
+    const installed: string = args.installed
+    // loadFactorio, the feed half.
+    const { getJson } = await import('/tmp/app/src/lib/http.ts')
+    const [releases, graph, feed] = await Promise.all([
+      getJson<{ stable?: { headless?: string } }>('https://factorio.com/api/latest-releases'),
+      getJson<Record<string, { from?: string; to?: string }[]>>(
+        'https://updater.factorio.com/get-available-versions',
+      ),
+      fa.fetchFeed(),
+    ])
+    const stable = releases?.stable?.headless ?? null
+    const behind = fa.chain(graph?.['core-linux_headless64'] ?? [], installed, stable)
+    const wanted = behind.length > 0 ? behind : installed === null ? [] : [installed]
+    const changelog = await fa.fetchChangelog(wanted)
+    value = {
+      factorio: { stable, behind },
+      options: fa.factorioOptions(installed, stable),
+      news: feed,
+      changelog,
+    }
+    break
+  }
+  case 'registration': {
+    const { rdap } = await import('/tmp/app/src/modules/network/data/dns-registration.ts')
+    value = await rdap(args.domain)
+    break
+  }
+}
+process.stdout.write(`${JSON.stringify({ ...c, now: NOW, asked, value })}\n`)

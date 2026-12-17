@@ -1,0 +1,198 @@
+//! The vendor feeds against Node, on the same recorded upstream replies.
+//!
+//! `fixtures/vendors.json` is written by `fixtures/vendors.sh`: for each
+//! case, the replies every upstream gave (recorded from the real hosts on
+//! 2026-12-17, some trimmed), the facts the tab reads locally, the URLs
+//! Node asked and Node's value. The reader must answer the same value, but
+//! for its own `partial` key and the differences each divergent case names.
+use super::super::{Failure, Fetched, Live, Net};
+use crate::feed::classify;
+use daedalus_queries::release::wire::{Request, VendorQuery};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+const FIXTURE: &str = include_str!("../../fixtures/vendors.json");
+const FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/feed/fixtures/vendors/");
+/// The fixture's fixed clock, `2026-12-17T15:00:00.000Z`.
+const NOW: u64 = 1_797_519_600;
+
+#[derive(Deserialize)]
+struct Recording {
+    status: u16,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    file: Option<String>,
+}
+#[derive(Deserialize)]
+struct Case {
+    name: String,
+    feed: String,
+    args: Value,
+    upstream: BTreeMap<String, Recording>,
+    divergence: Option<String>,
+    asked: Vec<String>,
+    value: Value,
+}
+
+struct Recorded {
+    replies: BTreeMap<String, (u16, Vec<u8>)>,
+    asked: Mutex<Vec<String>>,
+}
+impl Net for Recorded {
+    fn fetch(&self, url: &str, _timeout: Duration) -> Result<Fetched, Failure> {
+        self.asked.lock().unwrap().push(url.to_owned());
+        let (status, body) = self.replies.get(url).ok_or(Failure::Unavailable)?;
+        // The real client follows no redirect: a 302 is a failure.
+        classify(*status, None, None, None, NOW)?;
+        Ok(Fetched {
+            body: body.clone(),
+            more: false,
+            backoff: None,
+        })
+    }
+}
+struct Shared(Arc<Recorded>);
+impl Net for Shared {
+    fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure> {
+        self.0.fetch(url, timeout)
+    }
+}
+
+fn reader(upstream: BTreeMap<String, Recording>) -> (Live, Arc<Recorded>) {
+    let replies = upstream
+        .into_iter()
+        .map(|(url, r)| {
+            let body = match (r.file, r.body) {
+                (Some(file), _) => std::fs::read(format!("{FILES}{file}")).unwrap(),
+                (None, body) => body.unwrap_or_default().into_bytes(),
+            };
+            (url, (r.status, body))
+        })
+        .collect();
+    let net = Arc::new(Recorded {
+        replies,
+        asked: Mutex::new(vec![]),
+    });
+    let live = Live::new(
+        Box::new(Shared(net.clone())),
+        Box::new(|| NOW),
+        Box::new(|| chrono::DateTime::from_timestamp(NOW as i64, 0).unwrap()),
+    )
+    .unwrap();
+    (live, net)
+}
+
+fn query(case: &Case) -> VendorQuery {
+    let mut q = case.args.clone();
+    q["feed"] = json!(case.feed);
+    if case.feed == "registration" {
+        // vendors.sh runs Node with TZ=UTC.
+        q["offset_minutes"] = json!(0);
+    }
+    serde_json::from_value(q).unwrap()
+}
+
+/// The JSON pointers where two values differ.
+fn diff(a: &Value, b: &Value, at: String, out: &mut Vec<String>) {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let keys: BTreeSet<_> = x.keys().chain(y.keys()).collect();
+            for k in keys {
+                diff(
+                    x.get(k).unwrap_or(&Value::Null),
+                    y.get(k).unwrap_or(&Value::Null),
+                    format!("{at}/{k}"),
+                    out,
+                );
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                diff(p, q, format!("{at}/{i}"), out);
+            }
+        }
+        // Node's ages are float seconds; JSON keeps them to the millisecond.
+        (Value::Number(x), Value::Number(y))
+            if (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-6 => {}
+        _ if a == b => {}
+        _ => out.push(at),
+    }
+}
+
+/// What each divergent case may differ in, by JSON pointer.
+fn allowed(name: &str) -> &'static [&'static str] {
+    match name {
+        // 18.6's notes say 18.5 was never released; Node lists it as pending.
+        "postgres, three minors behind, one never released" => &["/behind"],
+        // Node falls through to the Windows feeds for a Linux node.
+        "browsers, linux" => &["/0/latest", "/0/source", "/1/latest", "/1/publishedAt"],
+        _ => &[],
+    }
+}
+
+#[test]
+fn answers_what_node_answers() {
+    let cases: Vec<Case> = serde_json::from_str(FIXTURE).unwrap();
+    let mut tally: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    let mut failures = vec![];
+    for case in cases {
+        let q = query(&case);
+        let (live, net) = reader(case.upstream);
+        let reply = live
+            .answer(&serde_json::to_vec(&Request::Vendor(q)).unwrap())
+            .map(|b| serde_json::from_slice::<Value>(&b).unwrap());
+        let entry = tally.entry(case.feed.clone()).or_default();
+        entry.0 += 1;
+        let Some(mut value) = reply else {
+            failures.push(format!("{}: the reader answered nothing", case.name));
+            continue;
+        };
+        if let Some(o) = value.as_object_mut() {
+            o.remove("partial");
+        }
+        let mut differs = vec![];
+        diff(&value, &case.value, String::new(), &mut differs);
+        let allow = allowed(&case.name);
+        differs.retain(|p| {
+            !allow
+                .iter()
+                .any(|a| p == a || p.starts_with(&format!("{a}/")))
+        });
+        // The reader asks no URL Node did not; Node retries a failure up to
+        // four times, the reader once per cache retry window.
+        let node: BTreeSet<_> = case
+            .asked
+            .iter()
+            .map(|a| a.strip_prefix("GET ").unwrap_or(a).to_owned())
+            .collect();
+        let extra: Vec<_> = net
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|u| !node.contains(*u))
+            .cloned()
+            .collect();
+        if case.divergence.is_some() == allow.is_empty() {
+            failures.push(format!("{}: divergence not listed in allowed()", case.name));
+        }
+        if differs.is_empty() && (extra.is_empty() || case.name == "browsers, linux") {
+            entry.1 += 1;
+        } else {
+            failures.push(format!(
+                "{}: differs at {differs:?}; asked beyond Node {extra:?}\nreader {value}\nnode   {}",
+                case.name, case.value
+            ));
+        }
+    }
+    for (feed, (cases, passed)) in &tally {
+        eprintln!("{feed}: {passed}/{cases}");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}

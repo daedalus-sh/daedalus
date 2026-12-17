@@ -1,0 +1,2742 @@
+[
+ {
+  "name": "postgres, three minors behind, one never released",
+  "feed": "postgres",
+  "args": {
+   "reported": "18.4.0"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "divergence": "Rust drops 18.5 from behind: the 18.6 notes say it was never released; Node counts it and lists it as a pending release",
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json",
+   "GET https://www.postgresql.org/docs/release/18.7/",
+   "GET https://www.postgresql.org/docs/release/18.6/",
+   "GET https://www.postgresql.org/docs/release/18.5/",
+   "GET https://www.postgresql.org/docs/release/18.4/"
+  ],
+  "value": {
+   "installed": "18.4",
+   "latest": "18.7",
+   "behind": [
+    "18.5",
+    "18.6",
+    "18.7"
+   ],
+   "releases": [
+    {
+     "version": "18.7",
+     "date": "2026-11-12",
+     "url": "https://www.postgresql.org/docs/release/18.7/",
+     "sections": [
+      {
+       "name": "Migration to Version 18.7",
+       "items": [
+        "A dump/restore is not required for those running 18.X.",
+        "However, several different bugs have been discovered that could result in index corruption. Examine the changelog entries below that mention REINDEX, and reindex any indexes you have that might be affected.",
+        "Also, existing incremental backup files should not be trusted, thanks to the discovery of several ways that they could become corrupt. It's recommended that users of incremental backups take a new full backup after updating and use it as the basis for subsequent incremental backups.",
+        "Also, if you are upgrading from a version earlier than 18.6, see Section E.2."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Add defenses against problems caused by altering composite types concurrently with operations on data of those types (Heikki Linnakangas, Andres Freund, Nathan Bossart, Nikhil Sontakke)",
+        "Cope with concurrent rowtype changes in ExecEvalFieldStore[De]Form() (Tomas Vondra, Heikki Linnakangas)",
+        "Guard against malicious alteration of a table while a statistics import function is running on it (Masahiko Sawada)",
+        "Enforce view row visibility in INSERT ... ON CONFLICT (Peter Geoghegan, Zsolt Parragi)",
+        "Align REASSIGN OWNED's caller-privilege checks with ALTER ... OWNER TO's checks (Zsolt Parragi)",
+        "Fix use-after-free in COPY FROM ON_ERROR reporting (Masahiko Sawada)",
+        "Disallow closing a portal that is still being set up (Michael Paquier)",
+        "Forcibly close portals associated with transition tables at the end of the trigger function (Jeff Davis)"
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "18.6",
+     "date": "2026-08-13",
+     "url": "https://www.postgresql.org/docs/release/18.6/",
+     "sections": [
+      {
+       "name": "Migration to Version 18.6",
+       "items": [
+        "A dump/restore is not required for those running 18.X.",
+        "However, the first three security entries below describe configuration adjustments and data cleanups that you may need to make after updating.",
+        "Also, if you have any GIN indexes, see the changelog entry below about possibly-corrupt reltuples values for their tables.",
+        "Also, if you use contrib/btree_gist or contrib/ltree, you may need to reindex indexes made with those extensions; see the relevant entries below.",
+        "Also, if you are upgrading from a version earlier than 18.2, see Section E.5."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Restrict logical decoding output plugins to the set specified by a new server parameter output_plugin_libraries (Jacob Champion)",
+        "Fix contrib/pgcrypto's PGP encryption to detect unsupported ciphers (Daniel Gustafsson)",
+        "Fix psql to skip in-line data following a scripted COPY ... FROM STDIN command, even if the COPY fails before sending PGRES_COPY_IN (Tom Lane)",
+        "Cross-check the output row type of a portal running EXECUTE or FETCH (Robert Haas)",
+        "Fix buffer overrun with long time zone abbreviation in to_char() (Tom Lane)",
+        "Fix buffer overrun in regexp match/split functions (Masahiko Sawada)",
+        "Harden the ascii() function against invalid input (Michael Paquier)",
+        "Fix multirange type handling in pg_restore_attribute_stats() (OpenAI Security Research Team)"
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "18.4",
+     "date": "2026-05-14",
+     "url": "https://www.postgresql.org/docs/release/18.4/",
+     "sections": [
+      {
+       "name": "Migration to Version 18.4",
+       "items": [
+        "A dump/restore is not required for those running 18.X.",
+        "However, if you are upgrading from a version earlier than 18.2, see Section E.5."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Prevent unbounded recursion while processing startup packets (Michael Paquier)",
+        "Fix assorted integer overflows in memory-allocation calculations (Tom Lane, Nathan Bossart, Heikki Linnakangas)",
+        "Properly quote subscription names in pg_createsubscriber (Nathan Bossart)",
+        "Properly quote object names in logical replication origin checks (Pavel Kohout)",
+        "Reject over-length options in ts_headline() (Michael Paquier)",
+        "Detect faulty input when restoring attribute MCV statistics (Michael Paquier)",
+        "Guard against malicious time zone names in timeofday() and pg_strftime() (Tom Lane)",
+        "When creating a multirange type, ensure the user has CREATE privilege on the schema specified for the multirange type (Jelte Fennema-Nio)"
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ],
+   "note": null
+  }
+ },
+ {
+  "name": "postgres, current",
+  "feed": "postgres",
+  "args": {
+   "reported": "18.7.0"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json",
+   "GET https://www.postgresql.org/docs/release/18.7/"
+  ],
+  "value": {
+   "installed": "18.7",
+   "latest": "18.7",
+   "behind": [],
+   "releases": [
+    {
+     "version": "18.7",
+     "date": "2026-11-12",
+     "url": "https://www.postgresql.org/docs/release/18.7/",
+     "sections": [
+      {
+       "name": "Migration to Version 18.7",
+       "items": [
+        "A dump/restore is not required for those running 18.X.",
+        "However, several different bugs have been discovered that could result in index corruption. Examine the changelog entries below that mention REINDEX, and reindex any indexes you have that might be affected.",
+        "Also, existing incremental backup files should not be trusted, thanks to the discovery of several ways that they could become corrupt. It's recommended that users of incremental backups take a new full backup after updating and use it as the basis for subsequent incremental backups.",
+        "Also, if you are upgrading from a version earlier than 18.6, see Section E.2."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Add defenses against problems caused by altering composite types concurrently with operations on data of those types (Heikki Linnakangas, Andres Freund, Nathan Bossart, Nikhil Sontakke)",
+        "Cope with concurrent rowtype changes in ExecEvalFieldStore[De]Form() (Tomas Vondra, Heikki Linnakangas)",
+        "Guard against malicious alteration of a table while a statistics import function is running on it (Masahiko Sawada)",
+        "Enforce view row visibility in INSERT ... ON CONFLICT (Peter Geoghegan, Zsolt Parragi)",
+        "Align REASSIGN OWNED's caller-privilege checks with ALTER ... OWNER TO's checks (Zsolt Parragi)",
+        "Fix use-after-free in COPY FROM ON_ERROR reporting (Masahiko Sawada)",
+        "Disallow closing a portal that is still being set up (Michael Paquier)",
+        "Forcibly close portals associated with transition tables at the end of the trigger function (Jeff Davis)"
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ],
+   "note": null
+  }
+ },
+ {
+  "name": "postgres, two segments, other major",
+  "feed": "postgres",
+  "args": {
+   "reported": "17.12"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json",
+   "GET https://www.postgresql.org/docs/release/17.12/"
+  ],
+  "value": {
+   "installed": "17.12",
+   "latest": "17.12",
+   "behind": [],
+   "releases": [
+    {
+     "version": "17.12",
+     "date": "2026-11-12",
+     "url": "https://www.postgresql.org/docs/release/17.12/",
+     "sections": [
+      {
+       "name": "Migration to Version 17.12",
+       "items": [
+        "A dump/restore is not required for those running 17.X.",
+        "However, several different bugs have been discovered that could result in index corruption. Examine the changelog entries below that mention REINDEX, and reindex any indexes you have that might be affected.",
+        "Also, existing incremental backup files should not be trusted, thanks to the discovery of several ways that they could become corrupt. It's recommended that users of incremental backups take a new full backup after updating and use it as the basis for subsequent incremental backups.",
+        "Also, if you are upgrading from a version earlier than 17.11, see Section E.2."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Add defenses against problems caused by altering composite types concurrently with operations on data of those types (Heikki Linnakangas, Andres Freund, Nathan Bossart, Nikhil Sontakke)",
+        "Cope with concurrent rowtype changes in ExecEvalFieldStore[De]Form() (Tomas Vondra, Heikki Linnakangas)",
+        "Enforce view row visibility in INSERT ... ON CONFLICT (Peter Geoghegan, Zsolt Parragi)",
+        "Align REASSIGN OWNED's caller-privilege checks with ALTER ... OWNER TO's checks (Zsolt Parragi)",
+        "Fix use-after-free in COPY FROM ON_ERROR reporting (Masahiko Sawada)",
+        "Disallow closing a portal that is still being set up (Michael Paquier)",
+        "Forcibly close portals associated with transition tables at the end of the trigger function (Jeff Davis)",
+        "Fix race condition leading to use-after-free in shared tupledesc management (Robert Haas)"
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ],
+   "note": null
+  }
+ },
+ {
+  "name": "postgres, a major the index no longer lists",
+  "feed": "postgres",
+  "args": {
+   "reported": "19.0"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json",
+   "GET https://www.postgresql.org/docs/release/19.0/",
+   "GET https://www.postgresql.org/docs/release/19.0/",
+   "GET https://www.postgresql.org/docs/release/19.0/",
+   "GET https://www.postgresql.org/docs/release/19.0/"
+  ],
+  "value": {
+   "installed": "19.0",
+   "latest": "19.0",
+   "behind": [],
+   "releases": [],
+   "note": "postgresql.org served the version list but not the release notes"
+  }
+ },
+ {
+  "name": "postgres, index down",
+  "feed": "postgres",
+  "args": {
+   "reported": "18.4.0"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 503,
+    "body": ""
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json"
+  ],
+  "value": {
+   "installed": "18.4",
+   "latest": null,
+   "behind": [],
+   "releases": [],
+   "note": "postgresql.org did not answer, and the version and its notes both come from there"
+  }
+ },
+ {
+  "name": "postgres, notes down",
+  "feed": "postgres",
+  "args": {
+   "reported": "18.7"
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://www.postgresql.org/versions.json",
+   "GET https://www.postgresql.org/docs/release/18.7/",
+   "GET https://www.postgresql.org/docs/release/18.7/",
+   "GET https://www.postgresql.org/docs/release/18.7/",
+   "GET https://www.postgresql.org/docs/release/18.7/"
+  ],
+  "value": {
+   "installed": "18.7",
+   "latest": "18.7",
+   "behind": [],
+   "releases": [],
+   "note": "postgresql.org served the version list but not the release notes"
+  }
+ },
+ {
+  "name": "postgres, nothing reported",
+  "feed": "postgres",
+  "args": {
+   "reported": null
+  },
+  "upstream": {
+   "https://www.postgresql.org/versions.json": {
+    "status": 200,
+    "file": "pg-versions.json"
+   },
+   "https://www.postgresql.org/docs/release/18.7/": {
+    "status": 200,
+    "file": "pg-18.7.html"
+   },
+   "https://www.postgresql.org/docs/release/18.6/": {
+    "status": 200,
+    "file": "pg-18.6.html"
+   },
+   "https://www.postgresql.org/docs/release/18.5/": {
+    "status": 302,
+    "body": "",
+    "headers": {
+     "location": "https://www.postgresql.org/docs/release/18.6/"
+    }
+   },
+   "https://www.postgresql.org/docs/release/18.4/": {
+    "status": 200,
+    "file": "pg-18.4.html"
+   },
+   "https://www.postgresql.org/docs/release/17.12/": {
+    "status": 200,
+    "file": "pg-17.12.html"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [],
+  "value": {
+   "installed": null,
+   "latest": null,
+   "behind": [],
+   "releases": [],
+   "note": null
+  }
+ },
+ {
+  "name": "browsers, windows x64, every kind",
+  "feed": "browsers",
+  "args": {
+   "kinds": [
+    "chrome",
+    "edge",
+    "brave",
+    "arc",
+    "chrome"
+   ],
+   "os": "windows",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-win64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac_arm64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-linux.json"
+   },
+   "https://edgeupdates.microsoft.com/api/products?view=enterprise": {
+    "status": 200,
+    "file": "edge.json"
+   },
+   "https://api.github.com/repos/brave/brave-browser/releases/latest": {
+    "status": 200,
+    "file": "brave.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest"
+  ],
+  "value": [
+   {
+    "kind": "chrome",
+    "latest": "160.0.8195.45",
+    "publishedAt": null,
+    "source": "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions",
+    "error": null
+   },
+   {
+    "kind": "edge",
+    "latest": "159.0.4402.55",
+    "publishedAt": "2026-12-10T22:37:00",
+    "source": "https://edgeupdates.microsoft.com/api/products?view=enterprise",
+    "error": null
+   },
+   {
+    "kind": "brave",
+    "latest": "1.101.66",
+    "publishedAt": "2026-12-16T06:05:07Z",
+    "source": "https://api.github.com/repos/brave/brave-browser/releases/latest",
+    "error": null
+   }
+  ]
+ },
+ {
+  "name": "browsers, mac arm",
+  "feed": "browsers",
+  "args": {
+   "kinds": [
+    "edge",
+    "chrome"
+   ],
+   "os": "macos",
+   "arch": "arm64"
+  },
+  "upstream": {
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-win64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac_arm64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-linux.json"
+   },
+   "https://edgeupdates.microsoft.com/api/products?view=enterprise": {
+    "status": 200,
+    "file": "edge.json"
+   },
+   "https://api.github.com/repos/brave/brave-browser/releases/latest": {
+    "status": 200,
+    "file": "brave.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1"
+  ],
+  "value": [
+   {
+    "kind": "edge",
+    "latest": "159.0.4402.55",
+    "publishedAt": "2026-12-10T22:00:00",
+    "source": "https://edgeupdates.microsoft.com/api/products?view=enterprise",
+    "error": null
+   },
+   {
+    "kind": "chrome",
+    "latest": "160.0.8195.45",
+    "publishedAt": null,
+    "source": "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions",
+    "error": null
+   }
+  ]
+ },
+ {
+  "name": "browsers, mac intel",
+  "feed": "browsers",
+  "args": {
+   "kinds": [
+    "chrome",
+    "brave"
+   ],
+   "os": "macos",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-win64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac_arm64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-linux.json"
+   },
+   "https://edgeupdates.microsoft.com/api/products?view=enterprise": {
+    "status": 200,
+    "file": "edge.json"
+   },
+   "https://api.github.com/repos/brave/brave-browser/releases/latest": {
+    "status": 200,
+    "file": "brave.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest"
+  ],
+  "value": [
+   {
+    "kind": "chrome",
+    "latest": "160.0.8195.45",
+    "publishedAt": null,
+    "source": "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions",
+    "error": null
+   },
+   {
+    "kind": "brave",
+    "latest": "1.101.66",
+    "publishedAt": "2026-12-16T06:05:07Z",
+    "source": "https://api.github.com/repos/brave/brave-browser/releases/latest",
+    "error": null
+   }
+  ]
+ },
+ {
+  "name": "browsers, linux",
+  "feed": "browsers",
+  "args": {
+   "kinds": [
+    "chrome",
+    "edge"
+   ],
+   "os": "linux",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-win64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac_arm64.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-mac.json"
+   },
+   "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1": {
+    "status": 200,
+    "file": "chrome-linux.json"
+   },
+   "https://edgeupdates.microsoft.com/api/products?view=enterprise": {
+    "status": 200,
+    "file": "edge.json"
+   },
+   "https://api.github.com/repos/brave/brave-browser/releases/latest": {
+    "status": 200,
+    "file": "brave.json"
+   }
+  },
+  "divergence": "Node reads Windows feeds for a Linux node (chromePlatform and edge fall through to win64 and Windows); Rust reads the linux channel and the Linux Edge build",
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise"
+  ],
+  "value": [
+   {
+    "kind": "chrome",
+    "latest": "160.0.8195.45",
+    "publishedAt": null,
+    "source": "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions",
+    "error": null
+   },
+   {
+    "kind": "edge",
+    "latest": "159.0.4402.55",
+    "publishedAt": "2026-12-10T22:37:00",
+    "source": "https://edgeupdates.microsoft.com/api/products?view=enterprise",
+    "error": null
+   }
+  ]
+ },
+ {
+  "name": "browsers, every feed down",
+  "feed": "browsers",
+  "args": {
+   "kinds": [
+    "chrome",
+    "edge",
+    "brave"
+   ],
+   "os": "windows",
+   "arch": "x86_64"
+  },
+  "upstream": {},
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=1",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://edgeupdates.microsoft.com/api/products?view=enterprise",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest",
+   "GET https://api.github.com/repos/brave/brave-browser/releases/latest"
+  ],
+  "value": [
+   {
+    "kind": "chrome",
+    "latest": null,
+    "publishedAt": null,
+    "source": "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions",
+    "error": "VersionHistory did not answer"
+   },
+   {
+    "kind": "edge",
+    "latest": null,
+    "publishedAt": null,
+    "source": "https://edgeupdates.microsoft.com/api/products?view=enterprise",
+    "error": "the Edge update service did not answer"
+   },
+   {
+    "kind": "brave",
+    "latest": null,
+    "publishedAt": null,
+    "source": "https://api.github.com/repos/brave/brave-browser/releases/latest",
+    "error": "GitHub did not answer"
+   }
+  ]
+ },
+ {
+  "name": "minecraft, pinned on the newest build of an older game",
+  "feed": "minecraft",
+  "args": {
+   "version": "26.3",
+   "build": "277"
+  },
+  "upstream": {
+   "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json": {
+    "status": 200,
+    "file": "mc-manifest.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper": {
+    "status": 200,
+    "file": "paper.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds": {
+    "status": 200,
+    "file": "paper-26.3.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.4/builds": {
+    "status": 200,
+    "file": "paper-26.4.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes.json": {
+    "status": 200,
+    "file": "mojang-notes.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json": {
+    "status": 200,
+    "file": "mojang-26-4.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.4/builds",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json"
+  ],
+  "value": {
+   "minecraft": {
+    "latestVersion": "26.4"
+   },
+   "builds": {
+    "running": "277",
+    "builtOn": "2026-12-12",
+    "behind": [],
+    "note": null
+   },
+   "update": {
+    "mojangAhead": true,
+    "paperForLatest": {
+     "stable": null,
+     "newest": {
+      "build": "71",
+      "channel": "ALPHA"
+     }
+    },
+    "options": [
+     {
+      "version": "26.4",
+      "build": "71",
+      "channel": "ALPHA",
+      "date": "2026-12-16",
+      "preRelease": true,
+      "newGame": true
+     }
+    ],
+    "notes": [
+     {
+      "version": "26.4",
+      "date": "2026-12-08",
+      "url": "https://minecraft.wiki/w/Java_Edition_26.4",
+      "sections": [
+       {
+        "name": "New Features",
+        "items": [
+         "Added the new Ice Caves biome",
+         "Added Ice Crystals",
+         "Added Icicles",
+         "Added Brittle Ice",
+         "Added Packed Ice Bricks",
+         "Added Snow Bricks",
+         "Added Calcite block set",
+         "Added the Frostbite mob",
+         "Added the Freezing mob effect",
+         "Added the Ice Ball",
+         "Added the Cold Sulfur Cube archetype",
+         "Added Chiseled Soulshale to chests in Ancient Cities"
+        ]
+       },
+       {
+        "name": "Ice Caves",
+        "items": [
+         "The Ice Caves is a new cave biome that can generate under the colder biomes in the Overworld",
+         "It consists mainly of Packed Ice and Calcite",
+         "Icicles generate hanging from the ceiling",
+         "Large Icicles made of Packed Ice generate on the ground and hanging from the ceiling",
+         "Patches of Snow occasionally generate on the ground",
+         "Ores generate embedded in pockets of Stone and Deepslate",
+         "Glow Lichen does not generate in this biome",
+         "In addition to the mobs that normally spawn in caves, Strays and Frostbites can also spawn here",
+         "Ice Crystals occasionally generate on the ground"
+        ]
+       },
+       {
+        "name": "Ice Crystal",
+        "items": [
+         "A new crystal-like block similar to Amethyst Clusters",
+         "Breaks if the support block is removed",
+         "It emits light and can be placed in any direction"
+        ]
+       },
+       {
+        "name": "Icicle",
+        "items": [
+         "A new speleothem-like block similar to Dripstone and Sulfur Spikes",
+         "Icicles can be found all over the ceiling of Ice Caves",
+         "Can naturally grow up to 5 blocks long when pointing downward",
+         "Only grows in areas without nearby light sources and outside the Nether",
+         "It can be placed in any direction and has a base, middle, and tip variant",
+         "Damages entities when it falls and deals extra damage to entities that land on it",
+         "When any part of a hanging Icicle except its base is exposed to light (at light level 5 or higher), or if such an Icicle is placed in the Nether, it can break off and fall, damaging entities below it"
+        ]
+       },
+       {
+        "name": "Brittle Ice",
+        "items": [
+         "Brittle Ice is a new block that can be found in Ice Caves",
+         "Once a player or mob steps on it, it will start to crack and eventually break",
+         "The Frostbite mob can walk on Brittle Ice without breaking it",
+         "Brittle Ice only generates naturally in Ice Caves as part of the crevasse feature",
+         "It is obtainable with Silk Touch",
+         "It can also be created by water flowing onto a Blue Ice block",
+         "Any Water block that borders the Blue Ice block horizontally will turn into Brittle Ice"
+        ]
+       },
+       {
+        "name": "Packed Ice Bricks",
+        "items": [
+         "Packed Ice Bricks can be crafted from 2x2 Packed Ice",
+         "Packed Ice Bricks have a Slab, Stair, Wall, and Chiseled variant",
+         "Packed Ice Brick Slabs, Stairs, Walls, as well as Chiseled Packed Ice can also be crafted using a Stonecutter",
+         "Packed Ice Bricks and Chiseled Packed Ice belong to the Fast Sliding Sulfur Cube archetype"
+        ]
+       },
+       {
+        "name": "Snow Bricks",
+        "items": [
+         "Snow Bricks can be crafted from 2x2 Snow Blocks",
+         "Snow Bricks have a Slab, Stair, and Wall variant",
+         "A Stonecutter cannot be used to craft Snow Brick Slabs, Stairs, and Walls",
+         "Snow Bricks belong to the Fast Sliding Sulfur Cube archetype",
+         "Snow Bricks only drop themselves if mined with a Shovel"
+        ]
+       },
+       {
+        "name": "Calcite",
+        "items": [
+         "Added the Calcite block set",
+         "Calcite now has a Pillar, Slab, Stair, and Wall variant",
+         "Calcite Pillars, Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Added the Polished Calcite block set",
+         "Polished Calcite can be crafted from 2x2 Calcite Blocks",
+         "Polished Calcite Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Added the Polished Calcite Bricks block set",
+         "Polished Calcite Bricks can be crafted from 2x2 Polished Calcite Blocks",
+         "Polished Calcite Brick Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Calcite, Polished Calcite, and Polished Calcite Bricks belong to the Slow Bouncy Sulfur Cube archetype"
+        ]
+       },
+       {
+        "name": "Frostbite",
+        "items": [
+         "The Frostbite is a zombie variant that can throw Ice Balls",
+         "Spawns in cold/icy biomes",
+         "Switches between melee and ranged combat based on target distance and whether they have Ice Balls",
+         "Melee attacks apply Freezing",
+         "Transforms into a Zombie when underwater for long enough",
+         "Drops Rotten Flesh and Ice Balls",
+         "It can stand on top of Powder Snow",
+         "It is immune to freezing and does not get slowed by the Freezing effect or Powder Snow",
+         "Zombies and Husks transform into Frostbites when inside Powder Snow"
+        ]
+       },
+       {
+        "name": "Freezing Mob Effect",
+        "items": [
+         "The Freezing effect will cause players and mobs to shake and will eventually deal damage",
+         "Mobs that are vulnerable to Freezing have a five times multiplier to the damage taken",
+         "Causes those affected to slowly become frozen as if in Powder Snow for its duration",
+         "Leather Armor protects from Freezing, just like with Powder Snow, but will not keep the effect from being applied and will not remove the effect",
+         "Being on fire has the same effect as wearing Leather Armor",
+         "Lingering Potion, Splash Potion, and Potion of Freezing can be brewed using Ice Balls",
+         "Arrows of Freezing can be crafted by placing a Lingering Potion of Freezing in the middle of the crafting table surrounded by eight Arrows"
+        ]
+       },
+       {
+        "name": "Ice Ball",
+        "items": [
+         "Ice Balls are a new projectile used by the Frostbite",
+         "Deals 2 damage to entities it hits, scaling with velocity",
+         "Causes knockback",
+         "Breaks on impact with blocks or entities, creating a particle effect and sound"
+        ]
+       },
+       {
+        "name": "Cold Sulfur Cube Archetype",
+        "items": [
+         "A new Sulfur Cube archetype that belongs to the special archetype category",
+         "It has the same properties as the Fast Sliding archetype, but replaces water below it with a disk of Frosted Ice when it moves, similar to the Frost Walker enchantment",
+         "Air blocks above the Water block are required for Frosted Ice placement",
+         "Will only place Frosted Ice if the Sulfur Cube starts its movement while it is on the ground",
+         "Used when the Sulfur Cube absorbs a Blue Ice block"
+        ]
+       },
+       {
+        "name": "Jukebox Playlists",
+        "items": [
+         "Place a single Chest, Trapped Chest, or any Copper Chest variant directly above a Jukebox to use its Music Discs as a playlist",
+         "Discs play in slot order, skipping empty slots and other non-music-disc items and looping back to the start",
+         "When a disc finishes, the Jukebox swaps it with the next disc in the chest",
+         "If the chest has no Music Discs, the disc in the Jukebox plays again",
+         "Manually ejecting the current disc from the Jukebox skips to the next available disc"
+        ]
+       },
+       {
+        "name": "Music and Sound",
+        "items": [
+         "Added a new Music Disc",
+         "\"Flurry\" by Hyper Potions",
+         "Has a chance of being found in Igloo basement Chests",
+         "Has a comparator output of 7 when played in a Jukebox",
+         "Added custom sounds for Ice, Packed Ice, Blue Ice, and Frosted Ice blocks",
+         "Added ambient sounds to the regular Ice block",
+         "When an Ice block is surrounded by at least 8 Ice blocks in all horizontal directions (east, west, north, and south), with one Air block above and one Water block below, it has a chance to emit a sound",
+         "Added ambient sounds to Ice Crystals",
+         "An Ice Crystal block has a chance of playing an ambient sound if it has a block of Packed Ice below"
+        ]
+       }
+      ],
+      "truncated": true
+     }
+    ],
+    "commits": {
+     "running": null,
+     "builtOn": null,
+     "behind": [
+      {
+       "sha": "994c6ed",
+       "date": "2026-12-10",
+       "subject": "#60 Use pearl 0.0.2 (#14583)",
+       "url": "https://github.com/PaperMC/Paper/commit/994c6ed38d571ed2238e5cb434e61878ee2e6b0e"
+      },
+      {
+       "sha": "3aa4df6",
+       "date": "2026-12-11",
+       "subject": "#61 Make map update rates independent of the number of copies seen by a player (#14534)",
+       "url": "https://github.com/PaperMC/Paper/commit/3aa4df6671c542b208ca45d0549b94743563a1af"
+      },
+      {
+       "sha": "ea3937e",
+       "date": "2026-12-11",
+       "subject": "#62 Add config docs export and generate Paper configs with --initSettings",
+       "url": "https://github.com/PaperMC/Paper/commit/ea3937e3ccdb8c9949069a6a17b4e7ab6de50041"
+      },
+      {
+       "sha": "88a20a8",
+       "date": "2026-12-11",
+       "subject": "#63 Warn for and ignore old configs on already merged setups",
+       "url": "https://github.com/PaperMC/Paper/commit/88a20a81b608e93d94a915b6b1a64eee9f66b1ac"
+      },
+      {
+       "sha": "fa1a15d",
+       "date": "2026-12-11",
+       "subject": "#64 Sync latest Moonrise changes",
+       "url": "https://github.com/PaperMC/Paper/commit/fa1a15dc6d2ac96c1b37a608113a8c820e7ab8d6"
+      },
+      {
+       "sha": "b714792",
+       "date": "2026-12-12",
+       "subject": "#65 Don't leak drops of reverted block changes",
+       "url": "https://github.com/PaperMC/Paper/commit/b7147929abeedb8609c44bfef76cdb0ea24cfe39"
+      },
+      {
+       "sha": "eb4941c",
+       "date": "2026-12-12",
+       "subject": "#65 [ci skip] Drop Maven Central from build repositories",
+       "url": "https://github.com/PaperMC/Paper/commit/eb4941cde8e69c9e01a529174ea9eb448722c28e"
+      },
+      {
+       "sha": "d949c6d",
+       "date": "2026-12-13",
+       "subject": "#66 Always send zombie villager data to players that start tracking them (#14509)",
+       "url": "https://github.com/PaperMC/Paper/commit/d949c6dc34d245268b2a5a8f82e22c961529172f"
+      },
+      {
+       "sha": "38c3e50",
+       "date": "2026-12-13",
+       "subject": "#66 Fix checkstyle suppressions (#14491) [ci skip]",
+       "url": "https://github.com/PaperMC/Paper/commit/38c3e50eb5d6212ca8ac279c65ea8f08179f041a"
+      },
+      {
+       "sha": "b22115c",
+       "date": "2026-12-13",
+       "subject": "#67 Add relative position teleport flags (#14420)",
+       "url": "https://github.com/PaperMC/Paper/commit/b22115c0da3604c946b6be8130db17d22ffc4124"
+      },
+      {
+       "sha": "f3689e0",
+       "date": "2026-12-14",
+       "subject": "#68 Fix config migration for invalid `advancements.disabled` values from spigot.yml (#14599)",
+       "url": "https://github.com/PaperMC/Paper/commit/f3689e0dafdccb96112cee24a6c11de08f7c73b5"
+      },
+      {
+       "sha": "048d67b",
+       "date": "2026-12-14",
+       "subject": "#68 Add sanity checks to mod_list",
+       "url": "https://github.com/PaperMC/Paper/commit/048d67b449516bd1bcf52b3162b7cdfd494527b9"
+      },
+      {
+       "sha": "1c48ced",
+       "date": "2026-12-13",
+       "subject": "#68 [ci skip] Rebuild patches",
+       "url": "https://github.com/PaperMC/Paper/commit/1c48cede1416b064d1bb0c97079ee041bb255e3f"
+      },
+      {
+       "sha": "a9c5720",
+       "date": "2026-12-14",
+       "subject": "#70 Fix NPE during server startup crash (#14598)",
+       "url": "https://github.com/PaperMC/Paper/commit/a9c57203d755e7d713cc5d3026f01a9526d9bfca"
+      },
+      {
+       "sha": "9e5b47f",
+       "date": "2026-12-16",
+       "subject": "#71 Send supported plugin channels during configuration phase (#14507)",
+       "url": "https://github.com/PaperMC/Paper/commit/9e5b47f41b94350675f18514f93cd76ac643ee52"
+      }
+     ],
+     "note": null
+    }
+   }
+  }
+ },
+ {
+  "name": "minecraft, behind on builds and a game",
+  "feed": "minecraft",
+  "args": {
+   "version": "26.3",
+   "build": "266"
+  },
+  "upstream": {
+   "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json": {
+    "status": 200,
+    "file": "mc-manifest.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper": {
+    "status": 200,
+    "file": "paper.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds": {
+    "status": 200,
+    "file": "paper-26.3.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.4/builds": {
+    "status": 200,
+    "file": "paper-26.4.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes.json": {
+    "status": 200,
+    "file": "mojang-notes.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json": {
+    "status": 200,
+    "file": "mojang-26-4.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.4/builds",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json"
+  ],
+  "value": {
+   "minecraft": {
+    "latestVersion": "26.4"
+   },
+   "builds": {
+    "running": "266",
+    "builtOn": "2026-11-29",
+    "behind": [
+     {
+      "sha": "98df9e0",
+      "date": "2026-11-29",
+      "subject": "Fix parts of legacy ping event results being ignored (#14528)",
+      "url": "https://github.com/PaperMC/Paper/commit/98df9e02510dc9384f38fdefcb847838bda6b31b"
+     },
+     {
+      "sha": "73c3ab2",
+      "date": "2026-11-29",
+      "subject": "Fix MerchantRecipe copy constructor for CraftMerchantRecipe (#14524)",
+      "url": "https://github.com/PaperMC/Paper/commit/73c3ab2e8b61a93ee0cc397515424cf9ed790bd2"
+     },
+     {
+      "sha": "6ddff51",
+      "date": "2026-11-29",
+      "subject": "Add MerchantView#updateRecipes (#14525)",
+      "url": "https://github.com/PaperMC/Paper/commit/6ddff515464b36e9b00627b313c01a8508126555"
+     },
+     {
+      "sha": "f03aa8b",
+      "date": "2026-11-30",
+      "subject": "Fix PlayerKickEvent leaveMessage null ignored (#14478)",
+      "url": "https://github.com/PaperMC/Paper/commit/f03aa8b33b427440d90190ab33f2ea769de44d42"
+     },
+     {
+      "sha": "d749869",
+      "date": "2026-11-30",
+      "subject": "Sync latest Moonrise changes (#14532)",
+      "url": "https://github.com/PaperMC/Paper/commit/d749869f85d9477d43706ba7b2f76b4be2a9f5e5"
+     },
+     {
+      "sha": "f9a9898",
+      "date": "2026-12-01",
+      "subject": "Fix default disconnect not showing leave message (#14530)",
+      "url": "https://github.com/PaperMC/Paper/commit/f9a9898347343ac23a52f51fa1ac31180b560177"
+     },
+     {
+      "sha": "017191b",
+      "date": "2026-12-12",
+      "subject": "Fix release workflow target branch",
+      "url": "https://github.com/PaperMC/Paper/commit/017191b1a7876578c3f0ad31c424149a3937e3bb"
+     },
+     {
+      "sha": "eaf2b8e",
+      "date": "2026-12-12",
+      "subject": "Don't leak drops of reverted block changes",
+      "url": "https://github.com/PaperMC/Paper/commit/eaf2b8ecb20d344be2765c65498322e6281a38d7"
+     },
+     {
+      "sha": "b27c01f",
+      "date": "2026-12-07",
+      "subject": "Call BlockFadeEvent for Dirt Path (#14543)",
+      "url": "https://github.com/PaperMC/Paper/commit/b27c01f70d506c88d9d8d8add031e8bb8f87e693"
+     },
+     {
+      "sha": "4b734f7",
+      "date": "2026-12-07",
+      "subject": "[ci skip] Update target branch",
+      "url": "https://github.com/PaperMC/Paper/commit/4b734f7eea9cc8ad999111771fb143fdf4651a56"
+     },
+     {
+      "sha": "d03ab77",
+      "date": "2026-12-01",
+      "subject": "[ci skip] Update reference for exploit Discord channel (#14488)",
+      "url": "https://github.com/PaperMC/Paper/commit/d03ab77e914d61aa060b81646b40ac4221391ba9"
+     },
+     {
+      "sha": "1f0289c",
+      "date": "2026-12-11",
+      "subject": "Make map update rates independent of the number of copies seen by a player (#14534)",
+      "url": "https://github.com/PaperMC/Paper/commit/1f0289c0fb4ee09305f07053638e58b2a015975c"
+     }
+    ],
+    "note": null
+   },
+   "update": {
+    "mojangAhead": true,
+    "paperForLatest": {
+     "stable": null,
+     "newest": {
+      "build": "71",
+      "channel": "ALPHA"
+     }
+    },
+    "options": [
+     {
+      "version": "26.3",
+      "build": "277",
+      "channel": "STABLE",
+      "date": "2026-12-12",
+      "preRelease": false,
+      "newGame": false
+     },
+     {
+      "version": "26.4",
+      "build": "71",
+      "channel": "ALPHA",
+      "date": "2026-12-16",
+      "preRelease": true,
+      "newGame": true
+     }
+    ],
+    "notes": [
+     {
+      "version": "26.4",
+      "date": "2026-12-08",
+      "url": "https://minecraft.wiki/w/Java_Edition_26.4",
+      "sections": [
+       {
+        "name": "New Features",
+        "items": [
+         "Added the new Ice Caves biome",
+         "Added Ice Crystals",
+         "Added Icicles",
+         "Added Brittle Ice",
+         "Added Packed Ice Bricks",
+         "Added Snow Bricks",
+         "Added Calcite block set",
+         "Added the Frostbite mob",
+         "Added the Freezing mob effect",
+         "Added the Ice Ball",
+         "Added the Cold Sulfur Cube archetype",
+         "Added Chiseled Soulshale to chests in Ancient Cities"
+        ]
+       },
+       {
+        "name": "Ice Caves",
+        "items": [
+         "The Ice Caves is a new cave biome that can generate under the colder biomes in the Overworld",
+         "It consists mainly of Packed Ice and Calcite",
+         "Icicles generate hanging from the ceiling",
+         "Large Icicles made of Packed Ice generate on the ground and hanging from the ceiling",
+         "Patches of Snow occasionally generate on the ground",
+         "Ores generate embedded in pockets of Stone and Deepslate",
+         "Glow Lichen does not generate in this biome",
+         "In addition to the mobs that normally spawn in caves, Strays and Frostbites can also spawn here",
+         "Ice Crystals occasionally generate on the ground"
+        ]
+       },
+       {
+        "name": "Ice Crystal",
+        "items": [
+         "A new crystal-like block similar to Amethyst Clusters",
+         "Breaks if the support block is removed",
+         "It emits light and can be placed in any direction"
+        ]
+       },
+       {
+        "name": "Icicle",
+        "items": [
+         "A new speleothem-like block similar to Dripstone and Sulfur Spikes",
+         "Icicles can be found all over the ceiling of Ice Caves",
+         "Can naturally grow up to 5 blocks long when pointing downward",
+         "Only grows in areas without nearby light sources and outside the Nether",
+         "It can be placed in any direction and has a base, middle, and tip variant",
+         "Damages entities when it falls and deals extra damage to entities that land on it",
+         "When any part of a hanging Icicle except its base is exposed to light (at light level 5 or higher), or if such an Icicle is placed in the Nether, it can break off and fall, damaging entities below it"
+        ]
+       },
+       {
+        "name": "Brittle Ice",
+        "items": [
+         "Brittle Ice is a new block that can be found in Ice Caves",
+         "Once a player or mob steps on it, it will start to crack and eventually break",
+         "The Frostbite mob can walk on Brittle Ice without breaking it",
+         "Brittle Ice only generates naturally in Ice Caves as part of the crevasse feature",
+         "It is obtainable with Silk Touch",
+         "It can also be created by water flowing onto a Blue Ice block",
+         "Any Water block that borders the Blue Ice block horizontally will turn into Brittle Ice"
+        ]
+       },
+       {
+        "name": "Packed Ice Bricks",
+        "items": [
+         "Packed Ice Bricks can be crafted from 2x2 Packed Ice",
+         "Packed Ice Bricks have a Slab, Stair, Wall, and Chiseled variant",
+         "Packed Ice Brick Slabs, Stairs, Walls, as well as Chiseled Packed Ice can also be crafted using a Stonecutter",
+         "Packed Ice Bricks and Chiseled Packed Ice belong to the Fast Sliding Sulfur Cube archetype"
+        ]
+       },
+       {
+        "name": "Snow Bricks",
+        "items": [
+         "Snow Bricks can be crafted from 2x2 Snow Blocks",
+         "Snow Bricks have a Slab, Stair, and Wall variant",
+         "A Stonecutter cannot be used to craft Snow Brick Slabs, Stairs, and Walls",
+         "Snow Bricks belong to the Fast Sliding Sulfur Cube archetype",
+         "Snow Bricks only drop themselves if mined with a Shovel"
+        ]
+       },
+       {
+        "name": "Calcite",
+        "items": [
+         "Added the Calcite block set",
+         "Calcite now has a Pillar, Slab, Stair, and Wall variant",
+         "Calcite Pillars, Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Added the Polished Calcite block set",
+         "Polished Calcite can be crafted from 2x2 Calcite Blocks",
+         "Polished Calcite Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Added the Polished Calcite Bricks block set",
+         "Polished Calcite Bricks can be crafted from 2x2 Polished Calcite Blocks",
+         "Polished Calcite Brick Slabs, Stairs, and Walls can also be crafted using a Stonecutter",
+         "Calcite, Polished Calcite, and Polished Calcite Bricks belong to the Slow Bouncy Sulfur Cube archetype"
+        ]
+       },
+       {
+        "name": "Frostbite",
+        "items": [
+         "The Frostbite is a zombie variant that can throw Ice Balls",
+         "Spawns in cold/icy biomes",
+         "Switches between melee and ranged combat based on target distance and whether they have Ice Balls",
+         "Melee attacks apply Freezing",
+         "Transforms into a Zombie when underwater for long enough",
+         "Drops Rotten Flesh and Ice Balls",
+         "It can stand on top of Powder Snow",
+         "It is immune to freezing and does not get slowed by the Freezing effect or Powder Snow",
+         "Zombies and Husks transform into Frostbites when inside Powder Snow"
+        ]
+       },
+       {
+        "name": "Freezing Mob Effect",
+        "items": [
+         "The Freezing effect will cause players and mobs to shake and will eventually deal damage",
+         "Mobs that are vulnerable to Freezing have a five times multiplier to the damage taken",
+         "Causes those affected to slowly become frozen as if in Powder Snow for its duration",
+         "Leather Armor protects from Freezing, just like with Powder Snow, but will not keep the effect from being applied and will not remove the effect",
+         "Being on fire has the same effect as wearing Leather Armor",
+         "Lingering Potion, Splash Potion, and Potion of Freezing can be brewed using Ice Balls",
+         "Arrows of Freezing can be crafted by placing a Lingering Potion of Freezing in the middle of the crafting table surrounded by eight Arrows"
+        ]
+       },
+       {
+        "name": "Ice Ball",
+        "items": [
+         "Ice Balls are a new projectile used by the Frostbite",
+         "Deals 2 damage to entities it hits, scaling with velocity",
+         "Causes knockback",
+         "Breaks on impact with blocks or entities, creating a particle effect and sound"
+        ]
+       },
+       {
+        "name": "Cold Sulfur Cube Archetype",
+        "items": [
+         "A new Sulfur Cube archetype that belongs to the special archetype category",
+         "It has the same properties as the Fast Sliding archetype, but replaces water below it with a disk of Frosted Ice when it moves, similar to the Frost Walker enchantment",
+         "Air blocks above the Water block are required for Frosted Ice placement",
+         "Will only place Frosted Ice if the Sulfur Cube starts its movement while it is on the ground",
+         "Used when the Sulfur Cube absorbs a Blue Ice block"
+        ]
+       },
+       {
+        "name": "Jukebox Playlists",
+        "items": [
+         "Place a single Chest, Trapped Chest, or any Copper Chest variant directly above a Jukebox to use its Music Discs as a playlist",
+         "Discs play in slot order, skipping empty slots and other non-music-disc items and looping back to the start",
+         "When a disc finishes, the Jukebox swaps it with the next disc in the chest",
+         "If the chest has no Music Discs, the disc in the Jukebox plays again",
+         "Manually ejecting the current disc from the Jukebox skips to the next available disc"
+        ]
+       },
+       {
+        "name": "Music and Sound",
+        "items": [
+         "Added a new Music Disc",
+         "\"Flurry\" by Hyper Potions",
+         "Has a chance of being found in Igloo basement Chests",
+         "Has a comparator output of 7 when played in a Jukebox",
+         "Added custom sounds for Ice, Packed Ice, Blue Ice, and Frosted Ice blocks",
+         "Added ambient sounds to the regular Ice block",
+         "When an Ice block is surrounded by at least 8 Ice blocks in all horizontal directions (east, west, north, and south), with one Air block above and one Water block below, it has a chance to emit a sound",
+         "Added ambient sounds to Ice Crystals",
+         "An Ice Crystal block has a chance of playing an ambient sound if it has a block of Packed Ice below"
+        ]
+       }
+      ],
+      "truncated": true
+     }
+    ],
+    "commits": {
+     "running": null,
+     "builtOn": null,
+     "behind": [
+      {
+       "sha": "994c6ed",
+       "date": "2026-12-10",
+       "subject": "#60 Use pearl 0.0.2 (#14583)",
+       "url": "https://github.com/PaperMC/Paper/commit/994c6ed38d571ed2238e5cb434e61878ee2e6b0e"
+      },
+      {
+       "sha": "3aa4df6",
+       "date": "2026-12-11",
+       "subject": "#61 Make map update rates independent of the number of copies seen by a player (#14534)",
+       "url": "https://github.com/PaperMC/Paper/commit/3aa4df6671c542b208ca45d0549b94743563a1af"
+      },
+      {
+       "sha": "ea3937e",
+       "date": "2026-12-11",
+       "subject": "#62 Add config docs export and generate Paper configs with --initSettings",
+       "url": "https://github.com/PaperMC/Paper/commit/ea3937e3ccdb8c9949069a6a17b4e7ab6de50041"
+      },
+      {
+       "sha": "88a20a8",
+       "date": "2026-12-11",
+       "subject": "#63 Warn for and ignore old configs on already merged setups",
+       "url": "https://github.com/PaperMC/Paper/commit/88a20a81b608e93d94a915b6b1a64eee9f66b1ac"
+      },
+      {
+       "sha": "fa1a15d",
+       "date": "2026-12-11",
+       "subject": "#64 Sync latest Moonrise changes",
+       "url": "https://github.com/PaperMC/Paper/commit/fa1a15dc6d2ac96c1b37a608113a8c820e7ab8d6"
+      },
+      {
+       "sha": "b714792",
+       "date": "2026-12-12",
+       "subject": "#65 Don't leak drops of reverted block changes",
+       "url": "https://github.com/PaperMC/Paper/commit/b7147929abeedb8609c44bfef76cdb0ea24cfe39"
+      },
+      {
+       "sha": "eb4941c",
+       "date": "2026-12-12",
+       "subject": "#65 [ci skip] Drop Maven Central from build repositories",
+       "url": "https://github.com/PaperMC/Paper/commit/eb4941cde8e69c9e01a529174ea9eb448722c28e"
+      },
+      {
+       "sha": "d949c6d",
+       "date": "2026-12-13",
+       "subject": "#66 Always send zombie villager data to players that start tracking them (#14509)",
+       "url": "https://github.com/PaperMC/Paper/commit/d949c6dc34d245268b2a5a8f82e22c961529172f"
+      },
+      {
+       "sha": "38c3e50",
+       "date": "2026-12-13",
+       "subject": "#66 Fix checkstyle suppressions (#14491) [ci skip]",
+       "url": "https://github.com/PaperMC/Paper/commit/38c3e50eb5d6212ca8ac279c65ea8f08179f041a"
+      },
+      {
+       "sha": "b22115c",
+       "date": "2026-12-13",
+       "subject": "#67 Add relative position teleport flags (#14420)",
+       "url": "https://github.com/PaperMC/Paper/commit/b22115c0da3604c946b6be8130db17d22ffc4124"
+      },
+      {
+       "sha": "f3689e0",
+       "date": "2026-12-14",
+       "subject": "#68 Fix config migration for invalid `advancements.disabled` values from spigot.yml (#14599)",
+       "url": "https://github.com/PaperMC/Paper/commit/f3689e0dafdccb96112cee24a6c11de08f7c73b5"
+      },
+      {
+       "sha": "048d67b",
+       "date": "2026-12-14",
+       "subject": "#68 Add sanity checks to mod_list",
+       "url": "https://github.com/PaperMC/Paper/commit/048d67b449516bd1bcf52b3162b7cdfd494527b9"
+      },
+      {
+       "sha": "1c48ced",
+       "date": "2026-12-13",
+       "subject": "#68 [ci skip] Rebuild patches",
+       "url": "https://github.com/PaperMC/Paper/commit/1c48cede1416b064d1bb0c97079ee041bb255e3f"
+      },
+      {
+       "sha": "a9c5720",
+       "date": "2026-12-14",
+       "subject": "#70 Fix NPE during server startup crash (#14598)",
+       "url": "https://github.com/PaperMC/Paper/commit/a9c57203d755e7d713cc5d3026f01a9526d9bfca"
+      },
+      {
+       "sha": "9e5b47f",
+       "date": "2026-12-16",
+       "subject": "#71 Send supported plugin channels during configuration phase (#14507)",
+       "url": "https://github.com/PaperMC/Paper/commit/9e5b47f41b94350675f18514f93cd76ac643ee52"
+      }
+     ],
+     "note": null
+    }
+   }
+  }
+ },
+ {
+  "name": "minecraft, on the newest game",
+  "feed": "minecraft",
+  "args": {
+   "version": "26.4",
+   "build": "30"
+  },
+  "upstream": {
+   "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json": {
+    "status": 200,
+    "file": "mc-manifest.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper": {
+    "status": 200,
+    "file": "paper.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds": {
+    "status": 200,
+    "file": "paper-26.3.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.4/builds": {
+    "status": 200,
+    "file": "paper-26.4.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes.json": {
+    "status": 200,
+    "file": "mojang-notes.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json": {
+    "status": 200,
+    "file": "mojang-26-4.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.4/builds",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.4/builds"
+  ],
+  "value": {
+   "minecraft": {
+    "latestVersion": "26.4"
+   },
+   "builds": {
+    "running": "30",
+    "builtOn": null,
+    "behind": [],
+    "note": "The pinned build is not in Paper’s list for this version — it may have aged out."
+   },
+   "update": {
+    "mojangAhead": false,
+    "paperForLatest": {
+     "stable": null,
+     "newest": {
+      "build": "71",
+      "channel": "ALPHA"
+     }
+    },
+    "options": [
+     {
+      "version": "26.4",
+      "build": "71",
+      "channel": "ALPHA",
+      "date": "2026-12-16",
+      "preRelease": true,
+      "newGame": false
+     }
+    ],
+    "notes": [],
+    "commits": {
+     "running": null,
+     "builtOn": null,
+     "behind": [],
+     "note": null
+    }
+   }
+  }
+ },
+ {
+  "name": "minecraft, patch notes down",
+  "feed": "minecraft",
+  "args": {
+   "version": "26.3",
+   "build": "266"
+  },
+  "upstream": {
+   "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json": {
+    "status": 200,
+    "file": "mc-manifest.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper": {
+    "status": 200,
+    "file": "paper.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds": {
+    "status": 200,
+    "file": "paper-26.3.json"
+   },
+   "https://fill.papermc.io/v3/projects/paper/versions/26.4/builds": {
+    "status": 200,
+    "file": "paper-26.4.json"
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes.json": {
+    "status": 503,
+    "body": ""
+   },
+   "https://launchercontent.mojang.com/v2/javaPatchNotes/26-4.json": {
+    "status": 200,
+    "file": "mojang-26-4.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.4/builds",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json"
+  ],
+  "value": {
+   "minecraft": {
+    "latestVersion": "26.4"
+   },
+   "builds": {
+    "running": "266",
+    "builtOn": "2026-11-29",
+    "behind": [
+     {
+      "sha": "98df9e0",
+      "date": "2026-11-29",
+      "subject": "Fix parts of legacy ping event results being ignored (#14528)",
+      "url": "https://github.com/PaperMC/Paper/commit/98df9e02510dc9384f38fdefcb847838bda6b31b"
+     },
+     {
+      "sha": "73c3ab2",
+      "date": "2026-11-29",
+      "subject": "Fix MerchantRecipe copy constructor for CraftMerchantRecipe (#14524)",
+      "url": "https://github.com/PaperMC/Paper/commit/73c3ab2e8b61a93ee0cc397515424cf9ed790bd2"
+     },
+     {
+      "sha": "6ddff51",
+      "date": "2026-11-29",
+      "subject": "Add MerchantView#updateRecipes (#14525)",
+      "url": "https://github.com/PaperMC/Paper/commit/6ddff515464b36e9b00627b313c01a8508126555"
+     },
+     {
+      "sha": "f03aa8b",
+      "date": "2026-11-30",
+      "subject": "Fix PlayerKickEvent leaveMessage null ignored (#14478)",
+      "url": "https://github.com/PaperMC/Paper/commit/f03aa8b33b427440d90190ab33f2ea769de44d42"
+     },
+     {
+      "sha": "d749869",
+      "date": "2026-11-30",
+      "subject": "Sync latest Moonrise changes (#14532)",
+      "url": "https://github.com/PaperMC/Paper/commit/d749869f85d9477d43706ba7b2f76b4be2a9f5e5"
+     },
+     {
+      "sha": "f9a9898",
+      "date": "2026-12-01",
+      "subject": "Fix default disconnect not showing leave message (#14530)",
+      "url": "https://github.com/PaperMC/Paper/commit/f9a9898347343ac23a52f51fa1ac31180b560177"
+     },
+     {
+      "sha": "017191b",
+      "date": "2026-12-12",
+      "subject": "Fix release workflow target branch",
+      "url": "https://github.com/PaperMC/Paper/commit/017191b1a7876578c3f0ad31c424149a3937e3bb"
+     },
+     {
+      "sha": "eaf2b8e",
+      "date": "2026-12-12",
+      "subject": "Don't leak drops of reverted block changes",
+      "url": "https://github.com/PaperMC/Paper/commit/eaf2b8ecb20d344be2765c65498322e6281a38d7"
+     },
+     {
+      "sha": "b27c01f",
+      "date": "2026-12-07",
+      "subject": "Call BlockFadeEvent for Dirt Path (#14543)",
+      "url": "https://github.com/PaperMC/Paper/commit/b27c01f70d506c88d9d8d8add031e8bb8f87e693"
+     },
+     {
+      "sha": "4b734f7",
+      "date": "2026-12-07",
+      "subject": "[ci skip] Update target branch",
+      "url": "https://github.com/PaperMC/Paper/commit/4b734f7eea9cc8ad999111771fb143fdf4651a56"
+     },
+     {
+      "sha": "d03ab77",
+      "date": "2026-12-01",
+      "subject": "[ci skip] Update reference for exploit Discord channel (#14488)",
+      "url": "https://github.com/PaperMC/Paper/commit/d03ab77e914d61aa060b81646b40ac4221391ba9"
+     },
+     {
+      "sha": "1f0289c",
+      "date": "2026-12-11",
+      "subject": "Make map update rates independent of the number of copies seen by a player (#14534)",
+      "url": "https://github.com/PaperMC/Paper/commit/1f0289c0fb4ee09305f07053638e58b2a015975c"
+     }
+    ],
+    "note": null
+   },
+   "update": {
+    "mojangAhead": true,
+    "paperForLatest": {
+     "stable": null,
+     "newest": {
+      "build": "71",
+      "channel": "ALPHA"
+     }
+    },
+    "options": [
+     {
+      "version": "26.3",
+      "build": "277",
+      "channel": "STABLE",
+      "date": "2026-12-12",
+      "preRelease": false,
+      "newGame": false
+     },
+     {
+      "version": "26.4",
+      "build": "71",
+      "channel": "ALPHA",
+      "date": "2026-12-16",
+      "preRelease": true,
+      "newGame": true
+     }
+    ],
+    "notes": [],
+    "commits": {
+     "running": null,
+     "builtOn": null,
+     "behind": [
+      {
+       "sha": "994c6ed",
+       "date": "2026-12-10",
+       "subject": "#60 Use pearl 0.0.2 (#14583)",
+       "url": "https://github.com/PaperMC/Paper/commit/994c6ed38d571ed2238e5cb434e61878ee2e6b0e"
+      },
+      {
+       "sha": "3aa4df6",
+       "date": "2026-12-11",
+       "subject": "#61 Make map update rates independent of the number of copies seen by a player (#14534)",
+       "url": "https://github.com/PaperMC/Paper/commit/3aa4df6671c542b208ca45d0549b94743563a1af"
+      },
+      {
+       "sha": "ea3937e",
+       "date": "2026-12-11",
+       "subject": "#62 Add config docs export and generate Paper configs with --initSettings",
+       "url": "https://github.com/PaperMC/Paper/commit/ea3937e3ccdb8c9949069a6a17b4e7ab6de50041"
+      },
+      {
+       "sha": "88a20a8",
+       "date": "2026-12-11",
+       "subject": "#63 Warn for and ignore old configs on already merged setups",
+       "url": "https://github.com/PaperMC/Paper/commit/88a20a81b608e93d94a915b6b1a64eee9f66b1ac"
+      },
+      {
+       "sha": "fa1a15d",
+       "date": "2026-12-11",
+       "subject": "#64 Sync latest Moonrise changes",
+       "url": "https://github.com/PaperMC/Paper/commit/fa1a15dc6d2ac96c1b37a608113a8c820e7ab8d6"
+      },
+      {
+       "sha": "b714792",
+       "date": "2026-12-12",
+       "subject": "#65 Don't leak drops of reverted block changes",
+       "url": "https://github.com/PaperMC/Paper/commit/b7147929abeedb8609c44bfef76cdb0ea24cfe39"
+      },
+      {
+       "sha": "eb4941c",
+       "date": "2026-12-12",
+       "subject": "#65 [ci skip] Drop Maven Central from build repositories",
+       "url": "https://github.com/PaperMC/Paper/commit/eb4941cde8e69c9e01a529174ea9eb448722c28e"
+      },
+      {
+       "sha": "d949c6d",
+       "date": "2026-12-13",
+       "subject": "#66 Always send zombie villager data to players that start tracking them (#14509)",
+       "url": "https://github.com/PaperMC/Paper/commit/d949c6dc34d245268b2a5a8f82e22c961529172f"
+      },
+      {
+       "sha": "38c3e50",
+       "date": "2026-12-13",
+       "subject": "#66 Fix checkstyle suppressions (#14491) [ci skip]",
+       "url": "https://github.com/PaperMC/Paper/commit/38c3e50eb5d6212ca8ac279c65ea8f08179f041a"
+      },
+      {
+       "sha": "b22115c",
+       "date": "2026-12-13",
+       "subject": "#67 Add relative position teleport flags (#14420)",
+       "url": "https://github.com/PaperMC/Paper/commit/b22115c0da3604c946b6be8130db17d22ffc4124"
+      },
+      {
+       "sha": "f3689e0",
+       "date": "2026-12-14",
+       "subject": "#68 Fix config migration for invalid `advancements.disabled` values from spigot.yml (#14599)",
+       "url": "https://github.com/PaperMC/Paper/commit/f3689e0dafdccb96112cee24a6c11de08f7c73b5"
+      },
+      {
+       "sha": "048d67b",
+       "date": "2026-12-14",
+       "subject": "#68 Add sanity checks to mod_list",
+       "url": "https://github.com/PaperMC/Paper/commit/048d67b449516bd1bcf52b3162b7cdfd494527b9"
+      },
+      {
+       "sha": "1c48ced",
+       "date": "2026-12-13",
+       "subject": "#68 [ci skip] Rebuild patches",
+       "url": "https://github.com/PaperMC/Paper/commit/1c48cede1416b064d1bb0c97079ee041bb255e3f"
+      },
+      {
+       "sha": "a9c5720",
+       "date": "2026-12-14",
+       "subject": "#70 Fix NPE during server startup crash (#14598)",
+       "url": "https://github.com/PaperMC/Paper/commit/a9c57203d755e7d713cc5d3026f01a9526d9bfca"
+      },
+      {
+       "sha": "9e5b47f",
+       "date": "2026-12-16",
+       "subject": "#71 Send supported plugin channels during configuration phase (#14507)",
+       "url": "https://github.com/PaperMC/Paper/commit/9e5b47f41b94350675f18514f93cd76ac643ee52"
+      }
+     ],
+     "note": null
+    }
+   }
+  }
+ },
+ {
+  "name": "minecraft, Paper down",
+  "feed": "minecraft",
+  "args": {
+   "version": "26.3",
+   "build": "266"
+  },
+  "upstream": {
+   "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json": {
+    "status": 200,
+    "file": "mc-manifest.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://fill.papermc.io/v3/projects/paper/versions/26.3/builds",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json",
+   "GET https://launchercontent.mojang.com/v2/javaPatchNotes.json"
+  ],
+  "value": {
+   "minecraft": {
+    "latestVersion": "26.4"
+   },
+   "builds": {
+    "running": "266",
+    "builtOn": null,
+    "behind": [],
+    "note": "Could not reach the PaperMC build API."
+   },
+   "update": {
+    "mojangAhead": true,
+    "paperForLatest": {
+     "stable": null,
+     "newest": null
+    },
+    "options": [],
+    "notes": [],
+    "commits": {
+     "running": null,
+     "builtOn": null,
+     "behind": [],
+     "note": null
+    }
+   }
+  }
+ },
+ {
+  "name": "factorio, behind stable",
+  "feed": "factorio",
+  "args": {
+   "installed": "2.1.20"
+  },
+  "upstream": {
+   "https://factorio.com/api/latest-releases": {
+    "status": 200,
+    "file": "fa-latest.json"
+   },
+   "https://updater.factorio.com/get-available-versions": {
+    "status": 200,
+    "file": "fa-graph.json"
+   },
+   "https://factorio.com/blog/rss": {
+    "status": 200,
+    "file": "fa-rss.xml"
+   },
+   "https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0": {
+    "status": 200,
+    "file": "fa-wiki-2.1.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://factorio.com/api/latest-releases",
+   "GET https://updater.factorio.com/get-available-versions",
+   "GET https://factorio.com/blog/rss",
+   "GET https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0"
+  ],
+  "value": {
+   "factorio": {
+    "stable": "2.1.25",
+    "behind": [
+     "2.1.21",
+     "2.1.22",
+     "2.1.23",
+     "2.1.24",
+     "2.1.25"
+    ]
+   },
+   "options": [
+    {
+     "version": "2.1.25"
+    }
+   ],
+   "news": [
+    {
+     "title": "Friday Facts #449 - 2.1 Stable",
+     "url": "https://factorio.com/blog/post/fff-449",
+     "date": "2026-10-23",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #448 - Tuning platforms",
+     "url": "https://factorio.com/blog/post/fff-448",
+     "date": "2026-10-09",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #447 - Factorio that you can touch",
+     "url": "https://factorio.com/blog/post/fff-447",
+     "date": "2026-09-25",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #446 - An ARM and a Frame",
+     "url": "https://factorio.com/blog/post/fff-446",
+     "date": "2026-09-18",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #445 - The Biters Bite Back",
+     "url": "https://factorio.com/blog/post/fff-445",
+     "date": "2026-08-07",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #444 - 2.1 Experimental release",
+     "url": "https://factorio.com/blog/post/fff-444",
+     "date": "2026-06-26",
+     "kind": "fff"
+    }
+   ],
+   "changelog": [
+    {
+     "version": "2.1.25",
+     "date": "16.11.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.25",
+     "sections": [
+      {
+       "name": "Minor Features",
+       "items": [
+        "Added depleted mining drill filter to deconstruction planner.",
+        "Added fluid system contents and flushing functionality to the pipe GUI.",
+        "Added search to the 'Select planet to drop to' GUI.",
+        "{{SA}} Added build sounds and growth sounds for Yumako, Jellystem and Nauvis tree.",
+        "Joining a public game hosted on your own local network now works even on routers without NAT loopback."
+       ]
+      },
+      {
+       "name": "Graphics",
+       "items": [
+        "Changed GUI parametrise icon."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Trying to open the GUI of the already-opened entity in map view no longer makes a 'rejected' noise.",
+        "Updated to SDL 3.4.18.",
+        "Change Mine control to be a little less eager to activate, especially when bound to another conflicting control.",
+        "Rail building when using ghosts (e.g. in remote view or with ghost cursor) defaults to manual rail planning again. Rail planner pathfinding can be toggled with shift.",
+        "The \"Starting RCON interface\" log line now shows the port that was actually bound, so --rcon-port 0 or --rcon-bind ADDRESS:0 can be used to let the system pick a free port.",
+        "Bound UDP sockets now log the address and port they were bound to, so --port 0, --bind ADDRESS:0 and --enable-lua-udp 0 can be used to let the system pick a free port."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed remote item removal marker not being removed from invalid spaces until robots tried to interact with the inventory.",
+        "Fixed entities marked for upgrade losing module requests from future slots when players interacted with them.",
+        "Fixed that some module requests were ignored when super-force-building an assembling machine 3 with 4 modules over an assembling machine 2 with 2 module requests and no recipe.",
+        "Fixed that remote item removal requests of blueprints and other openable items couldn't be cancelled when \"Open item GUI\" and \"Cursor split\" controls shared the same keybind.",
+        "Fixed that undoing a blueprint placement didn't restore module requests of overlapping entities.",
+        "Fixed texture seams in space platform background planet shader which were visible on some graphics driver configurations.",
+        "Fixed space dust and background asteroids rendering seams when graphics driver forced anisotropic filtering.",
+        "Fixed that undoing deconstruction of an entity marked for upgrade didn't restore the ordered upgrade.",
+        "Fixed that pipette didn't use the quality of things marked for upgrade.",
+        "Fixed that upgrading elevated trains above ground level trains could fail."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Changed hidden space connections to be hidden on the space map.",
+        "PipePrototype supports sprite variations: Changed main sprite and frozen sprite into SpriteVariations. Added PipePrototype::random_variation_on_create.",
+        "Added PipePrototype::draw_window.",
+        "Added SplitterPrototype::exchange_input_lines and exchange_output_lines.",
+        "Added draw_selection_counts to SelectionModeData.",
+        "Added BlueprintItemPrototype::draw_collision_indicators.",
+        "Increased tile-effect prototype limit from 32 to 255."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "LuaPlayer::opened supports LuaRecord. on_gui_opened and on_gui_closed provide record when opening records.",
+        "Added LuaGuiElement::opacity read/write for sprite and sprite-button elements.",
+        "Added LuaRecord::prototype, name, shelf_index and record_id read.",
+        "Added LuaRenderObject::sprite_width and sprite_height read/write and the same parameters to LuaRendering::draw_sprite and LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::x_scale and y_scale to return nil when fixed size is given.",
+        "Added LuaRenderObject::animation_frame read/write and the animation_frame parameter to LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::animation_speed writes to keep the animation on its current frame by recalculating animation_offset, allowing animations to be paused and resumed.",
+        "Added LuaSimulation::camera_show_alerts write.",
+        "Added LuaItemPrototype::get_draw_selection_counts().",
+        "Added LuaTransportLine::index read."
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "2.1.24",
+     "date": "27.10.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.24",
+     "sections": [
+      {
+       "name": "Minor Features",
+       "items": [
+        "Restored the fluid pipeline visualization when selecting an entity.",
+        "Added \"show fluid pipeline visualization when selected\" interface setting, enabled by default.",
+        "Added --test-save, --test-scenario, --test-ticks and --test-arg command line options."
+       ]
+      },
+      {
+       "name": "Graphics",
+       "items": [
+        "Tweaked icons of simple coal liquefaction and acid neutralization recipes."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "When holding a wire, only entities connectable with it are selectable.",
+        "Added Quickbar section to interface settings."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed that tiles which changed slightly outside of the screen could draw their old state when they become visible.",
+        "Fixed that some prototype errors would not show the manage mods button.",
+        "Fixed that input and output cargo hatch counts were reversed in tooltips.",
+        "Fixed that clicking the current research button didn't always open the technology GUI to the current research.",
+        "Fixed a crash during sprite loading when a sprite path was invalid and some tile-effect prototypes were partially loaded.",
+        "Fixed that robots would try to insert modules before the machine was able to hold them.",
+        "Fixed that space platforms could get stuck trying to insert modules before the machine was able to hold them.",
+        "Fixed a crash when destroying a locomotive in a simulation while train GUI was open.",
+        "Fixed tips-and-tricks image loading when opening the tip from chat.",
+        "Fixed a crash in map view related to entity invalidation while searching."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "Added LuaBootstrap::finish_test() and LuaBootstrap::test_arg."
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "2.1.23",
+     "date": "20.10.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.23",
+     "sections": [
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed that mobile roboports would not generate no-storage-space alerts.",
+        "Fixed a crash in RGBA-to-RG texture conversion logic when texture compression was disabled.",
+        "Fixed a desync caused by enemy spawners initilisation order and attached units with varying collision masks.",
+        "Fixed a crash when an agricultural tower with void energy source used working visualisation states.",
+        "Fixed that radars and LuaForce::chart() would chart one chunk too far east and south on maps with limited size.",
+        "Fixed that space platform was using the default LUT when it was traveling.",
+        "Fixed that remote view following an entity would not fire the player changed position Lua event.",
+        "Fixed that mining drill status didn't always match the visual status.",
+        "Fixed that inserters could get stuck inserting fuel when using set-recipe with filtered fuel slots.",
+        "Fixed that select from cursor signal did not work in the selector combinator quality transfer GUI."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "Added hide_health_bars parameter to LuaGameScript::take_screenshot."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Added ItemPrototypeFlag \"disable-logistic-overlay\"."
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "2.1.22",
+     "date": "15.10.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.22",
+     "sections": [
+      {
+       "name": "Optimizations",
+       "items": [
+        "Improved turret range overlay performance on high-resolution displays."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed cargo pods spilling items on ground even though they would fit into space platform hub inventory after sorting.",
+        "Fixed selector combinator's quality select switch wrong initial state.",
+        "Fixed equipment sprite not having default GUI flags applied.",
+        "Fixed table sorting clickable area.",
+        "Fixed tutorial level 1 not detecting quickbar was set.",
+        "Fixed a crash when migration removal removes all roboport equipment while personal robots are active.",
+        "Fixed square compression artifacts in lava shader.",
+        "Fixed a crash when drawing mining drill in illegal direction.",
+        "Fixed that heat-fluid-inside boilers would continue to work even if their input pipeline was overextended."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Split WaterTileEffectParameters::textures to noise_textures and image_textures.",
+        "Removed WaterTileEffectParameters::texture_variations_rows/columns and secondary_texture_variations_rows/columns. The numbers are now derived from image_textures dimensions.",
+        "Added selection tool preselection events: on_player_start_selected_area, on_player_change_selected_area, and on_player_cancel_selected_area.",
+        "Added SelectionToolPrototype::send_pre_selection_events bool to enable preselection events for that specific tool.",
+        "Added `selection_mode`, `position`, and `cursor_position` properties to area selection and preselection events.",
+        "Added BoilerPrototype::minimum_input_temperature and maximum_input_temperature.",
+        "Added FluidEnergySource::minimum_input_temperature and maximum_input_temperature.",
+        "Added FusionGeneratorPrototype::minimum_input_temperature and maximum_input_temperature.",
+        "Added FusionReactorPrototype::minimum_input_temperature and maximum_input_temperature.",
+        "Added GeneratorPrototype::minimum_input_temperature and maximum_input_temperature."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "Added LuaEntityPrototype::minimum_input_temperature, maximum_input_temperature, minimum_fuel_temperature, maximum_fuel_temperature, minimum_oxidizer_temperature, and maximum_oxidizer_temperature reads.",
+        "Added LuaFluidEnergySourcePrototype::minimum_input_temperature and maximum_input_temperature reads.",
+        "LuaFluidEnergySourcePrototype::maximum_temperature read will return nil instead of zero when the maximum temperature is unspecified.",
+        "LuaEntity::set_fluid_filter, get_fluid_filter, and get_fluid_segment_filter now return/take a FluidID instead of a FluidFilter."
+       ]
+      }
+     ],
+     "truncated": true
+    },
+    {
+     "version": "2.1.21",
+     "date": "06.10.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.21",
+     "sections": [
+      {
+       "name": "Minor Features",
+       "items": [
+        "Added index comparator to selector combinator. Allows for selection of N highest or N lowest signals.",
+        "{{SA}} Added \"quality select\" mode to selector combinator.",
+        "Added \"Read launched\" option to rocket silo's control behavior.",
+        "Added \"Read empty slots\" option to container's, logistic container's and cargo landing pad's control behavior.",
+        "{{SA}} Added \"Read empty slots\" option to space platform hub's control behavior.",
+        "Added quick pipette: pressing key related to empty quickbar slot will invoke pipette and set the slot with the pipette result."
+       ]
+      },
+      {
+       "name": "Balancing",
+       "items": [
+        "{{SA}} Retuned asteroid damage.",
+        "{{SA}} Adjusted space platform drag to be based on weight rather than width."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Adjusted working sounds for assembling machines."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed music resuming when it shouldn't while in game menu.",
+        "Fixed a crash when using async saving and closing the game.",
+        "Fixed a deadlock when using async saving and quitting to the main menu.",
+        "Fixed a crash when using async saving and leaving a multiplayer game.",
+        "Fixed a crash related to fusion reactors removed due to migration.",
+        "Fixed combinator description was not updated in open gui when changed by script.",
+        "Fixed that logistic networks with no logistic robots accepted automated rocket requests from space platforms.",
+        "Fixed requests satisfied refused pipetted items when space platform has requests set by circuit network.",
+        "Fixed possible furnace input tooltip could list same item multiple times.",
+        "Fixed decider combinator gui would highlight conditions and outputs when hovered signal was not a valid signal-each substitute due to all instances of signal-each in conditions being 0."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Added checks for FluidWagonPrototype's offset_when members to not produce unwanted behaviour.",
+        "Added CraftingMachinePrototype::animation_random_start_frame.",
+        "Added ProxyContainerPrototype::direction_count. Changed ProxyContainerPrototype::circuit_connector into an array.",
+        "Added NightVisionEquipmentPrototype::sunglasses.",
+        "Specifying a BoilerPrototype::target_temperature which is outside of the allowed temperature range of the output fluid will cause a prototype error."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "Added TechnologyModifier::hidden read.",
+        "LuaPlanet::associate_surface now works for planets that require heating.",
+        "Boiler fluid filters can no longer be adjusted at runtime.",
+        "Renamed LuaEntityPrototype::building_grid_bit_shift to build_grid_size to match the prototype stage name.",
+        "Added LuaGameScript::player_death_notifications_enabled and space_platform_death_notifications_enabled.",
+        "Added LuaEntity::get_signals_changed()."
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "factorio, on stable",
+  "feed": "factorio",
+  "args": {
+   "installed": "2.1.25"
+  },
+  "upstream": {
+   "https://factorio.com/api/latest-releases": {
+    "status": 200,
+    "file": "fa-latest.json"
+   },
+   "https://updater.factorio.com/get-available-versions": {
+    "status": 200,
+    "file": "fa-graph.json"
+   },
+   "https://factorio.com/blog/rss": {
+    "status": 200,
+    "file": "fa-rss.xml"
+   },
+   "https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0": {
+    "status": 200,
+    "file": "fa-wiki-2.1.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://factorio.com/api/latest-releases",
+   "GET https://updater.factorio.com/get-available-versions",
+   "GET https://factorio.com/blog/rss",
+   "GET https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0"
+  ],
+  "value": {
+   "factorio": {
+    "stable": "2.1.25",
+    "behind": []
+   },
+   "options": [],
+   "news": [
+    {
+     "title": "Friday Facts #449 - 2.1 Stable",
+     "url": "https://factorio.com/blog/post/fff-449",
+     "date": "2026-10-23",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #448 - Tuning platforms",
+     "url": "https://factorio.com/blog/post/fff-448",
+     "date": "2026-10-09",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #447 - Factorio that you can touch",
+     "url": "https://factorio.com/blog/post/fff-447",
+     "date": "2026-09-25",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #446 - An ARM and a Frame",
+     "url": "https://factorio.com/blog/post/fff-446",
+     "date": "2026-09-18",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #445 - The Biters Bite Back",
+     "url": "https://factorio.com/blog/post/fff-445",
+     "date": "2026-08-07",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #444 - 2.1 Experimental release",
+     "url": "https://factorio.com/blog/post/fff-444",
+     "date": "2026-06-26",
+     "kind": "fff"
+    }
+   ],
+   "changelog": [
+    {
+     "version": "2.1.25",
+     "date": "16.11.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.25",
+     "sections": [
+      {
+       "name": "Minor Features",
+       "items": [
+        "Added depleted mining drill filter to deconstruction planner.",
+        "Added fluid system contents and flushing functionality to the pipe GUI.",
+        "Added search to the 'Select planet to drop to' GUI.",
+        "{{SA}} Added build sounds and growth sounds for Yumako, Jellystem and Nauvis tree.",
+        "Joining a public game hosted on your own local network now works even on routers without NAT loopback."
+       ]
+      },
+      {
+       "name": "Graphics",
+       "items": [
+        "Changed GUI parametrise icon."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Trying to open the GUI of the already-opened entity in map view no longer makes a 'rejected' noise.",
+        "Updated to SDL 3.4.18.",
+        "Change Mine control to be a little less eager to activate, especially when bound to another conflicting control.",
+        "Rail building when using ghosts (e.g. in remote view or with ghost cursor) defaults to manual rail planning again. Rail planner pathfinding can be toggled with shift.",
+        "The \"Starting RCON interface\" log line now shows the port that was actually bound, so --rcon-port 0 or --rcon-bind ADDRESS:0 can be used to let the system pick a free port.",
+        "Bound UDP sockets now log the address and port they were bound to, so --port 0, --bind ADDRESS:0 and --enable-lua-udp 0 can be used to let the system pick a free port."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed remote item removal marker not being removed from invalid spaces until robots tried to interact with the inventory.",
+        "Fixed entities marked for upgrade losing module requests from future slots when players interacted with them.",
+        "Fixed that some module requests were ignored when super-force-building an assembling machine 3 with 4 modules over an assembling machine 2 with 2 module requests and no recipe.",
+        "Fixed that remote item removal requests of blueprints and other openable items couldn't be cancelled when \"Open item GUI\" and \"Cursor split\" controls shared the same keybind.",
+        "Fixed that undoing a blueprint placement didn't restore module requests of overlapping entities.",
+        "Fixed texture seams in space platform background planet shader which were visible on some graphics driver configurations.",
+        "Fixed space dust and background asteroids rendering seams when graphics driver forced anisotropic filtering.",
+        "Fixed that undoing deconstruction of an entity marked for upgrade didn't restore the ordered upgrade.",
+        "Fixed that pipette didn't use the quality of things marked for upgrade.",
+        "Fixed that upgrading elevated trains above ground level trains could fail."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Changed hidden space connections to be hidden on the space map.",
+        "PipePrototype supports sprite variations: Changed main sprite and frozen sprite into SpriteVariations. Added PipePrototype::random_variation_on_create.",
+        "Added PipePrototype::draw_window.",
+        "Added SplitterPrototype::exchange_input_lines and exchange_output_lines.",
+        "Added draw_selection_counts to SelectionModeData.",
+        "Added BlueprintItemPrototype::draw_collision_indicators.",
+        "Increased tile-effect prototype limit from 32 to 255."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "LuaPlayer::opened supports LuaRecord. on_gui_opened and on_gui_closed provide record when opening records.",
+        "Added LuaGuiElement::opacity read/write for sprite and sprite-button elements.",
+        "Added LuaRecord::prototype, name, shelf_index and record_id read.",
+        "Added LuaRenderObject::sprite_width and sprite_height read/write and the same parameters to LuaRendering::draw_sprite and LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::x_scale and y_scale to return nil when fixed size is given.",
+        "Added LuaRenderObject::animation_frame read/write and the animation_frame parameter to LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::animation_speed writes to keep the animation on its current frame by recalculating animation_offset, allowing animations to be paused and resumed.",
+        "Added LuaSimulation::camera_show_alerts write.",
+        "Added LuaItemPrototype::get_draw_selection_counts().",
+        "Added LuaTransportLine::index read."
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "factorio, wiki and feed down",
+  "feed": "factorio",
+  "args": {
+   "installed": "2.1.20"
+  },
+  "upstream": {
+   "https://factorio.com/api/latest-releases": {
+    "status": 200,
+    "file": "fa-latest.json"
+   },
+   "https://updater.factorio.com/get-available-versions": {
+    "status": 200,
+    "file": "fa-graph.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://factorio.com/api/latest-releases",
+   "GET https://updater.factorio.com/get-available-versions",
+   "GET https://factorio.com/blog/rss",
+   "GET https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0"
+  ],
+  "value": {
+   "factorio": {
+    "stable": "2.1.25",
+    "behind": [
+     "2.1.21",
+     "2.1.22",
+     "2.1.23",
+     "2.1.24",
+     "2.1.25"
+    ]
+   },
+   "options": [
+    {
+     "version": "2.1.25"
+    }
+   ],
+   "news": [],
+   "changelog": []
+  }
+ },
+ {
+  "name": "factorio, no graph",
+  "feed": "factorio",
+  "args": {
+   "installed": "2.1.20"
+  },
+  "upstream": {
+   "https://factorio.com/api/latest-releases": {
+    "status": 200,
+    "file": "fa-latest.json"
+   },
+   "https://updater.factorio.com/get-available-versions": {
+    "status": 503,
+    "body": ""
+   },
+   "https://factorio.com/blog/rss": {
+    "status": 200,
+    "file": "fa-rss.xml"
+   },
+   "https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0": {
+    "status": 200,
+    "file": "fa-wiki-2.1.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://factorio.com/api/latest-releases",
+   "GET https://updater.factorio.com/get-available-versions",
+   "GET https://factorio.com/blog/rss",
+   "GET https://wiki.factorio.com/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Version_history%2F2.1.0"
+  ],
+  "value": {
+   "factorio": {
+    "stable": "2.1.25",
+    "behind": [
+     "2.1.25"
+    ]
+   },
+   "options": [
+    {
+     "version": "2.1.25"
+    }
+   ],
+   "news": [
+    {
+     "title": "Friday Facts #449 - 2.1 Stable",
+     "url": "https://factorio.com/blog/post/fff-449",
+     "date": "2026-10-23",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #448 - Tuning platforms",
+     "url": "https://factorio.com/blog/post/fff-448",
+     "date": "2026-10-09",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #447 - Factorio that you can touch",
+     "url": "https://factorio.com/blog/post/fff-447",
+     "date": "2026-09-25",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #446 - An ARM and a Frame",
+     "url": "https://factorio.com/blog/post/fff-446",
+     "date": "2026-09-18",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #445 - The Biters Bite Back",
+     "url": "https://factorio.com/blog/post/fff-445",
+     "date": "2026-08-07",
+     "kind": "fff"
+    },
+    {
+     "title": "Friday Facts #444 - 2.1 Experimental release",
+     "url": "https://factorio.com/blog/post/fff-444",
+     "date": "2026-06-26",
+     "kind": "fff"
+    }
+   ],
+   "changelog": [
+    {
+     "version": "2.1.25",
+     "date": "16.11.2026",
+     "url": "https://wiki.factorio.com/Version_history/2.1.0#2.1.25",
+     "sections": [
+      {
+       "name": "Minor Features",
+       "items": [
+        "Added depleted mining drill filter to deconstruction planner.",
+        "Added fluid system contents and flushing functionality to the pipe GUI.",
+        "Added search to the 'Select planet to drop to' GUI.",
+        "{{SA}} Added build sounds and growth sounds for Yumako, Jellystem and Nauvis tree.",
+        "Joining a public game hosted on your own local network now works even on routers without NAT loopback."
+       ]
+      },
+      {
+       "name": "Graphics",
+       "items": [
+        "Changed GUI parametrise icon."
+       ]
+      },
+      {
+       "name": "Changes",
+       "items": [
+        "Trying to open the GUI of the already-opened entity in map view no longer makes a 'rejected' noise.",
+        "Updated to SDL 3.4.18.",
+        "Change Mine control to be a little less eager to activate, especially when bound to another conflicting control.",
+        "Rail building when using ghosts (e.g. in remote view or with ghost cursor) defaults to manual rail planning again. Rail planner pathfinding can be toggled with shift.",
+        "The \"Starting RCON interface\" log line now shows the port that was actually bound, so --rcon-port 0 or --rcon-bind ADDRESS:0 can be used to let the system pick a free port.",
+        "Bound UDP sockets now log the address and port they were bound to, so --port 0, --bind ADDRESS:0 and --enable-lua-udp 0 can be used to let the system pick a free port."
+       ]
+      },
+      {
+       "name": "Bugfixes",
+       "items": [
+        "Fixed remote item removal marker not being removed from invalid spaces until robots tried to interact with the inventory.",
+        "Fixed entities marked for upgrade losing module requests from future slots when players interacted with them.",
+        "Fixed that some module requests were ignored when super-force-building an assembling machine 3 with 4 modules over an assembling machine 2 with 2 module requests and no recipe.",
+        "Fixed that remote item removal requests of blueprints and other openable items couldn't be cancelled when \"Open item GUI\" and \"Cursor split\" controls shared the same keybind.",
+        "Fixed that undoing a blueprint placement didn't restore module requests of overlapping entities.",
+        "Fixed texture seams in space platform background planet shader which were visible on some graphics driver configurations.",
+        "Fixed space dust and background asteroids rendering seams when graphics driver forced anisotropic filtering.",
+        "Fixed that undoing deconstruction of an entity marked for upgrade didn't restore the ordered upgrade.",
+        "Fixed that pipette didn't use the quality of things marked for upgrade.",
+        "Fixed that upgrading elevated trains above ground level trains could fail."
+       ]
+      },
+      {
+       "name": "Modding",
+       "items": [
+        "Changed hidden space connections to be hidden on the space map.",
+        "PipePrototype supports sprite variations: Changed main sprite and frozen sprite into SpriteVariations. Added PipePrototype::random_variation_on_create.",
+        "Added PipePrototype::draw_window.",
+        "Added SplitterPrototype::exchange_input_lines and exchange_output_lines.",
+        "Added draw_selection_counts to SelectionModeData.",
+        "Added BlueprintItemPrototype::draw_collision_indicators.",
+        "Increased tile-effect prototype limit from 32 to 255."
+       ]
+      },
+      {
+       "name": "Scripting",
+       "items": [
+        "LuaPlayer::opened supports LuaRecord. on_gui_opened and on_gui_closed provide record when opening records.",
+        "Added LuaGuiElement::opacity read/write for sprite and sprite-button elements.",
+        "Added LuaRecord::prototype, name, shelf_index and record_id read.",
+        "Added LuaRenderObject::sprite_width and sprite_height read/write and the same parameters to LuaRendering::draw_sprite and LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::x_scale and y_scale to return nil when fixed size is given.",
+        "Added LuaRenderObject::animation_frame read/write and the animation_frame parameter to LuaRendering::draw_animation.",
+        "Changed LuaRenderObject::animation_speed writes to keep the animation on its current frame by recalculating animation_offset, allowing animations to be paused and resumed.",
+        "Added LuaSimulation::camera_show_alerts write.",
+        "Added LuaItemPrototype::get_draw_selection_counts().",
+        "Added LuaTransportLine::index read."
+       ]
+      }
+     ],
+     "truncated": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "registration, about.me",
+  "feed": "registration",
+  "args": {
+   "domain": "about.me"
+  },
+  "upstream": {
+   "https://rdap.identitydigital.services/rdap/domain/about.me": {
+    "status": 200,
+    "file": "rdap.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://rdap.identitydigital.services/rdap/domain/about.me"
+  ],
+  "value": {
+   "registrar": "NameCheap, Inc.",
+   "registrarUrl": "https://rdap.namecheap.com/",
+   "expiresIn": 232426382.072,
+   "expiresOn": "2034-04-29",
+   "registeredAgo": 588028017.928,
+   "changedAgo": 10989313.466,
+   "status": [
+    "client transfer prohibited"
+   ],
+   "signed": false,
+   "nameservers": [
+    "matteo.ns.cloudflare.com",
+    "nola.ns.cloudflare.com"
+   ],
+   "note": null
+  }
+ },
+ {
+  "name": "registration, down",
+  "feed": "registration",
+  "args": {
+   "domain": "about.me"
+  },
+  "upstream": {
+   "https://rdap.identitydigital.services/rdap/domain/about.me": {
+    "status": 503,
+    "body": ""
+   }
+  },
+  "divergence": null,
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://rdap.identitydigital.services/rdap/domain/about.me"
+  ],
+  "value": {
+   "registrar": null,
+   "registrarUrl": null,
+   "expiresIn": null,
+   "expiresOn": null,
+   "registeredAgo": null,
+   "changedAgo": null,
+   "status": [],
+   "signed": null,
+   "nameservers": [],
+   "note": "The registry’s RDAP service did not answer."
+  }
+ }
+]

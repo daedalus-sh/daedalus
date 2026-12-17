@@ -136,9 +136,16 @@ pub fn minecraft(
     let manifest: Value = read(&mut fetch, MANIFEST)?;
     let latest = manifest["latest"]["release"].as_str()?;
     let newest = version(latest)?;
-    let project: Value = read(&mut fetch, PAPER)?;
+    // Paper's index down still leaves the pin's own list and Mojang's notes,
+    // as Node answers them: no newer game builds, and partial.
+    let project: Option<Value> = read(&mut fetch, PAPER);
     let mut versions = BTreeMap::new();
-    for series in project["versions"].as_object()?.values() {
+    let empty = serde_json::Map::new();
+    let index = match &project {
+        Some(p) => p["versions"].as_object()?,
+        None => &empty,
+    };
+    for series in index.values() {
         for entry in series.as_array()? {
             let v = entry.as_str()?;
             if let Some(n) = version(v).filter(|n| *n > pinned) {
@@ -149,7 +156,7 @@ pub fn minecraft(
         }
     }
     // Do not turn a stale pin or a malformed index into unlimited fan-out.
-    let mut partial = versions.len() > 8;
+    let mut partial = project.is_none() || versions.len() > 8;
     let mut latest_stable = None;
     let mut latest_build = None;
     let mut stable = Vec::new();

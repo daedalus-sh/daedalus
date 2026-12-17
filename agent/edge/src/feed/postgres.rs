@@ -127,7 +127,7 @@ fn notes(version: &str, url: &str, body: &[u8]) -> Option<(Value, bool)> {
     ))
 }
 
-fn gap(reported: &str, mut fetch: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Value> {
+pub(super) fn gap(reported: &str, mut fetch: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Value> {
     let (major, running) = installed(reported)?;
     let installed = format!("{major}.{running}");
     let unknown = |note: &str| json!({"installed":installed,"latest":null,"behind":[],"releases":[],"note":note,"partial":true});

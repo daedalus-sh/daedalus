@@ -28,6 +28,7 @@ mod nixos;
 mod swr;
 #[cfg(test)]
 mod tests;
+mod vendors;
 use swr::Swr;
 
 pub const SOCKET: &str = "/run/feeds/feed.sock";
@@ -47,36 +48,72 @@ const NIXOS_TTL: u64 = 60 * 60;
 const NIXOS_RETRY: u64 = 5 * 60;
 const STALE: u64 = 24 * 60 * 60;
 
+/// Who the reader may ask: each provider's fixed hosts, https only, and its
+/// hourly allowance. A provider is one organisation's service, so its hosts
+/// share one allowance and one pause.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Provider {
     GitHub,
     Garage,
     Calendar,
     Raw,
+    Postgres,
+    Paper,
+    Mojang,
+    Wube,
+    Chrome,
+    Edge,
+    Registry,
 }
 impl Provider {
-    const ALL: [Self; 4] = [Self::GitHub, Self::Garage, Self::Calendar, Self::Raw];
-    fn host(self) -> &'static str {
+    const ALL: [Self; 11] = [
+        Self::GitHub,
+        Self::Garage,
+        Self::Calendar,
+        Self::Raw,
+        Self::Postgres,
+        Self::Paper,
+        Self::Mojang,
+        Self::Wube,
+        Self::Chrome,
+        Self::Edge,
+        Self::Registry,
+    ];
+    fn hosts(self) -> &'static [&'static str] {
         match self {
-            Self::GitHub => "api.github.com",
-            Self::Garage => "git.deuxfleurs.fr",
-            Self::Calendar => "endoflife.date",
-            Self::Raw => "raw.githubusercontent.com",
+            Self::GitHub => &["api.github.com"],
+            Self::Garage => &["git.deuxfleurs.fr"],
+            Self::Calendar => &["endoflife.date"],
+            Self::Raw => &["raw.githubusercontent.com"],
+            Self::Postgres => &["www.postgresql.org"],
+            Self::Paper => &["fill.papermc.io"],
+            Self::Mojang => &["launchermeta.mojang.com", "launchercontent.mojang.com"],
+            Self::Wube => &["factorio.com", "updater.factorio.com", "wiki.factorio.com"],
+            Self::Chrome => &["versionhistory.googleapis.com"],
+            Self::Edge => &["edgeupdates.microsoft.com"],
+            Self::Registry => &["rdap.identitydigital.services"],
         }
     }
-    /// Requests an hour. GitHub's anonymous limit is 60 per address.
+    /// Requests an hour. GitHub's anonymous limit is 60 per address; the
+    /// vendors publish none, so theirs are a few cold reads of their tab:
+    /// PostgreSQL's is five requests, Minecraft's up to fourteen, Factorio's
+    /// up to seven.
     fn hourly(self) -> u32 {
         match self {
             Self::GitHub => 50,
-            Self::Calendar => 30,
+            Self::Calendar | Self::Postgres | Self::Mojang | Self::Wube => 30,
+            Self::Paper => 60,
+            Self::Chrome | Self::Edge => 20,
+            Self::Registry => 10,
             Self::Garage | Self::Raw => 60,
         }
     }
     fn of(url: &str) -> Option<Self> {
         let rest = url.strip_prefix("https://")?;
         Self::ALL.into_iter().find(|p| {
-            rest.strip_prefix(p.host())
-                .is_some_and(|r| r.starts_with('/'))
+            p.hosts()
+                .iter()
+                .any(|host| rest.strip_prefix(host).is_some_and(|r| r.starts_with('/')))
         })
     }
 }
@@ -118,13 +155,14 @@ pub(super) struct Live {
     wall: Wall,
     inventory: BTreeMap<String, Source>,
     curated: BTreeMap<String, Source>,
-    allowance: Mutex<[Allowance; 4]>,
+    allowance: Mutex<[Allowance; Provider::ALL.len()]>,
     releases: Swr<Vec<Release>>,
     compares: Swr<gap::Comparison>,
     cycles: Swr<Vec<daedalus_queries::release::wire::NixosCycle>>,
     heads: Swr<daedalus_queries::release::wire::Head>,
     newer: Swr<u64>,
     manuals: Swr<(Vec<Section>, bool)>,
+    vendors: vendors::Caches,
 }
 
 fn epoch() -> u64 {
@@ -148,6 +186,7 @@ impl Live {
             heads: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
             newer: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 64),
             manuals: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
+            vendors: vendors::Caches::new(),
         })
     }
 
@@ -204,6 +243,7 @@ impl Live {
         let reply = match serde_json::from_slice::<Request>(request).ok()? {
             Request::Notes(query) => serde_json::to_vec(&self.notes(&query).ok()?),
             Request::Nixos(query) => serde_json::to_vec(&self.nixos(&query).ok()?),
+            Request::Vendor(query) => serde_json::to_vec(&self.vendor(&query).ok()?),
         }
         .ok()?;
         (reply.len() <= MAX_REPLY).then_some(reply)

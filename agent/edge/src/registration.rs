@@ -18,7 +18,7 @@ fn label(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-fn endpoint(domain: &str) -> Option<String> {
+pub(crate) fn endpoint(domain: &str) -> Option<String> {
     let (name, suffix) = domain.split_once('.')?;
     (suffix.eq_ignore_ascii_case("me") && label(name))
         .then(|| format!("{REGISTRY}/{}", domain.to_ascii_lowercase()))
@@ -111,7 +111,7 @@ fn name(entity: &Entity) -> Option<&str> {
 
 // Apply one clock to the whole response. expiresOn must use the controller's
 // local day, not the reader container's timezone. The standalone check uses UTC.
-fn project(
+pub(crate) fn project(
     domain: &str,
     bytes: &[u8],
     now_ms: i64,

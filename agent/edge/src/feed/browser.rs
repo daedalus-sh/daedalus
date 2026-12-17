@@ -117,21 +117,47 @@ impl Browser {
         {
             return None;
         }
-        let published = date
-            .and_then(Value::as_str)
-            .filter(|s| s.len() <= 64 && chrono::DateTime::parse_from_rfc3339(s).is_ok());
+        let published = date.and_then(Value::as_str).filter(|s| {
+            // Edge publishes its times without a zone; Node passes them on as given.
+            s.len() <= 64
+                && (chrono::DateTime::parse_from_rfc3339(s).is_ok()
+                    || chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").is_ok())
+        });
         Some((version, published))
     }
 
-    fn fetch(&self) -> Result<Value, Failure> {
+    fn request(&self) -> String {
         let mut url = self.source();
         if matches!(self, Self::Chrome(_)) {
             url.push_str("?pageSize=1");
         }
-        let (response, _, _) = get(&url, Duration::from_secs(6))?;
+        url
+    }
+
+    fn fetch(&self) -> Result<Value, Failure> {
+        let (response, _, _) = get(&self.request(), Duration::from_secs(6))?;
         let bytes = bounded(response.into_reader())?;
         serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)
     }
+}
+
+/// `browserLatest(kinds, os, arch)` for the live reader: one row per
+/// supported feed, in first-asked order, each read through `fetch`.
+pub(super) fn latest(
+    os: &str,
+    arch: &str,
+    kinds: &[String],
+    mut fetch: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> Value {
+    Value::Array(
+        sources(os, arch, kinds)
+            .iter()
+            .map(|r| {
+                let body = fetch(&r.request()).and_then(|b| serde_json::from_slice(&b).ok());
+                r.row(body.as_ref())
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn check(args: &[String]) -> io::Result<()> {
