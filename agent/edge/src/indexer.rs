@@ -4,7 +4,8 @@ use super::outbound::{indexer, IndexerRead};
 use std::{
     io::{self, Read},
     net::SocketAddrV4,
-    time::Duration,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -43,12 +44,19 @@ fn config() -> io::Result<(SocketAddrV4, String)> {
     Ok((addr, key))
 }
 
+// A single slot per immutable peer and key. Only validated, projected
+// bytes survive. A short lifetime covers adjacent polls too.
+#[derive(Default)]
+struct Batch(tokio::sync::Mutex<Option<(Instant, Arc<[u8]>)>>);
+
 pub(super) fn daemon() -> io::Result<()> {
     let (addr, key) = config()?;
-    let key = std::sync::Arc::new(key);
+    let key = Arc::new(key);
+    let batch = Arc::new(Batch::default());
     super::listener::listen(SOCKET, 2, Duration::from_secs(5), move |client| {
         let key = key.clone();
-        async move { serve(client, addr, &key).await }
+        let batch = batch.clone();
+        async move { serve(client, addr, &key, batch).await }
     })
 }
 
@@ -60,7 +68,7 @@ pub(super) fn run() -> io::Result<()> {
         .block_on(async {
             timeout(Duration::from_secs(5), async {
                 let client = UnixStream::connect(SOCKET).await?;
-                serve(client, addr, &key).await
+                serve(client, addr, &key, Arc::default()).await
             })
             .await
             .map_err(|_| io::ErrorKind::TimedOut)?
@@ -74,13 +82,26 @@ enum ReadRequest {
     Prowlarr {},
 }
 
-async fn serve(mut client: UnixStream, addr: SocketAddrV4, key: &str) -> io::Result<()> {
+async fn serve(
+    mut client: UnixStream,
+    addr: SocketAddrV4,
+    key: &str,
+    batch: Arc<Batch>,
+) -> io::Result<()> {
     let mut frame = [0; 128];
     let size = client.read_u8().await? as usize;
     let data = frame.get_mut(..size).ok_or(io::ErrorKind::InvalidInput)?;
     client.read_exact(data).await?;
     let _: ReadRequest = serde_json::from_slice(data).map_err(|_| io::ErrorKind::InvalidInput)?;
+
     let load = async {
+        let mut slot = batch.0.lock().await;
+        if let Some((completed, reply)) = slot.as_ref() {
+            if completed.elapsed() < Duration::from_secs(2) {
+                return Ok(reply.clone());
+            }
+        }
+        *slot = None;
         use IndexerRead::*;
         let read = |op| async move {
             timeout(Duration::from_secs(2), indexer(addr, key, op))
@@ -103,6 +124,8 @@ async fn serve(mut client: UnixStream, addr: SocketAddrV4, key: &str) -> io::Res
         {
             return Err(io::ErrorKind::InvalidData);
         }
+        let reply: Arc<[u8]> = reply.into();
+        *slot = Some((Instant::now(), reply.clone()));
         Ok(reply)
     };
     let reply = tokio::select! {
@@ -138,10 +161,11 @@ mod tests {
     async fn start(
         listener: &TcpListener,
         op: &str,
+        batch: Arc<Batch>,
     ) -> (UnixStream, tokio::task::JoinHandle<io::Result<()>>) {
         let addr = listener.local_addr().unwrap().to_string().parse().unwrap();
         let (mut reader, sock) = UnixStream::pair().unwrap();
-        let task = tokio::spawn(serve(sock, addr, DUMMY));
+        let task = tokio::spawn(serve(sock, addr, DUMMY, batch));
         reader.write_u8(op.len() as u8).await.unwrap();
         reader.write_all(op.as_bytes()).await.unwrap();
         (reader, task)
@@ -153,7 +177,7 @@ mod tests {
             r#"{"operation":"media.indexer.prowlarr.v1","port":443}"#,
             r#"{"operation":"other"}"#,
         ] {
-            let (_reader, task) = start(&listener, op).await;
+            let (_reader, task) = start(&listener, op, Arc::default()).await;
             assert_eq!(
                 task.await.unwrap().unwrap_err().kind(),
                 io::ErrorKind::InvalidInput
@@ -166,7 +190,7 @@ mod tests {
     #[tokio::test]
     async fn disconnect_cancels_every_slow_provider() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (reader, task) = start(&listener, OP).await;
+        let (reader, task) = start(&listener, OP, Arc::default()).await;
         let mut sockets = Vec::new();
         for _ in 0..4 {
             let (sock, _) = timeout(Duration::from_secs(1), listener.accept())
@@ -195,6 +219,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn overlapping_reads_share_one_projection_then_refresh() {
+        timeout(Duration::from_secs(2), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let batch = Arc::<Batch>::default();
+            let (mut a, first) = start(&listener, OP, batch.clone()).await;
+            let (mut b, second) = start(&listener, OP, batch.clone()).await;
+            for _ in 0..4 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                }
+                socket
+                    .write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n")
+                    .await
+                    .unwrap();
+            }
+            first.await.unwrap().unwrap();
+            second.await.unwrap().unwrap();
+            let (mut left, mut right) = (Vec::new(), Vec::new());
+            a.read_to_end(&mut left).await.unwrap();
+            b.read_to_end(&mut right).await.unwrap();
+            assert!(!left.is_empty());
+            assert_eq!(left, right);
+            assert!(timeout(Duration::from_millis(30), listener.accept())
+                .await
+                .is_err());
+            let (mut cached, hit) = start(&listener, OP, batch.clone()).await;
+            hit.await.unwrap().unwrap();
+            let mut bytes = Vec::new();
+            cached.read_to_end(&mut bytes).await.unwrap();
+            assert_eq!(bytes, left);
+            batch.0.lock().await.as_mut().unwrap().0 -= Duration::from_secs(2);
+            let (reader, next) = start(&listener, OP, batch).await;
+            let _live = listener.accept().await.unwrap();
+            drop(reader);
+            assert!(next.await.unwrap().is_err());
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
     async fn refuse_oversized_response() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string().parse().unwrap();
@@ -219,7 +286,7 @@ mod tests {
     async fn bounded_authenticated_reads() {
         for echo in [false, true] {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let (mut reader, task) = start(&listener, OP).await;
+            let (mut reader, task) = start(&listener, OP, Arc::default()).await;
             let mut paths = std::collections::BTreeSet::new();
             for _ in 0..4 {
                 let (mut sock, _) = timeout(Duration::from_secs(1), listener.accept())
