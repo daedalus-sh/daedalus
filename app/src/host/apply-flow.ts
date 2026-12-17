@@ -427,10 +427,13 @@ export async function applyPreview(ctx: Pick<Ctx, 'controller'>): Promise<{
   /** Why a new Apply would be refused right now, or null. */
   blocked: string | null
 }> {
-  const [{ changed, site }, blocker] = await Promise.all([currentChanges(), gate.blocked({ ctx })])
+  const [{ changed, site, nodesFile }, blocker] = await Promise.all([
+    currentChanges(),
+    gate.blocked({ ctx }),
+  ])
   return {
     changed,
     site: [...site.changes],
-    blocked: blocker?.reason ?? null,
+    blocked: blocker?.reason ?? (nodesFile.text === null ? nodesFile.fields.join(' ') : null),
   }
 }

@@ -123,23 +123,27 @@ function idOf(outcome: ApplyOutcome): string {
 
 describe('an apply', () => {
   it('distinguishes an unreadable machine file from a first Apply', async () => {
-    const { runApply } = await flow()
+    const { applyPreview, runApply } = await flow()
     await mkdir(join(site, 'nodes.json'))
+    expect((await applyPreview(ctx)).blocked).toContain('Cannot read nodes.json')
     expect(await runApply(ctx, 'santiago')).toMatchObject({ ok: false, code: 'unavailable' })
     expect(started).toEqual([])
   })
   it.each(['{', '{"schemaVersion":2,"nodes":[]}', '{"schemaVersion":1,"nodes":[null]}'])(
     'refuses to overwrite incompatible machine data (%s) even for an app change',
     async (contents) => {
-      const { runApply, nodesChange } = await flow()
+      const { applyPreview, runApply, nodesChange } = await flow()
       await writeFile(join(site, 'nodes.json'), contents)
+      expect((await applyPreview(ctx)).blocked).toContain('Invalid or unsupported nodes.json')
       expect(await runApply(ctx, 'santiago')).toMatchObject({ ok: false, code: 'unavailable' })
       expect(started).toEqual([])
       expect((await nodesChange()).fields.join(' ')).toContain('nodes.json')
     },
   )
   it('starts the root helper’s apply with the rendered files and what to record', async () => {
-    const { runApply } = await flow()
+    const { applyPreview, runApply } = await flow()
+    expect((await applyPreview(ctx)).blocked).toBeNull()
+    expect(started).toEqual([])
     expect(idOf(await runApply(ctx, 'santiago'))).toBe('r1')
     expect(started[0]?.slice(0, 2)).toEqual(['apply', {}])
     const p = payload(0)
@@ -156,7 +160,9 @@ describe('an apply', () => {
 describe('an apply the host is already running', () => {
   it('is refused, and asks the helper nothing', async () => {
     await hostStatus({ id: 'abc', state: 'running', phase: 'rebuilding' })
-    const { runApply } = await flow()
+    await mkdir(join(site, 'nodes.json'))
+    const { applyPreview, runApply } = await flow()
+    expect((await applyPreview(ctx)).blocked).toBe('an apply is already running (rebuilding)')
 
     expect(await runApply(ctx, 'santiago')).toEqual({
       ok: false,
