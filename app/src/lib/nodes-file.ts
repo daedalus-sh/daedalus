@@ -14,7 +14,11 @@ import { arrayOf, type Decoder, decode, int, obj, optional, recordOf, str } from
 // gives the lease the name (host/dhcp-hosts.ts writes the line that does),
 // so `<name>.<lan domain>` follows the machine wherever the pool puts it.
 //
-// Rendered by an Apply like apps.json (host/apply-flow.ts), read back by
+// Rendered by an Apply like apps.json (host/apply-flow.ts), or, with the
+// controller as its writer, by the controller from the same rows on every
+// change (host/nodes-file-sync.ts, agent controller-core nodes_file, which
+// must resolve exactly as nodesForFile does: its parity fixture runs this
+// code). Read back by
 // platform/site.nix as `fleet.nodes`; example-host/site/nodes.json is its sample.
 
 export const NODES_SCHEMA_VERSION = 1

@@ -348,6 +348,23 @@ export async function nodesForFile(): Promise<NodeForFile[]> {
     }))
 }
 
+/**
+ * Every row as the controller renders site/nodes.json from it
+ * (host/nodes-file-sync.ts): the decision and the facts the file is made of,
+ * nothing else. The controller resolves them exactly as `nodesForFile` does.
+ */
+export async function fileRows() {
+  return db
+    .select({
+      id: nodes.id,
+      state: nodes.state,
+      os: nodes.os,
+      hostname: nodes.hostname,
+      policy: nodes.policy,
+    })
+    .from(nodes)
+}
+
 /** Keep what a light node last said about itself (lib/agent/light.ts). */
 export async function writeDevice(id: string, device: DeviceFacts): Promise<void> {
   await db.update(nodes).set({ device }).where(eq(nodes.id, id))

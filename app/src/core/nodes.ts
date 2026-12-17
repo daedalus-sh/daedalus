@@ -340,6 +340,11 @@ export async function recordObserved(
   if (dhcp) await publishDhcpHosts(ctx)
   // A new address is a new origin for its Lemonade (lib/agent/policy.ts).
   if (moved.some((m) => m.facts.lanIp !== undefined)) requestDesiredSync(ctx)
+  // A name taken from the hostname, or an OS, is in site/nodes.json.
+  if (moved.some((m) => m.facts.hostname !== undefined || m.facts.os !== undefined)) {
+    const { requestNodesFileSync } = await import('../host/nodes-file-sync')
+    requestNodesFileSync(ctx)
+  }
 }
 
 /**

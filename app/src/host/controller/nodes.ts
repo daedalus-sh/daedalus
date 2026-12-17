@@ -160,6 +160,8 @@ async function runSync(
     result = { at, sent, skipped, answer: null, error: e instanceof Error ? e.message : String(e) }
   }
   slot().last = result
+  // site/nodes.json follows the same table, when the controller writes it.
+  void import('../nodes-file-sync').then((m) => m.requestNodesFileSync(ctx)).catch(() => undefined)
   console.info(
     `controller: set_desired ${JSON.stringify({ sent: result.sent, skipped: result.skipped })} → ${
       result.error === null ? JSON.stringify(result.answer) : `failed: ${result.error}`

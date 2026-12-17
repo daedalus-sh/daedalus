@@ -2,6 +2,7 @@ import type { Ctx } from '../core/ctx'
 import { siteBarFields } from '../lib/module-switch'
 import type { Result } from '../lib/result'
 import { type Candidate, compareApply, type MachineSnapshot } from './apply-comparison'
+import type { NodesWriter } from './contract/domains/nodes'
 import { defineFlow, defineGate, type FlowOutcome } from './flow'
 
 // The one apply implementation.
@@ -171,23 +172,40 @@ export async function secretChanges(): Promise<Set<string>> {
   return moved
 }
 
+/**
+ * The machines on the Apply bar.
+ *
+ * With the Apply as the writer (`legacy`): nodes.json as this Apply would
+ * write it, against the committed one. With the controller as the writer
+ * (`core`, Daedalus 1.0 wave 6.3.3, host/nodes-file-sync.ts): the committed
+ * file must BE the table rendered, or the Apply is blocked until the
+ * controller has committed it, and the change is that file against the one
+ * the running generation was built from (the `nodes` export). Either way the
+ * fields name the difference in words the bar can show: "gaming-pc joined",
+ * "macbook-pro renamed", "gaming-pc offers lemonade".
+ */
 export async function nodesChange(capture?: (input: MachineSnapshot) => void): Promise<{
   text: string | null
   changed: boolean
   fields: string[]
+  writer: NodesWriter
 }> {
+  const { createHash } = await import('node:crypto')
   const { readFile } = await import('node:fs/promises')
   const { join } = await import('node:path')
   const { env } = await import('./env')
   const { nodesForFile } = await import('../lib/repo/nodes')
   const { parseNodesFile, renderNodesFile } = await import('../lib/nodes-file')
+  const { nodesExport } = await import('./contract/domains/nodes')
 
+  const exported = await nodesExport()
+  const writer = exported.writer
   const wanted = await nodesForFile()
   const text = renderNodesFile(wanted)
-  // Every registry Apply includes nodes.json, even for unrelated edits.
+  // Every legacy registry Apply includes nodes.json, even for unrelated edits.
   // Keep the preview usable but never give the writer replacement bytes
   // when we cannot understand the file it would overwrite.
-  const blocked = (reason: string) => ({ text: null, changed: true, fields: [reason] })
+  const blocked = (reason: string) => ({ text: null, changed: true, fields: [reason], writer })
   let committedText: string | null = null
   try {
     committedText = await readFile(join(env.get('SITE_PATH'), 'nodes.json'), 'utf8')
@@ -198,20 +216,46 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
     }
   }
   capture?.({ rows: wanted, nodes: committedText === null ? 'missing' : { read: committedText } })
-  if (committedText === text) return { text, changed: false, fields: [] }
   // No file and no machines say the same thing to nix (platform/site.nix
   // reads the file only when it exists), so a box that never enrolled one
   // is not forever one Apply behind.
-  if (committedText === null && wanted.length === 0) return { text, changed: false, fields: [] }
+  const asTable = committedText === text || (committedText === null && wanted.length === 0)
+
+  // What the change is measured from: the committed file (legacy), or the
+  // built one (core).
+  let beforeNodes: unknown = []
+  if (writer === 'core') {
+    if (!asTable) {
+      return blocked(
+        'nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.',
+      )
+    }
+    const sha =
+      committedText === null
+        ? null
+        : createHash('sha256').update(committedText, 'utf8').digest('hex')
+    if (exported.built.sha256 === sha) return { text, changed: false, fields: [], writer }
+    beforeNodes = exported.built.nodes
+  } else {
+    if (asTable) return { text, changed: false, fields: [], writer }
+    if (committedText !== null) {
+      try {
+        beforeNodes = (JSON.parse(committedText) as { nodes?: unknown }).nodes
+      } catch {
+        beforeNodes = null
+      }
+    }
+  }
 
   let before = new Map<string, { name: string; providers: string[] }>()
   try {
     before = new Map(
-      (committedText === null ? [] : parseNodesFile(JSON.parse(committedText)).nodes).map((n) => [
+      parseNodesFile({ schemaVersion: 1, nodes: beforeNodes }).nodes.map((n) => [
         n.id,
         { name: n.name, providers: Object.keys(n.providers).sort() },
       ]),
     )
+    if (writer === 'legacy' && committedText !== null) parseNodesFile(JSON.parse(committedText))
   } catch {
     return blocked(
       'Invalid or unsupported nodes.json. Check the file and engine version before applying.',
@@ -237,7 +281,7 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
     if (!wanted.some((n) => n.id === id)) fields.push(`${was.name} left`)
   }
   if (fields.length === 0) fields.push(`${String(wanted.length)} nodes`)
-  return { text, changed: true, fields }
+  return { text, changed: true, fields, writer }
 }
 
 export async function commitSwitch(): Promise<boolean> {
@@ -262,6 +306,14 @@ const apply = defineFlow<
     const { startApply, summarise } = await import('./apply')
     const { renderRegistryFile } = await import('../lib/registry-file')
     const { renderSiteMeta } = await import('../core/site')
+
+    // With the controller as the writer of nodes.json, the table goes to it
+    // first, so the file this Apply rebuilds from is the table as it is now.
+    const { nodesExport } = await import('./contract/domains/nodes')
+    if ((await nodesExport()).writer === 'core') {
+      const { syncNodesFile } = await import('./nodes-file-sync')
+      await syncNodesFile(ctx, actor)
+    }
 
     const { records, site, nodesFile, changed, compare } = await currentChanges()
     const nodesText = nodesFile.text
@@ -296,7 +348,13 @@ const apply = defineFlow<
         }
         const commit = await commitSwitch()
         compare(ctx, 'apply', null, null, candidate)
-        const started = await startApply(ctx, { ...candidate, actor, commit })
+        // With the controller as the writer its commit IS the file: an Apply
+        // that carried one would put back what this rendered, however long
+        // ago (host/apply.sh skips it as well). The comparison above still
+        // sees it, which is the same bytes as committed.
+        const { 'nodes.json': _committed, ...files } = candidate.files
+        const sent = nodesFile.writer === 'core' ? { ...candidate, files } : candidate
+        const started = await startApply(ctx, { ...sent, actor, commit })
         return started.ok ? started.id : started
       },
     }
