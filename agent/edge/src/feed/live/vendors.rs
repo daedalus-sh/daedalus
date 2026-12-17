@@ -16,9 +16,9 @@
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
-use crate::feed::{browser, games, postgres};
+use crate::feed::{browser, games, installers, postgres};
 use chrono::{DateTime, FixedOffset, Utc};
-use daedalus_queries::release::wire::VendorQuery;
+use daedalus_queries::release::wire::{InstallerQuery, VendorQuery};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,10 @@ const GAMES_RETRY: u64 = 90;
 const RDAP_TTL: u64 = 60 * 60;
 const RDAP_RETRY: u64 = 5 * 60;
 
+/// Node reads the installers through the release cache every changelog uses.
+const INSTALLER_TTL: u64 = 15 * 60;
+const INSTALLER_DEADLINE: Duration = Duration::from_secs(15);
+
 const PG_DEADLINE: Duration = Duration::from_secs(15);
 const BROWSER_DEADLINE: Duration = Duration::from_secs(10);
 const GAMES_DEADLINE: Duration = Duration::from_secs(25);
@@ -48,6 +52,7 @@ pub(super) struct Caches {
     minecraft: Swr<Value>,
     factorio: Swr<Value>,
     rdap: Swr<Vec<u8>>,
+    installers: Swr<Value>,
 }
 
 impl Caches {
@@ -58,6 +63,7 @@ impl Caches {
             minecraft: Swr::new(GAMES_TTL, GAMES_RETRY, STALE, 8),
             factorio: Swr::new(GAMES_TTL, GAMES_RETRY, STALE, 8),
             rdap: Swr::new(RDAP_TTL, RDAP_RETRY, STALE, 4),
+            installers: Swr::new(INSTALLER_TTL, GAMES_RETRY, STALE, 32),
         }
     }
 }
@@ -177,6 +183,25 @@ impl Live {
             now.timestamp_millis(),
             |d: DateTime<Utc>| d.with_timezone(&offset).format("%Y-%m-%d").to_string(),
         )
+    }
+}
+
+impl Live {
+    /// The installer a machine would be pinned to (`installers::select`).
+    pub(super) fn installer(&self, q: &InstallerQuery) -> Result<Value, ()> {
+        let fields = [&q.os, &q.arch, &q.os_name, &q.os_version];
+        if fields.iter().any(|f| f.len() > 100) {
+            return Err(());
+        }
+        let key = serde_json::to_string(q).map_err(|_| ())?;
+        let deadline = Instant::now() + INSTALLER_DEADLINE;
+        let value = self.vendors.installers.get(&key, &self.now, || {
+            Ok(installers::select(q, |url| {
+                let f = self.fetch(url, deadline)?;
+                Ok((f.body, f.more, f.backoff))
+            }))
+        });
+        value.ok().flatten().map(|v| (*v).clone()).ok_or(())
     }
 }
 

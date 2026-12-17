@@ -26,6 +26,34 @@ pub enum Request {
     Nixos(NixosQuery),
     Vendor(VendorQuery),
     Gap(GapQuery),
+    Installer(InstallerQuery),
+}
+
+/// The installer a machine would be pinned to: `resolveRunnerRelease(os, arch)`
+/// or `resolveLemonadeRelease(target, version)`. The reply is a
+/// `ProviderPin`-shaped object `{version, url, size, sha256}`; no reply when
+/// Node would answer `{ok: false}`. Metadata only: nothing is downloaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallerQuery {
+    pub provider: InstallerKind,
+    /// `windows`, `macos` or `linux`.
+    pub os: String,
+    pub arch: String,
+    /// Lemonade on Linux: the distribution's name and release; empty when unknown.
+    #[serde(default)]
+    pub os_name: String,
+    #[serde(default)]
+    pub os_version: String,
+    /// Lemonade only: the release asked for, `v2026.40.0` or `2026.40.0`.
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InstallerKind {
+    Runner,
+    Lemonade,
 }
 
 /// `versionGap(repo, running, opts)` for one release binding of the catalog

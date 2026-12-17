@@ -1,5 +1,479 @@
 [
  {
+  "name": "runner, linux x86_64",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "linux",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-runner.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2.339.1",
+    "url": "https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-x64-2.339.1.tar.gz",
+    "size": 142750439,
+    "sha256": "54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f"
+   }
+  }
+ },
+ {
+  "name": "runner, linux aarch64",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "linux",
+   "arch": "aarch64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-runner.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2.339.1",
+    "url": "https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-arm64-2.339.1.tar.gz",
+    "size": 93126792,
+    "sha256": "e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0"
+   }
+  }
+ },
+ {
+  "name": "runner, macos arm64",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "macos",
+   "arch": "arm64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-runner.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2.339.1",
+    "url": "https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-osx-arm64-2.339.1.tar.gz",
+    "size": 87173018,
+    "sha256": "7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962"
+   }
+  }
+ },
+ {
+  "name": "runner, windows x86_64",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "windows",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-runner.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2.339.1",
+    "url": "https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-win-x64-2.339.1.zip",
+    "size": 74973562,
+    "sha256": "f9db00513c1fd98332b2a58c3a4ddc9598074e90f729f465c71a3057048ec54d"
+   }
+  }
+ },
+ {
+  "name": "runner, freebsd x86_64",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "freebsd",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-runner.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "GitHub publishes no runner for freebsd"
+  }
+ },
+ {
+  "name": "runner, linux x86_64, GitHub down",
+  "feed": "installer",
+  "args": {
+   "provider": "runner",
+   "os": "linux",
+   "arch": "x86_64"
+  },
+  "upstream": {
+   "https://api.github.com/repos/actions/runner/releases?per_page=60": {
+    "status": 503,
+    "body": ""
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/actions/runner/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "GitHub did not answer for the runner’s releases"
+  }
+ },
+ {
+  "name": "lemonade, windows newest",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "windows",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.51.5",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/lemonade.msi",
+    "size": 15781888,
+    "sha256": "1eef0c998c83453002b2214d25d59823bc083994796776f79cccb8a4772abf1a"
+   }
+  }
+ },
+ {
+  "name": "lemonade, mac",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "macos",
+   "arch": "arm64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.51.5",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/Lemonade-2026.51.5-Darwin.pkg",
+    "size": 24261625,
+    "sha256": "e525016fd70ad1b8faf171f4aeb50de63070abe6b48c350e7673ba482a3ed43f"
+   }
+  }
+ },
+ {
+  "name": "lemonade, fedora 43",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "Fedora Linux",
+   "os_version": "43",
+   "os": "linux",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.51.5",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/lemonade-server-2026.51.5-fc43.x86_64.rpm",
+    "size": 8910386,
+    "sha256": "c8d7a3fc7a16fcab6b16e33124d867929f7d434d1605ec1a71539205e2b51708"
+   }
+  }
+ },
+ {
+  "name": "lemonade, fedora 41, no package",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "Fedora Linux",
+   "os_version": "41",
+   "os": "linux",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "v2026.51.5 has no installer for this machine"
+  }
+ },
+ {
+  "name": "lemonade, ubuntu arm",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "Ubuntu",
+   "os_version": "24.04",
+   "os": "linux",
+   "arch": "aarch64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.51.5",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.51.5/lemonade-server_2026.51.5-debian13_arm64.deb",
+    "size": 5188788,
+    "sha256": "aefb123181f85665c802cef30af87c64bb202ec47d4a504112a3c97cfef87169"
+   }
+  }
+ },
+ {
+  "name": "lemonade, arch linux",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "Arch Linux",
+   "os_version": "",
+   "os": "linux",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "no Lemonade package for Arch Linux"
+  }
+ },
+ {
+  "name": "lemonade, unnamed distribution",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "linux",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "no Lemonade package for an unnamed distribution"
+  }
+ },
+ {
+  "name": "lemonade, an older release",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "windows",
+   "arch": "x86_64",
+   "version": "v2026.50.5"
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.50.5",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.50.5/lemonade.msi",
+    "size": 12849152,
+    "sha256": "753e99af86aa81ea698abf57b7908091672443b60785b6d7bd12ca9b4bba16a9"
+   }
+  }
+ },
+ {
+  "name": "lemonade, a release without v",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "macos",
+   "arch": "arm64",
+   "version": "2026.49.0"
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": true,
+   "value": {
+    "version": "v2026.49.0",
+    "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.49.0/Lemonade-2026.49.0-Darwin.pkg",
+    "size": 17807697,
+    "sha256": "1b077ecfa9de55d5d0f441f0905557303023345da56421191ca0dae9f504c484"
+   }
+  }
+ },
+ {
+  "name": "lemonade, a candidate is no release",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "windows",
+   "arch": "x86_64",
+   "version": "2026.52.0"
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 200,
+    "file": "gh-lemonade.json"
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "Lemonade has published no release 2026.52.0"
+  }
+ },
+ {
+  "name": "lemonade, GitHub down",
+  "feed": "installer",
+  "args": {
+   "provider": "lemonade",
+   "os_name": "",
+   "os_version": "",
+   "os": "windows",
+   "arch": "x86_64",
+   "version": null
+  },
+  "upstream": {
+   "https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60": {
+    "status": 503,
+    "body": ""
+   }
+  },
+  "now": "2026-12-17T15:00:00.000Z",
+  "asked": [
+   "GET https://api.github.com/repos/lemonade-sdk/lemonade/releases?per_page=60"
+  ],
+  "value": {
+   "ok": false,
+   "reason": "GitHub did not answer for Lemonade’s releases"
+  }
+ },
+ {
   "name": "postgres, three minors behind, one never released",
   "feed": "postgres",
   "args": {

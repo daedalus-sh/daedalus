@@ -22,7 +22,7 @@ const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
 type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
 type Case = {
   name: string
-  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration'
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer'
   args: unknown
   upstream: Record<string, Reply>
   /** Node's value differs from Rust's on purpose; the parity test names how. */
@@ -118,7 +118,48 @@ const factorio = (name: string, installed: string, upstream = faFeeds, divergenc
 
 const RDAP = 'https://rdap.identitydigital.services/rdap/domain/about.me'
 
+// ── installers ────────────────────────────────────────────────────────────
+
+const GH = (repo: string) => `https://api.github.com/repos/${repo}/releases?per_page=60`
+const RUNNER = { [GH('actions/runner')]: file('gh-runner.json') }
+const LEMONADE = { [GH('lemonade-sdk/lemonade')]: file('gh-lemonade.json') }
+const runner = (os: string, arch: string, upstream: Record<string, Reply> = RUNNER): Case => ({
+  name: `runner, ${os} ${arch}${upstream === RUNNER ? '' : ', GitHub down'}`,
+  feed: 'installer',
+  args: { provider: 'runner', os, arch },
+  upstream,
+})
+const lemonade = (
+  name: string,
+  target: { os: string; arch: string; os_name?: string; os_version?: string },
+  version?: string,
+  upstream: Record<string, Reply> = LEMONADE,
+): Case => ({
+  name: `lemonade, ${name}`,
+  feed: 'installer',
+  args: { provider: 'lemonade', os_name: '', os_version: '', ...target, version: version ?? null },
+  upstream,
+})
+
 const CASES: Case[] = [
+  runner('linux', 'x86_64'),
+  runner('linux', 'aarch64'),
+  runner('macos', 'arm64'),
+  runner('windows', 'x86_64'),
+  runner('freebsd', 'x86_64'),
+  runner('linux', 'x86_64', { [GH('actions/runner')]: down }),
+  lemonade('windows newest', { os: 'windows', arch: 'x86_64' }),
+  lemonade('mac', { os: 'macos', arch: 'arm64' }),
+  lemonade('fedora 43', { os: 'linux', arch: 'x86_64', os_name: 'Fedora Linux', os_version: '43' }),
+  lemonade('fedora 41, no package', { os: 'linux', arch: 'x86_64', os_name: 'Fedora Linux', os_version: '41' }),
+  lemonade('ubuntu arm', { os: 'linux', arch: 'aarch64', os_name: 'Ubuntu', os_version: '24.04' }),
+  lemonade('arch linux', { os: 'linux', arch: 'x86_64', os_name: 'Arch Linux', os_version: '' }),
+  lemonade('unnamed distribution', { os: 'linux', arch: 'x86_64' }),
+  lemonade('an older release', { os: 'windows', arch: 'x86_64' }, 'v2026.50.5'),
+  lemonade('a release without v', { os: 'macos', arch: 'arm64' }, '2026.49.0'),
+  lemonade('a candidate is no release', { os: 'windows', arch: 'x86_64' }, '2026.52.0'),
+  lemonade('GitHub down', { os: 'windows', arch: 'x86_64' }, undefined, { [GH('lemonade-sdk/lemonade')]: down }),
+
   postgres('three minors behind, one never released', '18.4.0', pgPages,
     'Rust drops 18.5 from behind: the 18.6 notes say it was never released; Node counts it and lists it as a pending release'),
   postgres('current', '18.7.0'),
@@ -235,6 +276,17 @@ switch (c.feed) {
       options: fa.factorioOptions(installed, stable),
       news: feed,
       changelog,
+    }
+    break
+  }
+  case 'installer': {
+    if (args.provider === 'runner') {
+      const { resolveRunnerRelease } = await import('/tmp/app/src/host/runners/release.ts')
+      value = await resolveRunnerRelease(args.os, args.arch)
+    } else {
+      const { resolveLemonadeRelease } = await import('/tmp/app/src/host/providers/lemonade-release.ts')
+      const target = { os: args.os, arch: args.arch, osName: args.os_name, osVersion: args.os_version }
+      value = await resolveLemonadeRelease(target, args.version ?? undefined)
     }
     break
   }

@@ -12,11 +12,14 @@
 # and paperBuilds, factorio.ts fetchFeed, chain and fetchChangelog) are
 # exported, so the case runs the tab's own functions without its Loki,
 # Prometheus and site reads.
+#
+# The runner reader imports the node repository, which asks for DATABASE_URL
+# at load: it gets an address that is never dialled (no network, no query).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../../.." && pwd)"
 modules="${NODE_MODULES:-$repo/app/node_modules}"
-podman run --rm --network none --log-driver=none -e TZ=UTC -v "$repo:/w:ro" -v "$modules:/modules:ro" \
+podman run --rm --network none --log-driver=none -e TZ=UTC -e DATABASE_URL=postgres://unused.invalid/unused -v "$repo:/w:ro" -v "$modules:/modules:ro" \
   docker.io/library/node:24 bash -ec '
     mkdir -p /tmp/app
     cp -r /w/app/src /w/app/package.json /w/app/tsconfig.json /tmp/app/

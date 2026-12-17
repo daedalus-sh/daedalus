@@ -246,6 +246,7 @@ impl Live {
             Request::Nixos(query) => serde_json::to_vec(&self.nixos(&query).ok()?),
             Request::Vendor(query) => serde_json::to_vec(&self.vendor(&query).ok()?),
             Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
+            Request::Installer(query) => serde_json::to_vec(&self.installer(&query).ok()?),
         }
         .ok()?;
         (reply.len() <= MAX_REPLY).then_some(reply)

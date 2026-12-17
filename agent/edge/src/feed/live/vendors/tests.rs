@@ -46,12 +46,29 @@ struct Recorded {
 }
 impl Net for Recorded {
     fn fetch(&self, url: &str, _timeout: Duration) -> Result<Fetched, Failure> {
-        self.asked.lock().unwrap().push(url.to_owned());
-        let (status, body) = self.replies.get(url).ok_or(Failure::Unavailable)?;
+        // Node asks GitHub for one page of sixty, the installer reader for
+        // pages of thirty: the same rows, cut where the reader cuts them.
+        let (key, window) = match url.split_once("/releases?per_page=30&page=") {
+            Some((base, page)) => {
+                let page: usize = page.parse().unwrap();
+                (
+                    format!("{base}/releases?per_page=60"),
+                    Some(30 * (page - 1)),
+                )
+            }
+            None => (url.to_owned(), None),
+        };
+        self.asked.lock().unwrap().push(key.clone());
+        let (status, body) = self.replies.get(&key).ok_or(Failure::Unavailable)?;
         // The real client follows no redirect: a 302 is a failure.
         classify(*status, None, None, None, NOW)?;
+        let mut body = body.clone();
+        if let (Some(from), Ok(Value::Array(rows))) = (window, serde_json::from_slice(&body)) {
+            let rows: Vec<Value> = rows.into_iter().skip(from).take(30).collect();
+            body = serde_json::to_vec(&rows).unwrap();
+        }
         Ok(Fetched {
-            body: body.clone(),
+            body,
             more: false,
             backoff: None,
         })
@@ -88,14 +105,17 @@ fn reader(upstream: BTreeMap<String, Recording>) -> (Live, Arc<Recorded>) {
     (live, net)
 }
 
-fn query(case: &Case) -> VendorQuery {
+fn request(case: &Case) -> Request {
+    if case.feed == "installer" {
+        return Request::Installer(serde_json::from_value(case.args.clone()).unwrap());
+    }
     let mut q = case.args.clone();
     q["feed"] = json!(case.feed);
     if case.feed == "registration" {
         // vendors.sh runs Node with TZ=UTC.
         q["offset_minutes"] = json!(0);
     }
-    serde_json::from_value(q).unwrap()
+    Request::Vendor(serde_json::from_value::<VendorQuery>(q).unwrap())
 }
 
 /// The JSON pointers where two values differ.
@@ -141,12 +161,18 @@ fn answers_what_node_answers() {
     let cases: Vec<Case> = serde_json::from_str(FIXTURE).unwrap();
     let mut tally: BTreeMap<String, (u32, u32)> = BTreeMap::new();
     let mut failures = vec![];
-    for case in cases {
-        let q = query(&case);
-        let (live, net) = reader(case.upstream);
-        let reply = live
-            .answer(&serde_json::to_vec(&Request::Vendor(q)).unwrap())
+    for mut case in cases {
+        let request = request(&case);
+        let (live, net) = reader(std::mem::take(&mut case.upstream));
+        let mut reply = live
+            .answer(&serde_json::to_vec(&request).unwrap())
             .map(|b| serde_json::from_slice::<Value>(&b).unwrap());
+        if case.feed == "installer" {
+            // Node's `{ok, value}` or `{ok: false, reason}`: the reader answers
+            // the pin, or nothing where Node gives a reason.
+            case.value = case.value["value"].clone();
+            reply = Some(reply.unwrap_or(Value::Null));
+        }
         let entry = tally.entry(case.feed.clone()).or_default();
         entry.0 += 1;
         let Some(mut value) = reply else {

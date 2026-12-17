@@ -226,6 +226,36 @@ fn resolve(
     target.candidate(&row, partial).ok_or(Failure::Invalid)
 }
 
+/// `resolveRunnerRelease` / `resolveLemonadeRelease` for the live reader: the
+/// pin `{version, url, size, sha256}`, or `None` where Node answers `ok: false`.
+pub(super) fn select(
+    q: &daedalus_queries::release::wire::InstallerQuery,
+    read: impl FnMut(&str) -> PageRead,
+) -> Option<Value> {
+    use daedalus_queries::release::wire::InstallerKind;
+    let mut args = vec![
+        match q.provider {
+            InstallerKind::Runner => "runner",
+            InstallerKind::Lemonade => "lemonade",
+        }
+        .to_owned(),
+        q.os.clone(),
+        q.arch.clone(),
+    ];
+    if q.provider == InstallerKind::Lemonade && q.os == "linux" {
+        args.extend([q.os_name.clone(), q.os_version.clone()]);
+    }
+    if let Some(v) = &q.version {
+        args.extend(["--version".to_owned(), v.clone()]);
+    }
+    let (target, wanted) = Target::parse(&args)?;
+    let mut pin = resolve(&target, wanted, read).ok()?;
+    let pin = pin.as_object_mut()?;
+    pin.remove("repo");
+    pin.remove("partial");
+    Some(Value::Object(std::mem::take(pin)))
+}
+
 pub(super) fn check(args: &[String]) -> io::Result<()> {
     let (target, wanted) = Target::parse(args).ok_or_else(|| {
         io::Error::other("expected runner|lemonade OS ARCH [DISTRO RELEASE] [--version VERSION]")
