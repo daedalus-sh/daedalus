@@ -13,6 +13,7 @@ vi.mock('../../host/contract/domains/repo', () => ({
 const since = (n: number): LocalPinFacts => ({
   path: 'm.nix',
   version: '2',
+  sources: ['src'],
   state: 'read',
   since: { rev: 'a'.repeat(40), committedAt: '2026-11-04T14:29:50-03:00' },
   commits: Array.from({ length: n }, (_, i) => ({
@@ -52,9 +53,11 @@ describe('localGap', () => {
 })
 
 describe('localNotes', () => {
-  const pin = { version: '2', pinnedIn: { repo: 'config', path: 'm.nix' } } as Parameters<
-    typeof localNotes
-  >[1]
+  const pin = {
+    version: '2',
+    sources: ['src'],
+    pinnedIn: { repo: 'config', path: 'm.nix' },
+  } as Parameters<typeof localNotes>[1]
 
   beforeEach(() => {
     repo.localPins = {}
@@ -67,9 +70,11 @@ describe('localNotes', () => {
     expect(n.build?.behind).toHaveLength(1)
   })
 
-  it('is not read yet when the snapshot has none, or another version', async () => {
+  it('is not read yet when the snapshot has none, another version or other sources', async () => {
     expect((await localNotes('mine', pin)).build?.note).toBe(NOT_YET)
     repo.localPins = { mine: { ...since(1), version: '1' } }
+    expect((await localNotes('mine', pin)).build?.note).toBe(NOT_YET)
+    repo.localPins = { mine: { ...since(1), sources: [] } }
     expect((await localNotes('mine', pin)).build?.note).toBe(NOT_YET)
   })
 })

@@ -122,6 +122,7 @@ describe('repoFacts', () => {
     const facts = {
       path: 'modules/m/m.nix',
       version: '2',
+      sources: ['modules/m/src'],
       state: 'read',
       since: { rev: 'a'.repeat(40), committedAt: '2026-11-04T14:29:50-03:00' },
       commits: [{ rev: 'b'.repeat(40), committedAt: '2026-12-01T10:00:00-03:00', subject: 'x' }],
@@ -138,7 +139,7 @@ describe('repoFacts', () => {
     )
     expect((await repoFacts()).data.localPins).toEqual({
       m: facts,
-      n: { path: 'p', version: '1', state: 'unread', since: null, commits: [] },
+      n: { path: 'p', version: '1', sources: [], state: 'unread', since: null, commits: [] },
     })
     await publish(envelope({ path: '/etc/nixos' }))
     expect((await repoFacts()).data.localPins).toEqual({})

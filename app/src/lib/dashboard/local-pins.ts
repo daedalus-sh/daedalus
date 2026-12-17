@@ -13,7 +13,10 @@ import type { UpdateNotes } from './update-rows'
 //
 //   since   the newest commit, following renames, that changed how many
 //           times `version = "<v>";` occurs in the file
-//   behind  the commits to the file after it, oldest first, the newest 100
+//   behind  the commits after it, oldest first, the newest 100, that touch
+//           one pathspec: the file, its name at `since` if a rename moved it
+//           since, and the pin's declared `sources` (the code the image is
+//           built from)
 //
 // The snapshot runs every five minutes and after an Apply, so a commit to the
 // file reaches this side up to five minutes after the controller's.
@@ -55,7 +58,7 @@ export function localGap(facts: LocalPinFacts | null, path: string, version: str
 
 /**
  * The notes for a `local` pin, from the host's latest reading. A reading of
- * another file or version (the snapshot predates the generation that moved
+ * another file, version or set of sources (the snapshot predates the generation that moved
  * the pin), or none at all, is "not read yet" — the one answer the
  * controller, which reads git when asked, never gives.
  */
@@ -63,7 +66,10 @@ export async function localNotes(container: string, pin: ManualPin): Promise<Upd
   const path = pin.pinnedIn.path
   const facts = (await repoFacts()).data.localPins[container]
   const build =
-    facts === undefined || facts.path !== path || facts.version !== pin.version
+    facts === undefined ||
+    facts.path !== path ||
+    facts.version !== pin.version ||
+    facts.sources.join('\0') !== pin.sources.join('\0')
       ? empty(NOT_YET)
       : localGap(facts, path, pin.version)
   return { container, gap: null, build, repo: null }

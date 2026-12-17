@@ -4,18 +4,23 @@
 //! the facts `host/repo-snapshot.sh` reads with the same two commands), so
 //! the two answers compare at `both`.
 //!
-//! The rule, for a pin whose file is `path` and whose version is `v`:
+//! The rule, for a pin whose file is `path`, whose version is `v` and whose
+//! declared sources (the code the image is built from) are `sources`:
 //!
 //! 1. `since`: the newest commit, following renames, that changed how many
 //!    times `version = "v";` occurs in `path` — the commit that set the
-//!    version line to `v`.
-//! 2. The commits to `path` after it, up to HEAD, newest 101.
+//!    version line to `v` — and the file's name in that commit.
+//! 2. The commits after it, up to HEAD, newest 101, that touch any of one
+//!    pathspec: `path`, its name at `since` when a rename moved it since,
+//!    and `sources`. (One pathspec, so no `--follow`: a source renamed
+//!    after `since` counts from the rename on.)
 //!
 //! Both are reads of what is committed at HEAD, as the operator, with no
-//! system or global configuration and no optional locks. The path is the
-//! export's `pinnedIn` (the file the module system says defined the pin),
-//! never a caller's value, and must be a plain relative path; the version a
-//! plain token. Each git run has a deadline and an output budget.
+//! system or global configuration and no optional locks. The path and the
+//! sources are the export's (`pinnedIn`, the file the module system says
+//! defined the pin, and the pin's own `sources`), never a caller's value,
+//! and must be plain relative paths; the version a plain token. Each git run
+//! has a deadline and an output budget.
 use daedalus_queries::release::wire::{Commit, CommitGap};
 use std::io::Read;
 use std::path::Path;
@@ -63,6 +68,9 @@ pub(super) fn plain_path(path: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
         })
 }
+
+/// Declared sources at most; more is not a pin this asks git about.
+pub(super) const MAX_SOURCES: usize = 16;
 
 /// A plain version token: `[A-Za-z0-9._+-]`, 1 to 64 of them.
 pub(super) fn plain_version(version: &str) -> bool {
@@ -117,8 +125,18 @@ fn short(s: &str, n: usize) -> String {
 
 /// The two git reads, in `repo` (the configuration checkout's root).
 /// Blocking: run it on the blocking pool.
-pub(super) fn read(git: &Path, repo: &Path, path: &str, version: &str) -> Option<Facts> {
-    if !plain_path(path) || !plain_version(version) {
+pub(super) fn read(
+    git: &Path,
+    repo: &Path,
+    path: &str,
+    sources: &[String],
+    version: &str,
+) -> Option<Facts> {
+    if !plain_path(path)
+        || !plain_version(version)
+        || sources.len() > MAX_SOURCES
+        || !sources.iter().all(|s| plain_path(s))
+    {
         return Some(Facts::Unaskable);
     }
     let needle = format!("version = \"{version}\";");
@@ -129,6 +147,7 @@ pub(super) fn read(git: &Path, repo: &Path, path: &str, version: &str) -> Option
             "log",
             "-1",
             "--follow",
+            "--name-only",
             "--format=%H%x1f%cI",
             "-S",
             &needle,
@@ -137,28 +156,32 @@ pub(super) fn read(git: &Path, repo: &Path, path: &str, version: &str) -> Option
             path,
         ],
     )?;
-    let Some(line) = since.split('\n').next().filter(|l| !l.is_empty()) else {
+    let mut lines = since.split('\n');
+    let Some(line) = lines.next().filter(|l| !l.is_empty()) else {
         return Some(Facts::NoSince);
     };
+    // The header, a blank line, then the file's name in that commit.
+    let then = lines.find(|l| !l.is_empty()).filter(|l| *l != path);
+    if then.is_some_and(|l| !plain_path(l)) {
+        return None;
+    }
     let (rev, committed_at) = line.split_once('\x1f')?;
     if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let range = format!("{rev}..HEAD");
     let limit = format!("-n{}", SHOWN + 1);
-    let log = run(
-        git,
-        repo,
-        &[
-            "log",
-            &limit,
-            "--follow",
-            "--format=%H%x1f%cI%x1f%s",
-            &range,
-            "--",
-            path,
-        ],
-    )?;
+    let mut args = vec![
+        "log",
+        &limit,
+        "--format=%H%x1f%cI%x1f%s",
+        &range,
+        "--",
+        path,
+    ];
+    args.extend(then);
+    args.extend(sources.iter().map(String::as_str));
+    let log = run(git, repo, &args)?;
     let commits = log
         .split('\n')
         .filter(|l| !l.is_empty())
@@ -307,12 +330,28 @@ mod tests {
             Some("no commit to m.nix sets its version line to \"2\"")
         );
         assert_eq!(
-            read(Path::new("/nonexistent"), Path::new("/"), "../x", "2"),
+            read(Path::new("/nonexistent"), Path::new("/"), "../x", &[], "2"),
             Some(Facts::Unaskable)
         );
+        for sources in [
+            vec!["a/../b".to_owned()],
+            vec!["s".to_owned(); MAX_SOURCES + 1],
+        ] {
+            assert_eq!(
+                read(
+                    Path::new("/nonexistent"),
+                    Path::new("/"),
+                    "m.nix",
+                    &sources,
+                    "2"
+                ),
+                Some(Facts::Unaskable)
+            );
+        }
     }
 
-    /// Against a real repository: a rename, a version change, later edits.
+    /// Against a real repository: a version change, a source edit before a
+    /// rename (not counted: one pathspec), the rename, later edits.
     #[test]
     fn reads_a_checkout() {
         let Some(git) = std::env::var_os("PATH").and_then(|p| {
@@ -324,7 +363,7 @@ mod tests {
         };
         let dir = std::env::temp_dir().join(format!("local-pins-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("stacks/m")).unwrap();
+        std::fs::create_dir_all(dir.join("stacks/m/src")).unwrap();
         let sh = |args: &[&str]| {
             let ok = Command::new(&git)
                 .args([
@@ -349,10 +388,13 @@ mod tests {
         let body = "{\n  a = 1;\n  b = 2;\n  c = 3;\n  d = 4;\n  e = 5;\n}\n";
         sh(&["init", "-q", "-b", "main"]);
         write("stacks/m/m.nix", &format!("{body}  version = \"1\";\n"));
+        write("stacks/m/src/a", "a");
         sh(&["add", "-A"]);
         sh(&["commit", "-q", "-m", "first"]);
         write("stacks/m/m.nix", &format!("{body}  version = \"2\";\n"));
         sh(&["commit", "-q", "-am", "bump to 2"]);
+        write("stacks/m/src/a", "b");
+        sh(&["commit", "-q", "-am", "source before the move"]);
         std::fs::create_dir_all(dir.join("modules")).unwrap();
         sh(&["mv", "stacks/m", "modules/m"]);
         sh(&["commit", "-q", "-m", "move"]);
@@ -361,21 +403,29 @@ mod tests {
             &format!("{body}  version = \"2\";\n  f = 6;\n"),
         );
         sh(&["commit", "-q", "-am", "an edit"]);
+        write("modules/m/src/a", "c");
+        sh(&["commit", "-q", "-am", "source edit"]);
         write("other.txt", "x");
         sh(&["add", "-A"]);
         sh(&["commit", "-q", "-m", "elsewhere"]);
 
-        let facts = read(&git, &dir, "modules/m/m.nix", "2").unwrap();
-        let g = gap(Some(&facts), "modules/m/m.nix", "2");
-        let subjects: Vec<_> = g.behind.iter().map(|c| c.subject.as_str()).collect();
-        assert_eq!(subjects, ["move", "an edit"]);
-        assert_eq!(g.note, None);
+        let subjects = |sources: &[String]| {
+            let facts = read(&git, &dir, "modules/m/m.nix", sources, "2").unwrap();
+            let g = gap(Some(&facts), "modules/m/m.nix", "2");
+            assert_eq!(g.note, None);
+            g.behind.into_iter().map(|c| c.subject).collect::<Vec<_>>()
+        };
+        assert_eq!(subjects(&[]), ["move", "an edit"]);
         assert_eq!(
-            read(&git, &dir, "modules/m/m.nix", "3"),
+            subjects(&["modules/m/src".to_owned()]),
+            ["move", "an edit", "source edit"]
+        );
+        assert_eq!(
+            read(&git, &dir, "modules/m/m.nix", &[], "3"),
             Some(Facts::NoSince)
         );
         assert_eq!(
-            read(&git, &dir.join("nowhere"), "modules/m/m.nix", "2"),
+            read(&git, &dir.join("nowhere"), "modules/m/m.nix", &[], "2"),
             None
         );
         let _ = std::fs::remove_dir_all(&dir);

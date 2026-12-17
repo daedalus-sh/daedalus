@@ -136,9 +136,15 @@ pub(super) struct Manual {
     pub(super) upstream: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) containers: Vec<String>,
-    /// Notes from the configuration's own history (`local`), of this file:
-    /// `pinnedIn.path` when the configuration holds it.
-    pub(super) local: Option<String>,
+    /// Notes from the configuration's own history (`local`), when the
+    /// configuration holds the pin.
+    pub(super) local: Option<Local>,
+}
+/// A `local` pin's file (`pinnedIn.path`) and its declared `sources`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Local {
+    pub(super) path: String,
+    pub(super) sources: Vec<String>,
 }
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Images {
@@ -166,6 +172,7 @@ fn manual(v: &Value) -> Option<Manual> {
     let upstream = optional_nullable_string(o.get("upstream"))?;
     let branch = optional_nullable_string(o.get("branch"))?;
     let local = o.get("local").map_or(Some(false), Value::as_bool)?;
+    let sources = optional_strings(o.get("sources"))?;
     optional_record(o.get("parts"), |p| string(Some(p)))?;
     let containers = optional_strings(o.get("containers"))?;
     optional_nullable_string(o.get("note"))?;
@@ -186,7 +193,7 @@ fn manual(v: &Value) -> Option<Manual> {
         upstream,
         branch,
         containers,
-        local: (local && in_config).then_some(path),
+        local: (local && in_config).then_some(Local { path, sources }),
     })
 }
 pub(super) fn decode_images(v: Option<&Value>) -> Option<Images> {
@@ -435,10 +442,10 @@ pub(super) async fn changelog(ctx: &Context, value: Value) -> Reply {
     }
     .unwrap_or_default();
     if let Some(pin) = images.manual.get(&container) {
-        if let Some(path) = &pin.local {
+        if let Some(at) = &pin.local {
             let git = std::env::var_os("DAEDALUS_GIT").map(PathBuf::from);
             let site = std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from);
-            let notes = local_notes(git, site, &container, path, &pin.version).await;
+            let notes = local_notes(git, site, &container, at, &pin.version).await;
             return output(&notes);
         }
     }
@@ -463,7 +470,7 @@ async fn local_notes(
     git: Option<PathBuf>,
     site: Option<PathBuf>,
     container: &str,
-    path: &str,
+    at: &Local,
     version: &str,
 ) -> UpdateNotes {
     let repo = site
@@ -472,18 +479,20 @@ async fn local_notes(
         .map(Path::to_path_buf);
     let facts = match (git, repo) {
         (Some(git), Some(repo)) => {
-            let (path, version) = (path.to_owned(), version.to_owned());
-            tokio::task::spawn_blocking(move || local::read(&git, &repo, &path, &version))
-                .await
-                .ok()
-                .flatten()
+            let (at, version) = (at.clone(), version.to_owned());
+            tokio::task::spawn_blocking(move || {
+                local::read(&git, &repo, &at.path, &at.sources, &version)
+            })
+            .await
+            .ok()
+            .flatten()
         }
         _ => None,
     };
     UpdateNotes {
         container: container.to_owned(),
         gap: None,
-        build: Some(local::gap(facts.as_ref(), path, version)),
+        build: Some(local::gap(facts.as_ref(), &at.path, version)),
         repo: None,
         anonymous: None,
     }

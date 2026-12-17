@@ -75,6 +75,8 @@ const manualShape = obj({
   branch: optional(nullable(str), null),
   /** A number kept by hand: the notes are the configuration's own history of `pinnedIn`. */
   local: optional(bool, false),
+  /** A local pin's source paths, whose commits count beside `pinnedIn`'s. */
+  sources: optional(arrayOf(str), []),
   /** Versions that move with this one, as a set. */
   parts: optional(recordOf(str), {}),
   containers: optional(arrayOf(str), []),

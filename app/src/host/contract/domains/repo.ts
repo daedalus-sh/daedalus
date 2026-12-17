@@ -98,6 +98,8 @@ export type EngineLock = {
 export type LocalPinFacts = {
   path: string
   version: string
+  /** The declared sources the reading was made for. */
+  sources: string[]
   state: 'read' | 'unread' | 'unaskable' | 'no-since'
   since: { rev: string; committedAt: string } | null
   commits: { rev: string; committedAt: string; subject: string }[]
@@ -177,6 +179,7 @@ const siteShape = obj({
 const localPin = obj({
   path: str,
   version: str,
+  sources: optional(arrayOf(str), []),
   state: literal('read', 'unread', 'unaskable', 'no-since'),
   since: optional(nullable(obj({ rev: str, committedAt: str })), null),
   commits: optional(arrayOf(obj({ rev: str, committedAt: str, subject: str })), []),

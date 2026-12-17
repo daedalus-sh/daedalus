@@ -188,6 +188,7 @@ let
         upstream
         branch
         local
+        sources
         parts
         containers
         note
@@ -352,6 +353,18 @@ in
                   control plane reads them with git, from the committed
                   HEAD; only a pin the configuration defines can be local,
                   and never with `upstream`.
+                '';
+              };
+              sources = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [ ];
+                example = [ "modules/matrix/status" ];
+                description = ''
+                  For a `local` pin: the code its image is built from, as
+                  paths (files or directories) relative to the root of the
+                  configuration. A commit to any of them counts toward the
+                  notes beside the commits to `pinnedIn`; the commit that set
+                  the version is still found in `pinnedIn` alone.
                 '';
               };
               parts = lib.mkOption {
@@ -731,6 +744,24 @@ in
         # engine file is not in the checkout the controller reads.
         assertion = !p.local || (p.upstream == null && p.image == null && (pinnedIn id p).repo == "config");
         message = "fleet.manualPins.${id}: a `local` pin has no `upstream` or `image`, and is defined in the configuration.";
+      }) cfg.manualPins
+      ++ lib.mapAttrsToList (id: p: {
+        # The plain relative paths the readers accept (feeds/local.rs
+        # plain_path, host/repo-snapshot.sh): segments of [A-Za-z0-9._-],
+        # none `.` or `..` or starting with `-`; at most 16.
+        assertion =
+          p.sources == [ ]
+          || (
+            p.local
+            && lib.length p.sources <= 16
+            && lib.all (
+              s:
+              lib.stringLength s <= 256
+              && builtins.match "[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*" s != null
+              && lib.all (seg: seg != "." && seg != ".." && !lib.hasPrefix "-" seg) (lib.splitString "/" s)
+            ) p.sources
+          );
+        message = "fleet.manualPins.${id}: `sources` belong to a `local` pin: at most 16 plain paths relative to the configuration's root (no `.`, `..` or leading `-`).";
       }) cfg.manualPins
       ++ [
         {

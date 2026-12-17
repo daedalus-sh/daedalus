@@ -80,6 +80,7 @@ const pin = (over: Partial<ManualPin> = {}): ManualPin => ({
   upstream: 'nodejs/node',
   branch: null,
   local: false,
+  sources: [],
   parts: {},
   containers: [],
   note: null,

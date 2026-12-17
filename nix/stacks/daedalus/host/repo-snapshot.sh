@@ -275,7 +275,9 @@ engine_lock() {
 #
 #   1. since: the newest commit, following renames, that changed how many
 #      times `version = "<v>";` occurs in the file;
-#   2. the commits to the file after it, up to HEAD, newest 101.
+#   2. the commits after it, up to HEAD, newest 101, that touch one
+#      pathspec: the file, its name at that commit if a rename moved it
+#      since, and the pin's declared `sources`.
 #
 # The path is the export's pinnedIn (the file the module system says defined
 # the pin), never anything a reader chose, and must be a plain relative path;
@@ -300,47 +302,78 @@ plain_path() {
   done
 }
 
+# One pin's facts. $1 the file, $2 the version, the rest its declared sources.
 local_pin() {
-  local path="$1" version="$2" line rev at log
-  if ! plain_path "$path" || ! [[ $version =~ ^[A-Za-z0-9._+-]{1,64}$ ]]; then
-    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unaskable" }'
+  local path="$1" version="$2" all line rev at old log source
+  shift 2
+  local -a spec=("$path")
+  # The facts carry what they were read for, so a reader can tell a reading
+  # of an older declaration from this one.
+  local head
+  head=$("$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, sources: $ARGS.positional }' --args "$@")
+  local ok=1
+  plain_path "$path" && [[ $version =~ ^[A-Za-z0-9._+-]{1,64}$ ]] && [ "$#" -le 16 ] || ok=0
+  for source in "$@"; do
+    plain_path "$source" || ok=0
+  done
+  if [ "$ok" = 0 ]; then
+    "$JQ" '. + { state: "unaskable" }' <<<"$head"
     return
   fi
-  if ! line=$(local_git log -1 --follow --format=%H%x1f%cI -S "version = \"$version\";" HEAD -- "$path" 2>/dev/null); then
-    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unread" }'
+  if ! all=$(local_git log -1 --follow --name-only --format=%H%x1f%cI -S "version = \"$version\";" HEAD -- "$path" 2>/dev/null); then
+    "$JQ" '. + { state: "unread" }' <<<"$head"
     return
   fi
-  line=${line%%$'\n'*}
+  line=${all%%$'\n'*}
   if [ -z "$line" ]; then
-    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "no-since" }'
+    "$JQ" '. + { state: "no-since" }' <<<"$head"
     return
   fi
+  # The header, a blank line, then the file's name in that commit: the old
+  # name joins the pathspec when a rename moved the file since.
+  old=""
+  if [[ $all == *$'\n'* ]]; then
+    old=$(printf '%s\n' "${all#*$'\n'}" | "$AWK" 'length { print; exit }')
+  fi
+  if [ -n "$old" ] && [ "$old" != "$path" ]; then
+    if ! plain_path "$old"; then
+      "$JQ" '. + { state: "unread" }' <<<"$head"
+      return
+    fi
+    spec+=("$old")
+  fi
+  spec+=("$@")
   rev=${line%%$'\x1f'*}
   at=${line#*$'\x1f'}
   if ! [[ $rev =~ ^[0-9a-fA-F]{40}$ ]] ||
-    ! log=$(local_git log -n101 --follow --format=%H%x1f%cI%x1f%s "$rev..HEAD" -- "$path" 2>/dev/null); then
-    "$JQ" -n --arg p "$path" --arg v "$version" '{ path: $p, version: $v, state: "unread" }'
+    ! log=$(local_git log -n101 --format=%H%x1f%cI%x1f%s "$rev..HEAD" -- "${spec[@]}" 2>/dev/null); then
+    "$JQ" '. + { state: "unread" }' <<<"$head"
     return
   fi
-  "$JQ" -n --arg p "$path" --arg v "$version" --arg rev "$rev" --arg at "$at" --arg log "$log" '{
-    path: $p, version: $v, state: "read",
+  "$JQ" --arg rev "$rev" --arg at "$at" --arg log "$log" '. + {
+    state: "read",
     since: { rev: $rev, committedAt: $at },
     commits: ($log | split("\n") | map(select(length > 0) | split("\u001f")
       | { rev: .[0], committedAt: .[1], subject: (.[2:] | join("\u001f")) }))
-  }'
+  }' <<<"$head"
 }
 
 local_pins() {
-  local pins id path version out="{}"
-  pins=$("$JQ" -r '
+  local ids id path version out="{}"
+  local -a sources
+  ids=$("$JQ" -r '
     .data.manual // {} | to_entries[]
-    | select(.value.local == true and .value.pinnedIn.repo == "config")
-    | [.key, .value.pinnedIn.path, .value.version] | @tsv' "$EXPORT_IMAGES" 2>/dev/null || true)
-  while IFS=$'\t' read -r id path version; do
+    | select(.value.local == true and .value.pinnedIn.repo == "config") | .key' "$EXPORT_IMAGES" 2>/dev/null || true)
+  while IFS= read -r id; do
     [ -n "$id" ] || continue
-    out=$("$JQ" --arg id "$id" --argjson pin "$(local_pin "$path" "$version")" '.[$id] = $pin' <<<"$out")
+    path=$("$JQ" -r --arg id "$id" '.data.manual[$id].pinnedIn.path' "$EXPORT_IMAGES")
+    version=$("$JQ" -r --arg id "$id" '.data.manual[$id].version' "$EXPORT_IMAGES")
+    # NUL-separated: a source is taken whole, whatever it holds.
+    mapfile -d '' -t sources < <("$JQ" -j --arg id "$id" \
+      '.data.manual[$id].sources // [] | .[] | ., "\u0000"' "$EXPORT_IMAGES")
+    out=$("$JQ" --arg id "$id" --argjson pin "$(local_pin "$path" "$version" "${sources[@]}")" '.[$id] = $pin' <<<"$out")
   done <<EOF
-$pins
+$ids
 EOF
   echo "$out"
 }
