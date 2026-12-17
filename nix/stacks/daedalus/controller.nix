@@ -84,6 +84,7 @@ let
       "feed"
       "metrics+feed"
       "services+feed"
+      "modules+feed"
       "cloudflare+feed"
     ];
   inputSocket =
@@ -97,6 +98,8 @@ let
       "${feedsDir}/feed.sock"
     else if source == "host" then
       (if hostReachable input then "${hostDir}/host.sock" else "disabled")
+    else if source == "modules" || source == "modules+feed" then
+      config.fleet.daedalus.modulesSockets.${input} or "disabled"
     else if readsCloudflare input then
       (if cloudflareReachable input then "${cloudflareDir}/cloudflare.sock" else "disabled")
     else if readsServices input && !(readsMetrics input) then
@@ -887,6 +890,13 @@ in
     fleet.modules.traefik.apiReaders = lib.mkIf traefikReader [
       config.fleet.bridgeSubnets.daedalus-metrics
     ];
+    # The edge image, for the adapters defined beside this file
+    # (modules-reader.nix).
+    fleet.daedalus.edgeAdapter = {
+      image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+      imageStream = edgeImage;
+      options = edgeOptions;
+    };
     fleet.logStacks.daedalus = edgeContainers;
     # The adapter has no release of its own: its Cargo version names no
     # change. It is compared as the engine commit it was built from, on the

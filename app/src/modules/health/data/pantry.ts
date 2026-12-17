@@ -1,5 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
@@ -32,21 +33,24 @@ export async function loadPantry(ctx: Ctx): Promise<PantryData> {
   // box west of UTC a UTC 'today' turns over hours early (at 21:00 on UTC−3)
   // — which marks a whole day's chores and tasks overdue that are not.
   const today = localDay(Date.now())
+  // While the controller fills `health.pantry.grocy` (the modules reader, with
+  // Grocy's key), Grocy is not read here: each read is what a failed one
+  // gives, which the controller's fill replaces, gap included.
+  const owned = controllerInput('health.pantry.grocy')
+  const grocy = <T>(path: string) =>
+    owned ? Promise.resolve(null) : getJson<T>(`${base}${path}`, h)
 
   const [volatile, info, stock, chores, tasks, mcpVersion] = await Promise.all([
-    getJson<{
+    grocy<{
       missing_products?: unknown[]
       due_products?: unknown[]
       overdue_products?: unknown[]
       expired_products?: unknown[]
-    }>(`${base}/api/stock/volatile?days=3`, h),
-    getJson<{ grocy_version?: { Version?: string; ReleaseDate?: string } }>(
-      `${base}/api/system/info`,
-      h,
-    ),
-    getJson<unknown[]>(`${base}/api/stock`, h),
-    getJson<{ next_estimated_execution_time?: string }[]>(`${base}/api/chores`, h),
-    getJson<{ due_date?: string; done?: number }[]>(`${base}/api/tasks`, h),
+    }>('/api/stock/volatile?days=3'),
+    grocy<{ grocy_version?: { Version?: string; ReleaseDate?: string } }>('/api/system/info'),
+    grocy<unknown[]>('/api/stock'),
+    grocy<{ next_estimated_execution_time?: string }[]>('/api/chores'),
+    grocy<{ due_date?: string; done?: number }[]>('/api/tasks'),
     imageTag('mcp-grocy'),
   ])
 
@@ -54,7 +58,7 @@ export async function loadPantry(ctx: Ctx): Promise<PantryData> {
     rows === null ? null : rows.filter((r) => (at(r) ?? '') !== '' && (at(r) ?? '') < today).length
 
   const [gap, mcpGap] = await Promise.all([
-    versionGap('grocy/grocy', info?.grocy_version?.Version ?? null),
+    owned ? EMPTY_GAP : versionGap('grocy/grocy', info?.grocy_version?.Version ?? null),
     versionGap('miguelangel-nubla/mcp-grocy', mcpVersion),
   ])
 

@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import serviceFeeds from '../../../lib/feeds.json'
 // The Home module's data half: the household's own things, a tab per service,
@@ -5,7 +6,7 @@ import serviceFeeds from '../../../lib/feeds.json'
 // the service itself says is wrong. The tab order and the rule on it are
 // ../manifest.ts's; Sign-in's loader is ./signin.ts.
 
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
@@ -414,13 +415,19 @@ type ToolsData = {
 }
 
 async function loadTools(ctx: Ctx): Promise<ToolsData> {
-  const body = await getJson<{ version?: string; status?: string }>(
-    `${ctx.hosts.base('stirling-pdf')}/api/v1/info/status`,
-  )
+  // While the controller fills `home.tools.stirling` (the modules reader),
+  // Stirling-PDF is not read here: what a failed read gives, which the
+  // controller's fill replaces, gap included.
+  const owned = controllerInput('home.tools.stirling')
+  const body = owned
+    ? null
+    : await getJson<{ version?: string; status?: string }>(
+        `${ctx.hosts.base('stirling-pdf')}/api/v1/info/status`,
+      )
   const version = body?.version ?? null
   return {
     version,
-    gap: await versionGap('Stirling-Tools/Stirling-PDF', version),
+    gap: owned ? EMPTY_GAP : await versionGap('Stirling-Tools/Stirling-PDF', version),
     status: body?.status ?? null,
   }
 }

@@ -10,6 +10,7 @@ mod indexer;
 mod ingress;
 mod listener;
 mod mcp;
+mod modules;
 mod observed;
 mod outbound;
 mod registration;
@@ -64,12 +65,16 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-mcp") {
         return mcp::check();
     }
+    if role.as_deref() == Some("--check-modules") {
+        return UnixStream::connect(modules::SOCKET).map(drop);
+    }
     if matches!(
         role.as_deref(),
         Some(
             "--indexer-daemon"
                 | "--indexer-reader"
                 | "--sonarr-reader"
+                | "--modules-reader"
                 | "--radarr-reader"
                 | "--metrics-reader"
                 | "--feed-reader"
@@ -91,6 +96,8 @@ fn main() -> io::Result<()> {
             wanted::run(wanted::App::Radarr)
         } else if role.as_deref() == Some("--indexer-daemon") {
             indexer::daemon()
+        } else if role.as_deref() == Some("--modules-reader") {
+            modules::daemon()
         } else if role.as_deref() == Some("--feed-reader") {
             feed::live::daemon()
         } else if role.as_deref() == Some("--host-reader") {

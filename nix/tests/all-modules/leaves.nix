@@ -69,6 +69,9 @@
         "network.outbound.exits" = "both";
         "network.intercept.state" = "both";
         "communications.relay.grafana" = "both";
+        "health.pantry.grocy" = "both";
+        "home.tools.stirling" = "both";
+        "media.downloaders.metube" = "both";
         "network.dns.records" = "both";
         "network.dns.zone" = "both";
         "network.dns.dnssec" = "both";

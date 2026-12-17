@@ -44,13 +44,16 @@ const SPECS: &[Spec] = &[Spec {
 /// Every compared input: this table's and `inputs.rs`'s.
 fn all() -> impl Iterator<Item = Spec> {
     let own = SPECS.iter().map(|s| Spec { ..*s });
-    let generic = inputs::SPECS.iter().map(|s| Spec {
-        id: s.id,
-        module: s.module,
-        tab: s.tab,
-        socket: s.tag,
-        run: |id, node, path| Box::pin(inputs::compare(id, node, path)),
-    });
+    let generic = inputs::SPECS
+        .iter()
+        .chain(inputs::modules::SPECS)
+        .map(|s| Spec {
+            id: s.id,
+            module: s.module,
+            tab: s.tab,
+            socket: s.tag,
+            run: |id, node, path| Box::pin(inputs::compare(id, node, path)),
+        });
     own.chain(generic)
 }
 

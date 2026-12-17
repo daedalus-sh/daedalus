@@ -109,6 +109,7 @@
         "dashboard-keys.nix"
         "dispatch.nix"
         "engine-update.nix"
+        "modules-reader.nix"
         "railpack.nix"
         "root-helper.nix"
         "session-host.nix"

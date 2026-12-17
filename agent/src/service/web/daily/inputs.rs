@@ -18,6 +18,7 @@ mod cloudflare;
 mod exits;
 mod host;
 mod intercept;
+pub(super) mod modules;
 mod routes;
 mod services;
 mod vendors;
@@ -578,6 +579,7 @@ pub(super) struct Enabled(pub(super) &'static Spec, PathBuf);
 pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Enabled> {
     SPECS
         .iter()
+        .chain(modules::SPECS)
         .filter_map(|spec| Some(Enabled(spec, socket(spec.tag)?)))
         .collect()
 }
@@ -649,7 +651,7 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
 /// `both`: fill a copy of the app's tab with the controller's read and
 /// compare the input's fields.
 pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static str {
-    let Some(spec) = SPECS.iter().find(|s| s.id == id) else {
+    let Some(spec) = SPECS.iter().chain(modules::SPECS).find(|s| s.id == id) else {
         return "rust-failed";
     };
     let mut copy = node.clone();
@@ -1147,6 +1149,7 @@ mod tests {
         .unwrap();
         let ours: std::collections::BTreeMap<String, String> = SPECS
             .iter()
+            .chain(modules::SPECS)
             .filter(|s| s.source != "metrics")
             .map(|s| (s.id.into(), s.source.into()))
             .collect();
@@ -1191,7 +1194,7 @@ mod tests {
     #[test]
     fn ids_are_unique_and_tags_known() {
         let mut ids = std::collections::BTreeSet::new();
-        for spec in SPECS {
+        for spec in SPECS.iter().chain(modules::SPECS) {
             assert!(ids.insert(spec.id));
             assert!(spec
                 .id

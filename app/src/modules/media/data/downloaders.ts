@@ -1,4 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { tenantTunnel } from '../../../lib/contract/vpn-egress'
@@ -162,8 +162,10 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
         )
       : null,
     // Through traefik on a scoped bypass (`GET /history`, nix/modules/metube):
-    // metube is on traefik-net only, and daedalus is deliberately not.
-    metube
+    // metube is on traefik-net only, and daedalus is deliberately not. While
+    // the controller fills `media.downloaders.metube` (the modules reader),
+    // it is not read here: what a failed read gives, which the fill replaces.
+    metube && !controllerInput('media.downloaders.metube')
       ? getJson<{
           queue?: { title?: string; status?: string }[]
           pending?: { title?: string }[]
