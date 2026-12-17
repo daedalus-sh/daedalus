@@ -79,6 +79,9 @@
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
+//! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
+//! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
+//! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
@@ -136,6 +139,7 @@
 //! that, never the connection. Everything else is read when it is wanted.
 
 pub mod conn;
+mod draft;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -462,6 +466,18 @@ impl Api {
             R::NodesWriteFile(p) => {
                 self.has(Capability::NodesFile)?;
                 to_value(&self.nodes_write_file(p)?)
+            }
+            R::SiteDraftRead => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&draft::read()?)
+            }
+            R::SiteDraftWrite(p) => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&draft::write(p)?)
+            }
+            R::SiteDraftHandoff(p) => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&draft::handoff(p)?)
             }
             R::RootRun(p) => {
                 self.has(Capability::Root)?;

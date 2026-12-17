@@ -193,6 +193,7 @@ mod tests {
 }
 
 pub mod catalog;
+pub mod draft;
 pub mod history;
 pub mod ownership;
 pub mod reports;

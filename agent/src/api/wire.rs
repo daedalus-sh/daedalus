@@ -88,6 +88,12 @@ api_methods! {
     "apply.compare" => ApplyCompare(ApplyCompare): ApplyComparison,
     /// Commit site/nodes.json from the nodes table (wave 6.3.3).
     "nodes.write_file" => NodesWriteFile(NodesWriteFile): NodesFileWritten,
+    /// The site draft and who owns it (wave 6.5.3).
+    "site.draft.read" => SiteDraftRead: SiteDraft,
+    /// Replace or drop the draft at the revision the caller read.
+    "site.draft.write" => SiteDraftWrite(SiteDraftWrite): SiteDraftWritten,
+    /// One step of moving the draft between the app's setting and the store.
+    "site.draft.handoff" => SiteDraftHandoff(SiteDraftHandoff): SiteDraftHandedOff,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
@@ -865,6 +871,140 @@ pub struct NodesFileWritten {
     pub run: Option<String>,
 }
 
+/// Who owns the site draft (store crate `draft`): the app's setting
+/// (`legacy`), the controller's store, or one of the two pauses between.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SiteDraftOwner {
+    Legacy,
+    MovingIn,
+    Store,
+    MovingOut,
+}
+
+/// `site.draft.read`: the draft as the store holds it. `document` is the
+/// site document's JSON text exactly as written, or null for none.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, PartialEq, Serialize)]
+pub struct SiteDraft {
+    pub owner: SiteDraftOwner,
+    pub generation: i64,
+    pub revision: i64,
+    pub document: Option<String>,
+    /// The document's sha256, `absent` for none.
+    pub sha256: String,
+    /// The digest the last handoff in landed, and the last way back released.
+    pub imported: Option<String>,
+    pub released: Option<String>,
+}
+/// Never the document, whatever prints it.
+impl std::fmt::Debug for SiteDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SiteDraft")
+            .field("owner", &self.owner)
+            .field("generation", &self.generation)
+            .field("revision", &self.revision)
+            .field("sha256", &self.sha256)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `site.draft.write`: replace the draft (`document`) or drop it (null), if
+/// the store still holds revision `expected`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "SiteDraftWriteParams"))]
+pub struct SiteDraftWrite {
+    pub expected: i64,
+    pub document: Option<String>,
+    /// Who made the edit.
+    pub actor: String,
+}
+impl std::fmt::Debug for SiteDraftWrite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SiteDraftWrite")
+            .field("expected", &self.expected)
+            .field("drop", &self.document.is_none())
+            .finish_non_exhaustive()
+    }
+}
+
+/// How a `site.draft.write` ended. `conflict`: another write landed after
+/// the caller's read; `not_owner`: the store does not hold the draft now.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteDraftOutcome {
+    Written,
+    Conflict,
+    NotOwner,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SiteDraftWritten {
+    pub outcome: SiteDraftOutcome,
+    /// The revision now: the new one when written, the current one else.
+    pub revision: i64,
+    pub owner: SiteDraftOwner,
+}
+
+/// The steps of a handoff (store crate `draft`, the table of owners).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteDraftStep {
+    /// Pause writes here and start moving the draft into the store.
+    BeginStore,
+    /// Pause writes here and start the way back to the app's setting.
+    BeginLegacy,
+    /// Land the app's draft and make the store its owner.
+    Import,
+    /// The app holds the latest draft again: empty the store's.
+    Release,
+}
+
+/// `site.draft.handoff`: one step. `generation` is the one `begin_*`
+/// answered; `document` and `sha256` are what `import` lands or, for
+/// `release`, `sha256` alone, the digest the app now holds.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "SiteDraftHandoffParams"))]
+pub struct SiteDraftHandoff {
+    pub step: SiteDraftStep,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub generation: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub document: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub actor: Option<String>,
+}
+impl std::fmt::Debug for SiteDraftHandoff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SiteDraftHandoff")
+            .field("step", &self.step)
+            .field("generation", &self.generation)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SiteDraftHandedOff {
+    pub owner: SiteDraftOwner,
+    pub generation: i64,
+    pub revision: i64,
+}
+
 /// `root.run`'s parameters: one of the root helper's verbs, its selectors
 /// and, for a verb that takes one, a payload (root/mod.rs, "The run file").
 /// The helper's table is the authority; this side checks only the shape of
@@ -1417,6 +1557,34 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 }],
                 detail: "committed".into(),
                 run: Some("00112233445566ff".into()),
+            }),
+        ),
+        (
+            "site.draft.read",
+            v(&SiteDraft {
+                owner: SiteDraftOwner::Store,
+                generation: 1,
+                revision: 4,
+                document: Some("{\"identity\":{\"timezone\":\"UTC\"}}".into()),
+                sha256: "ab".repeat(32),
+                imported: Some("absent".into()),
+                released: None,
+            }),
+        ),
+        (
+            "site.draft.write",
+            v(&SiteDraftWritten {
+                outcome: SiteDraftOutcome::Conflict,
+                revision: 5,
+                owner: SiteDraftOwner::Store,
+            }),
+        ),
+        (
+            "site.draft.handoff",
+            v(&SiteDraftHandedOff {
+                owner: SiteDraftOwner::MovingIn,
+                generation: 2,
+                revision: 6,
             }),
         ),
         (

@@ -100,6 +100,7 @@
         "daedalus-github.nix"
         "daedalus-runners.nix"
         "daedalus-nodes.nix"
+        "daedalus-site.nix"
         "daedalus-snapshots.nix"
         "daedalus-verbs.nix"
         "daedalus.nix"

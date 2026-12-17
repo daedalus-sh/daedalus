@@ -159,9 +159,16 @@ const capability = oneOf<Capability>({
   santree: true,
   controller: true,
   'nodes.file': true,
+  'site.draft': true,
   unknown: true,
 })
 const outcome = nullable(oneOf({ done: true, refused: true, failed: true }))
+const draftOwner = oneOf({
+  legacy: true,
+  'moving-in': true,
+  store: true,
+  'moving-out': true,
+})
 const ids = arrayOf(str)
 
 const controllerInfo = reads<ControllerInfo>()(
@@ -429,6 +436,27 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
       detail: str,
       run: nstr,
     }),
+  ),
+  'site.draft.read': reads<Methods['site.draft.read'][1]>()(
+    obj({
+      owner: draftOwner,
+      generation: int,
+      revision: int,
+      document: nstr,
+      sha256: str,
+      imported: nstr,
+      released: nstr,
+    }),
+  ),
+  'site.draft.write': reads<Methods['site.draft.write'][1]>()(
+    obj({
+      outcome: oneOf({ written: true, conflict: true, not_owner: true }),
+      revision: int,
+      owner: draftOwner,
+    }),
+  ),
+  'site.draft.handoff': reads<Methods['site.draft.handoff'][1]>()(
+    obj({ owner: draftOwner, generation: int, revision: int }),
   ),
   'apply.compare': reads<Methods['apply.compare'][1]>()(
     oneOf({

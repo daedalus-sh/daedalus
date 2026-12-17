@@ -232,6 +232,10 @@ pub struct ControllerConfig {
     /// nix says so: an Apply writes it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub nodes_file: bool,
+    /// Keep the site draft in the controller's store (`site.draft.*`, wave
+    /// 6.5.3). Off unless nix says so: the app's setting holds it then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub site_draft: bool,
 }
 
 /// `[controller.session_host]`: nix's, from session-host.nix, so the two

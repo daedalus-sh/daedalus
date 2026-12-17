@@ -163,9 +163,10 @@ const isDoc = (v: unknown): v is SiteDocument => {
  * throw until the draft was dropped.
  */
 async function readDraft(ctx: Ctx): Promise<SiteDocument | null> {
-  const { SETTING_KEYS } = await import('../../lib/repo/settings')
-  const raw = await ctx.store.read(SETTING_KEYS.siteDraft, isDoc)
-  return raw === undefined ? null : decodeSiteDocument(raw)
+  // Wherever the host keeps it (./draft-store.ts): the setting or the store.
+  const { draftStore } = await import('./draft-store')
+  const { value } = await (await draftStore(ctx)).read()
+  return isDoc(value) ? decodeSiteDocument(value) : null
 }
 
 /**
@@ -436,28 +437,38 @@ export async function saveSiteEdit(
   patch: Partial<Record<SiteField, unknown>>,
   opts: { requestHost: string | null } = { requestHost: null },
 ): Promise<SiteEdit> {
-  const { SETTING_KEYS } = await import('../../lib/repo/settings')
-  const current = await siteEdit(ctx)
-  let next = current.desired
-  for (const [field, value] of Object.entries(patch) as [SiteField, unknown][]) {
+  for (const field of Object.keys(patch) as SiteField[]) {
     if (!EDITABLE.includes(field)) throw new Error(`${field} is not editable`)
-    next = setField(next, field, value)
   }
-  next = keepPreviousAddress(current.committed, patch, next)
-  await refuseUnknown(ctx, patch, current.committed, next, opts.requestHost)
-  // Validate the whole document, not the patch: a field's type is decided by
-  // the decoder, and a patch that produces an undecodable document is refused
-  // before it is stored.
-  decodeSiteDocument(JSON.parse(renderSiteFile(next)))
-  if (current.committed !== null && changesBetween(current.committed, next).length === 0) {
-    // Dropped, not nulled: the settings column is NOT NULL, so writing null
-    // would make "put it back" fail while every other edit succeeded.
-    await ctx.store.delete(SETTING_KEYS.siteDraft)
-  } else {
-    await ctx.store.write(SETTING_KEYS.siteDraft, next)
+  const { draftStore } = await import('./draft-store')
+  // The revision is read BEFORE the document the patch applies to, so an
+  // edit that lands in between makes the write a conflict, and the patch is
+  // applied again to the newer draft (a concurrent edit is never dropped).
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    const store = await draftStore(ctx)
+    const { revision } = await store.read()
+    const current = await siteEdit(ctx)
+    let next = current.desired
+    for (const [field, value] of Object.entries(patch) as [SiteField, unknown][]) {
+      next = setField(next, field, value)
+    }
+    next = keepPreviousAddress(current.committed, patch, next)
+    await refuseUnknown(ctx, patch, current.committed, next, opts.requestHost)
+    // Validate the whole document, not the patch: a field's type is decided by
+    // the decoder, and a patch that produces an undecodable document is refused
+    // before it is stored.
+    decodeSiteDocument(JSON.parse(renderSiteFile(next)))
+    // Dropped (null) when nothing differs: the setting's column is NOT NULL,
+    // and the store keeps no copy of the committed file either.
+    const unchanged =
+      current.committed !== null && changesBetween(current.committed, next).length === 0
+    if (await store.write(revision, unchanged ? null : next, 'app')) return siteEdit(ctx)
   }
-  return siteEdit(ctx)
+  throw new Error('the site draft kept changing while this edit was saved; try again')
 }
+
+/** A save applies its patch again to a draft another edit moved, this many times. */
+const SAVE_ATTEMPTS = 3
 
 // --- the provenance stamp -------------------------------------------------
 //

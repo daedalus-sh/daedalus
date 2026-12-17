@@ -46,6 +46,11 @@ import type { SantreeStatus } from './SantreeStatus'
 import type { SessionQueued } from './SessionQueued'
 import type { SetDesired } from './SetDesired'
 import type { SetDesiredOk } from './SetDesiredOk'
+import type { SiteDraft } from './SiteDraft'
+import type { SiteDraftHandedOff } from './SiteDraftHandedOff'
+import type { SiteDraftHandoffParams } from './SiteDraftHandoffParams'
+import type { SiteDraftWriteParams } from './SiteDraftWriteParams'
+import type { SiteDraftWritten } from './SiteDraftWritten'
 import type { Subscribed } from './Subscribed'
 import type { SystemInfo } from './SystemInfo'
 import type { TelemetryGet } from './TelemetryGet'
@@ -78,6 +83,9 @@ export type Methods = {
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
   'apply.compare': [ApplyCompare, ApplyComparison]
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
+  'site.draft.read': [null, SiteDraft]
+  'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
+  'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]

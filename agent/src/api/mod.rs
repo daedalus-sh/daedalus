@@ -74,6 +74,11 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if role.api_socket && serves.keys {
         c.push(Capability::Controller);
     }
+    // The draft lives in the controller's store (wave 6.5.3), only where nix
+    // asked for it.
+    if role.api_socket && cfg.controller.site_draft {
+        c.push(Capability::SiteDraft);
+    }
     c
 }
 

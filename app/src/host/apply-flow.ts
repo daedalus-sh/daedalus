@@ -382,9 +382,13 @@ export async function discardChanges(
   const blocked = await gate.blocked({ ctx })
   if (blocked !== null) return { ok: false, reason: blocked.reason }
 
-  const { SETTING_KEYS } = await import('../lib/repo/settings')
   const { revertApp } = await import('../lib/repo/apps')
   const { manifestEntries } = await import('./nix-manifest')
+  const { draftStore } = await import('../core/site/draft-store')
+  // The draft's revision is read BEFORE the changes are: a site edit that
+  // lands after this read is not the one being discarded, and survives.
+  const drafts = await draftStore(ctx)
+  const { revision } = await drafts.read()
   const manifest = new Map((await manifestEntries()).map((m) => [m.name, m]))
   const { changed } = await currentChanges()
 
@@ -392,8 +396,8 @@ export async function discardChanges(
   const kept: string[] = []
   for (const c of changed) {
     if (c.name === 'site') {
-      await ctx.store.delete(SETTING_KEYS.siteDraft)
-      discarded.push('the site')
+      if (await drafts.write(revision, null, 'discard')) discarded.push('the site')
+      else kept.push('the site (edited while discarding; look again)')
     } else if (c.name === 'nodes') {
       kept.push('the machines')
     } else {

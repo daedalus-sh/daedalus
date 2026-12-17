@@ -356,6 +356,10 @@ let
       # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
       nodes_file = true;
     }
+    // lib.optionalAttrs (config.fleet.daedalus.siteDraft == "store") {
+      # Where the site draft lives (daedalus-site.nix): `site.draft.*`.
+      site_draft = true;
+    }
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).
       session_host = {

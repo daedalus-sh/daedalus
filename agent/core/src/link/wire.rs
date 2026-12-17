@@ -236,6 +236,10 @@ pub enum Capability {
     /// (`nodes.write_file`): nix turned it on and the root helper is named.
     #[serde(rename = "nodes.file")]
     NodesFile,
+    /// The controller keeps the site draft (`site.draft.*`, wave 6.5.3):
+    /// nix turned it on and named the store.
+    #[serde(rename = "site.draft")]
+    SiteDraft,
     #[serde(rename = "unknown", other)]
     Unknown,
 }
