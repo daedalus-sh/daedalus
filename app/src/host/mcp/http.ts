@@ -104,6 +104,25 @@ export async function handleMcpRequest(
     if (check) return check
   }
 
+  // The controller answers this request itself (a tool's `mcp.<tool>` row in
+  // site/dispatch.json is `rust`, waves 6.9.2–6.9.3) and asks only for the
+  // verdict: the token gate above ran as it always does, and a caller it let
+  // in is answered 204, echoing the nonce and naming the token's scope, with
+  // no server built and no tool run. Only the controller sets this header,
+  // and only on its private socket; anywhere else it is refused.
+  const authorizeOnly = request.headers.get('x-controller-authorize-only')
+  if (authorizeOnly !== null) {
+    const { onControllerSocket } = await import('../../core/bridge')
+    if (!onControllerSocket() || !/^[0-9a-f]{32}$/.test(authorizeOnly)) {
+      return jsonRpcError(400, -32600, 'bad request')
+    }
+    void stampMcpTokenUse(gate.identity.id)
+    return new Response(null, {
+      status: 204,
+      headers: { 'x-controller-authorize-only': authorizeOnly, 'x-mcp-scope': gate.identity.scope },
+    })
+  }
+
   // After the gate, never before: a stamp is a write, and an unauthenticated
   // caller must not be able to make this endpoint write anything at all. Not
   // awaited — the timestamp is an audit convenience and must not add a round

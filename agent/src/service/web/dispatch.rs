@@ -101,7 +101,7 @@ impl State {
         result
     }
     fn apply(&self, requested: &DispatchTable, ready: impl Fn(&str) -> bool) -> Result<(), String> {
-        let has_handler = |id: &str| operations::handler(id).is_some();
+        let has_handler = super::has_handler;
         // Exactly the start's check, on the whole file.
         let mut catalog = Catalog::load()?;
         catalog
@@ -119,7 +119,10 @@ impl State {
             .chain(requested.keys())
         {
             let asked = requested.get(id).copied().unwrap_or(Dispatch::Node);
-            let browser = catalog.lookup(&Endpoint::Browser, id).is_some();
+            let browser = catalog.lookup(&Endpoint::Browser, id).is_some()
+                || id
+                    .strip_prefix("mcp.")
+                    .is_some_and(|tool| catalog.mcp_tool(tool).is_some());
             let live =
                 if !self.inactive.contains(id) && browser && (asked == Dispatch::Node || ready(id))
                 {
@@ -146,7 +149,9 @@ impl State {
 /// the Updates reads need the feed reader the Apply starts with them.
 pub(super) fn ready(handlers: &operations::Context, id: &str) -> bool {
     match id {
-        "updates.changelog" | "updates.nixos_release" => handlers.feeds.is_some(),
+        "updates.changelog" | "updates.nixos_release" | "mcp.updates.changelog" => {
+            handlers.feeds.is_some()
+        }
         _ => true,
     }
 }

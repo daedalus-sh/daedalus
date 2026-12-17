@@ -12,6 +12,14 @@
 #     both  the app still serves it; the controller runs its handler beside
 #           it on the same input and logs whether the two replies match.
 #           Needs a handler, and a read: a write would run twice.
+#   an MCP tool, as `mcp.<tool>` (agent/controller-core/catalog/mcp.json)
+#     node  the app answers it
+#     rust  the controller answers it, the app still checking the token
+#           (agent/src/service/web/mcp.rs); needs a tool handler
+#           (agent/controller-core/catalog/rust-mcp-tools.json). The
+#           endpoint's own methods move once all its tools are `rust`.
+#     both  the app answers it; the controller runs the tool after and logs
+#           whether the two results match. Only a read tool.
 #   a tab input (a key of fleet.daedalus.metricInputs, or
 #   actions.runners.host)
 #     node  the app computes it
@@ -73,9 +81,28 @@ let
     builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json
   );
   isInput = id: inputs ? ${id} || id == "actions.runners.host";
+  # An MCP tool, by its row `mcp.<tool>` (waves 6.9.2–6.9.3): [path, tool,
+  # operation, mode] from agent/controller-core/catalog/mcp.json.
+  mcpTools = lib.listToAttrs (
+    map (row: lib.nameValuePair "mcp.${builtins.elemAt row 1}" row) (
+      builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/mcp.json)
+    )
+  );
+  mcpHandled = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-mcp-tools.json
+  );
   refusal =
     id: value:
-    if browser ? ${id} then
+    if mcpTools ? ${id} then
+      if value == "node" then
+        null
+      else if !(builtins.elem id mcpHandled) then
+        "has no Rust tool handler (agent/controller-core/catalog/rust-mcp-tools.json)"
+      else if value == "both" && builtins.elemAt mcpTools.${id} 3 != "R" then
+        "only a read tool can run beside the app: a write would run twice"
+      else
+        null
+    else if browser ? ${id} then
       if value == "node" then
         null
       else if signIn id then
@@ -94,7 +121,7 @@ let
       else
         null
     else
-      "unknown operation: neither a browser operation nor an input in agent/controller-core/catalog/inputs.json";
+      "unknown operation: neither a browser operation, an MCP tool (mcp.<tool>) nor an input in agent/controller-core/catalog/inputs.json";
   refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
   moved = lib.filterAttrs (_: value: value != "node") table;
 

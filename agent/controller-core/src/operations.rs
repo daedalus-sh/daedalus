@@ -283,8 +283,9 @@ impl Catalog {
         }
         Ok(())
     }
-    /// Applies the dispatch table to the browser channels. Fails closed: a
-    /// sign-in door, an operation with no handler, a write at `both` or a
+    /// Applies the dispatch table to the browser channels, and each
+    /// `mcp.<tool>` row to that MCP tool. Fails closed: a
+    /// sign-in door, an operation or tool with no handler, a write at `both` or a
     /// tab input at `both` with no comparison path refuses the whole
     /// table, and nothing is reassigned. An id that is not a browser
     /// operation is a tab input: the controller fills it through its query
@@ -300,7 +301,26 @@ impl Catalog {
             .get(&Endpoint::Browser)
             .ok_or("no browser operations")?;
         let mut owners = Vec::new();
+        let mut tools = Vec::new();
         for (id, dispatch) in table {
+            if let Some(tool) = id.strip_prefix("mcp.") {
+                let (endpoint, adapter) = self
+                    .mcp_tool(tool)
+                    .ok_or_else(|| format!("unknown MCP tool {tool}"))?;
+                let owner = match dispatch {
+                    Dispatch::Node => continue,
+                    Dispatch::Rust => Owner::Rust,
+                    Dispatch::Both => Owner::Compare,
+                };
+                if !has_handler(id) {
+                    return Err(format!("no Rust handler for {id}"));
+                }
+                if owner == Owner::Compare && adapter.mode != Mode::Read {
+                    return Err(format!("write {id} cannot run beside the app"));
+                }
+                tools.push((endpoint, owner));
+                continue;
+            }
             let Some(adapter) = browser.get(id) else {
                 if *dispatch == Dispatch::Both && !compared_input(id) {
                     return Err(format!("no comparison path for input {id}"));
@@ -327,7 +347,24 @@ impl Catalog {
         for (id, owner) in owners {
             browser.get_mut(id).unwrap().owner = owner;
         }
+        for (endpoint, owner) in tools {
+            for adapter in self.rows.get_mut(&endpoint).unwrap().values_mut() {
+                adapter.owner = owner;
+            }
+        }
         Ok(())
+    }
+    /// The endpoint and adapter of the MCP tool `tool` (tool names are unique
+    /// across the three endpoints). Its dispatch row is `mcp.<tool>`, apart
+    /// from the browser operation of the same name, because a tool answers
+    /// in its own shape.
+    pub fn mcp_tool(&self, tool: &str) -> Option<(Endpoint, &Adapter)> {
+        self.rows.iter().find_map(|(endpoint, row)| match endpoint {
+            Endpoint::Mcp { tool: t, .. } if t == tool => {
+                row.values().next().map(|a| (endpoint.clone(), a))
+            }
+            _ => None,
+        })
     }
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
@@ -359,9 +396,9 @@ mod tests {
     #[test]
     fn adapters_are_scoped_to_their_entry_point() {
         let catalog = Catalog::load().unwrap();
-        assert_eq!(catalog.operation_count(), 171);
+        assert_eq!(catalog.operation_count(), 175);
         assert_eq!(catalog.rows.len(), 1 + 23 + 49);
-        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 149);
+        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 153);
         let reveal = catalog
             .lookup(&Endpoint::Browser, "apps.variable_reveal")
             .unwrap();
@@ -419,6 +456,50 @@ mod tests {
             catalog.assign(&table, |_| false).unwrap();
         }
         assert!(!compared_input("system.memory.metrics"));
+    }
+    #[test]
+    fn an_mcp_tool_moves_by_its_own_row() {
+        let handled = |id: &str| matches!(id, "mcp.aoe.history" | "mcp.aoe.name");
+        let table = |raw: &str| parse_dispatch(raw).unwrap();
+        for (raw, error) in [
+            (
+                r#"{"mcp.aoe.now":"rust"}"#,
+                "no Rust handler for mcp.aoe.now",
+            ),
+            (
+                r#"{"mcp.aoe.name":"both"}"#,
+                "write mcp.aoe.name cannot run beside the app",
+            ),
+            (r#"{"mcp.no.such":"rust"}"#, "unknown MCP tool no.such"),
+        ] {
+            let mut catalog = Catalog::load().unwrap();
+            assert_eq!(catalog.assign(&table(raw), handled).unwrap_err(), error);
+        }
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(
+                &table(r#"{"mcp.aoe.history":"both","mcp.aoe.name":"rust"}"#),
+                handled,
+            )
+            .unwrap();
+        let (endpoint, history) = catalog.mcp_tool("aoe.history").unwrap();
+        assert_eq!(
+            endpoint,
+            Endpoint::Mcp {
+                path: "/mcp/aoe".into(),
+                tool: "aoe.history".into()
+            }
+        );
+        assert_eq!(history.owner, Owner::Compare);
+        assert_eq!(catalog.mcp_tool("aoe.name").unwrap().1.owner, Owner::Rust);
+        // The browser operation of the same name keeps its own owner.
+        assert_eq!(
+            catalog
+                .lookup(&Endpoint::Browser, "aoe.history")
+                .unwrap()
+                .owner,
+            Owner::Legacy
+        );
     }
     #[test]
     fn dispatch_fails_closed() {

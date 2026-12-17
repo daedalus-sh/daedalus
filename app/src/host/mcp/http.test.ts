@@ -359,3 +359,50 @@ it('isolates concurrent MCP grants and checks the same scope again without execu
   expect((await run('1'.repeat(32), true)).status).toBe(401)
   expect(h.stamps.length).toBe(2)
 })
+
+describe('the controller answering a tool itself (waves 6.9.2–6.9.3)', () => {
+  const NONCE = 'a'.repeat(32)
+  const asked = (token: string | undefined, nonce = NONCE) =>
+    import('./http').then(({ handleMcpRequest }) =>
+      handleMcpRequest(
+        new Request('http://app-daedalus:3000/mcp', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'x-controller-authorize-only': nonce,
+            ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+          },
+          body: JSON.stringify(callTool('build.now', { app: 'iris' })),
+        }),
+      ),
+    )
+
+  it('answers 204 with the nonce and the scope, and runs nothing', async () => {
+    for (const [token, scope] of [
+      [READ_TOKEN, 'read'],
+      [WRITE_TOKEN, 'write'],
+    ] as const) {
+      const res = await runOnControllerSocket(() => asked(token))
+      expect(res.status).toBe(204)
+      expect(res.headers.get('x-controller-authorize-only')).toBe(NONCE)
+      expect(res.headers.get('x-mcp-scope')).toBe(scope)
+    }
+    expect(h.builds).toEqual([])
+    expect(h.stamps).toEqual(['tok-read', 'tok-write'])
+  })
+
+  it('refuses a bad token as it always does, before the nonce', async () => {
+    const res = await runOnControllerSocket(() => asked('dmcp_wrong'))
+    expect(res.status).toBe(401)
+    expect(res.headers.has('x-mcp-scope')).toBe(false)
+    expect(h.stamps).toEqual([])
+  })
+
+  it('refuses the header off the controller socket, or malformed', async () => {
+    expect((await asked(WRITE_TOKEN)).status).toBe(400)
+    expect((await runOnControllerSocket(() => asked(WRITE_TOKEN, 'nonce'))).status).toBe(400)
+    expect(h.builds).toEqual([])
+    expect(h.stamps).toEqual([])
+  })
+})

@@ -6,6 +6,7 @@ mod dispatch;
 mod feeds;
 pub(super) mod frames;
 pub(super) mod machines;
+mod mcp;
 pub(super) mod nodes;
 mod operations;
 mod reports;
@@ -209,10 +210,23 @@ impl Server {
 fn assign_dispatch(catalog: &mut Catalog, raw: &str) -> Result<DispatchTable> {
     parse_dispatch(raw)
         .and_then(|table| {
-            catalog.assign(&table, |id| operations::handler(id).is_some())?;
+            catalog.assign(&table, has_handler)?;
             Ok(table)
         })
         .map_err(|e| anyhow::anyhow!("DAEDALUS_DISPATCH: {e}"))
+}
+/// Whether the controller can serve a dispatch id: a browser operation by its
+/// handler, an MCP tool (`mcp.<tool>`) by its tool handler.
+fn has_handler(id: &str) -> bool {
+    match id.strip_prefix("mcp.") {
+        Some(tool) => mcp::handler(tool).is_some(),
+        None => operations::handler(id).is_some(),
+    }
+}
+/// A request to an MCP endpoint the controller answers or compares.
+enum McpCall {
+    Rust(String, mcp::Call, Arc<dispatch::Live>),
+    Compare(mcp::Call, Arc<dispatch::Live>),
 }
 /// Sent to Node in place of a request for a Rust-owned operation: run every
 /// check you run today, then answer 204 echoing this nonce instead of calling
@@ -321,6 +335,8 @@ impl Web {
         let mut compare = None;
         // Tab inputs at `both`: Node computes them, the controller compares after.
         let mut compared = (Vec::new(), String::new());
+        // An MCP call the controller answers (after Node grants the token) or compares.
+        let mut mcp_call = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         let mut request = match route {
@@ -328,6 +344,24 @@ impl Web {
             Route::Dispatch => return dispatch::handle(self, parts).await,
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
+            Route::Resource if mcp::endpoint(&parts.method, path) => {
+                let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
+                    .collect()
+                    .await
+                    .map(|b| b.to_bytes())
+                else {
+                    return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
+                };
+                let live = self.dispatch.live();
+                mcp_call = match mcp::plan(path, headers, &bytes, |tool| {
+                    mcp::owner(&live.catalog, path, tool)
+                }) {
+                    mcp::Plan::Legacy => None,
+                    mcp::Plan::Rust(call) => Some(McpCall::Rust(nonce(), call, live)),
+                    mcp::Plan::Compare(call) => Some(McpCall::Compare(call, live)),
+                };
+                Request::new(full(bytes))
+            }
             Route::Resource => Request::new(Limited::new(body, 32 * 1024 * 1024).boxed_unsync()),
             Route::Bootstrap => {
                 if parts.uri.query().is_some() {
@@ -505,6 +539,9 @@ impl Web {
         if let Some((nonce, _)) = &rust {
             request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
         }
+        if let Some(McpCall::Rust(nonce, ..)) = &mcp_call {
+            request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
+        }
         let pending = if resource && !headers.contains_key("x-reader-token") {
             daily::diagnostics::attach(
                 &mut request,
@@ -547,6 +584,15 @@ impl Web {
             response.headers_mut().remove(name);
         }
         let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
+        match mcp_call {
+            Some(McpCall::Rust(nonce, call, live)) => {
+                return self.mcp_serve(&nonce, call, &live, response).await
+            }
+            Some(McpCall::Compare(call, live)) => {
+                return self.mcp_compare(call, live, response).await
+            }
+            None => {}
+        }
         if let Some((nonce, msg)) = rust {
             return self.serve(&nonce, msg, response).await;
         }
@@ -618,6 +664,63 @@ impl Web {
         };
         drop(response);
         self.run(handler, msg).await
+    }
+    /// An MCP call the controller answers: Node ran its token gate
+    /// authorize-only (`host/mcp/http.ts`). Its refusal passes through as sent;
+    /// only a 204 echoing this nonce once, naming the token's scope, lets the
+    /// controller answer.
+    async fn mcp_serve(
+        &self,
+        nonce: &str,
+        call: mcp::Call,
+        live: &dispatch::Live,
+        mut response: Response<Body>,
+    ) -> Result<Response<Body>> {
+        let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1
+            && response.headers().get_all("x-mcp-scope").iter().count() == 1;
+        let echo = response.headers_mut().remove(AUTHORIZE_ONLY);
+        let scope = response.headers_mut().remove("x-mcp-scope");
+        let status = response.status();
+        if !status.is_success() && !status.is_informational() {
+            return Ok(response);
+        }
+        let scope = scope.as_ref().and_then(|s| s.to_str().ok());
+        if status != StatusCode::NO_CONTENT
+            || !unique
+            || echo.is_none_or(|v| v != nonce)
+            || !matches!(scope, Some("read" | "write"))
+        {
+            tracing::warn!(%status, "MCP authorize-only answer without its grant");
+            return Ok(refuse(StatusCode::BAD_GATEWAY));
+        }
+        let scope = scope.unwrap_or_default().to_owned();
+        drop(response);
+        Ok(mcp::answer(&self.handlers, &live.catalog, call, &scope).await)
+    }
+    /// An MCP tool at `both`: Node's reply goes to the client unchanged, and
+    /// the tool runs here after on the same arguments.
+    async fn mcp_compare(
+        &self,
+        call: mcp::Call,
+        live: Arc<dispatch::Live>,
+        response: Response<Body>,
+    ) -> Result<Response<Body>> {
+        if response.status() != StatusCode::OK
+            || response.headers().contains_key(header::CONTENT_ENCODING)
+        {
+            return Ok(response);
+        }
+        let (parts, body) = response.into_parts();
+        let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
+            return Ok(refuse(StatusCode::BAD_GATEWAY));
+        };
+        tokio::spawn(mcp::compare(
+            self.handlers.clone(),
+            live,
+            call,
+            legacy.clone(),
+        ));
+        Ok(Response::from_parts(parts, full(legacy)))
     }
     /// A Rust-owned operation the controller's own session authorized
     /// (access.rs), on this request alone: Node is not asked.
