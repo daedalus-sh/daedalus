@@ -128,6 +128,7 @@ let
         ../../../agent/edge-protocol
         ../../../agent/queries
         ../../../agent/redact
+        ../../../agent/updates/Cargo.toml
         # The webhook tests read the fixtures they share with the deploy crate.
         ../../../agent/deploy/Cargo.toml
         ../../../agent/deploy/fixtures/delivery.json
