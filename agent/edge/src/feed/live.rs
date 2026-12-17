@@ -14,7 +14,8 @@
 //! a quota reply pauses.
 use super::{bounded, catalog, get, Failure, Page, Release, Source};
 use daedalus_queries::release::wire::{
-    NixosQuery, NixosRelease, NotesQuery, Request, Section, UpdateNotes, MAX_REPLY, MAX_REQUEST,
+    GapQuery, NixosQuery, NixosRelease, NotesQuery, Request, Section, UpdateNotes, VersionGap,
+    MAX_REPLY, MAX_REQUEST,
 };
 use std::{
     collections::BTreeMap,
@@ -244,6 +245,7 @@ impl Live {
             Request::Notes(query) => serde_json::to_vec(&self.notes(&query).ok()?),
             Request::Nixos(query) => serde_json::to_vec(&self.nixos(&query).ok()?),
             Request::Vendor(query) => serde_json::to_vec(&self.vendor(&query).ok()?),
+            Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
         }
         .ok()?;
         (reply.len() <= MAX_REPLY).then_some(reply)
@@ -329,6 +331,19 @@ impl Live {
             gap: Some(gap),
             build: None,
             repo: Some(repo),
+        })
+    }
+
+    /// `versionGap(repo, running, opts)` of one catalog binding.
+    pub(super) fn gap(&self, q: &GapQuery) -> Result<VersionGap, ()> {
+        let source = self.inventory.get(&q.binding).ok_or(())?;
+        if source.branch.is_some() || q.running.as_ref().is_some_and(|r| r.len() > 128) {
+            return Err(());
+        }
+        let running = q.running.as_deref();
+        Ok(match self.release_list(source) {
+            Some(list) => gap::version_gap(source, &source.repo, &list, running),
+            None => gap::unanswered(&source.repo, running),
         })
     }
 

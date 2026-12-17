@@ -25,6 +25,20 @@ pub enum Request {
     Notes(NotesQuery),
     Nixos(NixosQuery),
     Vendor(VendorQuery),
+    Gap(GapQuery),
+}
+
+/// `versionGap(repo, running, opts)` for one release binding of the catalog
+/// (`app/src/**/feeds.json`), named by its key: the binding carries the
+/// repo and the options Node passes, so the reader never reads a repository
+/// the caller spells. A binding that follows a branch has no version gap.
+/// The reply is a `VersionGap`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GapQuery {
+    pub binding: String,
+    /// What runs, as the tab reads it; `None` when it could not be read.
+    pub running: Option<String>,
 }
 
 /// One of the outside feeds that is not a GitHub release list, with only

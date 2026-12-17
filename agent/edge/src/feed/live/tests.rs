@@ -153,7 +153,7 @@ fn answers_what_node_answers() {
         match request {
             Request::Notes(_) => notes += 1,
             Request::Nixos(_) => nixos += 1,
-            Request::Vendor(_) => unreachable!("vendors.json is its own test"),
+            Request::Vendor(_) | Request::Gap(_) => unreachable!("not in feeds.json"),
         }
     }
     assert!(notes >= 25 && nixos >= 8, "{notes} notes, {nixos} nixos");
@@ -262,5 +262,60 @@ fn requests_are_bounded_and_closed() {
     assert!(String::from_utf8(reply)
         .unwrap()
         .contains("GitHub would not answer"));
+    assert!(net.asked.lock().unwrap().is_empty());
+}
+
+/// `Gap` answers `versionGap` as the notes of the same container do: every
+/// recorded case whose container is a plain release binding (no manual pin,
+/// no branch) and that Node answered with a version gap, asked by binding.
+#[test]
+fn a_gap_by_binding_is_the_gap_of_its_notes() {
+    use daedalus_queries::release::wire::{GapQuery, UpdateNotes};
+    let cases: Vec<Case> = serde_json::from_str(FIXTURE).unwrap();
+    let mut compared = 0;
+    for case in cases {
+        let (Some(query), Some(value)) = (case.query.clone(), case.value.clone()) else {
+            continue;
+        };
+        if case.op != "notes" || case.divergence.is_some() {
+            continue;
+        }
+        let q: NotesQuery = serde_json::from_value(query).unwrap();
+        let notes: UpdateNotes = serde_json::from_str(&value).unwrap();
+        let (None, Some(gap)) = (&q.manual, notes.gap) else {
+            continue;
+        };
+        if q.version.is_none() {
+            // The channel note is the notes' own reading of a pin with no version.
+            continue;
+        }
+        let (live, _) = reader(case.upstream);
+        let request = Request::Gap(GapQuery {
+            binding: q.container.clone(),
+            running: q.version.clone(),
+        });
+        let reply = live
+            .answer(&serde_json::to_vec(&request).unwrap())
+            .unwrap_or_else(|| panic!("{}: no gap", case.name));
+        assert_eq!(
+            serde_json::from_slice::<daedalus_queries::release::wire::VersionGap>(&reply).unwrap(),
+            gap,
+            "{}",
+            case.name
+        );
+        compared += 1;
+    }
+    assert!(compared >= 10, "{compared} gaps compared");
+    // A binding the catalog does not hold is refused, unasked.
+    let (live, net) = reader(BTreeMap::new());
+    for binding in ["no-such-binding"] {
+        let request = Request::Gap(GapQuery {
+            binding: binding.into(),
+            running: Some("1.0".into()),
+        });
+        assert!(live
+            .answer(&serde_json::to_vec(&request).unwrap())
+            .is_none());
+    }
     assert!(net.asked.lock().unwrap().is_empty());
 }
