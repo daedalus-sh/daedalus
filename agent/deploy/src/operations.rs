@@ -54,8 +54,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "apps.variable_reveal",
         Read,
-        Open,
-        "reads a secret value; host effect",
+        Decided,
+        "verbs::reveal: an owner read of a declared regular variable (spec 4), not Node's masked-only door",
     ),
     op(
         "builds.build_app",
@@ -133,8 +133,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "registry.clone_workspace",
         Write,
-        Open,
-        "workspace-clone verb",
+        Decided,
+        "verbs::workspace_clone (the allowlist, then the verb)",
     ),
     op(
         "registry.create_app",
@@ -151,8 +151,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "registry.remove_app_secret",
         Write,
-        Validated,
-        "registry::secret_key_error",
+        Decided,
+        "verbs::secret_request_error + secret_remove",
     ),
     op(
         "registry.retry_app_setup",
@@ -160,7 +160,7 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "apps::retry_setup",
     ),
-    op("registry.run_task_now", Write, Open, "task-run verb"),
+    op("registry.run_task_now", Write, Decided, "verbs::task_run"),
     op(
         "registry.save_app",
         Write,
@@ -170,8 +170,8 @@ pub const SURFACE: &[Op] = &[
     op(
         "registry.set_app_secret",
         Write,
-        Validated,
-        "registry::secret_key_error; secret-set verb open",
+        Decided,
+        "verbs::secret_request_error, the host seals, verbs::secret_set",
     ),
     op(
         "settings.discard_github_pending_apply",
@@ -251,10 +251,10 @@ pub const SURFACE: &[Op] = &[
         Decided,
         "apps::RegisterRequest, written by apps::register_awaiting",
     ),
-    op("task-run", Verb, Open, ""),
-    op("secret-set", Verb, Open, ""),
-    op("workspace-clone", Verb, Open, ""),
-    op("github-token", Verb, Open, ""),
+    op("task-run", Verb, Decided, "verbs::task_run"),
+    op("secret-set", Verb, Decided, "verbs::secret_set / secret_remove"),
+    op("workspace-clone", Verb, Decided, "verbs::workspace_clone"),
+    op("github-token", Verb, Decided, "verbs::token_refresh (minting stays in the root verb)"),
     // Loops
     op(
         "build scheduler (3 s busy / 30 s idle / hourly sweep)",

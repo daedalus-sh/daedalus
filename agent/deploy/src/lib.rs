@@ -25,4 +25,5 @@ pub mod queue;
 pub mod registry;
 pub mod report;
 pub mod scheduler;
+pub mod verbs;
 pub mod webhook;
