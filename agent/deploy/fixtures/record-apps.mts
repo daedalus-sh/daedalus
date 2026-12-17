@@ -25,7 +25,13 @@ const MOCKS: Record<string, string> = {
   '/lib/repo/apps.ts': `${ROW}
     export async function listApps() { return w().apps.map(row) }
     export async function getApp(name) { return row(w().apps.find((a) => a.name === name)) }
-    export async function markFirstImage() { return false }
+    export async function markFirstImage(name) {
+      w().calls.push({ mark: name })
+      const a = w().apps.find((x) => x.name === name)
+      if (!a || !a.awaitingImage || w().markRaced) return false
+      a.awaitingImage = false
+      return true
+    }
     export async function listAppNames() { return w().apps.map((a) => a.name) }`,
   '/host/nix-manifest.ts': `export async function manifestEntries() { return structuredClone(w().manifest) }`,
   '/core/offbox/index.ts': `export async function offbox() { return structuredClone(w().offbox) }`,
@@ -89,9 +95,6 @@ const MOCKS: Record<string, string> = {
   '/lib/repo/builds.ts': `
     export async function listBuilds(appId) { return structuredClone(w().builds[appId] ?? []) }
     export function toBuildRow(r) { return r }`,
-  '/lib/apps/image-gate.ts': `
-    export function gatedReference() { return null }
-    export async function firstImage() { return 'absent' }`,
   '/core/builds/actions.ts': `
     export async function buildNow(input) {
       w().calls.push({ build: input })
@@ -107,6 +110,17 @@ registerHooks({
     return r
   },
 })
+
+// The box registry, as the image gate asks it (host/registry.ts imagePresence).
+const REGISTRY_URL = 'https://registry.example.test'
+process.env.REGISTRY_URL = REGISTRY_URL
+globalThis.fetch = (async (url: string, init: RequestInit) => {
+  w().calls.push({ head: String(url), method: init?.method ?? 'GET' })
+  const key = String(url).slice(`${REGISTRY_URL}/v2/`.length).replace('/manifests/', ':')
+  const s = (w().images as Record<string, unknown> | undefined)?.[key]
+  if (s === 'throw') throw new Error('unreachable')
+  return new Response(null, { status: typeof s === 'number' ? s : 404 })
+}) as typeof fetch
 
 const logged: string[] = []
 console.info = (...a: unknown[]) => void logged.push(a.join(' '))
@@ -277,7 +291,8 @@ async function record(op: string, c: string, world: World, args: unknown, run: (
   g.__w = { ...structuredClone(world), calls: [] }
   if (world.lastSetupApply) g.daedalusSetupApplyV1 = structuredClone(world.lastSetupApply)
   else delete g.daedalusSetupApplyV1
-  delete g.daedalusRegisterTextV1
+  if (typeof world.registerText === 'string') g.daedalusRegisterTextV1 = world.registerText
+  else delete g.daedalusRegisterTextV1
   logged.length = 0
   let value: unknown
   try {
@@ -293,6 +308,7 @@ async function record(op: string, c: string, world: World, args: unknown, run: (
       value: value === undefined ? null : value,
       calls: g.__w.calls,
       setupApply: g.daedalusSetupApplyV1 ?? null,
+      registerText: g.daedalusRegisterTextV1 ?? null,
       log: [...logged],
     },
   })
@@ -382,5 +398,42 @@ const failedApply = { ...unset, apply: { state: 'failed', id: 'apply-2', error: 
 await rt('the apply', { ...failedApply, changes: [{ name: 'hermes', fields: ['set up'] }] }, 'hermes')
 await rt('the apply, other changes', { ...failedApply, changes: [{ name: 'hermes', fields: ['set up'] }, { name: 'iris', fields: ['stage'] }, { name: 'hermes', fields: ['set up', 'stage'] }] }, 'hermes')
 await rt('the apply refused', { ...failedApply, applyStart: { ok: false, reason: 'an Apply is running' } }, 'hermes')
+
+// the tick: one step for every new app (settleNewApps)
+const st = (c: string, world: World) =>
+  record('settle', c, world, {}, async (ctx) => setup.settleNewApps(ctx as never))
+const settledManifest = [entry(iris), entry(daedalus), entry(hermes)]
+await st('nothing to do', base({ apps: [iris, daedalus, hermes], manifest: settledManifest, committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }) }))
+await st('registers a new app', base({ committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: settledManifest }))
+// The file that register wrote: committed, it is the registered state.
+const registered = ((out.at(-1) as { output: { calls: { register: { appsJson: string } }[] } }).output.calls[0] as { register: { appsJson: string } }).register.appsJson
+const awaitingOnly = { committed: registered }
+await st('register running', base({ committed: committedOf({}), register: { state: 'running' }, manifest: settledManifest }))
+const unregistered = committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris })
+await st('register failed, same file', base({ committed: unregistered, register: { state: 'failed' }, manifest: settledManifest, registerText: registered }))
+await st('register failed, other file', base({ committed: unregistered, register: { state: 'failed' }, manifest: settledManifest, registerText: 'older' }))
+await st('no committed file', base({ committed: null, manifest: settledManifest }))
+await st('waits for a published build', base({ ...awaitingOnly, manifest: settledManifest }))
+await st('build still running', base({ ...awaitingOnly, manifest: settledManifest, builds: { 'id-fresh': [{ id: 'b1', lane: 'main', publish: 'live', state: 'running', error: null }] } }))
+const built = { 'id-fresh': [{ id: 'b0', lane: 'main', publish: 'candidate', state: 'succeeded', error: null }, { id: 'b1', lane: 'main', publish: 'live', state: 'succeeded', error: null }] }
+await st('image present, marker cleared, apply', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 200 }, changes: [{ name: 'fresh', fields: ['set up'] }] }))
+await st('image missing', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 404 } }))
+await st('registry unreachable', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 'throw' } }))
+await st('registry answers 500', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 500 } }))
+await st('marker raced', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 200 }, markRaced: true }))
+const tagged = (image: string) => app('fresh', { awaitingImage: true, stage: 'live', image })
+await st('tagged image', base({ ...awaitingOnly, apps: [iris, daedalus, tagged('registry.example.test/forks/fresh:sha-abc'), hermes], manifest: settledManifest, builds: built, images: { 'forks/fresh:sha-abc': 200 } }))
+await st('digest image', base({ ...awaitingOnly, apps: [iris, daedalus, tagged('registry.example.test/fresh@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'), hermes], manifest: settledManifest, builds: built }))
+await st('a reference the registry cannot take', base({ ...awaitingOnly, apps: [iris, daedalus, tagged('registry.example.test/Fresh:latest'), hermes], manifest: settledManifest, builds: built }))
+await st('an image elsewhere', base({ ...awaitingOnly, apps: [iris, daedalus, tagged('ghcr.io/octo/fresh:1'), hermes], manifest: settledManifest, changes: [{ name: 'fresh', fields: ['set up'] }] }))
+await st('a local source', base({ ...awaitingOnly, apps: [iris, daedalus, app('fresh', { awaitingImage: true, sourceMode: 'local' }), hermes], manifest: settledManifest }))
+await st('apply owed', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], changes: [{ name: 'hermes', fields: ['set up'] }] }))
+await st('apply owed, manifest awaiting', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus), entry(hermes, { awaitingImage: true })], changes: [{ name: 'hermes', fields: ['set up'] }] }))
+await st('apply owed, other changes', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], changes: [{ name: 'hermes', fields: ['set up'] }, { name: 'iris', fields: ['stage'] }] }))
+await st('apply running', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], apply: { state: 'running', id: 'apply-3' } }))
+await st('its apply failed', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], apply: { state: 'failed', id: 'apply-2' }, lastSetupApply: { id: 'apply-2', apps: ['hermes'] } }))
+await st('its apply failed, a new app since', base({ apps: [iris, daedalus, hermes, app('zed')], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], apply: { state: 'failed', id: 'apply-2' }, lastSetupApply: { id: 'apply-2', apps: ['hermes'] }, changes: [{ name: 'hermes', fields: ['set up'] }, { name: 'zed', fields: ['set up'] }] }))
+await st('another apply failed', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], apply: { state: 'failed', id: 'apply-3' }, lastSetupApply: { id: 'apply-2', apps: ['hermes'] }, changes: [{ name: 'hermes', fields: ['set up'] }] }))
+await st('apply refused', base({ apps: [iris, daedalus, hermes], committed: committedOf({ iris: map.toRegistryExport([iris as never]).apps.iris }), manifest: [entry(iris), entry(daedalus)], applyStart: { ok: false, reason: 'an Apply is running' } }))
 
 for (const x of out) process.stdout.write(JSON.stringify(x) + '\n')

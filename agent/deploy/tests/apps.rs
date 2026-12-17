@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use daedalus_deploy::apps::{
-    self, App, BuildBrief, Change, DetailHost, ListHost, ManifestEntry, RegisterHost,
-    RegisterRequest, RetryHost, RunStatus, SetupApply, SetupHost, Site,
+    self, App, BuildBrief, Change, DetailHost, FirstImage, ListHost, ManifestEntry, RegisterHost,
+    RegisterRequest, RetryHost, RunStatus, SettleHost, SetupApply, SetupHost, Site,
 };
 use daedalus_deploy::ojson::OJson;
 use serde::de::DeserializeOwned;
@@ -47,6 +47,9 @@ struct Fake {
     calls: Vec<Value>,
     setup_apply: Option<SetupApply>,
     log: Vec<String>,
+    /// The register slot, and the rows whose marker the tick cleared.
+    register_text: Option<String>,
+    cleared: Vec<String>,
 }
 
 impl Fake {
@@ -60,13 +63,21 @@ impl Fake {
             calls: Vec::new(),
             setup_apply,
             log: Vec::new(),
+            register_text: text(w.get("registerText").unwrap_or(&OJson::Null)),
+            cleared: Vec::new(),
         }
     }
     fn get(&self, k: &str) -> &OJson {
         self.w.get(k).unwrap_or(&OJson::Null)
     }
     fn apps(&self) -> Vec<App> {
-        to(self.get("apps"))
+        let mut apps: Vec<App> = to(self.get("apps"));
+        for a in &mut apps {
+            if self.cleared.contains(&a.name) {
+                a.awaiting_image = false;
+            }
+        }
+        apps
     }
     fn site(&self) -> Site {
         to(self.get("site"))
@@ -241,7 +252,9 @@ impl RegisterHost for Fake {
     fn commit_switch(&mut self) -> Value {
         self.get("commit").value()
     }
-    fn remember_register(&mut self, _text: &str) {}
+    fn remember_register(&mut self, text: &str) {
+        self.register_text = Some(text.to_owned());
+    }
     fn start_register(&mut self, request: &RegisterRequest) -> Result<String, String> {
         self.calls.push(json!({ "register": request }));
         answer(self.get("registerStart"))
@@ -281,6 +294,49 @@ impl RetryHost for Fake {
     }
     fn log(&mut self, line: &str) {
         self.log.push(line.to_owned());
+    }
+}
+
+const REGISTRY_URL: &str = "https://registry.example.test";
+
+impl SettleHost for Fake {
+    fn site(&mut self) -> Site {
+        to(self.get("site"))
+    }
+    fn image_presence(&mut self, repo: &str, reference: &str) -> FirstImage {
+        self.calls.push(json!({
+            "head": format!("{REGISTRY_URL}/v2/{repo}/manifests/{reference}"),
+            "method": "HEAD",
+        }));
+        // A number is the status; "throw" is no answer; none named is 404.
+        match self
+            .get("images")
+            .get(&format!("{repo}:{reference}"))
+            .map(OJson::value)
+        {
+            None => FirstImage::Missing,
+            Some(Value::Number(n)) => match n.as_u64().unwrap() {
+                200..=299 => FirstImage::Present,
+                404 => FirstImage::Missing,
+                _ => FirstImage::Unknown,
+            },
+            Some(_) => FirstImage::Unknown,
+        }
+    }
+    fn mark_first_image(&mut self, name: &str) -> bool {
+        self.calls.push(json!({ "mark": name }));
+        let awaiting = self
+            .apps()
+            .iter()
+            .any(|a| a.name == name && a.awaiting_image);
+        if !awaiting || self.get("markRaced") == &OJson::Bool(true) {
+            return false;
+        }
+        self.cleared.push(name.to_owned());
+        true
+    }
+    fn remembered_register(&mut self) -> Option<String> {
+        self.register_text.clone()
     }
 }
 
@@ -335,6 +391,10 @@ fn replay(op: &str, args: &OJson, h: &mut Fake) -> OJson {
         "retry" => result(
             apps::retry_setup(h, &text(at(args, &["name"])).unwrap(), "alice").map(|()| Unit),
         ),
+        "settle" => {
+            apps::settle_new_apps(h);
+            OJson::Null
+        }
         other => panic!("no replay for {other}"),
     }
 }
@@ -366,11 +426,17 @@ fn every_recorded_apps_exchange_replays() {
         if at(node, &["setupApply"]).value() != setup {
             failures.push(format!("{op} / {case} (setup apply): rust {setup}"));
         }
+        if at(node, &["registerText"]).value() != json!(h.register_text) {
+            failures.push(format!(
+                "{op} / {case} (register slot): rust {:?}",
+                h.register_text
+            ));
+        }
         if at(node, &["log"]).value() != json!(h.log) {
             failures.push(format!("{op} / {case} (log): rust {:?}", h.log));
         }
     }
-    assert!(all.len() >= 55, "only {} exchanges", all.len());
+    assert!(all.len() >= 83, "only {} exchanges", all.len());
     assert!(
         failures.is_empty(),
         "{} of {} differ:\n{}",
@@ -473,4 +539,22 @@ fn a_delete_refuses_what_is_not_the_registrys() {
         d.0.calls,
         [json!({ "register": "fresh: removed before its first image" })]
     );
+}
+
+/// host/registry.ts's guard on what may be asked of `manifests/`.
+#[test]
+fn the_registry_guard_takes_what_nodes_does() {
+    let ok = apps::manifest_ref_ok;
+    assert!(ok("fresh", "latest"));
+    assert!(ok("forks/fresh-app.v2/x_y", "sha-abc"));
+    assert!(ok("a", &format!("sha256:{}", "0".repeat(64))));
+    assert!(ok("a", &"x".repeat(128)));
+    assert!(!ok("a", &"x".repeat(129)));
+    assert!(!ok("Fresh", "latest"));
+    assert!(!ok("a..b", "latest"));
+    assert!(!ok("a/", "latest"));
+    assert!(!ok("-a", "latest"));
+    assert!(!ok("a", ":latest"));
+    assert!(!ok("a", "../x"));
+    assert!(!ok("a", ""));
 }

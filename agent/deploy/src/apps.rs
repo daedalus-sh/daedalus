@@ -1193,6 +1193,164 @@ pub fn retry_setup(host: &mut dyn RetryHost, name: &str, actor: &str) -> Result<
     }
 }
 
+// ── the image gate and the tick ────────────────────────────────────────────
+
+/// `FirstImage` (lib/apps/image-gate.ts): whether an app's first image exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FirstImage {
+    Present,
+    Missing,
+    Unknown,
+    /// An image on another registry: the operator's to vouch for.
+    Unchecked,
+}
+
+/// `imagePresence`'s guard (host/registry.ts): a repository path and a tag
+/// or digest, nothing that could climb out of `manifests/`. Anything else is
+/// `unknown` without asking.
+pub fn manifest_ref_ok(repo: &str, reference: &str) -> bool {
+    // ^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$
+    let component = |c: &str| {
+        let b = c.as_bytes();
+        let alnum = |x: u8| x.is_ascii_lowercase() || x.is_ascii_digit();
+        let sep = |x: u8| matches!(x, b'.' | b'_' | b'-');
+        !b.is_empty()
+            && alnum(b[0])
+            && alnum(b[b.len() - 1])
+            && b.iter().all(|&x| alnum(x) || sep(x))
+            && !b.windows(2).any(|w| sep(w[0]) && sep(w[1]))
+    };
+    // ^\w[\w.:-]{0,127}$
+    let word = |x: u8| x.is_ascii_alphanumeric() || x == b'_';
+    let r = reference.as_bytes();
+    repo.split('/').all(component)
+        && !r.is_empty()
+        && r.len() <= 128
+        && word(r[0])
+        && r[1..]
+            .iter()
+            .all(|&x| word(x) || matches!(x, b'.' | b':' | b'-'))
+}
+
+/// `firstImage`: asked of the box's own registry at the exact reference the
+/// container pulls; an image anywhere else is `unchecked`.
+pub fn first_image(host: &mut dyn SettleHost, site: &Site, app: &App) -> FirstImage {
+    let Some(r) = crate::create::gated_reference(
+        site,
+        &app.name,
+        app.image.as_deref(),
+        &app.source_mode,
+        app.managed_in_nix,
+    ) else {
+        return FirstImage::Unchecked;
+    };
+    if !manifest_ref_ok(&r.repo, &r.reference) {
+        return FirstImage::Unknown;
+    }
+    host.image_presence(&r.repo, &r.reference)
+}
+
+/// What the tick needs beyond Retry's.
+pub trait SettleHost: RetryHost {
+    fn site(&mut self) -> Site;
+    /// A HEAD of the box registry's manifest at repo:reference: present (2xx),
+    /// missing (404), or unknown (anything else, or no answer). Called only
+    /// with a reference [`manifest_ref_ok`] passed.
+    fn image_presence(&mut self, repo: &str, reference: &str) -> FirstImage;
+    /// `markFirstImage`: clear the row's marker; false when it was clear.
+    fn mark_first_image(&mut self, name: &str) -> bool;
+    /// The file a register was last asked to write (`remember_register`'s).
+    fn remembered_register(&mut self) -> Option<String>;
+}
+
+/// `settled`: nix has rendered the app, and not as awaiting its image.
+fn settled(m: Option<&ManifestEntry>) -> bool {
+    m.is_some_and(|m| !m.awaiting_image)
+}
+
+/// `settleNewApps`: one step for every new app, on every scheduler tick,
+/// after `scheduler::run_tick` (Node's step (e), after the fold, so a build
+/// that just published is seen). Registered, then the marker cleared once
+/// the image exists, then the Apply that sets it up, when that is all the
+/// Apply would carry and not again after one it started failed.
+pub fn settle_new_apps(host: &mut dyn SettleHost) {
+    let records: Vec<App> = host
+        .list_apps()
+        .into_iter()
+        .filter(|r| !r.managed_in_nix)
+        .collect();
+    let manifest = host.manifest();
+
+    // Registered: unless a register is running, or the last one failed with
+    // this same file, which the page shows with a Retry rather than a loop.
+    let register = host.register_status();
+    if register.state != "running" {
+        let file = host
+            .committed_registry()
+            .as_deref()
+            .and_then(parse_committed)
+            .map(|c| register_file(&records, &c));
+        if let Some(file) = file {
+            let failed_same = register.state == "failed"
+                && host.remembered_register().as_deref() == Some(file.text.as_str());
+            if file.changed && !failed_same {
+                let _ = register_awaiting(host, SETUP_ACTOR);
+            }
+        }
+    }
+
+    // The marker, once the image exists: asked of the registry only for an
+    // app with a published build, or one whose image the box does not build.
+    let site = SettleHost::site(host);
+    for r in records.iter().filter(|r| r.awaiting_image) {
+        let gated = crate::create::gated_reference(
+            &site,
+            &r.name,
+            r.image.as_deref(),
+            &r.source_mode,
+            r.managed_in_nix,
+        )
+        .is_some();
+        if gated && host.last_live_build(&r.id).map(|b| b.state).as_deref() != Some("succeeded") {
+            continue;
+        }
+        if matches!(
+            first_image(host, &site, r),
+            FirstImage::Present | FirstImage::Unchecked
+        ) && host.mark_first_image(&r.name)
+        {
+            RetryHost::log(host, &format!("[setup] {}: first image published", r.name));
+        }
+    }
+
+    // The Apply: only when setting new apps up is all it would carry.
+    let names: Vec<String> = host
+        .list_apps()
+        .into_iter()
+        .filter(|r| {
+            !r.managed_in_nix
+                && !r.awaiting_image
+                && !settled(manifest.iter().rev().find(|m| m.name == r.name))
+        })
+        .map(|r| r.name)
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    let apply = host.apply_status();
+    if apply.state == "running" {
+        return;
+    }
+    if let Some(last) = host.last_setup_apply() {
+        let tried = apply.id.as_deref() == Some(last.id.as_str()) && apply.state == "failed";
+        if tried && names.iter().all(|n| last.apps.contains(n)) {
+            return;
+        }
+    }
+    let _ = start_setup_apply(host, &names);
+}
+
 /// What `registry.delete_app` needs beyond the register.
 pub trait DeleteHost: RegisterHost {
     fn get_app(&mut self, name: &str) -> Option<App>;

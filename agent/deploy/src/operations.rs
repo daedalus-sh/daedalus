@@ -280,7 +280,7 @@ pub const SURFACE: &[Op] = &[
         "build scheduler (3 s busy / 30 s idle / hourly sweep)",
         Loop,
         Decided,
-        "scheduler::run_tick, beat; sweep::run_sweep (retention, then the GitHub pass)",
+        "scheduler::run_tick, then apps::settle_new_apps; beat; sweep::run_sweep (retention, then the GitHub pass)",
     ),
     op("icon export", Loop, Decided, "icons::export_once every EXPORT_EVERY"),
 ];
