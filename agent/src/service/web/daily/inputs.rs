@@ -14,6 +14,7 @@
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
+mod vendors;
 
 pub(super) const HEADER: &str = "x-controller-inputs";
 
@@ -41,6 +42,68 @@ pub(super) struct Spec {
     fill: Fill,
 }
 pub(super) const SPECS: &[Spec] = &[
+    Spec {
+        id: "gaming.minecraft.feeds",
+        module: "gaming",
+        tab: "minecraft",
+        tag: "MINECRAFT_FEEDS",
+        fields: &["/minecraft/latestVersion", "/builds", "/update"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(vendors::minecraft(data, path)),
+    },
+    Spec {
+        id: "gaming.factorio.feeds",
+        module: "gaming",
+        tab: "factorio",
+        tag: "FACTORIO_FEEDS",
+        fields: &[
+            "/factorio/stable",
+            "/factorio/behind",
+            "/options",
+            "/news",
+            "/changelog",
+        ],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(vendors::factorio(data, path)),
+    },
+    Spec {
+        id: "network.dns.registration",
+        module: "network",
+        tab: "dns",
+        tag: "DNS_REGISTRATION",
+        fields: &[
+            "/zone/registration/registrar",
+            "/zone/registration/registrarUrl",
+            "/zone/registration/expiresIn",
+            "/zone/registration/expiresOn",
+            "/zone/registration/registeredAgo",
+            "/zone/registration/changedAgo",
+            "/zone/registration/status",
+            "/zone/registration/signed",
+            "/zone/registration/nameservers",
+            "/zone/registration/note",
+        ],
+        source: "feed",
+        // Ages in seconds, read a moment apart.
+        moves: &[
+            ("/zone/registration/expiresIn", 60.0),
+            ("/zone/registration/registeredAgo", 60.0),
+            ("/zone/registration/changedAgo", 60.0),
+        ],
+        fill: |data, path| Box::pin(vendors::registration(data, path)),
+    },
+    Spec {
+        id: "monitoring.alerts.mcp",
+        module: "monitoring",
+        tab: "alerts",
+        tag: "GRAFANA_MCP",
+        fields: &["/mcp"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(mcp(data, path, "mcp-grafana")),
+    },
     Spec {
         id: "monitoring.jobs.version",
         module: "monitoring",

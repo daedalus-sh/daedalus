@@ -443,6 +443,8 @@ in
       "network.general.current" = "CURRENT";
       "network.outbound.metrics" = "OUTBOUND";
       # The base domain's registry record (daily/inputs/vendors.rs).
+      "network.dns.registration" = "DNS_REGISTRATION";
+      # The base domain's registry record (daily/inputs/vendors.rs).
       # Versions and their release gaps (daily/inputs.rs).
       "monitoring.jobs.version" = "JOBS_VERSION";
       "monitoring.probes.version" = "PROBES_VERSION";

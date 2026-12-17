@@ -167,11 +167,14 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'database.garage.version': ['database', 'garage'],
   'database.postgres.mcp': ['database', 'postgres'],
   'database.postgres.version': ['database', 'postgres'],
+  'gaming.factorio.feeds': ['gaming', 'factorio'],
+  'gaming.minecraft.feeds': ['gaming', 'minecraft'],
   'monitoring.jobs.version': ['monitoring', 'jobs'],
   'monitoring.logs.alloy': ['monitoring', 'logs'],
   'monitoring.logs.build.loki': ['monitoring', 'logs'],
   'monitoring.metrics.version': ['monitoring', 'metrics'],
   'monitoring.probes.version': ['monitoring', 'probes'],
+  'network.dns.registration': ['network', 'dns'],
   'network.proxy.traefik': ['network', 'proxy'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */

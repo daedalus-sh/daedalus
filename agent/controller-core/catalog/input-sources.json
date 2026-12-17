@@ -3,10 +3,13 @@
   "database.garage.version": "metrics+feed",
   "database.postgres.mcp": "feed",
   "database.postgres.version": "metrics+feed",
+  "gaming.factorio.feeds": "feed",
+  "gaming.minecraft.feeds": "feed",
   "monitoring.jobs.version": "feed",
   "monitoring.logs.alloy": "feed",
   "monitoring.logs.build.loki": "metrics+feed",
   "monitoring.metrics.version": "metrics+feed",
   "monitoring.probes.version": "feed",
+  "network.dns.registration": "feed",
   "network.proxy.traefik": "metrics+feed"
 }
