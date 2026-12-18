@@ -302,3 +302,110 @@ fn an_approval_enrolls_the_pending_key_once() -> Result<()> {
     assert_eq!(store.machines()?.len(), 2);
     Ok(())
 }
+
+/// Evidence as Node's step door gives it: what was asked, and the answer.
+struct Seen {
+    asked: Vec<Value>,
+    answer: Option<bool>,
+}
+impl Inspect for Seen {
+    fn inspect(&mut self, body: &Value, _since: &str) -> Result<Option<bool>> {
+        self.asked.push(body.clone());
+        Ok(self.answer)
+    }
+}
+
+/// An effect whose answer is lost: Node never says whether it ran.
+struct Silent(Fake);
+impl Effects for Silent {
+    fn pending(&mut self, id: &str) -> Result<Option<Image>> {
+        self.0.pending(id)
+    }
+    fn sync_desired(&mut self) -> Result<()> {
+        self.0.sync_desired()
+    }
+    fn after_decision(&mut self) {
+        self.0.after_decision()
+    }
+    fn request_gateway_sync(&mut self) {
+        self.0.request_gateway_sync()
+    }
+    fn refresh_runner_pins(&mut self) {
+        self.0.refresh_runner_pins()
+    }
+    fn forward(&mut self, method: &str, params: &Value) -> Result<Value> {
+        self.0.forward(method, params)
+    }
+    fn answer(&mut self, step: &Step) -> Result<Value> {
+        self.0.answer(step)
+    }
+    fn delegate(&mut self, step: &Step) -> Result<()> {
+        self.0.log.push(format!("node {step:?}"));
+        bail!("Node did not answer")
+    }
+}
+
+#[test]
+fn a_lost_step_waits_for_evidence_then_frees_the_handoff() -> Result<()> {
+    let (_d, mut store, rust) = owned("doubt", &[image(A, "approved")]);
+    let mut fx = Silent(Fake::default());
+    let work = decided(&store, "nodes.revoke_node", json!({"id": A}), A);
+    let t = turn(rust, "nodes.revoke_node", A, "k1");
+    assert!(run(&mut store, &t, work, &mut fx).is_err());
+    // Stopped at the token, before the registry write.
+    assert_eq!(fx.0.log, [format!("node DropToken {{ id: \"{A}\" }}")]);
+    assert_eq!(store.machine(A)?.unwrap()["state"], "approved");
+    // No evidence yet: it waits, asked by the step's own body.
+    let mut seen = Seen {
+        asked: vec![],
+        answer: None,
+    };
+    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 0);
+    assert_eq!(seen.asked, [json!({"step": "drop-token", "id": A})]);
+    store.pause(rust)?;
+    let sum = store.machines_handback(rust)?;
+    assert!(store.transfer(rust, Executor::Legacy, &sum, &sum).is_err());
+    // The token is gone: it took. Settled while paused, never sent again.
+    seen.answer = Some(true);
+    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert_eq!(fx.0.log.len(), 1);
+    assert!(store.uncertain(rust, 0)?.is_empty());
+    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 0);
+    store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    Ok(())
+}
+
+#[test]
+fn a_forward_without_acknowledgement_settles_on_what_landed() -> Result<()> {
+    let (_d, mut store, rust) = owned("forward", &[image(A, "approved")]);
+    let mut fx = Fake {
+        lost: true,
+        ..Fake::default()
+    };
+    let req = machines::Operation::decode(
+        "machine.command",
+        &json!({"id": A, "command": "claude_restart"}),
+    )
+    .unwrap()
+    .plan(Some(&machines::Target {
+        id: A,
+        light: false,
+    }))
+    .unwrap();
+    let t = turn(rust, "machine.command", A, "k1");
+    assert!(run(&mut store, &t, Work::Machine(req), &mut fx).is_err());
+    assert_eq!(store.uncertain(rust, 0)?.len(), 1);
+    // Nothing to inspect: no Node step is asked about.
+    let mut seen = Seen {
+        asked: vec![],
+        answer: None,
+    };
+    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert!(seen.asked.is_empty());
+    assert!(store.uncertain(rust, 0)?.is_empty());
+    assert_eq!(fx.log, ["forward nodes.command"]);
+    store.pause(rust)?;
+    let sum = store.machines_handback(rust)?;
+    store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    Ok(())
+}

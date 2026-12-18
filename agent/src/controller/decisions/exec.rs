@@ -11,15 +11,16 @@
 //!
 //! A run is admitted under the caller's request key and begun before its
 //! first write or effect. An effect that fails without an answer leaves the
-//! run uncertain: it is reconciled from what the machine reports, never sent
-//! again (a retry with the same key is refused while it is).
+//! run uncertain, the step it was on written ahead (`mark`); `reconcile`
+//! settles it from evidence (`Inspect`), never by sending it again, and a
+//! retry with the same key is refused while it waits.
 use super::{Plan, Reply, Step};
 use crate::controller::{machines, providers};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
     ownership::{
         machines::{Image, FAMILY},
-        Admission, Executor, Fence, Observation, Request,
+        Admission, Executor, Fence, Request,
     },
     Store,
 };
@@ -206,39 +207,37 @@ pub fn run(
     // Whether each write changed a row, and each effect's answer, by step.
     let mut changed = vec![false; steps.len()];
     let mut answers = vec![Value::Null; steps.len()];
+    // Whether anything of the run has landed so far.
+    let mut landed = false;
     for (i, step) in steps.iter().enumerate() {
-        match step {
-            Step::SetApproved { .. }
-            | Step::SetRevoked { .. }
-            | Step::DeleteNode { .. }
-            | Step::Enroll { .. }
-            | Step::WritePolicy { .. }
-            | Step::SantreeOn { .. } => {
-                let id = target(step).expect("a write names its machine");
-                let all = store.machines()?;
-                let current = all.iter().find(|r| text(r, "id").as_deref() == Some(id));
-                if let Some(image) = image_of(step, current, &all, t, effects)? {
-                    store.write_machines(t.fence, run, &[(id.to_owned(), image)])?;
-                    changed[i] = true;
+        // Written ahead: a lost answer, or a crash, leaves the run naming
+        // the step `reconcile` must find evidence for.
+        let ahead = in_flight(step, t.by);
+        if let Some(body) = &ahead {
+            store.mark(t.fence, run, Some(body), t.now, landed)?;
+        }
+        match one_step(store, t, run, step, effects) {
+            Ok((c, answer)) => {
+                changed[i] = c;
+                answers[i] = answer;
+                landed |= c || ahead.is_some();
+                if ahead.is_some() {
+                    store.mark(t.fence, run, None, t.now, landed)?;
                 }
             }
-            // Node logs a desired set the controller did not take and goes on:
-            // the registry holds the policy, and the next set carries it.
-            Step::SyncNow => {
-                let _ = effects.sync_desired();
+            Err(e) if ahead.is_none() && !matches!(step, Step::Forward { .. }) => {
+                // Answered: a registry write is one transaction, a call to
+                // the controller's own API returns. The step did not land.
+                store.settle(t.fence, run, landed)?;
+                return Err(e);
             }
-            Step::AfterDecision => effects.after_decision(),
-            Step::RequestGatewaySync => effects.request_gateway_sync(),
-            Step::RefreshRunnerPins => effects.refresh_runner_pins(),
-            Step::RestartSessionHost | Step::GatewaySync => answers[i] = effects.answer(step)?,
-            Step::Forward { method, params } => answers[i] = effects.forward(method, params)?,
-            Step::DropToken { .. }
-            | Step::ReleaseTunnel { .. }
-            | Step::WriteSetting { .. }
-            | Step::TeachAoeName { .. } => effects.delegate(step)?,
+            // No answer: the run stays in doubt. A forward the machine did
+            // not acknowledge has nothing to inspect: `reconcile` settles it
+            // by what landed before it, and it is never sent again.
+            Err(e) => return Err(e),
         }
     }
-    store.observe(t.fence, run, Observation::Applied)?;
+    store.settle(t.fence, run, true)?;
     let writes = steps
         .iter()
         .enumerate()
@@ -259,6 +258,118 @@ pub fn run(
         },
         (Work::Decision(_), None) => unreachable!(),
     })
+}
+
+/// One step: whether it changed a registry row, and its answer.
+fn one_step(
+    store: &mut Store,
+    t: &Turn<'_>,
+    run: i64,
+    step: &Step,
+    effects: &mut dyn Effects,
+) -> Result<(bool, Value)> {
+    Ok(match step {
+        Step::SetApproved { .. }
+        | Step::SetRevoked { .. }
+        | Step::DeleteNode { .. }
+        | Step::Enroll { .. }
+        | Step::WritePolicy { .. }
+        | Step::SantreeOn { .. } => {
+            let id = target(step).expect("a write names its machine");
+            let all = store.machines()?;
+            let current = all.iter().find(|r| text(r, "id").as_deref() == Some(id));
+            match image_of(step, current, &all, t, effects)? {
+                Some(image) => {
+                    store.write_machines(t.fence, run, &[(id.to_owned(), image)])?;
+                    (true, Value::Null)
+                }
+                None => (false, Value::Null),
+            }
+        }
+        // Node logs a desired set the controller did not take and goes on:
+        // the registry holds the policy, and the next set carries it.
+        Step::SyncNow => {
+            let _ = effects.sync_desired();
+            (false, Value::Null)
+        }
+        Step::AfterDecision => {
+            effects.after_decision();
+            (false, Value::Null)
+        }
+        Step::RequestGatewaySync => {
+            effects.request_gateway_sync();
+            (false, Value::Null)
+        }
+        Step::RefreshRunnerPins => {
+            effects.refresh_runner_pins();
+            (false, Value::Null)
+        }
+        Step::RestartSessionHost | Step::GatewaySync => (false, effects.answer(step)?),
+        Step::Forward { method, params } => (false, effects.forward(method, params)?),
+        Step::DropToken { .. }
+        | Step::ReleaseTunnel { .. }
+        | Step::WriteSetting { .. }
+        | Step::TeachAoeName { .. } => {
+            effects.delegate(step)?;
+            (false, Value::Null)
+        }
+    })
+}
+
+/// The body of a step done outside this process, as Node's step door
+/// reads it (app/src/host/machine-steps.ts): what a lost answer is
+/// inspected by. None for a registry write, a call into the controller's
+/// own API (either answers), and the steps only asked for, never awaited.
+pub fn in_flight(step: &Step, actor: &str) -> Option<Value> {
+    Some(match step {
+        Step::DropToken { id } => json!({"step": "drop-token", "id": id}),
+        Step::ReleaseTunnel { id } => json!({"step": "release-tunnel", "id": id}),
+        Step::WriteSetting { key, value } => {
+            json!({"step": "write-setting", "key": key, "value": value})
+        }
+        Step::TeachAoeName { kind, id, name } => {
+            json!({"step": "teach-aoe-name", "kind": kind, "id": id, "name": name})
+        }
+        Step::RestartSessionHost => json!({"step": "restart-session-host", "actor": actor}),
+        Step::GatewaySync => json!({"step": "gateway-sync"}),
+        _ => return None,
+    })
+}
+
+/// Where the evidence for a lost answer comes from.
+pub trait Inspect {
+    /// Whether the step `body` (`in_flight`'s), sent at `since`, took
+    /// effect: Some(true) or Some(false) on evidence, None while there is
+    /// none yet. Reads only; it never sends the step again.
+    fn inspect(&mut self, body: &Value, since: &str) -> Result<Option<bool>>;
+}
+
+/// One pass over the runs in doubt, settling each one evidence allows:
+/// applied when something of it landed (the lost step, or one before it),
+/// cancelled when nothing did. A run uncertain with nothing in flight (a
+/// crash between steps) needs no inspection: the registry journal and the
+/// marks already say what landed. The rest wait for the next pass; none is
+/// ever run again. Settled while paused too: a handoff waits on this.
+pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> Result<usize> {
+    let mut settled = 0;
+    for d in store.doubts(f)? {
+        let applied = if d.step.is_null() {
+            d.landed
+        } else {
+            match inspect.inspect(&d.step, &d.since) {
+                Ok(Some(took)) => d.landed || took,
+                Ok(None) => continue,
+                Err(e) => {
+                    tracing::warn!(run = d.run, error = %e, "a run in doubt could not be inspected");
+                    continue;
+                }
+            }
+        };
+        store.settle(f, d.run, applied)?;
+        tracing::info!(run = d.run, applied, "a run in doubt settled on evidence");
+        settled += 1;
+    }
+    Ok(settled)
 }
 
 pub mod mirror;

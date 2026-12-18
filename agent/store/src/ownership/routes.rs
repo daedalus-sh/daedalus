@@ -17,8 +17,6 @@
 use super::machines::{installed, FAMILY};
 use super::*;
 
-pub(super) const VERSION: i64 = 2;
-
 pub(super) fn schema(tx: &Connection) -> Result<()> {
     let v: Option<i64> = tx.query_row(
         "SELECT max(version) FROM migrations WHERE area='machines'",

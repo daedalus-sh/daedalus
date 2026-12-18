@@ -955,4 +955,65 @@ mod machine_registry {
         assert_eq!(store.mirror_position()?, (0, 1));
         Ok(())
     }
+
+    /// A run whose effect lost its answer blocks the way back until it is
+    /// settled on evidence; the doubt names the step in flight, and a run
+    /// that crashed between steps still says whether a write had landed.
+    #[test]
+    fn a_doubt_names_its_step_and_settling_it_frees_the_handoff() -> Result<()> {
+        let dir = Fixture::new("machines-doubts");
+        let mut store = Store::open(&dir.file())?;
+        store.enroll_family(LEGACY)?;
+        store.pause(LEGACY)?;
+        let rows = vec![image(A, json!({})), image(B, json!({}))];
+        let sum = store.import_machines(LEGACY, &rows)?;
+        let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum)?;
+        store.resume(rust, &sum)?;
+        let step = json!({"DropToken": {"id": A}});
+
+        // Run 1: a write, then a handed step whose answer is lost.
+        let Admission::New(one) = store.admit(rust, policy_write(A), true)? else {
+            panic!()
+        };
+        // Not before the run is begun.
+        assert!(store.mark(rust, one, Some(&step), "t0", false).is_err());
+        store.begin_effect(rust, one, policy_write(A), true)?;
+        store.write_machines(rust, one, &[(A.into(), None)])?;
+        store.mark(rust, one, Some(&step), "2026-12-18T01:00:00Z", false)?;
+        // Run 2: crashed before anything was marked or written.
+        let two_req = Request {
+            key: "turn-2",
+            ..policy_write(B)
+        };
+        let Admission::New(two) = store.admit(rust, two_req, true)? else {
+            panic!()
+        };
+        store.begin_effect(rust, two, two_req, true)?;
+        let doubts = store.doubts(rust)?;
+        assert_eq!(doubts.len(), 2);
+        assert_eq!(doubts[0].run, one);
+        assert_eq!(doubts[0].step, step);
+        // The journal says run 1 landed, whatever its mark says.
+        assert!(doubts[0].landed);
+        assert_eq!(doubts[1].step, serde_json::Value::Null);
+        assert!(!doubts[1].landed);
+
+        // The way back waits on both.
+        store.pause(rust)?;
+        store.ack_mirror(1, 1)?;
+        let source = store.machines_handback(rust)?;
+        assert!(store
+            .transfer(rust, Executor::Legacy, &source, &source)
+            .is_err());
+        // Settled while paused, each once; then the handoff goes through.
+        store.settle(rust, one, true)?;
+        assert!(store.settle(rust, one, true).is_err());
+        store.settle(rust, two, false)?;
+        assert_eq!(store.doubts(rust)?, vec![]);
+        let back = store.transfer(rust, Executor::Legacy, &source, &source)?;
+        // A stale owner settles nothing.
+        assert!(store.settle(rust, one, false).is_err());
+        assert_eq!(back.generation, 3);
+        Ok(())
+    }
 }

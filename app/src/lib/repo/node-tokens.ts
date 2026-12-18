@@ -57,3 +57,13 @@ export async function deleteNodeToken(nodeId: string): Promise<boolean> {
     .returning({ id: nodeTokens.nodeId })
   return gone.length > 0
 }
+
+/** Whether a node holds a token now. */
+export async function hasNodeToken(nodeId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: nodeTokens.nodeId })
+    .from(nodeTokens)
+    .where(eq(nodeTokens.nodeId, nodeId))
+    .limit(1)
+  return rows.length > 0
+}

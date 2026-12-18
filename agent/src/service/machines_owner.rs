@@ -80,7 +80,25 @@ fn run(mut config: Config, stop: &AtomicBool) {
     tracing::info!(want = ?config.want, "machines owner converging");
     let mut last: Option<String> = None;
     let mut store: Option<Store> = None;
+    let mut doubt: Option<String> = None;
     while !stop.load(Ordering::Relaxed) {
+        // Runs in doubt first: a handoff back waits on them, and only
+        // evidence settles one.
+        match super::web::machine_writes::reconcile_now(&config.store) {
+            Ok(settled) => {
+                doubt = None;
+                if settled > 0 {
+                    tracing::info!(settled, "machines runs in doubt settled");
+                }
+            }
+            Err(error) => {
+                let text = format!("{error:#}");
+                if doubt.as_deref() != Some(&text) {
+                    tracing::warn!(error = %text, "machines runs in doubt not reconciled");
+                    doubt = Some(text);
+                }
+            }
+        }
         let turn = (|| -> anyhow::Result<usize> {
             if store.is_none() {
                 store = Some(Store::open(&config.store)?);

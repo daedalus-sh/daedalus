@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { openControllerRequest, runOnControllerSocket } from '../core/bridge'
-import { handedStep } from './machine-steps'
+import { handedStep, inspection } from './machine-steps'
 
 const ID = '0123456789abcdef'
 
@@ -63,5 +63,23 @@ describe('the step door', () => {
     expect(runOnControllerSocket(() => openControllerRequest(path, 'POST'))).toBe(true)
     expect(runOnControllerSocket(() => openControllerRequest(path, 'GET'))).toBe(false)
     expect(openControllerRequest(path, 'POST')).toBe(false)
+  })
+})
+
+describe('inspection', () => {
+  it('reads a step and when it was sent', () => {
+    expect(
+      inspection({ inspect: { step: 'drop-token', id: ID }, since: 1_700_000_000_000 }),
+    ).toEqual({ step: { step: 'drop-token', id: ID }, since: 1_700_000_000_000 })
+    expect(inspection({ inspect: { step: 'gateway-sync' }, since: 5 })).toEqual({
+      step: { step: 'gateway-sync' },
+      since: 5,
+    })
+  })
+  it('refuses a bad step, a missing time, and a plain step', () => {
+    expect(inspection({ inspect: { step: 'drop-token', id: 'x' }, since: 5 })).toBeNull()
+    expect(inspection({ inspect: { step: 'gateway-sync' } })).toBeNull()
+    expect(inspection({ inspect: { step: 'gateway-sync' }, since: Number.NaN })).toBeNull()
+    expect(inspection({ step: 'gateway-sync' })).toBeNull()
   })
 })

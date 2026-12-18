@@ -112,3 +112,56 @@ export async function runHandedStep(ctx: Ctx, s: HandedStep): Promise<unknown> {
     }
   }
 }
+
+/** A handed step that lost its answer, and when the controller sent it (ms). */
+export type Inspection = { step: HandedStep; since: number }
+
+/** The inspection a body names, or null for anything else. */
+export function inspection(v: unknown): Inspection | null {
+  if (!isRecord(v) || typeof v.since !== 'number' || !Number.isFinite(v.since)) return null
+  const step = handedStep(v.inspect)
+  return step === null ? null : { step, since: v.since }
+}
+
+/**
+ * Whether a handed step that lost its answer took effect, from what this
+ * app's tables say now: true, false, or null while that cannot be told yet.
+ * Reads only, and never runs the step again (the controller settles the run
+ * on the answer, agent/src/controller/decisions/exec.rs `reconcile`). The
+ * session host's restart is the controller's own to read; the steps that
+ * are only asked for never leave a run in doubt.
+ */
+export async function inspectHandedStep(i: Inspection): Promise<boolean | null> {
+  const s = i.step
+  switch (s.step) {
+    case 'drop-token': {
+      const { hasNodeToken } = await import('../lib/repo/node-tokens')
+      return !(await hasNodeToken(s.id))
+    }
+    case 'release-tunnel': {
+      const { enrollStore } = await import('../lib/repo/enroll')
+      return (await enrollStore.tunnelOf(s.id)) === null
+    }
+    case 'gateway-sync': {
+      // A sync converges: one begun since is what the lost one was for.
+      const { lastGatewaySync } = await import('./gateway-sync')
+      const last = lastGatewaySync()
+      if (last === null || last.at < i.since) return null
+      return last.error === null
+    }
+    case 'write-setting': {
+      const { isDeepStrictEqual } = await import('node:util')
+      const { readSetting } = await import('../lib/repo/settings')
+      const held = await readSetting(s.key, (v): v is unknown => v !== undefined)
+      return isDeepStrictEqual(held, s.value)
+    }
+    case 'teach-aoe-name': {
+      const { taughtNames } = await import('../lib/repo/aoe')
+      const row = (await taughtNames()).find((r) => r.kind === s.kind && r.id === s.id)
+      const name = s.name.trim()
+      return name === '' ? row === undefined : row?.name === name
+    }
+    default:
+      return null
+  }
+}

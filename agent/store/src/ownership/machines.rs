@@ -47,10 +47,47 @@ fn schema(tx: &Connection) -> Result<()> {
      INSERT INTO machine_mirror(one,acked) VALUES(1,0);
      INSERT INTO migrations(area,version) VALUES('machines',1);",
         )?,
-        Some(1) | Some(2) => (),
+        Some(1..=VERSION) => (),
         _ => anyhow::bail!("incompatible machines schema"),
     }
-    routes::schema(tx)
+    routes::schema(tx)?;
+    doubts_schema(tx)
+}
+
+/// The machines tables' version: 2 added the routes, 3 the doubts.
+const VERSION: i64 = 3;
+
+/// A run left `uncertain` names the one step that went without an answer,
+/// when it was sent, and whether an earlier step of the run had landed.
+fn doubts_schema(tx: &Connection) -> Result<()> {
+    let v: Option<i64> = tx.query_row(
+        "SELECT max(version) FROM migrations WHERE area='machines'",
+        [],
+        |r| r.get(0),
+    )?;
+    if v == Some(2) {
+        tx.execute_batch(
+            "CREATE TABLE machine_doubts(
+       run INTEGER PRIMARY KEY REFERENCES runs(id),
+       step TEXT CHECK(step IS NULL OR json_valid(step)),
+       since TEXT NOT NULL,
+       landed INTEGER NOT NULL CHECK(landed IN (0,1))
+     ) STRICT;
+     INSERT INTO migrations(area,version) VALUES('machines',3);",
+        )?;
+    }
+    Ok(())
+}
+
+/// One run in doubt: the step whose answer was lost (`in_flight`'s body;
+/// null when nothing was in flight), sent at `since` (RFC 3339), and
+/// whether something of the run had landed before it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Doubt {
+    pub run: i64,
+    pub step: Value,
+    pub since: String,
+    pub landed: bool,
 }
 
 pub(super) fn installed(db: &Connection) -> Result<()> {
@@ -59,7 +96,7 @@ pub(super) fn installed(db: &Connection) -> Result<()> {
             "SELECT max(version) FROM migrations WHERE area='machines'",
             [],
             |r| r.get::<_, Option<i64>>(0)
-        )? == Some(routes::VERSION),
+        )? == Some(VERSION),
         "the machines registry was never imported"
     );
     Ok(())
@@ -360,5 +397,104 @@ impl Store {
         )?;
         ensure!(acked == last, "the mirror is behind: {acked} of {last}");
         digest(&images(&tx)?)
+    }
+
+    /// Written ahead of each effect of an `uncertain` run, and again once it
+    /// is answered: the step in flight (None between steps), when it was
+    /// sent, and whether anything of the run has landed. A crash or a lost
+    /// answer leaves this naming exactly what `settle` must find evidence
+    /// for.
+    pub fn mark(
+        &mut self,
+        f: Fence,
+        run: i64,
+        step: Option<&Value>,
+        since: &str,
+        landed: bool,
+    ) -> Result<()> {
+        ensure!(f.family == FAMILY, "not the machines family");
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        installed(&tx)?;
+        ensure!(
+            tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM runs WHERE id=? AND family=? AND generation=? AND state='uncertain')",
+                params![run, f.family, f.generation],
+                |r| r.get::<_, bool>(0)
+            )?,
+            "not a run in doubt"
+        );
+        tx.execute(
+            "INSERT INTO machine_doubts(run,step,since,landed) VALUES(?1,?2,?3,?4)
+             ON CONFLICT(run) DO UPDATE SET step=?2,since=?3,landed=(landed OR ?4)",
+            params![run, step.map(Value::to_string), since, landed],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The runs of this generation still uncertain, oldest first. `step` is
+    /// the effect in flight, null when none was (a crash between steps, or
+    /// before the first mark); `landed` also counts the run's registry
+    /// writes, which the journal holds whatever happened after them.
+    pub fn doubts(&self, f: Fence) -> Result<Vec<Doubt>> {
+        ensure!(f.family == FAMILY, "not the machines family");
+        let tx = self.0.unchecked_transaction()?;
+        require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        installed(&tx)?;
+        let mut stmt = tx.prepare(
+            "SELECT r.id,d.step,coalesce(d.since,''),
+               coalesce(d.landed,0) OR EXISTS(SELECT 1 FROM machine_journal j WHERE j.run=r.id)
+             FROM runs r LEFT JOIN machine_doubts d ON d.run=r.id
+             WHERE r.family=? AND r.generation=? AND r.state='uncertain' ORDER BY r.id",
+        )?;
+        let rows = stmt.query_map(params![f.family, f.generation], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, bool>(3)?,
+            ))
+        })?;
+        let mut out = vec![];
+        for row in rows {
+            let (run, step, since, landed) = row?;
+            let step = match step {
+                Some(s) => serde_json::from_str(&s)?,
+                None => Value::Null,
+            };
+            out.push(Doubt {
+                run,
+                step,
+                since,
+                landed,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Settles a run in doubt on evidence of its effect: `applied` when
+    /// something of it landed (the lost step, or one before it), else
+    /// cancelled. Allowed while paused: a handoff waits on exactly this.
+    pub fn settle(&mut self, f: Fence, run: i64, applied: bool) -> Result<()> {
+        ensure!(f.family == FAMILY, "not the machines family");
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        installed(&tx)?;
+        let state = if applied { "applied" } else { "cancelled" };
+        ensure!(
+            tx.execute(
+                "UPDATE runs SET state=? WHERE id=? AND family=? AND generation=? AND state='uncertain'",
+                params![state, run, f.family, f.generation]
+            )? == 1,
+            "not a run in doubt"
+        );
+        tx.execute("DELETE FROM machine_doubts WHERE run=?", [run])?;
+        tx.commit()?;
+        Ok(())
     }
 }

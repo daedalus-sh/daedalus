@@ -290,29 +290,7 @@ impl Live {
     /// One step handed back to Node, after the flush; its answer.
     fn hand(&mut self, step: Value) -> Result<Value> {
         self.flush()?;
-        let body = serde_json::to_vec(&step)?;
-        let socket = std::env::var_os("DAEDALUS_WEB_LEGACY").context("no app socket")?;
-        let mut s = std::os::unix::net::UnixStream::connect(&socket)?;
-        ensure!(
-            crate::os::peer_uid(&s).is_some() && crate::os::peer_uid(&s) == crate::os::own_uid(),
-            "the app's socket is not served by this agent's user"
-        );
-        s.set_read_timeout(Some(STEP_WAIT))?;
-        s.set_write_timeout(Some(STEP_WAIT))?;
-        s.write_all(
-            format!(
-                "POST {STEP_PATH} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
-                body.len()
-            )
-            .as_bytes(),
-        )?;
-        s.write_all(&body)?;
-        let mut raw = Vec::new();
-        s.take(STEP_MAX as u64 + 1).read_to_end(&mut raw)?;
-        ensure!(raw.len() <= STEP_MAX, "the app's answer is too large");
-        let body = ok_body(&raw).context("the app refused the step")?;
-        let answer: Value = serde_json::from_slice(body)?;
-        Ok(answer.get("value").cloned().unwrap_or(Value::Null))
+        post(&step)
     }
     /// A step whose failure Node logs and goes past.
     fn hand_quietly(&mut self, step: Value) {
@@ -321,6 +299,85 @@ impl Live {
             tracing::warn!(step = %name, error = %format!("{error:#}"), "machine step not done");
         }
     }
+}
+
+/// One body to Node's step door; its `value`.
+fn post(step: &Value) -> Result<Value> {
+    let body = serde_json::to_vec(step)?;
+    let socket = std::env::var_os("DAEDALUS_WEB_LEGACY").context("no app socket")?;
+    let mut s = std::os::unix::net::UnixStream::connect(&socket)?;
+    ensure!(
+        crate::os::peer_uid(&s).is_some() && crate::os::peer_uid(&s) == crate::os::own_uid(),
+        "the app's socket is not served by this agent's user"
+    );
+    s.set_read_timeout(Some(STEP_WAIT))?;
+    s.set_write_timeout(Some(STEP_WAIT))?;
+    s.write_all(
+        format!(
+            "POST {STEP_PATH} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .as_bytes(),
+    )?;
+    s.write_all(&body)?;
+    let mut raw = Vec::new();
+    s.take(STEP_MAX as u64 + 1).read_to_end(&mut raw)?;
+    ensure!(raw.len() <= STEP_MAX, "the app's answer is too large");
+    let body = ok_body(&raw).context("the app refused the step")?;
+    let answer: Value = serde_json::from_slice(body)?;
+    Ok(answer.get("value").cloned().unwrap_or(Value::Null))
+}
+
+/// The evidence for a lost answer, live: the session host from the
+/// controller's own API, the rest from Node's tables through its step
+/// door's `inspect`, which reads and never runs the step.
+struct Evidence {
+    api: Option<Arc<Api>>,
+}
+
+impl exec::Inspect for Evidence {
+    fn inspect(&mut self, body: &Value, since: &str) -> Result<Option<bool>> {
+        if body["step"] == "restart-session-host" {
+            let api = self.api.as_ref().context("no controller API yet")?;
+            let status = api
+                .call(ApiRequest::SantreeStatus)
+                .map_err(|e| anyhow::anyhow!("santree.status: {}", e.msg))?;
+            let status: Value = serde_json::from_str(status.get())?;
+            return Ok(restart_evidence(&status));
+        }
+        let ms = chrono::DateTime::parse_from_rfc3339(since)?.timestamp_millis();
+        Ok(post(&json!({"inspect": body, "since": ms}))?.as_bool())
+    }
+}
+
+/// A restart was for the installed build to run: done once the host runs
+/// it, not done while it runs and still waits for one. Stale or missing,
+/// nothing can be told yet.
+fn restart_evidence(status: &Value) -> Option<bool> {
+    match (
+        status["state"].as_str(),
+        status["restart_pending"].as_bool(),
+    ) {
+        (Some("running"), Some(pending)) => Some(!pending),
+        _ => None,
+    }
+}
+
+/// One reconcile pass over the machines' runs in doubt, while Rust owns
+/// them (running or paused in a handoff). The machines-owner thread calls
+/// it each tick; it settles only on evidence and never re-sends a step.
+pub(in crate::service) fn reconcile_now(store: &std::path::Path) -> Result<usize> {
+    let mut store = Store::open(store)?;
+    let Some(owner) = store.machines_owner()? else {
+        return Ok(0);
+    };
+    if owner.executor != Executor::Rust {
+        return Ok(0);
+    }
+    let mut evidence = Evidence {
+        api: super::machines::api(),
+    };
+    exec::reconcile(&mut store, owner.fence(), &mut evidence)
 }
 
 /// The body of an HTTP/1.x 200 that is not chunked and is as long as it says.
@@ -386,23 +443,20 @@ impl Effects for Live {
     }
     fn answer(&mut self, step: &Step) -> Result<Value> {
         match step {
-            Step::RestartSessionHost => {
-                let actor = self.actor.clone();
-                self.hand(json!({"step": "restart-session-host", "actor": actor}))
+            Step::RestartSessionHost | Step::GatewaySync => {
+                let body = exec::in_flight(step, &self.actor).context("a step Node answers")?;
+                self.hand(body)
             }
-            Step::GatewaySync => self.hand(json!({"step": "gateway-sync"})),
             other => bail!("{other:?} has no answer"),
         }
     }
     fn delegate(&mut self, step: &Step) -> Result<()> {
         let body = match step {
-            Step::DropToken { id } => json!({"step": "drop-token", "id": id}),
-            Step::ReleaseTunnel { id } => json!({"step": "release-tunnel", "id": id}),
-            Step::WriteSetting { key, value } => {
-                json!({"step": "write-setting", "key": key, "value": value})
-            }
-            Step::TeachAoeName { kind, id, name } => {
-                json!({"step": "teach-aoe-name", "kind": kind, "id": id, "name": name})
+            Step::DropToken { .. }
+            | Step::ReleaseTunnel { .. }
+            | Step::WriteSetting { .. }
+            | Step::TeachAoeName { .. } => {
+                exec::in_flight(step, &self.actor).context("a step Node does")?
             }
             other => bail!("{other:?} is not Node's"),
         };

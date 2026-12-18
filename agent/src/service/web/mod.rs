@@ -9,7 +9,7 @@ mod feeds;
 pub(super) mod frames;
 mod infrastructure;
 pub(super) mod machines;
-mod machine_writes;
+pub(in crate::service) mod machine_writes;
 mod mcp;
 mod module_page;
 pub(super) mod nodes;
