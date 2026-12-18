@@ -8,7 +8,7 @@ import { type ModuleManifest, nixModulesOf, type TabSpec } from './manifest'
 // the module owns the page or only joins one another module owns. The host
 // exports that table (`/export/faces.json`) and the controller resolves it
 // into `ModuleTabs` (agent/src/service/web/tabs.rs): per category, the pages
-// in their order, each on or off, with the modules that front it.
+// in their order, with the enabled pages and the modules that front them.
 //
 // What a page LOOKS like stays reviewed release code: the category manifests
 // under src/modules/ are the trusted views, and a declaration only selects
@@ -113,6 +113,8 @@ export function composeModules(
     const pages =
       (Object.hasOwn(tabs.categories, category.id) ? tabs.categories[category.id] : []) ?? []
     const offered = pages.flatMap((page): TabSpec[] => {
+      // Older controllers can still send disabled entries during a rollout.
+      if (page.state === 'off') return []
       const own = category.tabs.find((t) => t.id === page.id)
       // A page selects a reviewed view by id, or is drawn by its own: the
       // category's row, or a page its module brought that names itself.
@@ -141,7 +143,6 @@ export function composeModules(
           ...(face ?? {}),
           ...(page.probes.length > 0 ? { probes: page.probes } : {}),
           ...(page.owners.length > 0 ? { nix: page.owners } : {}),
-          ...(page.state === 'off' ? { off: true } : {}),
         },
       ]
     })
@@ -238,10 +239,11 @@ export function facesTabs(exported: unknown): ModuleTabs {
     .sort((a, b) => cmp(a.category, b.category) || a.v.order - b.v.order || cmp(a.id, b.id))
   const categories: Record<string, ModuleTab[]> = {}
   for (const { category, id, v } of ordered) {
-    const { order: _order, on, owners, probes, ...look } = v
+    if (!v.on) continue
+    const { order: _order, on: _on, owners, probes, ...look } = v
     const list = categories[category] ?? []
     categories[category] = list
-    list.push({ id, state: on ? 'on' : 'off', owners: owners.sort(), probes, ...look })
+    list.push({ id, state: 'on', owners: owners.sort(), probes, ...look })
   }
   return { categories }
 }

@@ -48,8 +48,7 @@ describe('facesTabs', () => {
     )
     expect(JSON.stringify(tabs)).toBe(
       [
-        '{"categories":{"home":[{"id":"tools","state":"off","owners":["pdf-tools"],"probes":["pdf-tools"]}],',
-        '"media":[{"id":"player","state":"on","owners":["shows"],"probes":["player"]},',
+        '{"categories":{"media":[{"id":"player","state":"on","owners":["shows"],"probes":["player"]},',
         '{"id":"wanted","state":"on","owners":["asks","shows"],"probes":["asks","series"]},',
         '{"id":"downloaders","state":"on","owners":["clips","shows"],"probes":[]}],',
         '"system":[{"id":"host","state":"on","owners":[],"probes":[]},',
@@ -88,7 +87,7 @@ describe('facesTabs', () => {
       exported({
         m: {
           kind: 'feature',
-          enabled: false,
+          enabled: true,
           pages: {
             t: { category: 'c', order: 40, label: 'Tea', logo: 'icon-m.png', divider: true },
           },
@@ -96,7 +95,7 @@ describe('facesTabs', () => {
       }),
     )
     expect(JSON.stringify(tabs)).toBe(
-      '{"categories":{"c":[{"id":"t","state":"off","owners":["m"],"probes":[],"label":"Tea","logo":"icon-m.png","divider":true}]}}',
+      '{"categories":{"c":[{"id":"t","state":"on","owners":["m"],"probes":[],"label":"Tea","logo":"icon-m.png","divider":true}]}}',
     )
   })
 

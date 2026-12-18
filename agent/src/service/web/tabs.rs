@@ -7,9 +7,8 @@
 //! module's kind and switch (`/export/faces.json`, `nix/lib/manifest/
 //! faces.nix`, which also refuses a page with two owners or a joined page
 //! with none). This decides, from the table and nothing else, what the rail
-//! offers: per category, the owned pages in their order, each `on` when the
-//! box's own (`core`) or when any module fronting it is switched on, `off`
-//! when every one is off. A page no definition declares is not offered.
+//! offers only core pages and pages with an enabled contributor. Resolve
+//! joins before filtering so a shared page survives a partial switch-off.
 //!
 //! The answer is ids and states only. How a page looks, and the code that
 //! draws it, is the UI's reviewed release code, selected by the page id
@@ -224,10 +223,13 @@ pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
     });
     let mut categories: BTreeMap<String, Vec<Tab>> = BTreeMap::new();
     for ((category, id), mut page) in ordered {
+        if !page.on {
+            continue;
+        }
         page.owners.sort();
         categories.entry(category).or_default().push(Tab {
             id,
-            state: if page.on { "on" } else { "off" },
+            state: "on",
             owners: page.owners,
             probes: page.probes,
             view: page.view,
@@ -280,8 +282,7 @@ mod tests {
         assert_eq!(
             body,
             concat!(
-                r#"{"categories":{"home":[{"id":"tools","state":"off","owners":["stirling-pdf"],"probes":["stirling-pdf"]}],"#,
-                r#""media":[{"id":"jellyfin","state":"on","owners":["tv"],"probes":["jellyfin"]},"#,
+                r#"{"categories":{"media":[{"id":"jellyfin","state":"on","owners":["tv"],"probes":["jellyfin"]},"#,
                 r#"{"id":"wanted","state":"on","owners":["seerr","tv"],"probes":["seerr","sonarr"]},"#,
                 r#"{"id":"downloaders","state":"on","owners":["metube","tv"],"probes":[]}],"#,
                 r#""system":[{"id":"host","state":"on","owners":[],"probes":[]},"#,
@@ -290,18 +291,16 @@ mod tests {
         );
     }
 
-    /// A module switched off in a test evaluation: its page stays offered,
-    /// marked off (the page draws its switch); a module the host does not
-    /// import declares nothing, so its page is gone.
+    // Resolve joins first. Only the last enabled contributor takes a tab away.
     #[test]
-    fn a_switched_off_module_turns_its_page_off_and_an_absent_one_loses_it() {
+    fn switched_off_and_absent_modules_lose_their_tabs() {
         let on =
             export(json!({"a": {"kind": "app", "enabled": true, "pages": {"t": page("c", 1)}}}));
         let off =
             export(json!({"a": {"kind": "app", "enabled": false, "pages": {"t": page("c", 1)}}}));
         let gone = export(json!({}));
         assert_eq!(resolve(&on).unwrap().categories["c"][0].state, "on");
-        assert_eq!(resolve(&off).unwrap().categories["c"][0].state, "off");
+        assert!(resolve(&off).unwrap().categories.is_empty());
         assert!(resolve(&gone).unwrap().categories.is_empty());
     }
 
@@ -364,13 +363,13 @@ mod tests {
     #[test]
     fn a_page_its_module_draws_carries_its_label_mark_and_rule() {
         let bytes = export(json!({
-            "m": {"kind": "feature", "enabled": false, "pages": {"t": {
+            "m": {"kind": "feature", "enabled": true, "pages": {"t": {
                 "category": "c", "order": 40, "label": "Tea", "logo": "icon-m.png", "divider": true}}}
         }));
         let text = serde_json::to_string(&resolve(&bytes).unwrap()).unwrap();
         assert_eq!(
             text,
-            r#"{"categories":{"c":[{"id":"t","state":"off","owners":["m"],"probes":[],"label":"Tea","logo":"icon-m.png","divider":true}]}}"#
+            r#"{"categories":{"c":[{"id":"t","state":"on","owners":["m"],"probes":[],"label":"Tea","logo":"icon-m.png","divider":true}]}}"#
         );
     }
 

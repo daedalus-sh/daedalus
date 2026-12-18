@@ -5,6 +5,7 @@
 //! hashed again (`callerLinks`), as Node's loader hands them over.
 use super::clock::local_day;
 use super::projection::Ordered;
+use crate::actions::tabs::js;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -187,7 +188,7 @@ pub fn litellm(
         .iter()
         .map(|d| (d.clone(), by_date.get(d).copied().unwrap_or_default()))
         .collect();
-    let day_json = |(d, v): &(String, Volume)| json!({"date":d,"requests":v.requests,"failed":v.failed,"tokens":v.tokens});
+    let day_json = |(d, v): &(String, Volume)| json!({"date":d,"requests":js(v.requests),"failed":js(v.failed),"tokens":js(v.tokens)});
     let window = daily.iter().fold(Volume::default(), |a, (_, v)| Volume {
         requests: a.requests + v.requests,
         failed: a.failed + v.failed,
@@ -285,9 +286,9 @@ pub fn litellm(
             a.models.sort();
             json!({
                 "note": note(&name).or((!a.live).then_some(GONE)),
-                "name": name, "requests": a.v.requests, "failed": a.v.failed, "tokens": a.v.tokens,
+                "name": name, "requests": js(a.v.requests), "failed": js(a.v.failed), "tokens": js(a.v.tokens),
                 "latencyMs": null, "models": a.models.iter().map(|m| daedalus_redact::redact(m)).collect::<Vec<_>>(),
-                "last": a.last, "spend": a.spend, "live": a.live,
+                "last": a.last, "spend": js(a.spend), "live": a.live,
             })
         })
         .collect();
@@ -313,7 +314,7 @@ pub fn litellm(
     });
     let rejected = json!({
         "keys": dead.len(),
-        "requests": dead.iter().map(|c| num(c, "requests")).fold(0., |a, n| a + n),
+        "requests": js(dead.iter().map(|c| num(c, "requests")).sum()),
         "last": dead.iter().filter_map(|c| c["last"].as_str()).max(),
         "live": dead.iter().filter(|c| c["live"] == true).count(),
     });
@@ -352,13 +353,13 @@ pub fn litellm(
         "version": version,
         "daily": daily.iter().map(day_json).collect::<Vec<_>>(),
         "today": today,
-        "window": {"requests":window.requests,"failed":window.failed,"tokens":window.tokens,"days":daily.len()},
+        "window": {"requests":js(window.requests),"failed":js(window.failed),"tokens":js(window.tokens),"days":daily.len()},
         "partial": partial,
-        "endpoints": endpoints.into_iter().map(|(l,v)| json!({"label":daedalus_redact::redact(&l),"value":v})).collect::<Vec<_>>(),
+        "endpoints": endpoints.into_iter().map(|(l,v)| json!({"label":daedalus_redact::redact(&l),"value":js(v)})).collect::<Vec<_>>(),
         "callers": callers,
         "rejected": rejected,
-        "mcp": mcp.iter().map(|(s,t,c)| json!({"server":s,"tool":t,"calls":c,"latencyMs":null})).collect::<Vec<_>>(),
-        "mcpServers": servers.into_iter().map(|(name,calls)| json!({"name":name,"calls":calls})).collect::<Vec<_>>(),
+        "mcp": mcp.iter().map(|(s,t,c)| json!({"server":s,"tool":t,"calls":js(*c),"latencyMs":null})).collect::<Vec<_>>(),
+        "mcpServers": servers.into_iter().map(|(name,calls)| json!({"name":name,"calls":js(calls)})).collect::<Vec<_>>(),
         // One list per shown caller, in its order: private, consumed by the
         // latency join before the tab is answered.
         "callerLinks": callers.iter().map(|c| links.get(c["name"].as_str().unwrap_or("")).cloned().unwrap_or_default()).collect::<Vec<_>>(),
@@ -424,6 +425,10 @@ mod tests {
         assert!(!v.to_string().contains("0123456789abcdef"));
         assert_eq!(v["data"]["callers"][0]["name"], "key 01234567");
         assert_eq!(v["data"]["callers"][0]["live"], true);
+        // The comparison distinguishes integer from floating JSON numbers.
+        assert_eq!(v["data"]["daily"][13]["requests"].as_u64(), Some(3));
+        assert_eq!(v["data"]["window"]["tokens"].as_u64(), Some(0));
+        assert_eq!(v["data"]["callers"][0]["failed"].as_u64(), Some(1));
         // The join is the hash hashed, never the hash.
         assert_eq!(
             v["data"]["callerLinks"],

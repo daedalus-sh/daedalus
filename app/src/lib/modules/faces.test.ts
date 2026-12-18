@@ -48,7 +48,10 @@ describe('composeModules over the legacy answer', () => {
       })
       const { modules, missing } = composeModules(legacyTabs(MODULES, state), MODULES, named)
       expect(missing).toEqual([])
-      expect(normal(modules)).toEqual(normal(named))
+      const visible = named
+        .map((m) => ({ ...m, tabs: m.tabs.filter((t) => !t.off) }))
+        .filter((m) => m.tabs.length > 0)
+      expect(normal(modules)).toEqual(normal(visible))
     })
   }
 
@@ -65,9 +68,7 @@ describe('composeModules over the legacy answer', () => {
     const { modules } = composeModules(tabs, MODULES)
     expect(modules.map((m) => m.id)).toEqual(['ai', 'home'])
     const home = modules[1]?.tabs ?? []
-    expect(home.map((t) => t.id)).toEqual(['tools', 'house'])
-    expect(home[1]).toMatchObject({ off: true, nix: ['home-assistant'] })
-    expect(home[1]?.probes).toBeUndefined()
+    expect(home.map((t) => t.id)).toEqual(['tools'])
     expect(modules[0]?.tabs[0]?.nix).toBeUndefined()
   })
 
@@ -99,7 +100,7 @@ describe('composeModules over the legacy answer', () => {
   it('draws a generic page with its manifest’s name and a shipped mark only', () => {
     const page = {
       id: 'zot',
-      state: 'off' as const,
+      state: 'on' as const,
       owners: ['registry'],
       probes: ['registry'],
       view: 'generic',
@@ -107,6 +108,7 @@ describe('composeModules over the legacy answer', () => {
     }
     const draw = (extra: object) =>
       composeModules({ categories: { system: [{ ...page, ...extra }] } }, MODULES)
+    expect(draw({ state: 'off' }).modules).toEqual([])
     const tab = draw({ logo: 'icon-zot.png' }).modules[0]?.tabs[0]
     expect(tab).toEqual({
       id: 'zot',
@@ -114,7 +116,6 @@ describe('composeModules over the legacy answer', () => {
       logo: '/icon-zot.png',
       probes: ['registry'],
       nix: ['registry'],
-      off: true,
     })
     // A mark that is not a file the UI ships is dropped, never fetched.
     for (const logo of ['https://x/y.svg', '../icon-zot.png', 'icon-zot.png?x', 'zot.svg'])
@@ -265,6 +266,11 @@ describe('the modules’ manifests', () => {
   it('lose a page whose modules are all switched off to `off`, and keep the box’s own on', () => {
     const r = resolve(defs, (id) => id !== 'stirling-pdf')
     expect(r.categories.home?.find((p) => p.id === 'tools')?.state).toBe('off')
+    expect(
+      composeModules(r, MODULES)
+        .modules.find((m) => m.id === 'home')
+        ?.tabs.some((t) => t.id === 'tools'),
+    ).toBeFalsy()
     expect(r.categories.system?.every((p) => p.state === 'on')).toBe(true)
   })
 

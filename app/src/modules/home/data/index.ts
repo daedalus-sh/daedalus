@@ -48,7 +48,7 @@ async function loadFinance(): Promise<FinanceData> {
   // (`home.finance.feeds`, lib/dashboard/feed-gap.ts).
   return {
     running,
-    gap: await feedGap('home.finance.feeds', 'afadil/wealthfolio', running.version),
+    gap: await feedGap('home.finance.feeds', 'wealthfolio/wealthfolio', running.version),
   }
 }
 

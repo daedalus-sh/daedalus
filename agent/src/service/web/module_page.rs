@@ -113,14 +113,80 @@ pub(super) fn preview_entry(ctx: &Context, v: Value) -> Entry<'_> {
             .ok()
             .flatten()
             .ok_or(OpError::Failed)?;
-        output(&issue(&parse(&read_faces(ctx).await?)?, input(v)?, actor)?)
+        let data = parse(&read_faces(ctx).await?)?;
+        let q: ActionIn = input(v)?;
+        let Some(action) = declared(&data, &q.module, &q.action) else {
+            return output(&Value::Null);
+        };
+        let interrupted = if super::deploy::comparing() {
+            None
+        } else {
+            let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+                .map(std::path::PathBuf::from)
+                .filter(|p| p.is_file())
+                .ok_or(OpError::Failed)?;
+            let unit = action.unit.clone();
+            let pending = tokio::task::spawn_blocking(move || {
+                Store::open(&path)?.pending_module_action(&unit)
+            })
+            .await
+            .map_err(|_| OpError::Failed)?
+            .map_err(|_| OpError::Failed)?;
+            match pending {
+                None => None,
+                Some((id, age)) if age > action.timeout_sec as i64 + 30 && idle(action).await => {
+                    Some(id)
+                }
+                Some(_) => return output(&Value::Null),
+            }
+        };
+        output(&issue_for(&data, q, actor, interrupted)?)
     })
 }
 
+// Request the helper's fixed table, never a unit supplied by a browser.
+// A lost reply, missing unit, or transitional state keeps the claim blocked.
+async fn idle(action: &Action) -> bool {
+    let Ok(Ok(raw)) = call(ApiRequest::RootRun(RootRun {
+        verb: "status".into(),
+        selectors: Default::default(),
+        payload: None,
+        detach: None,
+    }))
+    .await
+    else {
+        return false;
+    };
+    let Ok(status) = serde_json::from_str::<Value>(raw.get()) else {
+        return false;
+    };
+    status["outcome"] == "done"
+        && status["verbs"].as_array().is_some_and(|verbs| {
+            verbs.iter().any(|v| {
+                v["verb"] == action.verb
+                    && v["unit"] == action.unit
+                    && matches!(v["active_state"].as_str(), Some("inactive" | "failed"))
+            })
+        })
+}
+
+#[cfg(test)]
 fn issue(data: &Data, q: ActionIn, actor: String) -> Result<Option<Preview>, OpError> {
+    issue_for(data, q, actor, None)
+}
+
+fn issue_for(
+    data: &Data,
+    q: ActionIn,
+    actor: String,
+    interrupted: Option<i64>,
+) -> Result<Option<Preview>, OpError> {
     let Some(mut p) = preview(data, q) else {
         return Ok(None);
     };
+    if let Some(old) = interrupted {
+        p.confirm = format!("Run {old} lost its result and may already have taken effect. The unit is idle. Confirm a new run only after checking its effect. {}",p.confirm);
+    }
     let mut id = [0u8; 32];
     rand_core::RngCore::try_fill_bytes(&mut rand_core::OsRng, &mut id)
         .map_err(|_| OpError::Failed)?;
@@ -134,6 +200,7 @@ fn issue(data: &Data, q: ActionIn, actor: String) -> Result<Option<Preview>, OpE
         p.binding.clone(),
         Plan {
             actor,
+            interrupted,
             intent,
             expires: Instant::now() + Duration::from_secs(30),
         },
@@ -143,7 +210,9 @@ fn issue(data: &Data, q: ActionIn, actor: String) -> Result<Option<Preview>, OpE
 
 // A declaration digest is predictable. Only an owner who received a
 // live preview may exchange its opaque ID for that exact intent.
+#[derive(Clone)]
 struct Plan {
+    interrupted: Option<i64>,
     actor: String,
     intent: String,
     expires: Instant,
@@ -231,7 +300,7 @@ async fn execute(data: &Data, q: RunIn, store_path: Option<std::path::PathBuf>) 
         return refused(CHANGED);
     };
     let intent = binding(&q.module, &q.action, action);
-    let current = preview_owner(&q.binding, &intent)?;
+    let current = current_plan(&q.binding, &intent)?;
     // Node's adapter refuses all named actions. Record a different decision
     // when Rust has a valid plan. Never reserve a run or contact root here.
     if super::deploy::comparing() {
@@ -243,13 +312,27 @@ async fn execute(data: &Data, q: RunIn, store_path: Option<std::path::PathBuf>) 
     }
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let actor = grant.actor.ok_or(OpError::Failed)?;
-    let valid = current.as_ref() == Some(&actor);
+    let interrupted = current
+        .as_ref()
+        .filter(|p| p.actor == actor)
+        .and_then(|p| p.interrupted);
+    if interrupted.is_some() && !idle(action).await {
+        return refused("Cannot verify that the previous run has stopped.");
+    }
     let unit = action.unit.clone();
     let digest: [u8; 32] = Sha256::digest(format!("{intent}:{}", q.binding)).into();
     let path = store_path.filter(|p| p.is_file()).ok_or(OpError::Failed)?;
     let (store, claim) = tokio::task::spawn_blocking(move || {
         let mut store = Store::open(&path)?;
-        let claim = store.claim_module_action(&actor, &grant.request, &unit, &digest, valid)?;
+        let valid = current.is_some_and(|p| p.actor == actor && p.expires > Instant::now());
+        let claim = store.claim_after_recovery(
+            &actor,
+            &grant.request,
+            &unit,
+            &digest,
+            valid,
+            interrupted,
+        )?;
         anyhow::Ok((store, claim))
     })
     .await
@@ -303,13 +386,13 @@ fn refused(detail: &str) -> Reply {
     })
 }
 
-fn preview_owner(id: &str, intent: &str) -> Result<Option<String>, OpError> {
+fn current_plan(id: &str, intent: &str) -> Result<Option<Plan>, OpError> {
     Ok(PLANS
         .lock()
         .map_err(|_| OpError::Failed)?
         .get(id)
         .filter(|p| p.expires > Instant::now() && p.intent == intent)
-        .map(|p| p.actor.clone()))
+        .cloned())
 }
 
 /// `runRoot`: the helper's outcome, `failed` where it gave none.
@@ -367,8 +450,12 @@ mod tests {
     fn admitted(data: &Data, q: &RunIn) -> Option<String> {
         let action = declared(data, &q.module, &q.action)?;
         let intent = binding(&q.module, &q.action, action);
-        (preview_owner(&q.binding, &intent).unwrap().as_deref() == Some("ana"))
-            .then(|| action.verb.clone())
+        (current_plan(&q.binding, &intent)
+            .unwrap()
+            .as_ref()
+            .map(|p| p.actor.as_str())
+            == Some("ana"))
+        .then(|| action.verb.clone())
     }
     fn click(p: &Preview) -> RunIn {
         RunIn {
@@ -404,6 +491,43 @@ mod tests {
         // A module switched off keeps its page, marked off.
         let off = data(false, "Ends it.", "t3code-restart.service");
         assert!(page(&off, q("system", "zot")).is_some_and(|p| !p.enabled && p.actions.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn recovery_requires_a_bound_warning_and_confirmed_idle_unit() {
+        use super::super::machines::{Fake, FAKE};
+        let d = data(true, "Ends it.", "example.service");
+        let action = declared(&d, "t3code", "restart").unwrap();
+        let p = issue_for(&d, ask("t3code", "restart"), "ana".into(), Some(42))
+            .unwrap()
+            .unwrap();
+        assert!(p.confirm.contains("Run 42") && p.confirm.contains("Ends it."));
+        let intent = binding("t3code", "restart", action);
+        assert_eq!(
+            current_plan(&p.binding, &intent)
+                .unwrap()
+                .unwrap()
+                .interrupted,
+            Some(42)
+        );
+        for (unit, state, allowed) in [
+            ("example.service", "active", false),
+            ("other.service", "inactive", false),
+            ("example.service", "inactive", true),
+        ] {
+            let fake = Fake {
+                store: Default::default(),
+                vendor: Box::new(|_| panic!()),
+                answer: Box::new(move |request| {
+                    let ApiRequest::RootRun(run) = request else {
+                        panic!()
+                    };
+                    assert_eq!(run.verb, "status");
+                    Ok(serde_json::value::to_raw_value(&json!({"outcome":"done","verbs":[{"unit":unit,"verb":"t3code-restart","active_state":state}]})).unwrap())
+                }),
+            };
+            assert_eq!(FAKE.scope(fake, idle(action)).await, allowed);
+        }
     }
 
     #[test]
@@ -542,4 +666,51 @@ mod tests {
         assert!(input::<ActionIn>(json!({"module": "a", "action": "b", "unit": "x"})).is_err());
         assert!(input::<PageIn>(json!({"category": "a"})).is_err());
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn lost_helper_reply_survives_reopen_until_a_new_confirmation() {
+    use super::machines::{Fake, FAKE};
+    let path = std::env::temp_dir().join(format!("lost-action-{}", crate::util::mint_id()));
+    let mut s = Store::open(&path).unwrap();
+    let Claim::Start(id) = s
+        .claim_module_action("owner", "first", "unit", &[1; 32], true)
+        .unwrap()
+    else {
+        panic!()
+    };
+    let fake = Fake {
+        store: path.clone(),
+        vendor: Box::new(|_| panic!()),
+        answer: Box::new(|_| {
+            Err(crate::ipc::rpc::ApiError::new(
+                crate::ipc::rpc::ErrorCode::Unavailable,
+                "lost response",
+            ))
+        }),
+    };
+    assert!(FAKE
+        .scope(fake, perform(s, id, "restart".into()))
+        .await
+        .is_err());
+    let mut reopened = Store::open(&path).unwrap();
+    assert_eq!(
+        reopened.pending_module_action("unit").unwrap().unwrap().0,
+        id
+    );
+    assert_eq!(
+        reopened
+            .claim_module_action("owner", "next", "unit", &[2; 32], true)
+            .unwrap(),
+        Claim::Refused
+    );
+    assert_eq!(
+        reopened
+            .claim_after_recovery("owner", "next", "unit", &[2; 32], true, Some(id))
+            .unwrap(),
+        Claim::Start(id + 1)
+    );
+    drop(reopened);
+    std::fs::remove_file(path).unwrap();
 }

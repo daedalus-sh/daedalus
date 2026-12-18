@@ -292,15 +292,24 @@ impl Host {
         let Some((v, _)) = read_json(&self.token_dir.join("installations.json")) else {
             return (false, Vec::new());
         };
-        if v.get("version") != Some(&Value::from(1)) {
-            return (false, Vec::new());
-        }
-        let list = v
-            .get("installations")
-            .cloned()
-            .and_then(|l| serde_json::from_value::<Vec<Installation>>(l).ok());
-        list.map_or((false, Vec::new()), |l| (true, l))
+        decode_others(v).map_or((false, Vec::new()), |l| (true, l))
     }
+}
+
+// github-token.sh versions the envelope, unlike the primary installation.
+// Preserve every account's trust state and validate the entire set together.
+fn decode_others(mut doc: Value) -> Option<Vec<Installation>> {
+    if doc.get("version")? != 1 {
+        return None;
+    }
+    let rows = doc.get_mut("installations")?.as_array_mut()?;
+    for row in rows.iter_mut() {
+        let fields = row.as_object_mut()?;
+        if fields.entry("version").or_insert(Value::from(1)) != &Value::from(1) {
+            return None;
+        }
+    }
+    serde_json::from_value(Value::Array(std::mem::take(rows))).ok()
 }
 
 impl Host {
@@ -730,6 +739,20 @@ pub fn files_run(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use daedalus_deploy::github_app::TrustedAccount;
+
+    #[test]
+    fn installation_version_belongs_to_the_envelope() {
+        let mut row = serde_json::to_value(inst("example", "ok")).unwrap();
+        row.as_object_mut().unwrap().remove("version");
+        let mut doc = serde_json::json!({"version":1,"installations":[row]});
+        let entries = decode_others(doc.clone()).unwrap();
+        assert_eq!(entries, vec![inst("example", "ok")]);
+        doc["version"] = Value::from(2);
+        assert!(decode_others(doc.clone()).is_none());
+        doc["version"] = Value::from(1);
+        doc["installations"][0]["version"] = Value::from(2);
+        assert!(decode_others(doc).is_none());
+    }
 
     fn inst(login: &str, state: &str) -> Installation {
         Installation {

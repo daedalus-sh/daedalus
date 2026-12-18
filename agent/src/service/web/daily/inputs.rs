@@ -773,6 +773,9 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> Verdict {
     match filled {
         Ok(()) => {
             let mut at = Vec::new();
+            if outside_indexed_fields_changed(node, &copy, spec.fields) {
+                at.push("outside-declared-fields".to_owned());
+            }
             for f in spec.fields {
                 differs(copy.pointer(f), node.pointer(f), f, spec.moves, &mut at);
             }
@@ -1231,20 +1234,101 @@ fn proxy(data: &mut Value, version: &Value, overview: &Value, gap: Value, now: f
         },
     });
 }
-/// Set the field at `pointer` (`/a/b`), making each missing object on the way.
+/// Update one declared field. Array indexes must already exist in the
+/// source projection. Never synthesize a numeric object key or replace an
+/// incompatible parent just to fill an optional input.
 fn put(data: &mut Value, pointer: &str, value: Value) {
+    let Some((parent, field)) = pointer.rsplit_once('/') else {
+        return;
+    };
+    if pointer.split('/').any(index_segment) {
+        if let Some(slot) = data.pointer_mut(pointer) {
+            *slot = value;
+        } else if !index_segment(field) {
+            if let Some(Value::Object(obj)) = data.pointer_mut(parent) {
+                obj.insert(field.to_owned(), value);
+            }
+        }
+        return;
+    }
     let mut at = data;
-    let mut keys = pointer.split('/').skip(1).peekable();
-    while let Some(key) = keys.next() {
-        if !at.is_object() {
+    for key in parent.split('/').skip(1) {
+        let Some(obj) = at.as_object_mut() else {
+            return;
+        };
+        at = obj.entry(key).or_insert_with(|| json!({}));
+        if at.is_null() {
             *at = json!({});
         }
-        let object = at.as_object_mut().expect("an object");
-        if keys.peek().is_none() {
-            object.insert(key.to_owned(), value);
-            return;
+    }
+    if let Some(obj) = at.as_object_mut() {
+        obj.insert(field.to_owned(), value);
+    }
+}
+
+fn index_segment(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// An indexed fill may change only its declared leaves. Comparing the
+/// leaves alone misses a replaced array or a lost sibling field.
+fn outside_indexed_fields_changed(node: &Value, copy: &Value, fields: &[&str]) -> bool {
+    if !fields.iter().any(|p| p.split('/').any(index_segment)) {
+        return false;
+    }
+    let mut projected = node.clone();
+    for field in fields {
+        if let Some(value) = copy.pointer(field) {
+            put(&mut projected, field, value.clone());
         }
-        at = object.entry(key).or_insert_with(|| json!({}));
+    }
+    projected != *copy
+}
+
+#[test]
+fn gateway_fills_preserve_the_array_and_undeclared_fields() {
+    let original = json!({"neighbours":[
+        {"container":"search","version":null,"build":null},
+        {"container":"vector","build":null,"label":"Vector"}
+    ]});
+    let fields = [
+        "/neighbours/1/build",
+        "/neighbours/0/version",
+        "/neighbours/0/build",
+    ];
+    for order in [[0, 1, 2], [1, 2, 0]] {
+        let mut data = original.clone();
+        for i in order {
+            let before = data.clone();
+            put(&mut data, fields[i], json!(i));
+            assert!(!outside_indexed_fields_changed(
+                &before,
+                &data,
+                &[fields[i]]
+            ));
+            assert_eq!(data.pointer(fields[i]), Some(&json!(i)));
+        }
+        assert_eq!(
+            data,
+            json!({"neighbours":[
+                {"container":"search","version":1,"build":2},
+                {"container":"vector","build":0,"label":"Vector"}
+            ]})
+        );
+        let mut broken = data.clone();
+        broken["neighbours"] = json!({"0":{"version":1,"build":2},"1":{"build":0}});
+        assert!(outside_indexed_fields_changed(&data, &broken, &fields));
+        put(&mut data, "/neighbours/2/build", json!(3));
+        assert_eq!(data["neighbours"].as_array().unwrap().len(), 2);
+    }
+    for mut missing in [
+        json!({}),
+        json!({"neighbours":null}),
+        json!({"neighbours":[]}),
+    ] {
+        let before = missing.clone();
+        put(&mut missing, fields[0], json!(1));
+        assert_eq!(missing, before);
     }
 }
 
