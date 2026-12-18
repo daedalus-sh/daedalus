@@ -143,8 +143,11 @@ let
 
   # Who owns the machines (wave 6.3.4, the option below). At `rust` the
   # controller's store is the authority and `nodes` its passive copy, fed
-  # with a role of its own that may write that table alone.
-  machinesRust = config.fleet.daedalus.machinesOwner == "rust";
+  # with a role of its own that may write that table alone; at `node`, after
+  # a handoff, the same role carries the way back.
+  machinesOwner = config.fleet.daedalus.machinesOwner;
+  machinesRust = machinesOwner == "rust";
+  machinesHanded = machinesOwner != null;
   machinesRole = "daedalus_machines";
   machinesDir = "${config.fleet.machineState}/controller-machines";
   machinesPassFile = "${machinesDir}/pgpass";
@@ -156,7 +159,7 @@ let
       pkgs.gnugrep
     ];
     runtimeEnv = {
-      MODE = if machinesRust then "install" else "remove";
+      MODE = if machinesHanded then "install" else "remove";
       DB = "daedalus";
       ROLE = machinesRole;
       PASSFILE = machinesPassFile;
@@ -179,20 +182,25 @@ in
   };
 
   options.fleet.daedalus.machinesOwner = lib.mkOption {
-    type = lib.types.enum [
-      "node"
-      "rust"
-    ];
-    default = "node";
+    type = lib.types.nullOr (
+      lib.types.enum [
+        "node"
+        "rust"
+      ]
+    );
+    default = null;
     description = ''
-      Who owns the machines (Daedalus 1.0 wave 6.3.4). `node`: the app's
-      `nodes` table is the authority, as before. `rust`: the controller's
-      store is, its writes journalled in order into `nodes` as a passive copy
-      (through the `daedalus_machines` role, which may write that table
-      alone) until 6.3.5; back to `node` reverses the handoff at the latest
-      checkpoint. Needs `nodesWriter = "core"`. Run the wave's preflight
-      (runner queue empty, no install running) before either move.
-      `node_tokens` and `node_tunnels` stay the app's until 6.4.3.
+      Who owns the machines (Daedalus 1.0 wave 6.3.4). Unset (the default):
+      the app's `nodes` table is the authority, as before, and the controller
+      reads nothing of it. `rust`: the controller's store is, from a snapshot
+      of the table taken at the handoff, its writes journalled in order into
+      `nodes` as a passive copy (through the `daedalus_machines` role, which
+      may write that table alone) until 6.3.5. `node`: the way back, at the
+      latest checkpoint; the role stays so the controller can hand the
+      family back, and the option is unset once the controller's log shows
+      it did. Needs `nodesWriter = "core"` at `rust`. Run the wave's
+      preflight (runner queue empty, no install running) before either
+      move. `node_tokens` and `node_tunnels` stay the app's until 6.4.3.
     '';
   };
 
@@ -215,9 +223,9 @@ in
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
-      # Wave 6.3.4's writer role, converged both ways like the capture: at
-      # `node` (the default) it removes the role's login, a no-op until
-      # the switch was ever on.
+      # Wave 6.3.4's writer role, converged both ways like the capture:
+      # unset (the default) removes the role's login, a no-op until the
+      # switch was ever set.
       (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
         assertions = [
           {
@@ -254,14 +262,15 @@ in
         fleet.daedalus.viewer.units = [ "daedalus-machines-writer" ];
       })
 
-      # The controller's half, at `rust` only: who owns the machines, and
-      # the psql child that feeds the copy (the history mirror's TLS door).
-      (lib.mkIf (machinesRust && config.fleet.modules.app-db.enable && historyDb != null) {
+      # The controller's half, whenever the switch is set: who owns the
+      # machines, and the psql child that feeds the copy or hands it back
+      # (the history mirror's TLS door).
+      (lib.mkIf (machinesHanded && config.fleet.modules.app-db.enable && historyDb != null) {
         systemd.services.daedalus-controller = {
           wants = [ "daedalus-machines-writer.service" ];
           after = [ "daedalus-machines-writer.service" ];
           environment = {
-            DAEDALUS_MACHINES_OWNER = "rust";
+            DAEDALUS_MACHINES_OWNER = machinesOwner;
             DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
             DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
             DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [

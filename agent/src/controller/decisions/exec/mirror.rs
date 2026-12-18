@@ -16,7 +16,7 @@
 use anyhow::{ensure, Context, Result};
 use daedalus_store::{
     ownership::{
-        machines::{Entry, Image},
+        machines::{Entry, Image, FAMILY},
         Executor, Fence,
     },
     Store,
@@ -155,6 +155,58 @@ pub fn to_node<'a>(store: &mut Store, rust: Fence<'a>, sql: &mut dyn Sql) -> Res
     let legacy = store.transfer(rust, Executor::Legacy, &sum, &sum)?;
     store.resume(legacy, &sum)?;
     Ok(legacy)
+}
+
+/// The recovery epoch the family is enrolled with on its first handoff.
+pub const EPOCH: &str = "machines-1";
+
+/// One tick of the owner the switch names: enroll the family, finish a
+/// handoff toward `want` from wherever a crash left one (a paused owner,
+/// with or without its checkpoint), or, once Rust owns it, send the
+/// journal on. Answers how many entries went to Postgres.
+pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<usize> {
+    let Some(owner) = store.machines_owner()? else {
+        if want == Executor::Legacy {
+            return Ok(0);
+        }
+        store.enroll_family(Fence {
+            family: FAMILY,
+            epoch: EPOCH,
+            executor: Executor::Legacy,
+            generation: 1,
+        })?;
+        return converge(store, want, sql);
+    };
+    let f = owner.fence();
+    // A crash between a transfer and its resume: the checkpoint is handed.
+    if owner.paused && owner.executor == want {
+        if let Ok(sum) = store.machines_checkpoint(f) {
+            store.resume(f, &sum)?;
+            return Ok(0);
+        }
+    }
+    if !owner.paused && owner.executor == want {
+        return match want {
+            Executor::Rust => push(store, sql, 256),
+            Executor::Legacy => Ok(0),
+        };
+    }
+    if !owner.paused {
+        store.pause(f)?;
+    }
+    let sum = match owner.executor {
+        // From Node: the registry becomes one snapshot of the table.
+        Executor::Legacy => store.import_machines(f, &rows(&sql.run(READ)?)?)?,
+        // From Rust: the copy catches up first.
+        Executor::Rust => {
+            while push(store, sql, 256)? > 0 {}
+            store.machines_handback(f)?
+        }
+    };
+    equal(sql, &store.machines()?)?;
+    let to = store.transfer(f, want, &sum, &sum)?;
+    store.resume(to, &sum)?;
+    Ok(0)
 }
 
 /// `psql` as a child, the script on stdin, its password in a pgpass file

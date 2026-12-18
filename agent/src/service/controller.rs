@@ -106,6 +106,7 @@ pub struct ControllerDoors {
     _edge: Option<crate::os::LocalSocket>,
     _store: super::history::Held,
     _deploy: super::deploy::Held,
+    _machines: Option<super::machines_owner::Held>,
     _web: Option<super::web::Server>,
 }
 
@@ -152,6 +153,8 @@ impl ControllerDoors {
         // The deploy platform's passive copy, where nix configured one
         // (deploy.rs, wave 6.8.2): in the same store, after its validation.
         let deploy = super::deploy::start(ready);
+        // Who owns the machines, converged to the switch (wave 6.3.4).
+        let machines = super::machines_owner::start();
         // What the web front's own handlers read (web/machines.rs): the
         // same API methods the app calls, in-process.
         super::web::machines::provide(
@@ -190,6 +193,7 @@ impl ControllerDoors {
             _edge: edge,
             _store: store,
             _deploy: deploy,
+            _machines: machines,
             _web: web,
         })
     }

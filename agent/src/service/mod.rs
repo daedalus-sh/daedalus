@@ -17,6 +17,8 @@ mod deploy;
 mod edge;
 #[cfg(feature = "controller")]
 mod history;
+#[cfg(feature = "controller")]
+mod machines_owner;
 mod hold;
 mod node;
 mod probation;

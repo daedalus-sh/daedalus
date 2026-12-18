@@ -111,7 +111,76 @@ fn images(db: &Connection) -> Result<Vec<Image>> {
     rows.map(|json| Ok(serde_json::from_str(&json?)?)).collect()
 }
 
+/// Who owns the family now, as the shared `owners` row says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    pub executor: Executor,
+    pub generation: i64,
+    pub paused: bool,
+    /// The outside recovery epoch the row was enrolled with.
+    pub epoch: String,
+}
+impl Owner {
+    /// The fence this owner acts under.
+    pub fn fence(&self) -> Fence<'_> {
+        Fence {
+            family: FAMILY,
+            epoch: &self.epoch,
+            executor: self.executor,
+            generation: self.generation,
+        }
+    }
+}
+
 impl Store {
+    /// The family's owner; none before it was enrolled. Installs nothing.
+    pub fn machines_owner(&self) -> Result<Option<Owner>> {
+        let enrolled: Option<i64> = self.0.query_row(
+            "SELECT max(version) FROM migrations WHERE area='ownership'",
+            [],
+            |r| r.get(0),
+        )?;
+        if enrolled.is_none() {
+            return Ok(None);
+        }
+        let row: Option<(String, i64, bool, String)> = self
+            .0
+            .query_row(
+                "SELECT executor,generation,paused,epoch FROM owners WHERE family=?",
+                [FAMILY],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        row.map(|(executor, generation, paused, epoch)| {
+            Ok(Owner {
+                executor: match executor.as_str() {
+                    "legacy" => Executor::Legacy,
+                    "rust" => Executor::Rust,
+                    _ => anyhow::bail!("invalid executor"),
+                },
+                generation,
+                paused,
+                epoch,
+            })
+        })
+        .transpose()
+    }
+
+    /// The checkpoint a paused owner was handed at its transfer: what a
+    /// crash between the transfer and the resume resumes with.
+    pub fn machines_checkpoint(&self, f: Fence) -> Result<[u8; 32]> {
+        ensure!(f.family == FAMILY, "not the machines fence");
+        let tx = self.0.unchecked_transaction()?;
+        require(&tx, f, true)?;
+        let sum: Option<Vec<u8>> = tx.query_row(
+            "SELECT checkpoint FROM owners WHERE family=?",
+            [FAMILY],
+            |r| r.get(0),
+        )?;
+        sum.and_then(|s| s.try_into().ok())
+            .context("no checkpoint was handed")
+    }
+
     /// The handoff's first half, under a paused owner: the registry becomes
     /// this snapshot of Postgres's `nodes`, and its digest is what the
     /// transfer compares. Refused while the mirror owes Postgres a write.

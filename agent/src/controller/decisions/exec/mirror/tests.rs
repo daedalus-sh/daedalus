@@ -2,7 +2,7 @@
 //! in order, a lost answer sent again, the way back at the checkpoint, and
 //! a copy that drifted refusing it.
 use super::*;
-use daedalus_store::ownership::{machines::FAMILY, Admission, Observation, Request};
+use daedalus_store::ownership::{Admission, Observation, Request};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -197,5 +197,55 @@ fn the_import_refuses_a_copy_that_is_not_the_snapshot() -> Result<()> {
     pg.0.rows.insert(A.into(), image(A, "pc"));
     assert!(to_rust(&mut store, LEGACY, &mut pg).is_err());
     assert!(store.machines_handback(LEGACY).is_err());
+    Ok(())
+}
+
+#[test]
+fn converge_enrolls_finishes_a_crashed_handoff_and_comes_back() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mirror-converge-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let _d = Dir(dir.clone());
+    let mut store = Store::open(&dir.join("core.sqlite"))?;
+    let mut pg = Table::default();
+    pg.rows.insert(A.into(), image(A, "pc"));
+    // Node keeps it: nothing is enrolled, nothing read.
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
+    assert!(store.machines_owner()?.is_none());
+    // A crash between the transfer and the resume of the first handoff.
+    store.enroll_family(Fence {
+        epoch: EPOCH,
+        ..LEGACY
+    })?;
+    let legacy = store.machines_owner()?.unwrap();
+    store.pause(legacy.fence())?;
+    let sum = store.import_machines(legacy.fence(), &rows(&pg.run(READ)?)?)?;
+    store.transfer(legacy.fence(), Executor::Rust, &sum, &sum)?;
+    let o = store.machines_owner()?.unwrap();
+    assert!(o.paused && o.executor == Executor::Rust);
+    // The next tick resumes it at the handed checkpoint.
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 0);
+    let rust = store.machines_owner()?.unwrap();
+    assert!(!rust.paused && rust.generation == 2);
+    write(
+        &mut store,
+        rust.fence(),
+        "k1",
+        &[(B.into(), Some(image(B, "mac")))],
+    );
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 1);
+    assert_eq!(pg.rows[B], image(B, "mac"));
+    // A way back paused before its transfer, then switched to Rust again:
+    // the paused owner is handed to itself at its own digest.
+    store.pause(rust.fence())?;
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 0);
+    let again = store.machines_owner()?.unwrap();
+    assert!(!again.paused && again.executor == Executor::Rust && again.generation == 3);
+    // The way back, then Node keeps it.
+    write(&mut store, again.fence(), "k2", &[(A.into(), None)]);
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
+    let back = store.machines_owner()?.unwrap();
+    assert!(!back.paused && back.executor == Executor::Legacy && back.generation == 4);
+    assert!(!pg.rows.contains_key(A));
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
     Ok(())
 }
