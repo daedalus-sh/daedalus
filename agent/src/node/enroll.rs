@@ -47,6 +47,8 @@
 //! that nobody heard it, so the log-in stays for another try. A machine the box revokes
 //! forgets its log-in the same way (node/link.rs).
 
+pub mod invited;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -295,6 +297,15 @@ pub fn finish(
     )
     .map_err(unavailable)?;
 
+    install(shared, files, &started.app, answer)
+}
+
+fn install(
+    shared: &Shared,
+    files: &Files,
+    app: &str,
+    answer: EnrollRedeemed,
+) -> Result<String, ApiError> {
     // Everything the answer says, checked before anything is written.
     let id = crate::identity::load_or_create_at(&files.identity)
         .map_err(|e| internal(format!("{e:#}")))?;
@@ -337,7 +348,7 @@ pub fn finish(
         &Config {
             controller_pin: Some(pin.clone()),
             controller_address: Some(controller.to_string()),
-            app_url: Some(started.app.clone()),
+            app_url: Some(app.to_owned()),
             ..Config::default()
         },
     );
@@ -355,7 +366,7 @@ pub fn finish(
     shared.link.set_dialer(Dialer::Tunnel(tunnel));
     crate::node::pair::reload(shared, &files.keys()).map_err(|e| internal(format!("{e:#}")))?;
     tracing::info!(
-        app = %started.app,
+        app = %app,
         endpoint = %settings.endpoint,
         address = %settings.address,
         controller = %controller,

@@ -12,7 +12,8 @@
 //! it is what the machines pin (link/). Both ends show a key as its
 //! FINGERPRINT — SHA-256 of the public key, lowercase hex in groups of four
 //! (`fingerprint`) — and a machine's node id is the first sixteen hex
-//! characters of the same digest. The key signs nothing but the link's
+//! characters of the same digest. The key signs domain-separated enrollment
+//! statements (invitation.rs), the link's
 //! certificate and TLS handshake (link/cert.rs, link/crypto.rs) — and, for
 //! the controller's, the one statement that hands its trust to a new key
 //! (`sign_rotation`, under a context of its own; controller/rotation.rs).

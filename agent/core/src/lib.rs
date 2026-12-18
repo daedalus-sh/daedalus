@@ -15,6 +15,7 @@
 //! has none, and builds no C at all (boringtun's AEAD is ring's).
 
 pub mod identity;
+pub mod invitation;
 pub mod ipc;
 pub mod link;
 pub mod net;

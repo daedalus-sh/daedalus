@@ -8,6 +8,7 @@
 pub mod actions_watched;
 pub mod api;
 pub mod decisions;
+pub mod enrollment;
 pub mod image_update;
 pub mod link;
 pub mod machines;
