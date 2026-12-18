@@ -670,7 +670,7 @@ mod tests {
     /// store, against the disposable cluster of the VM test
     /// nix/tests/history-capture-vm (`.#vmtest-history-capture`).
     #[test]
-    #[ignore = "needs the disposable PostgreSQL of check-history-capture.sh"]
+    #[ignore = "needs the VM test vmtest-history-capture"]
     fn live_postgres() -> Result<()> {
         let var = |k: &str| std::env::var(k).map_err(|_| anyhow::anyhow!("{k}"));
         let dir = std::env::temp_dir().join(format!("history-live-{}", std::process::id()));
