@@ -171,7 +171,9 @@ let
   # config's modules/<id>/page/ (fleet.daedalus.modulePages, from lib.mkHost).
   # The UI is built with the pages of the modules this box has, so each is
   # copied into the context at app/src/module-pages/<id>/; with none, the
-  # context is the engine's files alone.
+  # context is the engine's files alone. Each page folder is copied into the
+  # store by itself, so the image is rebuilt when a page changes and never
+  # because something else in the config did.
   pagesUnder =
     root:
     lib.mapAttrs (id: _: root + "/${id}/page") (
@@ -187,7 +189,17 @@ let
     else
       pkgs.runCommand "daedalus-image-context" { } ''
         ${pkgs.bash}/bin/bash ${./host/image-context.sh} ${appContext} "$out" ${
-          lib.escapeShellArgs (lib.mapAttrsToList (id: dir: "${id}=${dir}") modulePages)
+          lib.escapeShellArgs (
+            lib.mapAttrsToList (
+              id: dir:
+              "${id}=${
+                builtins.path {
+                  path = dir;
+                  name = "daedalus-page-${id}";
+                }
+              }"
+            ) modulePages
+          )
         }
       '';
 
