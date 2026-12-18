@@ -324,6 +324,7 @@ impl Store {
     }
 }
 mod apply;
+pub mod enrollment;
 pub mod machines;
 pub mod routes;
 #[cfg(test)]

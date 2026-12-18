@@ -59,13 +59,18 @@ fn listener(port: u16) -> tcp::Socket<'static> {
 
 /// A box for `machine`'s key, echoing on `port`.
 pub fn spawn_box(machine: &StaticSecret, port: u16, loss: u32) -> TestBox {
+    spawn_for_peer(PublicKey::from(machine), port, loss)
+}
+
+/// The responder needs only the public key during enrollment.
+pub fn spawn_for_peer(peer: PublicKey, port: u16, loss: u32) -> TestBox {
     let secret = StaticSecret::random_from_rng(rand_core::OsRng);
     let public = *PublicKey::from(&secret).as_bytes();
     let mut psk = [0u8; 32];
     rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut psk);
     let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
     let addr = udp.local_addr().unwrap();
-    let mut tunn = Tunn::new(secret, PublicKey::from(machine), Some(psk), None, 7, None);
+    let mut tunn = Tunn::new(secret, peer, Some(psk), None, 7, None);
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let stop = Arc::clone(&stop);

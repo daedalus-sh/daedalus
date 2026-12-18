@@ -52,6 +52,7 @@
 //! (the agent's `tunnel.toml`, agent/src/node/tunnel/mod.rs).
 
 mod core;
+pub mod enrollment;
 mod stream;
 #[cfg(any(test, feature = "testing"))]
 pub mod testbox;
