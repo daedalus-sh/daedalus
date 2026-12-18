@@ -71,13 +71,24 @@ export const fetchActiveModules = readFn.handler(async ({ context }): Promise<Mo
 
 /**
  * The rail's pages by category, on or off, with the modules that front each
- * (`modules.tabs`, lib/modules/faces.ts). Node answers from the UI's own tab
- * lists; the controller answers from the modules' manifests, and in `both`
- * the two are compared. The browser composes the rail from whichever answers.
+ * (`modules.tabs`, lib/modules/faces.ts). Read from the host's faces export
+ * the way the controller reads it, so the page Node renders first draws the
+ * rail the controller answers. A server with no export (a dev server off the
+ * box) answers from the UI's own tab lists.
  */
 export const fetchModuleTabs = readFn.handler(async ({ context }) => {
-  const { legacyTabs } = await import('../lib/modules/faces')
-  return legacyTabs(MODULES, (await context.ctx()).modules.state)
+  const { facesTabs, legacyTabs } = await import('../lib/modules/faces')
+  const { readFile } = await import('node:fs/promises')
+  const ctx = await context.ctx()
+  let raw: string
+  try {
+    raw = await readFile(ctx.exportPath('faces.json'), 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT')
+      return legacyTabs(MODULES, ctx.modules.state)
+    throw e
+  }
+  return facesTabs(JSON.parse(raw))
 })
 
 /* ── the generic module page and named actions (6.6.2) ────────────────── */
