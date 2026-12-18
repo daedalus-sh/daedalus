@@ -79,6 +79,7 @@ mod tests {
 pub mod apply;
 pub mod games;
 pub mod gateway;
+pub mod litellm;
 pub mod nodes_file;
 pub mod operations;
 pub mod placement;

@@ -1,0 +1,1075 @@
+[
+  {
+    "name": "every mode, a loaded context and a trailing slash",
+    "readings": [
+      {
+        "provider": {
+          "machine": "0123456789abcdef",
+          "machineName": "0123456789abcdef",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://pc.lan:8000/",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": [
+              {
+                "id": "Qwen3-30B-A3B-Instruct-2507-GGUF",
+                "maxContext": 65536
+              },
+              {
+                "id": "Tiny-Chat",
+                "maxContext": 16000
+              }
+            ]
+          },
+          "models": [
+            {
+              "id": "Qwen3-30B-A3B-Instruct-2507-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "nomic-embed-text-v2-moe-GGUF",
+              "labels": [],
+              "mode": "embedding",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "bge-reranker-v2-m3-GGUF",
+              "labels": [],
+              "mode": "rerank",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Whisper-Large-v3-Turbo",
+              "labels": [],
+              "mode": "audio_transcription",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "kokoro-v1",
+              "labels": [],
+              "mode": "audio_speech",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "SD-Turbo",
+              "labels": [],
+              "mode": "image_generation",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Flux-Kontext",
+              "labels": [],
+              "mode": "image_edit",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "SystemOne-Decide",
+              "labels": [],
+              "mode": "decisions",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Tiny-Chat",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": false,
+              "supportsVision": true,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      }
+    ],
+    "policies": {},
+    "existing": [],
+    "plan": {
+      "desired": [
+        {
+          "route": {
+            "model_name": "qwen3-30b-a3b-2507",
+            "litellm_params": {
+              "model": "openai/Qwen3-30B-A3B-Instruct-2507-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Qwen3-30B-A3B-Instruct-2507-GGUF"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false,
+              "max_input_tokens": 49152,
+              "max_output_tokens": 16384
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "nomic-embed-text-v2-moe",
+            "litellm_params": {
+              "model": "openai/nomic-embed-text-v2-moe-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "embedding",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "nomic-embed-text-v2-moe-GGUF"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/embeddings"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "bge-reranker-v2-m3",
+            "litellm_params": {
+              "model": "hosted_vllm/bge-reranker-v2-m3-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "rerank",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "bge-reranker-v2-m3-GGUF"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/rerank"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "whisper-large-v3-turbo",
+            "litellm_params": {
+              "model": "openai/Whisper-Large-v3-Turbo",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "audio_transcription",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Whisper-Large-v3-Turbo"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/audio/transcriptions"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "kokoro-v1",
+            "litellm_params": {
+              "model": "openai/kokoro-v1",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "audio_speech",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "kokoro-v1"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/audio/speech"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "sd-turbo",
+            "litellm_params": {
+              "model": "openai/SD-Turbo",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "image_generation",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "SD-Turbo"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/images/generations"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "flux-kontext",
+            "litellm_params": {
+              "model": "openai/Flux-Kontext",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "image_edit",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Flux-Kontext"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/images/edits"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "systemone-decide",
+            "litellm_params": {
+              "model": "hosted_vllm/SystemOne-Decide",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "decisions",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "SystemOne-Decide"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/decisions",
+                "/v1/systemone"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "tiny-chat",
+            "litellm_params": {
+              "model": "openai/Tiny-Chat",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Tiny-Chat"
+              },
+              "supports_function_calling": false,
+              "supports_vision": true
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "name": "policies: an alias, a refusal, a mode, and a model not downloaded",
+    "readings": [
+      {
+        "provider": {
+          "machine": "0123456789abcdef",
+          "machineName": "0123456789abcdef",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://pc.lan:8000",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "Gemma-3-12b-it-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Llama-3.2-3B-Instruct-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Phi-4-mini-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": false,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Some-Embedder",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      }
+    ],
+    "policies": {
+      "0123456789abcdef/lemonade": {
+        "Gemma-3-12b-it-GGUF": {
+          "alias": "house-chat"
+        },
+        "Llama-3.2-3B-Instruct-GGUF": {
+          "offer": false
+        },
+        "Some-Embedder": {
+          "mode": "embedding"
+        }
+      }
+    },
+    "existing": [],
+    "plan": {
+      "desired": [
+        {
+          "route": {
+            "model_name": "house-chat",
+            "litellm_params": {
+              "model": "openai/Gemma-3-12b-it-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Gemma-3-12b-it-GGUF"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "some-embedder",
+            "litellm_params": {
+              "model": "openai/Some-Embedder",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 120
+            },
+            "model_info": {
+              "mode": "embedding",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Some-Embedder"
+              },
+              "enforce_supported_endpoints": true,
+              "supported_endpoints": [
+                "/v1/embeddings"
+              ]
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "name": "two plain names coincide, one named by the operator",
+    "readings": [
+      {
+        "provider": {
+          "machine": "0123456789abcdef",
+          "machineName": "0123456789abcdef",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://pc.lan:8000",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "gemma-4-12b-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "gemma-4-12b-MTP-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "mistral-7b-GGUF",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Mistral-7B-it",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      }
+    ],
+    "policies": {
+      "0123456789abcdef/lemonade": {
+        "gemma-4-12b-GGUF": {
+          "alias": "gemma-4-12b"
+        }
+      }
+    },
+    "existing": [],
+    "plan": {
+      "desired": [
+        {
+          "route": {
+            "model_name": "gemma-4-12b",
+            "litellm_params": {
+              "model": "openai/gemma-4-12b-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "gemma-4-12b-GGUF"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "gemma-4-12b-mtp-gguf",
+            "litellm_params": {
+              "model": "openai/gemma-4-12b-MTP-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "gemma-4-12b-MTP-GGUF"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "mistral-7b-gguf",
+            "litellm_params": {
+              "model": "openai/mistral-7b-GGUF",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "mistral-7b-GGUF"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "mistral-7b-it",
+            "litellm_params": {
+              "model": "openai/Mistral-7B-it",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Mistral-7B-it"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "name": "held routes: a static one, another provider, our own with its context",
+    "readings": [
+      {
+        "provider": {
+          "machine": "0123456789abcdef",
+          "machineName": "0123456789abcdef",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://pc.lan:8000",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "Static-Clash",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Static-Same",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Taken-Model",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Own-Model",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      }
+    ],
+    "policies": {},
+    "existing": [
+      {
+        "id": "db-static-clash",
+        "dbModel": true,
+        "modelName": "static-clash",
+        "upstream": "openai/gpt-x",
+        "apiBase": "https://example.invalid/v1",
+        "timeout": null,
+        "modelInfo": {},
+        "tag": null
+      },
+      {
+        "id": "db-static-same",
+        "dbModel": true,
+        "modelName": "static-same",
+        "upstream": "openai/Static-Same",
+        "apiBase": "http://pc.lan:8000/api/v1",
+        "timeout": null,
+        "modelInfo": {},
+        "tag": null
+      },
+      {
+        "id": "db-taken-model",
+        "dbModel": true,
+        "modelName": "taken-model",
+        "upstream": "openai/Taken-Model",
+        "apiBase": "http://mac.lan:8000/api/v1",
+        "timeout": null,
+        "modelInfo": {},
+        "tag": {
+          "node": "fedcba9876543210",
+          "kind": "lemonade",
+          "id": "Taken-Model",
+          "rev": null
+        }
+      },
+      {
+        "id": "db-own-model",
+        "dbModel": true,
+        "modelName": "own-model",
+        "upstream": "openai/Own-Model",
+        "apiBase": "http://pc.lan:8000/api/v1",
+        "timeout": null,
+        "modelInfo": {
+          "max_input_tokens": 49152,
+          "max_output_tokens": 16384
+        },
+        "tag": {
+          "node": "0123456789abcdef",
+          "kind": "lemonade",
+          "id": "Own-Model",
+          "rev": null
+        }
+      }
+    ],
+    "plan": {
+      "desired": [
+        {
+          "route": {
+            "model_name": "static-same",
+            "litellm_params": {
+              "model": "openai/Static-Same",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Static-Same"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "own-model",
+            "litellm_params": {
+              "model": "openai/Own-Model",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Own-Model"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false,
+              "max_input_tokens": 49152,
+              "max_output_tokens": 16384
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        }
+      ],
+      "skipped": [
+        {
+          "alias": "static-clash",
+          "why": "a config.yaml route to openai/gpt-x on another binding"
+        },
+        {
+          "alias": "taken-model",
+          "why": "reserved by another provider or model"
+        }
+      ]
+    }
+  },
+  {
+    "name": "two providers offer one alias; one is not offered, one asleep",
+    "readings": [
+      {
+        "provider": {
+          "machine": "0123456789abcdef",
+          "machineName": "0123456789abcdef",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://pc.lan:8000",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "Shared-Model",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Only-PC",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      },
+      {
+        "provider": {
+          "machine": "fedcba9876543210",
+          "machineName": "fedcba9876543210",
+          "os": "linux",
+          "kind": "ollama",
+          "base": "http://mac.lan:11434",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "shared-model",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            },
+            {
+              "id": "Only-Mac",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      },
+      {
+        "provider": {
+          "machine": "box",
+          "machineName": "box",
+          "os": "linux",
+          "kind": "subgen",
+          "base": "http://subgen:9000",
+          "offered": false,
+          "ui": null
+        },
+        "reading": {
+          "reachable": true,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "whisper",
+              "labels": [],
+              "mode": "audio_transcription",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      },
+      {
+        "provider": {
+          "machine": "aaaaaaaaaaaaaaaa",
+          "machineName": "aaaaaaaaaaaaaaaa",
+          "os": "linux",
+          "kind": "lemonade",
+          "base": "http://sleepy.lan:8000",
+          "offered": true,
+          "ui": null
+        },
+        "reading": {
+          "reachable": false,
+          "health": {
+            "loaded": []
+          },
+          "models": [
+            {
+              "id": "Sleepy",
+              "labels": [],
+              "mode": "chat",
+              "supportsTools": true,
+              "supportsVision": false,
+              "downloaded": true,
+              "sizeGb": null,
+              "recipe": null
+            }
+          ]
+        }
+      }
+    ],
+    "policies": {},
+    "existing": [],
+    "plan": {
+      "desired": [
+        {
+          "route": {
+            "model_name": "only-pc",
+            "litellm_params": {
+              "model": "openai/Only-PC",
+              "api_base": "http://pc.lan:8000/api/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "0123456789abcdef",
+                "kind": "lemonade",
+                "id": "Only-PC"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "0123456789abcdef",
+          "kind": "lemonade"
+        },
+        {
+          "route": {
+            "model_name": "only-mac",
+            "litellm_params": {
+              "model": "openai/Only-Mac",
+              "api_base": "http://mac.lan:11434/v1",
+              "api_key": "local-no-auth",
+              "timeout": 600
+            },
+            "model_info": {
+              "mode": "chat",
+              "input_cost_per_token": 0,
+              "output_cost_per_token": 0,
+              "daedalus": {
+                "node": "fedcba9876543210",
+                "kind": "ollama",
+                "id": "Only-Mac"
+              },
+              "supports_function_calling": true,
+              "supports_vision": false
+            }
+          },
+          "machine": "fedcba9876543210",
+          "kind": "ollama"
+        }
+      ],
+      "skipped": [
+        {
+          "alias": "shared-model",
+          "why": "multiple offers, select a unique alias"
+        }
+      ]
+    }
+  }
+]
