@@ -10,6 +10,7 @@
   "ai.hermes-agent.feeds": "feed",
   "ai.hermes-agent.gateway": "modules",
   "ai.providers.feeds": "feed",
+  "api.claude.feeds": "feed",
   "communications.matrix.feeds": "feed",
   "communications.proton.feeds": "feed",
   "communications.relay.grafana": "services",

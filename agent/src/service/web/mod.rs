@@ -365,6 +365,13 @@ impl Web {
         let mut mcp_call = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
+        // A native-app view whose inputs the controller fills or compares
+        // (`daily/views.rs`).
+        let view = if resource {
+            daily::views::View::new(&self.metrics, &parts.method, path, headers)
+        } else {
+            None
+        };
         let mut request = match route {
             Route::Viewer => return viewer::handle(self, parts, body).await,
             Route::Dispatch => return dispatch::handle(self, parts).await,
@@ -581,6 +588,9 @@ impl Web {
         if let Some(s) = &mut selection {
             s.attach(&mut request)?;
         }
+        if let Some(v) = &view {
+            v.attach(&mut request)?;
+        }
         let rust = rust.map(|msg| (nonce(), msg));
         if let Some((nonce, _)) = &rust {
             request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
@@ -653,6 +663,7 @@ impl Web {
             return daily::compose(selection, response).await;
         }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
+        let response = daily::views::compose(view, response).await?;
         let response = daily::compose(selection, response).await?;
         daily::compare::compose(compared.0, compared.1, response).await
     }

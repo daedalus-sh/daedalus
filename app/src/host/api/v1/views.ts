@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type Accessory, accessoryOf, isAccessoryId } from '../../../lib/agent/accessory'
 import type { DeviceAccessory } from '../../../lib/agent/light'
@@ -427,6 +428,8 @@ const TRANSCRIPTS = 10
 const AGENT_ID = /^[0-9a-f]{8}$/
 
 async function claudeGap(installed: string | null): Promise<ClaudeMachine['update']> {
+  // The controller fills it (`api.claude.feeds`, agent daily/views.rs).
+  if (controllerInput('api.claude.feeds')) return null
   const { versionGap } = await import('../../../lib/dashboard/github')
   const g = await versionGap(serviceFeeds['claude-code'].repo, installed).catch(() => null)
   return g === null || g.latest === null

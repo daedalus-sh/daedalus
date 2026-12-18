@@ -3,6 +3,7 @@
 use super::*;
 pub(super) mod compare;
 pub(super) mod diagnostics;
+pub(super) mod views;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
 use daedalus_controller_core::operations::{Endpoint, Mode, Owner, Policy};

@@ -11,6 +11,7 @@ import { errorText } from '../../../lib/redact'
 import { ControllerError } from '../../controller/wire'
 import { confirmation, diagnosticResponse, principal } from '../../diagnostics'
 import type { NodeIdentity } from '../../node-tokens'
+import { viewResponse } from '../../view-inputs'
 import { BOX } from './views'
 
 // The native app's API: `/api/v1/*`, JSON over HTTPS, for the phones and
@@ -570,7 +571,9 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
       const value = await r.run({ ctx: await deps.ctx(), node, actor, params, query, body })
       return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
     }
-    return await (diagnostics ? diagnosticResponse(request, identity, run) : run())
+    return await (diagnostics
+      ? diagnosticResponse(request, identity, run)
+      : viewResponse(request, run))
   } catch (e) {
     if (e instanceof ApiFail) return errorResponse(e.code, e.message, e.status)
     if (e instanceof ControllerError) {

@@ -811,6 +811,8 @@ in
       "ai.providers.feeds" = "PROVIDERS_FEEDS";
       "network.outbound.gluetun.loki" = "GLUETUN_BANNER";
       "ai.gateway.searxng.loki" = "SEARXNG_BANNER";
+      # The native app's Claude view (/api/v1/claude, daily/views.rs).
+      "api.claude.feeds" = "API_CLAUDE_FEEDS";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [

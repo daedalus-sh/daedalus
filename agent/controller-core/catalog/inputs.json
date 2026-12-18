@@ -12,6 +12,7 @@
   "ai.hermes-agent.gateway": "HERMES_GATEWAY",
   "ai.hermes-agent.metrics": "HERMES_METRICS",
   "ai.providers.feeds": "PROVIDERS_FEEDS",
+  "api.claude.feeds": "API_CLAUDE_FEEDS",
   "app.access.loki": "APP_ACCESS",
   "app.database.metrics": "APP_DATABASE",
   "app.deployments.loki": "APP_ACTIVITY",

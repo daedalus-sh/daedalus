@@ -145,21 +145,41 @@ async fn run(selected: Vec<Compared>, request_id: String, reply: Value) {
         {
             continue;
         }
-        let Verdict { word: verdict, at } = timeout(
-            Duration::from_secs(10),
-            (spec.run)(spec.id, data, spec.path),
-        )
-        .await
-        .unwrap_or_else(|_| "rust-failed".into());
-        crate::service::comparisons::record(spec.id, verdict);
-        if verdict == "match" {
-            tracing::info!(input = spec.id, verdict, "dispatch comparison");
-        } else if let Some(at) = at {
-            // Where, never what, as an operation's mismatch says it.
-            tracing::warn!(input = spec.id, verdict, at = %at, "dispatch comparison");
-        } else {
-            tracing::warn!(input = spec.id, verdict, "dispatch comparison");
-        }
+        judge(spec, data).await;
+    }
+}
+
+/// One compared input of a reply: its verdict, recorded and logged by id.
+async fn judge(spec: Compared, data: &Value) {
+    let Verdict { word: verdict, at } = timeout(
+        Duration::from_secs(10),
+        (spec.run)(spec.id, data, spec.path),
+    )
+    .await
+    .unwrap_or_else(|_| "rust-failed".into());
+    crate::service::comparisons::record(spec.id, verdict);
+    if verdict == "match" {
+        tracing::info!(input = spec.id, verdict, "dispatch comparison");
+    } else if let Some(at) = at {
+        // Where, never what, as an operation's mismatch says it.
+        tracing::warn!(input = spec.id, verdict, at = %at, "dispatch comparison");
+    } else {
+        tracing::warn!(input = spec.id, verdict, "dispatch comparison");
+    }
+}
+
+/// The compared inputs of a native-app view (`views.rs`), named as a tab.
+pub(super) fn select_view(all: &[Compared], module: &str, tab: &str) -> Vec<Compared> {
+    all.iter()
+        .filter(|c| c.module == module && c.tab == tab)
+        .cloned()
+        .collect()
+}
+
+/// A view's reply is its data itself: each compared input judges it once.
+pub(super) async fn view(selected: Vec<Compared>, reply: Value) {
+    for spec in selected {
+        judge(spec, &reply).await;
     }
 }
 
