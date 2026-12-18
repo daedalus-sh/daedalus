@@ -12,10 +12,46 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
-    # The deploy reader: its sealed container, grants and Vercel render.
-    daedalus.deployReader.enable = true;
     # The controller's own browser sign-in beside Pocket ID (access.nix).
     daedalus.browserSignIn = "alongside";
+    # A module's declared calls (D19): a keyed service read beside the
+    # table's own read of it (one pair bridge), and a keyless one.
+    daedalus.calls = {
+      grocy = {
+        services.grocy = {
+          pin = "10.89.246.0/24";
+          keys = [ "GROCY_API_KEY" ];
+          auth = {
+            kind = "header";
+            name = "grocy-api-key";
+          };
+        };
+        calls = {
+          info = {
+            service = "grocy";
+            path = "/api/system/info";
+            fields = [ "/grocy_version/Version" ];
+          };
+          volatile = {
+            service = "grocy";
+            path = "/api/stock/volatile?due_soon_days={days}";
+            inputs.days.kind = "int";
+            fields = [
+              "/due_products/*/amount"
+              "/expired_products/*/amount"
+            ];
+          };
+        };
+      };
+      metube = {
+        services.metube = { };
+        calls.history = {
+          service = "metube";
+          path = "/history";
+          fields = [ "/done/*/status" ];
+        };
+      };
+    };
     # Every input the engine itself provides, given to Rust as site/dispatch.json
     # would; a host stack names its own.
     daedalus.dispatch =

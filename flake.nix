@@ -108,7 +108,6 @@
         "daedalus-verbs.nix"
         "daedalus.nix"
         "dashboard-keys.nix"
-        "deploy-reader.nix"
         "dispatch.nix"
         "engine-update.nix"
         "modules-reader.nix"
@@ -255,6 +254,12 @@
           assert inventory.missing == [ ];
           assert inventory.modules.daedalus.runs ? daedalus-metrics;
           assert self.lib.checkAppWorkloads host;
+          # The declared calls (leaves.nix) reach the table, with their
+          # services' addresses.
+          assert
+            host.config.fleet.daedalus.callsTable.services."grocy.grocy".address == "grocy:80"
+            && host.config.fleet.daedalus.callsTable.calls.metube ? history
+            || throw "the declared calls are not in the modules reader's table";
           assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"

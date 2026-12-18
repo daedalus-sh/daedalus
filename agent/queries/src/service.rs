@@ -1,6 +1,7 @@
 //! Registered service projections. Credentials and destinations stay in the outbound role.
 pub mod ai;
 mod arr;
+pub mod calls;
 mod clock;
 pub mod downloads;
 pub mod gateway;

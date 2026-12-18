@@ -22,6 +22,13 @@
 //! a time, and n8n's executions cursor. The host instance
 //! (`--modules-host-reader`) answers the reads of the services on the host's
 //! own network, dialled on the loopback with keys from systemd's credentials.
+//!
+//! It serves declared calls too (D19, `daedalus_queries::service::calls`):
+//! a module's own GETs, from the table nix renders from each module's
+//! declaration (`DAEDALUS_MODULES_CALLS`), each service's key in
+//! `/run/binding/<module>.<name>`. A call line names the module, the call
+//! and its inputs; the answer goes back cut to the declared fields.
+use daedalus_queries::service::calls::{self, CallRequest, Table, CALL_REQUEST};
 use daedalus_queries::service::reader::{Auth, Read, Request, Service, BODY, REPLY, ROUNDS};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::{
@@ -62,6 +69,10 @@ struct Binding {
     /// other; the container answers the rest.
     host: bool,
     services: BTreeMap<&'static str, Bound>,
+    /// The declared calls, and the services of this instance's own (the
+    /// host instance's are `on_host`) with their keys, by id.
+    calls: Table,
+    called: BTreeMap<String, Bound>,
 }
 
 /// A container's name on a bridge: a DNS label.
@@ -160,10 +171,49 @@ fn binding(host: bool) -> io::Result<Binding> {
             (id, Bound { address, host, key })
         })
         .collect();
+    let calls = match std::env::var_os("DAEDALUS_MODULES_CALLS") {
+        None => Table::default(),
+        Some(path) => Table::parse(&std::fs::read(path)?)
+            .ok_or_else(|| io::Error::other("invalid DAEDALUS_MODULES_CALLS"))?,
+    };
+    let mut called = BTreeMap::new();
+    for (id, service) in &calls.services {
+        if service.on_host != host {
+            continue;
+        }
+        let address = &service.address;
+        let ok = match address.split_once(':') {
+            Some((name, port)) => {
+                (if host {
+                    name == "127.0.0.1"
+                } else {
+                    label(name)
+                        || name
+                            .parse::<std::net::Ipv4Addr>()
+                            .is_ok_and(|a| a.is_private() && a.to_string() == name)
+                }) && port.parse::<u16>().is_ok_and(|p| p > 0)
+                    && !port.starts_with('0')
+            }
+            None => false,
+        } && service.host.as_deref().is_none_or(hostname);
+        if !ok {
+            return Err(io::Error::other("invalid declared service"));
+        }
+        called.insert(
+            id.clone(),
+            Bound {
+                address: address.clone(),
+                host: service.host.clone(),
+                key: key(dir, id),
+            },
+        );
+    }
     Ok(Binding {
         peer,
         host,
         services,
+        calls,
+        called,
     })
 }
 
@@ -183,11 +233,19 @@ async fn serve(client: UnixStream, binding: &Binding) -> io::Result<()> {
     let mut client = BufReader::new(client);
     let mut line = Vec::new();
     (&mut client)
-        .take(daedalus_queries::service::reader::REQUEST as u64 + 1)
+        .take(CALL_REQUEST as u64 + 1)
         .read_until(b'\n', &mut line)
         .await?;
     let Some(request) = Request::decode(&line) else {
-        return Ok(());
+        let Some(call) = CallRequest::decode(&line) else {
+            return Ok(());
+        };
+        let reply = answer_call(&call, binding).await;
+        let mut client = client.into_inner();
+        if reply.len() > REPLY {
+            return client.write_all(b"null").await;
+        }
+        return client.write_all(&reply).await;
     };
     if request.read.on_host() != binding.host {
         return Ok(());
@@ -212,7 +270,16 @@ async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
         Some(service) => {
             let bound = binding.services.get(service.id());
             let Some(cookie) = (match bound {
-                Some(bound) => login(bound).await,
+                Some(bound) => {
+                    login(
+                        bound,
+                        daedalus_queries::service::reader::SESSION_LOGIN,
+                        "username",
+                        "password",
+                        "SID",
+                    )
+                    .await
+                }
                 None => None,
             }) else {
                 return read.project(request, &[]);
@@ -225,6 +292,7 @@ async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
                 peer: binding.peer,
                 host: binding.host,
                 services,
+                ..Binding::default()
             };
             &opened
         }
@@ -242,6 +310,63 @@ async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
     }
     let borrowed: Vec<Option<&[u8]>> = replies.iter().map(|r| r.as_deref()).collect();
     read.project(request, &borrowed)
+}
+
+/// One declared call: the declared GET to its service, with its key sent
+/// as the service declares (after its login, for a form login), the answer
+/// cut to the declared fields. `null` for a call not declared, of another
+/// instance, without its key, or unanswered.
+async fn answer_call(request: &CallRequest, binding: &Binding) -> Vec<u8> {
+    let value = call(request, binding)
+        .await
+        .unwrap_or(serde_json::Value::Null);
+    serde_json::to_vec(&value).unwrap_or_else(|_| b"null".to_vec())
+}
+
+async fn call(request: &CallRequest, binding: &Binding) -> Option<serde_json::Value> {
+    let (id, service, declared, path) = binding.calls.resolve(request)?;
+    let bound = binding.called.get(id)?;
+    let mut headers = Vec::new();
+    for (name, value) in &service.headers {
+        headers.push((
+            HeaderName::from_bytes(name.as_bytes()).ok()?,
+            HeaderValue::from_str(value).ok()?,
+        ));
+    }
+    let secret = |name: &str, value: String| {
+        let mut value = HeaderValue::from_str(&value).ok()?;
+        value.set_sensitive(true);
+        Some((HeaderName::from_bytes(name.as_bytes()).ok()?, value))
+    };
+    let key = || bound.key.as_deref();
+    match &service.auth {
+        calls::Auth::None => {}
+        calls::Auth::Bearer => headers.push(secret("authorization", format!("Bearer {}", key()?))?),
+        calls::Auth::Basic => headers.push(secret("authorization", format!("Basic {}", key()?))?),
+        calls::Auth::Header { name } => headers.push(secret(name, key()?.to_owned())?),
+        calls::Auth::Template { name, template } => {
+            headers.push(secret(name, template.replacen("{key}", key()?, 1))?)
+        }
+        calls::Auth::FormLogin {
+            path,
+            user,
+            password,
+            cookie,
+        } => {
+            let session = login(bound, path, user, password, cookie).await?;
+            headers.push(secret("cookie", session)?);
+        }
+    }
+    let socket = connect(bound).await?;
+    let host = bound.host.as_deref().unwrap_or(&bound.address);
+    let body = timeout(ANSWER, get(socket, host, &path, &headers, declared.text))
+        .await
+        .ok()
+        .flatten()?;
+    match declared.text {
+        Some(n) => Some(calls::text(&body, n)),
+        None => calls::cut(&body, &declared.fields),
+    }
 }
 
 /// At most this many GETs of one round in flight, as Node's loader pools
@@ -344,32 +469,45 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// qBittorrent's login (`Auth::Session`): one form POST of the user and
-/// password the key encodes, answered with the session cookie, `SID=…`.
-/// Any other answer, a refused password among them (qBittorrent says
-/// `Fails.` with no cookie), is no session.
-async fn login(bound: &Bound) -> Option<String> {
+/// A form login (`Auth::Session`, a declared `form-login`): one form POST
+/// of the user and password the key encodes to `path`, under the form's
+/// field names, answered with the session cookie, `<cookie>=…`. Any other
+/// answer, a refused password among them (qBittorrent says `Fails.` with no
+/// cookie), is no session.
+async fn login(
+    bound: &Bound,
+    path: &str,
+    user_field: &str,
+    password_field: &str,
+    cookie: &str,
+) -> Option<String> {
     let key = String::from_utf8(unbase64(bound.key.as_deref()?)?).ok()?;
     let (user, password) = key.split_once(':')?;
     let body = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("username", user)
-        .append_pair("password", password)
+        .append_pair(user_field, user)
+        .append_pair(password_field, password)
         .finish();
     let socket = connect(bound).await?;
     let host = bound.host.as_deref().unwrap_or(&bound.address);
-    timeout(ANSWER, post_login(socket, host, body))
+    timeout(ANSWER, post_login(socket, host, path, cookie, body))
         .await
         .ok()
         .flatten()
 }
 
-async fn post_login(socket: TcpStream, host: &str, body: String) -> Option<String> {
+async fn post_login(
+    socket: TcpStream,
+    host: &str,
+    path: &str,
+    name: &str,
+    body: String,
+) -> Option<String> {
     let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
         .max_buf_size(16384)
         .handshake(TokioIo::new(socket))
         .await
         .ok()?;
-    let request = HttpRequest::post(daedalus_queries::service::reader::SESSION_LOGIN)
+    let request = HttpRequest::post(path)
         .header("host", host)
         .header("connection", "close")
         .header("content-type", "application/x-www-form-urlencoded")
@@ -388,8 +526,8 @@ async fn post_login(socket: TcpStream, host: &str, body: String) -> Option<Strin
             .iter()
             .filter_map(|v| v.to_str().ok())
             .map(|v| v.split(';').next().unwrap_or_default().trim())
-            .find(|c| c.starts_with("SID="))?;
-        let value = &cookie["SID=".len()..];
+            .find(|c| c.split_once('=').is_some_and(|(n, _)| n == name))?;
+        let value = &cookie[name.len() + 1..];
         (!value.is_empty()
             && cookie.len() <= 256
             && value
@@ -617,6 +755,149 @@ mod tests {
         }
     }
 
+    fn declared(address: &str, auth: &str, on_host: bool) -> Binding {
+        let table = Table::parse(
+            format!(
+                r#"{{"services":{{"shelf.api":{{"address":"{address}","on_host":{on_host},"auth":{auth},
+                    "headers":{{"ocs-apirequest":"true"}}}}}},
+                  "calls":{{"shelf":{{
+                    "title":{{"service":"shelf.api","path":"/api/{{kind}}/{{id}}",
+                      "inputs":{{"kind":{{"kind":"enum","values":["movie","tv"]}},"id":{{"kind":"int"}}}},
+                      "fields":["/title","/seasons/*/n"]}},
+                    "version":{{"service":"shelf.api","path":"/version","text":3}}}}}}}}"#
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        let called = table
+            .services
+            .keys()
+            .map(|id| {
+                (
+                    id.clone(),
+                    Bound {
+                        address: address.to_owned(),
+                        host: None,
+                        key: Some("YWRtaW46cCZzcyB3".into()),
+                    },
+                )
+            })
+            .collect();
+        Binding {
+            peer: own_uid(),
+            host: on_host,
+            calls: table,
+            called,
+            ..Binding::default()
+        }
+    }
+
+    async fn ask(binding: &Binding, call: &str, inputs: &[(&str, &str)]) -> serde_json::Value {
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let request = CallRequest {
+            module: "shelf".into(),
+            call: call.into(),
+            inputs: inputs
+                .iter()
+                .map(|(a, b)| ((*a).into(), (*b).into()))
+                .collect(),
+        };
+        core.write_all(&request.encode()).await.unwrap();
+        serve(reader, binding).await.unwrap();
+        let mut out = Vec::new();
+        core.read_to_end(&mut out).await.unwrap();
+        serde_json::from_slice(&out).unwrap()
+    }
+
+    /// A declared call: its path with the inputs put in, the key as the
+    /// service declares it beside the fixed headers, and only the declared
+    /// fields back; anything not declared, or of the other instance, is
+    /// never dialled.
+    #[tokio::test]
+    async fn a_declared_call_sends_its_key_and_cuts_its_answer() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let server = tokio::spawn(upstream(
+            listener,
+            br#"{"title":"A","secret":"k","seasons":[{"n":1,"x":2}]}"#,
+            tx,
+        ));
+        let binding = declared(&address, r#"{"kind":"header","name":"x-api-key"}"#, false);
+        let reply = ask(&binding, "title", &[("kind", "tv"), ("id", "7")]).await;
+        assert_eq!(reply, serde_json::json!({"title":"A","seasons":[{"n":1}]}));
+        let head = rx.recv().await.unwrap();
+        assert!(head.starts_with("GET /api/tv/7 HTTP/1.1\r\n"), "{head}");
+        assert!(head.contains("x-api-key: YWRtaW46cCZzcyB3\r\n"), "{head}");
+        assert!(head.contains("ocs-apirequest: true\r\n"), "{head}");
+        assert_eq!(
+            ask(&binding, "version", &[]).await,
+            serde_json::json!("{\"t")
+        );
+        rx.recv().await.unwrap();
+        for (call, inputs) in [
+            ("title", &[("kind", "book"), ("id", "7")][..]),
+            ("title", &[("kind", "tv")][..]),
+            ("delete", &[][..]),
+        ] {
+            assert_eq!(ask(&binding, call, inputs).await, serde_json::Value::Null);
+        }
+        // The host instance does not serve the container's services.
+        let host = Binding {
+            host: true,
+            called: BTreeMap::new(),
+            ..declared(&address, r#"{"kind":"none"}"#, false)
+        };
+        assert_eq!(
+            ask(&host, "title", &[("kind", "tv"), ("id", "7")]).await,
+            serde_json::Value::Null
+        );
+        // A template puts the key in its place.
+        let binding = declared(
+            &address,
+            r#"{"kind":"template","name":"authorization","template":"MediaBrowser Token=\"{key}\""}"#,
+            false,
+        );
+        ask(&binding, "title", &[("kind", "movie"), ("id", "1")]).await;
+        let head = rx.recv().await.unwrap();
+        assert!(
+            head.contains("authorization: MediaBrowser Token=\"YWRtaW46cCZzcyB3\"\r\n"),
+            "{head}"
+        );
+        assert!(rx.try_recv().is_err());
+        server.abort();
+    }
+
+    /// A form login: one POST of the user and password the key encodes, the
+    /// declared cookie then the GET's credential; a refused login, no GET.
+    #[tokio::test]
+    async fn a_declared_form_login_posts_once_then_sends_its_cookie() {
+        for accept in [true, false] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let server = tokio::spawn(session_upstream(listener, accept, tx));
+            let binding = declared(
+                &address,
+                r#"{"kind":"form-login","path":"/login","user":"username","password":"password","cookie":"SID"}"#,
+                false,
+            );
+            let reply = ask(&binding, "title", &[("kind", "tv"), ("id", "7")]).await;
+            let login = rx.recv().await.unwrap();
+            assert!(login.starts_with("POST /login HTTP/1.1\r\n"), "{login}");
+            assert!(login.ends_with("\r\n\r\nusername=admin&password=p%26ss+w"));
+            if accept {
+                let get = rx.recv().await.unwrap();
+                assert!(get.contains("cookie: SID=abc123\r\n"), "{get}");
+                assert_eq!(reply, serde_json::json!({}));
+            } else {
+                assert_eq!(reply, serde_json::Value::Null);
+            }
+            assert!(rx.try_recv().is_err());
+            server.abort();
+        }
+    }
+
     fn own_uid() -> u32 {
         use std::os::unix::fs::MetadataExt;
         std::fs::metadata("/proc/self").unwrap().uid()
@@ -640,6 +921,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            ..Binding::default()
         }
     }
 

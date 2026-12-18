@@ -97,6 +97,7 @@
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
+//! | `modules.call`     | `ModuleCalled`: one call a module declares `{module, call, inputs}` (D19), made by the modules reader and cut to its declared fields; `null` when unanswered; `bad_request` for one not declared (calls.rs) | `controller` |
 //! | `santree.status`   | `SantreeStatus`: the session host from its status file — `running`, `stale`, `stopped` or `missing`, its version, whether a restart would apply a newer build, its live PTYs and connections by machine, and why the controller cannot read it or write its allow-list (session_host.rs) | `santree` |
 //!
 //! `root.run` answers when the verb's unit has finished, which can be
@@ -151,6 +152,7 @@
 //! that, never the connection. Everything else is read when it is wanted.
 
 mod apply;
+mod calls;
 pub mod conn;
 mod draft;
 mod updates;
@@ -610,6 +612,10 @@ impl Api {
                     .start(grace)
                     .map_err(|e| ApiError::new(ErrorCode::Unavailable, e))?;
                 to_value(&c.info())
+            }
+            R::ModulesCall(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&calls::call(p)?)
             }
             R::SantreeStatus => {
                 self.has(Capability::Santree)?;

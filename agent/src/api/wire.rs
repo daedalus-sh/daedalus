@@ -126,6 +126,9 @@ api_methods! {
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
     "santree.status" => SantreeStatus: SantreeStatus,
+    /// A call a module declares for its page (D19), made by the modules
+    /// reader: the answer cut to the call's declared fields.
+    "modules.call" => ModulesCall(ModulesCall): ModuleCalled,
 }
 
 /// An event, pushed to a connection that asked for them
@@ -991,6 +994,28 @@ pub struct GatewaySkipped {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MachinesWritten {
+    #[cfg_attr(test, ts(type = "unknown"))]
+    pub value: serde_json::Value,
+}
+
+/// `modules.call`: one call a module declares, with its inputs by name.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "ModulesCallParams"))]
+pub struct ModulesCall {
+    pub module: String,
+    pub call: String,
+    #[serde(default)]
+    pub inputs: std::collections::BTreeMap<String, String>,
+}
+
+/// What a declared call answered, cut to its declared fields (a text call:
+/// its first bytes as a string); null when the service did not answer, its
+/// key is missing, or the reader is not there.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModuleCalled {
     #[cfg_attr(test, ts(type = "unknown"))]
     pub value: serde_json::Value,
 }
@@ -1978,6 +2003,12 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                     }],
                     error: None,
                 }),
+            }),
+        ),
+        (
+            "modules.call",
+            v(&ModuleCalled {
+                value: serde_json::json!({"version": "1.2.3", "users": [{"photos": 4}]}),
             }),
         ),
         (

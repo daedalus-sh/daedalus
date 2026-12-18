@@ -23,6 +23,8 @@ import type { HelloParams } from './HelloParams'
 import type { MachinesUnknownRuns } from './MachinesUnknownRuns'
 import type { MachinesWriteParams } from './MachinesWriteParams'
 import type { MachinesWritten } from './MachinesWritten'
+import type { ModuleCalled } from './ModuleCalled'
+import type { ModulesCallParams } from './ModulesCallParams'
 import type { NodeClaudeOk } from './NodeClaudeOk'
 import type { NodeClaudeRosterOk } from './NodeClaudeRosterOk'
 import type { NodeClaudeSessionParams } from './NodeClaudeSessionParams'
@@ -124,4 +126,5 @@ export type Methods = {
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]
   'santree.status': [null, SantreeStatus]
+  'modules.call': [ModulesCallParams, ModuleCalled]
 }

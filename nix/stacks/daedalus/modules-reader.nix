@@ -21,9 +21,18 @@
 # Home Assistant runs on the host's network, which no internal bridge
 # reaches: a second instance of the same reader, a host unit, reads it on the
 # loopback (`daedalus-modules-host`, below).
+#
+# Declared calls (D19, `fleet.daedalus.calls`): a module that is not the
+# engine's declares, in its own repo, the services its page reads and the
+# GETs it makes of them; this reader makes those alone, with the key it
+# holds, and hands back the declared fields
+# (agent/queries/src/service/calls.rs). Their services join, bridge and key
+# as the table's above do; the table itself is one JSON file the reader and
+# the controller read at start.
 {
   config,
   lib,
+  pkgs,
   mkRootlessContainer,
   mkSecretRender,
   hostUid,
@@ -262,10 +271,11 @@ let
       };
   # A host service's port: the one its web app is dialled at through
   # `host.containers.internal`, which the host instance dials on the loopback.
-  hostPort =
-    service:
+  hostPort = service: portOf (web service);
+  portOf =
+    app:
     let
-      url = (web service).serviceUrl or null;
+      url = app.serviceUrl or null;
       m =
         if url == null then null else builtins.match "http://host[.]containers[.]internal:([0-9]+)/?" url;
     in
@@ -315,12 +325,12 @@ let
   hostServices = lib.unique (map (input: reads.${input}.service) (lib.filter onHost read));
   keyed = builtins.filter (name: (svc name).keys != [ ] || (svc name).gatewayKey != null) services;
   gatewayKeyed = builtins.filter (name: (svc name).gatewayKey != null) services;
-  gatewayClient = name: config.fleet.services.gatewayClients.${(svc name).gatewayKey};
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
   bridges = lib.unique (map bridge bridged);
+  allBridges = lib.unique (bridges ++ map dBridge dBridged);
   pairs = builtins.filter isolated bridged;
-  on = services != [ ];
-  hostOn = hostServices != [ ];
+  on = services != [ ] || dContainer != [ ];
+  hostOn = hostServices != [ ] || dHost != [ ];
   hostDir = "/run/daedalus-modules-host";
   hostBinding = "/run/daedalus-modules-host-binding";
   edge = cfg.edgeAdapter;
@@ -329,14 +339,15 @@ let
   # A key file's content: the one key, or a user and password as Basic, or
   # the gateway key minted for it (the gateway's own key file, whose
   # generator it is ordered after).
-  keyPrep =
-    name:
+  keyPrep = name: keyPrepOf (svc name);
+  keyPrepOf =
+    s:
     let
-      inherit ((svc name)) keys;
+      inherit (s) keys;
       grep = k: "$(grep -m1 '^${k}=' ${serviceKeys} | cut -d= -f2-)";
-      client = gatewayClient name;
+      client = config.fleet.services.gatewayClients.${s.gatewayKey};
     in
-    if (svc name).gatewayKey != null then
+    if s.gatewayKey != null then
       ''
         KEY=$(grep -m1 '^${client.envVar}=' ${client.secretsFile} | cut -d= -f2-)
       ''
@@ -353,6 +364,91 @@ let
         KEY=$(printf '%s:%s' "$U" "$P" | base64 -w0)
         unset U P
       '';
+
+  # The declared services, each with its module, name and id
+  # (`<module>.<name>`), kept when its module runs here and it can be
+  # reached as the table's own are.
+  declaredAll = lib.concatLists (
+    lib.mapAttrsToList (
+      module: d:
+      lib.mapAttrsToList (
+        name: s:
+        s
+        // {
+          inherit module name;
+          id = "${module}.${name}";
+          app = if s.app == null then name else s.app;
+        }
+      ) d.services
+    ) cfg.calls
+  );
+  dWeb = s: config.fleet.webApps.${s.app};
+  dIsolated = s: (dWeb s).isolated or false;
+  dReachable =
+    s:
+    config.fleet.modules.${s.module}.enable or false
+    && (
+      if s.exit then
+        exitTenant s.app != null
+      else
+        config.fleet.webApps ? ${s.app}
+        && (
+          if s.onHost then
+            portOf (dWeb s) != null
+          else
+            (dWeb s).serviceName != null && (!(dIsolated s) || s.pin != null)
+        )
+    )
+    && (s.keys == [ ] || config.sops.secrets ? daedalus-service-keys);
+  declared = builtins.filter dReachable declaredAll;
+  dContainer = builtins.filter (s: !s.onHost) declared;
+  dHost = builtins.filter (s: s.onHost) declared;
+  dBridged = builtins.filter (s: !s.exit) dContainer;
+  dKeyed = builtins.filter (s: s.keys != [ ] || s.gatewayKey != null) dContainer;
+  dHostKeyed = builtins.filter (s: s.keys != [ ]) dHost;
+  dBridge = s: if dIsolated s then "daedalus-modules-${s.app}" else "daedalus-modules";
+  dPairs = builtins.filter dIsolated dBridged;
+  dAddress =
+    s:
+    if s.exit then
+      (exitTenant s.app).address
+    else if s.onHost then
+      "127.0.0.1:${portOf (dWeb s)}"
+    else
+      "${(dWeb s).serviceName}:${toString (dWeb s).port}";
+  dKeyUnit = s: "daedalus-modules-${s.module}-${s.name}-key";
+  dHostKeyUnit = s: "daedalus-modules-host-${s.module}-${s.name}-key";
+  # The table: the reachable services, and the calls that go to one.
+  ids = map (s: s.id) declared;
+  callsTable = {
+    services = lib.listToAttrs (
+      map (s: {
+        name = s.id;
+        value = {
+          address = dAddress s;
+          on_host = s.onHost;
+          inherit (s) auth headers;
+        }
+        // lib.optionalAttrs (s.published && !s.exit && !s.onHost) { host = (dWeb s).hostname; };
+      }) declared
+    );
+    calls = lib.filterAttrs (_: c: c != { }) (
+      lib.mapAttrs (
+        module: d:
+        lib.mapAttrs (_: c: {
+          service = "${module}.${c.service}";
+          inherit (c) path inputs fields;
+          inherit (c) text;
+        }) (lib.filterAttrs (_: c: builtins.elem "${module}.${c.service}" ids) d.calls)
+      ) cfg.calls
+    );
+  };
+  callsFile = pkgs.writeText "daedalus-module-calls.json" (builtins.toJSON callsTable);
+  # The gateway's read-only clients the declared services name: each once,
+  # and none the table above already declares.
+  dGatewayKeys = lib.subtractLists (map (name: (svc name).gatewayKey) gatewayKeyed) (
+    lib.unique (map (s: s.gatewayKey) (builtins.filter (s: s.gatewayKey != null) dContainer))
+  );
 in
 {
   options.fleet.daedalus.adapterUids.modules = lib.mkOption {
@@ -371,6 +467,123 @@ in
       The edge image every adapter container runs (controller.nix): `image`,
       `imageStream` and `options` (the podman options given a health check),
       and `package`, the binary itself, which a host instance runs.
+    '';
+  };
+  options.fleet.daedalus.calls = lib.mkOption {
+    default = { };
+    description = ''
+      The calls a module declares for its own page (D19), by module id: the
+      services it reads and the GETs it makes of them, which the modules
+      reader makes with the key it holds, answering with the declared fields
+      alone (agent/queries/src/service/calls.rs says what each field may
+      be; the reader refuses to start on a table it does not accept). A page
+      asks for one through the controller's `modules.call`. Only reads: no
+      call writes, and none is made that is not declared here.
+    '';
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          services = lib.mkOption {
+            default = { };
+            description = "The services the module's calls go to, by name.";
+            type = lib.types.attrsOf (
+              lib.types.submodule {
+                options = {
+                  app = lib.mkOption {
+                    type = lib.types.nullOr lib.types.str;
+                    default = null;
+                    description = "The web app it is (`fleet.webApps`), or a VPN exit's tenant of that name; default its own name.";
+                  };
+                  exit = lib.mkOption {
+                    type = lib.types.bool;
+                    default = false;
+                    description = "A tenant of a VPN exit's namespace that names `daedalus-modules` among its readers, dialled over the exit's private link.";
+                  };
+                  onHost = lib.mkOption {
+                    type = lib.types.bool;
+                    default = false;
+                    description = "On the host's own network (its web app is dialled at `host.containers.internal`): read by the host instance, on the loopback.";
+                  };
+                  published = lib.mkOption {
+                    type = lib.types.bool;
+                    default = false;
+                    description = "Asked under its published hostname (a service that answers its trusted domains alone).";
+                  };
+                  pin = lib.mkOption {
+                    type = lib.types.nullOr lib.types.str;
+                    default = null;
+                    description = "An isolated app's pair bridge subnet (a /24 no other bridge uses).";
+                  };
+                  keys = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    default = [ ];
+                    description = "Its key: one variable of the dashboard's service keys, or a user and a password (sent as their Basic encoding).";
+                  };
+                  gatewayKey = lib.mkOption {
+                    type = lib.types.nullOr lib.types.str;
+                    default = null;
+                    description = "Instead of `keys`: a gateway client this reader holds, declared read-only (LiteLLM's `proxy_admin_viewer`, no model).";
+                  };
+                  auth = lib.mkOption {
+                    type = lib.types.attrsOf lib.types.str;
+                    default.kind = "none";
+                    description = "How the key goes: `kind` none, bearer, basic, header (`name`), template (`name`, `template` with one `{key}`) or form-login (`path`, `user`, `password`, `cookie`).";
+                  };
+                  headers = lib.mkOption {
+                    type = lib.types.attrsOf lib.types.str;
+                    default = { };
+                    description = "Fixed headers sent beside the key; never one a proxy or a sign-in sets.";
+                  };
+                };
+              }
+            );
+          };
+          calls = lib.mkOption {
+            default = { };
+            description = "The module's calls, by name.";
+            type = lib.types.attrsOf (
+              lib.types.submodule {
+                options = {
+                  service = lib.mkOption {
+                    type = lib.types.str;
+                    description = "One of this module's services.";
+                  };
+                  path = lib.mkOption {
+                    type = lib.types.str;
+                    description = "The GET's path; `{name}` marks an input, each once.";
+                  };
+                  inputs = lib.mkOption {
+                    type = lib.types.attrsOf lib.types.attrs;
+                    default = { };
+                    description = "Each input's kind: `{ kind = \"int\"; }`, date, token, or `{ kind = \"enum\"; values = [ … ]; }`.";
+                  };
+                  fields = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    default = [ ];
+                    description = "JSON pointers into the answer (`*` for every element or member): only what they reach crosses.";
+                  };
+                  text = lib.mkOption {
+                    type = lib.types.nullOr lib.types.ints.positive;
+                    default = null;
+                    description = "A text answer instead: its first this many bytes cross, and no field.";
+                  };
+                };
+              }
+            );
+          };
+        };
+      }
+    );
+  };
+  options.fleet.daedalus.callsTable = lib.mkOption {
+    type = lib.types.raw;
+    internal = true;
+    readOnly = true;
+    default = callsTable;
+    description = ''
+      The table the modules reader and the controller read
+      (`DAEDALUS_MODULES_CALLS`): the declared services this host can reach,
+      with their addresses, and the calls that go to them.
     '';
   };
   options.fleet.daedalus.modulesSockets = lib.mkOption {
@@ -397,28 +610,59 @@ in
             "${dir}/modules.sock"
         );
       }
+      # The controller reads the table too: which instance serves a call.
+      (lib.mkIf (declared != [ ]) {
+        systemd.services.daedalus-controller.serviceConfig.Environment = [
+          "DAEDALUS_MODULES_CALLS=${callsFile}"
+        ]
+        ++ lib.optional (dContainer != [ ]) "DAEDALUS_MODULES_SOCKET=${dir}/modules.sock"
+        ++ lib.optional (dHost != [ ]) "DAEDALUS_MODULES_HOST_SOCKET=${hostDir}/modules.sock";
+      })
       (lib.mkIf on {
         systemd.tmpfiles.rules = [
           "d ${dir} 0770 ${config.fleet.operator.user} ${toString host} -"
         ];
-        fleet.internalBridges = bridges;
-        fleet.bridgeSubnets = lib.genAttrs (map bridge pairs) (
-          b: config.fleet.allocations.subnet b (svc (lib.removePrefix "daedalus-modules-" b)).pin
-        );
-        fleet.isolatedReaders = lib.genAttrs (map bridge pairs) (b: {
-          reader = "daedalus-modules";
-          service = (web (lib.removePrefix "daedalus-modules-" b)).serviceName;
-        });
+        fleet.internalBridges = allBridges;
+        # A declared service read under the table's bridge too keeps the
+        # table's pin.
+        fleet.bridgeSubnets =
+          lib.listToAttrs (
+            map (s: {
+              name = dBridge s;
+              value = config.fleet.allocations.subnet (dBridge s) s.pin;
+            }) dPairs
+          )
+          // lib.genAttrs (map bridge pairs) (
+            b: config.fleet.allocations.subnet b (svc (lib.removePrefix "daedalus-modules-" b)).pin
+          );
+        fleet.isolatedReaders =
+          lib.listToAttrs (
+            map (s: {
+              name = dBridge s;
+              value = {
+                reader = "daedalus-modules";
+                service = (dWeb s).serviceName;
+              };
+            }) dPairs
+          )
+          // lib.genAttrs (map bridge pairs) (b: {
+            reader = "daedalus-modules";
+            service = (web (lib.removePrefix "daedalus-modules-" b)).serviceName;
+          });
         # Each service joins after its own memberships: joining recreates it
         # once. A web app read under two ids joins once.
         fleet.networkRuns = lib.mkMerge (
-          [ { daedalus-modules.attachments = bridges; } ]
+          [ { daedalus-modules.attachments = allBridges; } ]
           ++ map (j: { ${j.run}.attachments = lib.mkAfter [ j.bridge ]; }) (
             lib.unique (
               map (service: {
                 run = (web service).serviceName;
                 bridge = bridge service;
               }) bridged
+              ++ map (s: {
+                run = (dWeb s).serviceName;
+                bridge = dBridge s;
+              }) dBridged
             )
           )
         );
@@ -431,6 +675,13 @@ in
               models = [ "no-default-models" ];
             };
           }) gatewayKeyed
+          ++ map (key: {
+            name = key;
+            value = {
+              role = "proxy_admin_viewer";
+              models = [ "no-default-models" ];
+            };
+          }) dGatewayKeys
         );
         virtualisation.oci-containers.containers.daedalus-modules = mkRootlessContainer {
           user = "${toString uid}:${toString uid}";
@@ -447,11 +698,13 @@ in
                 "${service}=${(web service).serviceName}:${toString (web service).port}"
                 + lib.optionalString (svc service).published "@${(web service).hostname}"
             ) services;
-          };
+          }
+          // lib.optionalAttrs (declared != [ ]) { DAEDALUS_MODULES_CALLS = "/run/calls.json"; };
           volumes = [
             "${dir}:/run/queries:rw"
           ]
-          ++ lib.optional (keyed != [ ]) "${binding}:/run/binding:ro";
+          ++ lib.optional (keyed != [ ] || dKeyed != [ ]) "${binding}:/run/binding:ro"
+          ++ lib.optional (declared != [ ]) "${callsFile}:/run/calls.json:ro";
           extraOptions = edge.options "--check-modules";
         };
         # One key file per keyed service: its uid's alone, 0400.
@@ -476,11 +729,30 @@ in
               }
             );
           }) keyed
+          ++ map (s: {
+            ${dKeyUnit s} = mkSecretRender (
+              {
+                description = "Render ${s.id}'s key for the modules reader";
+                prep = keyPrepOf s;
+                content = "$KEY";
+                gates = [ "podman-daedalus-modules.service" ];
+                dir = binding;
+                file = "${binding}/${s.id}";
+                owner = host;
+                group = host;
+              }
+              // lib.optionalAttrs (s.gatewayKey != null) {
+                after = [ "litellm-key-secrets.service" ];
+                wants = [ "litellm-key-secrets.service" ];
+              }
+            );
+          }) dKeyed
           ++ [
             {
               podman-daedalus-modules =
                 let
-                  units = map (name: "daedalus-modules-${name}-key.service") keyed;
+                  units =
+                    map (name: "daedalus-modules-${name}-key.service") keyed ++ map (s: "${dKeyUnit s}.service") dKeyed;
                 in
                 {
                   requires = units;
@@ -515,11 +787,25 @@ in
               group = "root";
             };
           }) hostServices
+          ++ map (s: {
+            ${dHostKeyUnit s} = mkSecretRender {
+              description = "Render ${s.id}'s key for the modules reader's host instance";
+              prep = keyPrepOf s;
+              content = "$KEY";
+              gates = [ "daedalus-modules-host.service" ];
+              dir = hostBinding;
+              file = "${hostBinding}/${s.id}";
+              owner = "root";
+              group = "root";
+            };
+          }) dHostKeyed
           ++ [
             {
               daedalus-modules-host =
                 let
-                  units = map (name: "daedalus-modules-host-${name}-key.service") hostServices;
+                  units =
+                    map (name: "daedalus-modules-host-${name}-key.service") hostServices
+                    ++ map (s: "${dHostKeyUnit s}.service") dHostKeyed;
                 in
                 {
                   description = "Daedalus modules reader, host instance: the module services on the host's network, for the controller";
@@ -536,13 +822,16 @@ in
                     RuntimeDirectory = baseNameOf hostDir;
                     RuntimeDirectoryMode = "0711";
                     ReadWritePaths = [ hostDir ];
-                    LoadCredential = map (name: "${name}:${hostBinding}/${name}") hostServices;
+                    LoadCredential =
+                      map (name: "${name}:${hostBinding}/${name}") hostServices
+                      ++ map (s: "${s.id}:${hostBinding}/${s.id}") dHostKeyed;
                     Environment = [
                       "DAEDALUS_MODULES_PEER_UID=${toString config.fleet.operator.uid}"
                       "DAEDALUS_MODULES_SERVICES=${
                         lib.concatMapStringsSep "," (name: "${name}=127.0.0.1:${hostPort name}") hostServices
                       }"
-                    ];
+                    ]
+                    ++ lib.optional (dHost != [ ]) "DAEDALUS_MODULES_CALLS=${callsFile}";
                     Restart = "always";
                     RestartSec = "5s";
                     IPAddressDeny = "any";
