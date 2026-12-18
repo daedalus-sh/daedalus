@@ -55,12 +55,12 @@ pub fn seerr(
     let mut p = Projection::default();
     let (version, behind) = p
         .read("status", status, |v| {
-            Some((text(&v["version"]), v["commitsBehind"].as_f64()))
+            Some((text(&v["version"]), number(&v["commitsBehind"])))
         })
         .unwrap_or_default();
     let counts = p.read("counts", counts, |v| Some(v.clone()));
     let c = counts.as_ref().unwrap_or(&Value::Null);
-    let count = |k: &str| c[k].as_f64();
+    let count = |k: &str| number(&c[k]);
     let rows = p
         .read("requests", list, |v| {
             Some(v["results"].as_array().cloned().unwrap_or_default())
@@ -90,7 +90,7 @@ pub fn seerr(
             })
         })
         .collect();
-    let mut people: Vec<(String, f64)> = p
+    let mut people: Vec<(String, Value)> = p
         .read("users", users, |v| {
             Some(
                 v["results"]
@@ -101,14 +101,14 @@ pub fn seerr(
                         let name = text(&u["displayName"])
                             .or_else(|| text(&u["username"]))
                             .unwrap_or_else(|| "?".into());
-                        (name, u["requestCount"].as_f64().unwrap_or(0.))
+                        (name, u.get("requestCount").map_or(json!(0), number))
                     })
-                    .filter(|(_, n)| *n > 0.)
+                    .filter(|(_, n)| n.as_f64().is_some_and(|n| n > 0.))
                     .collect(),
             )
         })
         .unwrap_or_default();
-    people.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    people.sort_by(|a, b| b.1.as_f64().partial_cmp(&a.1.as_f64()).unwrap_or(std::cmp::Ordering::Equal));
     p.finish(json!({
         "version": version, "selfBehind": behind,
         "counts": {"total":count("total"),"pending":count("pending"),"approved":count("approved"),
@@ -116,6 +116,15 @@ pub fn seerr(
         "requests": requests,
         "people": people.into_iter().map(|(name, requests)| json!({"name":name,"requests":requests})).collect::<Vec<_>>(),
     }))
+}
+
+/// A number as Seerr wrote it, or null: the app passes these through, and a
+/// count read as f64 would answer `3.0` where the app answers `3`.
+fn number(v: &Value) -> Value {
+    match v {
+        Value::Number(_) => v.clone(),
+        _ => Value::Null,
+    }
 }
 
 /// The leading version of Subgen's banner, `Subgen 2026.07.3, stable-ts …`.
@@ -198,5 +207,29 @@ mod tests {
         assert_eq!(v["data"]["requests"][0]["title"], "Show (2020)");
         assert_eq!(v["data"]["requests"][0]["status"], "available");
         assert_eq!(v["data"]["requests"][0]["ageDays"], 1);
+    }
+    #[test]
+    fn counts_keep_the_number_seerr_wrote() {
+        let v = seerr(
+            0,
+            0,
+            [
+                Some(br#"{"version":"2.7.3","commitsBehind":3}"#),
+                Some(br#"{"total":12,"declined":3,"pending":0}"#),
+                Some(br#"{"results":[]}"#),
+                Some(br#"{"results":[{"displayName":"a","requestCount":2},{"displayName":"b","requestCount":0},{"displayName":"c","requestCount":5}]}"#),
+            ],
+            &[],
+        )
+        .unwrap();
+        let d = &v["data"];
+        assert_eq!(d["selfBehind"].to_string(), "3");
+        assert_eq!(d["counts"]["declined"].to_string(), "3");
+        assert_eq!(d["counts"]["total"].to_string(), "12");
+        assert_eq!(d["counts"]["approved"], Value::Null);
+        assert_eq!(
+            d["people"].to_string(),
+            r#"[{"name":"c","requests":5},{"name":"a","requests":2}]"#
+        );
     }
 }

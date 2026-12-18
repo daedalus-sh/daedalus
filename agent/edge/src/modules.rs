@@ -787,7 +787,10 @@ mod tests {
     #[test]
     fn a_session_cookie_is_found_by_its_name_or_a_part_of_it() {
         let find = |headers: &[&str]| session_cookie(headers.iter().copied(), "SID");
-        assert_eq!(find(&["SID=abc; HttpOnly; path=/"]).as_deref(), Some("SID=abc"));
+        assert_eq!(
+            find(&["SID=abc; HttpOnly; path=/"]).as_deref(),
+            Some("SID=abc")
+        );
         assert_eq!(
             find(&["lang=en", "QBT_SID_8090=n4b+g/F=; HttpOnly"]).as_deref(),
             Some("QBT_SID_8090=n4b+g/F=")
