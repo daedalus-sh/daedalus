@@ -937,9 +937,6 @@ pub struct MachineUnknownRun {
     pub since: String,
 }
 
-/// What the repository function answers: the row a policy request
-/// wrote, the standing before an approval, else null.
-#[cfg_attr(test, derive(ts_rs::TS))]
 /// `gateway.sync`: what the app asks of the controller's gateway sync
 /// while Rust owns the machines (`host/gateway-sync.ts` forwards here).
 /// `last`: the last run's summary. `request`: a run soon, a burst running
@@ -989,6 +986,9 @@ pub struct GatewaySkipped {
     pub why: String,
 }
 
+/// What the repository function answers: the row a policy request
+/// wrote, the standing before an approval, else null.
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MachinesWritten {
     #[cfg_attr(test, ts(type = "unknown"))]
@@ -1964,6 +1964,23 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             }),
         ),
         (
+            "gateway.sync",
+            v(&GatewaySynced {
+                summary: Some(GatewaySyncSummary {
+                    at: 1_766_000_000_000.0,
+                    created: vec!["qwen3".into()],
+                    updated: vec![],
+                    deleted: vec!["old-model".into()],
+                    kept: vec!["whisper".into()],
+                    skipped: vec![GatewaySkipped {
+                        alias: "llama".into(),
+                        why: "multiple offers, select a unique alias".into(),
+                    }],
+                    error: None,
+                }),
+            }),
+        ),
+        (
             "machines.unknown",
             v(&MachinesUnknownRuns {
                 runs: vec![MachineUnknownRun {
@@ -1988,23 +2005,6 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 outcome: SiteDraftOutcome::Conflict,
                 revision: 5,
                 owner: SiteDraftOwner::Store,
-        (
-            "gateway.sync",
-            v(&GatewaySynced {
-                summary: Some(GatewaySyncSummary {
-                    at: 1_766_000_000_000.0,
-                    created: vec!["qwen3".into()],
-                    updated: vec![],
-                    deleted: vec!["old-model".into()],
-                    kept: vec!["whisper".into()],
-                    skipped: vec![GatewaySkipped {
-                        alias: "llama".into(),
-                        why: "multiple offers, select a unique alias".into(),
-                    }],
-                    error: None,
-                }),
-            }),
-        ),
             }),
         ),
         (

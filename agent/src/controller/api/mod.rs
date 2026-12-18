@@ -247,8 +247,6 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
     Ok(wire::MachinesWritten { value })
 }
 
-/// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
-/// for Settings › Machines. Empty while the machines are not Rust's: no
 /// `gateway.sync` (wave 6.3.4): the app's gateway sync, forwarded here
 /// while Rust owns the machines; refused otherwise, so two writers never
 /// share the gateway's model list.
@@ -299,6 +297,8 @@ pub(crate) fn gateway_sync(p: wire::GatewaySyncAsk) -> Result<wire::GatewaySynce
     })
 }
 
+/// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
+/// for Settings › Machines. Empty while the machines are not Rust's: no
 /// such run exists then.
 pub(crate) fn machines_unknown() -> Result<wire::MachinesUnknownRuns, ApiError> {
     use daedalus_store::{ownership::Executor, Store};
@@ -636,6 +636,10 @@ impl Api {
                 self.has(Capability::Controller)?;
                 to_value(&machines_unknown()?)
             }
+            R::GatewaySync(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&gateway_sync(p)?)
+            }
             R::SiteDraftRead => {
                 self.has(Capability::SiteDraft)?;
                 to_value(&draft::read()?)
@@ -645,10 +649,6 @@ impl Api {
                 to_value(&draft::write(p)?)
             }
             R::SiteDraftHandoff(p) => {
-            R::GatewaySync(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&gateway_sync(p)?)
-            }
                 self.has(Capability::SiteDraft)?;
                 to_value(&draft::handoff(p)?)
             }
