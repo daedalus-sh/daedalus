@@ -71,7 +71,8 @@ pub const EDITABLE_FIELDS: [&str; 15] = [
     "limitPids",
 ];
 
-const PLATFORM_KEYS: [(&str, &str); 33] = [
+/// `lib/env-groups.ts` `PLATFORM_KEYS`: the names the platform injects, by group.
+pub const PLATFORM_KEYS: [(&str, &str); 33] = [
     ("APP_NAME", "identity"),
     ("APP_HOSTNAME", "identity"),
     ("APP_PUBLIC_URL", "identity"),

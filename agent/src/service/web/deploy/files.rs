@@ -384,6 +384,87 @@ pub(super) fn uptime() -> Option<f64> {
         .filter(|f| f.is_finite())
 }
 
+/// `readSnapshot`'s whole answer, for the readers that say how fresh the
+/// file was: the payload when it decoded, `generatedAt` (the envelope's,
+/// else the file's mtime), and whether it is older than `max_age_ms`.
+pub(super) struct Snap {
+    pub(super) data: Option<OJson>,
+    pub(super) generated_at: Option<String>,
+    pub(super) stale: bool,
+}
+
+pub(super) fn read_snapshot(
+    path: Option<PathBuf>,
+    accept: &[f64],
+    max_age_ms: Option<i64>,
+    decode: impl FnOnce(&OJson) -> Option<OJson>,
+) -> Snap {
+    let missing = Snap {
+        data: None,
+        generated_at: None,
+        stale: false,
+    };
+    let Some(path) = path else {
+        return missing;
+    };
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return missing;
+    };
+    let Some(doc) = json(&path) else {
+        return missing;
+    };
+    let mut generated = None;
+    let payload = match doc.get("daedalusExport") {
+        None => doc.clone(),
+        Some(marker) => {
+            let head = (|| {
+                number(marker)?;
+                let version = number(doc.get("schemaVersion")?)?;
+                let at = match doc.get("generatedAt") {
+                    None => String::new(),
+                    Some(OJson::String(s)) => s.clone(),
+                    Some(_) => return None,
+                };
+                Some((version, at))
+            })();
+            let Some((version, at)) = head else {
+                return missing;
+            };
+            let at = Some(at).filter(|a| !a.is_empty());
+            if !accept.is_empty() && !accept.contains(&version) {
+                return Snap {
+                    generated_at: at,
+                    ..missing
+                };
+            }
+            generated = at;
+            doc.get("data").cloned().unwrap_or(OJson::Null)
+        }
+    };
+    let Some(data) = decode(&payload) else {
+        return Snap {
+            generated_at: generated,
+            ..missing
+        };
+    };
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64);
+    let born = match &generated {
+        Some(g) => daedalus_deploy::deployments::parse_time(g),
+        None => mtime,
+    };
+    let now = chrono::Utc::now().timestamp_millis();
+    let age = born.map(|b| (now - b).max(0));
+    Snap {
+        data: Some(data),
+        generated_at: generated.or_else(|| mtime.map(daedalus_deploy::builds::iso)),
+        stale: matches!((max_age_ms, age), (Some(max), Some(age)) if age > max),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

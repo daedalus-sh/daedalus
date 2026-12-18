@@ -226,6 +226,12 @@ fn nix_apps() -> Result<(serde_json::Map<String, Value>, Vec<String>), ()> {
     Ok((nix, secrets))
 }
 
+/// `nixApps().data.operatorSecretApps`: none when the export is missing or
+/// malformed (the snapshot's fallback).
+pub(super) fn operator_secret_apps() -> Vec<String> {
+    nix_apps().map(|(_, s)| s).unwrap_or_default()
+}
+
 // ── the sources no reader carries yet ───────────────────────────────────────
 
 /// GitHub as the App installation and Vercel, answering as unreachable, and
@@ -236,7 +242,7 @@ fn nix_apps() -> Result<(serde_json::Map<String, Value>, Vec<String>), ()> {
 pub(super) struct Unsourced;
 
 impl Unsourced {
-    fn note(source: &'static str) {
+    pub(super) fn note(source: &'static str) {
         static SEEN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
         let mut seen = SEEN.lock().unwrap_or_else(|p| p.into_inner());
         if !seen.contains(&source) {

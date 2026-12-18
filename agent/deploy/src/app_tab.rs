@@ -149,13 +149,15 @@ pub fn app_tab(
                 host.log_volume(name)
             };
             let latest = ledger.latest_succeeded_any(&r.id, crate::builds::Lane::Main)?;
+            // Node's order: `metricsState`, `logState`, then the scope.
             let mut o = vec![kind("overview")];
-            if volume {
-                put(&mut o, "logState", OJson::str("pending"));
-                put(&mut o, "metricsScope", scope_name_postgres(&r));
-            }
             if selected {
                 put(&mut o, "metricsState", OJson::str("pending"));
+            }
+            if volume {
+                put(&mut o, "logState", OJson::str("pending"));
+            }
+            if selected || volume {
                 put(&mut o, "metricsScope", scope_name_postgres(&r));
             }
             o.extend([

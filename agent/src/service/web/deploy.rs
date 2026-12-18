@@ -28,6 +28,7 @@ const CATCH_UP: Duration = Duration::from_secs(1);
 
 mod files;
 pub(super) mod reads;
+pub(super) mod tab;
 
 type Boxed<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 

@@ -82,6 +82,8 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("builds.get", super::deploy::builds_get_entry),
     ("apps.list", super::deploy::reads::apps_list_entry),
     ("apps.get", super::deploy::reads::apps_get_entry),
+    ("registry.app_tab", super::deploy::tab::app_tab_entry),
+    ("apps.variable_reveal", super::deploy::tab::variable_reveal_entry),
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
@@ -191,7 +193,8 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
 pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
     match rust.and_then(|value| envelope(request_id, &value)) {
         Ok(body)
-            if body == legacy
+            if (!HASHED.contains(&id) && body == legacy)
+                || hashed_equal(id, &body, legacy)
                 || on_their_clocks(id, &body, legacy)
                 || super::machines::own_fields(id, &body, legacy)
                 || super::nodes::own_fields(id, &body, legacy) =>
@@ -202,6 +205,14 @@ pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) ->
         Err(OpError::Invalid) => "rust-refused-input",
         Err(OpError::Failed) => "rust-failed",
     }
+}
+/// The operations whose value is a secret's: their two replies are compared
+/// as sha256 digests, so no value is held beside the other past the hash.
+const HASHED: &[&str] = &["apps.variable_reveal"];
+
+fn hashed_equal(id: &str, body: &[u8], legacy: &[u8]) -> bool {
+    use sha2::{Digest, Sha256};
+    HASHED.contains(&id) && Sha256::digest(body) == Sha256::digest(legacy)
 }
 /// Fields of an operation's value that are each side's own clock when it
 /// answered (`updates.nixos_release`'s `checkedAt`: Node's `new Date()`, the

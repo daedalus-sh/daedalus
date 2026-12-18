@@ -21,6 +21,8 @@ let
     verbsDir
     workspaceRoot
     workspacesDir
+    envDir
+    repoDir
     ;
 
   mirror = config.fleet.daedalus.deployMirror.enable;
@@ -137,6 +139,11 @@ in
                 DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
                 DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
                 DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;
+                # The containers' env snapshot (its values are secret material:
+                # the app tab masks them, the reveal answers one) and the repo
+                # facts (the operator secrets' history).
+                DAEDALUS_DEPLOY_ENV = envDir;
+                DAEDALUS_DEPLOY_REPO_FACTS = "${repoDir}/repo.json";
                 DAEDALUS_DEPLOY_SHOTTER =
                   if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
                 DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
