@@ -928,8 +928,10 @@ check "deploy-grant publishes one read-only grant per installation and the facts
           and .permissions=={metadata:\"read\",contents:\"read\",pages:\"read\",deployments:\"read\"})
      and (.grants[1]|.installation==77 and .owner==false and .token==\"grant77-secret\"
           and .permissions=={metadata:\"read\",contents:\"read\"})
-     and .owner.hasToken==true and (.owner|has(\"token\")|not) and .owner.installationId==99
-     and .others[0].hasToken==true and (.others[0]|has(\"token\")|not) and .refused==[]"'
+     and .owner.document.hasToken==true and (.owner.document|has(\"token\")|not)
+     and .owner.document.installationId==99 and .owner.mtimeMs>0
+     and .others.document.installations[0].hasToken==true
+     and (.others.document.installations[0]|has(\"token\")|not) and .refused==[]"'
 
 for scenario in write selection; do
   dg_case "$scenario"
@@ -945,8 +947,9 @@ check "deploy-grant revokes the previous grants once the next are published" \
   '[ "$(dg_trace rotate)" = "$DG_MINT DELETE:/installation/token:old" ] && dg_clean rotate && dg_file rotate ".grants[0].token==\"grant99-secret\""'
 DG_RECENT="$(jq -nc '{version:2,generation:1,mintedAt:(now|todateiso8601),grants:[{account:"Example",installation:99,owner:true,token:"old-secret",expiresAt:(now+3000|floor),permissions:{metadata:"read"}}]}')"
 dg_case throttled "$DG_RECENT"
-check "deploy-grant asks GitHub at most once a minute" \
-  '[ -z "$(dg_trace throttled)" ] && dg_file throttled ".grants[0].token==\"old-secret\"" && [ "$(cat "$T/dg-throttled/rc")" = 0 ]'
+check "deploy-grant asks GitHub at most once a minute, the facts republished" \
+  '[ -z "$(dg_trace throttled)" ] && dg_clean throttled && [ "$(cat "$T/dg-throttled/rc")" = 0 ] &&
+   dg_file throttled ".grants[0].token==\"old-secret\" and .owner.document.installationId==99"'
 
 # ── 16. the controller's Apply: its base, its operation, its reconcile ─────
 # Wave 6.5.4 (agent controller/api/apply.rs): an Apply the controller planned

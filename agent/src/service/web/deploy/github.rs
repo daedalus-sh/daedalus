@@ -2,10 +2,10 @@
 //! (server/builds.ts `fetchBuildCommit`) and `settings.github_app_status`
 //! (core/settings/github-app.ts `githubAppStatus`).
 //!
-//! GitHub as the App installation has no controller reader yet
-//! ([`Unsourced`]): a commit is then null, and the status reads the
-//! installation as absent (an App made but not installed reads `created`),
-//! where Node's sources answered.
+//! GitHub as the App comes through the deploy reader (reader.rs), with a
+//! grant of its own. Without the reader a commit is null and the status
+//! reads the installation as absent (an App made but not installed reads
+//! `created`), as Node reads them with no installation file.
 //!
 //! The committed site is read for its `identity` and `github` sections only;
 //! Node decodes the whole document and reads a document it refuses as no
@@ -19,12 +19,13 @@ use daedalus_deploy::github_app::{
 };
 use daedalus_deploy::offbox::OffboxHost;
 use daedalus_deploy::ojson::OJson;
+use daedalus_deploy::views;
 use serde_json::Value;
 
 use super::super::operations::{Context, OpError};
 use super::files;
-use super::reads::{ordered, Unsourced};
-use super::{field, from_copy, site, Boxed};
+use super::reads::ordered;
+use super::{field, from_copy, raw, site, Boxed};
 
 // ── builds.build_commit ───────────────────────────────────────────────────
 
@@ -41,16 +42,78 @@ pub(in super::super) fn build_commit_entry(_: &Context, input: Value) -> Boxed<'
             Value::String(s) if daedalus_deploy::builds::is_sha(s) => {}
             _ => return Err(OpError::Invalid),
         }
-        from_copy(move |copy| {
-            if copy.app(&app).and_then(|a| a.github_repo_id).is_none() {
-                return Ok(OJson::Null);
-            }
-            // `repoById` and `/commits/<sha>`: GitHub's.
-            Unsourced::note("github");
-            Ok(OJson::Null)
+        let key = format!(
+            "{app}@{}",
+            field(&input, "sha").as_str().unwrap_or_default()
+        );
+        if let Some(hit) = commits().get(&key) {
+            return raw(hit);
+        }
+        let repo = from_copy(move |copy| {
+            Ok(copy
+                .app(&app)
+                .and_then(|a| a.github_repo_id)
+                .map_or(OJson::Null, OJson::int))
         })
-        .await
+        .await?;
+        let Some(id) = serde_json::from_str::<Value>(repo.get())
+            .ok()
+            .and_then(|v| v.as_i64())
+        else {
+            return raw(&OJson::Null);
+        };
+        let sha = field(&input, "sha").as_str().unwrap_or_default().to_owned();
+        let found = tokio::task::spawn_blocking(move || commit(id, &sha))
+            .await
+            .map_err(|_| OpError::Failed)?;
+        if let Some(c) = &found {
+            commits().put(key, c.clone());
+        }
+        raw(found.as_ref().unwrap_or(&OJson::Null))
     })
+}
+
+/// `repoById` then `/repos/<full>/commits/<sha>`, both as the App, through
+/// the deploy reader. None where Node answers null.
+fn commit(id: i64, sha: &str) -> Option<OJson> {
+    let mut host = super::reader::Reader::new();
+    let r = host.gh(&format!("/repositories/{id}"), None);
+    let body = r.body.filter(|_| r.status == 200)?;
+    let full = body["full_name"].as_str()?;
+    let (owner, name) = full.split_once('/')?;
+    if body["id"].as_i64() != Some(id) || owner.is_empty() || name.is_empty() {
+        return None;
+    }
+    let c = host.gh(&format!("/repos/{full}/commits/{sha}"), None);
+    match views::build_commit((c.status != 0).then_some(c.status), c.body.as_ref()) {
+        OJson::Null => None,
+        found => Some(found),
+    }
+}
+
+/// Node's `COMMITS`: at most 200, the oldest dropped first.
+#[derive(Default)]
+struct Commits(std::collections::VecDeque<(String, OJson)>);
+
+impl Commits {
+    fn get(&self, key: &str) -> Option<&OJson> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+    fn put(&mut self, key: String, value: OJson) {
+        if self.get(&key).is_some() {
+            return;
+        }
+        if self.0.len() >= 200 {
+            self.0.pop_front();
+        }
+        self.0.push_back((key, value));
+    }
+}
+
+fn commits() -> std::sync::MutexGuard<'static, Commits> {
+    static C: std::sync::LazyLock<std::sync::Mutex<Commits>> =
+        std::sync::LazyLock::new(Default::default);
+    C.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 // ── settings.github_app_status ────────────────────────────────────────────
@@ -157,7 +220,7 @@ impl GithubAppHost for Status {
         Err(Threw)
     }
     fn installation(&mut self) -> Done<Snapshot> {
-        Ok(Unsourced.owner_installation())
+        Ok(super::reader::Reader::new().owner_installation())
     }
     fn log(&mut self, _: &str) {
         self.effects.push("journal: the GitHub App line");

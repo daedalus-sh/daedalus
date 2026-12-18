@@ -351,6 +351,45 @@ fn timed_out(t: &ureq::Transport) -> bool {
     false
 }
 
+/// Node's `MIN_BACKOFF_MS` (core/github-app.ts).
+const MIN_BACKOFF_MS: i64 = 60_000;
+
+/// A GitHub answer as `ghFetch` makes one: the status, the body parsed or
+/// null (never `malformed`), and `retryAfterMs` by Node's rule. A
+/// `retry-after` that is an HTTP date, not seconds, is read as absent.
+fn gh_answer(got: Got, now: i64) -> Answer {
+    match got {
+        Got::Timeout => Answer::failed("timeout"),
+        Got::Unreachable | Got::TooLarge => Answer::failed("unreachable"),
+        Got::Answer {
+            status,
+            body,
+            remaining,
+            reset,
+            retry_after,
+            ..
+        } => {
+            let retry_after_ms = if !matches!(status, 403 | 429) {
+                None
+            } else if let Some(s) = retry_after {
+                Some(MIN_BACKOFF_MS.max(s * 1000))
+            } else if remaining == Some(0) {
+                Some(MIN_BACKOFF_MS.max(reset.map_or(0, |r| r * 1000 - now)))
+            } else {
+                (status == 429).then_some(MIN_BACKOFF_MS)
+            };
+            Answer {
+                status: Some(status),
+                error: None,
+                retry_after_ms,
+                digest: None,
+                json: serde_json::from_slice(&body).ok(),
+                bytes: None,
+            }
+        }
+    }
+}
+
 fn now_ms() -> i64 {
     (now_s() * 1000) as i64
 }
@@ -475,7 +514,7 @@ impl Reader {
             match st.paused.get(&grant.installation) {
                 Some((until, answer)) if *until > now_ms() => {
                     return Answer {
-                        retry_after_ms: Some(until - now_ms()),
+                        retry_after_ms: Some(MIN_BACKOFF_MS.max(until - now_ms())),
                         ..answer.clone()
                     };
                 }
@@ -493,48 +532,49 @@ impl Reader {
             BODY,
             self.bases.github.starts_with("https://"),
         );
-        let (status, remaining, reset) = match &got {
+        let (remaining, reset) = match &got {
             Got::Answer {
-                status,
-                remaining,
-                reset,
-                ..
-            } => (*status, *remaining, *reset),
-            _ => return json_answer(got),
+                remaining, reset, ..
+            } => (*remaining, *reset),
+            _ => (None, None),
         };
-        let answer = json_answer(got);
+        let answer = gh_answer(got, now_ms());
+        let (status, remaining, reset) = (answer.status.unwrap_or(0), remaining, reset);
         let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
         if status == 401 {
-            // Revoked or expired early: this grant is done.
+            // Revoked or expired early: this grant is done, and the 401 is
+            // the answer, as Node's ghApp gives it.
             st.revoked.push((grant.generation, grant.installation));
-            return Answer::failed("no-token");
+            return answer;
         }
         if matches!(status, 403 | 429) && remaining == Some(0) {
             if let Some(reset) = reset {
-                let until = reset * 1000;
                 st.paused
-                    .insert(grant.installation, (until, answer.clone()));
-                return Answer {
-                    retry_after_ms: Some((until - now_ms()).max(0)),
-                    ..answer
-                };
+                    .insert(grant.installation, (reset * 1000, answer.clone()));
             }
         }
         answer
     }
 
-    /// `Ask::Installations`: the facts, or `no-token` with no file.
+    /// `Ask::Installations`: whether a Vercel token is bound, and the
+    /// published facts when there are any (`published` says which).
     fn installations(&self) -> Answer {
-        match read_published(&self.dir) {
-            None => Answer::failed("no-token"),
-            Some(f) => Answer {
-                status: Some(200),
-                error: None,
-                retry_after_ms: None,
-                digest: None,
-                json: Some(facts(&f)),
-                bytes: None,
-            },
+        let mut json = match read_published(&self.dir) {
+            None => serde_json::json!({ "published": false }),
+            Some(f) => {
+                let mut v = facts(&f);
+                v["published"] = Value::Bool(true);
+                v
+            }
+        };
+        json["vercel"] = Value::Bool(self.vercel.is_some());
+        Answer {
+            status: Some(200),
+            error: None,
+            retry_after_ms: None,
+            digest: None,
+            json: Some(json),
+            bytes: None,
         }
     }
 }
@@ -606,8 +646,8 @@ mod tests {
             d.join("github.json"),
             format!(
                 r#"{{"version":2,"generation":{generation},"mintedAt":"x",
-                "owner":{{"state":"ok","installationId":7,"hasToken":true,"token":"ghs_primary"}},
-                "others":[{{"state":"ok","installationId":8,"hasToken":true}}],
+                "owner":{{"mtimeMs":1,"document":{{"state":"ok","installationId":7,"hasToken":true,"token":"ghs_primary"}}}},
+                "others":{{"mtimeMs":1,"document":{{"version":1,"installations":[{{"state":"ok","installationId":8,"hasToken":true}}]}}}},
                 "refused":[],
                 "grants":[
                   {{"account":"Example","accountId":12,"installation":7,"owner":true,"permissions":{perms},"token":"ghs_grant{generation}","expiresAt":{expires}}},
@@ -779,8 +819,15 @@ mod tests {
         assert!(!text.contains("\\\"token\\\""), "{text}");
         let a: Answer = serde_json::from_str(&text).unwrap();
         let json = a.json.unwrap();
-        assert_eq!(json["owner"]["installationId"], 7);
-        assert_eq!(json["others"][0]["installationId"], 8);
+        assert_eq!(json["owner"]["document"]["installationId"], 7);
+        assert_eq!(
+            (&json["published"], &json["vercel"]),
+            (&Value::Bool(true), &Value::Bool(true))
+        );
+        assert_eq!(
+            json["others"]["document"]["installations"][0]["installationId"],
+            8
+        );
         assert!(json.get("grants").is_none());
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -809,7 +856,7 @@ mod tests {
             Some("no-token")
         );
 
-        // A 401 retires the generation: the next read sends nothing until a new one.
+        // A 401 retires the grant: the next read sends nothing until a new one.
         grant_file(&d, 3, READ, now_s() + 3600);
         let (base, heads) = upstream(1, 401, "", r#"{"message":"Bad credentials"}"#);
         let r = Arc::new(reader(d.clone(), &base));
@@ -817,7 +864,8 @@ mod tests {
             path: "/rate_limit".into(),
             installation: None,
         };
-        assert_eq!(r.answer(&ask).error.as_deref(), Some("no-token"));
+        // The 401 is the answer, as Node gives it; the grant is then retired.
+        assert_eq!(r.answer(&ask).status, Some(401));
         heads.recv().unwrap();
         assert_eq!(r.answer(&ask).error.as_deref(), Some("no-token"));
         assert!(
@@ -931,5 +979,44 @@ mod tests {
             assert!(exchange(reader(d.clone(), nowhere), frame).await.is_empty());
         }
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn github_answers_as_node_s_gh_fetch() {
+        let now = 1_000_000_000;
+        let got = |status, body: &str, remaining, reset, retry_after| Got::Answer {
+            status,
+            body: body.as_bytes().to_vec(),
+            digest: None,
+            remaining,
+            reset,
+            retry_after,
+        };
+        let a = gh_answer(got(200, "not json", None, None, None), now);
+        assert_eq!((a.status, a.error, a.json), (Some(200), None, None));
+        assert_eq!(
+            gh_answer(got(404, "{}", Some(0), None, Some(5)), now).retry_after_ms,
+            None
+        );
+        assert_eq!(
+            gh_answer(got(403, "{}", None, None, Some(5)), now).retry_after_ms,
+            Some(60_000)
+        );
+        assert_eq!(
+            gh_answer(got(403, "{}", None, None, Some(600)), now).retry_after_ms,
+            Some(600_000)
+        );
+        assert_eq!(
+            gh_answer(got(403, "{}", Some(0), Some(now / 1000 + 300), None), now).retry_after_ms,
+            Some(300_000)
+        );
+        assert_eq!(
+            gh_answer(got(429, "{}", None, None, None), now).retry_after_ms,
+            Some(60_000)
+        );
+        assert_eq!(
+            gh_answer(got(403, "{}", Some(5), None, None), now).retry_after_ms,
+            None
+        );
     }
 }

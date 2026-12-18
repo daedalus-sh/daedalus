@@ -30,8 +30,9 @@
 # $OUT_DIR/github.json, 0400, owned by READER_UID, replaced by a rename:
 #
 #   { version: 2, generation, mintedAt,
-#     owner: <the owner's installation file, token removed, hasToken>,
-#     others: [<each other installation's entry, the same>],
+#     owner: { mtimeMs, document } | null, the owner's installation file,
+#     others: { mtimeMs, document } | null, the others' file, each token
+#             replaced by `hasToken` (below),
 #     grants: [{ account, accountId, installation, owner, permissions,
 #                token, expiresAt }],
 #     refused: [{ account, reason }],
@@ -121,10 +122,35 @@ failure() {
   exit 0
 }
 
+# ── the installation facts, without their tokens ──────────────────────────
+#
+# Each of the primary minter's files as a document with every token replaced
+# by `hasToken`, and its mtime in ms (Node's `stale` is the file's age), or
+# null when it is not there or not JSON. Republished on every run, throttled
+# or not, so the facts follow the primary minter (a path unit runs this when
+# either file changes).
+
+facts_of() {
+  local f="$1"
+  if [ -f "$f" ] && [ ! -L "$f" ]; then
+    jq -c --argjson m "$(stat -c %.3Y "$f")" '{mtimeMs: ($m * 1000), document: walk(
+        if type == "object" and has("token")
+        then del(.token) + {hasToken: ((.token // "") | type == "string" and length > 0)}
+        else . end)}' "$f" 2>/dev/null || echo null
+  else
+    echo null
+  fi
+}
+facts_of "$TOKEN_DIR/installation.json" >"$GH_TMP/owner.json"
+facts_of "$TOKEN_DIR/installations.json" >"$GH_TMP/others.json"
+
 # ── throttle ──────────────────────────────────────────────────────────────
 
 if have_prev && [ $((NOW - $(prev_attempt_epoch))) -lt "$MIN_INTERVAL" ]; then
-  echo "GitHub was last asked less than ${MIN_INTERVAL}s ago; not asking again yet" >&2
+  echo "GitHub was last asked less than ${MIN_INTERVAL}s ago; not asking again yet, the facts republished" >&2
+  jq --slurpfile o "$GH_TMP/owner.json" --slurpfile x "$GH_TMP/others.json" '. + {owner: $o[0], others: $x[0]}' \
+    "$OUT" >"$GH_TMP/kept.json"
+  publish <"$GH_TMP/kept.json"
   exit 0
 fi
 
@@ -134,23 +160,14 @@ if [ ! -r "$PEM" ] || ! gh_app_auth; then
   exit 1
 fi
 
-# ── the installation facts, without their tokens ──────────────────────────
-
-[ -r "$TOKEN_DIR/installation.json" ] || failure "the owner's installation file is not there yet"
-jq -c 'select(type == "object") | del(.token) + {hasToken: ((.token // "") | type == "string" and length > 0)}' \
-  "$TOKEN_DIR/installation.json" >"$GH_TMP/owner.json" 2>/dev/null && [ -s "$GH_TMP/owner.json" ] ||
-  failure "the owner's installation file is not one this host will read"
-jq -c '[(.installations // [])[] | select(type == "object")
-        | del(.token) + {hasToken: ((.token // "") | type == "string" and length > 0)}]' \
-  "$TOKEN_DIR/installations.json" >"$GH_TMP/others.json" 2>/dev/null || echo '[]' >"$GH_TMP/others.json"
-
 # The accounts: the owner, and every other installation the primary minter
 # holds a token for (it mints only for accounts the box trusts).
 jq -c --arg login "$OWNER" --argjson id "$OWNER_ID" '
-  [{login: $login, id: $id}] + [.[]
+  [{login: $login, id: $id}] + [(.document.installations? // [])[]?
     | select(.state == "ok" and (.account.login | type) == "string" and (.account.id | type) == "number")
     | {login: .account.login, id: .account.id}]
-  | unique_by(.id)' "$GH_TMP/others.json" >"$GH_TMP/accounts.json"
+  | unique_by(.id)' "$GH_TMP/others.json" >"$GH_TMP/accounts.json" 2>/dev/null ||
+  jq -nc --arg login "$OWNER" --argjson id "$OWNER_ID" '[{login: $login, id: $id}]' >"$GH_TMP/accounts.json"
 
 if have_prev; then cp -- "$OUT" "$GH_TMP/prev.json"; else : >"$GH_TMP/prev.json"; fi
 echo '[]' >"$GH_TMP/grants.json"

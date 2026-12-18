@@ -31,6 +31,7 @@ pub(super) mod create;
 mod files;
 pub(super) mod github;
 pub(super) mod reads;
+mod reader;
 pub(super) mod sites;
 pub(super) mod tab;
 pub(super) mod writes;

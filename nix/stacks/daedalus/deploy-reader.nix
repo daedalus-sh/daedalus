@@ -116,6 +116,15 @@ in
             OnUnitActiveSec = "20min";
           };
         };
+        # The facts follow the primary minter: each time it writes, the grant
+        # republishes them (and mints, unless it did within the minute).
+        systemd.paths.daedalus-deploy-grant = {
+          wantedBy = [ "multi-user.target" ];
+          pathConfig.PathChanged = [
+            "${githubTokenDir}/installation.json"
+            "${githubTokenDir}/installations.json"
+          ];
+        };
         sops.secrets."github-app-pem".restartUnits = [ "daedalus-deploy-grant.service" ];
         fleet.monitoredJobs.daedalus-deploy-grant = { };
       })

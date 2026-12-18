@@ -11,10 +11,12 @@
 //! - The refused-signature count is the controller's to fill (`logState:
 //!   pending`), as Node leaves it.
 //!
-//! Known differences until the deploy reader exists: the installation and
-//! GitHub's `/rate_limit` are unsourced (the installation file carries the
-//! primary token, which this process never reads), so `github.installation`
-//! and `github.rateLimit` are null where Node has them. A manual pin with no
+//! - The installation and GitHub's `/rate_limit` come through the deploy
+//!   reader (reader.rs), which holds a grant of its own: this process never
+//!   reads the primary token. Without the reader both read as Node reads
+//!   them with no installation file.
+//!
+//! A manual pin with no
 //! `upstream` whose first container is curated in a `feeds.json` reads
 //! `hasNotes: false` here (that catalog is the feed reader's); both toolchain
 //! pins name an upstream, so the two rows the page shows are exact.
@@ -25,7 +27,7 @@ use serde_json::Value;
 
 use super::super::operations::{Context, OpError};
 use super::files::{self, Shape, F};
-use super::reads::{self, Unsourced};
+use super::reads;
 use super::{from_copy, Boxed};
 
 // ── images.json (host/contract/domains/images.ts) ─────────────────────────
@@ -412,8 +414,14 @@ pub(in super::super) fn builder_tab_entry(_: &Context, _input: Value) -> Boxed<'
         let image_status = reads::verb_status("image-update", files::IMAGE_UPDATE).await;
         let manual = manual_rows();
         let machinery = machinery();
-        let installation = Unsourced.owner_installation();
-        Unsourced::note("github-rate-limit");
+        // As Node: the installation file, and GitHub's `/rate_limit` as the
+        // App (free: GitHub does not count it against the budget it reports).
+        let (installation, limits) = tokio::task::spawn_blocking(|| {
+            let mut host = super::reader::Reader::new();
+            (host.owner_installation(), host.gh("/rate_limit", None))
+        })
+        .await
+        .map_err(|_| OpError::Failed)?;
         from_copy(move |copy| {
             let since = chrono::Utc::now().timestamp_millis() - HISTORY_DAYS * 86_400_000;
             let live = copy.ledger.live_builds().map_err(failed)?;
@@ -433,7 +441,10 @@ pub(in super::super) fn builder_tab_entry(_: &Context, _input: Value) -> Boxed<'
                 rejected_24h: None,
                 deliveries: &deliveries,
                 installation: &installation,
-                rate_limit: (None, None),
+                rate_limit: (
+                    (limits.status != 0).then_some(limits.status),
+                    limits.body.as_ref(),
+                ),
                 reported: &reported,
             }))
         })

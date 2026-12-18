@@ -2,9 +2,9 @@
 //! served stale while a refresh runs behind the reply, as Node's `offbox`
 //! does; `registry.offbox_site` and `offbox.get` read through it.
 //!
-//! Every source here is GitHub's or Vercel's, which no controller reader
-//! carries yet ([`Unsourced`]): the list is then empty, so both reads answer
-//! null where Node's sources answered.
+//! Every source here is GitHub's or Vercel's, read through the deploy
+//! reader (reader.rs). Without the reader the list is empty, so both reads
+//! answer null, as Node answers with no token.
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use daedalus_deploy::offbox::{self, Cache, Offbox};
@@ -12,7 +12,8 @@ use daedalus_deploy::ojson::OJson;
 use serde_json::Value;
 
 use super::super::operations::{Context, OpError, Reply};
-use super::reads::{no_icon, ordered, Unsourced};
+use super::reader::Reader;
+use super::reads::{no_icon, ordered};
 use super::{field, raw, Boxed};
 
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
@@ -27,7 +28,7 @@ fn refresh_behind(stale: bool) {
     use std::sync::atomic::Ordering::SeqCst;
     if stale && !RUNNING.swap(true, SeqCst) {
         std::thread::spawn(|| {
-            cache().refresh(&mut Unsourced);
+            cache().refresh(&mut Reader::new());
             RUNNING.store(false, SeqCst);
         });
     }
@@ -35,7 +36,7 @@ fn refresh_behind(stale: bool) {
 
 /// `offbox(ctx)`: the list, loaded now only when there is none yet.
 pub(super) fn cached() -> Offbox {
-    let (list, stale) = cache().read(&mut Unsourced);
+    let (list, stale) = cache().read(&mut Reader::new());
     refresh_behind(stale);
     list
 }
@@ -80,7 +81,7 @@ pub(in super::super) fn offbox_get_entry(_: &Context, input: Value) -> Boxed<'_>
     Box::pin(async move {
         let id = site_id(&input)?;
         blocking(move || {
-            let mut host = Unsourced;
+            let mut host = Reader::new();
             let (found, stale) = {
                 let mut cache = cache();
                 offbox::detail(&mut cache, &mut host, &id)
