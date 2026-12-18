@@ -43,6 +43,11 @@ pub const COMPARED_INPUTS: &str = include_str!("../catalog/compared-inputs.json"
 /// and performs nothing (`src/service/web/deploy/writes.rs` `WRITES`, which a
 /// test holds equal to this file). Every other write is refused at `both`.
 pub const PLANNED_WRITES: &str = include_str!("../catalog/planned-writes.json");
+/// Whether `id` is a write that only plans beside the app's, so may run at
+/// `both`.
+pub fn planned_write(id: &str) -> bool {
+    serde_json::from_str::<Vec<String>>(PLANNED_WRITES).is_ok_and(|ids| ids.iter().any(|i| i == id))
+}
 /// Whether `id` is a tab input with a comparison path.
 pub fn compared_input(id: &str) -> bool {
     serde_json::from_str::<Vec<String>>(COMPARED_INPUTS)
@@ -342,7 +347,7 @@ impl Catalog {
             if !has_handler(id) {
                 return Err(format!("no Rust handler for {id}"));
             }
-            if owner == Owner::Compare && adapter.mode != Mode::Read {
+            if owner == Owner::Compare && adapter.mode != Mode::Read && !planned_write(id) {
                 return Err(format!("write {id} cannot run beside the app"));
             }
             owners.push((id, owner));
@@ -505,6 +510,21 @@ mod tests {
             Owner::Legacy
         );
     }
+    /// A write that only plans (catalog/planned-writes.json) runs beside the
+    /// app; the evaluation and this parse agree.
+    #[test]
+    fn a_planned_write_runs_beside_the_app() {
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(
+                &parse_dispatch(r#"{"build.cancel":"both"}"#).unwrap(),
+                |_| true,
+            )
+            .unwrap();
+        let row = catalog.lookup(&Endpoint::Browser, "build.cancel").unwrap();
+        assert_eq!(row.owner, Owner::Compare);
+        assert!(planned_write("build.cancel") && !planned_write("apply"));
+    }
     #[test]
     fn dispatch_fails_closed() {
         let handled = |id: &str| {
@@ -564,12 +584,12 @@ mod tests {
         }
         let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
         // A write runs on one side only, never beside the app: it is
-        // assignable to Rust, and refused at `both`.
+        // assignable to Rust, and refused at `both` unless it only plans.
         let loaded = Catalog::load().unwrap();
         let write = |id: &str| {
             loaded
                 .lookup(&Endpoint::Browser, id)
-                .is_some_and(|a| a.mode != Mode::Read)
+                .is_some_and(|a| a.mode != Mode::Read && !planned_write(id))
         };
         assert!(exported.iter().any(|id| write(id)));
         for id in exported.iter().filter(|id| write(id)) {
