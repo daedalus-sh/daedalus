@@ -1,0 +1,23 @@
+[
+  "build.cancel",
+  "build.now",
+  "builds.retry_report",
+  "builds.set_build_settings",
+  "deploy.trigger",
+  "registry.clone_workspace",
+  "registry.create_app",
+  "registry.delete_app",
+  "registry.remove_app_secret",
+  "registry.retry_app_setup",
+  "registry.run_task_now",
+  "registry.save_app",
+  "registry.set_app_secret",
+  "settings.discard_github_pending_apply",
+  "settings.github_install_landed",
+  "settings.paste_app_key",
+  "settings.retry_github_apply",
+  "settings.start_github_app",
+  "settings.trust_account",
+  "settings.trust_installation",
+  "settings.untrust_account"
+]

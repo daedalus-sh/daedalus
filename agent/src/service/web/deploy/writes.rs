@@ -938,6 +938,17 @@ mod tests {
     use daedalus_deploy::ledger::Ledger;
     use daedalus_deploy::mirror::Checkpoint;
 
+    /// The evaluation lets exactly these writes run at `both`.
+    #[test]
+    fn writes_are_the_catalog() {
+        let mut ids: Vec<String> =
+            serde_json::from_str(daedalus_controller_core::operations::PLANNED_WRITES).unwrap();
+        let mut writes: Vec<String> = WRITES.iter().map(|w| (*w).to_owned()).collect();
+        ids.sort();
+        writes.sort();
+        assert_eq!(writes, ids);
+    }
+
     fn empty() -> Before {
         Before {
             copy: Copy {

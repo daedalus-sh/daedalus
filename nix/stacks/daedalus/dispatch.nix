@@ -11,7 +11,9 @@
 #           (agent/controller-core/catalog/rust-handlers.json)
 #     both  the app still serves it; the controller runs its handler beside
 #           it on the same input and logs whether the two replies match.
-#           Needs a handler, and a read: a write would run twice.
+#           Needs a handler, and a read or a write that only plans
+#           (agent/controller-core/catalog/planned-writes.json): any other
+#           write would run twice.
 #   an MCP tool, as `mcp.<tool>` (agent/controller-core/catalog/mcp.json)
 #     node  the app answers it
 #     rust  the controller answers it, the app still checking the token
@@ -74,6 +76,10 @@ let
   compared = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/compared-inputs.json
   );
+  # The writes that only plan beside the app at `both` (wave 6.8.2).
+  planned = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/planned-writes.json
+  );
   # The inputs whose app reader is gone (6.0.5): on a host with the private
   # controller UI the controller fills each one a module provides, whatever the
   # file says, and the file may only give it to `rust` or leave it out.
@@ -109,8 +115,10 @@ let
         "a sign-in operation stays with the app"
       else if !(builtins.elem id handled) then
         "has no Rust handler (agent/controller-core/catalog/rust-handlers.json)"
-      else if value == "both" && builtins.elemAt browser.${id} 4 != "R" then
-        "only a read can run beside the app: a write would run twice"
+      else if
+        value == "both" && builtins.elemAt browser.${id} 4 != "R" && !(builtins.elem id planned)
+      then
+        "only a read, or a write that only plans (agent/controller-core/catalog/planned-writes.json), can run beside the app: a write would run twice"
       else
         null
     else if isInput id then

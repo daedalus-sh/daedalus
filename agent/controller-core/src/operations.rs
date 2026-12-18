@@ -39,6 +39,10 @@ pub const RUST_HANDLERS: &str = include_str!("../catalog/rust-handlers.json");
 /// controller (`src/service/web/daily/compare.rs`, which a test holds equal
 /// to this file), and the evaluation checks `site/dispatch.json` against it.
 pub const COMPARED_INPUTS: &str = include_str!("../catalog/compared-inputs.json");
+/// The writes that may run at `both`: each only plans beside the app's write
+/// and performs nothing (`src/service/web/deploy/writes.rs` `WRITES`, which a
+/// test holds equal to this file). Every other write is refused at `both`.
+pub const PLANNED_WRITES: &str = include_str!("../catalog/planned-writes.json");
 /// Whether `id` is a tab input with a comparison path.
 pub fn compared_input(id: &str) -> bool {
     serde_json::from_str::<Vec<String>>(COMPARED_INPUTS)
