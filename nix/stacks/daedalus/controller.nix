@@ -520,8 +520,9 @@ let
       # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
       nodes_file = true;
     }
-    // lib.optionalAttrs (config.fleet.daedalus.siteDraft == "store") {
-      # Where the site draft lives (daedalus-site.nix): `site.draft.*`.
+    // lib.optionalAttrs (config.fleet.daedalus.siteDraft != "off") {
+      # Where the site draft lives (daedalus-site.nix): `site.draft.*`,
+      # also under `settings`, so the app can take a draft the store holds back.
       site_draft = true;
     }
     // lib.optionalAttrs (config.fleet.daedalus.updatesQueue != "off") {

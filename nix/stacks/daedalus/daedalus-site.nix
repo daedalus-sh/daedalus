@@ -53,18 +53,24 @@ in
   options.fleet.daedalus = {
     siteDraft = lib.mkOption {
       type = lib.types.enum [
+        "off"
         "settings"
         "store"
       ];
-      default = "settings";
+      default = "off";
       description = ''
         Where the site draft (the edits an Apply has not taken yet) lives.
-        `settings`: the app's `site.draft` setting in its database.
+        `off`: the app's `site.draft` setting in its database, and the
+        controller offers no `site.draft.*`.
+        `settings`: the setting too, with `site.draft.*` still offered so
+        the app can read a draft the store holds back into it.
         `store` (Daedalus 1.0 wave 6.5.3): the controller's store, behind
         `site.draft.*`. The app moves the draft at its first read after the
         switch, either way: into the store when this says `store`, and the
         latest revision back into the setting when it says `settings` again.
-        Only one place holds the draft at a time.
+        Only one place holds the draft at a time. Leave the store through
+        `settings`, never straight to `off`, and go to `off` only once the
+        app has read the draft back (the setting no longer names the store).
       '';
     };
 
@@ -93,7 +99,8 @@ in
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
       {
-        fleet.export.domains.draft.data.owner = config.fleet.daedalus.siteDraft;
+        fleet.export.domains.draft.data.owner =
+          if config.fleet.daedalus.siteDraft == "store" then "store" else "settings";
         fleet.export.domains.apply.data.owner = config.fleet.daedalus.applyOwner;
         assertions = [
           {
