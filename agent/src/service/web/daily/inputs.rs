@@ -668,31 +668,20 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
         .await
         .unwrap_or_else(|_| Err(anyhow::anyhow!("no answer in 9 s")));
     match filled {
-        Ok(())
-            if spec.fields.iter().all(|f| {
-                same(
-                    copy.pointer(f),
-                    node.pointer(f),
-                    spec.moves.iter().find(|m| m.0 == *f).map(|m| m.1),
-                )
-            }) =>
-        {
-            "match"
-        }
         Ok(()) => {
-            // Which of the input's fields differ: their names, never a value.
-            let at: Vec<&str> = spec
-                .fields
-                .iter()
-                .filter(|f| {
-                    !same(
-                        copy.pointer(f),
-                        node.pointer(f),
-                        spec.moves.iter().find(|m| m.0 == **f).map(|m| m.1),
-                    )
-                })
-                .copied()
-                .collect();
+            let mut at = Vec::new();
+            for f in spec.fields {
+                differs(copy.pointer(f), node.pointer(f), f, spec.moves, &mut at);
+            }
+            if at.is_empty() {
+                return "match";
+            }
+            // Where the input differs: JSON pointers, never a value.
+            let more = at.len().saturating_sub(AT_MOST);
+            at.truncate(AT_MOST);
+            if more > 0 {
+                at.push(format!("+{more} more"));
+            }
             tracing::warn!(input = id, at = at.join(","), "tab input differs");
             "mismatch"
         }
@@ -927,24 +916,58 @@ async fn resolved(data: &mut Value, _socket: &Path) -> Result<()> {
 }
 
 /// Equal, or for a field that moves, two numbers within its allowance.
-fn same(a: Option<&Value>, b: Option<&Value>, moves: Option<f64>) -> bool {
-    let Some(by) = moves else { return a == b };
-    // A field that moves may be a structure of counts (a table, a chart):
-    // every number in it within the allowance, everything else equal.
+/// How many differing paths one mismatch line names.
+const AT_MOST: usize = 20;
+
+/// The allowance for the number at `path`: the most specific move whose
+/// pointer is `path` or one of its parents. A move on a structure of counts
+/// (a table, a chart) covers every number in it; one on a single count
+/// inside a field covers that count alone.
+fn allowance(moves: &[(&str, f64)], path: &str) -> Option<f64> {
+    moves
+        .iter()
+        .filter(|(m, _)| {
+            path.strip_prefix(m)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+        .max_by_key(|(m, _)| m.len())
+        .map(|m| m.1)
+}
+
+/// Push to `out` every JSON pointer under `path` where `a` and `b` differ:
+/// a number beyond its allowance, any other value unequal, a key on one side
+/// only, arrays of different lengths. Never a value.
+fn differs(
+    a: Option<&Value>,
+    b: Option<&Value>,
+    path: &str,
+    moves: &[(&str, f64)],
+    out: &mut Vec<String>,
+) {
+    let key = |k: &str| format!("{path}/{}", k.replace('~', "~0").replace('/', "~1"));
     match (a, b) {
-        (Some(Value::Number(x)), Some(Value::Number(y))) => match (x.as_f64(), y.as_f64()) {
-            (Some(x), Some(y)) => (x - y).abs() <= by,
-            _ => x == y,
-        },
-        (Some(Value::Array(x)), Some(Value::Array(y))) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(Some(x), Some(y), moves))
+        (Some(Value::Number(x)), Some(Value::Number(y))) => {
+            let within = match (allowance(moves, path), x.as_f64(), y.as_f64()) {
+                (Some(by), Some(x), Some(y)) => (x - y).abs() <= by,
+                _ => x == y,
+            };
+            if !within {
+                out.push(path.to_owned());
+            }
+        }
+        (Some(Value::Array(x)), Some(Value::Array(y))) if x.len() == y.len() => {
+            for (i, (x, y)) in x.iter().zip(y).enumerate() {
+                differs(Some(x), Some(y), &format!("{path}/{i}"), moves, out);
+            }
         }
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| same(Some(v), Some(w), moves)))
+            for (k, v) in x {
+                differs(Some(v), y.get(k), &key(k), moves, out);
+            }
+            out.extend(y.keys().filter(|k| !x.contains_key(*k)).map(|k| key(k)));
         }
-        _ => a == b,
+        _ if a != b => out.push(path.to_owned()),
+        _ => {}
     }
 }
 
@@ -1088,6 +1111,62 @@ fn pg_version(rows: &[serde_json::Map<String, Value>]) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::Map;
+    fn at(a: &Value, b: &Value, moves: &[(&str, f64)]) -> Vec<String> {
+        let mut out = Vec::new();
+        differs(Some(a), Some(b), "", moves, &mut out);
+        out.sort();
+        out
+    }
+    #[test]
+    fn a_move_inside_a_field_is_honoured() {
+        let node =
+            json!({"php": {"version": "8.4", "hit": 98.82}, "db": {"size": 600, "type": "pgsql"}});
+        let rust =
+            json!({"php": {"version": "8.4", "hit": 98.86}, "db": {"size": 640, "type": "pgsql"}});
+        assert_eq!(at(&rust, &node, &[]), ["/db/size", "/php/hit"]);
+        assert!(at(&rust, &node, &[("/php/hit", 1.0), ("/db/size", 50.0)]).is_empty());
+        // A move on the field covers every number in it, never a string.
+        assert!(at(&rust, &node, &[("/php", 1.0), ("/db", 50.0)]).is_empty());
+        let other =
+            json!({"php": {"version": "8.5", "hit": 98.86}, "db": {"size": 640, "type": "pgsql"}});
+        assert_eq!(
+            at(&other, &node, &[("/php", 1.0), ("/db", 50.0)]),
+            ["/php/version"]
+        );
+        // The most specific move wins, and a sibling's name is no prefix.
+        assert_eq!(
+            at(
+                &rust,
+                &node,
+                &[("/php", 0.01), ("/php/hit", 1.0), ("/d", 50.0)]
+            ),
+            ["/db/size"]
+        );
+    }
+    #[test]
+    fn every_move_lies_inside_a_field() {
+        for spec in SPECS.iter().chain(modules::SPECS) {
+            for (m, _) in spec.moves {
+                assert!(
+                    spec.fields.iter().any(|f| m
+                        .strip_prefix(f)
+                        .is_some_and(|r| r.is_empty() || r.starts_with('/'))),
+                    "{}: {m} is in no field",
+                    spec.id
+                );
+            }
+        }
+    }
+    #[test]
+    fn differences_are_paths_never_values() {
+        let node = json!({"a": [1, 2], "b": {"x/y": "secret"}, "c": null});
+        let rust = json!({"a": [1, 2, 3], "b": {"x/y": "other", "z": 1}});
+        assert_eq!(at(&rust, &node, &[]), ["/a", "/b/x~1y", "/b/z", "/c"]);
+        assert!(at(&node, &node, &[]).is_empty());
+        // 1 and 1.0 stay apart without an allowance, as `==` keeps them.
+        assert_eq!(at(&json!(1), &json!(1.0), &[]), [""]);
+        assert!(at(&json!(1), &json!(1.0), &[("", 0.0)]).is_empty());
+    }
     fn row(pairs: &[(&str, &str)]) -> Map<String, Value> {
         pairs.iter().map(|(k, v)| ((*k).into(), json!(v))).collect()
     }
