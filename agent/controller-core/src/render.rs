@@ -508,6 +508,7 @@ mod tests {
             writer: preview::Writer::Legacy,
             running: Some("building"),
             modules: None,
+            network: preview::Network::Unchanged,
         };
         let result = apply(snapshot()).unwrap();
         assert_eq!(result.site, ["mail.sender"]);

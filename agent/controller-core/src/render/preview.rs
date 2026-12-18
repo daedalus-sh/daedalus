@@ -82,6 +82,18 @@ pub struct Snapshot<'a> {
     /// and hidden lists its module settings hold are what a change on the
     /// bar is worded against where site.json is silent.
     pub modules: Option<&'a Value>,
+    /// The draft's network.json edit, already laid over the committed file
+    /// (`apply::network::plan`): nothing, the planned file, or why it cannot
+    /// be planned.
+    pub network: Network<'a>,
+}
+
+/// The network.json entry on the bar.
+#[derive(Clone, Copy)]
+pub enum Network<'a> {
+    Unchanged,
+    Planned(&'a crate::apply::network::Planned),
+    Blocked(&'static str),
 }
 
 /// Who writes nodes.json, and so what the machines are measured from.
@@ -194,6 +206,24 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         }
     }
 
+    let net_warning = match input.network {
+        Network::Unchanged => None,
+        Network::Planned(p) => {
+            changed.push(Change {
+                name: crate::apply::network::NAME.into(),
+                fields: p.fields.clone(),
+            });
+            None
+        }
+        Network::Blocked(reason) => {
+            changed.push(Change {
+                name: crate::apply::network::NAME.into(),
+                fields: vec![reason.into()],
+            });
+            Some(reason)
+        }
+    };
+
     let file = match input.nodes_file {
         NodesFile::Read(bytes) => Some(bytes),
         NodesFile::Missing | NodesFile::Unreadable => None,
@@ -239,7 +269,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             | "switching" | "testing" | "pushing" | "rebuilding"),
         ) => Some(format!("an apply is already running ({phase})")),
         Some(_) => Some("an apply is already running".into()),
-        None => warning.map(String::from),
+        None => warning.or(net_warning).map(String::from),
     };
     Some(Preview {
         changed,

@@ -396,9 +396,9 @@ mod tests {
     #[test]
     fn adapters_are_scoped_to_their_entry_point() {
         let catalog = Catalog::load().unwrap();
-        assert_eq!(catalog.operation_count(), 178);
+        assert_eq!(catalog.operation_count(), 180);
         assert_eq!(catalog.rows.len(), 1 + 23 + 49);
-        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 156);
+        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 158);
         let reveal = catalog
             .lookup(&Endpoint::Browser, "apps.variable_reveal")
             .unwrap();

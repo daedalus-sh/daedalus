@@ -223,7 +223,7 @@ fn object_at<'m>(
 }
 
 /// The managed form: the header line, then `jq -S` of the body.
-fn render(body: &Map<String, Value>) -> String {
+pub(crate) fn render(body: &Map<String, Value>) -> String {
     let mut pretty = String::new();
     jq_sorted(&Value::Object(body.clone()), 0, &mut pretty);
     let rest = pretty.split_once('\n').map_or("", |(_, r)| r);

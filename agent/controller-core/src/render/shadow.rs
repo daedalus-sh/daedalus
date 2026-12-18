@@ -38,6 +38,17 @@ struct Input {
     /// `modules.json` as committed (`preview::Snapshot::modules`).
     #[serde(default)]
     modules: Option<Value>,
+    /// The draft's network.json edit (its `networkFile` member, or null)
+    /// and the committed file it lays over. Absent: no edit.
+    #[serde(default)]
+    network: Option<Net>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Net {
+    file: Baseline,
+    edit: Value,
 }
 
 #[derive(Deserialize)]
@@ -66,7 +77,7 @@ struct Candidate {
 pub fn summary(changes: &[preview::Change]) -> String {
     match changes {
         [] => "no-op re-export".into(),
-        [one] if matches!(one.name.as_str(), "site" | "nodes") => one.fields.join(", "),
+        [one] if matches!(one.name.as_str(), "site" | "nodes" | "network") => one.fields.join(", "),
         [one] => format!("{}: {}", one.name, one.fields.join(", ")),
         many => format!(
             "{} apps updated ({})",
@@ -90,6 +101,19 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
     if !input.before.is_object() {
         return Err(Invalid);
     }
+    let net_draft = input
+        .network
+        .as_ref()
+        .filter(|n| !n.edit.is_null())
+        .map(|n| serde_json::json!({ crate::apply::network::MEMBER: n.edit }));
+    let net = crate::apply::network::plan(
+        match input.network.as_ref().map(|n| &n.file) {
+            Some(Baseline::Read(s)) => crate::apply::network::Committed::Read(s.as_bytes()),
+            Some(Baseline::Unreadable) => crate::apply::network::Committed::Unreadable,
+            Some(Baseline::Missing) | None => crate::apply::network::Committed::Missing,
+        },
+        net_draft.as_ref(),
+    );
     let actual = preview::apply(preview::Snapshot {
         committed: Some(&input.before),
         desired: &input.desired,
@@ -111,6 +135,11 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
         },
         running: input.running.as_deref(),
         modules: input.modules.as_ref(),
+        network: match &net {
+            Ok(None) => preview::Network::Unchanged,
+            Ok(Some(p)) => preview::Network::Planned(p),
+            Err(reason) => preview::Network::Blocked(reason),
+        },
     })
     .ok_or(Invalid)?;
     let reference = &input.expected;
@@ -148,6 +177,11 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
                 nodes: nodes_file.as_deref(),
             },
             site: site.as_deref(),
+            network: net
+                .as_ref()
+                .ok()
+                .and_then(|n| n.as_ref())
+                .map(|n| n.render.as_bytes()),
             readme: &super::readme(&input.desired).ok_or(Invalid)?,
             stamp: &super::stamp(&facts).ok_or(Invalid)?,
         };
@@ -300,5 +334,25 @@ mod tests {
         for raw in ["{}", "null", "{", &" ".repeat(512 * 1024 + 1)] {
             assert_eq!(compare(raw), Err(Difference::Invalid));
         }
+    }
+
+    #[test]
+    fn compares_a_network_edit() {
+        let file = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"exits\": {},\n  \"overrides\": {}\n}\n";
+        let mut s = snapshot();
+        s["network"] = json!({"file": {"read": file},
+            "edit": {"exits": {}, "overrides": {"runs": {"sonarr": {"exit": "gluetun"}}}}});
+        s["expected"]["changed"] = json!([
+            {"name": "site", "fields": ["mail.sender"]},
+            {"name": "network", "fields": ["sonarr through gluetun"]}
+        ]);
+        assert_eq!(compare(&s.to_string()), Ok(()));
+        // A file that cannot be read is a blocked Apply, worded on the bar.
+        s["network"]["file"] = json!("unreadable");
+        assert_eq!(compare(&s.to_string()), Err(Difference::Changed));
+        // No edit: the file is not looked at.
+        s["network"]["edit"] = Value::Null;
+        s["expected"]["changed"] = json!([{"name": "site", "fields": ["mail.sender"]}]);
+        assert_eq!(compare(&s.to_string()), Ok(()));
     }
 }

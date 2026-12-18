@@ -24,6 +24,7 @@ use std::io::{Read, Write as _};
 use std::path::Path;
 
 use daedalus_controller_core::apply::executor::{self, Base, Binding, Inputs, Refusal};
+use daedalus_controller_core::apply::network;
 use daedalus_controller_core::nodes_file::sha256_hex;
 use daedalus_controller_core::render::{self, preview};
 use daedalus_store::apply_ops::State;
@@ -169,6 +170,9 @@ struct SiteRead {
     /// site.json is silent (`preview::Snapshot::modules`). None when it is
     /// absent or unreadable, as the app reads it. A move of it moves HEAD.
     modules: Option<Value>,
+    /// `network.json`, for a draft that edits it (apply::network): its
+    /// bytes, or None when absent; Err when it cannot be read.
+    network: Result<Option<Vec<u8>>, ()>,
     base: Base,
 }
 
@@ -181,11 +185,15 @@ fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
     let site_bytes =
         file("site.json").map_err(|()| unavailable("site/site.json cannot be read"))?;
     let nodes = file("nodes.json");
+    let network = file("network.json");
     let digest = |b: &Option<Vec<u8>>| b.as_deref().map_or_else(|| "absent".into(), sha256_hex);
     let mut files = std::collections::BTreeMap::new();
     files.insert("site.json", digest(&site_bytes));
     if let Ok(n) = &nodes {
         files.insert("nodes.json", digest(n));
+    }
+    if let Ok(n) = &network {
+        files.insert("network.json", digest(n));
     }
     let committed = site_bytes
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
@@ -198,6 +206,7 @@ fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
         committed,
         nodes,
         modules,
+        network,
         base: Base {
             head: site.parent().and_then(head),
             files,
@@ -293,6 +302,11 @@ impl Gathered {
             },
             running: self.running.as_deref(),
             modules: self.read.modules.as_ref(),
+            network: match &self.read.network {
+                Ok(Some(b)) => network::Committed::Read(b),
+                Ok(None) => network::Committed::Missing,
+                Err(()) => network::Committed::Unreadable,
+            },
         }
     }
 }

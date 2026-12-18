@@ -11,6 +11,7 @@ function fixture() {
     manifest: new Map(),
     secretsMoved: new Set(),
     machines: { rows: [], nodes: 'missing' },
+    network: { file: { kind: 'missing' }, edit: null },
     changed: [],
   } as unknown as Parameters<typeof compareApply>[2]
 }

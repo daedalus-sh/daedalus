@@ -5,7 +5,7 @@ import type { McpTokenRow } from '../../host/mcp/tokens'
 import type { MachinesData } from '../../lib/dashboard/machines'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import type { ThemeChoice } from '../../lib/theme'
-import type { NetworkEffective } from '../../server/connectivity'
+import type { NetworkDraft, NetworkEffective } from '../../server/connectivity'
 import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
@@ -37,6 +37,7 @@ type SettingsTabData = {
   timezones: string[]
   mcpTokens: McpTokenRow[]
   zones: Promise<ZoneList> | null
+  netDraft: Promise<NetworkDraft> | null
   integrations: Promise<IntegrationStatus> | null
   site: Promise<SiteState> | null
   machines: Promise<MachinesData> | null
@@ -112,6 +113,7 @@ export function SettingsTabBody({
               section={net === null ? undefined : section}
               net={net}
               switches={data.modules}
+              draft={data.netDraft}
               addresses={<Network settings={settings} edit={edit} />}
             />
           )}

@@ -40,6 +40,10 @@ vi.mock('../lib/repo/nodes', () => ({
     h.wanted.map((n) => ({ id: n.id, state: 'approved', os: n.os, hostname: n.name, policy: {} })),
 }))
 vi.mock('../core/ctx', () => ({ makeCtx: async () => ({}) }))
+// No network.json and no network edit: the file is neither read nor written.
+vi.mock('../core/site/network-edit', () => ({
+  networkApply: async () => ({ file: { kind: 'missing' }, member: undefined, planned: null }),
+}))
 vi.mock('../core/site', () => ({
   siteEdit: async () => ({ changes: [], render: { after: '{}\n' } }),
   renderSiteMeta: async () => ({ 'README.md': '# site\n', 'daedalus.json': '{}\n' }),

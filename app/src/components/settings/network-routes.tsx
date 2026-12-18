@@ -1,12 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { type ModuleSwitch, webPublicAfter } from '../../lib/module-switch'
-import type { NetworkEffective } from '../../server/connectivity'
+import {
+  type NetworkDraft,
+  type NetworkEdit,
+  type NetworkEffective,
+  saveNetworkEditFn,
+} from '../../server/connectivity'
 import { setModuleWebFn } from '../../server/modules'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
 import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
 import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
@@ -15,9 +21,8 @@ import { Mono, NOTE, SECTIONS, Section } from './shared'
 // record beside the source that won it (spec 3). Reach is changed here
 // through the module's own web switch, into the draft, landed by Apply.
 // Exits, their tenants and forward proxies are shown with what a move would
-// restart; choosing them is written to network.json, which the draft does
-// not hold yet, so this screen says so instead of offering a button that
-// could not land.
+// restart, and changed here too: each choice goes into the site draft and
+// reaches site/network.json with the next Apply (core/site/network-edit.ts).
 
 const ROW =
   'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-5 py-3 last:border-b-0'
@@ -113,12 +118,126 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
   )
 }
 
-export function Outbound({ net }: { net: NetworkEffective }) {
-  const exits = Object.keys(net.exits).sort()
+/** A run's exit, a proxy choice or an app's exit as the draft holds it. */
+const pick = (o: Record<string, unknown>, key: string, id: string): unknown => {
+  const s = o[key]
+  return typeof s === 'object' && s !== null ? (s as Record<string, unknown>)[id] : undefined
+}
+const exitIn = (v: unknown): string | null =>
+  typeof v === 'object' && v !== null && typeof (v as { exit?: unknown }).exit === 'string'
+    ? (v as { exit: string }).exit
+    : null
+
+function Edit({
+  edit,
+  label,
+  variant = 'outline',
+}: {
+  edit: NetworkEdit
+  label: string
+  variant?: 'outline' | 'ghost'
+}) {
+  const { run, busy, error } = useAction()
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={variant}
+        disabled={busy}
+        onClick={() => run(() => saveNetworkEditFn({ data: edit }))}
+      >
+        {label}
+      </Button>
+      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+    </>
+  )
+}
+
+function AddExit() {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [vault, setVault] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [reminders, setReminders] = useState('')
+  const { run, busy, error } = useAction()
+  if (!open) {
+    return (
+      <li className={ROW}>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Add an exit…
+        </Button>
+      </li>
+    )
+  }
+  const dates = reminders
+    .split(/[\s,]+/)
+    .map((d) => d.trim())
+    .filter((d) => d !== '')
+  return (
+    <li className={`${ROW} gap-y-2`}>
+      <Input
+        aria-label="Owner container"
+        placeholder="owner container"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        className="w-44"
+      />
+      <Input
+        aria-label="Vault module"
+        placeholder="vault module"
+        value={vault}
+        onChange={(e) => setVault(e.target.value)}
+        className="w-40"
+      />
+      <Input
+        aria-label="Key expiry"
+        placeholder="key expiry YYYY-MM-DD"
+        value={expiry}
+        onChange={(e) => setExpiry(e.target.value)}
+        className="w-44"
+      />
+      <Input
+        aria-label="Reminder dates"
+        placeholder="reminders, before the expiry"
+        value={reminders}
+        onChange={(e) => setReminders(e.target.value)}
+        className="w-56"
+      />
+      <Button
+        size="sm"
+        disabled={busy || name === '' || vault === '' || expiry === '' || dates.length === 0}
+        onClick={() =>
+          run(
+            () =>
+              saveNetworkEditFn({
+                data: { kind: 'addExit', name, vault, keyExpiry: expiry, reminderDates: dates },
+              }),
+            { onDone: () => setOpen(false) },
+          )
+        }
+      >
+        Add to the draft
+      </Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
+        Cancel
+      </Button>
+      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+    </li>
+  )
+}
+
+export function Outbound({ net, draft }: { net: NetworkEffective; draft: NetworkDraft }) {
+  const desired = draft.desired
+  const exits = [...new Set([...Object.keys(net.exits), ...Object.keys(desired.exits)])].sort()
   const runs = Object.keys(net.runs).sort()
   const proxies = Object.keys(net.proxies).sort()
   return (
     <div className={SECTIONS}>
+      {(draft.changes.length > 0 || draft.blocked !== null) && (
+        <p className={NOTE}>
+          {draft.blocked ?? `In the draft, for the next Apply: ${draft.changes.join('; ')}.`}
+        </p>
+      )}
       <Section
         title="Exits"
         description="The VPNs containers leave through, and who rides each."
@@ -127,22 +246,36 @@ export function Outbound({ net }: { net: NetworkEffective }) {
             {exits.length === 0 && <li className={ROW}>No exit on this box.</li>}
             {exits.map((id) => {
               const e = net.exits[id]
-              if (e === undefined) return null
+              const kept = id in desired.exits
               return (
                 <li key={id} className={ROW}>
                   <Mono className="text-foreground">{id}</Mono>
-                  {e.keyExpiry !== null && <Chip tone="muted">key until {e.keyExpiry}</Chip>}
+                  {e === undefined && <Chip tone="warn">added after Apply</Chip>}
+                  {e !== undefined && !kept && <Chip tone="warn">removed after Apply</Chip>}
+                  {e?.keyExpiry != null && <Chip tone="muted">key until {e.keyExpiry}</Chip>}
                   <span className={CELL_QUIET}>
-                    {e.tenants.length === 0 ? 'no tenant' : e.tenants.join(', ')}
+                    {e === undefined || e.tenants.length === 0 ? 'no tenant' : e.tenants.join(', ')}
                   </span>
+                  {kept && (e === undefined || e.tenants.length === 0) && (
+                    <span className="ml-auto">
+                      <Edit
+                        edit={{ kind: 'removeExit', name: id }}
+                        label="Remove"
+                        variant="ghost"
+                      />
+                    </span>
+                  )}
                 </li>
               )
             })}
+            <AddExit />
           </ul>
         }
       >
         <p className={NOTE}>
-          Each exit is one VPN config in the vault. Moving the owner restarts every tenant.
+          Each exit is one VPN config in the vault, named by the container that owns it; its module
+          declares which containers may use it. Moving the owner restarts every tenant. An exit
+          still carrying a container cannot be removed.
         </p>
       </Section>
       <Section
@@ -153,14 +286,21 @@ export function Outbound({ net }: { net: NetworkEffective }) {
             {runs.map((id) => {
               const r = net.runs[id]
               if (r === undefined) return null
-              const others = r.eligible.filter((x) => x !== r.exit)
+              const drafted = pick(desired.overrides, 'runs', id)
+              const pinnedHere = exitIn(drafted)
+              const after = pinnedHere ?? (r.source === 'run' ? null : r.exit)
+              const moved = after !== null ? after !== r.exit : r.source === 'run'
+              const others = r.eligible.filter((x) => x !== (after ?? r.exit))
               return (
                 <li key={id} className={ROW}>
                   <Mono className="text-foreground">{id}</Mono>
                   <Chip tone="muted">{r.exit}</Chip>
                   <span className={CELL_QUIET}>from {sourceOf(r.source)}</span>
+                  {moved && (
+                    <Chip tone="warn">{after === null ? 'its default' : after} after Apply</Chip>
+                  )}
                   <span className={CELL_QUIET}>
-                    {others.length === 0
+                    {r.eligible.length <= 1
                       ? 'pinned'
                       : others
                           .map((x) => {
@@ -168,6 +308,19 @@ export function Outbound({ net }: { net: NetworkEffective }) {
                             return also.length === 0 ? x : `${x} (restarts ${also.join(', ')})`
                           })
                           .join('; ')}
+                  </span>
+                  <span className="ml-auto flex flex-wrap gap-2">
+                    {r.eligible.length > 1 &&
+                      others.map((x) => (
+                        <Edit key={x} edit={{ kind: 'run', id, exit: x }} label={`Move to ${x}`} />
+                      ))}
+                    {drafted !== undefined && (
+                      <Edit
+                        edit={{ kind: 'run', id, exit: null }}
+                        label="Back to its default"
+                        variant="ghost"
+                      />
+                    )}
                   </span>
                 </li>
               )
@@ -184,13 +337,30 @@ export function Outbound({ net }: { net: NetworkEffective }) {
             {proxies.map((id) => {
               const p = net.proxies[id]
               if (p === undefined) return null
+              const drafted = pick(desired.overrides, 'proxies', id)
+              const after = typeof drafted === 'string' ? drafted : null
               return (
                 <li key={id} className={ROW}>
                   <Mono className="text-foreground">{id}</Mono>
                   <Chip tone={p.selected === null ? 'muted' : 'info'}>
                     {p.selected ?? 'direct'}
                   </Chip>
+                  {after !== p.selected && <Chip tone="warn">{after ?? 'direct'} after Apply</Chip>}
                   <span className={CELL_QUIET}>approved: {p.allowed.join(', ')}</span>
+                  <span className="ml-auto flex flex-wrap gap-2">
+                    {p.allowed
+                      .filter((x) => x !== after)
+                      .map((x) => (
+                        <Edit key={x} edit={{ kind: 'proxy', id, peer: x }} label={`Use ${x}`} />
+                      ))}
+                    {after !== null && (
+                      <Edit
+                        edit={{ kind: 'proxy', id, peer: null }}
+                        label="Clear"
+                        variant="ghost"
+                      />
+                    )}
+                  </span>
                 </li>
               )
             })}
@@ -198,9 +368,9 @@ export function Outbound({ net }: { net: NetworkEffective }) {
         }
       >
         <p className={NOTE}>
-          Moving a container to another exit, choosing a forward proxy and loading a new exit are
-          written to network.json, which the draft does not hold yet: they are shown here, and
-          changed in the site files until it does.
+          Each choice goes into the draft and reaches network.json with the next Apply, which
+          rebuilds and restarts what it names. A container that leaves through a VPN exit takes no
+          forward proxy.
         </p>
       </Section>
     </div>
@@ -221,11 +391,13 @@ export function NetworkSections({
   section,
   net,
   switches,
+  draft,
   addresses,
 }: {
   section: 'inbound' | 'outbound' | undefined
   net: NetworkEffective | null
   switches: Promise<ModuleSwitch[]> | null
+  draft: Promise<NetworkDraft> | null
   addresses: ReactNode
 }) {
   if (net === null) return <>{addresses}</>
@@ -254,7 +426,16 @@ export function NetworkSections({
           {(rows) => <Inbound net={net} switches={rows} />}
         </GuardedAwait>
       )}
-      {section === 'outbound' && <Outbound net={net} />}
+      {section === 'outbound' && draft !== null && (
+        <GuardedAwait
+          resetKey="outbound"
+          slot="network-draft"
+          promise={draft}
+          fallback={<BoardsSkeleton spans={[12]} />}
+        >
+          {(d) => <Outbound net={net} draft={d} />}
+        </GuardedAwait>
+      )}
     </div>
   )
 }

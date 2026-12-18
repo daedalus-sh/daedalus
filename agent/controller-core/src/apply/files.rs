@@ -23,6 +23,8 @@ pub enum ChangeSet<'a> {
 pub struct Rendered<'a> {
     pub change: ChangeSet<'a>,
     pub site: Option<&'a [u8]>,
+    /// network.json, when the draft changes it (apply/network.rs).
+    pub network: Option<&'a [u8]>,
     pub readme: &'a [u8],
     pub stamp: &'a [u8],
 }
@@ -45,6 +47,9 @@ impl Rendered<'_> {
             BTreeMap::from([("README.md", self.readme), ("daedalus.json", self.stamp)]);
         if let Some(site) = self.site {
             expected.insert("site.json", site);
+        }
+        if let Some(network) = self.network {
+            expected.insert("network.json", network);
         }
         match &self.change {
             ChangeSet::Registry { apps, nodes } => {
@@ -161,6 +166,7 @@ mod tests {
                 nodes: Some(b"n"),
             },
             site: None,
+            network: None,
             readme: b"r\n",
             stamp: b"s",
         };
@@ -258,6 +264,7 @@ mod tests {
                 recipients: &recipients,
             },
             site: Some(b"current"),
+            network: None,
             readme: b"r",
             stamp: b"s",
         };

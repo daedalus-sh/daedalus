@@ -122,7 +122,7 @@ base_moved() {
       return
     fi
   fi
-  for f in site.json nodes.json; do
+  for f in site.json nodes.json network.json; do
     want="$(jq -r --arg f "$f" '.base.files[$f] // ""' <<<"$REQ_JSON")"
     [ -n "$want" ] || continue
     got="$(base_digest "$f" || echo unreadable)"
@@ -199,7 +199,7 @@ jq -e '.files | type == "object"' "$PAYLOAD_COPY" >/dev/null 2>&1 || fail writin
 # all, and a payload naming one is skipped like any other unmanaged key.
 # It goes after the vault root entries and before README.md, so both
 # orderings the subject below relies on still hold.
-MANAGED=(apps.json nodes.json site.json vault/cloudflare-api-token.sops vault/github-app.sops vault/vercel-api-token.sops "${VAULT_APP_SECRETS[@]}" README.md daedalus.json)
+MANAGED=(apps.json nodes.json site.json network.json vault/cloudflare-api-token.sops vault/github-app.sops vault/vercel-api-token.sops "${VAULT_APP_SECRETS[@]}" README.md daedalus.json)
 # With the controller as the writer of nodes.json (fleet.daedalus.nodesWriter
 # = "core", wave 6.3.3) an Apply never writes it: the nodes-file verb commits
 # each policy change at once, and an Apply rendered before one (a stale draft,
@@ -353,6 +353,7 @@ case "${SUBJECT[*]}" in
 apps.json) PREFIX=apps ;;
 nodes.json) PREFIX=nodes ;;
 site.json) PREFIX=site ;;
+network.json) PREFIX=network ;;
 vault/*) PREFIX=vault ;;
 "site.json vault/"*)
   if [ "${#SUBJECT[@]}" -eq 2 ]; then PREFIX=vault; else PREFIX=apply; fi

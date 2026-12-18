@@ -146,12 +146,16 @@ pub struct Inputs<'a> {
     pub running: Option<&'a str>,
     /// `modules.json` as committed (`preview::Snapshot::modules`).
     pub modules: Option<&'a Value>,
+    /// `network.json` as read, for a draft that edits it.
+    pub network: super::network::Committed<'a>,
 }
 
 /// The preview and the document it was measured against.
 pub struct Previewed {
     pub desired: Value,
     pub preview: preview::Preview,
+    /// network.json as the Apply would write it, when the draft changes it.
+    pub network: Option<super::network::Planned>,
 }
 
 /// What the three doors show: the bar, `apply.preview` and the phone.
@@ -159,6 +163,7 @@ pub struct Previewed {
 pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
     let base = input.committed.unwrap_or(input.running_site);
     let desired = desired(base, input.draft)?;
+    let network = super::network::plan(input.network, input.draft);
     let preview = preview::apply(preview::Snapshot {
         committed: input.committed,
         desired: &desired,
@@ -170,8 +175,17 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
         writer: input.writer,
         running: input.running,
         modules: input.modules,
+        network: match &network {
+            Ok(None) => preview::Network::Unchanged,
+            Ok(Some(p)) => preview::Network::Planned(p),
+            Err(reason) => preview::Network::Blocked(reason),
+        },
     })?;
-    Some(Previewed { desired, preview })
+    Some(Previewed {
+        desired,
+        preview,
+        network: network.ok().flatten(),
+    })
 }
 
 /// Why no Apply was planned: the app's refusal codes.
@@ -236,21 +250,20 @@ pub struct Planned {
 
 /// The app's `runApply` prepare step, after its busy gate.
 pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusal> {
-    let Previewed { desired, preview } =
-        preview(input).ok_or(Refusal::Invalid("the inputs do not compare"))?;
+    let Previewed {
+        desired,
+        preview,
+        network,
+    } = preview(input).ok_or(Refusal::Invalid("the inputs do not compare"))?;
     if let Some(phase) = input.running {
         return Err(Refusal::Busy(format!(
             "an apply is already running ({phase})"
         )));
     }
     if let Some(reason) = preview.blocked {
-        // Only the machines block an idle preview: their entry is the reason.
-        let words = preview
-            .changed
-            .iter()
-            .find(|c| c.name == "nodes")
-            .map_or(reason, |c| c.fields.join(" "));
-        return Err(Refusal::Unavailable(words));
+        // The machines or network.json block an idle preview; the reason is
+        // their entry's one field.
+        return Err(Refusal::Unavailable(reason));
     }
     if preview.changed.is_empty() {
         return Err(Refusal::Noop);
@@ -289,6 +302,7 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
             nodes: nodes_text.as_deref(),
         },
         site: site.as_deref(),
+        network: network.as_ref().map(|n| n.render.as_bytes()),
         readme: &readme,
         stamp: &stamp,
     };
@@ -327,6 +341,9 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
     }
     if let Some(s) = site {
         files.insert("site.json", text(&s)?);
+    }
+    if let Some(n) = network {
+        files.insert("network.json", n.render);
     }
     Ok(Planned {
         changed: preview.changed,

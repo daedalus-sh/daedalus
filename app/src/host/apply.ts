@@ -91,6 +91,8 @@ export type ApplyFiles = {
   /** The machines that joined, as nix reads them (lib/nodes-file.ts). Rides every Apply like apps.json. */
   'nodes.json'?: string
   'site.json'?: string
+  /** The draft's network edits laid over the committed file (core/site/network-file.ts). */
+  'network.json'?: string
   /** The directory's README, rendered from the document (core/site/file.ts). Rides every Apply. */
   'README.md'?: string
   /** The provenance stamp (core/site/file.ts): who wrote this directory, with
@@ -133,6 +135,7 @@ export function summarise(changed: { name: string; fields: string[] }[]): string
     // `apps:`), so a site- or nodes-only change names its fields and nothing else.
     if (only.name === 'site') return only.fields.join(', ')
     if (only.name === 'nodes') return only.fields.join(', ')
+    if (only.name === 'network') return only.fields.join(', ')
     return `${only.name}: ${only.fields.join(', ')}`
   }
   return `${String(changed.length)} apps updated (${changed.map((c) => c.name).join(', ')})`

@@ -9,7 +9,7 @@ import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
 import { siteBarFields } from '../lib/module-switch'
-import { fetchNetworkEffective } from '../server/connectivity'
+import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
@@ -182,6 +182,8 @@ export const Route = createFileRoute('/settings')({
       // The controller's effective network record (wave 6.6.5): null from Node,
       // which hides Inbound and Outbound until `network.effective` runs in Rust.
       net: deps.tab === 'network' ? fetchNetworkEffective() : null,
+      // The draft's network edits (wave 6.6.5), for Outbound's choices.
+      netDraft: deps.tab === 'network' ? fetchNetworkDraft() : null,
       // The zone list asks Cloudflare, so it streams in behind the tab like the
       // integration checks.
       zones: general ? fetchZones() : null,

@@ -44,6 +44,10 @@ vi.mock('./contract/domains/apps', () => ({
 // the empty document and "changed" is whether the temp site dir holds it.
 vi.mock('../lib/repo/nodes', () => ({ nodesForFile: async () => [] }))
 vi.mock('../core/ctx', () => ({ makeCtx: async () => ({}) }))
+// No network.json and no network edit: the file is neither read nor written.
+vi.mock('../core/site/network-edit', () => ({
+  networkApply: async () => ({ file: { kind: 'missing' }, member: undefined, planned: null }),
+}))
 vi.mock('../core/site', () => ({
   siteEdit: async () => ({ changes: h.siteChanges, render: { after: '{"site":true}\n' } }),
   // The README and the provenance stamp ride every Apply. Fixed bytes here: the real stamp

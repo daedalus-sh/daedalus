@@ -75,7 +75,13 @@ export async function currentChanges() {
   const { makeCtx } = await import('../core/ctx')
   const { siteEdit } = await import('../core/site')
   const { readModulesFile } = await import('../core/site/module-settings')
-  const [site, modules] = await Promise.all([siteEdit(await makeCtx()), readModulesFile()])
+  const { networkApply } = await import('../core/site/network-edit')
+  const siteCtx = await makeCtx()
+  const [site, modules, network] = await Promise.all([
+    siteEdit(siteCtx),
+    readModulesFile(),
+    networkApply(siteCtx),
+  ])
 
   // The machines ride it too: nodes.json is rendered from the nodes table
   // every Apply, and counts as a change when its bytes differ from the
@@ -97,6 +103,17 @@ export async function currentChanges() {
           },
         ]
       : []),
+    // network.json rides it too, when the draft edits it (core/site/network-edit.ts):
+    // its words, or the one reason it cannot be written.
+    ...(network.planned === null
+      ? []
+      : [
+          {
+            name: 'network',
+            fields:
+              typeof network.planned === 'string' ? [network.planned] : network.planned.fields,
+          },
+        ]),
     ...(nodesFile.changed ? [{ name: 'nodes', fields: nodesFile.fields }] : []),
   ]
 
@@ -111,13 +128,22 @@ export async function currentChanges() {
       compareApply(
         ctx,
         source,
-        { records, site, machines, manifest, secretsMoved, changed, modules },
+        {
+          records,
+          site,
+          machines,
+          manifest,
+          secretsMoved,
+          changed,
+          modules,
+          network: { file: network.file, edit: network.member ?? null },
+        },
         running,
         blocked,
         candidate,
       )
   }
-  return { records, site, nodesFile, changed, compare }
+  return { records, site, nodesFile, network, changed, compare }
 }
 
 /**
@@ -325,11 +351,15 @@ const apply = defineFlow<
       await syncNodesFile(ctx, actor)
     }
 
-    const { records, site, nodesFile, changed, compare } = await currentChanges()
+    const { records, site, nodesFile, network, changed, compare } = await currentChanges()
     const nodesText = nodesFile.text
     if (nodesText === null) {
       compare(ctx, 'apply', null, nodesFile.fields.join(' '))
       return { ok: false, code: 'unavailable', reason: nodesFile.fields.join(' ') }
+    }
+    if (typeof network.planned === 'string') {
+      compare(ctx, 'apply', null, network.planned)
+      return { ok: false, code: 'unavailable', reason: network.planned }
     }
     if (changed.length === 0) {
       compare(ctx, 'apply', null, null)
@@ -352,6 +382,9 @@ const apply = defineFlow<
             'apps.json': renderRegistryFile(toRegistryExport(records)),
             'nodes.json': nodesText,
             ...(site.changes.length > 0 ? { 'site.json': site.render.after } : {}),
+            ...(network.planned === null || typeof network.planned === 'string'
+              ? {}
+              : { 'network.json': network.planned.render }),
             ...(await renderSiteMeta(site.desired, actor)),
           },
           summary: summarise(changed),
@@ -430,10 +463,14 @@ export async function discardChanges(
 
   const discarded: string[] = []
   const kept: string[] = []
+  let dropped: boolean | null = null
   for (const c of changed) {
-    if (c.name === 'site') {
-      if (await drafts.write(revision, null, 'discard')) discarded.push('the site')
-      else kept.push('the site (edited while discarding; look again)')
+    if (c.name === 'site' || c.name === 'network') {
+      // One draft holds both (core/site/network-edit.ts): dropped once.
+      const what = c.name === 'site' ? 'the site' : 'the network edits'
+      if (dropped === null) dropped = await drafts.write(revision, null, 'discard')
+      if (dropped) discarded.push(what)
+      else kept.push(`${what} (edited while discarding; look again)`)
     } else if (c.name === 'nodes') {
       kept.push('the machines')
     } else {
@@ -561,7 +598,7 @@ export async function applyPreview(ctx: Pick<Ctx, 'controller'>): Promise<{
     return { changed: p.changed, site: p.site, blocked: p.blocked }
   }
   let running: string | null = null
-  const [{ changed, site, nodesFile, compare }, blocker] = await Promise.all([
+  const [{ changed, site, nodesFile, network, compare }, blocker] = await Promise.all([
     currentChanges(),
     gate.blocked({
       ctx,
@@ -570,7 +607,13 @@ export async function applyPreview(ctx: Pick<Ctx, 'controller'>): Promise<{
       },
     }),
   ])
-  const blocked = blocker?.reason ?? (nodesFile.text === null ? nodesFile.fields.join(' ') : null)
+  const blocked =
+    blocker?.reason ??
+    (nodesFile.text === null
+      ? nodesFile.fields.join(' ')
+      : typeof network.planned === 'string'
+        ? network.planned
+        : null)
   compare(ctx, 'preview', running, blocked)
   return { changed, site: [...site.changes], blocked }
 }

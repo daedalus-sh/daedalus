@@ -27,6 +27,8 @@ type Input = {
   /** `modules.json` as committed (core/site/module-settings.ts), for the roster wording. */
   modules: unknown
   changed: { name: string; fields: string[] }[]
+  /** The draft's network.json edit and the committed file (core/site/network-edit.ts). */
+  network: { file: import('../core/site/network-file').Committed; edit: unknown }
 }
 export type Candidate = {
   files: {
@@ -35,6 +37,7 @@ export type Candidate = {
     'apps.json': string
     'nodes.json'?: string
     'site.json'?: string
+    'network.json'?: string
   }
   summary: string
 }
@@ -112,7 +115,14 @@ export function compareApply(
         candidate &&
         Object.keys(candidate.files).some(
           (key) =>
-            !['apps.json', 'nodes.json', 'site.json', 'README.md', 'daedalus.json'].includes(key),
+            ![
+              'apps.json',
+              'nodes.json',
+              'site.json',
+              'network.json',
+              'README.md',
+              'daedalus.json',
+            ].includes(key),
         )
       )
         return record(source, 'invalid')
@@ -132,6 +142,13 @@ export function compareApply(
         },
         core: input.machines.core ?? null,
         modules: input.modules,
+        network: {
+          file:
+            input.network.file.kind === 'read'
+              ? { read: input.network.file.text }
+              : input.network.file.kind,
+          edit: input.network.edit,
+        },
       })
       // The API escapes the inner JSON again. Never tear down the shared
       // connection by sending a line too large for the controller.

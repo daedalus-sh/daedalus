@@ -463,7 +463,7 @@ export async function saveSiteEdit(
   // applied again to the newer draft (a concurrent edit is never dropped).
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const store = await draftStore(ctx)
-    const { revision } = await store.read()
+    const { revision, value: stored } = await store.read()
     const current = await siteEdit(ctx)
     let next = current.desired
     for (const [field, value] of Object.entries(patch) as [SiteField, unknown][]) {
@@ -479,7 +479,13 @@ export async function saveSiteEdit(
     // and the store keeps no copy of the committed file either.
     const unchanged =
       current.committed !== null && changesBetween(current.committed, next).length === 0
-    if (await store.write(revision, unchanged ? null : next, 'app')) return siteEdit(ctx)
+    // A pending network.json edit (./network-edit.ts) rides the same draft and
+    // is kept as it is: this patch touches the document's fields only.
+    const { memberOf } = await import('./network-edit')
+    const { MEMBER } = await import('./network-file')
+    const network = memberOf(stored)
+    const value = network === undefined ? (unchanged ? null : next) : { ...next, [MEMBER]: network }
+    if (await store.write(revision, value, 'app')) return siteEdit(ctx)
   }
   throw new Error('the site draft kept changing while this edit was saved; try again')
 }

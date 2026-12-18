@@ -66,6 +66,7 @@ impl Fixture {
             writer,
             running,
             modules: None,
+            network: crate::apply::network::Committed::Missing,
         }
     }
 }
@@ -282,4 +283,47 @@ fn the_core_writer_measures_from_the_built_file() {
         .blocked
         .unwrap()
         .starts_with("Invalid or unsupported nodes.json"));
+}
+
+#[test]
+fn a_network_edit_rides_the_apply_as_its_own_file() {
+    let file = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"allocations\": {},\n  \"exits\": {},\n  \"overrides\": {}\n}\n";
+    let mut f = Fixture::new();
+    // The site document unchanged, a run moved.
+    let mut draft = committed();
+    draft["networkFile"] =
+        json!({"exits": {}, "overrides": {"runs": {"sonarr": {"exit": "gluetun"}}}});
+    f.draft = Some(draft);
+    let (b, facts) = (base(), facts());
+    let inputs = Inputs {
+        network: crate::apply::network::Committed::Read(file.as_bytes()),
+        ..f.inputs(Writer::Legacy, None)
+    };
+    let p = preview(&inputs).unwrap();
+    assert!(p.preview.site.is_empty());
+    assert_eq!(p.preview.changed.len(), 1, "the network edit alone");
+    assert_eq!(p.preview.changed[0].name, "network");
+    assert_eq!(p.preview.changed[0].fields, ["sonarr through gluetun"]);
+    let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
+    let written: Value = serde_json::from_str(&planned.files["network.json"]).unwrap();
+    assert_eq!(written["overrides"]["runs"]["sonarr"]["exit"], "gluetun");
+    assert!(!planned.files.contains_key("site.json"));
+    // A file that cannot be read blocks, with its reason as the entry.
+    let blocked = Inputs {
+        network: crate::apply::network::Committed::Unreadable,
+        ..f.inputs(Writer::Legacy, None)
+    };
+    assert_eq!(
+        plan(&blocked, &binding("op", &b, &facts, false)).err(),
+        Some(Refusal::Unavailable(
+            crate::apply::network::UNREADABLE.into()
+        ))
+    );
+    // No member: the file is not read at all.
+    f.draft = Some(committed());
+    let untouched = Inputs {
+        network: crate::apply::network::Committed::Unreadable,
+        ..f.inputs(Writer::Legacy, None)
+    };
+    assert!(preview(&untouched).unwrap().preview.blocked.is_none());
 }
