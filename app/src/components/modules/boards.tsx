@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { cn } from '../../lib/cn'
+import { drawnBy } from '../../lib/modules/drawn'
 import { nixModulesOf } from '../../lib/modules/manifest'
 import {
   inTabOrder,
@@ -208,7 +209,7 @@ export function ModuleBoards({
  */
 function OffPanel({ module, tab }: { module: string; tab: string }) {
   const spec = moduleById(module)?.tabs.find((t) => t.id === tab)
-  const ids = spec === undefined ? [] : nixModulesOf(spec)
+  const ids = spec === undefined ? drawnBy(module, tab) : nixModulesOf(spec)
   return (
     <div
       className={cn(

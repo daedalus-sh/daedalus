@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { activeModules, type ModuleState } from './active'
+import { drawnBy } from './drawn'
 import { composeModules, legacyTabs, type ModuleTabs } from './faces'
 import type { ModuleManifest, TabSpec } from './manifest'
 import { MODULES } from './registry'
@@ -123,11 +124,44 @@ describe('composeModules over the legacy answer', () => {
     expect(unknown.modules).toEqual([])
     expect(unknown.missing).toEqual(['system/zot'])
   })
+
+  it('draws a page its module brought under the name it declares, only where the build has it', () => {
+    const page = {
+      id: 'tea',
+      state: 'on' as const,
+      owners: ['kettle'],
+      probes: [],
+      label: 'Tea',
+      logo: 'icon-kettle.png',
+      divider: true,
+    }
+    const tabs = { categories: { health: [page] } }
+    const drawn = composeModules(tabs, MODULES, [], (c, t) => c === 'health' && t === 'tea')
+    expect(drawn.missing).toEqual([])
+    expect(drawn.modules[0]?.tabs).toEqual([
+      { id: 'tea', label: 'Tea', logo: '/icon-kettle.png', dividerBefore: true, nix: ['kettle'] },
+    ])
+    // No page in this build draws it: a missing binding, as for any view.
+    expect(composeModules(tabs, MODULES).missing).toEqual(['health/tea'])
+    // Without a declared name it is no page of its module's either.
+    const { label: _, ...bare } = page
+    expect(
+      composeModules({ categories: { health: [bare] } }, MODULES, [], () => true).missing,
+    ).toEqual(['health/tea'])
+  })
 })
 
 /* ── the manifests themselves ─────────────────────────────────────────── */
 
-type Page = { category: string; order?: number; probes?: string[]; join?: boolean; view?: string }
+type Page = {
+  category: string
+  order?: number
+  probes?: string[]
+  join?: boolean
+  view?: string
+  label?: string
+  divider?: boolean
+}
 type Def = { kind: string; name: string; icon: string; pages: Record<string, Page> }
 
 const engine = join(fileURLToPath(new URL('.', import.meta.url)), '../../../..')
@@ -157,6 +191,7 @@ function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): M
       owners: string[]
       on: boolean
       generic?: { view: string; label: string; logo: string }
+      drawn?: { label: string; logo: string; divider?: true }
     }
   >()
   const entries = Object.entries(defs).flatMap(([id, d]) =>
@@ -169,6 +204,15 @@ function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): M
       owners: d.kind === 'core' ? [] : [id],
       on: d.kind === 'core' || enabled(id),
       ...(p.view === undefined ? {} : { generic: { view: p.view, label: d.name, logo: d.icon } }),
+      ...(p.label === undefined
+        ? {}
+        : {
+            drawn: {
+              label: p.label,
+              logo: d.icon,
+              ...(p.divider === true ? { divider: true as const } : {}),
+            },
+          }),
     })
   for (const { id, key, p } of entries.filter((e) => e.p.join === true)) {
     const page = pages.get(`${p.category}/${key}`)
@@ -190,6 +234,7 @@ function resolve(defs: Record<string, Def>, enabled: (id: string) => boolean): M
       owners: v.owners.sort(),
       probes: v.probes,
       ...(v.generic ?? {}),
+      ...(v.drawn ?? {}),
     })
   }
   return {
@@ -235,6 +280,26 @@ describe('the modules’ manifests', () => {
     expect(own(resolve(all, () => true))).toEqual(legacyTabs(MODULES, () => 'on'))
   })
 
+  // 6.6.3: a page with no category row is drawn by its module's own page,
+  // under the name it declares, and only where this build gathered one.
+  it.skipIf(priv === undefined)(
+    'with the host’s modules, draw every named page from its module',
+    () => {
+      const all = definitions([
+        join(engine, 'nix/modules'),
+        join(engine, 'nix/stacks'),
+        priv as string,
+      ])
+      const r = resolve(all, () => true)
+      const named = Object.values(r.categories)
+        .flat()
+        .filter((p) => p.label !== undefined)
+      expect(named.length).toBeGreaterThan(0)
+      const { missing } = composeModules(r, MODULES, [], (c, t) => drawnBy(c, t).length > 0)
+      expect(missing).toEqual([])
+    },
+  )
+
   // 6.6.2: pages with no UI code of their own, the generic view drawing them.
   it('give three modules that had no page a generic one, beside today’s', () => {
     const r = resolve(defs, () => true)
@@ -259,12 +324,16 @@ describe('the modules’ manifests', () => {
   })
 })
 
-/** The pages drawn by their own view: today's rail, without 6.6.2's generic ones. */
+/** The pages drawn by their own view: today's rail, without 6.6.2's generic ones
+ * or the pages a module draws under the name it declares (6.6.3). */
 function own(tabs: ModuleTabs): ModuleTabs {
   return {
     categories: Object.fromEntries(
       Object.entries(tabs.categories)
-        .map(([c, ps]) => [c, ps.filter((p) => p.view === undefined)] as const)
+        .map(
+          ([c, ps]) =>
+            [c, ps.filter((p) => p.view === undefined && p.label === undefined)] as const,
+        )
         .filter(([, ps]) => ps.length > 0),
     ),
   }

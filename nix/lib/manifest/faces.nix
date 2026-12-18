@@ -130,6 +130,10 @@ let
         probes = p.probes or (map (x: x.name) s.services);
         subject = s;
       }
+    else if p ? label then
+      # Drawn by its module: the rail labels it with the declared name and
+      # the module's own mark, a file under the UI's public/.
+      p // { logo = def.icon; }
     else
       p;
   actions =

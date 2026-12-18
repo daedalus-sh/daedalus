@@ -11,8 +11,9 @@ import { EMPTY } from '../components/tokens'
 import { accessoryOf, isAccessoryId } from '../lib/agent/accessory'
 import { isLightOs } from '../lib/agent/light'
 import { known } from '../lib/known'
-import { isDotted, resolveTabOf } from '../lib/modules/manifest'
-import { moduleById } from '../lib/modules/registry'
+import { drawnBy } from '../lib/modules/drawn'
+import { isDotted } from '../lib/modules/manifest'
+import { moduleById, resolveModuleTab } from '../lib/modules/registry'
 import {
   BoxHead,
   MachineSystemView,
@@ -97,13 +98,18 @@ export const Route = createFileRoute('/c/$category')({
     // own tabs do not list it, so the controller says which module fronts
     // it and what that module is. Remembered like the frame's other reads.
     const asked = deps.tab
+    // A page its module draws is not generic either: its module names it,
+    // and its tab resolves like the category's own (registry.ts).
     const generic =
-      asked !== undefined && !spec.tabs.some((t) => t.id === asked)
+      asked !== undefined &&
+      !spec.tabs.some((t) => t.id === asked) &&
+      drawnBy(spec.id, asked).length === 0
         ? await known(`page:${spec.id}/${asked}`, () =>
             fetchModulePage({ data: { category: spec.id, page: asked } }),
           )
         : null
-    const tab = generic !== null && asked !== undefined ? asked : resolveTabOf(spec, deps.tab)
+    const tab =
+      generic !== null && asked !== undefined ? asked : resolveModuleTab(spec.id, deps.tab)
     const picker = spec.machinePicker === true && generic === null
     // A node only makes sense on a module with a picker; elsewhere the
     // search param is ignored rather than honoured.

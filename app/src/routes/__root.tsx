@@ -7,6 +7,7 @@ import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
 import { isAccessPage } from '../lib/browser-sign-in'
 import { known } from '../lib/known'
+import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
 import { MODULES } from '../lib/modules/registry'
 import { useResolvedScheme } from '../lib/scheme'
@@ -71,7 +72,12 @@ export const Route = createRootRoute({
       known('shell', fetchShell),
       known('tabs', fetchModuleTabs),
     ])
-    const { modules, missing } = composeModules(tabs, MODULES, shell.modules)
+    const { modules, missing } = composeModules(
+      tabs,
+      MODULES,
+      shell.modules,
+      (category, tab) => drawnBy(category, tab).length > 0,
+    )
     return { ...shell, modules, unbound: missing, account: fetchAccount() }
   },
   head: () => ({

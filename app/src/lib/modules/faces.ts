@@ -33,9 +33,11 @@ export type ModuleTab = {
   probes: string[]
   /** The reviewed view the page selects (`GENERIC_VIEWS`); absent for a page drawn by its own. */
   view?: string
-  /** A generic page's name and mark (a file under public/), from its manifest. */
+  /** A generic page's name and mark (a file under public/), from its manifest, or the ones a page its module draws declares. */
   label?: string
   logo?: string
+  /** A rule on the rail before the page (a page its module draws). */
+  divider?: boolean
 }
 
 /**
@@ -56,6 +58,7 @@ function genericTab(page: ModuleTab): TabSpec {
     id: page.id,
     label: page.label ?? page.id,
     ...(page.logo !== undefined && SHIPPED_MARK.test(page.logo) ? { logo: `/${page.logo}` } : {}),
+    ...(page.divider === true ? { dividerBefore: true } : {}),
   }
 }
 
@@ -99,6 +102,7 @@ export function composeModules(
   tabs: ModuleTabs,
   views: readonly ModuleManifest[],
   named: readonly ModuleManifest[] = [],
+  drawn: (category: string, tab: string) => boolean = () => false,
 ): { modules: ModuleManifest[]; missing: string[] } {
   const missing: string[] = []
   const known = new Set(views.map((v) => v.id))
@@ -110,12 +114,15 @@ export function composeModules(
       (Object.hasOwn(tabs.categories, category.id) ? tabs.categories[category.id] : []) ?? []
     const offered = pages.flatMap((page): TabSpec[] => {
       const own = category.tabs.find((t) => t.id === page.id)
-      // A page selects a reviewed view by id, or is drawn by its own;
-      // a view this build does not ship is a missing binding.
+      // A page selects a reviewed view by id, or is drawn by its own: the
+      // category's row, or a page its module brought that names itself.
+      // A view this build does not ship is a missing binding.
       const look =
         page.view === undefined
           ? own === undefined
-            ? undefined
+            ? page.label !== undefined && drawn(category.id, page.id)
+              ? genericTab(page)
+              : undefined
             : lookOf(own)
           : GENERIC_VIEWS.has(page.view)
             ? genericTab(page)

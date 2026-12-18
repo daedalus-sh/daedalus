@@ -58,7 +58,10 @@ export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<Mod
   const thunk = LOADERS[pathOf(id)]
   if (paged.length === 0 && thunk === undefined) throw new Error(`no data module for ${id}`)
   const spec = moduleById(id)?.tabs.find((t) => t.id === tab)
-  const nix = spec === undefined ? [] : nixModulesOf(spec)
+  // A tab its module draws, with no row in the category, is fronted by the
+  // modules whose pages draw it.
+  const nix =
+    spec === undefined ? [...new Set(paged.map((p) => p.module))].sort() : nixModulesOf(spec)
   if (nix.length > 0 && !nix.some((n) => ctx.modules.state(n) === 'on')) {
     return { kind: id, data: { tab }, off: true }
   }

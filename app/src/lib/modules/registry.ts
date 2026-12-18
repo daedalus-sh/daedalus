@@ -1,3 +1,4 @@
+import { drawnBy } from './drawn'
 import { type ModuleManifest, type PageSpec, resolveTabOf } from './manifest'
 
 // Every module on this dashboard, found rather than listed.
@@ -43,5 +44,7 @@ export function isModuleId(id: unknown): id is string {
 /** The tab a request for this module resolves to. '' for an unknown module. */
 export function resolveModuleTab(id: string, tab: string | undefined): string {
   const spec: PageSpec | undefined = moduleById(id)
-  return spec === undefined ? '' : resolveTabOf(spec, tab)
+  if (spec === undefined) return ''
+  // A tab its module draws has no row here: the module's page names it.
+  return tab !== undefined && drawnBy(id, tab).length > 0 ? tab : resolveTabOf(spec, tab)
 }

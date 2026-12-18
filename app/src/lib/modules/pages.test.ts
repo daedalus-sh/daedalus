@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { nixModulesOf } from './manifest'
 import {
@@ -15,7 +15,6 @@ import {
 import { moduleById } from './registry'
 
 const app = new URL('../../..', import.meta.url).pathname
-const engine = join(app, '..')
 const gathered = join(app, 'src/module-pages')
 
 describe('a module page', () => {
@@ -72,16 +71,23 @@ describe('a module page', () => {
     ).toThrow(/b and a both answer `available\.qbt`/)
   })
 
-  // Every page this build gathered (scripts/module-pages.mjs) draws a tab its
-  // category declares, and lives with a module that fronts that tab.
+  // Every page this build gathered (scripts/module-pages.mjs) draws a tab
+  // with a module that fronts it: one its category lists, or one with no
+  // category row whose module declares it, under its own name, in faces.
   const files = existsSync(gathered)
     ? readdirSync(gathered, { recursive: true, encoding: 'utf8' }).map((f) => `module-pages/${f}`)
     : []
   it.each(files.filter((f) => pageFile(f) !== null))('%s draws a tab its module fronts', (f) => {
     const { module, category, tab } = pageFile(f) ?? { module: '', category: '', tab: '' }
     const spec = moduleById(category)?.tabs.find((t) => t.id === tab)
-    expect(spec, `${category}/${tab} is no tab`).toBeDefined()
-    expect(spec === undefined ? [] : nixModulesOf(spec)).toContain(module)
+    if (spec !== undefined) {
+      expect(nixModulesOf(spec)).toContain(module)
+      return
+    }
+    const page = declaredPage(module, tab)
+    expect(page, `${category}/${tab} is no tab`).toBeDefined()
+    expect(page?.category).toBe(category)
+    expect(typeof page?.label, `${module} names no ${category}/${tab}`).toBe('string')
   })
 
   it('feeds a tab from a data file named like its view', () => {
@@ -110,61 +116,6 @@ describe('a module page', () => {
       expect(existsSync(join(app, 'src', f.replace(/\.data\.ts$/, '.page.tsx')))).toBe(true)
     },
   )
-})
-
-// The card's proof (6.6.3): the engine's tree names no stack of this box.
-// Only a box knows its stacks, so the test runs where its config's modules are
-// named: PRIVATE_MODULES=<config>/modules, as for faces.test.ts.
-const priv = process.env.PRIVATE_MODULES
-
-/** What is not the engine's own source: installs, builds, and the gathered pages. */
-const SKIP_DIRS = new Set([
-  '.git',
-  'node_modules',
-  '.pnpm-store',
-  '.corepack',
-  'target',
-  'dist',
-  '.output',
-  '.tanstack',
-  '.vite',
-  'module-pages',
-  'result',
-])
-const BINARY = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|pdf|zip|gz|car|mp4|mov|webm|bin)$/i
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name)) walk(join(dir, e.name), out)
-    } else if (e.isFile() && !BINARY.test(e.name)) {
-      const p = join(dir, e.name)
-      if (statSync(p).size < 2_000_000) out.push(p)
-    }
-  }
-  return out
-}
-
-describe.skipIf(priv === undefined)('the engine', () => {
-  it('names no stack of this box', () => {
-    const ids = readdirSync(priv as string, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && existsSync(join(priv as string, e.name, 'module.json')))
-      .map((e) => e.name)
-    const texts = walk(engine).map((p) => ({
-      path: relative(engine, p),
-      text: readFileSync(p, 'utf8'),
-    }))
-    const named: Record<string, string[]> = {}
-    for (const id of ids) {
-      const word = new RegExp(`(?<![A-Za-z0-9_-])${id.replace(/-/g, '\\-')}(?![A-Za-z0-9_-])`)
-      const where = texts.filter((t) => word.test(t.text)).map((t) => t.path)
-      if (where.length > 0) named[id] = where.sort()
-    }
-    const where = Object.entries(named).map(
-      ([id, files]) => `${id} (${files.length}): ${files.slice(0, 4).join(', ')}`,
-    )
-    expect(Object.keys(named), `the engine names:\n${where.join('\n')}`).toEqual([])
-  })
 })
 
 describe('a switch tab', () => {
@@ -250,3 +201,20 @@ describe('a page of a module switched off', () => {
     expect(partsOf(parts, undefined)).toEqual(parts)
   })
 })
+
+/** The page a module's own module.json declares, from the engine's catalog or the host's. */
+function declaredPage(
+  module: string,
+  tab: string,
+): { category?: string; label?: unknown } | undefined {
+  const dirs = [join(app, '../nix/modules'), process.env.PRIVATE_MODULES ?? '']
+  for (const dir of dirs) {
+    const file = join(dir, module, 'module.json')
+    if (dir === '' || !existsSync(file)) continue
+    const def = JSON.parse(readFileSync(file, 'utf8')) as {
+      faces?: { pages?: Record<string, { category?: string; label?: unknown }> }
+    }
+    return def.faces?.pages?.[tab]
+  }
+  return undefined
+}

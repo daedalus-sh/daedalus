@@ -51,7 +51,7 @@
     "run": {"component": "id", "mounts": "list", "environment": "map:literal", "dependsOn": "list", "ports": "list", "externalRoots": "boolean"},
     "service": {"run": "id", "port": "integer", "healthPath": "string", "reach": "string", "signIn": "string", "groups": "id", "description": "string", "allowPublic": "boolean", "unauthenticatedGet": "string", "isolated": "boolean"},
     "faces": {"pages": "map:page"},
-    "page": {"category": "id", "order": "integer", "probes": "list", "join": "boolean", "view": "id"},
+    "page": {"category": "id", "order": "integer", "probes": "list", "join": "boolean", "view": "id", "label": "string", "divider": "boolean"},
     "action": {"label": "string", "verb": "id", "confirm": "string"},
     "secret": {"source": "string", "required": "boolean", "readers": "list", "delivery": "string", "owner": "id"},
     "scrape": {"path": "string", "interval": "string"},

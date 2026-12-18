@@ -64,6 +64,15 @@ pub(super) struct Page {
     join: bool,
     #[serde(default)]
     pub(super) view: Option<String>,
+    /// A page its module draws: the tab's name, and the module's mark
+    /// (`faces.nix`). A generic page's come from its subject.
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    logo: Option<String>,
+    /// A rule on the rail before the page.
+    #[serde(default)]
+    divider: bool,
     /// What a generic page shows (`faces.nix`): passed on as the host wrote it.
     #[serde(default)]
     pub(super) subject: Option<Value>,
@@ -90,12 +99,16 @@ pub(super) struct Tab {
     /// The reviewed view a page selects; absent for a page drawn by its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     view: Option<String>,
-    /// A generic page's name and mark, from its subject: plain text and a
-    /// file name under the UI's own `public/`, never markup.
+    /// A generic page's name and mark, from its subject, or the ones a page
+    /// its module draws declares: plain text and a file name under the UI's
+    /// own `public/`, never markup.
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     logo: Option<String>,
+    /// A rule on the rail before the page.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    divider: bool,
 }
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub(super) struct Tabs {
@@ -150,6 +163,7 @@ pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
         view: Option<String>,
         label: Option<String>,
         logo: Option<String>,
+        divider: bool,
         owners: Vec<String>,
         on: bool,
     }
@@ -165,8 +179,9 @@ pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
                 order,
                 probes: p.probes.clone(),
                 view: p.view.clone(),
-                label: subject_text(p, "name"),
-                logo: subject_text(p, "icon"),
+                label: p.label.clone().or_else(|| subject_text(p, "name")),
+                logo: p.logo.clone().or_else(|| subject_text(p, "icon")),
+                divider: p.divider,
                 owners: if core { vec![] } else { vec![id.clone()] },
                 on: core || m.enabled,
             };
@@ -207,6 +222,7 @@ pub(super) fn resolve(bytes: &[u8]) -> Result<Tabs, OpError> {
             view: page.view,
             label: page.label,
             logo: page.logo,
+            divider: page.divider,
         });
     }
     Ok(Tabs { categories })
@@ -319,6 +335,19 @@ mod tests {
         assert_eq!(
             text,
             r#"{"categories":{"system":[{"id":"a","state":"on","owners":["a"],"probes":[]},{"id":"zot","state":"on","owners":["zot"],"probes":["registry"],"view":"generic","label":"Zot","logo":"icon-zot.png"}]}}"#
+        );
+    }
+
+    #[test]
+    fn a_page_its_module_draws_carries_its_label_mark_and_rule() {
+        let bytes = export(json!({
+            "m": {"kind": "feature", "enabled": false, "pages": {"t": {
+                "category": "c", "order": 40, "label": "Tea", "logo": "icon-m.png", "divider": true}}}
+        }));
+        let text = serde_json::to_string(&resolve(&bytes).unwrap()).unwrap();
+        assert_eq!(
+            text,
+            r#"{"categories":{"c":[{"id":"t","state":"off","owners":["m"],"probes":[],"label":"Tea","logo":"icon-m.png","divider":true}]}}"#
         );
     }
 

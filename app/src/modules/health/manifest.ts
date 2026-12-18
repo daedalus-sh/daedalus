@@ -9,13 +9,9 @@ export const manifest = {
   // Shaped to Record, which opens by default.
   boardSpans: [12, 12, 12, 12],
   // A tab per subject, in the order a body is read: the record that holds
-  // everything measured, then the three inputs to it — food in the house,
-  // food eaten, training done.
-  //
-  // The rule divides a service you open from a tool server a model calls.
-  // Record and Pantry are applications with their own pages; Nutrition and
-  // Training are MCP servers that exist only behind the gateway, with no UI
-  // to open, so their tabs are a version and a log.
+  // everything measured, then what feeds it. Food eaten and training done are
+  // the pages of the tool servers that read them, which bring their own tabs
+  // (and the rule before them) with their modules.
   tabs: [
     {
       id: 'record',
@@ -36,13 +32,5 @@ export const manifest = {
       boardSpans: [8, 4, 12, 12],
       nix: ['grocy', 'grocy-mcp'],
     },
-    {
-      id: 'nutrition',
-      label: 'Nutrition',
-      boardSpans: [12, 12],
-      dividerBefore: true,
-      nix: 'yazio-mcp',
-    },
-    { id: 'training', label: 'Training', boardSpans: [12, 12], nix: 'hevy-mcp' },
   ],
 } as const satisfies ModuleManifest

@@ -252,13 +252,17 @@ let
         at = "root.faces.pages.${k}";
       in
       if p.join or false then
-        require at (!(p ? order) && !(p ? probes) && !(p ? view))
+        require at (!(p ? order) && !(p ? probes) && !(p ? view) && !(p ? label) && !(p ? divider))
       else
         require "${at}.order" ((p.order or (-1)) >= 0)
         && require "${at}.probes" (lib.unique (p.probes or [ ]) == (p.probes or [ ]))
         # A declaration selects one of the views the release reviewed
         # (`schema.views`); it never carries code or a path to some.
         && require "${at}.view" (!(p ? view) || builtins.elem p.view schema.views)
+        # A page its module draws (`page/<category>.<key>.page.tsx`) names its
+        # tab: plain text, beside the module's own mark. A generic page's name
+        # is its subject's.
+        && require "${at}.label" (!(p ? label) || (!(p ? view) && builtins.match "[^<>]{1,40}" p.label != null))
     ) (lib.attrNames (m.faces.pages or { }));
     m;
 in
