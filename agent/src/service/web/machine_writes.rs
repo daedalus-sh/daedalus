@@ -49,17 +49,35 @@ impl Grant {
         let actor = headers
             .get("x-controller-actor")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| {
-                form_urlencoded::parse(format!("a={v}").as_bytes())
-                    .next()
-                    .map(|(_, a)| a.into_owned())
-            })
-            .filter(|a| !a.is_empty() && !a.chars().any(char::is_control));
+            .and_then(uri_decoded);
+        Self::own(actor, request)
+    }
+    /// The controller's own sign-in's grant (access.rs): its owner, if one.
+    pub(super) fn own(actor: Option<String>, request: &str) -> Self {
         Self {
-            actor,
+            actor: actor.filter(|a| !a.is_empty() && !a.chars().any(char::is_control)),
             request: request.to_owned(),
         }
     }
+}
+
+/// `decodeURIComponent`, exactly: `%XX` escapes and nothing else (a `+`
+/// stays a `+`, as `encodeURIComponent` leaves it). None if malformed.
+fn uri_decoded(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// How long Node may take over one handed-back step (the gateway sync and
@@ -438,6 +456,26 @@ fn pending_image(d: &Value) -> Result<Image> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_actor_is_decoded_as_node_encoded_it() {
+        let grant = |v: &str| {
+            let mut h = hyper::HeaderMap::new();
+            h.insert("x-controller-actor", v.parse().unwrap());
+            Grant::of(&h, "r").actor
+        };
+        // encodeURIComponent('a+b c@x.org'): a `+` is kept, a space escaped.
+        assert_eq!(grant("a+b%20c%40x.org").as_deref(), Some("a+b c@x.org"));
+        assert_eq!(grant("%C3%A9").as_deref(), Some("é"));
+        assert_eq!(grant("bad%2"), None);
+        assert_eq!(grant("%0Aowner"), None);
+        assert_eq!(grant(""), None);
+        assert_eq!(
+            Grant::own(Some("ada".into()), "r").actor.as_deref(),
+            Some("ada")
+        );
+        assert_eq!(Grant::own(None, "r").actor, None);
+    }
 
     #[test]
     fn a_pending_key_becomes_the_columns_node_writes() {

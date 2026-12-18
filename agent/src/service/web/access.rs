@@ -104,8 +104,10 @@ pub(super) struct Gate {
 pub(super) enum Decision {
     /// No session of ours: the legacy authority decides, as before.
     Absent,
-    /// Ours, and its person's role allows it now.
-    Allowed,
+    /// Ours, and its person's role allows it now. The actor names an owner
+    /// (an admin), for a write the controller records under them; none for
+    /// anyone else, whose role can never reach such a write.
+    Allowed { actor: Option<String> },
     /// Ours, and its person's role does not allow it now.
     Denied,
 }
@@ -221,7 +223,9 @@ impl Gate {
     pub(super) async fn decide(&self, headers: &HeaderMap, access: Access) -> Decision {
         match self.principal(headers).await {
             None => Decision::Absent,
-            Some(p) if permits(p.person.role, access) => Decision::Allowed,
+            Some(p) if permits(p.person.role, access) => Decision::Allowed {
+                actor: (p.person.role == Role::Owner).then(|| p.person.username.clone()),
+            },
             Some(_) => Decision::Denied,
         }
     }

@@ -474,7 +474,11 @@ impl Web {
                     match gate.decide(headers, access).await {
                         access::Decision::Absent => {}
                         access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
-                        access::Decision::Allowed => return self.answer(msg).await,
+                        access::Decision::Allowed { actor } => {
+                            // Its owner is the grant, as Node's would be.
+                            let grant = machine_writes::Grant::own(actor, &msg.request_id);
+                            return machine_writes::GRANT.scope(grant, self.answer(msg)).await;
+                        }
                     }
                 }
                 match owner {
