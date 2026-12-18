@@ -31,16 +31,7 @@ import { type DownloadsData, loadDownloads } from './downloaders'
 import { loadProwlarr, type ProwlarrData } from './indexer'
 import { loadRyot, type RyotData } from './ryot'
 
-import {
-  type ArrData,
-  type BazarrData,
-  loadArr,
-  loadBazarr,
-  loadRecyclarr,
-  loadSeerr,
-  type RecyclarrData,
-  type SeerrData,
-} from './wanted'
+import { type ArrData, loadArr, loadRecyclarr, type RecyclarrData } from './wanted'
 
 /**
  * A tab is a JOB; the services doing it are a switch inside the page.
@@ -65,11 +56,9 @@ export type Tabs = {
   calibre: object
   ryot: RyotData
   wanted: {
-    seerr: SeerrData
     sonarr: ArrData
     radarr: ArrData
     recyclarr: RecyclarrData
-    bazarr: BazarrData
   }
   indexer: ProwlarrData
   downloaders: DownloadsData
@@ -82,17 +71,15 @@ export const load = defineLoader<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
   {
     ryot: (ctx) => loadRyot(ctx),
     wanted: async (ctx) => {
-      // All five, because all five are on the page — the switch chooses what
-      // is SHOWN, not what is fetched. Fetching on selection would put a
-      // spinner behind a button that is meant to feel like a toggle.
-      const [seerr, sonarr, radarr, recyclarr, bazarr] = await Promise.all([
-        loadSeerr(ctx),
+      // All three, because all three are on the page — the switch chooses
+      // what is SHOWN, not what is fetched. Seerr and Bazarr are their
+      // modules' own pages, on the same switch (D19).
+      const [sonarr, radarr, recyclarr] = await Promise.all([
         loadArr('sonarr', ctx),
         loadArr('radarr', ctx),
         loadRecyclarr(),
-        loadBazarr(ctx),
       ])
-      return { seerr, sonarr, radarr, recyclarr, bazarr }
+      return { sonarr, radarr, recyclarr }
     },
     indexer: (ctx) => loadProwlarr(ctx),
     downloaders: loadDownloads,
@@ -101,13 +88,4 @@ export const load = defineLoader<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
   ['jellyfin', 'calibre'],
 )
 
-export type {
-  ArrData,
-  BazarrData,
-  CleanupData,
-  DownloadsData,
-  ProwlarrData,
-  RecyclarrData,
-  RyotData,
-  SeerrData,
-}
+export type { ArrData, CleanupData, DownloadsData, ProwlarrData, RecyclarrData, RyotData }

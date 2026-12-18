@@ -1,43 +1,71 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Ctx } from '../../../core/ctx'
 import { loadDownloads } from './downloaders'
 
-vi.mock('../../../host/contract/domains/publishing', () => ({
-  publishingFacts: async () => ({ vpnEgress: [] }),
+const box = vi.hoisted(() => ({
+  exits: [] as unknown[],
+  modules: [] as { id: string; containers: string[] }[],
 }))
-vi.mock('../../../lib/dashboard/github', () => ({ EMPTY_GAP: {}, versionGap: async () => ({}) }))
-vi.mock('../../../lib/dashboard/images', () => ({
-  imageVersion: async () => ({ version: null }),
-  imageTag: async () => null,
-}))
-vi.mock('../../../lib/http', () => ({ getJson: async () => null, getText: async () => null }))
 
-it.each([['shelfmark'], ['metube'], ['downloads']])(
-  'avoids reading absent download clients with only %s',
-  async (only) => {
-    const resolve = (id: string) => {
-      if (id !== only) throw Error(id)
-      return 'https://example.invalid'
-    }
-    const scalar = vi.fn()
-    const ctx = {
-      prom: { scalar },
-      hosts: { service: resolve, base: resolve },
-      modules: { enabled: (id: string) => id === only },
-    } as unknown as Ctx
+vi.mock('../../../host/contract/domains/publishing', () => ({
+  publishingFacts: async () => ({ vpnEgress: box.exits }),
+}))
+vi.mock('../../../core/site/switches', () => ({ moduleSwitches: async () => box.modules }))
+vi.mock('../../../lib/dashboard/github', () => ({ EMPTY_GAP: {}, versionGap: async () => ({}) }))
+vi.mock('../../../lib/dashboard/images', () => ({ imageTag: async () => null }))
+vi.mock('../../../lib/http', () => ({ getJson: async () => null }))
+
+beforeEach(() => {
+  box.exits = []
+  box.modules = []
+})
+
+const ctxWith = (on: readonly string[]) =>
+  ({
+    prom: { scalar: vi.fn() },
+    hosts: {
+      hc: 'http://host',
+      service: (id: string) => {
+        throw Error(id)
+      },
+      base: (id: string) => {
+        if (!on.includes(id)) throw Error(id)
+        return 'https://example.invalid'
+      },
+    },
+    modules: { enabled: (id: string) => on.includes(id) },
+  }) as unknown as Ctx
+
+it.each([[['metube']], [['downloads']], [[]]])(
+  'reads only what is on, with %j',
+  async (on: string[]) => {
+    const ctx = ctxWith(on)
     const data = await loadDownloads(ctx)
-    expect(data.available).toEqual({
-      qbt: false,
-      nzb: false,
-      metube: only === 'metube',
-      shelfmark: only === 'shelfmark',
-    })
-    expect(data.shelfmark.mcp.enabled).toBe(false)
-    const selected = await loadDownloads({
-      ...ctx,
-      prom: { ...ctx.prom, controllerMetric: 'downloaders' },
-    })
-    expect(selected).toMatchObject({ metricsState: 'pending', metricsJob: null, vpn: { up: null } })
-    expect(scalar).not.toHaveBeenCalled()
+    expect(data.available).toEqual({ metube: on.includes('metube') })
+    expect(data).toMatchObject({ metricsState: 'pending', metricsJob: null, vpn: { up: null } })
+    expect(ctx.prom.scalar).not.toHaveBeenCalled()
   },
 )
+
+it("finds the tunnel from the containers of the tab's modules, never by name", async () => {
+  box.modules = [
+    { id: 'downloads', containers: ['vpn-owner', 'client'] },
+    { id: 'elsewhere', containers: ['other'] },
+  ]
+  const exit = (job: string, tenants: string[]) => ({
+    container: job,
+    exporter: '',
+    job,
+    control: { via: 'host', port: 8000 },
+    tenants,
+  })
+  box.exits = [exit('tunnel-a', ['client']), exit('tunnel-b', ['other'])]
+  expect(await loadDownloads(ctxWith(['downloads', 'elsewhere']))).toMatchObject({
+    metricsJob: 'tunnel-a',
+  })
+  // A module off takes its containers with it.
+  expect(await loadDownloads(ctxWith(['elsewhere']))).toMatchObject({ metricsJob: null })
+  // Two exits between the tab's containers is no answer.
+  box.exits = [exit('tunnel-a', ['client']), exit('tunnel-c', ['vpn-owner'])]
+  expect(await loadDownloads(ctxWith(['downloads']))).toMatchObject({ metricsJob: null })
+})

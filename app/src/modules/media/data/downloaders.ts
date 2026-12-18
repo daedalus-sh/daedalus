@@ -1,78 +1,32 @@
 import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
+import { moduleSwitches } from '../../../core/site/switches'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
-import { tenantTunnel } from '../../../lib/contract/vpn-egress'
+import { tunnelOf } from '../../../lib/contract/vpn-egress'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
-import { imageTag, imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
-import serviceFeeds from '../../../lib/feeds.json'
-import { ATTEMPT_MS, getJson, getText } from '../../../lib/http'
+import { imageTag } from '../../../lib/dashboard/images'
+import { getJson } from '../../../lib/http'
+import { nixModulesOf } from '../../../lib/modules/manifest'
+import { manifest } from '../manifest'
 
 /* ── Downloads ────────────────────────────────────────────────────────── */
 
 /**
- * Four downloaders on one tab, and it is one tab because they are one job.
+ * The downloaders are one tab because they are one job.
  *
- * qBittorrent and NZBGet are fed by the same *arrs and land in the same folder;
- * MeTube is the manual case, the thing you point at a URL yourself; Shelfmark
- * fetches books. Each has
- * its own version and its own log, which is why they get sections rather than a
- * merged list — but "what is downloading right now" has one answer and it
- * should be in one place.
+ * The torrent and usenet clients are fed by the same *arrs and land in the
+ * same folder; MeTube is the manual case, the thing you point at a URL
+ * yourself; a book fetcher fills the shelf. Each has its own version and its
+ * own log, which is why they get options on one switch rather than a merged
+ * list. The clients a module of the box brings are that module's page (D19),
+ * on the same switch, their slices merged into this payload; what is left here
+ * is MeTube, an engine module, and the tunnel they share.
  */
 export type DownloadsData = {
   metricsState?: 'pending' | 'available' | 'unavailable' | 'disabled'
   metricsAsOf?: number
-  available: Record<'qbt' | 'nzb' | 'metube' | 'shelfmark', boolean>
-  qbt: {
-    version: string | null
-    gap: VersionGap
-    /** False when the login failed — everything below it is then empty. */
-    reachable: boolean
-    down: number | null
-    up: number | null
-    sessionDown: number | null
-    sessionUp: number | null
-    connection: string | null
-    freeBytes: number | null
-    transfers: {
-      name: string
-      pct: number
-      state: string
-      down: number
-      up: number
-      etaSeconds: number | null
-      size: number
-      active: boolean
-      ratio: number
-    }[]
-    counts: { leeching: number; seeding: number; stalled: number; errored: number }
-  }
-  nzb: {
-    version: string | null
-    gap: VersionGap
-    rate: number | null
-    remainingBytes: number | null
-    downloadedBytes: number | null
-    /** This calendar month and today, as NZBGet counts them. */
-    monthBytes: number | null
-    dayBytes: number | null
-    paused: boolean
-    standby: boolean
-    /** Seconds since the container started, by NZBGet's own clock. */
-    uptimeSeconds: number | null
-    /** Of that uptime, how much was spent actually downloading. */
-    downloadSeconds: number | null
-    freeBytes: number | null
-    /**
-     * The upstream usenet providers and whether NZBGet is using them.
-     *
-     * The failure this surfaces: a provider whose subscription lapsed goes
-     * inactive and everything simply stops being found, which looks exactly
-     * like "the release is not on usenet".
-     */
-    servers: { id: number; active: boolean }[]
-    groups: { name: string; pct: number; remainingBytes: number }[]
-  }
+  /** Which client is on the box: each page adds its own beside MeTube. */
+  available: { metube: boolean }
   metube: {
     version: string | null
     gap: VersionGap
@@ -81,22 +35,6 @@ export type DownloadsData = {
     done: number | null
     /** The most recent finished items, newest last as MeTube stores them. */
     recent: { title: string; status: string }[]
-  }
-  /** Here rather than beside the shelf it fills — the manifest says why. */
-  shelfmark: {
-    /**
-     * From the image's own OCI label, because the pin cannot say.
-     *
-     * Shelfmark is pinned by digest to a moving `:latest`, so the tag names a
-     * channel. The image itself carries `org.opencontainers.image.version`,
-     * which is a fact about the artefact on disk — see lib/dashboard/images.ts.
-     */
-    running: RunningVersion
-    gap: VersionGap
-    jobs: { title: string; state: string; pct: number | null }[]
-    counts: { downloading: number; queued: number; done: number; errors: number } | null
-    /** The MCP server that drives it from the gateway; built on the box, its version from nix. */
-    mcp: { enabled: boolean; version: string | null; gap: VersionGap }
   }
   /**
    * The tunnel every torrent and article goes through.
@@ -109,63 +47,26 @@ export type DownloadsData = {
   vpn: { up: boolean | null; country: string | null; port: number | null }
 }
 
+/**
+ * The tunnel the tab's downloaders ride: the one exit whose tenants include a
+ * container of a module on the tab that is on. Found, never named — which
+ * containers ride which exit is the box's (fleet.vpnEgress).
+ */
+async function tabTunnel(ctx: Ctx) {
+  const spec = manifest.tabs.find((t) => t.id === 'downloaders')
+  const on = new Set(spec === undefined ? [] : nixModulesOf(spec))
+  const containers = (await moduleSwitches(ctx))
+    .filter((m) => on.has(m.id) && ctx.modules.enabled(m.id))
+    .flatMap((m) => m.containers)
+  if (containers.length === 0) return null
+  return tunnelOf((await publishingFacts()).vpnEgress, containers, ctx.hosts.hc)
+}
+
 export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   const { hosts } = ctx
-  const tv = ctx.modules.enabled('tv')
   const metube = ctx.modules.enabled('metube')
-  const books = ctx.modules.enabled('shelfmark')
-  const connector = books && ctx.modules.enabled('shelfmark-mcp')
-  const tunnel =
-    tv || books
-      ? tenantTunnel(
-          (await publishingFacts()).vpnEgress,
-          tv ? 'qbittorrent' : 'shelfmark',
-          hosts.hc,
-        )
-      : null
-  const qbtBase = tv ? hosts.service('qbittorrent') : null
-  const nzbBase = tv ? hosts.service('nzbget') : null
-  // While the controller fills NZBGet's and Shelfmark's halves (the modules
-  // reader, over its own link into the VPN namespace), they are not read
-  // here: what a failed read gives, which the fills replace.
-  const nzb = tv && !controllerInput('media.downloaders.nzbget')
-  const shelf = books && !controllerInput('media.downloaders.shelfmark')
-
-  const [
-    qbt,
-    nzbVersion,
-    nzbStatus,
-    nzbGroups,
-    metubeHistory,
-    vpnIp,
-    vpnPort,
-    shelfmarkStatus,
-    shelfmark,
-  ] = await Promise.all([
-    loadQbt(qbtBase, ctx),
-    nzb ? getJson<{ result?: string }>(`${nzbBase}/jsonrpc/version`) : null,
-    nzb
-      ? getJson<{
-          result?: {
-            DownloadRate?: number
-            RemainingSizeMB?: number
-            DownloadedSizeMB?: number
-            MonthSizeMB?: number
-            DaySizeMB?: number
-            DownloadPaused?: boolean
-            ServerStandBy?: boolean
-            UpTimeSec?: number
-            DownloadTimeSec?: number
-            FreeDiskSpaceMB?: number
-            NewsServers?: { ID?: number; Active?: boolean }[]
-          }
-        }>(`${nzbBase}/jsonrpc/status`)
-      : null,
-    nzb
-      ? getJson<{ result?: { NZBName?: string; FileSizeMB?: number; RemainingSizeMB?: number }[] }>(
-          `${nzbBase}/jsonrpc/listgroups`,
-        )
-      : null,
+  const [tunnel, metubeHistory] = await Promise.all([
+    tabTunnel(ctx),
     // Through traefik on a scoped bypass (`GET /history`, nix/modules/metube):
     // metube is on traefik-net only, and daedalus is deliberately not. While
     // the controller fills `media.downloaders.metube` (the modules reader),
@@ -177,78 +78,20 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
           done?: { title?: string; status?: string }[]
         }>(`${hosts.base('metube')}/history`)
       : null,
+  ])
+  const [vpnIp, vpnPort] = await Promise.all([
     tunnel ? getJson<{ country?: string }>(`${tunnel.origin}/v1/publicip/ip`) : null,
     tunnel ? getJson<{ port?: number }>(`${tunnel.origin}/v1/portforward`) : null,
-    // Keyed by state, then by job id — see stacks/shelfmark. The inner
-    // records are loosely typed on purpose: the fields vary by state and
-    // only the title and progress are ever present.
-    shelf
-      ? getJson<Record<string, Record<string, { title?: string; progress?: number }>>>(
-          `${hosts.service('shelfmark')}/api/status`,
-        )
-      : null,
-    // Pinned by digest to a moving `:latest`, so only the image knows.
-    books
-      ? imageVersion('shelfmark')
-      : { version: null, revision: null, source: 'unknown' as const },
   ])
 
-  const nzbVer = nzbVersion?.result ?? null
   const metubeVer = metube ? await imageTag('metube') : null
-  const mcpVer = connector ? ctx.env('SHELFMARK_MCP_VERSION') || null : null
-  const r = nzbStatus?.result
-
-  const [qbtGap, nzbGap, metubeGap, shelfmarkGap, mcpGap] = await Promise.all([
-    tv
-      ? versionGap('qbittorrent/qBittorrent', qbt.version, { tag: /^release-(\d+\.\d+\.\d+)$/ })
-      : EMPTY_GAP,
-    tv ? versionGap('nzbgetcom/nzbget', nzbVer, { tag: /^v?(\d+\.\d+(?:\.\d+)?)$/ }) : EMPTY_GAP,
-    metube
-      ? versionGap('alexta69/metube', metubeVer, { tag: /^(\d{4}\.\d{2}\.\d{2})$/ })
-      : EMPTY_GAP,
-    // `notesWhenUnknown` covers the day the publisher stops setting the
-    // version label: the panel then shows what has shipped rather than going
-    // blank.
-    books
-      ? versionGap('calibrain/shelfmark', shelfmark.version, { notesWhenUnknown: true })
-      : EMPTY_GAP,
-    // Our own repository; its Updates row (fleet.manualPins) names the same.
-    connector ? versionGap(serviceFeeds['mcp-shelfmark'].repo, mcpVer) : EMPTY_GAP,
-  ])
-
+  const metubeGap = metube
+    ? await versionGap('alexta69/metube', metubeVer, { tag: /^(\d{4}\.\d{2}\.\d{2})$/ })
+    : EMPTY_GAP
   const done = metubeHistory?.done ?? []
-  const bucket = (state: string) => Object.values(shelfmarkStatus?.[state] ?? {})
 
   return {
-    available: { qbt: tv, nzb: tv, metube, shelfmark: books },
-    qbt: { ...qbt, gap: qbtGap },
-    nzb: {
-      version: nzbVer,
-      gap: nzbGap,
-      rate: r?.DownloadRate ?? null,
-      remainingBytes: mb(r?.RemainingSizeMB),
-      downloadedBytes: mb(r?.DownloadedSizeMB),
-      monthBytes: mb(r?.MonthSizeMB),
-      dayBytes: mb(r?.DaySizeMB),
-      paused: r?.DownloadPaused === true,
-      standby: r?.ServerStandBy === true,
-      uptimeSeconds: r?.UpTimeSec ?? null,
-      downloadSeconds: r?.DownloadTimeSec ?? null,
-      freeBytes: mb(r?.FreeDiskSpaceMB),
-      servers: (r?.NewsServers ?? []).map((s) => ({
-        id: s.ID ?? 0,
-        active: s.Active === true,
-      })),
-      groups: (nzbGroups?.result ?? []).map((g) => {
-        const total = g.FileSizeMB ?? 0
-        const left = g.RemainingSizeMB ?? 0
-        return {
-          name: g.NZBName ?? '?',
-          pct: total > 0 ? ((total - left) / total) * 100 : 0,
-          remainingBytes: left * 1024 * 1024,
-        }
-      }),
-    },
+    available: { metube },
     metube: {
       version: metubeVer,
       gap: metubeGap,
@@ -260,30 +103,6 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
         .reverse()
         .map((d) => ({ title: d.title ?? '?', status: d.status ?? 'finished' })),
     },
-    shelfmark: {
-      running: shelfmark,
-      gap: shelfmarkGap,
-      jobs: ['downloading', 'resolving', 'locating', 'queued', 'error']
-        .flatMap((state) =>
-          bucket(state).map((j) => ({
-            title: j.title ?? 'untitled',
-            state,
-            pct: typeof j.progress === 'number' ? j.progress : null,
-          })),
-        )
-        .slice(0, 12),
-      counts:
-        shelfmarkStatus === null
-          ? null
-          : {
-              downloading: bucket('downloading').length,
-              queued:
-                bucket('queued').length + bucket('resolving').length + bucket('locating').length,
-              done: bucket('complete').length,
-              errors: bucket('error').length,
-            },
-      mcp: { enabled: connector, version: mcpVer, gap: mcpGap },
-    },
     // The tunnel's liveness is the controller's to fill; `metricsJob` is its
     // private join key.
     ...controllerFills({ metricsState: 'pending', metricsJob: tunnel?.job ?? null }),
@@ -293,139 +112,4 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       port: vpnPort?.port ?? null,
     },
   }
-}
-
-/**
- * qBittorrent's API is cookie-authenticated: POST the credentials, keep the
- * SID. Not cached across requests — one login per page load is cheap, and a
- * stale cookie would fail silently, which is exactly the kind of "the tile
- * has been wrong for a week" bug this app exists to not have. Lives here
- * rather than in lib/http.ts because qBittorrent is this tab's upstream and
- * nobody else's.
- */
-async function qbtCookie(base: string, ctx: Ctx): Promise<string | null> {
-  // Hand-rolled rather than getJson: the value is in a response HEADER, and
-  // the body is empty (204). Same retry, same reason.
-  for (const ms of ATTEMPT_MS) {
-    try {
-      const res = await fetch(`${base}/api/v2/auth/login`, {
-        method: 'POST',
-        signal: AbortSignal.timeout(ms),
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: base },
-        body: new URLSearchParams({
-          username: ctx.secret('QBT_USER'),
-          password: ctx.secret('QBT_PASS'),
-        }),
-      })
-      if (!res.ok) return null
-      return res.headers.get('set-cookie')?.split(';')[0] ?? null
-    } catch {
-      // retry
-    }
-  }
-  return null
-}
-
-/**
- * qBittorrent behind ONE login.
- *
- * The auth is a cookie handed out by a POST, and that POST is the most
- * expensive call on this page — a password check against a service inside
- * gluetun's netns. Three readings want it (the version endpoint needs none);
- * they get one session between them.
- */
-async function loadQbt(base: string | null, ctx: Ctx): Promise<Omit<DownloadsData['qbt'], 'gap'>> {
-  const empty = {
-    version: null,
-    reachable: false,
-    down: null,
-    up: null,
-    sessionDown: null,
-    sessionUp: null,
-    connection: null,
-    freeBytes: null,
-    transfers: [],
-    counts: { leeching: 0, seeding: 0, stalled: 0, errored: 0 },
-  }
-
-  // While the controller owns qBittorrent's half (the modules reader logs in
-  // over its own link into the VPN namespace), there is no login here: what
-  // a refused one gives, which its fill replaces, gap included.
-  if (base === null || controllerInput('media.downloaders.qbittorrent')) return empty
-  const cookie = await qbtCookie(base, ctx)
-  if (cookie === null) return empty
-  const h = { headers: { Cookie: cookie } }
-
-  const [version, list, transfer, sync] = await Promise.all([
-    getText(`${base}/api/v2/app/version`),
-    getJson<
-      {
-        name: string
-        progress: number
-        state: string
-        dlspeed: number
-        upspeed: number
-        eta: number
-        size: number
-        ratio: number
-      }[]
-    >(`${base}/api/v2/torrents/info`, h),
-    getJson<{
-      dl_info_speed?: number
-      up_info_speed?: number
-      dl_info_data?: number
-      up_info_data?: number
-      connection_status?: string
-    }>(`${base}/api/v2/transfer/info`, h),
-    // Free space is on the sync snapshot rather than anywhere obvious: it is
-    // what qBittorrent itself reports for the download path, which is the
-    // number that decides whether the next grab fits.
-    getJson<{ server_state?: { free_space_on_disk?: number } }>(`${base}/api/v2/sync/maindata`, h),
-  ])
-
-  const torrents = list ?? []
-  const inState = (re: RegExp) => torrents.filter((t) => re.test(t.state)).length
-
-  return {
-    // `v5.2.3` — the leading v is the API's, not the version's.
-    version: version === null ? null : version.trim().replace(/^v/, ''),
-    reachable: true,
-    down: transfer?.dl_info_speed ?? null,
-    up: transfer?.up_info_speed ?? null,
-    sessionDown: transfer?.dl_info_data ?? null,
-    sessionUp: transfer?.up_info_data ?? null,
-    connection: transfer?.connection_status ?? null,
-    freeBytes: sync?.server_state?.free_space_on_disk ?? null,
-    transfers: torrents
-      .map((t) => ({
-        name: t.name,
-        pct: t.progress * 100,
-        state: t.state,
-        down: t.dlspeed,
-        up: t.upspeed,
-        // qBittorrent encodes "no estimate" as 8640000 (100 days) rather than
-        // null, and rendering that literally would put "100d" next to a torrent
-        // that is simply idle.
-        etaSeconds: t.eta >= 8640000 ? null : t.eta,
-        size: t.size,
-        active: t.dlspeed > 0 || t.upspeed > 0,
-        ratio: t.ratio,
-      }))
-      // Moving first, then closest to done. A downloader panel is read top-down
-      // and the top should be the thing that will change while you look at it.
-      .sort((a, b) => Number(b.active) - Number(a.active) || b.pct - a.pct)
-      .slice(0, 12),
-    counts: {
-      leeching: inState(/^(downloading|metaDL|forcedDL)$/i),
-      seeding: inState(/^(uploading|forcedUP)$/i),
-      stalled: inState(/^stalled/i),
-      errored: inState(/^(error|missingFiles)$/i),
-    },
-  }
-}
-
-/** NZBGet reports every size in whole megabytes. */
-function mb(v: number | undefined): number | null {
-  return v === undefined ? null : v * 1024 * 1024
 }

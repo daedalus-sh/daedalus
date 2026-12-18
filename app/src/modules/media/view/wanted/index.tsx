@@ -1,18 +1,26 @@
 import type { PageOption } from '../../../../lib/modules/pages'
 import { ArrPage } from './arr'
-import { BazarrPage } from './bazarr'
 import { RecyclarrPage } from './recyclarr'
-import { SeerrPage } from './seerr'
 import type { Wanted } from './shared'
 
 /* ── Wanted: Seerr, Sonarr, Radarr, Recyclarr, Bazarr ─────────────────── */
 
+/**
+ * A place on the switch for a service its own module's page draws (D19): the
+ * page offers the same value and takes the place over. Never shown from here,
+ * so a box without that module offers nothing for it.
+ */
+const placeOf = (value: string, label: string): PageOption<Wanted> => ({
+  value,
+  label,
+  shown: () => false,
+})
+
 // Seerr first: it is where a title enters the system, and the rest are what
 // happens to it afterwards, in the order the work flows. The boards draw the
-// switch from these (lib/modules/tabs.ts `withOptions`); a module page that
-// offers one of them draws it instead, here in the same place.
+// switch from these (lib/modules/tabs.ts `withOptions`).
 export const WANTED_OPTIONS: readonly PageOption<Wanted>[] = [
-  { value: 'seerr', label: 'Seerr', dot: (d) => d.seerr.version !== null },
+  placeOf('seerr', 'Seerr'),
   { value: 'sonarr', label: 'Sonarr', dot: (d) => d.sonarr.version !== null },
   { value: 'radarr', label: 'Radarr', dot: (d) => d.radarr.version !== null },
   // Recyclarr sits with the two it configures rather than with the
@@ -23,17 +31,13 @@ export const WANTED_OPTIONS: readonly PageOption<Wanted>[] = [
     label: 'Recyclarr',
     dot: (d) => (d.recyclarr.lastRun === null ? null : d.recyclarr.lastRun.ok),
   },
-  { value: 'bazarr', label: 'Bazarr', dot: (d) => d.bazarr.version !== null },
+  placeOf('bazarr', 'Bazarr'),
 ]
 
-export function WantedView({ d, option = 'seerr' }: { d: Wanted; option?: string }) {
-  return option === 'seerr' ? (
-    <SeerrPage d={d.seerr} />
-  ) : option === 'recyclarr' ? (
+export function WantedView({ d, option }: { d: Wanted; option?: string }) {
+  return option === 'recyclarr' ? (
     <RecyclarrPage d={d.recyclarr} />
-  ) : option === 'bazarr' ? (
-    <BazarrPage d={d.bazarr} />
   ) : (
-    <ArrPage d={option === 'sonarr' ? d.sonarr : d.radarr} />
+    <ArrPage d={option === 'radarr' ? d.radarr : d.sonarr} />
   )
 }

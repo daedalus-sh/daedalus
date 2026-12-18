@@ -60,7 +60,20 @@ export function tenantTunnel(
   tenant: string,
   hostOrigin: string,
 ) {
-  const matches = exits.filter((exit) => exit.tenants.includes(tenant))
+  return tunnelOf(exits, [tenant], hostOrigin)
+}
+
+/**
+ * The one exit any of these containers rides: a tab's tunnel, found from the
+ * containers of the modules on it rather than from a container it names. None,
+ * or two exits between them, has no usable control or metrics source.
+ */
+export function tunnelOf(
+  exits: ReturnType<typeof vpnEgress>[],
+  containers: readonly string[],
+  hostOrigin: string,
+) {
+  const matches = exits.filter((exit) => exit.tenants.some((t) => containers.includes(t)))
   const owner = matches[0]
   if (!owner || matches.length !== 1) return null
   return {
