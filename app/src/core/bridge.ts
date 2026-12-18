@@ -187,8 +187,10 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'ai.consumers.open-webui': ['ai', 'consumers'],
   'ai.gateway.feeds': ['ai', 'gateway'],
   'ai.gateway.ledger': ['ai', 'gateway'],
+  'ai.gateway.searxng.loki': ['ai', 'gateway'],
   'ai.hermes-agent.feeds': ['ai', 'hermes-agent'],
   'ai.hermes-agent.gateway': ['ai', 'hermes-agent'],
+  'ai.providers.feeds': ['ai', 'providers'],
   'communications.matrix.feeds': ['communications', 'matrix'],
   'communications.proton.feeds': ['communications', 'proton'],
   'communications.relay.grafana': ['communications', 'relay'],
@@ -258,6 +260,7 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.intercept.state': ['network', 'intercept'],
   'network.outbound.exits': ['network', 'outbound'],
   'network.outbound.feeds': ['network', 'outbound'],
+  'network.outbound.gluetun.loki': ['network', 'outbound'],
   'network.proxy.routes': ['network', 'proxy'],
   'network.proxy.traefik': ['network', 'proxy'],
   'network.wireguard.feeds': ['network', 'wireguard'],
@@ -268,6 +271,9 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'registry.images.version': ['registry', 'images'],
   'registry.packages.stats': ['registry', 'packages'],
   'registry.packages.version': ['registry', 'packages'],
+  'system.claude.feeds': ['system', 'claude'],
+  'system.shotter.feeds': ['system', 'shotter'],
+  'system.t3code.feeds': ['system', 't3code'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */
 export function tabInputSelection(header: string, module: unknown, tab: unknown) {

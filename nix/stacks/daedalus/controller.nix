@@ -800,6 +800,14 @@ in
       "health.pantry.feeds" = "PANTRY_FEEDS";
       "ai.gateway.feeds" = "GATEWAY_FEEDS";
       "ai.hermes-agent.feeds" = "HERMES_FEEDS";
+      # The tabs' startup banners, through the log reader, and the commits
+      # since them, through the feed reader (6.2.3, inputs/releases.rs).
+      "system.claude.feeds" = "CLAUDE_FEEDS";
+      "system.shotter.feeds" = "SHOTTER_FEEDS";
+      "system.t3code.feeds" = "T3CODE_FEEDS";
+      "ai.providers.feeds" = "PROVIDERS_FEEDS";
+      "network.outbound.gluetun.loki" = "GLUETUN_BANNER";
+      "ai.gateway.searxng.loki" = "SEARXNG_BANNER";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [

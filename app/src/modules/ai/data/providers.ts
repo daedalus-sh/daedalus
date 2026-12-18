@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { PowerWanted } from '../../../host/controller/generated'
 import { type FleetProvider, readFleetProviders } from '../../../host/providers/fleet'
@@ -149,12 +150,17 @@ export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
     ),
   )
 
+  // Each Lemonade machine's update is the controller's feed reader's at
+  // `rust` (`ai.providers.feeds`): the app leaves where it would have asked.
+  const owned = controllerInput('ai.providers.feeds')
   const updates = await Promise.all(
     read.map(({ provider, reading }) =>
       provider.kind === 'lemonade' && provider.machine !== 'box'
-        ? lemonadeUpdate(reading.health.version ?? reading.presence?.version ?? null).catch(
-            () => null,
-          )
+        ? owned
+          ? { latest: null, behind: 0 }
+          : lemonadeUpdate(reading.health.version ?? reading.presence?.version ?? null).catch(
+              () => null,
+            )
         : null,
     ),
   )

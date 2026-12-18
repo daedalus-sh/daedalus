@@ -130,6 +130,12 @@
         "health.pantry.feeds" = "both";
         "ai.gateway.feeds" = "both";
         "ai.hermes-agent.feeds" = "both";
+        "system.claude.feeds" = "both";
+        "system.shotter.feeds" = "both";
+        "system.t3code.feeds" = "both";
+        "ai.providers.feeds" = "both";
+        "network.outbound.gluetun.loki" = "both";
+        "ai.gateway.searxng.loki" = "both";
         "media.wanted.bazarr" = "both";
         "media.downloaders.nzbget" = "both";
         "media.downloaders.shelfmark" = "both";

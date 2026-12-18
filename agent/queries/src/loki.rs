@@ -1,6 +1,7 @@
 //! Only projected counts and events can leave the log reader.
 pub mod access;
 pub mod apps;
+pub mod banner;
 pub mod bridge;
 pub mod ddns;
 pub mod diagnostics;

@@ -3,16 +3,26 @@
 //! `commitsSince`, asked of the feed reader (`DAEDALUS_FEED_SOCKET`) by the
 //! binding its module's `feeds.json` names.
 //!
-//! The app still reads what runs (an image pin, a reported version, a
-//! startup banner from Loki) and, while the controller names the input,
+//! The app still reads what runs (an image pin, a reported version) and,
+//! while the controller names the input,
 //! leaves each gap pending with that version in it
 //! (`app/src/lib/dashboard/feed-gap.ts`). A fill reads the version back out
 //! of the gap the app left (its `installed`, or a commit gap's `running`)
 //! and writes the reader's answer over the whole gap. A gap the app left
 //! empty (the service is switched off, or nothing runs) stays empty.
+//!
+//! Two read a startup banner first, through the log reader
+//! (`loki::banner`), where the app read it from Loki: gluetun's build commit
+//! and SearXNG's version. Lemonade's update dot on AI › Providers is one per
+//! machine, at the version its row shows.
+use super::read_fixed;
 use super::{feeds, put, without_partial, Path, Result, Spec, Value};
 use anyhow::Context;
-use daedalus_queries::release::wire::{ManualQuery, NotesQuery, Request};
+use daedalus_queries::{
+    loki::banner::{Input, LIMIT},
+    release::wire::{ManualQuery, NotesQuery, Request, VendorQuery},
+    Daily,
+};
 
 /// What one gap is read from.
 pub(super) enum Read {
@@ -67,7 +77,6 @@ input!(WIREGUARD, "network.wireguard.feeds", "network", "wireguard", "INBOUND_FE
 ]);
 input!(OUTBOUND, "network.outbound.feeds", "network", "outbound", "OUTBOUND_FEEDS", [
     Gap("gluetun-exporter") at "/exporter",
-    Commits("passteque/gluetun", "master") at "/gluetun",
 ]);
 input!(INTERCEPT, "network.intercept.feeds", "network", "intercept", "INTERCEPT_FEEDS", [
     Gap("intercept") at "/gap",
@@ -111,11 +120,19 @@ input!(PANTRY, "health.pantry.feeds", "health", "pantry", "PANTRY_FEEDS", [
     Gap("mcp-grocy") at "/mcp/gap",
 ]);
 input!(GATEWAY, "ai.gateway.feeds", "ai", "gateway", "GATEWAY_FEEDS", [
-    Commits("searxng/searxng", "master") at "/neighbours/0/build",
     Commits("BerriAI/litellm-pgvector", "main") at "/neighbours/1/build",
 ]);
 input!(HERMES, "ai.hermes-agent.feeds", "ai", "hermes-agent", "HERMES_FEEDS", [
     GapOf("hermes-agent", "/running/version") at "/gap",
+]);
+input!(CLAUDE, "system.claude.feeds", "system", "claude", "CLAUDE_FEEDS", [
+    Gap("claude-code") at "/gap",
+]);
+input!(SHOTTER, "system.shotter.feeds", "system", "shotter", "SHOTTER_FEEDS", [
+    Gap("playwright") at "/shotterGap",
+]);
+input!(T3CODE, "system.t3code.feeds", "system", "t3code", "T3CODE_FEEDS", [
+    Gap("t3code") at "/gap",
 ]);
 
 pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
@@ -137,7 +154,125 @@ pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
     PANTRY,
     GATEWAY,
     HERMES,
+    CLAUDE,
+    SHOTTER,
+    T3CODE,
+    PROVIDERS,
+    GLUETUN,
+    SEARXNG,
 ];
+
+/// AI › Providers: each Lemonade machine's update (`lemonadeUpdate`), its
+/// newest release and how many it runs behind. The app leaves an object
+/// (`{latest: null, behind: 0}`) where it would have asked, so only those
+/// machines are asked for, each at the version its row shows.
+pub(super) const PROVIDERS: Spec = Spec {
+    id: "ai.providers.feeds",
+    module: "ai",
+    tab: "providers",
+    tag: "PROVIDERS_FEEDS",
+    fields: &["/machines"],
+    source: "feed",
+    moves: &[],
+    fill: |data, path| Box::pin(providers(data, path)),
+};
+/// Network › Outbound: gluetun's build commit from its startup banner
+/// (Loki, `loki::banner`), then master since it.
+pub(super) const GLUETUN: Spec = Spec {
+    id: "network.outbound.gluetun.loki",
+    module: "network",
+    tab: "outbound",
+    tag: "GLUETUN_BANNER",
+    fields: &["/gluetun"],
+    source: "metrics+feed",
+    moves: &[],
+    fill: |data, path| Box::pin(gluetun(data, path)),
+};
+/// AI › Gateway: SearXNG's version from its startup banner, and master since
+/// the commit the version names (`loadNeighbours`, neighbour 0).
+pub(super) const SEARXNG: Spec = Spec {
+    id: "ai.gateway.searxng.loki",
+    module: "ai",
+    tab: "gateway",
+    tag: "SEARXNG_BANNER",
+    fields: &["/neighbours/0/version", "/neighbours/0/build"],
+    source: "metrics+feed",
+    moves: &[],
+    fill: |data, path| Box::pin(searxng(data, path)),
+};
+
+async fn providers(data: &mut Value, socket: &Path) -> Result<()> {
+    let Some(machines) = data.get_mut("machines").and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
+    for machine in machines {
+        if machine["kind"] != "lemonade" || !machine["update"].is_object() {
+            continue;
+        }
+        let installed = machine["version"].as_str().map(str::to_owned);
+        let request = Request::Vendor(VendorQuery::Lemonade { installed });
+        let gap: Value = feeds::ask(socket, &request)
+            .await
+            .context("feed unavailable")?;
+        let behind = gap["behind"].as_array().context("not a release gap")?.len();
+        machine["update"] = serde_json::json!({"latest": gap["latest"], "behind": behind});
+    }
+    Ok(())
+}
+
+/// The newest banner's token through the metrics reader at `socket`, or
+/// `None` when there is none in thirty days.
+async fn banner(socket: &Path, input: Input) -> Result<Option<String>> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    let q = input.query(Daily::now(now).context("clock out of range")?);
+    let body = read_fixed(socket.to_owned(), q.encode(), LIMIT).await?;
+    q.parse(&body).context("invalid banner reply")
+}
+
+fn feed_socket() -> Result<std::path::PathBuf> {
+    Ok(std::env::var_os("DAEDALUS_FEED_SOCKET")
+        .context("no feed reader")?
+        .into())
+}
+
+/// `gluetunBuild`: no declared exit is no build; else the banner's commit
+/// and the commits since it (`EMPTY_COMMITS` without one).
+async fn gluetun(data: &mut Value, socket: &Path) -> Result<()> {
+    if data["tunnels"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
+    let build = match banner(socket, Input::Gluetun).await? {
+        None => empty_commits(),
+        Some(sha) => commits(&feed_socket()?, "passteque/gluetun", "master", &sha).await?,
+    };
+    data["gluetun"] = build;
+    Ok(())
+}
+
+/// `SearXNG 2026.7.30-afdfd8161`: the version, and the commit after its `-`.
+async fn searxng(data: &mut Value, socket: &Path) -> Result<()> {
+    let Some(neighbour) = data.pointer("/neighbours/0") else {
+        return Ok(());
+    };
+    if neighbour["container"] != "searxng" {
+        return Ok(());
+    }
+    let version = banner(socket, Input::Searxng).await?;
+    let sha = version.as_deref().and_then(|v| v.split('-').nth(1));
+    let build = match sha {
+        None | Some("") => empty_commits(),
+        Some(sha) => commits(&feed_socket()?, "searxng/searxng", "master", sha).await?,
+    };
+    put(data, "/neighbours/0/version", serde_json::json!(version));
+    put(data, "/neighbours/0/build", build);
+    Ok(())
+}
+
+fn empty_commits() -> Value {
+    serde_json::json!({"running": null, "builtOn": null, "behind": [], "note": null})
+}
 
 /// Every gap of `items` the app left, from the feed reader at `socket`.
 async fn fill(data: &mut Value, socket: &Path, items: &[Item]) -> Result<()> {
@@ -185,7 +320,7 @@ fn is_empty_gap(gap: &Value) -> bool {
 
 /// `EMPTY_COMMITS`: no commit to count from.
 fn is_empty_commits(gap: &Value) -> bool {
-    *gap == serde_json::json!({"running": null, "builtOn": null, "behind": [], "note": null})
+    *gap == empty_commits()
 }
 
 /// `commitsSince(repo, sha, branch)`: the reader's notes for that upstream
@@ -274,6 +409,42 @@ mod tests {
             .is_err());
     }
 
+    #[tokio::test]
+    async fn nothing_to_read_reads_nothing() {
+        // Providers: only a Lemonade row the app left an update on is asked.
+        let mut data = json!({"tab": "providers", "machines": [
+            {"kind": "lemonade", "version": "2026.51.5", "update": null},
+            {"kind": "ollama", "version": "1.0", "update": {"latest": null, "behind": 0}},
+        ]});
+        let before = data.clone();
+        (PROVIDERS.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap();
+        assert_eq!(data, before);
+        // Outbound with no exit has no gluetun build to read.
+        let mut data = json!({"tab": "outbound", "tunnels": [], "gluetun": empty_commits()});
+        let before = data.clone();
+        (GLUETUN.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap();
+        assert_eq!(data, before);
+        // The gateway's neighbour 0 is SearXNG or nothing is read.
+        let mut data = json!({"tab": "gateway", "neighbours": [{"container": "other"}]});
+        let before = data.clone();
+        (SEARXNG.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap();
+        assert_eq!(data, before);
+        // A Lemonade row with an update to read, and no reader: the fill fails
+        // and the app's value is kept (`inputs::fill`).
+        let mut data = json!({"tab": "providers", "machines": [
+            {"kind": "lemonade", "version": "2026.51.5", "update": {"latest": null, "behind": 0}},
+        ]});
+        assert!((PROVIDERS.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .is_err());
+    }
+
     #[test]
     fn every_binding_is_in_the_catalog() {
         let docs = [
@@ -317,6 +488,9 @@ mod tests {
             "mcp-hevy",
             "mcp-grocy",
             "hermes-agent",
+            "claude-code",
+            "playwright",
+            "t3code",
         ];
         for id in ids {
             let source = catalog

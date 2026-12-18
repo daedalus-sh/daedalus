@@ -2,9 +2,10 @@ import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
 import { controlOrigin } from '../../../lib/contract/vpn-egress'
-import { feedCommits, feedGap } from '../../../lib/dashboard/feed-gap'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
+  commitsSince,
   EMPTY_COMMITS,
   EMPTY_GAP,
   type VersionGap,
@@ -117,20 +118,21 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
   }
 }
 
-// The exporter's release gap and gluetun's commits since its build are the
-// controller's feed reader's at `rust` (`network.outbound.feeds`,
-// lib/dashboard/feed-gap.ts); the banner is still read here, from Loki.
+// The exporter's release gap is the controller's feed reader's at `rust`
+// (`network.outbound.feeds`, lib/dashboard/feed-gap.ts); gluetun's banner and
+// the commits since it are its log and feed readers' (`network.outbound.gluetun.loki`).
 const FEEDS = 'network.outbound.feeds'
 
 /** The commit gluetun states in its startup banner, and master since it. */
 async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
-  if (container === '') return EMPTY_COMMITS
+  // At `rust` the controller reads the banner and the commits since it.
+  if (container === '' || controllerInput('network.outbound.gluetun.loki')) return EMPTY_COMMITS
   const banner = await ctx.loki.latest(
     `{container=${JSON.stringify(container)}} |= "Running version"`,
   )
   // `Running version latest built on 2026-07-29T…Z (commit b00279b) on Linux …`
   const commit = /\(commit ([0-9a-f]{7,40})\)/.exec(banner ?? '')?.[1] ?? null
-  return feedCommits(FEEDS, releases.gluetun.repo, commit, releases.gluetun.branch)
+  return commitsSince(releases.gluetun.repo, commit, releases.gluetun.branch)
 }
 
 // The controller fills each tunnel's state, uptime and daily history, and its

@@ -30,6 +30,7 @@ pub(super) enum Endpoint<'a> {
     ),
     AppLog(daedalus_queries::loki::apps::Query),
     Platform(daedalus_queries::loki::platform::Query),
+    Banner(daedalus_queries::loki::banner::Query),
     Bridge(daedalus_queries::loki::bridge::Query),
     Media(daedalus_queries::loki::media::Query, usize),
     Gaming(daedalus_queries::loki::gaming::Query, bool),
@@ -70,6 +71,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
     } else if matches!(
         endpoint,
         Endpoint::Platform(_)
+            | Endpoint::Banner(_)
             | Endpoint::AppLog(_)
             | Endpoint::Access(..)
             | Endpoint::ErrorCounts(..)
@@ -106,6 +108,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Access(q, r) => ("loki:3100", q.path(r)),
         Endpoint::AppLog(q) => ("loki:3100", q.path()),
         Endpoint::Platform(q) => ("loki:3100", q.path()),
+        Endpoint::Banner(q) => ("loki:3100", q.path()),
         Endpoint::Bridge(q) => ("loki:3100", q.path()),
         Endpoint::Media(q, i) => ("loki:3100", q.path(i)?),
         Endpoint::Gaming(q, joins) => ("loki:3100", q.path(joins)?),

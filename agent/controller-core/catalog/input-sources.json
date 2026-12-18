@@ -6,8 +6,10 @@
   "ai.consumers.open-webui": "modules+feed",
   "ai.gateway.feeds": "feed",
   "ai.gateway.ledger": "modules+feed",
+  "ai.gateway.searxng.loki": "metrics+feed",
   "ai.hermes-agent.feeds": "feed",
   "ai.hermes-agent.gateway": "modules",
+  "ai.providers.feeds": "feed",
   "communications.matrix.feeds": "feed",
   "communications.proton.feeds": "feed",
   "communications.relay.grafana": "services",
@@ -75,6 +77,7 @@
   "network.intercept.state": "services",
   "network.outbound.exits": "services",
   "network.outbound.feeds": "feed",
+  "network.outbound.gluetun.loki": "metrics+feed",
   "network.proxy.routes": "metrics+services",
   "network.proxy.traefik": "metrics+feed",
   "network.wireguard.feeds": "feed",
@@ -84,5 +87,8 @@
   "registry.images.catalog": "modules",
   "registry.images.version": "metrics+feed",
   "registry.packages.stats": "modules",
-  "registry.packages.version": "feed"
+  "registry.packages.version": "feed",
+  "system.claude.feeds": "feed",
+  "system.shotter.feeds": "feed",
+  "system.t3code.feeds": "feed"
 }
