@@ -576,10 +576,7 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
 
     // A refused table or an unreadable file keeps the table in force, and says so.
     for (bytes, error) in [
-        (
-            file(r#"{"apply":"rust"}"#),
-            "no Rust handler for apply",
-        ),
+        (file(r#"{"apply":"rust"}"#), "no Rust handler for apply"),
         (file(r#"{"identity.login":"rust"}"#), "stays legacy"),
         (Some(b"{".to_vec()), "site/dispatch.json is invalid"),
         (

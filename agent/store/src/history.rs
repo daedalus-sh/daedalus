@@ -6,8 +6,8 @@
 //! not satisfy that contract. Never run network code under this transaction.
 use super::*;
 pub mod follow;
-pub mod read;
 mod own;
+pub mod read;
 mod snapshot;
 pub use own::GameEntry;
 use rusqlite::params;

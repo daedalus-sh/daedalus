@@ -1,6 +1,7 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 mod access;
+mod compose;
 mod connectivity;
 pub(super) mod daily;
 mod deploy;
@@ -11,7 +12,6 @@ pub(in crate::service) mod games;
 mod infrastructure;
 pub(in crate::service) mod machine_writes;
 pub(super) mod machines;
-mod compose;
 mod mcp;
 mod module_page;
 pub(super) mod nodes;

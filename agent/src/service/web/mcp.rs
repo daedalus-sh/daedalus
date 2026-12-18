@@ -649,11 +649,10 @@ fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool 
 fn alike(a: &J, b: &J, path: &str, key: Option<&str>, keys: &[(&str, f64)], at: &mut Vec<String>) {
     let by = key.and_then(|k| keys.iter().find(|(m, _)| *m == k).map(|(_, by)| *by));
     match (a, b) {
-        (J::Num(x), J::Num(y)) if by.is_some() => {
-            if by.is_some_and(|by| (x - y).abs() > by) {
-                at.push(path.to_owned());
-            }
+        (J::Num(x), J::Num(y)) if by.is_some_and(|by| (x - y).abs() > by) => {
+            at.push(path.to_owned());
         }
+        (J::Num(_), J::Num(_)) if by.is_some() => {}
         (J::Arr(x), J::Arr(y)) if x.len() == y.len() => {
             for (i, (x, y)) in x.iter().zip(y).enumerate() {
                 alike(x, y, &format!("{path}/{i}"), None, keys, at);
