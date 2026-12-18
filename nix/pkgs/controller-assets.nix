@@ -1,7 +1,13 @@
-{ pkgs, root }:
+{
+  pkgs,
+  root,
+  # The module pages the browser bundle carries, by module id
+  # (nix/stacks/daedalus/module-pages.nix): the same the app's image has.
+  pages ? { },
+}:
 let
   inherit (pkgs) lib pnpm_11 nodejs_24;
-  src = lib.fileset.toSource {
+  files = lib.fileset.toSource {
     inherit root;
     fileset = lib.fileset.unions (
       map (file: root + "/${file}") [
@@ -16,6 +22,27 @@ let
       ]
     );
   };
+  # Each page folder at app/src/module-pages/<id>/, where the UI finds it
+  # (app/src/lib/modules/pages.ts), copied the way the image's context is.
+  src =
+    if pages == { } then
+      files
+    else
+      pkgs.runCommand "daedalus-controller-assets-src" { } ''
+        ${pkgs.bash}/bin/bash ${root + "/nix/stacks/daedalus/host/image-context.sh"} ${files} "$out" ${
+          lib.escapeShellArgs (
+            lib.mapAttrsToList (
+              id: dir:
+              "${id}=${
+                builtins.path {
+                  path = dir;
+                  name = "daedalus-page-${id}";
+                }
+              }"
+            ) pages
+          )
+        }
+      '';
 in
 pkgs.stdenvNoCC.mkDerivation (final: {
   pname = "daedalus-controller-assets";

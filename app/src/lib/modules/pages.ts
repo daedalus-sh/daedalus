@@ -212,6 +212,31 @@ export type TabPart<V> = {
 }
 
 /**
+ * The pages of a tab that run on this box. A module switched off (or absent)
+ * has no service to call, and the box declares only the calls its enabled
+ * modules bring (`fleet.daedalus.calls`), so its slice must not run.
+ */
+export function pagesOn<P extends PageFile>(
+  pages: readonly P[],
+  state: (module: string) => string,
+): P[] {
+  return pages.filter((p) => state(p.module) === 'on')
+}
+
+/**
+ * The parts a payload draws: the category's own, and the pages whose slices
+ * the server ran (`ModulePayload.pages`). A page of a module switched off is
+ * not drawn; with no list every part is.
+ */
+export function partsOf<V>(
+  parts: readonly TabPart<V>[],
+  pages: readonly string[] | undefined,
+): TabPart<V>[] {
+  if (pages === undefined) return [...parts]
+  return parts.filter((p) => p.yields === true || pages.includes(p.module))
+}
+
+/**
  * Which part a switch tab draws. The options of every part make the one
  * switch: a yielding part's first, in its order, then the rest in part order;
  * those `shown` hides are left out. The selected value picks its part (the

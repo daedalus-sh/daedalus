@@ -419,9 +419,12 @@ let
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
+  # The browser bundle the controller serves, with the module pages the
+  # app's image has: a page missing here is a tab that throws in the browser.
   assets = import ../../pkgs/controller-assets.nix {
     inherit pkgs;
     root = ../../..;
+    pages = import ./module-pages.nix { inherit lib config; };
   };
   frame = lib.optionalString (
     config.fleet.webApps ? grafana

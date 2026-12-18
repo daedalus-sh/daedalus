@@ -14,6 +14,7 @@ import {
   type PageView,
   pageKey,
   pagesByTab,
+  partsOf,
   switchOf,
   type TabPart,
 } from '../../lib/modules/pages'
@@ -47,7 +48,7 @@ const LOADERS = import.meta.glob<ViewsRecord>('../../modules/*/view/index.tsx', 
   import: 'views',
 })
 
-type TabProps = { tab: string; data: { tab: string } }
+type TabProps = { tab: string; data: { tab: string }; pages?: readonly string[] }
 
 // The tabs module pages draw (lib/modules/pages.ts), each module's section
 // its own lazy chunk. Found by file name, so a build whose modules bring no
@@ -120,8 +121,8 @@ function pagedView(
     const rest = categoryPart(kind, views?.[tab])
     const parts = rest === undefined ? sections : [rest, ...sections]
     return {
-      default: function PagedTab({ data }: TabProps) {
-        return <TabParts parts={parts} data={data} />
+      default: function PagedTab({ data, pages: on }: TabProps) {
+        return <TabParts parts={partsOf(parts, on)} data={data} />
       },
     }
   })
@@ -175,7 +176,13 @@ function TabParts({ parts, data }: { parts: readonly TabPart<PartView>[]; data: 
 }
 
 /** What a module's server function answers with, as the route holds it. */
-export type ModulePayload = { kind: string; data: { tab: string }; off?: true }
+export type ModulePayload = {
+  kind: string
+  data: { tab: string }
+  off?: true
+  /** The modules whose pages ran on the server: a page of one switched off is not drawn. */
+  pages?: string[]
+}
 
 export function ModuleBoards({
   payload,
@@ -189,7 +196,7 @@ export function ModuleBoards({
   const View = moduleView(payload.kind, payload.data.tab)
   return (
     <Suspense fallback={fallback}>
-      <View tab={payload.data.tab} data={payload.data} />
+      <View tab={payload.data.tab} data={payload.data} pages={payload.pages} />
     </Suspense>
   )
 }

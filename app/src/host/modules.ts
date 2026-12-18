@@ -14,6 +14,7 @@ import {
   type PageMeta,
   pageKey,
   pagesByTab,
+  pagesOn,
 } from '../lib/modules/pages'
 import { moduleById } from '../lib/modules/registry'
 import type { ModuleLoader } from '../lib/modules/tabs'
@@ -43,22 +44,31 @@ const pathOf = (id: string) => `../modules/${id}/data/index.ts`
  * only say "not answering" of a service that was told not to — and the page
  * draws the switch in their place (components/modules/boards.tsx).
  */
-export type ModulePayload = { kind: string; data: { tab: string }; off?: true }
+export type ModulePayload = {
+  kind: string
+  data: { tab: string }
+  off?: true
+  /** The modules whose pages ran: the browser draws those alone (lib/modules/pages.ts `partsOf`). */
+  pages?: string[]
+}
 
 /** One module, one tab, loaded with the capability set and nothing else. */
 export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<ModulePayload> {
-  const pages = PAGE_DATA.get(pageKey(id, tab)) ?? []
+  const paged = PAGE_DATA.get(pageKey(id, tab)) ?? []
   const thunk = LOADERS[pathOf(id)]
-  if (pages.length === 0 && thunk === undefined) throw new Error(`no data module for ${id}`)
+  if (paged.length === 0 && thunk === undefined) throw new Error(`no data module for ${id}`)
   const spec = moduleById(id)?.tabs.find((t) => t.id === tab)
   const nix = spec === undefined ? [] : nixModulesOf(spec)
   if (nix.length > 0 && !nix.some((n) => ctx.modules.state(n) === 'on')) {
     return { kind: id, data: { tab }, off: true }
   }
   const load = thunk === undefined ? undefined : await thunk()
-  if (pages.length === 0 && load !== undefined) return { kind: id, data: await load(tab, ctx) }
+  if (paged.length === 0 && load !== undefined) return { kind: id, data: await load(tab, ctx) }
 
-  // Composed: what the category still feeds, then each page's slice.
+  // Composed: what the category still feeds, then the slice of each page
+  // whose module is on. A page of a module switched off runs nothing: its
+  // calls are not declared on this box, and the browser does not draw it.
+  const pages = pagesOn(paged, ctx.modules.state)
   const { tab: _, ...rest } =
     load !== undefined && (load.covers?.(tab) ?? true) ? await load(tab, ctx) : { tab }
   const slices = await Promise.all(
@@ -67,7 +77,11 @@ export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<Mod
       fields: await loadSlice(p.module, await p.load(), ctx),
     })),
   )
-  return { kind: id, data: { ...mergeSlices([{ from: id, fields: rest }, ...slices]), tab } }
+  return {
+    kind: id,
+    data: { ...mergeSlices([{ from: id, fields: rest }, ...slices]), tab },
+    pages: slices.map((s) => s.from),
+  }
 }
 
 /**

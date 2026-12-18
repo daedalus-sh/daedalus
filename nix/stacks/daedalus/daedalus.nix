@@ -166,23 +166,14 @@ let
     );
   };
 
-  # A module's own page lives with its module (D19, wave 6.6.3): the engine's
-  # in nix/modules/<id>/page/ (or nix/stacks/<id>/page/), the host's in its
-  # config's modules/<id>/page/ (fleet.daedalus.modulePages, from lib.mkHost).
-  # The UI is built with the pages of the modules this box has, so each is
-  # copied into the context at app/src/module-pages/<id>/; with none, the
-  # context is the engine's files alone. Each page folder is copied into the
-  # store by itself, so the image is rebuilt when a page changes and never
-  # because something else in the config did.
-  pagesUnder =
-    root:
-    lib.mapAttrs (id: _: root + "/${id}/page") (
-      lib.filterAttrs (id: kind: kind == "directory" && builtins.pathExists (root + "/${id}/page")) (
-        builtins.readDir root
-      )
-    );
-  modulePages =
-    pagesUnder ../../modules // pagesUnder ../../stacks // config.fleet.daedalus.modulePages;
+  # A module's own page lives with its module (D19, wave 6.6.3; which ones:
+  # ./module-pages.nix). The UI is built with the pages of the modules this
+  # box has, so each is copied into the context at
+  # app/src/module-pages/<id>/; with none, the context is the engine's files
+  # alone. Each page folder is copied into the store by itself, so the image
+  # is rebuilt when a page changes and never because something else in the
+  # config did.
+  modulePages = import ./module-pages.nix { inherit lib config; };
   imageContext =
     if modulePages == { } then
       appContext

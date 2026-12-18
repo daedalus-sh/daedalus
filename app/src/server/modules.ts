@@ -23,7 +23,13 @@ import { adminFn, readFn } from './fn'
 // the loaders are behind `await import`, like every value the seam reaches.
 
 /** What one boards request answers: the module it is for, and its resolved tab's data — or `off` (host/modules.ts). */
-export type ModulePayload = { kind: string; data: { tab: string }; off?: true }
+export type ModulePayload = {
+  kind: string
+  data: { tab: string }
+  off?: true
+  /** The modules whose pages ran: the browser draws those alone. */
+  pages?: string[]
+}
 
 export const fetchModuleBoards = readFn
   .validator(

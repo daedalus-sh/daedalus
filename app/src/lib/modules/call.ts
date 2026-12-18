@@ -15,6 +15,30 @@ import { ControllerError } from '../../host/controller/wire'
 /** The reader's own wait on a service is ten seconds; a sign-in comes first. */
 const WAIT_MS = 12_000
 
+/**
+ * Calls in flight at once. The modules reader serves four connections and
+ * drops the fifth unanswered (agent/edge/src/listener.rs), and each call is
+ * its own connection: a tab whose pages ask for eight at once got null for
+ * whichever came after the first four. The rest wait their turn here.
+ */
+export const IN_FLIGHT = 4
+
+let running = 0
+const waiting: (() => void)[] = []
+
+async function slot<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= IN_FLIGHT) await new Promise<void>((go) => waiting.push(go))
+  else running += 1
+  try {
+    return await work()
+  } finally {
+    // The slot passes straight to the next in line, or is given back.
+    const next = waiting.shift()
+    if (next === undefined) running -= 1
+    else next()
+  }
+}
+
 export async function moduleCall(
   ctx: Pick<Ctx, 'controller'>,
   module: string,
@@ -22,10 +46,8 @@ export async function moduleCall(
   inputs: Record<string, string> = {},
 ): Promise<unknown> {
   try {
-    const { value } = await ctx.controller.call(
-      'modules.call',
-      { module, call, inputs },
-      { waitMs: WAIT_MS },
+    const { value } = await slot(() =>
+      ctx.controller.call('modules.call', { module, call, inputs }, { waitMs: WAIT_MS }),
     )
     return value
   } catch (e) {

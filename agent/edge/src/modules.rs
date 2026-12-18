@@ -217,10 +217,17 @@ fn binding(host: bool) -> io::Result<Binding> {
     })
 }
 
+/// Connections served at once; the next is dropped unanswered (listener.rs).
+/// Two clients share it: the app's module calls, at most four in flight
+/// (app/src/lib/modules/call.ts `IN_FLIGHT`), each its own connection, and
+/// the controller's tab reads, one per input, several at once when a tab is
+/// compared or filled. Four left a tab of eight calls with half of them null.
+const CAPACITY: usize = 8;
+
 pub(super) fn daemon(host: bool) -> io::Result<()> {
     let binding = std::sync::Arc::new(binding(host)?);
     let socket = if host { HOST_SOCKET } else { SOCKET };
-    super::listener::listen(socket, 4, Duration::from_secs(9), move |client| {
+    super::listener::listen(socket, CAPACITY, Duration::from_secs(9), move |client| {
         let binding = binding.clone();
         async move { serve(client, &binding).await }
     })

@@ -2,7 +2,16 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { nixModulesOf } from './manifest'
-import { inTabOrder, mergeSlices, type PageOption, pageFile, pagesByTab, switchOf } from './pages'
+import {
+  inTabOrder,
+  mergeSlices,
+  type PageOption,
+  pageFile,
+  pagesByTab,
+  pagesOn,
+  partsOf,
+  switchOf,
+} from './pages'
 import { moduleById } from './registry'
 
 const app = new URL('../../..', import.meta.url).pathname
@@ -217,5 +226,27 @@ describe('a switch tab', () => {
   it('refuses two pages offering one option', () => {
     const page = (module: string) => ({ module, View: module, options: [opt('x')] })
     expect(() => switchOf([page('a'), page('b')], {}, undefined)).toThrow(/offered by a and b/)
+  })
+})
+
+describe('a page of a module switched off', () => {
+  const page = (module: string) => ({ module, category: 'ai', tab: 'consumers' })
+  const state = (m: string) => (m === 'n8n' ? 'off' : m === 'gone' ? 'absent' : 'on')
+
+  it('does not run: its calls are not declared on the box', () => {
+    expect(pagesOn([page('open-webui'), page('n8n'), page('gone')], state)).toEqual([
+      page('open-webui'),
+    ])
+  })
+
+  it('is not drawn, while the category’s own part always is', () => {
+    const parts = [
+      { module: 'ai', View: 'ai', yields: true },
+      { module: 'open-webui', View: 'owui' },
+      { module: 'n8n', View: 'n8n' },
+    ]
+    expect(partsOf(parts, ['open-webui']).map((p) => p.module)).toEqual(['ai', 'open-webui'])
+    expect(partsOf(parts, []).map((p) => p.module)).toEqual(['ai'])
+    expect(partsOf(parts, undefined)).toEqual(parts)
   })
 })
