@@ -1,5 +1,6 @@
 import { and, eq, isNull, lt } from 'drizzle-orm'
 import { db } from '../../host/db'
+import { machinesAtController, machinesWrite } from '../../host/machines-door'
 import type { PairStore, TicketRow } from '../../host/pair'
 import { nodePairTickets, nodes, nodeTunnels } from '../../host/schema'
 import { enrollStore } from './enroll'
@@ -29,6 +30,19 @@ export const pairStore: PairStore = {
   },
 
   setFacts: async (id, f) => {
+    // Once the controller owns the machines, the row is its write
+    // (host/machines-door.ts).
+    if (machinesAtController()) {
+      await machinesWrite('pair_facts', {
+        id,
+        hostname: f.hostname,
+        os: f.os,
+        arch: f.arch,
+        version: f.version,
+        device: f.device,
+      })
+      return
+    }
     await db
       .update(nodes)
       .set({

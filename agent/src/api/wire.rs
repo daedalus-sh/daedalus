@@ -88,6 +88,9 @@ api_methods! {
     "apply.compare" => ApplyCompare(ApplyCompare): ApplyComparison,
     /// Commit site/nodes.json from the nodes table (wave 6.3.3).
     "nodes.write_file" => NodesWriteFile(NodesWriteFile): NodesFileWritten,
+    /// A write Node makes to a machine's row by itself, done on the
+    /// controller's registry once Rust owns the machines (wave 6.3.4).
+    "machines.write" => MachinesWrite(MachinesWrite): MachinesWritten,
     /// The site draft and who owns it (wave 6.5.3).
     "site.draft.read" => SiteDraftRead: SiteDraft,
     /// Replace or drop the draft at the revision the caller read.
@@ -890,6 +893,29 @@ pub struct NodesFileWritten {
     pub detail: String,
     /// The root helper's run (`root.follow`), when one was started.
     pub run: Option<String>,
+}
+
+/// `machines.write`: one of Node's own writes to a machine's row
+/// (controller/decisions/exec/door.rs `KINDS`), with the input its
+/// repository function takes, by the row's column names. Refused unless
+/// Rust owns the machines, unpaused.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "MachinesWriteParams"))]
+pub struct MachinesWrite {
+    pub kind: String,
+    #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
+    pub input: serde_json::Value,
+}
+
+/// What the repository function answers: the row a policy request
+/// wrote, the standing before an approval, else null.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MachinesWritten {
+    #[cfg_attr(test, ts(type = "unknown"))]
+    pub value: serde_json::Value,
 }
 
 /// Who owns the site draft (store crate `draft`): the app's setting
@@ -1858,6 +1884,12 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 sha256: "ab".repeat(32),
                 imported: Some("absent".into()),
                 released: None,
+            }),
+        ),
+        (
+            "machines.write",
+            v(&MachinesWritten {
+                value: serde_json::json!({"state": "revoked", "approved_at": "2026-12-01T00:00:00.000000+00:00", "approved_by": "admin", "revoked_at": "2026-12-02T00:00:00.000000+00:00"}),
             }),
         ),
         (

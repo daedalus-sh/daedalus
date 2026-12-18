@@ -144,6 +144,9 @@ export function requestLine<M extends keyof Methods>(id: number, m: M, p: Method
 
 const mode = oneOf<Mode>({ node: true, controller: true })
 const level = oneOf<TelemetryLevel>({ full: true, minimal: true, off: true })
+/** Any JSON: a value its caller decodes. */
+const anyValue: Decoder<unknown> = (v) => v
+
 const nodeState = oneOf({ pending: true, approved: true, revoked: true, unknown: true })
 const capability = oneOf<Capability>({
   'claude.remote_control': true,
@@ -458,6 +461,9 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
       run: nstr,
     }),
   ),
+  // What the repository function answers (exec/door.rs): any JSON, read by
+  // the function that asked for it (host/machines-door.ts).
+  'machines.write': reads<Methods['machines.write'][1]>()(obj({ value: anyValue })),
   'site.draft.read': reads<Methods['site.draft.read'][1]>()(
     obj({
       owner: draftOwner,

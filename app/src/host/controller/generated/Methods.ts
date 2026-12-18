@@ -18,6 +18,8 @@ import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
 import type { HelloOk } from './HelloOk'
 import type { HelloParams } from './HelloParams'
+import type { MachinesWriteParams } from './MachinesWriteParams'
+import type { MachinesWritten } from './MachinesWritten'
 import type { NodeClaudeOk } from './NodeClaudeOk'
 import type { NodeClaudeRosterOk } from './NodeClaudeRosterOk'
 import type { NodeClaudeSessionParams } from './NodeClaudeSessionParams'
@@ -99,6 +101,7 @@ export type Methods = {
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
   'apply.compare': [ApplyCompare, ApplyComparison]
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
+  'machines.write': [MachinesWriteParams, MachinesWritten]
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
   'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]

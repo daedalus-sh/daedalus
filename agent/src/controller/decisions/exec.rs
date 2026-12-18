@@ -372,6 +372,7 @@ pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> 
     Ok(settled)
 }
 
+pub mod door;
 pub mod mirror;
 pub mod routes;
 #[cfg(test)]

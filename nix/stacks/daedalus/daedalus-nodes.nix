@@ -266,6 +266,13 @@ in
       # machines, and the psql child that feeds the copy or hands it back
       # (the history mirror's TLS door).
       (lib.mkIf (machinesHanded && config.fleet.modules.app-db.enable && historyDb != null) {
+        # At `rust` the app writes no row of `nodes`: its own writes (a
+        # sighting, a policy request, device facts, a log-in's or a
+        # pairing's row) go to the controller's `machines.write`
+        # (app/src/host/machines-door.ts).
+        fleet.dashboard.machines-owner.env = lib.mkIf machinesRust {
+          DAEDALUS_MACHINES_OWNER = "rust";
+        };
         systemd.services.daedalus-controller = {
           wants = [ "daedalus-machines-writer.service" ];
           after = [ "daedalus-machines-writer.service" ];

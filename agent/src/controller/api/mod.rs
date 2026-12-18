@@ -79,6 +79,7 @@
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
+//! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
@@ -188,6 +189,61 @@ pub const ROOT_DETACH_WAIT: Duration = Duration::from_secs(30);
 /// (nix/stacks/daedalus/host/nodes-file.sh): `nodes.write_file`'s, and
 /// refused to `root.run`.
 pub const NODES_FILE_VERB: &str = "nodes-file";
+
+/// `machines.write` (wave 6.3.4, dormant): one of Node's own writes to a
+/// machine's row, on the controller's registry (decisions/exec/door.rs),
+/// then the journal into the `nodes` copy Node reads back. `unavailable`
+/// while the machines are not Rust's, or paused in a handoff: Node writes
+/// nothing then.
+fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiError> {
+    use crate::controller::decisions::exec::{door, mirror};
+    use daedalus_store::{ownership::Executor, Store};
+    use rand_core::{OsRng, RngCore};
+    if !door::KINDS.contains(&p.kind.as_str()) {
+        return Err(ApiError::new(
+            ErrorCode::BadRequest,
+            format!("`machines.write`: no kind `{}`", p.kind),
+        ));
+    }
+    let unavailable = |m: &str| ApiError::new(ErrorCode::Unavailable, m.to_owned());
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+        .ok_or_else(|| unavailable("the controller keeps no store"))?;
+    let failed = |e: anyhow::Error| {
+        tracing::warn!(error = %format!("{e:#}"), "a machine row not written");
+        ApiError::new(ErrorCode::Internal, format!("`machines.write`: {e:#}"))
+    };
+    let mut store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
+    let owner = store.machines_owner().map_err(failed)?;
+    let Some(owner) = owner.filter(|o| o.executor == Executor::Rust && !o.paused) else {
+        return Err(unavailable("Rust does not own the machines now"));
+    };
+    let mut key = [0u8; 16];
+    OsRng.fill_bytes(&mut key);
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
+    let call = door::Call {
+        fence: owner.fence(),
+        principal: "node",
+        key: &hex::encode(key),
+        now: &now,
+    };
+    let value = door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?;
+    // Node reads the copy straight after; the owner's loop catches up on
+    // what this could not push.
+    match mirror::Psql::from_env() {
+        Some(mut sql) => loop {
+            match mirror::push(&mut store, &mut sql, 256) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %format!("{e:#}"), "the nodes copy is behind a write");
+                    break;
+                }
+            }
+        },
+        None => tracing::warn!("no psql for the machines: the nodes copy is behind a write"),
+    }
+    Ok(wire::MachinesWritten { value })
+}
 
 /// What the `nodes-file` verb's last word says: `done` with `committed
 /// <commit>` or `unchanged`, `refused` with `stale: …` or another reason.
@@ -485,6 +541,10 @@ impl Api {
             R::NodesWriteFile(p) => {
                 self.has(Capability::NodesFile)?;
                 to_value(&self.nodes_write_file(p)?)
+            }
+            R::MachinesWrite(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&machines_write(p)?)
             }
             R::SiteDraftRead => {
                 self.has(Capability::SiteDraft)?;

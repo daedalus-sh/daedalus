@@ -1,6 +1,12 @@
 import { eq, lt, or } from 'drizzle-orm'
 import { db } from '../../host/db'
 import type { EnrollStore, NodeStanding } from '../../host/enroll'
+import {
+  machinesAtController,
+  machinesWrite,
+  standingOf as standingAnswered,
+  standingColumns,
+} from '../../host/machines-door'
 import { enrollCodes, nodes, nodeTunnels } from '../../host/schema'
 
 // The database under a Mac's log-in (host/enroll.ts): the node's standing,
@@ -26,8 +32,23 @@ async function standing(id: string): Promise<NodeStanding | null> {
 export const enrollStore: EnrollStore = {
   standing,
 
-  approve: async (r) =>
-    db.transaction(async (tx) => {
+  // Once the controller owns the machines, the node's row is its write;
+  // the tunnel and the code stay here (host/machines-door.ts).
+  approve: async (r) => {
+    if (machinesAtController()) {
+      return standingAnswered(
+        await machinesWrite('approve', {
+          id: r.id,
+          public_key: r.publicKey,
+          hostname: r.hostname,
+          os: r.os,
+          arch: r.arch,
+          agent_version: r.agentVersion,
+          by: r.by,
+        }),
+      )
+    }
+    return db.transaction(async (tx) => {
       const [n] = await tx.select().from(nodes).where(eq(nodes.id, r.id)).limit(1).for('update')
       const now = new Date()
       if (n !== undefined) {
@@ -53,9 +74,14 @@ export const enrollStore: EnrollStore = {
         approvedBy: r.by,
       })
       return null
-    }),
+    })
+  },
 
   restore: async (id, prior) => {
+    if (machinesAtController()) {
+      await machinesWrite('restore', { id, prior: prior === null ? null : standingColumns(prior) })
+      return
+    }
     if (prior === null) {
       await db.delete(nodes).where(eq(nodes.id, id))
       return

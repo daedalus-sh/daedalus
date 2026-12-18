@@ -5,6 +5,7 @@ import type { DecidedRow, NodeRead } from '../../host/controller/nodes'
 import { db } from '../../host/db'
 import { householdMacs } from '../../host/dhcp-hosts'
 import { fingerprintOf } from '../../host/enroll'
+import { machinesAtController, machinesWrite, observedColumns } from '../../host/machines-door'
 import { type NodePolicy, type NodeState, nodes } from '../../host/schema'
 import { type DeviceFacts, isLightOs, keptDeviceFacts } from '../agent/light'
 import type { NodeForFile } from '../nodes-file'
@@ -247,6 +248,12 @@ export async function writePolicyRequest(
   id: string,
   set: NodePolicy,
 ): Promise<{ id: string; hostname: string; policy: NodePolicy | null } | undefined> {
+  if (machinesAtController()) {
+    const row = await machinesWrite('policy_request', { id, set })
+    return row === null
+      ? undefined
+      : (row as { id: string; hostname: string; policy: NodePolicy | null })
+  }
   const [changed] = await db
     .update(nodes)
     .set(patched({ set, unset: [] }, byNode(id)))
@@ -329,6 +336,12 @@ export async function writeObserved(
   moved: readonly { id: string; facts: Partial<NodeRecord> }[],
 ): Promise<void> {
   if (moved.length === 0) return
+  if (machinesAtController()) {
+    await machinesWrite('observed', {
+      rows: moved.map((m) => ({ id: m.id, facts: observedColumns(m.facts) })),
+    })
+    return
+  }
   await db.transaction(async (tx) => {
     for (const m of moved) await tx.update(nodes).set(m.facts).where(eq(nodes.id, m.id))
   })
@@ -367,5 +380,9 @@ export async function fileRows() {
 
 /** Keep what a light node last said about itself (lib/agent/light.ts). */
 export async function writeDevice(id: string, device: DeviceFacts): Promise<void> {
+  if (machinesAtController()) {
+    await machinesWrite('device', { id, device })
+    return
+  }
   await db.update(nodes).set({ device }).where(eq(nodes.id, id))
 }

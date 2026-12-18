@@ -248,7 +248,9 @@ pub(super) fn macs_of(text: &str) -> HashSet<String> {
 pub(super) fn fingerprint(public_key: &str) -> String {
     let bytes: Vec<u8> = public_key
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map_while(|p| {
             let pair = std::str::from_utf8(p).ok()?;
             pair.bytes()
