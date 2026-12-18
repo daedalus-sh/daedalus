@@ -754,6 +754,7 @@ in
       "daedalus-boot-quiet"
       "daedalus-build@"
       "daedalus-claude-rc"
+      "daedalus-host-reader"
       "daedalus-image-snapshot"
       "daedalus-switch-quiet"
       "daedalus-system-snapshot"
@@ -921,7 +922,7 @@ in
         branch = lib.mkIf (rev != null) "main";
         containers = edgeContainers;
         pinnedIn = "agent/edge/Cargo.toml";
-        note = "The private service adapter moves with the engine.";
+        note = "The private service adapter moves with the engine, and with it the host readers (daedalus-host-reader, daedalus-modules-host), which run the same build.";
       };
     # The metrics reader dials Prometheus (prometheus:9090), Loki
     # (loki:3100) and Traefik's API (traefik:8080) and nothing else, so it
@@ -1239,6 +1240,9 @@ in
         after = keys;
       };
 
+    # Shown as every reader is: its log stream (viewer.units, above), a
+    # failure mails, and the daedalus-edge row is its version.
+    fleet.monitoredJobs.daedalus-host-reader = lib.mkIf hostReader { };
     systemd.services.daedalus-host-reader = lib.mkIf hostReader {
       description = "Daedalus host reader: Pi-hole's API and the router's version stamp, for the controller";
       wantedBy = [ "multi-user.target" ];

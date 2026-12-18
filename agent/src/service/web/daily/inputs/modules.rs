@@ -271,6 +271,36 @@ const HOUSE: &[&str] = &[
     "integrations",
 ];
 
+const SHELFMARK: &[&str] = &["jobs", "counts"];
+const QBITTORRENT: &[&str] = &[
+    "version",
+    "reachable",
+    "down",
+    "up",
+    "sessionDown",
+    "sessionUp",
+    "connection",
+    "freeBytes",
+    "transfers",
+    "counts",
+];
+const BAZARR: &[&str] = &["version", "wanted", "linked", "providers", "subgen"];
+const NZBGET: &[&str] = &[
+    "version",
+    "rate",
+    "remainingBytes",
+    "downloadedBytes",
+    "monthBytes",
+    "dayBytes",
+    "paused",
+    "standby",
+    "uptimeSeconds",
+    "downloadSeconds",
+    "freeBytes",
+    "servers",
+    "groups",
+];
+
 pub(in super::super) const SPECS: &[Spec] = &[
     Spec {
         id: "health.pantry.grocy",
@@ -515,6 +545,146 @@ pub(in super::super) const SPECS: &[Spec] = &[
         fill: |data, path| Box::pin(n8n(data, path)),
     },
     Spec {
+        id: "media.wanted.bazarr",
+        module: "media",
+        tab: "wanted",
+        tag: "WANTED_BAZARR",
+        fields: &[
+            "/bazarr/version",
+            "/bazarr/gap",
+            "/bazarr/wanted",
+            "/bazarr/linked",
+            "/bazarr/providers",
+            "/bazarr/subgen",
+        ],
+        source: "modules+feed",
+        // A subtitle can be found between the two reads.
+        moves: &[
+            ("/bazarr/wanted/episodes", 5.0),
+            ("/bazarr/wanted/movies", 3.0),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Bazarr,
+                "/bazarr",
+                BAZARR,
+                Some("bazarr"),
+            ))
+        },
+    },
+    Spec {
+        id: "media.downloaders.nzbget",
+        module: "media",
+        tab: "downloaders",
+        tag: "DOWNLOADS_NZBGET",
+        fields: &[
+            "/nzb/version",
+            "/nzb/gap",
+            "/nzb/rate",
+            "/nzb/remainingBytes",
+            "/nzb/downloadedBytes",
+            "/nzb/monthBytes",
+            "/nzb/dayBytes",
+            "/nzb/paused",
+            "/nzb/standby",
+            "/nzb/uptimeSeconds",
+            "/nzb/downloadSeconds",
+            "/nzb/freeBytes",
+            "/nzb/servers",
+            "/nzb/groups",
+        ],
+        source: "modules+feed",
+        // A download moves every second.
+        moves: &[
+            ("/nzb/rate", 5e7),
+            ("/nzb/remainingBytes", 5e8),
+            ("/nzb/downloadedBytes", 5e8),
+            ("/nzb/monthBytes", 5e8),
+            ("/nzb/dayBytes", 5e8),
+            ("/nzb/uptimeSeconds", 30.0),
+            ("/nzb/downloadSeconds", 30.0),
+            ("/nzb/freeBytes", 5e8),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Nzbget,
+                "/nzb",
+                NZBGET,
+                Some("nzbget"),
+            ))
+        },
+    },
+    Spec {
+        id: "media.downloaders.qbittorrent",
+        module: "media",
+        tab: "downloaders",
+        tag: "DOWNLOADS_QBITTORRENT",
+        fields: &[
+            "/qbt/version",
+            "/qbt/gap",
+            "/qbt/reachable",
+            "/qbt/down",
+            "/qbt/up",
+            "/qbt/sessionDown",
+            "/qbt/sessionUp",
+            "/qbt/connection",
+            "/qbt/freeBytes",
+            "/qbt/transfers",
+            "/qbt/counts",
+        ],
+        source: "modules+feed",
+        // Torrents move every second.
+        moves: &[
+            ("/qbt/down", 5e7),
+            ("/qbt/up", 5e7),
+            ("/qbt/sessionDown", 5e8),
+            ("/qbt/sessionUp", 5e8),
+            ("/qbt/freeBytes", 5e8),
+            ("/qbt/counts/leeching", 2.0),
+            ("/qbt/counts/seeding", 2.0),
+            ("/qbt/counts/stalled", 2.0),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Qbittorrent,
+                "/qbt",
+                QBITTORRENT,
+                Some("qbittorrent"),
+            ))
+        },
+    },
+    Spec {
+        id: "media.downloaders.shelfmark",
+        module: "media",
+        tab: "downloaders",
+        tag: "DOWNLOADS_SHELFMARK",
+        fields: &["/shelfmark/jobs", "/shelfmark/counts"],
+        source: "modules",
+        // A book can move on between the two reads.
+        moves: &[
+            ("/shelfmark/counts/downloading", 2.0),
+            ("/shelfmark/counts/queued", 2.0),
+            ("/shelfmark/counts/done", 2.0),
+        ],
+        // Its version is the image's, and stays the app's, as its gap.
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::Shelfmark,
+                "/shelfmark",
+                SHELFMARK,
+                None,
+            ))
+        },
+    },
+    Spec {
         id: "home.house.assistant",
         module: "home",
         tab: "house",
@@ -599,6 +769,11 @@ mod tests {
             (Read::Requests, SEERR, 4),
             (Read::N8n, N8N, 2),
             (Read::House, HOUSE, 2),
+            (Read::Bazarr, BAZARR, 5),
+            (Read::Nzbget, NZBGET, 3),
+            (Read::Shelfmark, SHELFMARK, 1),
+            (Read::Qbittorrent, QBITTORRENT, 0),
+            (Read::Qbittorrent, QBITTORRENT, 4),
         ] {
             let replies = vec![None; gets];
             let request = Request {

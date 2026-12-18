@@ -125,6 +125,11 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
       : null
   const qbtBase = tv ? hosts.service('qbittorrent') : null
   const nzbBase = tv ? hosts.service('nzbget') : null
+  // While the controller fills NZBGet's and Shelfmark's halves (the modules
+  // reader, over its own link into the VPN namespace), they are not read
+  // here: what a failed read gives, which the fills replace.
+  const nzb = tv && !controllerInput('media.downloaders.nzbget')
+  const shelf = books && !controllerInput('media.downloaders.shelfmark')
 
   const [
     qbt,
@@ -138,8 +143,8 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
     shelfmark,
   ] = await Promise.all([
     loadQbt(qbtBase, ctx),
-    tv ? getJson<{ result?: string }>(`${nzbBase}/jsonrpc/version`) : null,
-    tv
+    nzb ? getJson<{ result?: string }>(`${nzbBase}/jsonrpc/version`) : null,
+    nzb
       ? getJson<{
           result?: {
             DownloadRate?: number
@@ -156,7 +161,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
           }
         }>(`${nzbBase}/jsonrpc/status`)
       : null,
-    tv
+    nzb
       ? getJson<{ result?: { NZBName?: string; FileSizeMB?: number; RemainingSizeMB?: number }[] }>(
           `${nzbBase}/jsonrpc/listgroups`,
         )
@@ -177,7 +182,7 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
     // Keyed by state, then by job id — see stacks/shelfmark. The inner
     // records are loosely typed on purpose: the fields vary by state and
     // only the title and progress are ever present.
-    books
+    shelf
       ? getJson<Record<string, Record<string, { title?: string; progress?: number }>>>(
           `${hosts.service('shelfmark')}/api/status`,
         )
@@ -344,7 +349,10 @@ async function loadQbt(base: string | null, ctx: Ctx): Promise<Omit<DownloadsDat
     counts: { leeching: 0, seeding: 0, stalled: 0, errored: 0 },
   }
 
-  if (base === null) return empty
+  // While the controller owns qBittorrent's half (the modules reader logs in
+  // over its own link into the VPN namespace), there is no login here: what
+  // a refused one gives, which its fill replaces, gap included.
+  if (base === null || controllerInput('media.downloaders.qbittorrent')) return empty
   const cookie = await qbtCookie(base, ctx)
   if (cookie === null) return empty
   const h = { headers: { Cookie: cookie } }

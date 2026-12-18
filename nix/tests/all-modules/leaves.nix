@@ -72,6 +72,10 @@
         "health.pantry.grocy" = "both";
         "home.tools.stirling" = "both";
         "media.downloaders.metube" = "both";
+        "media.wanted.bazarr" = "both";
+        "media.downloaders.nzbget" = "both";
+        "media.downloaders.shelfmark" = "both";
+        "media.downloaders.qbittorrent" = "both";
         "media.wanted.seerr" = "both";
         "ai.consumers.n8n" = "both";
         "home.house.assistant" = "both";

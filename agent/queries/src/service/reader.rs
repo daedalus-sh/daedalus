@@ -44,6 +44,7 @@ pub enum Service {
     Seerr,
     N8n,
     HomeAssistant,
+    Qbittorrent,
 }
 
 /// How a service takes its credential: the one header the reader sends
@@ -62,9 +63,17 @@ pub enum Auth {
     MediaBrowser,
     /// Nextcloud's `nc-token: <key>`, with `ocs-apirequest: true`.
     NextcloudToken,
+    /// qBittorrent's session: the key is `user:password` base64-encoded,
+    /// posted once per read to its login (`SESSION_LOGIN`, the registry's
+    /// `qbittorrent.session.v1` adapter), and the `SID` cookie it hands back
+    /// is the `cookie` of the read's GETs. Nothing else is ever posted.
+    Session,
 }
 
-pub const SERVICES: [Service; 16] = [
+/// The one write a read makes: qBittorrent's login, which answers a cookie.
+pub const SESSION_LOGIN: &str = "/api/v2/auth/login";
+
+pub const SERVICES: [Service; 17] = [
     Service::Grocy,
     Service::StirlingPdf,
     Service::Metube,
@@ -81,6 +90,7 @@ pub const SERVICES: [Service; 16] = [
     Service::Seerr,
     Service::N8n,
     Service::HomeAssistant,
+    Service::Qbittorrent,
 ];
 
 impl Service {
@@ -102,6 +112,7 @@ impl Service {
             Self::Seerr => "seerr",
             Self::N8n => "n8n",
             Self::HomeAssistant => "home-assistant",
+            Self::Qbittorrent => "qbittorrent",
         }
     }
     pub fn parse(id: &str) -> Option<Self> {
@@ -117,6 +128,7 @@ impl Service {
             Self::CalibreWeb => Auth::Basic,
             Self::Jellyfin => Auth::MediaBrowser,
             Self::Nextcloud => Auth::NextcloudToken,
+            Self::Qbittorrent => Auth::Session,
             Self::StirlingPdf
             | Self::Metube
             | Self::GetbasedRag
@@ -180,9 +192,12 @@ pub enum Read {
     N8n,
     /// Home › House: Home Assistant's states and config (`home/data/index.ts`).
     House,
+    /// Media › Downloads: qBittorrent behind one login
+    /// (`media/data/downloaders.ts`, loadQbt).
+    Qbittorrent,
 }
 
-pub const READS: [Read; 15] = [
+pub const READS: [Read; 16] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -198,6 +213,7 @@ pub const READS: [Read; 15] = [
     Read::Requests,
     Read::N8n,
     Read::House,
+    Read::Qbittorrent,
 ];
 
 const GROCY: &str = "health.pantry.grocy.v1";
@@ -256,6 +272,13 @@ const BAZARR: [Get; 5] = [
     get(Service::Bazarr, BAZARR_OP, "/api/movies/wanted"),
     get(Service::Bazarr, BAZARR_OP, "/api/providers"),
     get(Service::Subgen, "media.subtitles.subgen.v1", "/status"),
+];
+const QBT_OP: &str = "media.downloads.qbittorrent.v1";
+const QBITTORRENT: [Get; 4] = [
+    get(Service::Qbittorrent, QBT_OP, "/api/v2/app/version"),
+    get(Service::Qbittorrent, QBT_OP, "/api/v2/torrents/info"),
+    get(Service::Qbittorrent, QBT_OP, "/api/v2/transfer/info"),
+    get(Service::Qbittorrent, QBT_OP, "/api/v2/sync/maindata"),
 ];
 const NZB: &str = "media.downloads.nzbget.v1";
 const NZBGET: [Get; 3] = [
@@ -371,6 +394,17 @@ impl Read {
             Self::Requests => &REQUESTS,
             Self::N8n => &N8N,
             Self::House => &HOUSE,
+            Self::Qbittorrent => &QBITTORRENT,
+        }
+    }
+
+    /// The service whose login opens the read (`Auth::Session`): its GETs are
+    /// made only once it hands out a session, and when it does not, the read
+    /// is projected from no replies at all.
+    pub const fn session(self) -> Option<Service> {
+        match self {
+            Self::Qbittorrent => Some(Service::Qbittorrent),
+            _ => None,
         }
     }
 
@@ -459,6 +493,10 @@ impl Read {
                 r(0),
             ),
             Self::House => home::assistant(r(0), r(1)),
+            // No replies: the login handed out no session (`session`).
+            Self::Qbittorrent => downloads::qbittorrent(
+                (replies.len() == QBITTORRENT.len()).then(|| std::array::from_fn(r)),
+            ),
         };
         let reply = projected.unwrap_or(Value::Null);
         match serde_json::to_vec(&reply) {
@@ -490,7 +528,12 @@ mod tests {
                     registered.inputs.is_empty() || g.path == N8N_EXECUTIONS,
                     "{read:?}: typed inputs"
                 );
-                assert!(registered.adapter.is_none(), "{read:?}: an adapter");
+                assert!(
+                    registered.adapter.is_none()
+                        || (read.session().is_some()
+                            && registered.adapter == Some("qbittorrent.session.v1")),
+                    "{read:?}: an adapter"
+                );
                 assert!(
                     matches!(registered.binding, Binding::Web | Binding::Service)
                         || (read == Read::House && registered.binding == Binding::Host),

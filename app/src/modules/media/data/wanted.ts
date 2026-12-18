@@ -445,18 +445,25 @@ export type BazarrData = {
 export async function loadBazarr(ctx: Ctx): Promise<BazarrData> {
   const h = { headers: { 'X-API-KEY': ctx.secret('BAZARR_API_KEY') } }
   const base = `${ctx.hosts.service('bazarr')}/api`
+  // While the controller owns Bazarr's half, nothing is read here: what a
+  // failed read gives, which its fill replaces, gap included.
+  const owned = controllerInput('media.wanted.bazarr')
 
   const [status, eps, movies, providers, subgen] = await Promise.all([
-    getJson<{
-      data?: { bazarr_version?: string; sonarr_version?: string; radarr_version?: string }
-    }>(`${base}/system/status`, h),
-    getJson<{ total?: number }>(`${base}/episodes/wanted`, h),
-    getJson<{ total?: number }>(`${base}/movies/wanted`, h),
-    getJson<{ data?: { name?: string; status?: string; retry?: string }[] }>(
-      `${base}/providers`,
-      h,
-    ),
-    getJson<{ version?: string }>(`${ctx.hosts.service('subgen')}/status`),
+    owned
+      ? null
+      : getJson<{
+          data?: { bazarr_version?: string; sonarr_version?: string; radarr_version?: string }
+        }>(`${base}/system/status`, h),
+    owned ? null : getJson<{ total?: number }>(`${base}/episodes/wanted`, h),
+    owned ? null : getJson<{ total?: number }>(`${base}/movies/wanted`, h),
+    owned
+      ? null
+      : getJson<{ data?: { name?: string; status?: string; retry?: string }[] }>(
+          `${base}/providers`,
+          h,
+        ),
+    owned ? null : getJson<{ version?: string }>(`${ctx.hosts.service('subgen')}/status`),
   ])
 
   const version = status?.data?.bazarr_version ?? null

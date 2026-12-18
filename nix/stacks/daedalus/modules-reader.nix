@@ -94,6 +94,35 @@ let
       keys = [ "HASS_API_KEY" ];
       onHost = true;
     };
+    # Tenants of a VPN exit's namespace: dialled at the exit's end of this
+    # reader's private link to it (`exitTenant`, below).
+    bazarr = {
+      module = "tv";
+      keys = [ "BAZARR_API_KEY" ];
+      exit = true;
+    };
+    subgen = {
+      module = "tv";
+      exit = true;
+    };
+    nzbget = {
+      module = "tv";
+      exit = true;
+    };
+    shelfmark = {
+      module = "shelfmark";
+      exit = true;
+    };
+    # Behind a login: the user and password, as Basic's encoding, which the
+    # reader posts to its login alone (reader.rs `Auth::Session`).
+    qbittorrent = {
+      module = "tv";
+      keys = [
+        "QBT_USER"
+        "QBT_PASS"
+      ];
+      exit = true;
+    };
   };
   svc =
     name:
@@ -102,6 +131,7 @@ let
       published = false;
       pin = null;
       onHost = false;
+      exit = false;
     }
     // serviceTable.${name};
   # Each input: its tag and the service it reads.
@@ -154,9 +184,53 @@ let
       tag = "HOUSE_ASSISTANT";
       service = "home-assistant";
     };
+    # Bazarr's read asks Subgen too: unbound, its GET reads as unanswered.
+    "media.wanted.bazarr" = {
+      tag = "WANTED_BAZARR";
+      service = "bazarr";
+      also = [ "subgen" ];
+    };
+    "media.downloaders.nzbget" = {
+      tag = "DOWNLOADS_NZBGET";
+      service = "nzbget";
+    };
+    "media.downloaders.shelfmark" = {
+      tag = "DOWNLOADS_SHELFMARK";
+      service = "shelfmark";
+    };
+    "media.downloaders.qbittorrent" = {
+      tag = "DOWNLOADS_QBITTORRENT";
+      service = "qbittorrent";
+    };
   };
   web = service: config.fleet.webApps.${service};
   isolated = service: (web service).isolated or false;
+  # A VPN tenant: the exit whose namespace it listens in, when it names this
+  # reader among its readers, and that exit's private link to this reader
+  # (platform/lib/exit-links.nix, `fleet.privateExitLinks`), at whose exit
+  # end it is dialled. Read from the listeners and the links, never from
+  # the network plan, which this module's own runs feed.
+  exitTenant =
+    service:
+    let
+      listeners = config.fleet.services.exitListeners;
+      exits = lib.filter (
+        exit: lib.any (t: t.name == service && builtins.elem "daedalus-modules" t.readers) listeners.${exit}
+      ) (builtins.attrNames listeners);
+      exit = lib.head exits;
+      links = lib.filter (
+        b:
+        config.fleet.privateExitLinks.${b}.reader == "daedalus-modules"
+        && config.fleet.privateExitLinks.${b}.owner == exit
+      ) (builtins.attrNames config.fleet.privateExitLinks);
+      tenant = lib.findFirst (t: t.name == service) null listeners.${exit};
+    in
+    if exits == [ ] || links == [ ] then
+      null
+    else
+      {
+        address = "${config.fleet.allocations.peer (lib.head links) "exit"}:${toString tenant.port}";
+      };
   # A host service's port: the one its web app is dialled at through
   # `host.containers.internal`, which the host instance dials on the loopback.
   hostPort =
@@ -184,23 +258,34 @@ let
       s = svc name;
     in
     (config.fleet.modules.${s.module}.enable or false)
-    && config.fleet.webApps ? ${name}
     && (
-      if s.onHost then
-        hostPort name != null
+      if s.exit then
+        exitTenant name != null
       else
-        (web name).serviceName != null && (!(isolated name) || s.pin != null)
+        config.fleet.webApps ? ${name}
+        && (
+          if s.onHost then
+            hostPort name != null
+          else
+            (web name).serviceName != null && (!(isolated name) || s.pin != null)
+        )
     )
     && (s.keys == [ ] || config.sops.secrets ? daedalus-service-keys);
   read = builtins.filter reachable active;
   onHost = input: (svc reads.${input}.service).onHost;
   # The container's services, and the host instance's.
-  services = lib.unique (map (input: reads.${input}.service) (lib.filter (i: !(onHost i)) read));
+  readServices =
+    input:
+    [ reads.${input}.service ]
+    ++ lib.filter (name: (svc name).exit && exitTenant name != null) (reads.${input}.also or [ ]);
+  services = lib.unique (lib.concatMap readServices (lib.filter (i: !(onHost i)) read));
+  # The bridged ones: a VPN tenant is reached over its exit's link instead.
+  bridged = lib.filter (name: !(svc name).exit) services;
   hostServices = lib.unique (map (input: reads.${input}.service) (lib.filter onHost read));
   keyed = builtins.filter (name: (svc name).keys != [ ]) services;
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
-  bridges = lib.unique (map bridge services);
-  pairs = builtins.filter isolated services;
+  bridges = lib.unique (map bridge bridged);
+  pairs = builtins.filter isolated bridged;
   on = services != [ ];
   hostOn = hostServices != [ ];
   hostDir = "/run/daedalus-modules-host";
@@ -289,7 +374,7 @@ in
           [ { daedalus-modules.attachments = bridges; } ]
           ++ map (service: {
             ${(web service).serviceName}.attachments = lib.mkAfter [ (bridge service) ];
-          }) services
+          }) bridged
         );
         virtualisation.oci-containers.containers.daedalus-modules = mkRootlessContainer {
           user = "${toString uid}:${toString uid}";
@@ -300,8 +385,11 @@ in
             DAEDALUS_MODULES_PEER_UID = "0";
             DAEDALUS_MODULES_SERVICES = lib.concatMapStringsSep "," (
               service:
-              "${service}=${(web service).serviceName}:${toString (web service).port}"
-              + lib.optionalString (svc service).published "@${(web service).hostname}"
+              if (svc service).exit then
+                "${service}=${(exitTenant service).address}"
+              else
+                "${service}=${(web service).serviceName}:${toString (web service).port}"
+                + lib.optionalString (svc service).published "@${(web service).hostname}"
             ) services;
           };
           volumes = [
@@ -419,6 +507,11 @@ in
             }
           ]
         );
+        # Shown as every reader is: its log stream, a failure mails, and the
+        # daedalus-edge row is its version (the same build; its note names
+        # this unit).
+        fleet.daedalus.viewer.units = [ "daedalus-modules-host" ];
+        fleet.monitoredJobs.daedalus-modules-host = { };
       })
     ]
   );

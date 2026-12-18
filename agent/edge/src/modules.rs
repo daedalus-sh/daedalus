@@ -104,7 +104,11 @@ fn services(
         if !(if loopback {
             name == "127.0.0.1"
         } else {
+            // Or a VPN exit's end of its private link: a private address.
             label(name)
+                || name
+                    .parse::<std::net::Ipv4Addr>()
+                    .is_ok_and(|a| a.is_private() && a.to_string() == name)
         }) || !port.parse::<u16>().is_ok_and(|p| p > 0)
             || port.starts_with('0')
             || host.is_some_and(|h| !hostname(h))
@@ -200,6 +204,31 @@ async fn serve(client: UnixStream, binding: &Binding) -> io::Result<()> {
 /// for (`Read::follow`, at most `ROUNDS`), then the projection.
 async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
     let read: Read = request.read;
+    // A read behind a login: the session's cookie becomes the service's key
+    // for this read's GETs, and without one no GET is made.
+    let opened;
+    let binding = match read.session() {
+        None => binding,
+        Some(service) => {
+            let bound = binding.services.get(service.id());
+            let Some(cookie) = (match bound {
+                Some(bound) => login(bound).await,
+                None => None,
+            }) else {
+                return read.project(request, &[]);
+            };
+            let mut services = binding.services.clone();
+            if let Some(b) = services.get_mut(service.id()) {
+                b.key = Some(cookie);
+            }
+            opened = Binding {
+                peer: binding.peer,
+                host: binding.host,
+                services,
+            };
+            &opened
+        }
+    };
     let fixed = read.gets().iter().map(|g| (g.service, g.path.to_owned()));
     let mut replies = futures_join(fixed.collect(), binding).await;
     for _ in 0..ROUNDS {
@@ -257,6 +286,8 @@ fn credential(auth: Auth, key: Option<&str>) -> Option<Vec<(HeaderName, HeaderVa
         (Auth::Header(name), Some(k)) => vec![header(name, k.to_owned())?],
         (Auth::Bearer, Some(k)) => vec![header("authorization", format!("Bearer {k}"))?],
         (Auth::Basic, Some(k)) => vec![header("authorization", format!("Basic {k}"))?],
+        // The session's cookie, put in place of the key by `answer`.
+        (Auth::Session, Some(k)) => vec![header("cookie", k.to_owned())?],
         (Auth::MediaBrowser, Some(k)) => vec![header(
             "authorization",
             format!("MediaBrowser Token=\"{k}\""),
@@ -278,6 +309,100 @@ const ANSWER: Duration = Duration::from_secs(6);
 
 async fn fetch(service: Service, bound: &Bound, path: &str) -> Option<Bytes> {
     let headers = credential(service.auth(), bound.key.as_deref())?;
+    let socket = connect(bound).await?;
+    let host = bound.host.as_deref().unwrap_or(&bound.address);
+    timeout(ANSWER, get(socket, host, path, &headers))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Standard base64, padded: the session key (`user:password`).
+fn unbase64(text: &str) -> Option<Vec<u8>> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes = text.as_bytes();
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for (n, chunk) in bytes.chunks(4).enumerate() {
+        let last = n == bytes.len() / 4 - 1;
+        let pad = chunk.iter().rev().take_while(|&&b| b == b'=').count();
+        if pad > 2 || (pad > 0 && !last) {
+            return None;
+        }
+        let mut v = 0u32;
+        for &b in &chunk[..4 - pad] {
+            v = v << 6 | ALPHABET.iter().position(|&a| a == b)? as u32;
+        }
+        v <<= 6 * pad as u32;
+        out.extend_from_slice(&v.to_be_bytes()[1..4 - pad]);
+    }
+    Some(out)
+}
+
+/// qBittorrent's login (`Auth::Session`): one form POST of the user and
+/// password the key encodes, answered with the session cookie, `SID=…`.
+/// Any other answer, a refused password among them (qBittorrent says
+/// `Fails.` with no cookie), is no session.
+async fn login(bound: &Bound) -> Option<String> {
+    let key = String::from_utf8(unbase64(bound.key.as_deref()?)?).ok()?;
+    let (user, password) = key.split_once(':')?;
+    let body = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("username", user)
+        .append_pair("password", password)
+        .finish();
+    let socket = connect(bound).await?;
+    let host = bound.host.as_deref().unwrap_or(&bound.address);
+    timeout(ANSWER, post_login(socket, host, body))
+        .await
+        .ok()
+        .flatten()
+}
+
+async fn post_login(socket: TcpStream, host: &str, body: String) -> Option<String> {
+    let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
+        .max_buf_size(16384)
+        .handshake(TokioIo::new(socket))
+        .await
+        .ok()?;
+    let request = HttpRequest::post(daedalus_queries::service::reader::SESSION_LOGIN)
+        .header("host", host)
+        .header("connection", "close")
+        .header("content-type", "application/x-www-form-urlencoded")
+        // qBittorrent refuses a login whose referer is not its own host.
+        .header("referer", format!("http://{host}"))
+        .body(http_body_util::Full::new(Bytes::from(body)))
+        .ok()?;
+    let read = async {
+        let response = sender.send_request(request).await.ok()?;
+        if response.status() != StatusCode::OK {
+            return None;
+        }
+        let cookie = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .map(|v| v.split(';').next().unwrap_or_default().trim())
+            .find(|c| c.starts_with("SID="))?;
+        let value = &cookie["SID=".len()..];
+        (!value.is_empty()
+            && cookie.len() <= 256
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/=_-.".contains(&b)))
+        .then(|| cookie.to_owned())
+    };
+    tokio::pin!(read);
+    tokio::select! {
+        result = &mut read => result,
+        result = connection => { result.ok()?; read.await }
+    }
+}
+
+/// The connection to a bound service, on the growing ladder.
+async fn connect(bound: &Bound) -> Option<TcpStream> {
     let mut socket = None;
     for ms in CONNECT {
         match timeout(
@@ -295,11 +420,7 @@ async fn fetch(service: Service, bound: &Bound, path: &str) -> Option<Bytes> {
             Err(_) => continue,
         }
     }
-    let host = bound.host.as_deref().unwrap_or(&bound.address);
-    timeout(ANSWER, get(socket?, host, path, &headers))
-        .await
-        .ok()
-        .flatten()
+    socket
 }
 
 async fn get(
@@ -380,6 +501,100 @@ mod tests {
         }
     }
 
+    /// Answers a login with a session cookie when `accept`, `Fails.` with
+    /// none otherwise, and any GET with `{}`; sends back each request, its
+    /// body included.
+    async fn session_upstream(
+        listener: TcpListener,
+        accept: bool,
+        requests: tokio::sync::mpsc::UnboundedSender<String>,
+    ) {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let requests = requests.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    let Ok(b) = socket.read_u8().await else {
+                        return;
+                    };
+                    head.push(b);
+                }
+                let head = String::from_utf8(head).unwrap();
+                let length = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length: "))
+                    .map_or(0, |n| n.trim().parse().unwrap());
+                let mut body = vec![0; length];
+                socket.read_exact(&mut body).await.unwrap();
+                let post = head.starts_with("POST ");
+                let _ = requests.send(head + &String::from_utf8(body).unwrap());
+                let (cookie, answer): (&str, &[u8]) = match (post, accept) {
+                    (true, true) => ("set-cookie: SID=abc123; HttpOnly; path=/\r\n", b"Ok."),
+                    (true, false) => ("", b"Fails."),
+                    (false, _) => ("", b"{}"),
+                };
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\n{cookie}content-length: {}\r\nconnection: close\r\n\r\n",
+                            answer.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+                let _ = socket.write_all(answer).await;
+            });
+        }
+    }
+
+    /// qBittorrent: one login with the user and password the key encodes,
+    /// then the four GETs with its cookie; a refused login reads nothing more.
+    #[tokio::test]
+    async fn a_session_read_logs_in_once_and_sends_its_cookie() {
+        for accept in [true, false] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let server = tokio::spawn(session_upstream(listener, accept, tx));
+            let mut binding = bound(&address);
+            binding.services.get_mut("qbittorrent").unwrap().key = Some("YWRtaW46cCZzcyB3".into());
+            let reply: serde_json::Value =
+                serde_json::from_slice(&exchange(&binding, Read::Qbittorrent).await).unwrap();
+            let login = rx.recv().await.unwrap();
+            assert!(
+                login.starts_with("POST /api/v2/auth/login HTTP/1.1\r\n"),
+                "{login}"
+            );
+            assert!(login.contains(&format!("referer: http://{address}\r\n")));
+            assert!(login.contains("content-type: application/x-www-form-urlencoded\r\n"));
+            assert!(
+                login.ends_with("\r\n\r\nusername=admin&password=p%26ss+w"),
+                "{login}"
+            );
+            if accept {
+                for _ in 0..4 {
+                    let get = rx.recv().await.unwrap();
+                    assert!(get.starts_with("GET /api/v2/"), "{get}");
+                    assert!(get.contains("cookie: SID=abc123\r\n"), "{get}");
+                    assert!(!get.contains("authorization"));
+                }
+                assert_eq!(reply["data"]["reachable"], true);
+            } else {
+                assert_eq!(reply["data"]["reachable"], false);
+            }
+            assert!(rx.try_recv().is_err());
+            server.abort();
+        }
+        assert_eq!(unbase64("YWRtaW46cCZzcyB3").unwrap(), b"admin:p&ss w");
+        assert_eq!(unbase64("YQ==").unwrap(), b"a");
+        for bad in ["", "YQ=", "Y===", "YQ==YQ==", "Y!==", "YWJj\n"] {
+            assert_eq!(unbase64(bad), None, "{bad:?}");
+        }
+    }
+
     fn own_uid() -> u32 {
         use std::os::unix::fs::MetadataExt;
         std::fs::metadata("/proc/self").unwrap().uid()
@@ -452,6 +667,10 @@ mod tests {
         let server = tokio::spawn(upstream(listener, b"{}", tx));
         let binding = bound(&address);
         for read in READS {
+            // A session read logs in first: its own test, below.
+            if read.session().is_some() {
+                continue;
+            }
             let one = Binding {
                 host: read.on_host(),
                 ..bound(&address)
@@ -479,6 +698,7 @@ mod tests {
                     Auth::Bearer | Auth::Basic | Auth::MediaBrowser => {
                         vec!["host", "connection", "authorization"]
                     }
+                    Auth::Session => vec!["host", "connection", "cookie"],
                 };
                 assert_eq!(names, expected, "{read:?} {g:?}: {head}");
                 for name in &names {
@@ -625,6 +845,18 @@ mod tests {
             "grocy=grocy:80,grocy=grocy:81",
             "grocy=grocy:80@bad host",
             "grocy=user@grocy:80",
+        ] {
+            assert_eq!(services(bad, false), None, "{bad}");
+        }
+        // A VPN tenant, at its exit's end of the private link.
+        assert_eq!(
+            services("bazarr=10.89.239.2:6767", false).unwrap()["bazarr"],
+            ("10.89.239.2:6767".into(), None)
+        );
+        for bad in [
+            "bazarr=8.8.8.8:6767",
+            "bazarr=127.0.0.1:6767",
+            "bazarr=10.089.239.2:6767",
         ] {
             assert_eq!(services(bad, false), None, "{bad}");
         }
