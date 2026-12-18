@@ -30,6 +30,13 @@ const h = vi.hoisted(() => ({
   builds: [] as { app: string; actor: string }[],
   cancels: [] as { app: string; id: string; actor: string }[],
   healthReads: 0,
+  taught: [] as unknown[][],
+}))
+
+vi.mock('../../core/aoe/catalogue', () => ({
+  teach: async (...args: unknown[]) => {
+    h.taught.push(args)
+  },
 }))
 
 vi.mock('./tokens', () => ({
@@ -72,6 +79,7 @@ beforeEach(() => {
   h.builds = []
   h.cancels = []
   h.healthReads = 0
+  h.taught = []
 })
 
 afterEach(() => {
@@ -404,5 +412,41 @@ describe('the controller answering a tool itself (waves 6.9.2–6.9.3)', () => {
     expect((await runOnControllerSocket(() => asked(WRITE_TOKEN, 'nonce'))).status).toBe(400)
     expect(h.builds).toEqual([])
     expect(h.stamps).toEqual([])
+  })
+})
+
+describe('aoe.name, the one write on /mcp/aoe', () => {
+  const name = async (token: string) => {
+    const { handleMcpRequest } = await import('./http')
+    const { buildAoeServer } = await import('./aoe')
+    const res = await handleMcpRequest(
+      new Request('http://app-daedalus:3000/mcp/aoe', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(callTool('aoe.name', { kind: 'tech', id: 906, name: 'Thing' })),
+      }),
+      buildAoeServer,
+    )
+    return toolText(await res.json())
+  }
+
+  it('refuses a read token before saving anything', async () => {
+    expect(await name(READ_TOKEN)).toEqual({
+      text: 'aoe.name needs a write token; this token is read-only, so nothing was done.',
+      isError: true,
+    })
+    expect(h.taught).toEqual([])
+  })
+
+  it('saves with a write token', async () => {
+    expect(await name(WRITE_TOKEN)).toEqual({
+      text: JSON.stringify({ saved: { 'tech 906': 'Thing' } }),
+      isError: false,
+    })
+    expect(h.taught).toEqual([['tech', 906, 'Thing']])
   })
 })

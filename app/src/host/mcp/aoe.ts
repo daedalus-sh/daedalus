@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { VIEWS } from '../../core/aoe/assist'
 import { NAME_KINDS } from '../../lib/aoe/analysis'
+import { scopeRefusal } from '../../lib/mcp'
+import type { McpIdentity } from './tokens'
 
 // The Age of Empires II tools, as their own MCP server at /mcp/aoe: like
 // League's (host/mcp/league.ts), a game assistant is granted this one and
@@ -57,7 +59,7 @@ function reply(data: unknown, shot: Shot | null = null): ToolResult {
 
 const assist = () => import('../../core/aoe/assist')
 
-export function buildAoeServer(): McpServer {
+export function buildAoeServer(identity: McpIdentity): McpServer {
   const server = new McpServer({ name: 'aoe', version: '1' }, { instructions: INSTRUCTIONS })
 
   server.registerTool(
@@ -199,6 +201,11 @@ export function buildAoeServer(): McpServer {
       },
     },
     async ({ kind, id, name }) => {
+      // The one write on this endpoint: a read token is refused before any
+      // work, in the words every write tool uses (6.9.2).
+      if (identity.scope !== 'write') {
+        return { content: [{ type: 'text', text: scopeRefusal('aoe.name') }], isError: true }
+      }
       try {
         await (await import('../../core/aoe/catalogue')).teach(kind, id, name)
         const label = `${kind} ${String(id)}`
