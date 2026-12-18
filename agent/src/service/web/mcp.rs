@@ -373,8 +373,12 @@ pub(super) struct Outcome {
 #[derive(Debug)]
 pub(super) enum Content {
     Text(String),
-    // An image block (`{"type":"image","data","mimeType"}`) joins with the
-    // game tools' pictures.
+    /// An image block (`{"type":"image","data","mimeType"}`): a game tool's
+    /// picture, its bytes as base64.
+    Image {
+        data: String,
+        mime_type: String,
+    },
 }
 impl Outcome {
     /// `ok(value)` in the app: the value as `JSON.stringify(value, null, 2)`.
@@ -402,6 +406,12 @@ impl Outcome {
                 Content::Text(text) => {
                     out.push_str("{\"type\":\"text\",\"text\":");
                     out.push_str(&quote(text));
+                }
+                Content::Image { data, mime_type } => {
+                    out.push_str("{\"type\":\"image\",\"data\":");
+                    out.push_str(&quote(data));
+                    out.push_str(",\"mimeType\":");
+                    out.push_str(&quote(mime_type));
                 }
             }
             out.push('}');
@@ -592,9 +602,14 @@ fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool 
     let Some(&(_, keys)) = MOVES.iter().find(|(t, _)| *t == tool) else {
         return false;
     };
+    // A picture is one text block and one image: the image's bytes are a
+    // second encoder's and are not compared, only that each side sent one.
     #[derive(serde::Deserialize)]
     struct Block {
-        text: String,
+        #[serde(rename = "type")]
+        kind: String,
+        #[serde(default)]
+        text: Option<String>,
     }
     #[derive(serde::Deserialize)]
     struct Reply {
@@ -602,20 +617,30 @@ fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool 
         #[serde(default, rename = "isError")]
         error: bool,
     }
-    let (Ok(theirs), [Content::Text(text)]) = (
-        serde_json::from_str::<Reply>(theirs),
-        ours.content.as_slice(),
-    ) else {
+    let (Ok(theirs), Some(Content::Text(text))) =
+        (serde_json::from_str::<Reply>(theirs), ours.content.first())
+    else {
         return false;
     };
-    let (Some(a), [b], true) = (
+    let our_images = ours.content[1..]
+        .iter()
+        .filter(|c| matches!(c, Content::Image { .. }))
+        .count();
+    let (Some(a), [b, rest @ ..], true) = (
         reports::parse(text),
         theirs.content.as_slice(),
         theirs.error == ours.error,
     ) else {
         return false;
     };
-    let Some(b) = reports::parse(&b.text) else {
+    if our_images != ours.content.len() - 1
+        || rest.len() != our_images
+        || rest.iter().any(|r| r.kind != "image")
+        || b.kind != "text"
+    {
+        return false;
+    }
+    let Some(b) = b.text.as_deref().and_then(reports::parse) else {
         return false;
     };
     alike(&a, &b, "", None, keys, at);
