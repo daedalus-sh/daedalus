@@ -63,6 +63,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ActionOutcome::export_all(cfg)?;
     NodesFileWritten::export_all(cfg)?;
     MachinesWritten::export_all(cfg)?;
+    MachinesUnknownRuns::export_all(cfg)?;
     SiteDraft::export_all(cfg)?;
     SiteDraftWritten::export_all(cfg)?;
     SiteDraftHandedOff::export_all(cfg)?;

@@ -7,7 +7,7 @@
 //! | operation                 | Node                               | here                                                  |
 //! |---------------------------|------------------------------------|-------------------------------------------------------|
 //! | `machines.machine_nodes`  | `listNodes`, approved only         | the copy, `nodes.list`                                |
-//! | `machine.list`            | `loadMachines`                     | the copy, `nodes.list`, `system.info`, `santree.status`, the export |
+//! | `machine.list`            | `loadMachines`                     | the copy, `nodes.list`, `system.info`, `santree.status`, `machines.unknown`, the export |
 //! | `claude.node_claude`      | `loadNodeClaude`                   | the copy, `nodes.get`, `nodes.claude`, `nodes.claude_roster` |
 //! | `nodes.nodes_change`      | `nodesChange` (host/apply-flow.ts) | the copy, site/nodes.json, the export                 |
 //!
@@ -730,6 +730,14 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
             ])
         })
         .collect();
+    // Runs that may or may not have run (wave 6.3.4): none unless Rust owns
+    // the machines; a controller that cannot say shows none, as Node does.
+    let unknown = match call(ApiRequest::MachinesUnknown).await? {
+        Ok(raw) => prop(Some(&json(&raw)?), "runs")
+            .cloned()
+            .unwrap_or(J::Arr(vec![])),
+        Err(_) => J::Arr(vec![]),
+    };
     let can_pair = env.can_pair;
     reply(&obj(vec![
         ("lanDomain", jstr(&domain)),
@@ -740,6 +748,7 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
         ("machines", J::Arr(cards)),
         ("listError", list_error),
         ("canPair", J::Bool(can_pair)),
+        ("unknownRuns", unknown),
     ]))
 }
 
@@ -1644,6 +1653,7 @@ mod tests {
                 ApiRequest::NodesList => ("nodes.list", None),
                 ApiRequest::SystemInfo => ("system.info", None),
                 ApiRequest::SantreeStatus => ("santree.status", None),
+                ApiRequest::MachinesUnknown => ("machines.unknown", None),
                 ApiRequest::NodesGet(g) => ("nodes.get", Some(g.id.clone())),
                 ApiRequest::NodesClaude(n) => ("nodes.claude", Some(n.id.clone())),
                 ApiRequest::NodesClaudeRoster(n) => ("nodes.claude_roster", Some(n.id.clone())),

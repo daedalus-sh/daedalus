@@ -34,6 +34,7 @@ impl Store {
             "invalid core migration history"
         );
         tx.commit()?;
+        ownership::upgrade(&mut db)?;
         Ok(Self(db))
     }
 

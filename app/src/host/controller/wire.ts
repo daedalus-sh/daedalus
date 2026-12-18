@@ -464,6 +464,14 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   // What the repository function answers (exec/door.rs): any JSON, read by
   // the function that asked for it (host/machines-door.ts).
   'machines.write': reads<Methods['machines.write'][1]>()(obj({ value: anyValue })),
+  // Runs that may or may not have run (wave 6.3.4), for Settings › Machines.
+  'machines.unknown': reads<Methods['machines.unknown'][1]>()(
+    obj({
+      runs: arrayOf(
+        obj({ run: int, by: str, operation: str, target: str, step: nstr, since: str }),
+      ),
+    }),
+  ),
   'site.draft.read': reads<Methods['site.draft.read'][1]>()(
     obj({
       owner: draftOwner,

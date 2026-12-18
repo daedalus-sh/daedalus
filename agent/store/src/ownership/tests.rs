@@ -817,7 +817,7 @@ fn restore_keeps_reservation_and_never_reports_original_success() -> Result<()> 
 }
 
 mod machine_registry {
-    use super::super::machines::{digest, Image, FAMILY};
+    use super::super::machines::{digest, Image, Settled, FAMILY};
     use super::*;
     use serde_json::json;
 
@@ -1006,14 +1006,77 @@ mod machine_registry {
             .transfer(rust, Executor::Legacy, &source, &source)
             .is_err());
         // Settled while paused, each once; then the handoff goes through.
-        store.settle(rust, one, true)?;
-        assert!(store.settle(rust, one, true).is_err());
-        store.settle(rust, two, false)?;
+        store.settle(rust, one, Settled::Applied)?;
+        assert!(store.settle(rust, one, Settled::Applied).is_err());
+        // Nothing to inspect: it may or may not have run, and says so.
+        store.settle(rust, two, Settled::Unknown)?;
         assert_eq!(store.doubts(rust)?, vec![]);
+        let unknown = store.unknown_runs(8)?;
+        assert_eq!(unknown.len(), 1);
+        assert_eq!((unknown[0].run, unknown[0].target.as_str()), (two, B));
         let back = store.transfer(rust, Executor::Legacy, &source, &source)?;
         // A stale owner settles nothing.
-        assert!(store.settle(rust, one, false).is_err());
+        assert!(store.settle(rust, one, Settled::Cancelled).is_err());
         assert_eq!(back.generation, 3);
         Ok(())
     }
+}
+
+/// A store at ownership schema 2 opens at 3: every run, its id and the
+/// sequence kept, references intact, and `unknown` now a state a run takes.
+#[test]
+fn a_schema_2_store_opens_with_the_unknown_outcome() -> Result<()> {
+    let dir = Fixture::new("schema-3");
+    let mut store = Store::open(&dir.file())?;
+    store.enroll_family(ORIGINAL)?;
+    let Admission::New(first) = store.admit(ORIGINAL, REQUEST, true)? else {
+        panic!()
+    };
+    store.begin_effect(ORIGINAL, first, REQUEST, true)?;
+    drop(store);
+    // Back to 2, as the box's store is: the old check, the old version.
+    let db = rusqlite::Connection::open(dir.file())?;
+    db.execute_batch(
+        "PRAGMA foreign_keys=OFF;
+         BEGIN;
+         CREATE TABLE old(
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           family TEXT NOT NULL REFERENCES owners(family),
+           generation INTEGER NOT NULL, principal TEXT NOT NULL,
+           operation TEXT NOT NULL, target TEXT NOT NULL,
+           request_key TEXT NOT NULL,
+           intent BLOB NOT NULL CHECK(length(intent)=32),
+           state TEXT NOT NULL CHECK(state IN ('pending','uncertain','applied','restored','cancelled')),
+           UNIQUE(principal,operation,target,request_key)) STRICT;
+         INSERT INTO old SELECT * FROM runs;
+         DROP TABLE runs;
+         ALTER TABLE old RENAME TO runs;
+         UPDATE sqlite_sequence SET seq=41 WHERE name='runs';
+         CREATE UNIQUE INDEX active_target ON runs(target) WHERE state IN ('pending','uncertain');
+         DELETE FROM migrations WHERE area='ownership' AND version=3;
+         COMMIT;",
+    )?;
+    assert!(db
+        .execute("UPDATE runs SET state='unknown' WHERE id=?", [first])
+        .is_err());
+    drop(db);
+    let mut store = Store::open(&dir.file())?;
+    // The run survived, still uncertain, so the handoff still waits on it.
+    assert_eq!(store.uncertain(ORIGINAL, 0)?.len(), 1);
+    store
+        .0
+        .execute("UPDATE runs SET state='unknown' WHERE id=?", [first])?;
+    let next = Request {
+        key: "B",
+        target: "node.2",
+        ..REQUEST
+    };
+    let Admission::New(second) = store.admit(ORIGINAL, next, true)? else {
+        panic!()
+    };
+    assert_eq!(second, 42, "the sequence is kept: ids are never reused");
+    // Opening again changes nothing.
+    drop(store);
+    Store::open(&dir.file())?;
+    Ok(())
 }

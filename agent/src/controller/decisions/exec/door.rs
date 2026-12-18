@@ -85,7 +85,12 @@ pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Resu
     } else {
         store.write_machines(c.fence, run, &rows)
     };
-    store.settle(c.fence, run, written.is_ok() && !rows.is_empty())?;
+    let outcome = if written.is_ok() && !rows.is_empty() {
+        daedalus_store::ownership::machines::Settled::Applied
+    } else {
+        daedalus_store::ownership::machines::Settled::Cancelled
+    };
+    store.settle(c.fence, run, outcome)?;
     written?;
     Ok(answer)
 }

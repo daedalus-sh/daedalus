@@ -37,6 +37,13 @@ import { WatchRow } from './watch'
 // the install lines ./install.tsx, a phone's code ./add-phone.tsx and its cells ./light.tsx, the controller's key rotation ./rotate.tsx, the
 // session host's line ./session-host.tsx.
 
+/** A run's target as the page names it: the machine's name, the box, or its id. */
+function nameOf(d: MachinesData, target: string): string {
+  if (target === 'box') return 'this box'
+  const m = d.machines.find((x) => (x.node?.id ?? x.pending?.id) === target)
+  return m?.node?.name ?? m?.pending?.hostname ?? target
+}
+
 export function Machines({ d }: { d: MachinesData }) {
   // A machine's own "santree on the box" opens this page at
   // `?tab=machines&node=<id>&santree=on` (agent settings.rs `confirm_url`).
@@ -96,6 +103,32 @@ export function Machines({ d }: { d: MachinesData }) {
           )
         }
       />
+
+      {d.unknownRuns.length > 0 && (
+        <Section
+          title="Changes without an answer"
+          description="Sent to a machine that never answered, with nothing to show whether they ran. They are never sent again: look at the machine, and re-issue one from its card if it is needed."
+          rows={d.unknownRuns.map((r) => ({
+            k: r.operation,
+            v: (
+              <span className="inline-flex flex-col items-start gap-1">
+                <span className="text-[0.78rem]">
+                  {nameOf(d, r.target)}: may or may not have run: re-issue if needed
+                </span>
+                <span className={ASIDE}>
+                  by {r.by}
+                  {r.since !== '' && (
+                    <>
+                      {' · sent '}
+                      <Ago at={r.since} />
+                    </>
+                  )}
+                </span>
+              </span>
+            ),
+          }))}
+        />
+      )}
 
       <Section
         title="The controller"

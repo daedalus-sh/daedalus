@@ -316,6 +316,20 @@ const listCases: Record<string, { answers: Answers; canPair?: boolean; lanDomain
         ok: info({ fingerprint: 'SHA256:abc', advertise: ['box.lan:7443', 'x:1'], rotation: null }),
       },
       'santree.status': { ok: santree },
+      // Two runs that may or may not have run: a forward, and a crash
+      // between steps (no step, no time).
+      'machines.unknown': {
+        ok: JSON.stringify({
+          runs: [
+            {
+              run: 9, by: 'admin', operation: 'nodes.revoke_node', target: ids[0],
+              step: '{"method":"nodes.command","step":"forward"}',
+              since: '2026-12-17T10:00:00.000000+00:00',
+            },
+            { run: 4, by: 'node', operation: 'nodes.approve', target: 'ffff000011112222', step: null, since: '' },
+          ],
+        }),
+      },
     },
   },
   listError: {

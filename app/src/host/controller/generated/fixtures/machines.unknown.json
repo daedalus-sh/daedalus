@@ -1,0 +1,12 @@
+{
+  "runs": [
+    {
+      "run": 7,
+      "by": "admin",
+      "operation": "machine.command",
+      "target": "0123456789abcdef",
+      "step": "{\"method\":\"nodes.command\",\"step\":\"forward\"}",
+      "since": "2026-12-18T10:00:00.000000+00:00"
+    }
+  ]
+}

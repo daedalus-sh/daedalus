@@ -475,17 +475,25 @@ impl Store {
         Ok(out)
     }
 
-    /// Settles a run in doubt on evidence of its effect: `applied` when
-    /// something of it landed (the lost step, or one before it), else
-    /// cancelled. Allowed while paused: a handoff waits on exactly this.
-    pub fn settle(&mut self, f: Fence, run: i64, applied: bool) -> Result<()> {
+    /// Settles a run in doubt: `Applied` when evidence shows something of
+    /// it landed (the lost step, or one before it), `Cancelled` when it
+    /// shows nothing did, `Unknown` when there is nothing to inspect (a
+    /// forward the machine never acknowledged, a crash between steps): it
+    /// may or may not have run, and keeps its doubt row for the operator
+    /// (`unknown_runs`). Each releases the handoff; none is sent again.
+    /// Allowed while paused: a handoff waits on exactly this.
+    pub fn settle(&mut self, f: Fence, run: i64, outcome: Settled) -> Result<()> {
         ensure!(f.family == FAMILY, "not the machines family");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
         installed(&tx)?;
-        let state = if applied { "applied" } else { "cancelled" };
+        let state = match outcome {
+            Settled::Applied => "applied",
+            Settled::Cancelled => "cancelled",
+            Settled::Unknown => "unknown",
+        };
         ensure!(
             tx.execute(
                 "UPDATE runs SET state=? WHERE id=? AND family=? AND generation=? AND state='uncertain'",
@@ -493,8 +501,69 @@ impl Store {
             )? == 1,
             "not a run in doubt"
         );
-        tx.execute("DELETE FROM machine_doubts WHERE run=?", [run])?;
+        if outcome != Settled::Unknown {
+            tx.execute("DELETE FROM machine_doubts WHERE run=?", [run])?;
+        }
         tx.commit()?;
         Ok(())
     }
+
+    /// The machines' runs that ended `unknown`, newest first, at most
+    /// `limit`: what the operator is shown to re-issue if needed. Any
+    /// generation's, read without a fence (a page reads it).
+    pub fn unknown_runs(&self, limit: u32) -> Result<Vec<UnknownRun>> {
+        let tx = self.0.unchecked_transaction()?;
+        installed(&tx)?;
+        let mut stmt = tx.prepare(
+            "SELECT r.id,r.principal,r.operation,r.target,d.step,coalesce(d.since,'')
+             FROM runs r LEFT JOIN machine_doubts d ON d.run=r.id
+             WHERE r.family=? AND r.state='unknown' ORDER BY r.id DESC LIMIT ?",
+        )?;
+        let rows = stmt.query_map(params![FAMILY, limit], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, String>(5)?,
+            ))
+        })?;
+        let mut out = vec![];
+        for row in rows {
+            let (run, by, operation, target, step, since) = row?;
+            out.push(UnknownRun {
+                run,
+                by,
+                operation,
+                target,
+                step: match step {
+                    Some(s) => serde_json::from_str(&s)?,
+                    None => Value::Null,
+                },
+                since,
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// How a run in doubt ends (`settle`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settled {
+    Applied,
+    Cancelled,
+    Unknown,
+}
+
+/// A run that ended `unknown`: who asked, for what, on which machine (or
+/// `box`), the step in flight (null when none was) and when it was sent.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct UnknownRun {
+    pub run: i64,
+    pub by: String,
+    pub operation: String,
+    pub target: String,
+    pub step: Value,
+    pub since: String,
 }

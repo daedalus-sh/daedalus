@@ -80,6 +80,7 @@
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
+//! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
@@ -243,6 +244,40 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
         None => tracing::warn!("no psql for the machines: the nodes copy is behind a write"),
     }
     Ok(wire::MachinesWritten { value })
+}
+
+/// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
+/// for Settings › Machines. Empty while the machines are not Rust's: no
+/// such run exists then.
+pub(crate) fn machines_unknown() -> Result<wire::MachinesUnknownRuns, ApiError> {
+    use daedalus_store::{ownership::Executor, Store};
+    let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {
+        return Ok(wire::MachinesUnknownRuns { runs: vec![] });
+    };
+    let failed =
+        |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`machines.unknown`: {e:#}"));
+    let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
+    let rust = store
+        .machines_owner()
+        .map_err(failed)?
+        .is_some_and(|o| o.executor == Executor::Rust);
+    if !rust {
+        return Ok(wire::MachinesUnknownRuns { runs: vec![] });
+    }
+    let runs = store.unknown_runs(50).map_err(failed)?;
+    Ok(wire::MachinesUnknownRuns {
+        runs: runs
+            .into_iter()
+            .map(|r| wire::MachineUnknownRun {
+                run: r.run,
+                by: r.by,
+                operation: r.operation,
+                target: r.target,
+                step: (!r.step.is_null()).then(|| r.step.to_string()),
+                since: r.since,
+            })
+            .collect(),
+    })
 }
 
 /// What the `nodes-file` verb's last word says: `done` with `committed
@@ -545,6 +580,10 @@ impl Api {
             R::MachinesWrite(p) => {
                 self.has(Capability::Controller)?;
                 to_value(&machines_write(p)?)
+            }
+            R::MachinesUnknown => {
+                self.has(Capability::Controller)?;
+                to_value(&machines_unknown()?)
             }
             R::SiteDraftRead => {
                 self.has(Capability::SiteDraft)?;

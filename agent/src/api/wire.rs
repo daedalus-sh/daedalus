@@ -91,6 +91,8 @@ api_methods! {
     /// A write Node makes to a machine's row by itself, done on the
     /// controller's registry once Rust owns the machines (wave 6.3.4).
     "machines.write" => MachinesWrite(MachinesWrite): MachinesWritten,
+    /// The machines' runs that may or may not have run (wave 6.3.4).
+    "machines.unknown" => MachinesUnknown: MachinesUnknownRuns,
     /// The site draft and who owns it (wave 6.5.3).
     "site.draft.read" => SiteDraftRead: SiteDraft,
     /// Replace or drop the draft at the revision the caller read.
@@ -907,6 +909,30 @@ pub struct MachinesWrite {
     pub kind: String,
     #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
     pub input: serde_json::Value,
+}
+
+/// `machines.unknown`: the machines' runs that ended `unknown`, newest
+/// first (store `unknown_runs`): sent without an answer and with nothing
+/// to inspect, so neither applied nor cancelled. Never sent again; the
+/// operator re-issues one if needed. Empty unless Rust owns the machines.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MachinesUnknownRuns {
+    pub runs: Vec<MachineUnknownRun>,
+}
+
+/// One run that may or may not have run: who asked, for what, on which
+/// machine (`box` for none), the step in flight as its JSON text (null when
+/// none was), and when it was sent (empty when unknown).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MachineUnknownRun {
+    pub run: i64,
+    pub by: String,
+    pub operation: String,
+    pub target: String,
+    pub step: Option<String>,
+    pub since: String,
 }
 
 /// What the repository function answers: the row a policy request
@@ -1884,6 +1910,19 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 sha256: "ab".repeat(32),
                 imported: Some("absent".into()),
                 released: None,
+            }),
+        ),
+        (
+            "machines.unknown",
+            v(&MachinesUnknownRuns {
+                runs: vec![MachineUnknownRun {
+                    run: 7,
+                    by: "admin".into(),
+                    operation: "machine.command".into(),
+                    target: "0123456789abcdef".into(),
+                    step: Some(r#"{"method":"nodes.command","step":"forward"}"#.into()),
+                    since: "2026-12-18T10:00:00.000000+00:00".into(),
+                }],
             }),
         ),
         (

@@ -18,6 +18,7 @@ import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
 import type { HelloOk } from './HelloOk'
 import type { HelloParams } from './HelloParams'
+import type { MachinesUnknownRuns } from './MachinesUnknownRuns'
 import type { MachinesWriteParams } from './MachinesWriteParams'
 import type { MachinesWritten } from './MachinesWritten'
 import type { NodeClaudeOk } from './NodeClaudeOk'
@@ -102,6 +103,7 @@ export type Methods = {
   'apply.compare': [ApplyCompare, ApplyComparison]
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
   'machines.write': [MachinesWriteParams, MachinesWritten]
+  'machines.unknown': [null, MachinesUnknownRuns]
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
   'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]

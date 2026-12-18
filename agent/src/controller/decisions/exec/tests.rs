@@ -376,7 +376,7 @@ fn a_lost_step_waits_for_evidence_then_frees_the_handoff() -> Result<()> {
 }
 
 #[test]
-fn a_forward_without_acknowledgement_settles_on_what_landed() -> Result<()> {
+fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> Result<()> {
     let (_d, mut store, rust) = owned("forward", &[image(A, "approved")]);
     let mut fx = Fake {
         lost: true,
@@ -403,9 +403,41 @@ fn a_forward_without_acknowledgement_settles_on_what_landed() -> Result<()> {
     assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
     assert!(seen.asked.is_empty());
     assert!(store.uncertain(rust, 0)?.is_empty());
+    // Neither applied nor cancelled: shown to the operator with what was asked.
+    let unknown = store.unknown_runs(8)?;
+    assert_eq!(unknown.len(), 1);
+    assert_eq!(unknown[0].target, A);
+    assert_eq!(
+        unknown[0].step,
+        json!({"step": "forward", "method": "nodes.command"})
+    );
     assert_eq!(fx.log, ["forward nodes.command"]);
     store.pause(rust)?;
     let sum = store.machines_handback(rust)?;
     store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    Ok(())
+}
+
+#[test]
+fn a_crash_between_steps_settles_unknown_never_by_guess() -> Result<()> {
+    let (_d, mut store, rust) = owned("crash", &[image(A, "approved")]);
+    // Begun, then the process died: no step marked, nothing written.
+    let t = turn(rust, "nodes.revoke_node", A, "k1");
+    let Admission::New(run) = store.admit(rust, t.request, true)? else {
+        panic!()
+    };
+    store.begin_effect(rust, run, t.request, true)?;
+    let mut seen = Seen {
+        asked: vec![],
+        answer: Some(true),
+    };
+    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert!(seen.asked.is_empty());
+    let unknown = store.unknown_runs(8)?;
+    assert_eq!(
+        (unknown[0].run, unknown[0].step.clone()),
+        (run, Value::Null)
+    );
+    assert_eq!(unknown[0].operation, "nodes.revoke_node");
     Ok(())
 }

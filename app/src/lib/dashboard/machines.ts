@@ -1,6 +1,11 @@
 import type { Ctx } from '../../core/ctx'
 import type { ControllerClient } from '../../host/controller/client'
-import type { NodeSummary, RotationInfo, StatusDocument } from '../../host/controller/generated'
+import type {
+  MachineUnknownRun,
+  NodeSummary,
+  RotationInfo,
+  StatusDocument,
+} from '../../host/controller/generated'
 import { type DesiredSync, lastDesiredSync } from '../../host/controller/nodes'
 import { lanDomain } from '../../host/providers/fleet'
 import { readSessionHost, type SessionHostLine } from '../../host/session-host'
@@ -65,6 +70,12 @@ export type MachinesData = {
   listError: string | null
   /** The box can make a tunnel for a phone or tablet (it binds a wg-easy). */
   canPair: boolean
+  /**
+   * Machine changes sent without an answer, with nothing to show whether
+   * they ran (wave 6.3.4): never sent again, so the operator re-issues one
+   * if needed. Empty unless the controller owns the machines.
+   */
+  unknownRuns: MachineUnknownRun[]
 }
 
 /** The order the page reads in: what needs a decision, then what is trusted, then the rest. */
@@ -118,6 +129,11 @@ export async function loadMachines(ctx: Ctx): Promise<MachinesData> {
       error: e instanceof Error ? e.message : String(e),
     }),
   )
+  // Asked of the controller, which answers none unless it owns the machines.
+  const unknown = client.call('machines.unknown').then(
+    ({ runs }) => runs,
+    () => [] as MachineUnknownRun[],
+  )
   const [rows, domain, view, sessionHost, seen] = await Promise.all([
     listed.then((s) => listNodes(ctx, s.error === null ? s.list : null)),
     lanDomain(),
@@ -145,5 +161,6 @@ export async function loadMachines(ctx: Ctx): Promise<MachinesData> {
     machines,
     listError: seen.error,
     canPair: wgEasy() !== null && (ctx.env('WG_EASY_HOST_ALIAS') ?? '') !== '',
+    unknownRuns: await unknown,
   }
 }

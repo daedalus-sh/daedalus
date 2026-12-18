@@ -46,6 +46,66 @@ pub enum Observation {
     NotApplied,
 }
 
+/// Schema 3: a run may end `unknown`, an effect sent without an answer
+/// and with nothing to inspect, neither applied nor cancelled. `runs` is
+/// rebuilt with the wider check (SQLite cannot alter one), its rows, ids
+/// and sequence kept, with foreign keys off for the swap and checked
+/// before the commit. A store at 2 is upgraded on open; one never
+/// enrolled is left alone (ownership.sql writes 3 whole).
+pub(crate) fn upgrade(db: &mut Connection) -> Result<()> {
+    let at = |db: &Connection| -> Result<Option<i64>> {
+        Ok(db.query_row(
+            "SELECT max(version) FROM migrations WHERE area='ownership'",
+            [],
+            |r| r.get(0),
+        )?)
+    };
+    if at(db)? != Some(2) {
+        return Ok(());
+    }
+    // A no-op inside a transaction: off before it, on again after.
+    db.pragma_update(None, "foreign_keys", false)?;
+    let done = (|| -> Result<()> {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if at(&tx)? != Some(2) {
+            return Ok(());
+        }
+        tx.execute_batch(
+            "CREATE TABLE runs_3(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family TEXT NOT NULL REFERENCES owners(family),
+    generation INTEGER NOT NULL,
+    principal TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    target TEXT NOT NULL,
+    request_key TEXT NOT NULL,
+    intent BLOB NOT NULL CHECK(length(intent)=32),
+    state TEXT NOT NULL CHECK(state IN ('pending','uncertain','applied','restored','cancelled','unknown')),
+    UNIQUE(principal,operation,target,request_key)
+) STRICT;
+INSERT INTO runs_3 SELECT id,family,generation,principal,operation,target,request_key,intent,state FROM runs;
+CREATE TEMP TABLE runs_seq AS SELECT seq FROM sqlite_sequence WHERE name='runs';
+DROP TABLE runs;
+ALTER TABLE runs_3 RENAME TO runs;
+UPDATE sqlite_sequence SET seq=max(seq,(SELECT coalesce(max(seq),0) FROM temp.runs_seq)) WHERE name='runs';
+INSERT INTO sqlite_sequence(name,seq) SELECT 'runs',seq FROM temp.runs_seq
+ WHERE NOT EXISTS(SELECT 1 FROM sqlite_sequence WHERE name='runs');
+DROP TABLE temp.runs_seq;
+CREATE UNIQUE INDEX active_target ON runs(target) WHERE state IN ('pending','uncertain');
+INSERT INTO migrations(area,version) VALUES('ownership',3);",
+        )?;
+        let broken: i64 =
+            tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })?;
+        ensure!(broken == 0, "the runs rebuild broke {broken} references");
+        tx.commit()?;
+        Ok(())
+    })();
+    db.pragma_update(None, "foreign_keys", true)?;
+    done
+}
+
 fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
 }
@@ -55,7 +115,7 @@ fn require(db: &Connection, f: Fence, paused: bool) -> Result<()> {
             "SELECT max(version) FROM migrations WHERE area='ownership'",
             [],
             |r| r.get::<_, Option<i64>>(0)
-        )? == Some(2),
+        )? == Some(3),
         "incompatible ownership schema"
     );
     ensure!(db.query_row("SELECT EXISTS(SELECT 1 FROM owners WHERE family=? AND epoch=? AND executor=? AND generation=? AND paused=?)",
@@ -83,7 +143,7 @@ impl Store {
         )?;
         match schema {
             None => tx.execute_batch(include_str!("ownership.sql"))?,
-            Some(2) => (),
+            Some(3) => (),
             _ => anyhow::bail!("incompatible ownership schema"),
         }
         tx.execute(

@@ -19,7 +19,7 @@ use crate::controller::{machines, providers};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
     ownership::{
-        machines::{Image, FAMILY},
+        machines::{Image, Settled, FAMILY},
         Admission, Executor, Fence, Request,
     },
     Store,
@@ -212,7 +212,7 @@ pub fn run(
     for (i, step) in steps.iter().enumerate() {
         // Written ahead: a lost answer, or a crash, leaves the run naming
         // the step `reconcile` must find evidence for.
-        let ahead = in_flight(step, t.by);
+        let ahead = in_flight(step, t.by).or_else(|| forwarded(step));
         if let Some(body) = &ahead {
             store.mark(t.fence, run, Some(body), t.now, landed)?;
         }
@@ -225,19 +225,24 @@ pub fn run(
                     store.mark(t.fence, run, None, t.now, landed)?;
                 }
             }
-            Err(e) if ahead.is_none() && !matches!(step, Step::Forward { .. }) => {
+            Err(e) if ahead.is_none() => {
                 // Answered: a registry write is one transaction, a call to
                 // the controller's own API returns. The step did not land.
-                store.settle(t.fence, run, landed)?;
+                let known = if landed {
+                    Settled::Applied
+                } else {
+                    Settled::Cancelled
+                };
+                store.settle(t.fence, run, known)?;
                 return Err(e);
             }
-            // No answer: the run stays in doubt. A forward the machine did
-            // not acknowledge has nothing to inspect: `reconcile` settles it
-            // by what landed before it, and it is never sent again.
+            // No answer: the run stays in doubt, the step marked. A forward
+            // the machine did not acknowledge has nothing to inspect:
+            // `reconcile` settles it `unknown`, and it is never sent again.
             Err(e) => return Err(e),
         }
     }
-    store.settle(t.fence, run, true)?;
+    store.settle(t.fence, run, Settled::Applied)?;
     let writes = steps
         .iter()
         .enumerate()
@@ -336,6 +341,15 @@ pub fn in_flight(step: &Step, actor: &str) -> Option<Value> {
     })
 }
 
+/// The mark of a forward: what was asked of the machine, for the
+/// operator, never inspected.
+fn forwarded(step: &Step) -> Option<Value> {
+    match step {
+        Step::Forward { method, .. } => Some(json!({"step": "forward", "method": method})),
+        _ => None,
+    }
+}
+
 /// Where the evidence for a lost answer comes from.
 pub trait Inspect {
     /// Whether the step `body` (`in_flight`'s), sent at `since`, took
@@ -346,18 +360,21 @@ pub trait Inspect {
 
 /// One pass over the runs in doubt, settling each one evidence allows:
 /// applied when something of it landed (the lost step, or one before it),
-/// cancelled when nothing did. A run uncertain with nothing in flight (a
-/// crash between steps) needs no inspection: the registry journal and the
-/// marks already say what landed. The rest wait for the next pass; none is
-/// ever run again. Settled while paused too: a handoff waits on this.
+/// cancelled when nothing did. One with nothing to inspect (a forward the
+/// machine never acknowledged, a crash between steps) is settled `unknown`
+/// at once: it may or may not have run, the operator is shown it to
+/// re-issue if needed (Settings › Machines), and the handoff is free. The
+/// rest wait for the next pass; none is ever run again. Settled while
+/// paused too: a handoff waits on this.
 pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> Result<usize> {
     let mut settled = 0;
     for d in store.doubts(f)? {
-        let applied = if d.step.is_null() {
-            d.landed
+        let outcome = if d.step.is_null() || d.step["step"] == "forward" {
+            Settled::Unknown
         } else {
             match inspect.inspect(&d.step, &d.since) {
-                Ok(Some(took)) => d.landed || took,
+                Ok(Some(took)) if d.landed || took => Settled::Applied,
+                Ok(Some(_)) => Settled::Cancelled,
                 Ok(None) => continue,
                 Err(e) => {
                     tracing::warn!(run = d.run, error = %e, "a run in doubt could not be inspected");
@@ -365,8 +382,12 @@ pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> 
                 }
             }
         };
-        store.settle(f, d.run, applied)?;
-        tracing::info!(run = d.run, applied, "a run in doubt settled on evidence");
+        store.settle(f, d.run, outcome)?;
+        if outcome == Settled::Unknown {
+            tracing::warn!(run = d.run, step = %d.step, "a run in doubt may or may not have run: shown to the operator, never sent again");
+        } else {
+            tracing::info!(run = d.run, ?outcome, "a run in doubt settled on evidence");
+        }
         settled += 1;
     }
     Ok(settled)
