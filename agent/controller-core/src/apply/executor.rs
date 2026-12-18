@@ -183,6 +183,7 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
                 _ => input.network,
             };
             Some(super::modules::split(
+                &desired,
                 &site,
                 input.committed,
                 modules,

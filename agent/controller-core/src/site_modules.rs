@@ -204,7 +204,7 @@ fn setting(
 }
 
 /// A managed file's body: the header's two fields checked and removed.
-fn managed(bytes: &[u8], name: &'static str) -> Result<Map<String, Value>, Refusal> {
+pub(crate) fn managed(bytes: &[u8], name: &'static str) -> Result<Map<String, Value>, Refusal> {
     let text = std::str::from_utf8(bytes).map_err(|_| Refusal::Invalid(name))?;
     if !text.starts_with("{\"managedBy\":\"daedalus\",\"version\":1,") {
         return Err(Refusal::Invalid(name));

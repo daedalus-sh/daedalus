@@ -11,6 +11,21 @@ vi.mock('./index', () => ({
   saveSiteEdit: vi.fn(async () => undefined),
 }))
 
+// Who writes the module keys (wave 6.5.5), and what the moved files hold.
+const moved = vi.hoisted(() => ({
+  inSite: true,
+  modules: null as unknown,
+  network: null as string | null,
+}))
+vi.mock('../../host/contract/domains/apply', () => ({
+  moduleKeysInSite: async () => moved.inSite,
+}))
+vi.mock('./module-settings', () => ({ readModulesFile: async () => moved.modules }))
+vi.mock('./network-edit', () => ({
+  readCommittedNetwork: async () =>
+    moved.network === null ? { kind: 'missing' } : { kind: 'read', text: moved.network },
+}))
+
 import { saveSiteEdit } from './index'
 import { moduleSwitches, setModuleEnabled, setModuleWeb } from './switches'
 
@@ -146,5 +161,63 @@ describe('the switches', () => {
     // a structural module's hostname may still move.
     expect(await setModuleWeb(ctx, 'pihole', 'pihole', { label: null })).toEqual({ ok: true })
     expect(saveSiteEdit).toHaveBeenLastCalledWith(ctx, { 'modules.web': {} })
+  })
+})
+
+describe('with the controller writing the module keys (wave 6.5.5)', () => {
+  // After the move site.json holds no modules member; n8n's label lives in
+  // modules.json and its reach in network.json.
+  const files = () => {
+    moved.inSite = false
+    moved.modules = {
+      managedBy: 'daedalus',
+      version: 1,
+      modules: { n8n: { enabled: true, parts: {}, settings: { label: 'flows' } } },
+    }
+    moved.network = JSON.stringify({
+      managedBy: 'daedalus',
+      version: 1,
+      overrides: { http: { n8n: { reach: 'home' } } },
+    })
+  }
+
+  it('reads what is committed from the moved files', async () => {
+    files()
+    try {
+      const n8n = (await moduleSwitches(ctx)).find((r) => r.id === 'n8n')
+      expect(n8n?.web[0]).toMatchObject({
+        committed: { label: 'flows', public: false },
+        desired: { label: 'flows', public: false },
+      })
+    } finally {
+      moved.inSite = true
+    }
+  })
+
+  it('puts a moved value back to the host’s word with a null the Apply takes out', async () => {
+    files()
+    try {
+      // The label alone: the reach the files hold stays as it is.
+      expect(await setModuleWeb(ctx, 'n8n', 'n8n', { label: null })).toEqual({ ok: true })
+      expect(saveSiteEdit).toHaveBeenLastCalledWith(ctx, {
+        'modules.web': {
+          pihole: { label: 'dns', public: null },
+          n8n: { label: null, public: false },
+        },
+      })
+      // Both: the entry stays, naming both nulls, where the legacy writer
+      // would drop it and leave the files' values in force.
+      expect(await setModuleWeb(ctx, 'n8n', 'n8n', { label: null, public: null })).toEqual({
+        ok: true,
+      })
+      expect(saveSiteEdit).toHaveBeenLastCalledWith(ctx, {
+        'modules.web': {
+          pihole: { label: 'dns', public: null },
+          n8n: { label: null, public: null },
+        },
+      })
+    } finally {
+      moved.inSite = true
+    }
   })
 })

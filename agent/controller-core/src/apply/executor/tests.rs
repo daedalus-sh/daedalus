@@ -497,3 +497,33 @@ fn the_core_writer_blocks_on_what_it_cannot_read() {
         Some(crate::apply::modules::UNREADABLE)
     );
 }
+
+#[test]
+fn the_core_writer_puts_a_moved_label_back_to_the_host_s_word() {
+    // After the move: site.json holds no modules member, n8n's label lives
+    // in modules.json, and the cog's reset names it null in the draft.
+    const LABELLED: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"modules\": {\n    \"n8n\": {\n      \"enabled\": true,\n      \"parts\": {},\n      \"settings\": {\n        \"label\": \"flows\"\n      }\n    }\n  }\n}\n";
+    let mut f = Fixture::new();
+    let mut draft = committed();
+    draft["modules"] = json!({"web": {"n8n": {"label": null, "public": null}}});
+    f.draft = Some(draft);
+    let (b, facts, running) = (base(), facts(), Running::new());
+    let inputs = Inputs {
+        module_keys: crate::apply::modules::Writer::Core {
+            modules: crate::apply::network::Committed::Read(LABELLED.as_bytes()),
+            facts: running.core_facts(),
+        },
+        ..f.inputs(Writer::Legacy, None)
+    };
+    let p = preview(&inputs).unwrap().preview;
+    let entry = p.changed.iter().find(|c| c.name == "modules").unwrap();
+    assert_eq!(
+        entry.fields,
+        ["n8n hostname label goes back to the host's word"]
+    );
+    let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
+    assert!(!planned.files.contains_key("site.json"));
+    let modules: Value = serde_json::from_str(&planned.files["modules.json"]).unwrap();
+    assert_eq!(modules["modules"]["n8n"]["settings"], json!({}));
+    assert_eq!(modules["modules"]["n8n"]["enabled"], true);
+}
