@@ -12,6 +12,8 @@
     # below: the source that adds a build, a pre-switch check and build flags.
     daedalus.source = "local";
     daedalus.privateWeb = true;
+    # The deploy reader: its sealed container, grants and Vercel render.
+    daedalus.deployReader.enable = true;
     # The controller's own browser sign-in beside Pocket ID (access.nix).
     daedalus.browserSignIn = "alongside";
     # A module's declared calls (D19): a keyed service read beside the

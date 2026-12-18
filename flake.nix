@@ -108,6 +108,7 @@
         "daedalus-verbs.nix"
         "daedalus.nix"
         "dashboard-keys.nix"
+        "deploy-reader.nix"
         "dispatch.nix"
         "engine-update.nix"
         "modules-reader.nix"
