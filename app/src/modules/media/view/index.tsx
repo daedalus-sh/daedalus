@@ -1,11 +1,9 @@
 import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
-import { CalibreView } from './calibre'
 import { CleanupView } from './cleanup'
 import { DownloadersView } from './downloaders'
 import { ProwlarrView } from './indexer'
-import { JellyfinView } from './jellyfin'
 import { RyotView } from './ryot'
 import { WantedView } from './wanted'
 
@@ -22,12 +20,15 @@ import { WantedView } from './wanted'
 // switch carries each option's health dot on its button, as Network's does —
 // the only place a dot can be read without first selecting its service.
 
-export const views = defineViews<typeof manifest, Tabs>(manifest, {
-  jellyfin: ({ data }) => <JellyfinView d={data} />,
-  calibre: ({ data }) => <CalibreView d={data} />,
-  ryot: ({ data }) => <RyotView d={data} />,
-  wanted: ({ data }) => <WantedView d={data} />,
-  indexer: ({ data }) => <ProwlarrView d={data} />,
-  downloaders: ({ data }) => <DownloadersView d={data} />,
-  cleanup: ({ data }) => <CleanupView d={data} />,
-})
+// Jellyfin and Calibre are drawn by their modules' own pages (D19).
+export const views = defineViews<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
+  manifest,
+  {
+    ryot: ({ data }) => <RyotView d={data} />,
+    wanted: ({ data }) => <WantedView d={data} />,
+    indexer: ({ data }) => <ProwlarrView d={data} />,
+    downloaders: ({ data }) => <DownloadersView d={data} />,
+    cleanup: ({ data }) => <CleanupView d={data} />,
+  },
+  ['jellyfin', 'calibre'],
+)

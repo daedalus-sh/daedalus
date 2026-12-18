@@ -1,10 +1,7 @@
 import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
-import { FilesView } from './files'
 import { FinanceView } from './finance'
-import { HouseView } from './house'
-import { PhotosView } from './photos'
 
 // The Home pages — a tab per household subject.
 //
@@ -16,10 +13,11 @@ import { PhotosView } from './photos'
 // The rule on the tab row separates what the house shares from what one person
 // uses. See the note in ../manifest.ts for why that is the line.
 
-// Sign-in and Tools are drawn by their modules' own pages (D19):
-// nix/modules/pocket-id/page/ and nix/modules/stirling-pdf/page/.
-export const views = defineViews<typeof manifest, Tabs, 'signin' | 'tools'>(
-  manifest,
-  { house: HouseView, photos: PhotosView, files: FilesView, finance: FinanceView },
-  ['signin', 'tools'],
-)
+// Every tab but Finance is drawn by its module's own page (D19): Sign-in and
+// Tools by nix/modules/pocket-id/page/ and nix/modules/stirling-pdf/page/,
+// House, Photos and Files by their modules' pages in the box's config.
+export const views = defineViews<
+  typeof manifest,
+  Tabs,
+  'signin' | 'tools' | 'house' | 'photos' | 'files'
+>(manifest, { finance: FinanceView }, ['signin', 'tools', 'house', 'photos', 'files'])

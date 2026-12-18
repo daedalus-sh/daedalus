@@ -26,11 +26,9 @@
 
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
 import { manifest } from '../manifest'
-import { type CalibreData, loadCalibre } from './calibre'
 import { type CleanupData, loadCleanup } from './cleanup'
 import { type DownloadsData, loadDownloads } from './downloaders'
 import { loadProwlarr, type ProwlarrData } from './indexer'
-import { type JellyfinData, loadJellyfin } from './jellyfin'
 import { loadRyot, type RyotData } from './ryot'
 
 import {
@@ -62,8 +60,9 @@ import {
  * its log; the sidecars above stay folded under the log of the tab they serve.
  */
 export type Tabs = {
-  jellyfin: JellyfinData
-  calibre: CalibreData
+  // Jellyfin and Calibre are drawn and fed by their modules' own pages (D19).
+  jellyfin: object
+  calibre: object
   ryot: RyotData
   wanted: {
     seerr: SeerrData
@@ -78,35 +77,35 @@ export type Tabs = {
 }
 export type MediaData = TabPayload<typeof manifest, Tabs>
 
-export const load = defineLoader<typeof manifest, Tabs>(manifest, {
-  jellyfin: (ctx) => loadJellyfin(ctx),
-  calibre: (ctx) => loadCalibre(ctx),
-  ryot: (ctx) => loadRyot(ctx),
-  wanted: async (ctx) => {
-    // All five, because all five are on the page — the switch chooses what
-    // is SHOWN, not what is fetched. Fetching on selection would put a
-    // spinner behind a button that is meant to feel like a toggle.
-    const [seerr, sonarr, radarr, recyclarr, bazarr] = await Promise.all([
-      loadSeerr(ctx),
-      loadArr('sonarr', ctx),
-      loadArr('radarr', ctx),
-      loadRecyclarr(),
-      loadBazarr(ctx),
-    ])
-    return { seerr, sonarr, radarr, recyclarr, bazarr }
+export const load = defineLoader<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
+  manifest,
+  {
+    ryot: (ctx) => loadRyot(ctx),
+    wanted: async (ctx) => {
+      // All five, because all five are on the page — the switch chooses what
+      // is SHOWN, not what is fetched. Fetching on selection would put a
+      // spinner behind a button that is meant to feel like a toggle.
+      const [seerr, sonarr, radarr, recyclarr, bazarr] = await Promise.all([
+        loadSeerr(ctx),
+        loadArr('sonarr', ctx),
+        loadArr('radarr', ctx),
+        loadRecyclarr(),
+        loadBazarr(ctx),
+      ])
+      return { seerr, sonarr, radarr, recyclarr, bazarr }
+    },
+    indexer: (ctx) => loadProwlarr(ctx),
+    downloaders: loadDownloads,
+    cleanup: loadCleanup,
   },
-  indexer: (ctx) => loadProwlarr(ctx),
-  downloaders: loadDownloads,
-  cleanup: loadCleanup,
-})
+  ['jellyfin', 'calibre'],
+)
 
 export type {
   ArrData,
   BazarrData,
-  CalibreData,
   CleanupData,
   DownloadsData,
-  JellyfinData,
   ProwlarrData,
   RecyclarrData,
   RyotData,
