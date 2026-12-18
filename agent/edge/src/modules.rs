@@ -229,7 +229,7 @@ async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
             &opened
         }
     };
-    let fixed = read.gets().iter().map(|g| (g.service, g.path.to_owned()));
+    let fixed = read.calls(request).into_iter().map(|c| (c.service, c.path));
     let mut replies = futures_join(fixed.collect(), binding).await;
     for _ in 0..ROUNDS {
         let borrowed: Vec<Option<&[u8]>> = replies.iter().map(|r| r.as_deref()).collect();
@@ -311,10 +311,13 @@ async fn fetch(service: Service, bound: &Bound, path: &str) -> Option<Bytes> {
     let headers = credential(service.auth(), bound.key.as_deref())?;
     let socket = connect(bound).await?;
     let host = bound.host.as_deref().unwrap_or(&bound.address);
-    timeout(ANSWER, get(socket, host, path, &headers))
-        .await
-        .ok()
-        .flatten()
+    timeout(
+        ANSWER,
+        get(socket, host, path, &headers, service.head(path)),
+    )
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Standard base64, padded: the session key (`user:password`).
@@ -428,6 +431,7 @@ async fn get(
     host: &str,
     path: &str,
     headers: &[(HeaderName, HeaderValue)],
+    head: Option<usize>,
 ) -> Option<Bytes> {
     let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
         .max_buf_size(16384)
@@ -446,12 +450,30 @@ async fn get(
         if response.status() != StatusCode::OK {
             return None;
         }
-        Limited::new(response.into_body(), BODY)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes()
-            .into()
+        let Some(keep) = head else {
+            return Limited::new(response.into_body(), BODY)
+                .collect()
+                .await
+                .ok()?
+                .to_bytes()
+                .into();
+        };
+        // The head alone: read until it is in, then hang up.
+        let mut body = response.into_body();
+        let mut out = Vec::with_capacity(keep);
+        while out.len() < keep {
+            match body.frame().await {
+                Some(Ok(frame)) => {
+                    if let Ok(data) = frame.into_data() {
+                        out.extend_from_slice(&data);
+                    }
+                }
+                Some(Err(_)) => return None,
+                None => break,
+            }
+        }
+        out.truncate(keep);
+        Some(Bytes::from(out))
     };
     tokio::pin!(read);
     tokio::select! {
@@ -676,15 +698,19 @@ mod tests {
                 ..bound(&address)
             };
             exchange(&one, read).await;
-            for g in read.gets() {
+            let calls = read.calls(&Request {
+                read,
+                now: 1_709_251_200_000,
+                offset: 0,
+            });
+            for g in &calls {
                 let head = rx.recv().await.unwrap();
                 let first = head.lines().next().unwrap();
                 let path = first
                     .strip_prefix("GET ")
                     .and_then(|r| r.strip_suffix(" HTTP/1.1"))
                     .unwrap();
-                let got = read
-                    .gets()
+                let got = calls
                     .iter()
                     .find(|x| x.path == path)
                     .unwrap_or_else(|| panic!("{read:?}: {path}"));

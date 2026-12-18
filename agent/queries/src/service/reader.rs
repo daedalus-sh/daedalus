@@ -11,7 +11,7 @@
 //! milliseconds, and the box's UTC offset): the projections that count days
 //! read the box's day from them. Nothing else crosses: no path, no host, no
 //! argument.
-use super::{ai, downloads, home, library, open_webui, pantry, seerr};
+use super::{ai, downloads, gateway, home, library, open_webui, pantry, seerr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -45,6 +45,11 @@ pub enum Service {
     N8n,
     HomeAssistant,
     Qbittorrent,
+    /// The AI gateway, with the gateway tab's own read-only key.
+    Litellm,
+    /// The AI gateway again, with the Hermes Agent tab's own read-only key:
+    /// one binding per key, as each tab has its own.
+    LitellmHermes,
 }
 
 /// How a service takes its credential: the one header the reader sends
@@ -73,7 +78,7 @@ pub enum Auth {
 /// The one write a read makes: qBittorrent's login, which answers a cookie.
 pub const SESSION_LOGIN: &str = "/api/v2/auth/login";
 
-pub const SERVICES: [Service; 17] = [
+pub const SERVICES: [Service; 19] = [
     Service::Grocy,
     Service::StirlingPdf,
     Service::Metube,
@@ -91,6 +96,8 @@ pub const SERVICES: [Service; 17] = [
     Service::N8n,
     Service::HomeAssistant,
     Service::Qbittorrent,
+    Service::Litellm,
+    Service::LitellmHermes,
 ];
 
 impl Service {
@@ -113,6 +120,8 @@ impl Service {
             Self::N8n => "n8n",
             Self::HomeAssistant => "home-assistant",
             Self::Qbittorrent => "qbittorrent",
+            Self::Litellm => "litellm",
+            Self::LitellmHermes => "litellm-hermes",
         }
     }
     pub fn parse(id: &str) -> Option<Self> {
@@ -124,7 +133,9 @@ impl Service {
             Self::Grocy => Auth::Header("grocy-api-key"),
             Self::Immich | Self::Bazarr | Self::Seerr => Auth::Header("x-api-key"),
             Self::N8n => Auth::Header("x-n8n-api-key"),
-            Self::OpenWebui | Self::HomeAssistant => Auth::Bearer,
+            Self::OpenWebui | Self::HomeAssistant | Self::Litellm | Self::LitellmHermes => {
+                Auth::Bearer
+            }
             Self::CalibreWeb => Auth::Basic,
             Self::Jellyfin => Auth::MediaBrowser,
             Self::Nextcloud => Auth::NextcloudToken,
@@ -195,9 +206,15 @@ pub enum Read {
     /// Media › Downloads: qBittorrent behind one login
     /// (`media/data/downloaders.ts`, loadQbt).
     Qbittorrent,
+    /// AI › Gateway: LiteLLM's ledger, key list and version
+    /// (`ai/data/litellm.ts`, loadLitellm).
+    Gateway,
+    /// AI › Hermes Agent: its row of the gateway's ledger and its key's
+    /// policy (`ai/data/hermes-agent.ts`).
+    HermesAgent,
 }
 
-pub const READS: [Read; 16] = [
+pub const READS: [Read; 18] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -214,6 +231,8 @@ pub const READS: [Read; 16] = [
     Read::N8n,
     Read::House,
     Read::Qbittorrent,
+    Read::Gateway,
+    Read::HermesAgent,
 ];
 
 const GROCY: &str = "health.pantry.grocy.v1";
@@ -318,6 +337,36 @@ const HOUSE: [Get; 2] = [
     get(Service::HomeAssistant, HASS, "/api/states"),
     get(Service::HomeAssistant, HASS, "/api/config"),
 ];
+const LITELLM_OP: &str = "ai.gateway.litellm.v1";
+const KEY_LIST: &str = "/key/list?return_full_object=true&size=100";
+const OPENAPI: &str = "/openapi.json";
+/// The ledger's registered path; its dates are the read's (`calls`).
+const ACTIVITY: &str = "/user/daily/activity?start_date={start}&end_date={end}&page_size=1000";
+const GATEWAY: [Get; 2] = [
+    get(Service::Litellm, LITELLM_OP, KEY_LIST),
+    get(Service::Litellm, LITELLM_OP, OPENAPI),
+];
+const HERMES: [Get; 2] = [
+    get(Service::LitellmHermes, LITELLM_OP, KEY_LIST),
+    get(
+        Service::LitellmHermes,
+        "ai.agent.hermes-key.v1",
+        "/key/list?return_full_object=true&size=1&key_alias=hermes-agent",
+    ),
+];
+/// The days the ledger is asked for, the last one the box's today.
+const LEDGER_DAYS: i64 = 14;
+
+impl Service {
+    /// How much of an answer the reader keeps when it keeps only its head:
+    /// LiteLLM's OpenAPI document runs over a megabyte, and the version it
+    /// is read for is in its first object (`gateway::OPENAPI_HEAD`).
+    pub fn head(self, path: &str) -> Option<usize> {
+        (matches!(self, Self::Litellm | Self::LitellmHermes) && path == OPENAPI)
+            .then_some(gateway::OPENAPI_HEAD)
+    }
+}
+
 /// Follow-up rounds a read may take after its fixed GETs, at most.
 pub const ROUNDS: usize = 3;
 
@@ -395,7 +444,38 @@ impl Read {
             Self::N8n => &N8N,
             Self::House => &HOUSE,
             Self::Qbittorrent => &QBITTORRENT,
+            Self::Gateway => &GATEWAY,
+            Self::HermesAgent => &HERMES,
         }
+    }
+
+    /// The first round's GETs, in the order the projection takes their
+    /// replies: a read of the gateway's ledger asks for it first, from the
+    /// box's day thirteen days back to its today (`ACTIVITY`, as Node's
+    /// `localDay`), then its fixed GETs.
+    pub fn calls(self, request: &Request) -> Vec<Call> {
+        let ledger = match self {
+            Self::Gateway => Some(Service::Litellm),
+            Self::HermesAgent => Some(Service::LitellmHermes),
+            _ => None,
+        };
+        let day =
+            |back: i64| super::clock::local_day(request.now - back * 86_400_000, request.offset);
+        ledger
+            .map(|service| Call {
+                service,
+                operation: LITELLM_OP,
+                path: ACTIVITY
+                    .replace("{start}", &day(LEDGER_DAYS - 1))
+                    .replace("{end}", &day(0)),
+            })
+            .into_iter()
+            .chain(self.gets().iter().map(|g| Call {
+                service: g.service,
+                operation: g.operation,
+                path: g.path.to_owned(),
+            }))
+            .collect()
     }
 
     /// The service whose login opens the read (`Auth::Session`): its GETs are
@@ -497,6 +577,8 @@ impl Read {
             Self::Qbittorrent => downloads::qbittorrent(
                 (replies.len() == QBITTORRENT.len()).then(|| std::array::from_fn(r)),
             ),
+            Self::Gateway => gateway::litellm(request.now, request.offset, r(0), r(1), r(2)),
+            Self::HermesAgent => gateway::hermes(request.now, request.offset, r(0), r(1), r(2)),
         };
         let reply = projected.unwrap_or(Value::Null);
         match serde_json::to_vec(&reply) {
@@ -536,7 +618,9 @@ mod tests {
                 );
                 assert!(
                     matches!(registered.binding, Binding::Web | Binding::Service)
-                        || (read == Read::House && registered.binding == Binding::Host),
+                        || (read == Read::House && registered.binding == Binding::Host)
+                        || (matches!(read, Read::Gateway | Read::HermesAgent)
+                            && registered.binding == Binding::Gateway),
                     "{read:?}: {:?}",
                     registered.binding
                 );
@@ -611,6 +695,39 @@ mod tests {
             .is_empty());
         assert!(Read::N8n.follow(&[None, None]).is_empty());
         assert!(Read::House.follow(&[None, None]).is_empty());
+    }
+
+    /// A ledger read asks for the box's last fourteen days first, at the
+    /// registered path with its dates put in; every other read asks its
+    /// fixed GETs alone. Only the gateway's OpenAPI document is cut short.
+    #[test]
+    fn the_ledger_is_asked_for_the_boxs_fortnight() {
+        // 02:00 UTC on 2024-03-01: still the 29th at UTC−3.
+        let request = Request {
+            read: Read::Gateway,
+            now: 1_709_258_400_000,
+            offset: -3 * 3600,
+        };
+        for read in [Read::Gateway, Read::HermesAgent] {
+            let calls = read.calls(&request);
+            assert_eq!(
+                calls[0].path,
+                "/user/daily/activity?start_date=2024-02-16&end_date=2024-02-29&page_size=1000"
+            );
+            assert!(REGISTERED
+                .iter()
+                .any(|r| r.operation == calls[0].operation && r.path == ACTIVITY));
+            assert_eq!(calls[0].service, read.gets()[0].service);
+            assert_eq!(calls.len(), read.gets().len() + 1);
+        }
+        let pantry = Read::Pantry.calls(&request);
+        assert_eq!(
+            pantry.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
+            PANTRY.iter().map(|g| g.path).collect::<Vec<_>>()
+        );
+        assert_eq!(Service::Litellm.head(OPENAPI), Some(gateway::OPENAPI_HEAD));
+        assert_eq!(Service::Litellm.head(KEY_LIST), None);
+        assert_eq!(Service::Grocy.head(OPENAPI), None);
     }
 
     #[test]

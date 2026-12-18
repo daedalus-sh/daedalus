@@ -1,6 +1,7 @@
 # The modules reader (agent/edge/src/modules.rs): the tabs of the leaf
 # modules (waves 6.1.4 and 6.1.5: Pantry, Record, Photos, Files, Tools,
-# MeTube, Jellyfin, Calibre, Open WebUI, Seerr, n8n, Home Assistant), read from each service's own API, by
+# MeTube, Jellyfin, Calibre, Open WebUI, Seerr, n8n, Home Assistant, the
+# VPN group, the gateway's ledger), read from each service's own API, by
 # the registered paths of agent/queries/src/service/registry.rs, and
 # projected in the reader (agent/queries/src/service/reader.rs).
 #
@@ -42,7 +43,9 @@ let
   # domains alone); and an isolated one's pair bridge pin. That bridge is
   # guarded with its subnet (platform/isolation.nix `isolatedReaders`), so
   # pinned; a host whose bridge predates the pin names the one it has
-  # (site/network.json, allocations.daedalus-modules-<service>).
+  # (site/network.json, allocations.daedalus-modules-<service>). A service
+  # read under a second id (one key per input) names the web app it is
+  # (`app`).
   serviceTable = {
     grocy = {
       module = "grocy";
@@ -113,6 +116,20 @@ let
       module = "shelfmark";
       exit = true;
     };
+    # The gateway, read with a virtual key of the reader's own per input
+    # (`gatewayKey`, a `fleet.services.gatewayClients` entry this module
+    # declares, below), whose user holds LiteLLM's read-only admin role: it
+    # sees the whole ledger and key list, may call no model and change
+    # nothing. Never the `claude` key, nor the master key.
+    litellm = {
+      module = "litellm";
+      gatewayKey = "daedalus-gateway";
+    };
+    litellm-hermes = {
+      module = "litellm";
+      app = "litellm";
+      gatewayKey = "daedalus-hermes-agent";
+    };
     # Behind a login: the user and password, as Basic's encoding, which the
     # reader posts to its login alone (reader.rs `Auth::Session`).
     qbittorrent = {
@@ -132,9 +149,12 @@ let
       pin = null;
       onHost = false;
       exit = false;
+      app = name;
+      gatewayKey = null;
     }
     // serviceTable.${name};
-  # Each input: its tag and the service it reads.
+  # Each input: its tag, the service it reads, and the modules besides the
+  # service's own that it is a tab of (`modules`).
   reads = {
     "health.pantry.grocy" = {
       tag = "PANTRY_GROCY";
@@ -202,8 +222,17 @@ let
       tag = "DOWNLOADS_QBITTORRENT";
       service = "qbittorrent";
     };
+    "ai.gateway.ledger" = {
+      tag = "GATEWAY_LEDGER";
+      service = "litellm";
+    };
+    "ai.hermes-agent.gateway" = {
+      tag = "HERMES_GATEWAY";
+      service = "litellm-hermes";
+      modules = [ "hermes-agent" ];
+    };
   };
-  web = service: config.fleet.webApps.${service};
+  web = service: config.fleet.webApps.${(svc service).app};
   isolated = service: (web service).isolated or false;
   # A VPN tenant: the exit whose namespace it listens in, when it names this
   # reader among its readers, and that exit's private link to this reader
@@ -257,12 +286,14 @@ let
       name = reads.${input}.service;
       s = svc name;
     in
-    (config.fleet.modules.${s.module}.enable or false)
+    lib.all (m: config.fleet.modules.${m}.enable or false) (
+      [ s.module ] ++ reads.${input}.modules or [ ]
+    )
     && (
       if s.exit then
         exitTenant name != null
       else
-        config.fleet.webApps ? ${name}
+        config.fleet.webApps ? ${s.app}
         && (
           if s.onHost then
             hostPort name != null
@@ -282,7 +313,9 @@ let
   # The bridged ones: a VPN tenant is reached over its exit's link instead.
   bridged = lib.filter (name: !(svc name).exit) services;
   hostServices = lib.unique (map (input: reads.${input}.service) (lib.filter onHost read));
-  keyed = builtins.filter (name: (svc name).keys != [ ]) services;
+  keyed = builtins.filter (name: (svc name).keys != [ ] || (svc name).gatewayKey != null) services;
+  gatewayKeyed = builtins.filter (name: (svc name).gatewayKey != null) services;
+  gatewayClient = name: config.fleet.services.gatewayClients.${(svc name).gatewayKey};
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
   bridges = lib.unique (map bridge bridged);
   pairs = builtins.filter isolated bridged;
@@ -293,14 +326,21 @@ let
   edge = cfg.edgeAdapter;
   inherit (import ../../platform/lib/hardening-lib.nix) hardening;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
-  # A key file's content: the one key, or a user and password as Basic.
+  # A key file's content: the one key, or a user and password as Basic, or
+  # the gateway key minted for it (the gateway's own key file, whose
+  # generator it is ordered after).
   keyPrep =
     name:
     let
       inherit ((svc name)) keys;
       grep = k: "$(grep -m1 '^${k}=' ${serviceKeys} | cut -d= -f2-)";
+      client = gatewayClient name;
     in
-    if builtins.length keys == 1 then
+    if (svc name).gatewayKey != null then
+      ''
+        KEY=$(grep -m1 '^${client.envVar}=' ${client.secretsFile} | cut -d= -f2-)
+      ''
+    else if builtins.length keys == 1 then
       ''
         KEY=${grep (lib.head keys)}
       ''
@@ -369,12 +409,28 @@ in
           reader = "daedalus-modules";
           service = (web (lib.removePrefix "daedalus-modules-" b)).serviceName;
         });
-        # Each service joins after its own memberships: joining recreates it once.
+        # Each service joins after its own memberships: joining recreates it
+        # once. A web app read under two ids joins once.
         fleet.networkRuns = lib.mkMerge (
           [ { daedalus-modules.attachments = bridges; } ]
-          ++ map (service: {
-            ${(web service).serviceName}.attachments = lib.mkAfter [ (bridge service) ];
-          }) bridged
+          ++ map (j: { ${j.run}.attachments = lib.mkAfter [ j.bridge ]; }) (
+            lib.unique (
+              map (service: {
+                run = (web service).serviceName;
+                bridge = bridge service;
+              }) bridged
+            )
+          )
+        );
+        # The gateway's keys, one per input that reads it: read-only.
+        fleet.services.gatewayClients = lib.listToAttrs (
+          map (name: {
+            name = (svc name).gatewayKey;
+            value = {
+              role = "proxy_admin_viewer";
+              models = [ "no-default-models" ];
+            };
+          }) gatewayKeyed
         );
         virtualisation.oci-containers.containers.daedalus-modules = mkRootlessContainer {
           user = "${toString uid}:${toString uid}";
@@ -401,16 +457,24 @@ in
         # One key file per keyed service: its uid's alone, 0400.
         systemd.services = lib.mkMerge (
           map (name: {
-            "daedalus-modules-${name}-key" = mkSecretRender {
-              description = "Render ${name}'s key for the modules reader";
-              prep = keyPrep name;
-              content = "$KEY";
-              gates = [ "podman-daedalus-modules.service" ];
-              dir = binding;
-              file = "${binding}/${name}";
-              owner = host;
-              group = host;
-            };
+            "daedalus-modules-${name}-key" = mkSecretRender (
+              {
+                description = "Render ${name}'s key for the modules reader";
+                prep = keyPrep name;
+                content = "$KEY";
+                gates = [ "podman-daedalus-modules.service" ];
+                dir = binding;
+                file = "${binding}/${name}";
+                owner = host;
+                group = host;
+              }
+              // lib.optionalAttrs ((svc name).gatewayKey != null) {
+                # The gateway's key generator (its provider's), which needs
+                # no gateway up.
+                after = [ "litellm-key-secrets.service" ];
+                wants = [ "litellm-key-secrets.service" ];
+              }
+            );
           }) keyed
           ++ [
             {

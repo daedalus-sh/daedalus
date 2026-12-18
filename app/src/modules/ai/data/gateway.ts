@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type GatewayRoutes, gatewayRoutes } from '../../../host/providers/gateway'
 import { listNodes } from '../../../lib/repo/nodes'
@@ -16,7 +17,7 @@ export type GatewayData = LitellmData & {
 
 export async function loadGateway(ctx: Ctx): Promise<GatewayData> {
   const [litellm, routing, nodes] = await Promise.all([
-    loadLitellm(ctx),
+    loadLitellm(ctx, undefined, controllerInput('ai.gateway.ledger')),
     gatewayRoutes(ctx),
     listNodes(ctx).catch(() => []),
   ])

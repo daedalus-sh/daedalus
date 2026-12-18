@@ -156,9 +156,16 @@ type DailyActivity = { results?: Day[]; metadata?: { has_more?: boolean } }
  */
 const PAGE_SIZE = 1000
 
+/**
+ * `owned`: the controller fills the ledger, the key list and the version
+ * (`ai.gateway.ledger`, `ai.hermes-agent.gateway`), so none of the three is
+ * read here: what failed reads give, which its fill replaces, gap included.
+ * The freshness and the neighbours stay this loader's.
+ */
 export async function loadLitellm(
   ctx: Ctx,
   callerLinks?: Map<string, string[]>,
+  owned = false,
 ): Promise<LitellmData> {
   const url = ctx.hosts.base('litellm')
   const gateway = ctx.gateway
@@ -180,11 +187,13 @@ export async function loadLitellm(
   // the gateway's own overhead) is the controller's to fill
   // (`ai.gateway.metrics`); `callerLinks` is its join key.
   const [activity, keys, version, freshness] = await Promise.all([
-    getJson<DailyActivity>(
-      `${gateway.baseUrl}/user/daily/activity?start_date=${from}&end_date=${today}` +
-        `&page_size=${String(PAGE_SIZE)}`,
-      auth,
-    ),
+    owned
+      ? null
+      : getJson<DailyActivity>(
+          `${gateway.baseUrl}/user/daily/activity?start_date=${from}&end_date=${today}` +
+            `&page_size=${String(PAGE_SIZE)}`,
+          auth,
+        ),
     // Which keys still EXIST, as opposed to which ones have called. The ledger
     // is history and keys get rotated out of it, so the difference between the
     // two lists is what turns an unanswerable hash into "this was revoked".
@@ -194,11 +203,13 @@ export async function loadLitellm(
     // marking is dropped entirely if there is a second page, because a
     // half-read key list would mark live keys as revoked, and a wrong
     // accusation is worse here than no annotation.
-    getJson<{ keys?: { token?: string }[]; total_pages?: number }>(
-      `${gateway.baseUrl}/key/list?return_full_object=true&size=100`,
-      auth,
-    ),
-    litellmVersion(gateway, auth),
+    owned
+      ? null
+      : getJson<{ keys?: { token?: string }[]; total_pages?: number }>(
+          `${gateway.baseUrl}/key/list?return_full_object=true&size=100`,
+          auth,
+        ),
+    owned ? null : litellmVersion(gateway, auth),
     // The pin is a digest on the moving `main-stable`, so alongside "how
     // many releases behind" there is a second, sharper question only the
     // registry can answer: has the channel moved on from the pin at all.
@@ -272,7 +283,7 @@ export async function loadLitellm(
         }
       : {}),
     version,
-    gap: await versionGap('BerriAI/litellm', version),
+    gap: owned ? EMPTY_GAP : await versionGap('BerriAI/litellm', version),
     freshness,
     daily,
     today: daily.find((d) => d.date === today) ?? null,

@@ -646,8 +646,14 @@ pub(super) fn header(selected: &[Enabled]) -> String {
 /// The inputs that fill before the tab's route kinds: they give the rows a
 /// route kind joins on (the proxy's routing table and its router names,
 /// which the summary's request counts are joined to; the intercept tenants,
-/// which their liveness is joined to).
-const BEFORE_ROUTES: &[&str] = &["network.proxy.routes", "network.intercept.state"];
+/// which their liveness is joined to; the gateway ledger's callers and the
+/// Hermes Agent's row, which their latencies are joined to).
+const BEFORE_ROUTES: &[&str] = &[
+    "network.proxy.routes",
+    "network.intercept.state",
+    "ai.gateway.ledger",
+    "ai.hermes-agent.gateway",
+];
 
 /// `selected`, as (the inputs that fill before the route kinds, the rest).
 pub(super) fn before_routes(selected: Vec<Enabled>) -> (Vec<Enabled>, Vec<Enabled>) {

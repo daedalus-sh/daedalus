@@ -70,6 +70,9 @@ in
             type = types.attrsOf (types.listOf types.str);
             default = { };
           };
+          # A role for the key's user: a reader that must see the whole gateway
+          # (its ledger, its key list) and change nothing.
+          role = optional (types.enum [ "proxy_admin_viewer" ]);
           # Existing delivery names are part of the installed provider's ABI.
           secretsFile = output "${config.fleet.stateRoot}/ai/litellm/secrets/virtual-keys.env";
           envVar = output "LITELLM_KEY_${lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name)}";

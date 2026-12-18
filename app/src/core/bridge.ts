@@ -174,6 +174,8 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'actions.workflows.github': ['actions', 'workflows'],
   'ai.consumers.n8n': ['ai', 'consumers'],
   'ai.consumers.open-webui': ['ai', 'consumers'],
+  'ai.gateway.ledger': ['ai', 'gateway'],
+  'ai.hermes-agent.gateway': ['ai', 'hermes-agent'],
   'communications.relay.grafana': ['communications', 'relay'],
   'database.garage.console': ['database', 'garage'],
   'database.garage.version': ['database', 'garage'],

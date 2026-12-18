@@ -1,11 +1,13 @@
 //! AI › Gateway: LiteLLM's daily activity ledger, its live key list and the
 //! version in its OpenAPI head. Key tokens and hashes stay at the boundary:
-//! only aliases and the loader's own names for unaliased keys cross. Latency
-//! joins come from the metrics reader, a separate read.
+//! only aliases and the loader's own names for unaliased keys cross, and,
+//! for the latency join the metrics reader answers, each caller's key hashes
+//! hashed again (`callerLinks`), as Node's loader hands them over.
 use super::clock::local_day;
 use super::projection::Ordered;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
 const DAYS: i64 = 14;
@@ -212,8 +214,11 @@ pub fn litellm(
         last: String,
         spend: f64,
         live: bool,
+        links: Vec<String>,
     }
     let mut by_name: Vec<(String, Acc)> = vec![];
+    // A hash joins the first name it is seen under, once (Node's `seen`).
+    let mut seen: HashSet<String> = HashSet::new();
     for d in &days {
         let date = d.date.clone().unwrap_or_default();
         let empty = Breakdown::default();
@@ -237,6 +242,7 @@ pub fn litellm(
                             live: live_keys.is_none()
                                 || hash == "litellm_proxy_master_key"
                                 || hash == "litellm-internal-health-check",
+                            links: vec![],
                         },
                     ));
                     by_name.len() - 1
@@ -245,6 +251,10 @@ pub fn litellm(
             let at = &mut by_name[i].1;
             if live_keys.as_ref().is_some_and(|k| k.contains(hash)) {
                 at.live = true;
+            }
+            if seen.insert(hash.to_owned()) {
+                at.links
+                    .push(format!("{:x}", Sha256::digest(hash.as_bytes())));
             }
             at.v.requests += v.requests;
             at.v.failed += v.failed;
@@ -265,6 +275,10 @@ pub fn litellm(
             }
         }
     }
+    let links: HashMap<String, Vec<String>> = by_name
+        .iter_mut()
+        .map(|(name, a)| (name.clone(), std::mem::take(&mut a.links)))
+        .collect();
     let all: Vec<Value> = by_name
         .into_iter()
         .map(|(name, mut a)| {
@@ -345,8 +359,44 @@ pub fn litellm(
         "rejected": rejected,
         "mcp": mcp.iter().map(|(s,t,c)| json!({"server":s,"tool":t,"calls":c,"latencyMs":null})).collect::<Vec<_>>(),
         "mcpServers": servers.into_iter().map(|(name,calls)| json!({"name":name,"calls":calls})).collect::<Vec<_>>(),
+        // One list per shown caller, in its order: private, consumed by the
+        // latency join before the tab is answered.
+        "callerLinks": callers.iter().map(|c| links.get(c["name"].as_str().unwrap_or("")).cloned().unwrap_or_default()).collect::<Vec<_>>(),
     }, "unavailable": unavailable});
     (serde_json::to_vec(&result).ok()?.len() <= 256 * 1024).then_some(result)
+}
+
+/// The agent whose gateway key is the Hermes Agent tab's: its row of the
+/// ledger (`callers`, by the alias `hermes-agent`), the window's days, that
+/// row's latency join (`callerKeys`) and the key's policy
+/// (`ai::hermes_key`). As `loadHermesAgent` reads them.
+pub fn hermes(
+    now: i64,
+    offset_seconds: i32,
+    activity: Option<&[u8]>,
+    keys: Option<&[u8]>,
+    key: Option<&[u8]>,
+) -> Option<Value> {
+    let ledger = litellm(now, offset_seconds, activity, keys, None)?;
+    let policy = super::ai::hermes_key(now, offset_seconds, key)?;
+    let d = &ledger["data"];
+    let at = d["callers"]
+        .as_array()?
+        .iter()
+        .position(|c| c["name"] == "hermes-agent");
+    let mut unavailable: Vec<Value> = ledger["unavailable"].as_array()?.clone();
+    if policy["unavailable"]
+        .as_array()
+        .is_some_and(|u| !u.is_empty())
+    {
+        unavailable.push(json!("key"));
+    }
+    Some(json!({"data": {
+        "days": d["window"]["days"],
+        "caller": at.map_or(Value::Null, |i| d["callers"][i].clone()),
+        "callerKeys": at.map_or(json!([]), |i| d["callerLinks"][i].clone()),
+        "policy": policy["data"]["policy"],
+    }, "unavailable": unavailable}))
 }
 
 #[cfg(test)]
@@ -374,5 +424,44 @@ mod tests {
         assert!(!v.to_string().contains("0123456789abcdef"));
         assert_eq!(v["data"]["callers"][0]["name"], "key 01234567");
         assert_eq!(v["data"]["callers"][0]["live"], true);
+        // The join is the hash hashed, never the hash.
+        assert_eq!(
+            v["data"]["callerLinks"],
+            json!([[format!("{:x}", Sha256::digest(b"0123456789abcdef"))]])
+        );
+    }
+
+    /// A hash seen under two names joins the first; the agent's row and its
+    /// keys are picked by alias, and a missing row has none.
+    #[test]
+    fn the_agent_is_its_alias_row() {
+        let activity = br#"{"results":[
+            {"date":"1970-01-01","breakdown":{"api_keys":{
+                "aa":{"metrics":{"api_requests":2},"metadata":{"key_alias":"hermes-agent"}},
+                "bb":{"metrics":{"api_requests":5},"metadata":{"key_alias":"other"}}}}},
+            {"date":"1970-01-01","breakdown":{"api_keys":{
+                "aa":{"metrics":{"api_requests":1},"metadata":{"key_alias":"None"}}}}}]}"#;
+        let v = hermes(
+            0,
+            0,
+            Some(activity),
+            Some(br#"{"keys":[{"token":"aa"}]}"#),
+            Some(br#"{"keys":[{"models":["smart"],"object_permission":{"mcp_servers":[]}}]}"#),
+        )
+        .unwrap();
+        let d = &v["data"];
+        assert_eq!(d["caller"]["name"], "hermes-agent");
+        assert_eq!(d["caller"]["requests"], 2.0);
+        assert_eq!(
+            d["callerKeys"],
+            json!([format!("{:x}", Sha256::digest(b"aa"))])
+        );
+        assert_eq!(d["days"], 14);
+        assert_eq!(d["policy"]["models"], json!(["smart"]));
+        assert_eq!(v["unavailable"], json!([]));
+        let none = hermes(0, 0, None, None, None).unwrap();
+        assert_eq!(none["data"]["caller"], Value::Null);
+        assert_eq!(none["data"]["callerKeys"], json!([]));
+        assert_eq!(none["unavailable"], json!(["activity", "keys", "key"]));
     }
 }

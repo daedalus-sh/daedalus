@@ -1,4 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
+import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { imagePins } from '../../../host/contract/domains/images'
 import { type MonitoredJob, monitoredJobsList } from '../../../host/contract/domains/jobs'
@@ -88,12 +88,16 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
   // Liveness, the probe, resources and the caller's traffic are the
   // controller's to fill (`ai.hermes-agent.metrics`).
   const links = new Map<string, string[]>()
+  // While the controller owns the gateway card (`ai.hermes-agent.gateway`),
+  // neither the ledger nor the key is read here: what a refused read gives,
+  // which its fill replaces.
+  const owned = controllerInput('ai.hermes-agent.gateway')
   const [running, freshness, pins, litellm, key, sso, registry, facts, web] = await Promise.all([
     imageVersion(ID),
     imageFreshness(ID),
     imagePins(),
-    ctx.gateway === null ? Promise.resolve(null) : loadLitellm(ctx, links),
-    keyPolicy(ctx),
+    ctx.gateway === null || owned ? Promise.resolve(null) : loadLitellm(ctx, links),
+    owned ? Promise.resolve(null) : keyPolicy(ctx),
     declaredSsoClients(),
     monitoredJobsList(),
     hostFacts(),
@@ -136,7 +140,7 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     healthy: null,
     resources: NO_RESOURCES,
     gateway: {
-      configured: litellm?.configured === true,
+      configured: owned ? ctx.gateway !== null : litellm?.configured === true,
       days: litellm?.window.days ?? 0,
       caller,
       key,

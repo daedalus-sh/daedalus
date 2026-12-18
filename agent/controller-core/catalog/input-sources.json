@@ -4,6 +4,8 @@
   "actions.workflows.github": "feed",
   "ai.consumers.n8n": "modules",
   "ai.consumers.open-webui": "modules+feed",
+  "ai.gateway.ledger": "modules+feed",
+  "ai.hermes-agent.gateway": "modules",
   "communications.relay.grafana": "services",
   "database.garage.console": "feed",
   "database.garage.version": "metrics+feed",

@@ -301,6 +301,114 @@ const NZBGET: &[&str] = &[
     "groups",
 ];
 
+const LEDGER: &[&str] = &[
+    "version",
+    "daily",
+    "today",
+    "window",
+    "partial",
+    "endpoints",
+    "callers",
+    "rejected",
+    "mcp",
+    "mcpServers",
+];
+
+/// The latency a row already carries, by its key: the metrics join's, when
+/// the app's reply is compared after the routes filled it (`both`). In
+/// `rust` the rows are the app's empty ones and carry none.
+fn latencies(rows: &Value, key: impl Fn(&Value) -> String) -> Vec<(String, Value)> {
+    rows.as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| !r["latencyMs"].is_null())
+        .map(|r| (key(r), r["latencyMs"].clone()))
+        .collect()
+}
+
+fn carry(rows: &mut Value, from: &[(String, Value)], key: impl Fn(&Value) -> String) {
+    for row in rows.as_array_mut().into_iter().flatten() {
+        let k = key(row);
+        if let Some((_, ms)) = from.iter().find(|(f, _)| *f == k) {
+            row["latencyMs"] = ms.clone();
+        }
+    }
+}
+
+fn caller_name(row: &Value) -> String {
+    row["name"].as_str().unwrap_or_default().to_owned()
+}
+
+fn tool_name(row: &Value) -> String {
+    format!(
+        "{}\u{0}{}",
+        row["server"].as_str().unwrap_or_default(),
+        row["tool"].as_str().unwrap_or_default()
+    )
+}
+
+/// AI › Gateway's ledger (`loadLitellm`): a fortnight of LiteLLM's daily
+/// activity against its live key list, the version in its OpenAPI head and
+/// that version's gap (the `litellm` binding). The latency join stays the
+/// metrics route's (`ai.gateway.metrics`), which fills after this input: its
+/// key, `callerLinks`, is handed over only where the app left the slot for
+/// it, and a latency the join already wrote is kept. The URL, the image's
+/// freshness, the neighbours and the routing table stay the app's.
+async fn gateway(data: &mut Value, socket: &Path) -> Result<()> {
+    if data["configured"] != true {
+        return Ok(());
+    }
+    let mut p = read(socket, Read::Gateway).await?;
+    let gap = gap("litellm", &p["version"]).await?;
+    let callers = latencies(&data["callers"], caller_name);
+    let tools = latencies(&data["mcp"], tool_name);
+    carry(&mut p["callers"], &callers, caller_name);
+    carry(&mut p["mcp"], &tools, tool_name);
+    let links = data["callerLinks"]
+        .is_array()
+        .then(|| p["callerLinks"].take());
+    copy(data, "", &mut p, LEDGER);
+    put(data, "/gap", gap);
+    if let Some(links) = links {
+        put(data, "/callerLinks", links);
+    }
+    Ok(())
+}
+
+/// AI › Hermes Agent's gateway card (`loadHermesAgent`): the agent's row of
+/// the gateway's ledger, the window's days and its key's policy, read with a
+/// key of its own. As for the Gateway tab, the row's latency is the metrics
+/// route's (`ai.hermes-agent.metrics`), whose key, `callerKeys`, is handed
+/// over only where the app left the slot for it.
+async fn hermes_gateway(data: &mut Value, socket: &Path) -> Result<()> {
+    if data["gateway"]["configured"] != true {
+        return Ok(());
+    }
+    let mut p = read(socket, Read::HermesAgent).await?;
+    let mut caller = p["caller"].take();
+    let had = &data["gateway"]["caller"];
+    if !caller.is_null() && had["name"] == caller["name"] && !had["latencyMs"].is_null() {
+        caller["latencyMs"] = had["latencyMs"].clone();
+    }
+    let keys = data["callerKeys"]
+        .is_array()
+        .then(|| p["callerKeys"].take());
+    put(
+        data,
+        "/gateway",
+        serde_json::json!({
+            "configured": true,
+            "days": p["days"].take(),
+            "caller": caller,
+            "key": p["policy"].take(),
+        }),
+    );
+    if let Some(keys) = keys {
+        put(data, "/callerKeys", keys);
+    }
+    Ok(())
+}
+
 pub(in super::super) const SPECS: &[Spec] = &[
     Spec {
         id: "health.pantry.grocy",
@@ -725,6 +833,40 @@ pub(in super::super) const SPECS: &[Spec] = &[
             ))
         },
     },
+    Spec {
+        id: "ai.gateway.ledger",
+        module: "ai",
+        tab: "gateway",
+        tag: "GATEWAY_LEDGER",
+        fields: &[
+            "/version",
+            "/gap",
+            "/daily",
+            "/today",
+            "/window",
+            "/partial",
+            "/endpoints",
+            "/callers",
+            "/rejected",
+            "/mcp",
+            "/mcpServers",
+            "/callerLinks",
+        ],
+        source: "modules+feed",
+        moves: &[],
+        fill: |data, path| Box::pin(gateway(data, path)),
+    },
+    Spec {
+        id: "ai.hermes-agent.gateway",
+        module: "ai",
+        tab: "hermes-agent",
+        tag: "HERMES_GATEWAY",
+        fields: &["/gateway", "/callerKeys"],
+        source: "modules",
+        // Seconds since the key was last used: it runs on between the reads.
+        moves: &[("/gateway/key/lastActiveAgo", 60.0)],
+        fill: |data, path| Box::pin(hermes_gateway(data, path)),
+    },
 ];
 
 #[cfg(test)]
@@ -765,6 +907,7 @@ mod tests {
     /// GET went unanswered.
     #[test]
     fn copied_fields_are_projected() {
+        const AGENT: &[&str] = &["days", "caller", "callerKeys", "policy"];
         for (read, copied, gets) in [
             (Read::Requests, SEERR, 4),
             (Read::N8n, N8N, 2),
@@ -774,6 +917,8 @@ mod tests {
             (Read::Shelfmark, SHELFMARK, 1),
             (Read::Qbittorrent, QBITTORRENT, 0),
             (Read::Qbittorrent, QBITTORRENT, 4),
+            (Read::Gateway, LEDGER, 3),
+            (Read::HermesAgent, AGENT, 3),
         ] {
             let replies = vec![None; gets];
             let request = Request {
@@ -799,6 +944,24 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(reply["data"]["refused"], true);
+    }
+
+    /// A latency the metrics join already wrote is kept on the row of the
+    /// same name (or server and tool); a row it never saw stays null.
+    #[test]
+    fn latencies_carry_by_row() {
+        let had = json!([{"name":"a","latencyMs":12.5},{"name":"b","latencyMs":null}]);
+        let mut rows = json!([{"name":"b","latencyMs":null},{"name":"a","latencyMs":null},{"name":"c","latencyMs":null}]);
+        carry(&mut rows, &latencies(&had, caller_name), caller_name);
+        assert_eq!(
+            rows,
+            json!([{"name":"b","latencyMs":null},{"name":"a","latencyMs":12.5},{"name":"c","latencyMs":null}])
+        );
+        let had = json!([{"server":"x","tool":"y","latencyMs":3}]);
+        let mut rows = json!([{"server":"x","tool":"y","latencyMs":null},{"server":"x/y","tool":"","latencyMs":null}]);
+        carry(&mut rows, &latencies(&had, tool_name), tool_name);
+        assert_eq!(rows[0]["latencyMs"], 3);
+        assert!(rows[1]["latencyMs"].is_null());
     }
 
     /// Each input belongs to one tab, names its own tag, and owns fields no

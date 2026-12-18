@@ -85,6 +85,8 @@
         "media.jellyfin.server" = "both";
         "media.calibre.stats" = "both";
         "ai.consumers.open-webui" = "both";
+        "ai.gateway.ledger" = "both";
+        "ai.hermes-agent.gateway" = "both";
         "network.dns.records" = "both";
         "network.dns.zone" = "both";
         "network.dns.dnssec" = "both";
