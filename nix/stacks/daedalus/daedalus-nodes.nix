@@ -195,7 +195,9 @@ in
       reads nothing of it. `rust`: the controller's store is, from a snapshot
       of the table taken at the handoff, its writes journalled in order into
       `nodes` as a passive copy (through the `daedalus_machines` role, which
-      may write that table alone) until 6.3.5. `node`: the way back, at the
+      may write that table and the seven game tables alone) until 6.3.5; the
+      game history is then the controller's too, its journal fed the same
+      way. Needs `historyMirror.enable`. `node`: the way back, at the
       latest checkpoint; the role stays so the controller can hand the
       family back, and the option is unset once the controller's log shows
       it did. Needs `nodesWriter = "core"` at `rust`. Run the wave's
@@ -231,6 +233,10 @@ in
           {
             assertion = machinesRust -> writer == "core";
             message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.nodesWriter = \"core\": an Apply must not render nodes.json from the passive copy.";
+          }
+          {
+            assertion = machinesRust -> mirror;
+            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.historyMirror.enable: the controller hands the game tables over from its copy of them.";
           }
         ];
         systemd.services.daedalus-machines-writer = {

@@ -143,6 +143,7 @@ pub fn to_rust<'a>(store: &mut Store, legacy: Fence<'a>, sql: &mut dyn Sql) -> R
     let images = rows(&sql.run(READ)?)?;
     let sum = store.import_machines(legacy, &images)?;
     equal(sql, &store.machines()?)?;
+    games::equal(store, sql)?;
     let rust = store.transfer(legacy, Executor::Rust, &sum, &sum)?;
     store.resume(rust, &sum)?;
     Ok(rust)
@@ -154,8 +155,11 @@ pub fn to_node<'a>(store: &mut Store, rust: Fence<'a>, sql: &mut dyn Sql) -> Res
     ensure!(rust.executor == Executor::Rust, "not the Rust owner");
     store.pause(rust)?;
     while push(store, sql, 256)? > 0 {}
+    while games::push(store, sql, 256)? > 0 {}
+    store.games_handback(rust)?;
     let sum = store.machines_handback(rust)?;
     equal(sql, &store.machines()?)?;
+    games::equal(store, sql)?;
     let legacy = store.transfer(rust, Executor::Legacy, &sum, &sum)?;
     store.resume(legacy, &sum)?;
     Ok(legacy)
@@ -191,7 +195,7 @@ pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<
     }
     if !owner.paused && owner.executor == want {
         return match want {
-            Executor::Rust => push(store, sql, 256),
+            Executor::Rust => Ok(push(store, sql, 256)? + games::push(store, sql, 256)?),
             Executor::Legacy => Ok(0),
         };
     }
@@ -204,10 +208,16 @@ pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<
         // From Rust: the copy catches up first.
         Executor::Rust => {
             while push(store, sql, 256)? > 0 {}
+            while games::push(store, sql, 256)? > 0 {}
+            store.games_handback(f)?;
             store.machines_handback(f)?
         }
     };
     equal(sql, &store.machines()?)?;
+    // The games too: Node stopped writing them at the switch, and the
+    // follower brought the last of its writes; the other way, the copy
+    // is caught up.
+    games::equal(store, sql)?;
     let to = store.transfer(f, want, &sum, &sum)?;
     store.resume(to, &sum)?;
     Ok(0)
@@ -290,6 +300,8 @@ impl Sql for Psql {
             .collect())
     }
 }
+
+pub mod games;
 
 #[cfg(test)]
 mod tests;

@@ -119,29 +119,53 @@ impl Store {
             let tx = store
                 .0
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let replace = matches!(write, Write::Replace(_));
             prepare_write(&tx, at, write)?;
-            tx.execute_batch(
-                "INSERT INTO game_history_rows SELECT * FROM temp.history_snapshot;
-                DROP TABLE temp.history_snapshot;",
-            )?;
+            // A replacement while Rust owns the games keeps them (own.rs).
+            let filter = if replace && super::own::rust_owns(&tx)? {
+                format!(" WHERE source NOT IN {}", super::own::GAME_SOURCES)
+            } else {
+                String::new()
+            };
+            tx.execute_batch(&format!(
+                "INSERT INTO game_history_rows SELECT * FROM temp.history_snapshot{filter};
+                DROP TABLE temp.history_snapshot;"
+            ))?;
             tx.commit()?;
             Ok(at)
         })
     }
 
     pub(super) fn compare_snapshot(&mut self, source: &mut impl Source) -> Result<bool> {
-        self.staged(source, |store,at| {
+        self.staged(source, |store, at| {
             let tx = store.0.transaction()?;
-            let same:bool = tx.query_row("SELECT EXISTS(
+            let same: bool = tx.query_row(
+                "SELECT EXISTS(
                 SELECT 1 FROM game_history_position WHERE singleton=1 AND epoch=? AND position=?
                 AND (SELECT max(version) FROM migrations WHERE area='game_history')=1)",
-                params![at.epoch,at.position], |r| r.get(0))?;
+                params![at.epoch, at.position],
+                |r| r.get(0),
+            )?;
             ensure!(same, "incompatible history checkpoint");
-            let equal = tx.query_row("SELECT
-                (SELECT count(*) FROM game_history_rows)=(SELECT count(*) FROM temp.history_snapshot)
+            // While Rust owns the games, Postgres's copy of them trails the
+            // store's: the comparison is of the rest (own.rs).
+            let rest = if super::own::rust_owns(&tx)? {
+                format!("NOT IN {}", super::own::GAME_SOURCES)
+            } else {
+                "IS NOT NULL".to_owned()
+            };
+            let equal = tx.query_row(
+                &format!(
+                    "SELECT
+                (SELECT count(*) FROM game_history_rows WHERE source {rest})
+                    =(SELECT count(*) FROM temp.history_snapshot WHERE source {rest})
                 AND NOT EXISTS(SELECT 1 FROM temp.history_snapshot s
                     LEFT JOIN game_history_rows r USING(source,identity)
-                    WHERE r.image IS NOT s.image)",[], |r| r.get(0))?;
+                    WHERE s.source {rest} AND r.image IS NOT s.image)"
+                ),
+                [],
+                |r| r.get(0),
+            )?;
             tx.execute_batch("DROP TABLE temp.history_snapshot")?;
             tx.commit()?;
             Ok(equal)

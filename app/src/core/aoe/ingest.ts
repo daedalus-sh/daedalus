@@ -14,6 +14,7 @@
 // again on its next connection.
 
 import type { AoeFrame } from '../../host/controller/generated'
+import { machinesAtController } from '../../host/machines-door'
 import { analyse, type Lobby, type Op, summarise } from '../../lib/aoe/analysis'
 
 export const GAMES_KEPT = 500
@@ -129,6 +130,30 @@ export function validBatch(first: number, ops: Op[]): boolean {
   return true
 }
 
+/** A frame into memory alone, the game read from the tables the first time. */
+async function remember(
+  key: string,
+  kind: string,
+  body: Record<string, unknown>,
+  id: string,
+): Promise<void> {
+  const g = await held(key)
+  if (g === undefined) return
+  g.heardAt = Date.now()
+  if (kind === 'game') {
+    g.lobby = body as unknown as Lobby
+    g.nodeId = id
+  } else if (kind === 'status') {
+    g.status = body as unknown as Status
+  } else if (kind === 'ops') {
+    const first = typeof body.first === 'number' ? body.first : null
+    const ops = Array.isArray(body.ops) ? (body.ops as Op[]) : null
+    if (first === null || ops === null || !validBatch(first, ops)) return
+    if (first === 0) g.ops = ops
+    else g.ops = [...g.ops.filter((op) => op.i < first), ...ops]
+  }
+}
+
 async function handle(id: string, f: AoeFrame): Promise<void> {
   const r = await repo()
   const s = slot()
@@ -139,10 +164,13 @@ async function handle(id: string, f: AoeFrame): Promise<void> {
 
   if (f.kind === 'client') {
     s.clients.set(id, { at: f.at, body })
-    await r.putClient({ nodeId: id, at: new Date(f.at), body })
+    if (!machinesAtController()) await r.putClient({ nodeId: id, at: new Date(f.at), body })
     return
   }
   if (f.key === '' || body === null) return
+  // Once the controller owns the machines (wave 6.3.4) it keeps the game
+  // tables (agent/src/service/web/games.rs): memory only here.
+  if (machinesAtController()) return remember(f.key, f.kind, body, id)
 
   if (f.kind === 'game') {
     const lobby = body as unknown as Lobby

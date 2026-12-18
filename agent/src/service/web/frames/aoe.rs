@@ -104,7 +104,7 @@ const NAME_KINDS: [&str; 5] = ["unit", "building", "tech", "civ", "map"];
 
 /// `names()`: the reader's tables under what the player taught.
 #[derive(Default)]
-pub(super) struct Names {
+pub(in crate::service::web) struct Names {
     tables: serde_json::Value,
     taught: HashMap<String, String>,
 }
@@ -137,7 +137,10 @@ impl Names {
 
 /// The datasets as the reader keeps them (nothing when it gave nothing, as
 /// Node's fetch answers an empty `parseNames`), and the copy's `aoe_names`.
-pub(super) async fn names(feeds: Option<&Path>, taught: Vec<(String, String)>) -> Names {
+pub(in crate::service::web) async fn names(
+    feeds: Option<&Path>,
+    taught: Vec<(String, String)>,
+) -> Names {
     let tables = vendor(feeds, VendorQuery::Aoe)
         .await
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -854,6 +857,15 @@ fn analyse(lobby: &J, ops: &[J], names: &Names) -> Result<(J, f64, Vec<Line>), O
         ),
     ]);
     Ok((analysis, clock, lines))
+}
+
+/// The ingest's `summarise(lobby, analyse(lobby, ops, names), names)`, and
+/// the analysis's clock (core/aoe/ingest.ts, a `status` frame); None where
+/// the TypeScript throws.
+pub(in crate::service::web) fn summary_of(lobby: &J, ops: &[J], names: &Names) -> Option<(J, f64)> {
+    let (analysis, clock, lines) = analyse(lobby, ops, names).ok()?;
+    let ended = at(Some(&analysis), "ended") == Some(&J::Bool(true));
+    Some((summarise(lobby, ended, clock, &lines, names), clock))
 }
 
 /// `summarise(lobby, analysis, names)`.

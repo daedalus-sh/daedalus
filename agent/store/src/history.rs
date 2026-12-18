@@ -7,7 +7,9 @@
 use super::*;
 pub mod follow;
 pub mod read;
+mod own;
 mod snapshot;
+pub use own::GameEntry;
 use rusqlite::params;
 use serde_json::Value;
 enum Write {
@@ -261,6 +263,9 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // While Rust owns the games, what the source says of them is the
+        // mirror's echo of Rust's own writes (own.rs): left alone.
+        let games_off = own::rust_owns(&tx)?;
         prepare_write(&tx, at, write)?;
         {
             let insert = if seed {
@@ -273,6 +278,9 @@ impl Store {
             let mut delete =
                 tx.prepare("DELETE FROM game_history_rows WHERE source=? AND identity=?")?;
             for (source, key, row) in items {
+                if games_off && row.table.game() {
+                    continue;
+                }
                 if row.delete {
                     ensure!(
                         delete.execute(params![source, key])? == 1,
@@ -304,7 +312,18 @@ fn prepare_write(tx: &rusqlite::Transaction<'_>, at: Checkpoint, write: Write) -
             )? == 1,
             "history advanced during snapshot"
         );
-        tx.execute("DELETE FROM game_history_rows", [])?;
+        if own::rust_owns(tx)? {
+            // The games are Rust's own: only the rest is replaced.
+            tx.execute(
+                &format!(
+                    "DELETE FROM game_history_rows WHERE source NOT IN {}",
+                    own::GAME_SOURCES
+                ),
+                [],
+            )?;
+        } else {
+            tx.execute("DELETE FROM game_history_rows", [])?;
+        }
     } else if matches!(write, Write::Seed) {
         ensure!(version.is_none(), "history already initialized");
         tx.execute_batch(

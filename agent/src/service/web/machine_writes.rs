@@ -464,6 +464,18 @@ impl Effects for Live {
         }
     }
     fn delegate(&mut self, step: &Step) -> Result<()> {
+        // The game tables are Rust's while it owns the machines: a taught
+        // name goes into the copy, and on to Postgres with the journal.
+        if let Step::TeachAoeName { kind, id, name } = step {
+            let mut store = Store::open(&self.store)?;
+            let owner = store.machines_owner()?.context("no machines owner")?;
+            ensure!(
+                owner.executor == daedalus_store::ownership::Executor::Rust && !owner.paused,
+                "Rust does not own the machines now"
+            );
+            let fence = owner.fence();
+            return super::games::teach(&mut store, fence, kind, *id, name);
+        }
         let body = match step {
             Step::DropToken { .. }
             | Step::ReleaseTunnel { .. }

@@ -109,7 +109,7 @@ INSERT INTO migrations(area,version) VALUES('ownership',3);",
 fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
 }
-fn require(db: &Connection, f: Fence, paused: bool) -> Result<()> {
+pub(crate) fn require(db: &Connection, f: Fence, paused: bool) -> Result<()> {
     ensure!(
         db.query_row(
             "SELECT max(version) FROM migrations WHERE area='ownership'",

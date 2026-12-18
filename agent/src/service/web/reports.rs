@@ -348,7 +348,7 @@ fn write(out: &mut String, v: &J) {
 }
 /// QuoteJSONString: the seven short escapes, `\u00xx` for the other
 /// controls and for a lone surrogate, everything else as itself.
-fn quote(out: &mut String, s: &[u16]) {
+pub(super) fn quote(out: &mut String, s: &[u16]) {
     use std::fmt::Write;
     out.push('"');
     for unit in char::decode_utf16(s.iter().copied()) {

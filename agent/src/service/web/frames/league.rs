@@ -215,7 +215,7 @@ fn player(p: &[(Vec<u16>, J)], worth: Option<&Worth>) -> Player {
 }
 
 /// `liveSummary(body, worth)`: None when the body names no game time.
-pub(super) fn live_summary(body: &J, worth: Option<&Worth>) -> Option<J> {
+pub(in crate::service::web) fn live_summary(body: &J, worth: Option<&Worth>) -> Option<J> {
     let b = o(Some(body));
     let gd = o(at(b, "gameData"));
     let time = n(at(gd, "gameTime"))?;

@@ -7,6 +7,7 @@ mod deploy;
 mod dispatch;
 mod feeds;
 pub(super) mod frames;
+pub(in crate::service) mod games;
 mod infrastructure;
 pub(in crate::service) mod machine_writes;
 pub(super) mod machines;

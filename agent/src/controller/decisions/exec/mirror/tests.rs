@@ -35,6 +35,10 @@ fn between<'s>(s: &'s str, start: &str, end: &str) -> &'s str {
 
 impl Sql for Table {
     fn run(&mut self, script: &str) -> Result<Vec<String>> {
+        // No game rows on either side here.
+        if script == games::DIGESTS {
+            return Ok(vec![]);
+        }
         if script == READ {
             return Ok(self
                 .rows

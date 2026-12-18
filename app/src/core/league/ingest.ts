@@ -22,6 +22,7 @@
 // grow — the machine pushes every key again within minutes.
 
 import type { LeagueFrame } from '../../host/controller/generated'
+import { machinesAtController } from '../../host/machines-door'
 import { diff, isEmpty } from '../../lib/league/diff'
 import {
   type GameSummary,
@@ -132,6 +133,9 @@ async function handle(id: string, f: LeagueFrame): Promise<void> {
 
   const live = f.kind === 'live'
   if (live) (await import('./track')).observe(id, f.body)
+  // Once the controller owns the machines (wave 6.3.4) it keeps the game
+  // tables (agent/src/service/web/games.rs): memory only here.
+  if (machinesAtController()) return
   const now = Date.now()
   if (!live || f.body === null || now - st.liveWrittenAt >= LIVE_WRITE_MS) {
     await r.putLatest({
