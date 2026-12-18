@@ -112,7 +112,7 @@ pub fn seerr(
         b.1.as_f64()
             .partial_cmp(&a.1.as_f64())
             .unwrap_or(std::cmp::Ordering::Equal)
-    });|a, b| b.1.as_f64().partial_cmp(&a.1.as_f64()).unwrap_or(std::cmp::Ordering::Equal));
+    });
     p.finish(json!({
         "version": version, "selfBehind": behind,
         "counts": {"total":count("total"),"pending":count("pending"),"approved":count("approved"),
