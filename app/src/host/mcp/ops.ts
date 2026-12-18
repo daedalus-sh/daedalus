@@ -1,5 +1,5 @@
 import type { Ctx } from '../../core/ctx'
-import { clearQueue, queueItem, readQueue } from '../../core/update-queue'
+import { queueItem, readQueue, sameBatch, settleBatch } from '../../core/update-queue'
 import type { ReleaseNote } from '../../lib/dashboard/github'
 import {
   ADHOC_CONTAINER,
@@ -166,13 +166,19 @@ export async function enqueue(
  * when the run lands. The ceremonies are checked against today's pins
  * first, as for any update.
  */
-export async function runQueue(ctx: Ctx, actor: string) {
+export async function runQueue(ctx: Ctx, actor: string, reviewed?: QueueItem[]) {
+  const changed = {
+    ok: false,
+    code: 'refused',
+    reason: 'The queue changed. Refresh and review the pins again.',
+  } as const
   const { runImageUpdate } = await import('../update-flow')
   const { queueStore } = await import('../../core/update-queue')
   if ((await queueStore(ctx, actor)).where === 'store') {
     const held = await ctx.controller.call('updates.queue.read')
-    const parsed: unknown = held.queue === null ? [] : JSON.parse(held.queue)
-    const queue = isQueue(parsed) ? parsed : []
+    if (held.owner !== 'rust' || held.paused || held.queue === null) return changed
+    const queue: unknown = JSON.parse(held.queue)
+    if (!isQueue(queue) || (reviewed && !sameBatch(queue, reviewed))) return changed
     if (queue.length === 0 || held.sha256 === null) throw new Error('The queue is empty.')
     const sha256 = held.sha256
     return runImageUpdate({
@@ -200,6 +206,7 @@ export async function runQueue(ctx: Ctx, actor: string) {
     })
   }
   const queue = await readQueue(ctx)
+  if (reviewed && !sameBatch(queue, reviewed)) return changed
   if (queue.length === 0) throw new Error('The queue is empty.')
   const outcome = await runImageUpdate({
     ctx,
@@ -210,7 +217,7 @@ export async function runQueue(ctx: Ctx, actor: string) {
     confirm: queue.map((q) => q.typed).filter((t) => t !== ''),
     actor,
   })
-  if (outcome.ok) await clearQueue(ctx)
+  if (outcome.ok && !reviewed) await settleBatch(ctx, queue)
   return outcome
 }
 

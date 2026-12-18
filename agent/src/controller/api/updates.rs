@@ -60,7 +60,14 @@ fn open() -> Result<Store, ApiError> {
             "the controller is not told where its store is",
         )
     })?;
-    Store::open(std::path::Path::new(&file)).map_err(|_| {
+    let path = std::path::Path::new(&file);
+    if store_required() && !path.is_file() {
+        return Err(ApiError::new(
+            ErrorCode::Unavailable,
+            "missing controller store",
+        ));
+    }
+    Store::open(path).map_err(|_| {
         ApiError::new(
             ErrorCode::Unavailable,
             "the controller's store cannot be opened; the queue is never taken for empty",
@@ -340,6 +347,27 @@ pub(super) struct Admitted {
     pub claim: Option<Vec<Item>>,
 }
 
+fn store_required() -> bool {
+    std::env::var_os("DAEDALUS_UPDATES_REQUIRE_STORE").is_some()
+}
+
+// While switching in either direction, no caller may fall through to
+// an untracked root verb. Before initial import only settings mode can run.
+fn admission_owner(owner: Option<Owner>, required: bool) -> Result<Option<Owner>, ApiError> {
+    match owner {
+        Some(o) if o.paused => Err(ApiError::new(
+            ErrorCode::Unavailable,
+            "the update family is moving between the app and the controller; try again in a moment",
+        )),
+        Some(o) if o.executor == Executor::Rust => Ok(Some(o)),
+        _ if required => Err(ApiError::new(
+            ErrorCode::Unavailable,
+            "waiting for update queue transfer",
+        )),
+        _ => Ok(None),
+    }
+}
+
 /// Admit one update verb's run. `claims`: the run is the queue's batch.
 /// Refused while the family is moving, or when its kind is held.
 pub(super) fn admit(
@@ -351,15 +379,9 @@ pub(super) fn admit(
     let kind = kind_of(verb).ok_or_else(|| ApiError::new(ErrorCode::Internal, "not an update"))?;
     let mut store = open()?;
     let owner = store.updates_owner().map_err(refused)?;
-    let Some(owner) = owner.filter(|o| o.executor == Executor::Rust) else {
+    let Some(owner) = admission_owner(owner, store_required())? else {
         return Ok(None);
     };
-    if owner.paused {
-        return Err(ApiError::new(
-            ErrorCode::Unavailable,
-            "the update family is moving between the app and the controller; try again in a moment",
-        ));
-    }
     let request: Value = match payload {
         None => Value::Object(Default::default()),
         Some(p) => serde_json::from_str(p)
@@ -615,6 +637,8 @@ mod tests {
             (begun.owner, begun.paused),
             (wire::UpdatesOwner::Legacy, true)
         );
+        assert!(admission_owner(None, true).is_err());
+        assert!(admit("image-update", "paused", None, false).is_err());
         // A repeated begin is the same pause.
         assert_eq!(step(S::BeginStore, None, None).unwrap(), begun);
         let g = Some(begun.generation);

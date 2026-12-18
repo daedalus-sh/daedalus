@@ -36,7 +36,8 @@ const isMarker = (v: unknown): v is Marker =>
   typeof v === 'object' &&
   v !== null &&
   (v as Record<string, unknown>).daedalusQueue === 'store' &&
-  typeof (v as Record<string, unknown>).generation === 'number'
+  Number.isSafeInteger((v as Record<string, unknown>).generation) &&
+  (v as Marker).generation > 0
 
 const anything = (_: unknown): _ is unknown => true
 
@@ -68,15 +69,23 @@ function controllerOf(deps: Deps): Ctx['controller'] {
 }
 
 function parseQueue(text: string | null): QueueItem[] {
-  if (text === null) return []
-  const v = JSON.parse(text) as unknown
+  if (text === null) throw new QueueMoving('missing controller queue')
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    throw new QueueMoving('invalid controller queue')
+  }
   if (!isQueue(v)) throw new QueueMoving('the store holds a queue this app cannot read')
   return v
 }
 
-/** The setting's queue: none, or one the app no longer reads, is empty. */
+/** Only an absent row means empty. Never overwrite an unknown format. */
 async function settingQueue(deps: Deps): Promise<QueueItem[]> {
-  return (await deps.store.read(KEY, isQueue)) ?? []
+  const value = await deps.store.read(KEY, anything)
+  if (value === undefined) return []
+  if (!isQueue(value)) throw new QueueMoving('invalid queue setting')
+  return value
 }
 
 async function saveSetting(deps: Deps, queue: QueueItem[]): Promise<QueueItem[]> {
@@ -97,8 +106,11 @@ function serial<T>(work: () => Promise<T>): Promise<T> {
 /** Move the setting's queue into the store; returns once the store owns it. */
 async function moveIn(deps: Deps, actor: string): Promise<void> {
   const controller = controllerOf(deps)
-  if (isMarker(await deps.store.read(KEY, anything))) {
+  const marker = await deps.store.read(KEY, anything)
+  if (isMarker(marker)) {
     const q = await controller.call('updates.queue.read')
+    if (q.owner === 'rust' && q.generation !== marker.generation)
+      throw new QueueMoving('controller generation differs from the marker')
     if (q.owner === 'rust' && !q.paused) return
     // A way back that stopped part-way: finish it, then come in again.
     await moveOut(deps)
@@ -127,38 +139,47 @@ async function moveIn(deps: Deps, actor: string): Promise<void> {
   }
   const now = await controller.call('updates.queue.read')
   if (now.owner !== 'rust' || now.paused) throw new QueueMoving(`the store is ${now.owner}`)
-  const marker: Marker = { daedalusQueue: 'store', generation: now.generation }
-  await deps.store.write(KEY, marker)
+  parseQueue(now.queue)
+  await deps.store.write(KEY, {
+    daedalusQueue: 'store',
+    generation: now.generation,
+  } satisfies Marker)
 }
 
 /** The way back: the store's latest queue to the app, then into the setting. */
 async function moveOut(deps: Deps): Promise<void> {
-  if (!isMarker(await deps.store.read(KEY, anything))) return
+  const marker = await deps.store.read(KEY, anything)
+  if (!isMarker(marker)) return
   const controller = controllerOf(deps)
   const held = await controller.call('updates.queue.read')
+  const expected = held.owner === 'legacy' ? marker.generation + 1 : marker.generation
+  if (held.generation !== expected) throw new QueueMoving('stale queue handback')
+  parseQueue(held.queue)
   if (held.owner === 'rust') {
     const begun = await controller.call('updates.handoff', { step: 'begin_legacy' })
-    if (begun.owner !== 'rust' || !begun.paused)
+    if (begun.owner !== 'rust' || !begun.paused || begun.generation !== marker.generation)
       throw new QueueMoving(`the store answered ${begun.owner}`)
     const handed = await controller.call('updates.handoff', {
       step: 'handback',
       generation: begun.generation,
     })
+    parseQueue(handed.queue)
     await controller.call('updates.handoff', {
       step: 'release',
       generation: begun.generation,
-      queue: handed.queue ?? '[]',
+      queue: handed.queue ?? undefined,
     })
   } else if (held.owner === 'legacy' && held.paused) {
     // A release that stopped between its two halves: finish it.
-    await controller.call('updates.handoff', { step: 'release', queue: held.queue ?? '[]' })
+    await controller.call('updates.handoff', { step: 'release', queue: held.queue ?? undefined })
   } else if (held.owner !== 'legacy') {
     throw new QueueMoving(`the setting names the store, which is ${held.owner}`)
   }
   // The app owns the family again; the store's copy is the latest, and
   // nothing can write it now. Into the setting, which drops the marker.
   const back = await controller.call('updates.queue.read')
-  if (back.owner !== 'legacy') throw new QueueMoving(`the store is ${back.owner}`)
+  if (back.owner !== 'legacy' || back.paused || back.generation !== marker.generation + 1)
+    throw new QueueMoving(`the store is ${back.owner}`)
   await saveSetting(deps, parseQueue(back.queue))
 }
 
@@ -173,7 +194,7 @@ function settingsStore(deps: Deps): QueueStore {
   return {
     where: 'settings',
     read: () => settingQueue(deps),
-    update: async (change) => saveSetting(deps, change(await settingQueue(deps))),
+    update: (change) => serial(async () => saveSetting(deps, change(await settingQueue(deps)))),
   }
 }
 
@@ -227,6 +248,40 @@ export const unqueueItem = async (ctx: Deps, container: string): Promise<QueueIt
 
 export const clearQueue = async (ctx: Deps): Promise<QueueItem[]> =>
   (await queueStore(ctx)).update(() => [], 'app')
+
+/** Compare all reviewed fields, independent of JSON object key order. */
+function sameItem(a: QueueItem, b: QueueItem): boolean {
+  return (
+    a.container === b.container &&
+    a.toTag === b.toTag &&
+    a.tag === b.tag &&
+    a.ceremony === b.ceremony &&
+    a.typed === b.typed &&
+    a.lockstep.length === b.lockstep.length &&
+    a.lockstep.every((name, i) => name === b.lockstep[i])
+  )
+}
+
+export function sameBatch(actual: QueueItem[], reviewed: QueueItem[]): boolean {
+  return (
+    actual.length === reviewed.length &&
+    actual.every((item, i) => {
+      const other = reviewed[i]
+      return other !== undefined && sameItem(item, other)
+    })
+  )
+}
+
+/** Only the legacy owner needs the browser to report settlement. Rust
+ * reconciles the actual run, including if the browser disappears. */
+export async function settleBatch(deps: Deps, completed: QueueItem[]): Promise<QueueItem[]> {
+  const store = await queueStore(deps)
+  if (store.where === 'store') return store.read()
+  return store.update(
+    (items) => items.filter((item) => !completed.some((done) => sameItem(item, done))),
+    'app',
+  )
+}
 
 /** The lists the store keeps as last computed (store crate `ownership::updates`). */
 export type UpdateList = 'updates.pending' | 'versions.pending' | 'images.freshness'

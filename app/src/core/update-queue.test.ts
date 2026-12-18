@@ -6,6 +6,8 @@ import {
   queueItem,
   queueStore,
   readQueue,
+  sameBatch,
+  settleBatch,
   unqueueItem,
 } from './update-queue'
 
@@ -285,5 +287,63 @@ describe('the update queue behind one interface', () => {
     const store = await queueStore(d)
     c.state.owner = { exec: 'rust', paused: true, generation: 2 }
     await expect(store.update(() => [item('pg')], 'op')).rejects.toBeInstanceOf(QueueMoving)
+  })
+
+  it('refuses malformed settings before import or overwrite', async () => {
+    const c = fakeController()
+    const st = fakeSettings()
+    for (const bad of [null, [42], { daedalusQueue: 'store', generation: -1 }]) {
+      st.rows.set('updates.queue', bad)
+      await expect(readQueue(deps(c, st, 'store'))).rejects.toBeInstanceOf(QueueMoving)
+      await expect(clearQueue(deps(c, st, 'settings'))).rejects.toBeInstanceOf(QueueMoving)
+      expect(st.rows.get('updates.queue')).toBe(bad)
+    }
+    expect(c.calls).toEqual([])
+  })
+
+  it('keeps the marker when the store copy is missing or from another generation', async () => {
+    const c = fakeController()
+    const st = fakeSettings()
+    await queueItem(deps(c, st, 'store'), item('pg'))
+    const marker = st.rows.get('updates.queue')
+    c.state.owner = { exec: 'rust', generation: 4, paused: false }
+    await expect(readQueue(deps(c, st, 'store'))).rejects.toBeInstanceOf(QueueMoving)
+    await expect(readQueue(deps(c, st, 'settings'))).rejects.toBeInstanceOf(QueueMoving)
+    c.state.owner.generation = 2
+    c.state.queue = null
+    await expect(readQueue(deps(c, st, 'store'))).rejects.toBeInstanceOf(QueueMoving)
+    await expect(readQueue(deps(c, st, 'settings'))).rejects.toBeInstanceOf(QueueMoving)
+    expect(st.rows.get('updates.queue')).toBe(marker)
+    expect(c.calls).not.toContain('handoff.begin_legacy')
+  })
+
+  it('serializes simultaneous settings writes and refuses an old writer after transfer', async () => {
+    const c = fakeController()
+    const st = fakeSettings()
+    const before = deps(c, st, 'settings')
+    const stale = await queueStore(before)
+    await Promise.all([queueItem(before, item('pg')), queueItem(before, item('loki'))])
+    const after = deps(c, st, 'store')
+    expect(await readQueue(after)).toEqual([item('pg'), item('loki')])
+    await expect(stale.update(() => [], 'app')).rejects.toBeInstanceOf(QueueMoving)
+    expect(await readQueue(after)).toEqual([item('pg'), item('loki')])
+  })
+
+  it('settles only the reviewed legacy items and leaves Rust settlement to the worker', async () => {
+    const c = fakeController()
+    const st = fakeSettings()
+    const before = deps(c, st, 'settings')
+    const batch = [item('pg'), item('loki')]
+    const changed = { ...item('pg'), toTag: '3.0' }
+    expect(sameBatch(batch, [changed, item('loki')])).toBe(false)
+    expect(sameBatch(batch, [item('pg'), { ...item('loki'), lockstep: ['other'] }])).toBe(false)
+    expect(sameBatch(batch, [item('pg'), item('loki')])).toBe(true)
+    for (const pin of [changed, item('loki'), item('new')]) await queueItem(before, pin)
+    expect(await settleBatch(before, batch)).toEqual([changed, item('new')])
+    const after = deps(c, st, 'store')
+    await readQueue(after)
+    c.calls.length = 0
+    expect(await settleBatch(after, [changed])).toEqual([changed, item('new')])
+    expect(c.calls).not.toContain('updates.queue.write')
   })
 })

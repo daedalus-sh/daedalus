@@ -118,6 +118,9 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf config.fleet.modules.daedalus.enable {
+      systemd.services.daedalus-controller.environment.DAEDALUS_UPDATES_REQUIRE_STORE = lib.mkIf (
+        config.fleet.daedalus.updatesQueue == "store"
+      ) "1";
       fleet.export.domains.updates.data.queue =
         if config.fleet.daedalus.updatesQueue == "store" then "store" else "settings";
     })

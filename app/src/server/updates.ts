@@ -10,6 +10,18 @@ import {
 import { containerNameField, imageTargetField } from '../lib/contract/fields'
 import { adminFn, readFn } from './fn'
 
+const queueForm = withMessage(
+  obj({
+    container: containerNameField('container'),
+    toTag: nullable(str),
+    tag: str,
+    lockstep: arrayOf(str),
+    ceremony: nullable(str),
+    typed: str,
+  }),
+  'expected a queued pin',
+)
+
 // Server functions behind the Updates page and the Update button.
 //
 // Not part of a module loader: the loaders answer "what is this service
@@ -66,12 +78,20 @@ export const requestImageUpdateFn = adminFn
   .validator(
     asValidator(
       withMessage(
-        obj({ targets: arrayOf(imageTargetField), confirm: optional(arrayOf(str), []) }),
+        obj({
+          targets: arrayOf(imageTargetField),
+          confirm: optional(arrayOf(str), []),
+          reviewed: optional(arrayOf(queueForm), []),
+        }),
         'expected a list of targets',
       ),
     ),
   )
   .handler(async ({ data, context }) => {
+    if (data.reviewed.length > 0) {
+      const { runQueue } = await import('../host/mcp/ops')
+      return runQueue(await context.ctx(), context.actor, data.reviewed)
+    }
     const { runImageUpdate } = await import('../host/update-flow')
     return runImageUpdate({
       ctx: await context.ctx(),
@@ -121,18 +141,6 @@ export const fetchNixosRelease = readFn.handler(async () => {
   return nixosRelease(site.data.nixos)
 })
 
-const queueForm = withMessage(
-  obj({
-    container: containerNameField('container'),
-    toTag: nullable(str),
-    tag: str,
-    lockstep: arrayOf(str),
-    ceremony: nullable(str),
-    typed: str,
-  }),
-  'expected a queued pin',
-)
-
 /** Put a pin on the queue the Updates tab and the MCP tools share. */
 export const queueUpdateFn = adminFn
   .validator(asValidator(queueForm))
@@ -152,7 +160,10 @@ export const unqueueUpdateFn = adminFn
     return unqueueItem(await context.ctx(), data.container)
   })
 
-export const clearUpdateQueueFn = adminFn.handler(async ({ context }) => {
-  const { clearQueue } = await import('../core/update-queue')
-  return clearQueue(await context.ctx())
-})
+export const clearUpdateQueueFn = adminFn
+  .validator(asValidator(obj({ completed: optional(arrayOf(queueForm), []) })))
+  .handler(async ({ data, context }) => {
+    const { clearQueue, settleBatch } = await import('../core/update-queue')
+    const ctx = await context.ctx()
+    return data.completed.length === 0 ? clearQueue(ctx) : settleBatch(ctx, data.completed)
+  })

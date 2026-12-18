@@ -268,6 +268,7 @@ export function UpdateControl({
                     },
                   ],
                   confirm: [typed],
+                  reviewed: [],
                 },
               })
               // The outcome's `code` is for the MCP tool's caller; a person reads the sentence.

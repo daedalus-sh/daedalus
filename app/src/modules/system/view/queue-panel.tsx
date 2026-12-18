@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { GHOST_BTN } from '../../../components/apps/shared'
 import { UpdateProgress } from '../../../components/image-update'
 import { RebootRequired } from '../../../components/reboot-required'
@@ -31,9 +31,10 @@ export function QueuePanel({
   queue: QueueItem[]
   initialStatus: ImageUpdateStatus
   onRemove: (container: string) => void
-  onClear: () => void
+  onClear: (completed: QueueItem[]) => Promise<void>
 }) {
   const router = useRouter()
+  const submitted = useRef<QueueItem[] | null>(null)
   // Whether the batch on screen is one this browser started.
   //
   // The status file is never cleared, so without this a finished batch would
@@ -47,11 +48,14 @@ export function QueuePanel({
     initial: initialStatus,
     fetch: () => fetchImageUpdateStatus(),
     onSettle: (s) => {
-      // Cleared only on success. A failed batch reverted every pin it touched,
-      // so the queue is still exactly what the operator wanted — emptying it
-      // would make them rebuild the list to retry.
-      if (s.state === 'done') onClear()
-      void router.invalidate()
+      const batch = submitted.current
+      submitted.current = null
+      if (s.state === 'done' && batch) {
+        void onClear(batch).then(
+          () => router.invalidate(),
+          () => router.invalidate(),
+        )
+      } else void router.invalidate()
     },
   })
 
@@ -176,13 +180,12 @@ export function QueuePanel({
                   start(async () => {
                     const r = await requestImageUpdateFn({
                       data: {
-                        targets: queue.map((q) => ({
-                          container: q.container,
-                          ...(q.toTag === null ? {} : { toTag: q.toTag }),
-                        })),
-                        confirm: queue.map((q) => q.typed),
+                        targets: [],
+                        confirm: [],
+                        reviewed: queue,
                       },
                     })
+                    submitted.current = r.ok ? queue : null
                     // The outcome's `code` is for the MCP tool's caller; a person reads the sentence.
                     return r.ok ? { ok: true, value: r.id } : { ok: false, reason: r.reason }
                   })

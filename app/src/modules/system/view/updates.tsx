@@ -237,9 +237,8 @@ export function UpdatesView({ d }: { d: UpdatesData }) {
         queue={queue}
         initialStatus={d.status}
         onRemove={removeFromQueue}
-        onClear={() => {
-          setQueue([])
-          void clearUpdateQueueFn()
+        onClear={async (completed) => {
+          setQueue(await clearUpdateQueueFn({ data: { completed } }))
         }}
       />
 
