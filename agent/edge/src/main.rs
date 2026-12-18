@@ -3,6 +3,7 @@
 mod actions;
 mod cloudflare;
 mod daily;
+mod deploy;
 mod diagnostics;
 mod feed;
 mod host;
@@ -56,6 +57,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-cloudflare") {
         return UnixStream::connect(cloudflare::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-deploy") {
+        return UnixStream::connect(deploy::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-feeds") {
         return feed::live::check();
     }
@@ -82,6 +86,7 @@ fn main() -> io::Result<()> {
                 | "--host-reader"
                 | "--services-reader"
                 | "--cloudflare-reader"
+                | "--deploy-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -109,6 +114,8 @@ fn main() -> io::Result<()> {
             services::daemon()
         } else if role.as_deref() == Some("--cloudflare-reader") {
             cloudflare::daemon()
+        } else if role.as_deref() == Some("--deploy-reader") {
+            deploy::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {
