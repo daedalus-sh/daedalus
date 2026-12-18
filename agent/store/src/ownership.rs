@@ -330,3 +330,5 @@ pub mod routes;
 #[cfg(test)]
 mod tests;
 pub mod updates;
+#[cfg(target_os = "linux")]
+pub mod witness;

@@ -202,3 +202,73 @@ fn the_switch_opens_an_existing_store_once() {
     assert!(again.check(&token, 1).unwrap().is_some());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn restoring_before_a_role_change_or_signout_is_quarantined() {
+    use daedalus_store::ownership::{
+        enrollment::{Snapshot, FAMILY},
+        Executor, Fence,
+    };
+    use std::{fs, os::unix::fs::DirBuilderExt};
+    struct Host(std::path::PathBuf);
+    impl EnrollmentAuthority for Host {
+        fn fence(&self) -> Fence<'_> {
+            Fence {
+                family: FAMILY,
+                epoch: "test-authority",
+                executor: Executor::Rust,
+                generation: 2,
+            }
+        }
+        fn witness(&self) -> &Path {
+            &self.0
+        }
+    }
+    let (p, dir) = people("restore");
+    let file = dir.join("core.sqlite");
+    let code = p.mint_setup_code(1).unwrap().unwrap();
+    let (token, actor) = p.setup(&code, "ana", PW, 2).unwrap().unwrap();
+    p.add(&actor, "bob", Role::Member, PW, 3).unwrap().unwrap();
+    drop(p);
+    let path = dir.join("outside");
+    fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+    let host = Host(path.clone());
+    let mut store = Store::open(&file).unwrap();
+    let f = Fence {
+        executor: Executor::Legacy,
+        generation: 1,
+        ..host.fence()
+    };
+    store.enroll_family(f).unwrap();
+    store.pause(f).unwrap();
+    let snapshot = Snapshot::parse(
+        br#"{"node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],"node_tunnels":[]}"#,
+    )
+    .unwrap();
+    let hash = snapshot.checkpoint().unwrap();
+    store.import_enrollment(f, &snapshot, &hash).unwrap();
+    let rust = store.transfer(f, Executor::Rust, &hash, &hash).unwrap();
+    store.resume(rust, &hash).unwrap();
+    store.initialize_enrollment_witness(&path, rust).unwrap();
+    drop(store);
+    assert!(People::open(&file).is_err());
+    let guarded = |file: &Path| People::open_guarded(file, Box::new(Host(path.clone())));
+    let backup = dir.join("backup.sqlite");
+    for n in 0..3 {
+        fs::copy(&file, &backup).unwrap();
+        let p = guarded(&file).unwrap();
+        assert!(p.check(&token, 5 + n).unwrap().is_some());
+        match n {
+            0 => p.set_role(&actor, "bob", Role::Guest, 5).unwrap().unwrap(),
+            1 => {
+                p.revoke_sessions(&actor, "bob", 6).unwrap().unwrap();
+            }
+            _ => p.sign_out(&token, 7).unwrap(),
+        }
+        drop(p);
+        assert!(guarded(&backup).is_err());
+    }
+    assert!(guarded(&file).unwrap().check(&token, 8).unwrap().is_none());
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -145,21 +145,29 @@ fn mac_exchange_and_tunnel_with_controller_knowing_only_public_peer() -> Result<
         |proof| {
             let p = c.borrow_mut().redeem(copy(&proof), Purpose::Machine, 13)?;
             assert!(p.subject().key == id.public_key().to_bytes());
-            let key = parse_wg_key(p.tunnel_peer().unwrap()).unwrap();
-            let b = spawn_for_peer(key.into(), 7788, 0);
-            let remote = Remote {
-                address: std::net::SocketAddrV4::new(BOX, 7788),
-                peer: PeerConfig {
-                    client_public_key: wg_key(&key),
-                    address: MACHINE.into(),
-                    server_public_key: wg_key(&b.public),
-                    preshared_key: Some(wg_key(&b.psk)),
-                    endpoint: b.addr.to_string(),
-                    allowed_ips: vec![format!("{BOX}/32")],
-                },
-            };
-            responder = Some(b);
-            Ok(copy(&p.receipt(&server, remote)?))
+            c.borrow_mut()
+                .enroll_remote(
+                    p,
+                    || 13,
+                    |_, peer| {
+                        let key = parse_wg_key(peer).unwrap();
+                        let b = spawn_for_peer(key.into(), 7788, 0);
+                        let remote = Remote {
+                            address: std::net::SocketAddrV4::new(BOX, 7788),
+                            peer: PeerConfig {
+                                client_public_key: wg_key(&key),
+                                address: MACHINE.into(),
+                                server_public_key: wg_key(&b.public),
+                                preshared_key: Some(wg_key(&b.psk)),
+                                endpoint: b.addr.to_string(),
+                                allowed_ips: vec![format!("{BOX}/32")],
+                            },
+                        };
+                        responder = Some(b);
+                        Ok(remote)
+                    },
+                )
+                .map(|signed| copy(&signed))
         },
     );
     assert!(result.is_ok());
@@ -175,6 +183,23 @@ fn mac_exchange_and_tunnel_with_controller_knowing_only_public_peer() -> Result<
     };
     let stream = t.connect(7788, Duration::from_secs(10)).unwrap();
     assert!(echo(&stream, b"joined") == b"joined");
+    let key = id.public_key().to_bytes();
+    let link = c.borrow_mut().open_link(key, Purpose::Machine, 14)?;
+    c.borrow_mut()
+        .machine_message(&link, &key, grants::MachineMessage::Report, 14)?;
+    c.borrow_mut()
+        .revoke_enrollment(&OWNER, &link.exchange(), 15)?;
+    assert!(c
+        .borrow_mut()
+        .machine_message(&link, &key, grants::MachineMessage::Report, 15)
+        .is_err());
+    assert_eq!(
+        c.borrow_mut().reconcile_enrollments(|_, _| {
+            drop(responder.take());
+            Ok(())
+        })?,
+        1
+    );
     Ok(())
 }
 
@@ -326,5 +351,335 @@ fn changed_recipient_role_invalidates_pending_consent() -> Result<()> {
     c.store
         .person_set_role("fixture", "member", Role::Member, 16)?;
     assert!(c.redeem(proof, Purpose::Device, 17).is_err());
+    Ok(())
+}
+
+fn prove(
+    c: &mut Controller,
+    id: &Identity,
+    invite: Invitation,
+    purpose: Purpose,
+    peer: Option<String>,
+    now: i64,
+) -> Result<Proven> {
+    let a = invite.begin(id, purpose, SITE, None, peer, now)?;
+    let ch = c.challenge(a.hello(), purpose, now)?;
+    let (proof, _) = a.prove(id, ch, now)?;
+    c.redeem(proof, purpose, now)
+}
+
+#[test]
+fn grants_require_current_full_keys_and_fresh_consent_to_rejoin() -> Result<()> {
+    use grants::MachineMessage::*;
+    let db = Db::new()?;
+    let (id, server) = (Identity::generate(), Identity::generate());
+    let key = id.public_key().to_bytes();
+    let mut store = db.open()?;
+    let mut c = ctrl(&mut store, &server);
+    let invitation = c.issue(&OWNER, approval(&id, Purpose::Machine, false), 12)?;
+    let other = c.issue(&OWNER, approval(&id, Purpose::Device, false), 12)?;
+    let stale = prove(&mut c, &id, other, Purpose::Device, None, 13)?;
+    let proven = prove(&mut c, &id, invitation, Purpose::Machine, None, 13)?;
+    assert!(c.open_link(key, Purpose::Machine, 14).is_err());
+    c.enroll_local(proven, || 14)?;
+    let link = c.open_link(key, Purpose::Machine, 15)?;
+    assert!(c.open_link(key, Purpose::Device, 15).is_err());
+    assert!(c
+        .issue(&OWNER, approval(&id, Purpose::Device, false), 15)
+        .is_err());
+    assert!(c.store.pause(F).is_err());
+    let mut other_key = key;
+    other_key[31] ^= 1;
+    assert!(c.open_link(other_key, Purpose::Machine, 15).is_err());
+    assert!(c.machine_message(&link, &other_key, Report, 15).is_err());
+    for m in [
+        Report,
+        AcknowledgePolicy,
+        AcceptAssignment,
+        DeclineAssignment,
+    ] {
+        c.machine_message(&link, &key, m, 15)?;
+    }
+    drop(store);
+    let mut store = db.open()?;
+    let mut c = ctrl(&mut store, &server);
+    c.site = "other";
+    assert!(c.machine_message(&link, &key, Report, 16).is_err());
+    c.site = SITE;
+    c.fence.epoch = "outside-2";
+    assert!(c.machine_message(&link, &key, Report, 16).is_err());
+    c.fence = F;
+    assert!(c.revoke_enrollment(&[0; 32], &link.exchange(), 16).is_err());
+    c.machine_message(&link, &key, Report, 16)?;
+    c.revoke_enrollment(&OWNER, &link.exchange(), 16)?;
+    assert!(c.enroll_local(stale, || 16).is_err());
+    let invitation = c.issue(&OWNER, approval(&id, Purpose::Machine, false), 17)?;
+    let p = prove(&mut c, &id, invitation, Purpose::Machine, None, 17)?;
+    c.enroll_local(p, || 17)?;
+    let replacement = c.open_link(key, Purpose::Machine, 18)?;
+    assert!(c.machine_message(&link, &key, Report, 18).is_err());
+    assert!(c.revoke_enrollment(&OWNER, &link.exchange(), 18).is_err());
+    c.machine_message(&replacement, &key, Report, 18)?;
+    Ok(())
+}
+
+#[test]
+fn phone_operations_require_a_separate_grant_and_current_person() -> Result<()> {
+    use daedalus_controller_core::operations::{Catalog, Endpoint};
+    let db = Db::new()?;
+    let (id, server) = (Identity::generate(), Identity::generate());
+    let key = id.public_key().to_bytes();
+    let mut store = db.open()?;
+    store.person_add("fixture", "other", Role::Owner, "$argon2id$fixture", 12)?;
+    let mut c = ctrl(&mut store, &server);
+    let mut request = approval(&id, Purpose::Device, false);
+    request.person = 2;
+    let invitation = c.issue(&OWNER, request, 13)?;
+    let p = prove(&mut c, &id, invitation, Purpose::Device, None, 14)?;
+    c.enroll_local(p, || 14)?;
+    let phone = c.open_link(key, Purpose::Device, 15)?;
+    assert!(c
+        .machine_message(&phone, &key, grants::MachineMessage::Report, 15)
+        .is_err());
+    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
+    let endpoint = Endpoint::Phone {
+        method: "GET".into(),
+        route: "/api/v1/me".into(),
+    };
+    let op = "identity.me";
+    assert!(c
+        .phone_operation(&phone, &catalog, &endpoint, op, 15)
+        .is_err());
+    assert!(c
+        .allow_phone(&[0; 32], &phone.exchange(), &catalog, &endpoint, op, 15)
+        .is_err());
+    assert!(c
+        .allow_phone(
+            &OWNER,
+            &phone.exchange(),
+            &catalog,
+            &Endpoint::Browser,
+            op,
+            15
+        )
+        .is_err());
+    c.allow_phone(&OWNER, &phone.exchange(), &catalog, &endpoint, op, 15)?;
+    assert_eq!(c.phone_operation(&phone, &catalog, &endpoint, op, 15)?, 2);
+    assert!(c
+        .phone_operation(&phone, &catalog, &Endpoint::Browser, op, 15)
+        .is_err());
+    assert!(c
+        .phone_operation(
+            &phone,
+            &catalog,
+            &Endpoint::Phone {
+                method: "POST".into(),
+                route: "/api/v1/apply".into()
+            },
+            "apply",
+            15
+        )
+        .is_err());
+    c.store.session_revoke(&OWNER, 16, "logout")?;
+    assert_eq!(c.phone_operation(&phone, &catalog, &endpoint, op, 17)?, 2);
+    c.store
+        .person_set_role("fixture", "other", Role::Guest, 18)?;
+    c.store
+        .person_set_role("fixture", "other", Role::Owner, 19)?;
+    assert!(c
+        .phone_operation(&phone, &catalog, &endpoint, op, 20)
+        .is_err());
+    assert!(c.open_link(key, Purpose::Device, 20).is_err());
+    Ok(())
+}
+
+#[test]
+fn interrupted_provider_or_withdrawn_consent_never_authorizes_a_link() -> Result<()> {
+    use daedalus_core::tunnel::enrollment::LocalKey;
+    for case in ["timeout", "mismatch", "logout", "expiry"] {
+        let db = Db::new()?;
+        let (id, server) = (Identity::generate(), Identity::generate());
+        let key = id.public_key().to_bytes();
+        let mut store = db.open()?;
+        let mut c = ctrl(&mut store, &server);
+        let invitation = c.issue(&OWNER, approval(&id, Purpose::Machine, true), 12)?;
+        let peer = LocalKey::generate().public_key();
+        let p = prove(
+            &mut c,
+            &id,
+            invitation,
+            Purpose::Machine,
+            Some(peer.clone()),
+            13,
+        )?;
+        let mut times = [14, if case == "expiry" { 612 } else { 16 }].into_iter();
+        let answer = c.enroll_remote(
+            p,
+            || times.next().unwrap(),
+            |_, requested| {
+                assert!(requested == peer);
+                if case == "timeout" {
+                    anyhow::bail!("provider unavailable")
+                }
+                if case == "logout" {
+                    db.open()?.session_revoke(&OWNER, 15, "logout")?;
+                }
+                Ok(Remote {
+                    address: std::net::SocketAddrV4::new(BOX, 7788),
+                    peer: PeerConfig {
+                        client_public_key: if case == "mismatch" {
+                            LocalKey::generate().public_key()
+                        } else {
+                            requested.into()
+                        },
+                        address: MACHINE.into(),
+                        server_public_key: LocalKey::generate().public_key(),
+                        preshared_key: None,
+                        endpoint: "127.0.0.1:12345".into(),
+                        allowed_ips: vec![format!("{BOX}/32")],
+                    },
+                })
+            },
+        );
+        assert!(answer.is_err());
+        drop(store);
+        let mut store = db.open()?;
+        let mut c = ctrl(&mut store, &server);
+        assert!(c.open_link(key, Purpose::Machine, 613).is_err());
+        assert!(c.store.pause(F).is_err());
+        assert!(c
+            .reconcile_enrollments(|_, _| anyhow::bail!("unknown"))
+            .is_err());
+        assert_eq!(
+            c.reconcile_enrollments(|_, expected| {
+                assert!(expected == peer);
+                Ok(())
+            })?,
+            1
+        );
+        assert_eq!(c.reconcile_enrollments(|_, _| panic!())?, 0);
+        c.store.pause(F)?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()> {
+    use crate::controller::authority::Authority;
+    use sha2::{Digest, Sha256};
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let db =
+        Db(std::env::temp_dir().join(format!("enroll-host-{}", Identity::generate().node_id())));
+    fs::create_dir(&db.0)?;
+    let authority = db.0.join("authority");
+    let witness = db.0.join("witness");
+    fs::create_dir(&authority)?;
+    fs::create_dir(&witness)?;
+    for (path, mode) in [(&db.0, 0o755), (&authority, 0o755), (&witness, 0o700)] {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    }
+    let (id, server) = (Identity::generate(), Identity::generate());
+    let site = "a".repeat(32);
+    let body = format!(
+        r#"{{"controller":"{}","generation":1,"nonce":"{}","site":"{}","version":1}}"#,
+        server.public_key_hex(),
+        "b".repeat(32),
+        site
+    );
+    let record = authority.join("record");
+    fs::write(
+        &record,
+        format!("{body}\n{}\n", hex::encode(Sha256::digest(body.as_bytes()))),
+    )?;
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o644))?;
+    if fs::metadata(&db.0)?.uid() != 0 {
+        // The full test runs as namespace root in the offline container.
+        assert!(Authority::load(&authority, &server).is_err());
+        return Ok(());
+    }
+    let a = Authority::load(&authority, &server)?;
+    let mut store = db.open()?;
+    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
+    store.people_enable()?;
+    store.setup_code_mint(&[2; 32], now, 600)?;
+    store.setup_first_owner(
+        &[2; 32],
+        "fixture",
+        "$argon2id$fixture",
+        &OWNER,
+        now,
+        TIMING,
+    )?;
+    let f = a.fence(Executor::Legacy, 1);
+    store.enroll_family(f)?;
+    store.pause(f)?;
+    let snap = Snapshot::parse(
+        br#"{"node_tokens":[],"node_tunnels":[],"node_pair_tickets":[],"enroll_codes":[]}"#,
+    )?;
+    let ck = snap.checkpoint()?;
+    store.import_enrollment(f, &snap, &ck)?;
+    let rust = store.transfer(f, Executor::Rust, &ck, &ck)?;
+    store.resume(rust, &ck)?;
+    store.enable_invitations(rust)?;
+    store.initialize_enrollment_witness(&witness, rust)?;
+    drop(a);
+    let key = id.public_key().to_bytes();
+    let mut h = host::Host {
+        authority: &authority,
+        witness: &witness,
+        identity: &server,
+        generation: 2,
+        store: &mut store,
+    };
+    let invite = h.issue(&OWNER, approval(&id, Purpose::Machine, false))?;
+    let attempt = invite.begin(&id, Purpose::Machine, &site, None, None, now)?;
+    let challenge = h.challenge(attempt.hello(), Purpose::Machine)?;
+    let (proof, pending) = attempt.prove(&id, challenge, now)?;
+    let receipt = h.redeem_local(copy(&proof), Purpose::Machine)?;
+    pending.accept(receipt, now)?;
+    assert!(h.redeem_local(proof, Purpose::Machine).is_err());
+    let link = h.open_link(key, Purpose::Machine)?;
+    h.machine_message(&link, &key, grants::MachineMessage::Report)?;
+    drop(store);
+    let backup = db.0.join("before-revoke");
+    fs::copy(db.0.join("db"), &backup)?;
+    let mut current = db.open()?;
+    let mut h = host::Host {
+        authority: &authority,
+        witness: &witness,
+        identity: &server,
+        generation: 2,
+        store: &mut current,
+    };
+    h.revoke(&OWNER, &link.exchange())?;
+    assert!(h
+        .machine_message(&link, &key, grants::MachineMessage::Report)
+        .is_err());
+    let mut old = Store::open(&backup)?;
+    // Negative control. A bare store check on the old copy still grants access.
+    let a = Authority::load(&authority, &server)?;
+    let mut c = Controller {
+        store: &mut old,
+        identity: &server,
+        site: &a.site,
+        fence: a.fence(Executor::Rust, 2),
+    };
+    c.machine_message(&link, &key, grants::MachineMessage::Report, now + 60)?;
+    let mut stale = host::Host {
+        authority: &authority,
+        witness: &witness,
+        identity: &server,
+        generation: 2,
+        store: &mut old,
+    };
+    assert!(stale
+        .machine_message(&link, &key, grants::MachineMessage::Report)
+        .is_err());
+    assert!(stale.open_link(key, Purpose::Machine).is_err());
     Ok(())
 }

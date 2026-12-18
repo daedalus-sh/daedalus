@@ -1,0 +1,126 @@
+//! Linux endpoint boundary. The host config supplies paths, the reviewed
+//! writer generation and the controller identity. Each call independently
+//! checks the outside record and holds both locks through the entire action.
+//! A failure does not fall back to local transport or a previous decision.
+use super::{
+    grants::{Link, MachineMessage},
+    *,
+};
+use crate::{controller::authority::Authority, node::enroll::invited::Remote};
+use daedalus_controller_core::operations::{Catalog, Endpoint};
+use daedalus_core::invitation::Receipt;
+use daedalus_store::ownership::Executor;
+use std::{
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub struct Host<'a> {
+    pub authority: &'a Path,
+    pub witness: &'a Path,
+    pub identity: &'a Identity,
+    pub generation: i64,
+    pub store: &'a mut Store,
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|v| i64::try_from(v.as_secs()).ok())
+        .unwrap_or(-1)
+}
+
+impl Host<'_> {
+    fn run<T>(&mut self, action: impl FnOnce(&mut Controller, i64) -> Result<T>) -> Result<T> {
+        let a = Authority::load(self.authority, self.identity)?;
+        let fence = a.fence(Executor::Rust, self.generation);
+        self.store
+            .witnessed_enrollment(self.witness, fence, |store| {
+                let at = now();
+                ensure!(at >= 0, "invalid enrollment clock");
+                action(
+                    &mut Controller {
+                        store,
+                        identity: self.identity,
+                        fence,
+                        site: &a.site,
+                    },
+                    at,
+                )
+            })
+    }
+
+    pub fn issue(&mut self, session: &[u8; 32], approval: Approval) -> Result<Invitation> {
+        self.run(|c, at| c.issue(session, approval, at))
+    }
+    pub fn cancel(&mut self, session: &[u8; 32], locator: &[u8; 32]) -> Result<()> {
+        self.run(|c, at| {
+            c.store
+                .cancel_invitation(c.fence, locator, session, at, TIMING)
+        })
+    }
+    pub fn challenge(&mut self, hello: Hello, purpose: Purpose) -> Result<Challenge> {
+        self.run(|c, at| c.challenge(hello, purpose, at))
+    }
+    pub fn redeem_local(&mut self, proof: Proof, purpose: Purpose) -> Result<Receipt<()>> {
+        self.run(|c, at| {
+            let p = c.redeem(proof, purpose, at)?;
+            c.enroll_local(p, now)
+        })
+    }
+    /// Provider must tag the disabled peer with the exchange before
+    /// enabling it, then verify confinement and key by readback.
+    pub fn redeem_remote(
+        &mut self,
+        proof: Proof,
+        purpose: Purpose,
+        configure: impl FnOnce(&[u8; 32], &str) -> Result<Remote>,
+    ) -> Result<Receipt<Remote>> {
+        self.run(|c, at| {
+            let p = c.redeem(proof, purpose, at)?;
+            c.enroll_remote(p, now, configure)
+        })
+    }
+    pub fn open_link(&mut self, verified_key: [u8; 32], purpose: Purpose) -> Result<Link> {
+        self.run(|c, at| c.open_link(verified_key, purpose, at))
+    }
+    pub fn machine_message(
+        &mut self,
+        link: &Link,
+        subject: &[u8; 32],
+        message: MachineMessage,
+    ) -> Result<()> {
+        self.run(|c, at| c.machine_message(link, subject, message, at))
+    }
+    pub fn allow_phone(
+        &mut self,
+        session: &[u8; 32],
+        exchange: &[u8; 32],
+        catalog: &Catalog,
+        endpoint: &Endpoint,
+        op: &str,
+    ) -> Result<()> {
+        self.run(|c, at| c.allow_phone(session, exchange, catalog, endpoint, op, at))
+    }
+    pub fn phone_operation(
+        &mut self,
+        link: &Link,
+        catalog: &Catalog,
+        endpoint: &Endpoint,
+        op: &str,
+    ) -> Result<i64> {
+        self.run(|c, at| c.phone_operation(link, catalog, endpoint, op, at))
+    }
+    pub fn revoke(&mut self, session: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
+        self.run(|c, at| c.revoke_enrollment(session, exchange, at))
+    }
+    /// The provider must confirm ownership by exchange and key before
+    /// deletion. A duplicate key on a legacy profile must remain untouched.
+    pub fn reconcile(
+        &mut self,
+        remove_and_confirm: impl FnMut(&[u8; 32], &str) -> Result<()>,
+    ) -> Result<usize> {
+        self.run(|c, _| c.reconcile_enrollments(remove_and_confirm))
+    }
+}

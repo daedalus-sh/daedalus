@@ -16,6 +16,10 @@ use daedalus_store::{
     Store,
 };
 
+pub mod grants;
+#[cfg(target_os = "linux")]
+pub mod host;
+
 pub struct Controller<'a> {
     pub store: &'a mut Store,
     pub identity: &'a Identity,
@@ -85,6 +89,7 @@ impl Controller<'_> {
             &invite.locator(),
             &invite.binding()?,
             Consent {
+                key: &approval.key,
                 session,
                 person: approval.person,
                 role: approval.role.name(),

@@ -7,6 +7,8 @@
 
 pub mod actions_watched;
 pub mod api;
+#[cfg(target_os = "linux")]
+pub mod authority;
 pub mod decisions;
 pub mod enrollment;
 pub mod image_update;

@@ -6,6 +6,7 @@ use super::*;
 use crate::people::Timing;
 
 pub struct Consent<'a> {
+    pub key: &'a [u8; 32],
     pub session: &'a [u8; 32],
     pub person: i64,
     pub role: &'a str,
@@ -17,9 +18,9 @@ pub struct Reservation<'a> {
     pub exchange: &'a [u8; 32],
 }
 
-fn ready(tx: &Connection, f: Fence) -> Result<()> {
+pub(super) fn ready(tx: &Connection, f: Fence) -> Result<()> {
     active(tx, f)?;
-    for area in ["people", "invitations"] {
+    for area in ["people", "invitations", "enrollment_grants"] {
         ensure!(
             tx.query_row(
                 "SELECT max(version) FROM migrations WHERE area=?",
@@ -63,6 +64,13 @@ impl Store {
             INSERT INTO migrations(area,version) VALUES('invitations',1);",
             )?;
         }
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='enrollment_grants')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            tx.execute_batch(include_str!("grants.sql"))?;
+        }
         ready(&tx, f)?;
         tx.commit()?;
         Ok(())
@@ -94,6 +102,7 @@ impl Store {
             params![locator, binding, now, c.expires, c.person, c.role, c.session, t.idle],
         )?;
         ensure!(changed == 1, "invitation refused");
+        ensure!(tx.execute("INSERT INTO invitation_keys(locator,subject) SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM enrollment_grants WHERE subject=?2 AND state!='ended')", params![locator,c.key])?==1,"key already enrolled");
         tx.commit()?;
         Ok(())
     }

@@ -195,10 +195,20 @@ impl Refusal {
     }
 }
 
+/// The host holds its authority lock while the people gate is active.
+/// A restored database cannot select its own epoch or witness directory.
+#[cfg(target_os = "linux")]
+pub trait EnrollmentAuthority: Send + Sync {
+    fn fence(&self) -> daedalus_store::ownership::Fence<'_>;
+    fn witness(&self) -> &Path;
+}
+
 /// The people store: one connection, held for one statement's transaction
 /// at a time. Every call blocks (argon2, SQLite): run it off the reactor.
 pub struct People {
     store: Mutex<Store>,
+    #[cfg(target_os = "linux")]
+    authority: Option<Box<dyn EnrollmentAuthority>>,
     /// Verified against when a name is unknown, so both refusals cost the same.
     dummy: String,
 }
@@ -206,10 +216,43 @@ impl People {
     /// Opens the controller's store and creates the area's tables if absent:
     /// only when browser sign-in is switched on.
     pub fn open(file: &Path) -> Result<Self> {
+        Self::open_inner(
+            file,
+            #[cfg(target_os = "linux")]
+            None,
+        )
+    }
+    #[cfg(target_os = "linux")]
+    pub fn open_guarded(file: &Path, authority: Box<dyn EnrollmentAuthority>) -> Result<Self> {
+        Self::open_inner(file, Some(authority))
+    }
+    fn open_inner(
+        file: &Path,
+        #[cfg(target_os = "linux")] authority: Option<Box<dyn EnrollmentAuthority>>,
+    ) -> Result<Self> {
+        #[cfg(target_os = "linux")]
+        if authority.is_some() {
+            anyhow::ensure!(file.is_file(), "missing guarded store");
+        }
         let mut store = Store::open(file).context("controller store")?;
+        #[cfg(target_os = "linux")]
+        match &authority {
+            Some(a) => store.with_current_sessions(a.witness(), a.fence(), |s| {
+                s.people_owner_exists().and_then(|yes| {
+                    anyhow::ensure!(yes, "missing guarded owner");
+                    Ok(())
+                })
+            })?,
+            None => anyhow::ensure!(
+                !store.has_enrollment_witness()?,
+                "enrollment authority required"
+            ),
+        }
         store.people_enable()?;
         Ok(Self {
             store: Mutex::new(store),
+            #[cfg(target_os = "linux")]
+            authority,
             dummy: hash_password(&URL_SAFE_NO_PAD.encode(random::<32>()))?,
         })
     }
@@ -217,8 +260,23 @@ impl People {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn access<T>(&self, change: bool, action: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+        let mut store = self.store();
+        #[cfg(target_os = "linux")]
+        if let Some(a) = &self.authority {
+            return if change {
+                store.witnessed_enrollment(a.witness(), a.fence(), action)
+            } else {
+                store.with_current_sessions(a.witness(), a.fence(), action)
+            };
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = change;
+        action(&mut store)
+    }
+
     pub fn owner_exists(&self) -> Result<bool> {
-        self.store().people_owner_exists()
+        self.access(false, |s| s.people_owner_exists())
     }
 
     /// The host's half of the first-owner ceremony: a fresh code, shown
@@ -227,8 +285,7 @@ impl People {
         let code = setup_code();
         let digest = setup_digest(&code).expect("a minted code parses");
         Ok(self
-            .store()
-            .setup_code_mint(&digest, now, SETUP_TTL)?
+            .access(true, |s| s.setup_code_mint(&digest, now, SETUP_TTL))?
             .then_some(code))
     }
 
@@ -256,9 +313,9 @@ impl People {
         }
         let phc = hash_password(password)?;
         let token = Token::mint();
-        let made =
-            self.store()
-                .setup_first_owner(&code, username, &phc, &token.digest(), now, TIMING)?;
+        let made = self.access(true, |s| {
+            s.setup_first_owner(&code, username, &phc, &token.digest(), now, TIMING)
+        })?;
         Ok(match made {
             Setup::Created(person) => Ok((token, principal(person, now, now + TIMING.max))),
             Setup::NoCode => Err(Refusal::Code),
@@ -277,7 +334,7 @@ impl People {
         now: i64,
     ) -> Result<Result<(Token, Principal), Refusal>> {
         let found = if valid_username(username) && password.len() <= PASSWORD_MAX {
-            self.store().person_credential(username)?
+            self.access(false, |s| s.person_credential(username))?
         } else {
             None
         };
@@ -289,10 +346,9 @@ impl People {
             return Ok(Err(Refusal::Credentials));
         }
         let token = Token::mint();
-        if !self
-            .store()
-            .session_open(found.person.id, &token.digest(), now, TIMING)?
-        {
+        if !self.access(true, |s| {
+            s.session_open(found.person.id, &token.digest(), now, TIMING)
+        })? {
             return Ok(Err(Refusal::Credentials));
         }
         Ok(Ok((token, principal(found.person, now, now + TIMING.max))))
@@ -301,14 +357,12 @@ impl People {
     /// The request's person now, or None.
     pub fn check(&self, token: &Token, now: i64) -> Result<Option<Principal>> {
         Ok(self
-            .store()
-            .session_check(&token.digest(), now, TIMING)?
+            .access(false, |s| s.session_check(&token.digest(), now, TIMING))?
             .map(|s| principal(s.person, s.last_seen, s.expires_at)))
     }
 
     pub fn sign_out(&self, token: &Token, now: i64) -> Result<()> {
-        self.store()
-            .session_revoke(&token.digest(), now, "sign-out")?;
+        self.access(true, |s| s.session_revoke(&token.digest(), now, "sign-out"))?;
         Ok(())
     }
 
@@ -324,7 +378,7 @@ impl People {
         if let Err(r) = self.owner(actor) {
             return Ok(Err(r));
         }
-        Ok(Ok(self.store().people_list(now, TIMING)?))
+        Ok(Ok(self.access(false, |s| s.people_list(now, TIMING))?))
     }
 
     pub fn add(
@@ -346,9 +400,9 @@ impl People {
             return Ok(Err(Refusal::WeakPassword));
         }
         let phc = hash_password(password)?;
-        Ok(refusal(
-            self.store().person_add(actor, username, role, &phc, now)?,
-        ))
+        Ok(refusal(self.access(true, |s| {
+            s.person_add(actor, username, role, &phc, now)
+        })?))
     }
 
     pub fn set_role(
@@ -362,9 +416,9 @@ impl People {
             Ok(a) => a,
             Err(r) => return Ok(Err(r)),
         };
-        Ok(refusal(
-            self.store().person_set_role(actor, username, role, now)?,
-        ))
+        Ok(refusal(self.access(true, |s| {
+            s.person_set_role(actor, username, role, now)
+        })?))
     }
 
     pub fn revoke_sessions(
@@ -378,8 +432,7 @@ impl People {
             Err(r) => return Ok(Err(r)),
         };
         Ok(self
-            .store()
-            .person_revoke_sessions(actor, username, now)?
+            .access(true, |s| s.person_revoke_sessions(actor, username, now))?
             .ok_or(Refusal::NotFound))
     }
 }

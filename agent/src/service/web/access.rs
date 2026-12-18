@@ -154,7 +154,7 @@ impl Gate {
             Some("alongside") => {
                 let people = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
                     .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))
-                    .and_then(|file| People::open(file.as_ref()));
+                    .and_then(|file| crate::controller::authority::open_people(file.as_ref()));
                 let people = match people {
                     Ok(p) => {
                         tracing::info!("browser sign-in on, alongside the legacy sign-in");
