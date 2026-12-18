@@ -25,6 +25,7 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("jobs.status", super::ops::jobs),
     ("league.history", super::league::history),
     ("league.match", super::league::game),
+    ("league.now", super::league::now),
     ("provider.always_on", provider_always_on),
     ("provider.install", provider_install),
     ("provider.power", provider_power),
@@ -536,7 +537,7 @@ fn provider_always_on<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
 /// Whether the controller answers this call as it stands: a picture is the
 /// app's until the controller cuts pictures.
 pub(super) fn takes(tool: &str, args: &J) -> bool {
-    !(tool == "aoe.now" && get(args, "picture").is_some())
+    !(matches!(tool, "aoe.now" | "league.now") && get(args, "picture").is_some())
 }
 
 #[cfg(test)]

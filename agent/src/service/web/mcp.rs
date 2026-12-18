@@ -375,6 +375,13 @@ pub(super) enum Content {
     Text(String),
     /// An image block (`{"type":"image","data","mimeType"}`): a game tool's
     /// picture, its bytes as base64.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "6.9.2: the screen tools and the picture argument send it next (stream K)"
+        )
+    )]
     Image {
         data: String,
         mime_type: String,

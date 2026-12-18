@@ -388,7 +388,6 @@ fn league_games(reader: &mut Reader) -> Reply {
 }
 
 /// `readGames(limit)` (read.ts): the MCP tools read 200 where the tab reads 50.
-#[allow(dead_code)] // league.now, next commit
 pub(super) async fn league_games_up_to(limit: usize) -> Reply {
     with_reader(move |r| league_games_limit(r, limit)).await
 }

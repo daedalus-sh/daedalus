@@ -7,6 +7,10 @@
 //! memory, as core/league/screen.ts does): decoded once, kept decoded while
 //! it is the newest, and cut from there. The JPEG sent back is this crate's
 //! encoder's at the app's quality and sampling; its bytes are not jpeg-js's.
+#![expect(
+    dead_code,
+    reason = "6.9.2: league.screen, aoe.screen and the picture argument call it next (stream K)"
+)]
 use super::super::mcp::{Content, Outcome};
 use super::super::operations::OpError;
 use super::super::reports::{date_parse, number, stringify, J};
@@ -67,11 +71,15 @@ fn decode(jpeg: &[u8]) -> Result<Pixels, OpError> {
         jpeg_decoder::PixelFormat::RGB24 => raw,
         jpeg_decoder::PixelFormat::L8 => raw.iter().flat_map(|&l| [l, l, l]).collect(),
         jpeg_decoder::PixelFormat::L16 => raw
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .flat_map(|p| [p[0], p[0], p[0]])
             .collect(),
         jpeg_decoder::PixelFormat::CMYK32 => raw
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| {
                 let k = u16::from(p[3]);
                 p[..3].iter().map(move |&c| (u16::from(c) * k / 255) as u8)

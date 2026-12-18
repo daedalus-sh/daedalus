@@ -6,7 +6,7 @@
 #
 # assist.ts reads the machines' newest frames (ingest.ts `latest`), the kept
 # games (read.ts `readGames`, `readGame`), the pictures (screen.ts), the
-# item catalogue (catalogue.ts) and the game's log (track.ts). Those modules
+# item catalogue (catalogue.ts). Those modules
 # are swapped here for stubs over made-up values (a module loader hook), so
 # what runs is assist.ts and lib/league/ as they ship. The values are the
 # operations' own shapes: `games` is the `league.history` operation's list,
@@ -39,10 +39,11 @@ const STUBS: Record<string, string> = {
     export const screenMeta = (id) => globalThis.__league.screens[id] ?? null
     export const screenSince = (id) => globalThis.__league.screens[id] ?? null`,
   '/core/league/catalogue.ts': `
-    export const worthOf = async () => globalThis.__league.worth
-    export const catalogue = async () => null`,
-  '/core/league/track.ts': `
-    export const changes = () => []`,
+    export const catalogue = async (patch, locale = 'en_US') => globalThis.__league.cats[locale] ?? null
+    export const worthOf = async (patch = null) => {
+      const cat = await catalogue(patch)
+      return cat === null ? undefined : (id) => cat.get(id)?.total
+    }`,
 }
 const hooks = `
 const STUBS = ${JSON.stringify(STUBS)}
@@ -55,7 +56,7 @@ export async function load(url, context, next) {
 register(`data:text/javascript,${encodeURIComponent(hooks)}`)
 
 const G = globalThis as any
-G.__league = { latest: [], games: [], details: {}, screens: {}, worth: null }
+G.__league = { latest: [], games: [], details: {}, screens: {}, worth: null, cats: {} }
 const assist = await import('/w/app/src/core/league/assist.ts')
 
 // ── the kept games, newest first (the league.history operation's list) ──
@@ -239,6 +240,139 @@ for (const set of ['games', 'unfinished'] as const) {
   }
 }
 
-process.stdout.write(`${JSON.stringify({ now: NOW, screens: G.__league.screens, games, unfinished, latest, details, cases }, null, 1)}\n`)
+// ── in a game: league.now's brief and shop ──
+const { parseCatalogue } = await import('/w/app/src/lib/league/items.ts')
+const { observe } = await import('/w/app/src/core/league/track.ts')
+const item = (name: string, total: number, tags: string[], from: string[] = [], into: string[] = [], purchasable = true) =>
+  ({ name, gold: { total, purchasable }, tags, from, into, maps: { '11': true } })
+const itemJson = (names: Record<string, string>) => ({ data: {
+  '1001': item(names.boots ?? 'Boots', 300, ['Boots'], [], ['3006', '3020']),
+  '1036': item(names.sword ?? 'Long Sword', 350, ['Damage'], [], ['3133', '6692']),
+  '3133': item("Caulfield's Warhammer", 1100, ['Damage', 'AbilityHaste'], ['1036', '1036'], ['6692']),
+  '6692': item(names.eclipse ?? '<rarityMythic>Eclipse</rarityMythic>', 2800, ['Damage', 'ArmorPenetration'], ['3133', '1036']),
+  '1052': item('Amplifying Tome', 400, ['SpellDamage'], [], ['3108']),
+  '3108': item('Fiendish Codex', 900, ['SpellDamage'], ['1052'], ['3157']),
+  '1029': item('Cloth Armor', 300, ['Armor'], [], ['3157', '3047']),
+  '3157': item(names.zhonya ?? "Zhonya's Hourglass", 3250, ['SpellDamage', 'Armor'], ['3108', '1029']),
+  '3047': item('Plated Steelcaps', 1200, ['Boots', 'Armor'], ['1001', '1029']),
+  '3006': item("Berserker's Greaves", 1100, ['Boots', 'AttackSpeed'], ['1001']),
+  '3020': item("Sorcerer's Shoes", 1100, ['Boots', 'SpellDamage'], ['1001']),
+  '1033': item('Null-Magic Mantle', 400, ['SpellBlock'], [], ['3065']),
+  '3065': item("Spirit Visage", 2900, ['SpellBlock', 'Health'], ['1033', '1028']),
+  '1028': item('Ruby Crystal', 400, ['Health'], [], ['3065']),
+  '2003': item('Health Potion', 50, ['Consumable']),
+  '3340': item('Stealth Ward', 0, ['Trinket']),
+  '9999': item('Not Sold', 100, ['Damage'], [], [], false),
+} })
+const cats: Record<string, any> = {
+  en_US: parseCatalogue(itemJson({})),
+  es_ES: parseCatalogue(itemJson({ boots: 'Botas', sword: 'Espada larga', eclipse: 'Eclipse', zhonya: 'Reloj de arena de Zhonya' })),
+}
+const rows = (cat: any) => [...cat.values()].map((it: any) => [it.id, it.name, it.total, it.from, it.into, it.tags])
+
+type P = { riotId: string; champ: string; team: string; pos: string; level: number; k: number; d: number; a: number; cs: number; items: [number, number, number][]; dead?: number }
+const bag = (items: [number, number, number][], names: Record<number, string>) =>
+  items.map(([itemID, count, slot]) => ({ itemID, count, slot, price: 10, displayName: names[itemID] ?? `Item ${String(itemID)}` }))
+const NAMES_ES: Record<number, string> = { 1001: 'Botas', 1036: 'Espada larga', 3133: "Caulfield's Warhammer", 6692: 'Eclipse', 1052: 'Amplifying Tome', 3108: 'Fiendish Codex', 1029: 'Cloth Armor', 3157: 'Reloj de arena de Zhonya', 2003: 'Health Potion', 3340: 'Stealth Ward', 1033: 'Null-Magic Mantle', 1028: 'Ruby Crystal', 3047: 'Plated Steelcaps' }
+const allgame = (o: { time: number; me: string | null; players: P[]; events: unknown[]; gold: number; stats?: Record<string, unknown>; abilities?: unknown }) => ({
+  activePlayer: {
+    riotId: o.me, summonerName: o.me, currentGold: o.gold, level: 9,
+    championStats: o.stats ?? { currentHealth: 812.4, maxHealth: 1450.5, resourceValue: 300.2, resourceMax: 900, attackDamage: 120.5, abilityPower: 0, armor: 55.5, magicResist: 40.49, attackSpeed: 0.8256, moveSpeed: 345, abilityHaste: 10 },
+    abilities: o.abilities ?? { Passive: { displayName: 'P' }, Q: { abilityLevel: 4 }, W: { abilityLevel: 1 }, E: { abilityLevel: 2 }, R: { abilityLevel: 1 } },
+  },
+  allPlayers: o.players.map((p) => ({
+    riotId: p.riotId, championName: p.champ, team: p.team, position: p.pos, level: p.level,
+    scores: { kills: p.k, deaths: p.d, assists: p.a, creepScore: p.cs, wardScore: 12.6 },
+    isDead: p.dead !== undefined, respawnTimer: p.dead ?? 0,
+    items: bag(p.items, NAMES_ES),
+    summonerSpells: { summonerSpellOne: { displayName: 'Flash' }, summonerSpellTwo: { displayName: 'Ignite' } },
+    runes: { keystone: { displayName: 'Conqueror' } },
+  })),
+  events: { Events: o.events },
+  gameData: { gameMode: 'CLASSIC', gameTime: o.time, mapName: 'Map11' },
+})
+const roster5 = (team: string, base: number, champs: string[], me?: string): P[] =>
+  champs.map((champ, i) => ({
+    riotId: i === 0 && me !== undefined ? me : `${team}${String(i)}#EUW`, champ, team,
+    pos: ['MIDDLE', 'TOP', 'JUNGLE', 'BOTTOM', 'UTILITY'][i]!, level: base + i, k: i, d: 5 - i, a: 2 * i, cs: 100 + 10 * i,
+    items: i === 0 ? [[1036, 1, 0], [1001, 1, 1], [3340, 1, 6]] : i === 1 ? [[3157, 1, 0], [1052, 2, 1]] : [[1029, 1, 0], [1033, 1, 1], [1028, 1, 2], [2003, 3, 3]],
+  }))
+const E = (EventID: number, EventName: string, EventTime: number, more: Record<string, unknown> = {}) => ({ EventID, EventName, EventTime, ...more })
+const fullEvents = [
+  E(0, 'GameStart', 0),
+  E(1, 'FirstBlood', 200, { Recipient: 'ORDER0' }),
+  E(2, 'ChampionKill', 200, { KillerName: 'ORDER0', VictimName: 'CHAOS1#EUW', Assisters: ['ORDER2', 'Turret_T2_L_03'] }),
+  E(3, 'TurretKilled', 400, { TurretKilled: 'Turret_TChaos_L1_P3_xyz', KillerName: 'Minion_T100' }),
+  E(4, 'TurretKilled', 450, { TurretKilled: 'Turret_TOrder_L0_P2_abc', KillerName: 'CHAOS3' }),
+  E(5, 'DragonKill', 330, { KillerName: 'CHAOS2', DragonType: 'Fire', Stolen: 'False', Assisters: [] }),
+  E(6, 'DragonKill', 630, { KillerName: 'CHAOS2', DragonType: 'Water', Stolen: 'True', Assisters: ['CHAOS0'] }),
+  E(7, 'DragonKill', 930, { KillerName: 'CHAOS2', DragonType: 'Earth', Stolen: true }),
+  E(8, 'HordeKill', 500, { KillerName: 'ORDER2' }),
+  E(9, 'HordeKill', 520, { KillerName: 'ORDER2' }),
+  E(10, 'Multikill', 800, { KillerName: 'ORDER0', KillStreak: 3 }),
+  E(11, 'Ace', 801, { AcingTeam: 'ORDER' }),
+  E(12, 'InhibKilled', 1050, { InhibKilled: 'Barracks_T2_L1', KillerName: 'ORDER1' }),
+  E(13, 'InhibKilled', 1060, { InhibKilled: 'Inhib_TChaos_L2_P1_q', KillerName: 'ORDER1' }),
+  E(14, 'BaronKill', 1240, { KillerName: 'ORDER3', Assisters: ['ORDER4'] }),
+  E(15, 'Unknown', 1241, {}),
+  E(16, 'InhibRespawned', 1242, {}),
+  E(17, 'HeraldKill', 1243, { KillerName: 'CHAOS4', Stolen: 'True' }),
+  E(18, 'GameEnd', 1400, { Result: 'Win' }),
+]
+const gameFrames = {
+  // The player mid for ORDER, dead, gold to spend; a buy and level 6 between frames.
+  order: [
+    allgame({ time: 600, me: 'Me#EUW', gold: 900, events: fullEvents.slice(0, 3), players: [...roster5('ORDER', 5, ['Ahri', 'Garen', 'Lee Sin', 'Jinx', 'Lux'], 'Me#EUW'), ...roster5('CHAOS', 4, ['Zed', 'Darius', 'Vi', 'Caitlyn', 'Thresh'])] }),
+    allgame({ time: 610, me: 'Me#EUW', gold: 300, events: fullEvents.slice(0, 3), players: [...roster5('ORDER', 6, ['Ahri', 'Garen', 'Lee Sin', 'Jinx', 'Lux'], 'Me#EUW').map((p, i) => (i === 0 ? { ...p, items: [[1036, 2, 0], [1001, 1, 1], [1052, 1, 2], [3340, 1, 6]] as [number, number, number][] } : p)), ...roster5('CHAOS', 4, ['Zed', 'Darius', 'Vi', 'Caitlyn', 'Thresh'])] }),
+    allgame({ time: 1250.7, me: 'Me#EUW', gold: 1550.9, events: fullEvents.slice(0, 18), players: [...roster5('ORDER', 11, ['Ahri', 'Garen', 'Lee Sin', 'Jinx', 'Lux'], 'Me#EUW').map((p, i) => (i === 0 ? { ...p, dead: 12.2, items: [[1036, 2, 0], [1001, 1, 1], [1052, 1, 2], [3340, 1, 6]] as [number, number, number][] } : i === 3 ? { ...p, dead: 3 } : p)), ...roster5('CHAOS', 9, ['Zed', 'Darius', 'Vi', 'Caitlyn', 'Thresh']).map((p, i) => (i < 3 ? { ...p, dead: 20 } : p))] }),
+  ],
+  // CHAOS, no position, alone (practice tool), a second game after the clock went back.
+  alone: [
+    allgame({ time: 900, me: 'Solo#1', gold: 100, events: [], players: [{ riotId: 'Solo#1', champ: 'Annie', team: 'CHAOS', pos: '', level: 3, k: 0, d: 0, a: 0, cs: 0, items: [[2003, 1, 0]] }] }),
+    allgame({ time: 30, me: 'Solo#1', gold: 500, events: [E(0, 'GameStart', 0)], stats: { currentHealth: null, maxHealth: 600, resourceMax: 0 }, abilities: [], players: [{ riotId: 'Solo#1', champ: 'Annie', team: 'CHAOS', pos: '', level: 1, k: 0, d: 0, a: 0, cs: 0, items: [] }] }),
+  ],
+  // A champion's stats the client sent wrong: the brief fails.
+  broken: [allgame({ time: 60, me: 'Solo#1', gold: 0, stats: { attackSpeed: null }, events: [], players: [{ riotId: 'Solo#1', champ: 'Annie', team: 'ORDER', pos: 'MIDDLE', level: 1, k: 0, d: 0, a: 0, cs: 0, items: [] }] })],
+  // The soul taken, the Elder down, three grubs, late: and the player not among the players.
+  late: [
+    allgame({ time: 2000, me: 'Ghost#1', gold: 0, stats: {}, events: [
+      E(1, 'DragonKill', 300, { KillerName: 'ORDER2', DragonType: 'Fire' }), E(2, 'DragonKill', 600, { KillerName: 'ORDER2', DragonType: 'Air' }),
+      E(3, 'DragonKill', 900, { KillerName: 'ORDER2', DragonType: 'Chemtech' }), E(4, 'DragonKill', 1200, { KillerName: 'ORDER2', DragonType: 'Hextech' }),
+      E(5, 'DragonKill', 1900, { KillerName: 'CHAOS1', DragonType: 'Elder' }), E(6, 'HordeKill', 500, {}), E(7, 'HordeKill', 510, {}), E(8, 'HordeKill', 520, { KillerName: 'CHAOS1' }),
+      E(9, 'BaronKill', 1500, { KillerName: 'Nobody' }), E(10, 'DragonKill', 2100, { KillerName: 'CHAOS1', DragonType: 'Elder' }),
+    ], players: [...roster5('ORDER', 15, ['Ahri', 'Garen', 'Lee Sin', 'Jinx', 'Lux']), ...roster5('CHAOS', 16, ['Zed', 'Darius', 'Vi', 'Caitlyn', 'Thresh'])] }),
+  ],
+}
+const playing = (id: string, body: unknown, locale: string) => [id, [
+  frame('client', '', { running: true, phase: 'InProgress' }),
+  frame('lcu', CHAMPIONS, roster),
+  frame('lcu', '/riotclient/region-locale', { region: 'EUW', locale }),
+  frame('lcu', '/system/v1/builds', { version: '16.24.1' }),
+  frame('live', '/liveclientdata/allgamedata', body),
+]]
+const nows: [string, Record<string, unknown>][] = [
+  ['plain', {}], ['since', { since: 700 }], ['future', { since: 5000 }], ['window', { window: 600 }],
+  ['ask', { ask: ['Zhonya', '3031', 'eclipse', 'nothing here', 'Botas', '3157', ' warhammer '] }],
+]
+const catSets: Record<string, Record<string, any>> = { both: cats, none: {}, english: { en_US: cats.en_US } }
+const games_: unknown[] = []
+for (const [scenario, frames] of Object.entries(gameFrames)) {
+  for (const f of frames) observe(`m-${scenario}`, f)
+  for (const locale of ['es_ES', 'en_US']) {
+    for (const [catSet, set] of Object.entries(catSets)) {
+      if (scenario !== 'order' && catSet === 'english') continue
+      if (scenario === 'broken' && (catSet !== 'both' || locale !== 'en_US')) continue
+      G.__league.cats = set
+      G.__league.latest = [playing(`m-${scenario}`, frames[frames.length - 1], locale)]
+      for (const [label, args] of nows) {
+        await run('league.now', { scenario, locale, catSet, label, ...args }, async () =>
+          (await assist.now({ since: (args.since as number) ?? null, window: (args.window as number) ?? null, ask: (args.ask as string[]) ?? [], picture: null })).data)
+      }
+    }
+  }
+}
+const catalogues = { en_US: rows(cats.en_US), es_ES: rows(cats.es_ES) }
+
+process.stdout.write(`${JSON.stringify({ now: NOW, screens: G.__league.screens, catalogues, gameFrames, games, unfinished, latest, details, cases }, null, 1)}\n`)
 TS
 echo "wrote $here/league.json"

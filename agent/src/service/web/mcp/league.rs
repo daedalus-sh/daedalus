@@ -9,6 +9,12 @@ use super::super::reports::{self, J};
 use super::tools::{compact, value, Run};
 use super::{get, Outcome};
 
+/// An object's fields in insertion order, keys as UTF-16.
+type Fields = Vec<(Vec<u16>, J)>;
+
+mod live;
+mod shop;
+
 fn s(text: &str) -> J {
     J::Str(text.encode_utf16().collect())
 }
@@ -56,7 +62,15 @@ fn string(v: Option<&J>) -> String {
         Some(J::Bool(b)) => b.to_string(),
         Some(J::Num(n)) => reports::number(*n),
         Some(J::Str(t)) => String::from_utf16_lossy(t),
-        Some(J::Arr(_)) | Some(J::Obj(_)) => "[object Object]".into(),
+        Some(J::Arr(items)) => items
+            .iter()
+            .map(|i| match i {
+                J::Null => String::new(),
+                i => string(Some(i)),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Some(J::Obj(_)) => "[object Object]".into(),
     }
 }
 /// `d === null ? null : Math.round(d / 60)`: NaN, and so null, for
@@ -823,8 +837,6 @@ fn draft(m: &Machine, games: &[J], now: f64) -> J {
     ])
 }
 
-// league.now joins with the in-game brief (next commit).
-#[cfg_attr(not(test), allow(dead_code))]
 /// `now()` away from a game: the draft in champion select, else the status.
 /// `games` is `readGames(200)`, newest first.
 pub(super) fn quiet(m: Option<&Machine>, games: &[J], now: f64) -> J {
@@ -836,6 +848,118 @@ pub(super) fn quiet(m: Option<&Machine>, games: &[J], now: f64) -> J {
         ]);
     }
     status(m, games, now)
+}
+
+// ── league.now ──────────────────────────────────────────────────────────────
+
+/// `notInGame(m)`.
+fn not_in_game(m: &Machine) -> Vec<(&'static str, J)> {
+    let state = if m.running {
+        s(m.phase
+            .as_deref()
+            .and_then(phase_words)
+            .unwrap_or("running"))
+    } else {
+        s("the client is closed")
+    };
+    vec![
+        ("state", state),
+        (
+            "hint",
+            s("No game is being played. league.now says what is."),
+        ),
+    ]
+}
+
+/// `now()` in a game: the brief with the shop's sums folded in. `cat` is the
+/// catalogue in the client's language, `english` in English (prices and
+/// `worthOf` read that one).
+fn playing(
+    m: &Machine,
+    cat: Option<&league_mcp::Catalogue>,
+    english: Option<&league_mcp::Catalogue>,
+    since: Option<f64>,
+    window: Option<f64>,
+    ask: &[String],
+) -> Result<J, String> {
+    let raw = m.body("live", league_mcp::LIVE);
+    let worth = english.map(league_mcp::Catalogue::worth);
+    let summary = super::super::frames::live_summary(raw, worth.as_ref());
+    let (game, sums): (Fields, Vec<(&str, J)>) = match &summary {
+        None => {
+            let n = not_in_game(m);
+            (n.iter().map(|(k, v)| (s16(k), v.clone())).collect(), n)
+        }
+        Some(summary) => {
+            let live = live::Live::of(summary);
+            let since = since.filter(|t| *t <= live.game_time);
+            let game = live::brief(&live, raw, Some(m), cat, &m.changes, since, window)?;
+            (game, shop::shop(&live, Some(m), cat, english, ask))
+        }
+    };
+    let mut out = vec![(s16("state"), s("in game"))];
+    for (k, v) in game {
+        match out.iter_mut().find(|(key, _)| *key == k) {
+            Some(slot) => slot.1 = v,
+            None => out.push((k, v)),
+        }
+    }
+    let shop = match sums.iter().find(|(k, _)| *k == "state") {
+        Some((_, state)) => obj(vec![("unavailable", state.clone())]),
+        None => obj(sums
+            .into_iter()
+            .filter(|(k, _)| !matches!(*k, "gold" | "bag" | "note"))
+            .collect()),
+    };
+    out.push((s16("shop"), shop));
+    Ok(J::Obj(out))
+}
+
+/// `league.now` (`assist.ts` `now`).
+pub(super) fn now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        let num = |k: &str| match get(&args, k) {
+            Some(J::Num(n)) => Some(*n),
+            _ => None,
+        };
+        let ask: Vec<String> = match get(&args, "ask") {
+            Some(J::Arr(items)) => items.iter().filter_map(|q| super::text(Some(q))).collect(),
+            _ => vec![],
+        };
+        let Some(m) = league_mcp::machine().await? else {
+            return Ok(compact(&not_seen()));
+        };
+        if m.live() {
+            let feeds = ctx.feeds.as_deref();
+            let patch = m.patch.as_deref();
+            let english = league_mcp::catalogue(feeds, patch, "en_US").await;
+            let own = if m.locale == "en_US" {
+                None
+            } else {
+                league_mcp::catalogue(feeds, patch, &m.locale).await
+            };
+            let cat = if m.locale == "en_US" {
+                english.as_ref()
+            } else {
+                own.as_ref()
+            };
+            return Ok(
+                match playing(&m, cat, english.as_ref(), num("since"), num("window"), &ask) {
+                    Ok(data) => compact(&data),
+                    Err(message) => Outcome::refuse(message),
+                },
+            );
+        }
+        let raw = super::super::machines::league_games_up_to(200).await?;
+        let read = reports::parse(raw.get()).ok_or(OpError::Failed)?;
+        let Some(J::Arr(games)) = get(&read, "games") else {
+            return Err(OpError::Failed);
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_millis() as f64);
+        Ok(compact(&quiet(Some(&m), games, now)))
+    })
 }
 
 #[cfg(test)]
@@ -883,6 +1007,86 @@ mod tests {
         pick(all)
     }
 
+    /// One in-game case: the scenario's frames through the tracker, its last
+    /// one as the machine's live body, the catalogues the case names.
+    fn in_game(fx: &J, args: &J) -> Result<J, String> {
+        let scenario = txt(get(args, "scenario"));
+        let locale = txt(get(args, "locale"));
+        let frames = arr(get(get(fx, "gameFrames").unwrap(), &scenario));
+        let node = format!("m-{scenario}");
+        let mut tracks = std::collections::HashMap::new();
+        for f in frames {
+            league_mcp::observe(&mut tracks, &node, &reports::stringify(Some(f)));
+        }
+        let roster = {
+            let running = get(get(fx, "latest").unwrap(), "running").unwrap();
+            let [_, frames] = arr(Some(running)) else {
+                panic!()
+            };
+            arr(Some(frames))
+                .iter()
+                .find(|f| txt(get(f, "kind")) == "lcu")
+                .and_then(|f| get(f, "body"))
+                .unwrap()
+                .clone()
+        };
+        let at = "2026-12-18T10:00:00.000Z";
+        let body = |kind: &str, key: &str, b: J| latest(kind, key, at, 1.0, &b);
+        let parsed = |t: &str| reports::parse(t).unwrap();
+        let mut m = machine_of(
+            node.clone(),
+            vec![
+                body(
+                    "client",
+                    "",
+                    parsed(r#"{"running":true,"phase":"InProgress"}"#),
+                ),
+                body("lcu", "/lol-champions/v1/owned-champions-minimal", roster),
+                body(
+                    "lcu",
+                    "/riotclient/region-locale",
+                    parsed(&format!(r#"{{"region":"EUW","locale":"{locale}"}}"#)),
+                ),
+                body(
+                    "lcu",
+                    "/system/v1/builds",
+                    parsed(r#"{"version":"16.24.1"}"#),
+                ),
+                body(
+                    "live",
+                    "/liveclientdata/allgamedata",
+                    frames.last().unwrap().clone(),
+                ),
+            ],
+        )
+        .unwrap();
+        m.changes = tracks.get(&node).map_or(vec![], league_mcp::Track::log);
+        let catalogue = |l: &str| {
+            let rows = get(get(fx, "catalogues").unwrap(), l).unwrap();
+            let v: serde_json::Value = serde_json::from_str(&format!(
+                r#"{{"items":{}}}"#,
+                reports::stringify(Some(rows))
+            ))
+            .unwrap();
+            league_mcp::Catalogue::of(&v).unwrap()
+        };
+        let (en, own) = (catalogue("en_US"), catalogue(&locale));
+        let (cat, english) = match txt(get(args, "catSet")).as_str() {
+            "both" => (Some(&own), Some(&en)),
+            "english" => ((locale == "en_US").then_some(&en), Some(&en)),
+            _ => (None, None),
+        };
+        let num = |k: &str| match get(args, k) {
+            Some(J::Num(n)) => Some(*n),
+            _ => None,
+        };
+        let ask: Vec<String> = match get(args, "ask") {
+            Some(J::Arr(a)) => a.iter().map(|q| txt(Some(q))).collect(),
+            _ => vec![],
+        };
+        playing(&m, cat, english, num("since"), num("window"), &ask)
+    }
+
     #[test]
     fn the_tools_answer_as_the_app_does() {
         let fx = fixture();
@@ -908,6 +1112,7 @@ mod tests {
                     let m = machines(&fx, arr(get(args, "machines")));
                     match_of(id, &detail, m.as_ref())
                 }
+                "league.now" if get(args, "scenario").is_some() => in_game(&fx, args),
                 "league.now" => {
                     let set = txt(get(args, "set"));
                     let J::Arr(games) = get(&fx, &set).unwrap().clone() else {
@@ -943,7 +1148,7 @@ mod tests {
             }
             seen += 1;
         }
-        assert_eq!(seen, 70);
+        assert_eq!(seen, 145);
     }
 
     #[test]

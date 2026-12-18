@@ -110,6 +110,10 @@ pub(super) struct Frames {
     /// keeps a game it heard after its machine leaves, with the lobby and
     /// status as the bus carried them.
     aoe: Vec<Heard>,
+    /// Each machine's League game as core/league/track.ts follows it: the
+    /// purchases and levels the live frames show. Never pruned with the
+    /// machine, as Node's module-level map is not.
+    league_tracks: HashMap<String, league::mcp::Track>,
 }
 
 static FRAMES: OnceLock<Arc<Mutex<Frames>>> = OnceLock::new();
@@ -162,6 +166,9 @@ impl Frames {
                     return;
                 };
                 let body = f.get("body").map_or("null".into(), Value::to_string);
+                if kind == "live" {
+                    league::mcp::observe(&mut self.league_tracks, id, &body);
+                }
                 let m = self.machine(id, now);
                 m.league.retain(|l| !(l.kind == kind && l.key == key));
                 m.league.push(Latest {
@@ -306,6 +313,16 @@ pub(super) struct Seen {
     pub(super) screens: HashMap<String, Screen>,
     pub(super) aoe: HashMap<String, Heard>,
     pub(super) aoe_clients: HashMap<String, (String, String)>,
+}
+
+/// What the tracker logged of a machine's current League game, oldest first
+/// (track.ts `changes`).
+pub(super) fn league_changes(id: &str) -> Vec<league::mcp::Change> {
+    let memory = frames();
+    let Ok(m) = memory.lock() else { return vec![] };
+    m.league_tracks
+        .get(id)
+        .map_or(vec![], league::mcp::Track::log)
 }
 
 pub(super) async fn seen() -> Seen {
