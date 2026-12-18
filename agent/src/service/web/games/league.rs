@@ -57,10 +57,11 @@ pub(super) struct League {
 fn history_key(key: &str) -> Option<(bool, f64)> {
     let (detail, rest) = if let Some(r) = key.strip_prefix("/lol-match-history/v1/games/") {
         (true, r)
-    } else if let Some(r) = key.strip_prefix("/lol-match-history/v1/game-timelines/") {
-        (false, r)
     } else {
-        return None;
+        (
+            false,
+            key.strip_prefix("/lol-match-history/v1/game-timelines/")?,
+        )
     };
     if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
         return None;

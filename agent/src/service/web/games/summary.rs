@@ -5,6 +5,7 @@ use super::super::reports::J;
 use super::diff::js_keys;
 use super::{at, s16};
 
+#[cfg(test)]
 pub(super) const LIVE_KEY: &str = "/liveclientdata/allgamedata";
 pub(super) const GAMEFLOW: &str = "/lol-gameflow/v1/session";
 pub(super) const CHAMP_SELECT: &str = "/lol-champ-select/v1/session";
