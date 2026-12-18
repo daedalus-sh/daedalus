@@ -679,7 +679,23 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
         {
             "match"
         }
-        Ok(()) => "mismatch",
+        Ok(()) => {
+            // Which of the input's fields differ: their names, never a value.
+            let at: Vec<&str> = spec
+                .fields
+                .iter()
+                .filter(|f| {
+                    !same(
+                        copy.pointer(f),
+                        node.pointer(f),
+                        spec.moves.iter().find(|m| m.0 == **f).map(|m| m.1),
+                    )
+                })
+                .copied()
+                .collect();
+            tracing::warn!(input = id, at = at.join(","), "tab input differs");
+            "mismatch"
+        }
         // The error chain names the read and how it failed (the socket, the
         // peer, the reply), never a value: no secret reaches it.
         Err(error) => {
