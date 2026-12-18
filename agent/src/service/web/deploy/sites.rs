@@ -22,13 +22,23 @@ fn cache() -> MutexGuard<'static, Cache> {
     CACHE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+// A background refresh must not hold the list lock across network I/O.
+// Keep serving the previous snapshot until its replacement is complete.
+fn replace_after_load(shared: &Mutex<Cache>, load: impl FnOnce(&mut Cache)) {
+    let mut next = Cache::default();
+    load(&mut next);
+    *shared.lock().unwrap_or_else(|p| p.into_inner()) = next;
+}
+
 /// A list older than its TTL is refreshed behind the reply, once.
 fn refresh_behind(stale: bool) {
     static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     use std::sync::atomic::Ordering::SeqCst;
     if stale && !RUNNING.swap(true, SeqCst) {
         std::thread::spawn(|| {
-            cache().refresh(&mut Reader::new());
+            replace_after_load(&CACHE, |next| {
+                next.refresh(&mut Reader::new());
+            });
             RUNNING.store(false, SeqCst);
         });
     }
@@ -82,13 +92,9 @@ pub(in super::super) fn offbox_get_entry(_: &Context, input: Value) -> Boxed<'_>
     Box::pin(async move {
         let id = site_id(&input)?;
         blocking(move || {
-            let mut host = Reader::new();
-            let (found, stale) = {
-                let mut cache = cache();
-                offbox::detail(&mut cache, &mut host, &id)
-            }
-            .map_err(|_| OpError::Failed)?;
-            refresh_behind(stale);
+            let site = cached().sites.into_iter().find(|site| site.id == id);
+            let found =
+                offbox::detail_for(&mut Reader::new(), site).map_err(|_| OpError::Failed)?;
             Ok(found
                 .and_then(|f| f.detail)
                 .map_or(OJson::Null, |d| ordered(&d)))
@@ -186,6 +192,14 @@ pub(in super::super) fn status_rows_in_any_order(id: &str, rust: &[u8], legacy: 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn refresh_leaves_the_served_list_readable() {
+        let shared = Mutex::new(Cache::default());
+        replace_after_load(&shared, |_| {
+            assert!(shared.try_lock().is_ok());
+        });
+    }
 
     #[tokio::test]
     async fn a_site_id_is_a_string() {

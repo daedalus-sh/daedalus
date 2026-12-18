@@ -267,15 +267,28 @@ enum Got {
 
 const MANIFEST_ACCEPT: &str = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json";
 
+// A cold Apps list reads several paths per origin. Reuse the transport
+// within each policy, keeping grants and request headers per call. ureq
+// pools by scheme, host and port. Cookies are disabled in this crate.
+fn transport(https: bool) -> &'static ureq::Agent {
+    use std::sync::OnceLock;
+    static TLS: OnceLock<ureq::Agent> = OnceLock::new();
+    static LOCAL: OnceLock<ureq::Agent> = OnceLock::new();
+    let pool = if https { &TLS } else { &LOCAL };
+    pool.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .https_only(https)
+            .try_proxy_from_env(false)
+            .redirects(0)
+            .timeout(TIME)
+            .max_idle_connections(16)
+            .max_idle_connections_per_host(4)
+            .build()
+    })
+}
+
 fn get(url: &str, accept: &str, auth: Option<&str>, github: bool, cap: usize, https: bool) -> Got {
-    let mut req = ureq::AgentBuilder::new()
-        .https_only(https)
-        .try_proxy_from_env(false)
-        .redirects(0)
-        .timeout(TIME)
-        .build()
-        .get(url)
-        .set("Accept", accept);
+    let mut req = transport(https).get(url).set("Accept", accept);
     if github {
         req = req.set("X-GitHub-Api-Version", "2022-11-28");
     }
@@ -588,6 +601,50 @@ mod tests {
         sync::mpsc,
     };
     use tokio::io::AsyncReadExt;
+
+    #[test]
+    fn reuse_connection_without_reusing_request_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            socket.set_read_timeout(Some(TIME)).unwrap();
+            let mut stream = StdBufReader::new(socket);
+            for expected in [true, false] {
+                let mut auth = false;
+                let mut github = false;
+                loop {
+                    let mut line = String::new();
+                    assert_ne!(stream.read_line(&mut line).unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    let name = line.split(':').next().unwrap();
+                    auth |= name.eq_ignore_ascii_case("authorization");
+                    github |= name.eq_ignore_ascii_case("x-github-api-version");
+                    assert!(!name.eq_ignore_ascii_case("cookie"));
+                }
+                assert_eq!((auth, github), (expected, expected));
+                stream
+                    .get_mut()
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nSet-Cookie: test=1\r\nContent-Length: 2\r\n\r\n{}",
+                    )
+                    .unwrap();
+            }
+        });
+        for token in [Some("fixture"), None] {
+            assert!(matches!(
+                get(&url, "*/*", token, token.is_some(), 100, false),
+                Got::Answer { status: 200, .. }
+            ));
+        }
+        server.join().unwrap();
+        assert!(matches!(
+            get(&url, "*/*", None, false, 100, true),
+            Got::Unreachable
+        ));
+    }
 
     fn own_uid() -> u32 {
         use std::os::unix::fs::MetadataExt;

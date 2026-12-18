@@ -173,6 +173,11 @@ pub struct Failure {
 pub type Got = Result<Value, Failure>;
 
 pub trait OffboxHost {
+    /// Live readers can issue the two independent discovery requests
+    /// together. Recorded exchanges use their one ordered transcript.
+    fn parallel_reader(&self) -> Option<Box<dyn OffboxHost + Send>> {
+        None
+    }
     fn now(&mut self) -> i64;
     /// `installationState`: the owner's installation file.
     fn owner_installation(&mut self) -> Snapshot;
@@ -1365,8 +1370,16 @@ fn order(platform: &str) -> usize {
 
 /// `load`: both platforms asked, merged, described and sorted.
 pub fn load(host: &mut dyn OffboxHost) -> Offbox {
-    let pages = settled(PAGES, discover_pages(host));
-    let vercel = settled(VERCEL, discover_vercel(host));
+    let (pages, vercel) = if let Some(mut other) = host.parallel_reader() {
+        std::thread::scope(|scope| {
+            let vercel = scope.spawn(move || discover_vercel(other.as_mut()));
+            (discover_pages(host), vercel.join().unwrap_or(Err(Threw)))
+        })
+    } else {
+        (discover_pages(host), discover_vercel(host))
+    };
+    let pages = settled(PAGES, pages);
+    let vercel = settled(VERCEL, vercel);
     let taken = host.app_names().unwrap_or_default();
     let known: Vec<(String, Option<String>)> = pages
         .0
@@ -1465,8 +1478,13 @@ pub fn detail(
     id: &str,
 ) -> Done<(Option<Found>, bool)> {
     let (site, stale) = find(cache, host, id);
+    Ok((detail_for(host, site)?, stale))
+}
+
+/// Read provider details after releasing the shared list lock.
+pub fn detail_for(host: &mut dyn OffboxHost, site: Option<ExternalApp>) -> Done<Option<Found>> {
     let Some(site) = site else {
-        return Ok((None, stale));
+        return Ok(None);
     };
     let detail = if site.platform == PAGES {
         match &site.repo {
@@ -1477,7 +1495,7 @@ pub fn detail(
         let now = host.now();
         vercel_detail(host, &site.name, now)?.map(OffboxDetail::Vercel)
     };
-    Ok((Some(Found { site, detail }), stale))
+    Ok(Some(Found { site, detail }))
 }
 
 /// `registry.offbox_site`: the row and whether it has an icon (the list's

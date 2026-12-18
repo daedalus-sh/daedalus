@@ -261,6 +261,10 @@ fn got_of(a: Option<Answer>) -> Got {
 }
 
 impl OffboxHost for Reader {
+    fn parallel_reader(&self) -> Option<Box<dyn OffboxHost + Send>> {
+        self.on
+            .then(|| Box::new(Self::new()) as Box<dyn OffboxHost + Send>)
+    }
     fn now(&mut self) -> i64 {
         chrono::Utc::now().timestamp_millis()
     }
