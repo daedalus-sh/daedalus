@@ -75,8 +75,9 @@ const AOE_KEEP: u64 = 24 * 60 * 60;
 const AOE_RETRY: u64 = 60;
 const AOE_DEADLINE: Duration = Duration::from_secs(25);
 
-/// What Data Dragon gave: the version list and when, each patch's totals,
-/// and when a read last failed.
+/// What Data Dragon gave: the version list and when, each patch and
+/// language's catalogue (the answer whole: version, totals, items), and when
+/// a read last failed.
 #[derive(Default)]
 pub(super) struct League {
     versions: Option<(u64, Vec<String>)>,
@@ -253,8 +254,8 @@ impl Live {
         }
         let version = catalogues::version_of(&slot.versions.as_ref()?.1, patch)?;
         let key = format!("{version} {locale}");
-        if let Some((_, totals)) = slot.lists.iter().find(|(k, _)| *k == key) {
-            return Some(json!({"version": version, "totals": totals}));
+        if let Some((_, answer)) = slot.lists.iter().find(|(k, _)| *k == key) {
+            return Some(answer.clone());
         }
         let url = format!(
             "{}/cdn/{version}/data/{locale}/item.json",
@@ -263,19 +264,20 @@ impl Live {
         match self
             .body(&url, deadline)
             .ok_or(())
-            .and_then(|b| catalogues::totals(&b))
+            .and_then(|b| catalogues::catalogue(&b))
         {
             Err(()) => {
                 slot.failed = Some(now);
                 None
             }
             Ok(None) => None,
-            Ok(Some(totals)) => {
+            Ok(Some((totals, items))) => {
                 if slot.lists.len() >= LEAGUE_LISTS {
                     slot.lists.remove(0);
                 }
-                slot.lists.push((key, totals.clone()));
-                Some(json!({"version": version, "totals": totals}))
+                let answer = json!({"version": version, "totals": totals, "items": items});
+                slot.lists.push((key, answer.clone()));
+                Some(answer)
             }
         }
     }

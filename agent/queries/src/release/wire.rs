@@ -117,10 +117,12 @@ pub enum VendorQuery {
         /// The controller's UTC offset in minutes, for `expiresOn`'s local day.
         offset_minutes: i32,
     },
-    /// `worthOf(patch)` (`app/src/core/league/catalogue.ts`): what each
-    /// purchasable Summoner's Rift item costs in full, from Data Dragon's list
-    /// for the client's patch (the newest without one) in `locale`:
-    /// `{version, totals: [[id, total], …]}`, no reply when Data Dragon gave none.
+    /// `catalogue(patch, locale)` (`app/src/core/league/catalogue.ts`): the
+    /// purchasable Summoner's Rift items of Data Dragon's list for the
+    /// client's patch (the newest without one) in `locale`, as `worthOf`'s
+    /// totals and as `parseCatalogue`'s items: `{version, totals: [[id,
+    /// total], …], items: [[id, name, total, from, into, tags], …]}`, in the
+    /// list's order; no reply when Data Dragon gave none.
     League {
         patch: Option<String>,
         locale: String,
