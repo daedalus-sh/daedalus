@@ -5,17 +5,37 @@ import { ErrorPanel, NotFoundPanel } from '../components/error'
 import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
 import { known } from '../lib/known'
+import { drawnBy } from '../lib/modules/drawn'
+import { composeModules } from '../lib/modules/faces'
+import { MODULES } from '../lib/modules/registry'
 import { useResolvedScheme } from '../lib/scheme'
 import { SiteProvider } from '../lib/site-context'
 import { presetById, themeCss } from '../lib/theme'
+import { fetchModuleTabs } from '../server/modules'
 import { fetchAccount } from '../server/profile'
 import { fetchLoginShell, fetchShell } from '../server/shell'
 
+// The rail is composed as the app's own root composes it (routes/__root.tsx):
+// which pages are offered, in what order and fronted by which modules is
+// `modules.tabs`, the modules' manifests as the controller resolves them;
+// how each looks is the shell's copy of the trusted views, or the name a
+// page its module draws declares.
 export const Route = createRootRoute({
-  loader: async ({ location }) =>
-    location.pathname === '/login'
-      ? { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
-      : { ...(await known('shell', fetchShell)), account: fetchAccount() },
+  loader: async ({ location }) => {
+    if (location.pathname === '/login')
+      return { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
+    const [shell, tabs] = await Promise.all([
+      known('shell', fetchShell),
+      known('tabs', fetchModuleTabs),
+    ])
+    const { modules } = composeModules(
+      tabs,
+      MODULES,
+      shell.modules,
+      (category, tab) => drawnBy(category, tab).length > 0,
+    )
+    return { ...shell, modules, account: fetchAccount() }
+  },
   component: Frame,
   errorComponent: ErrorPanel,
   notFoundComponent: NotFoundPanel,
