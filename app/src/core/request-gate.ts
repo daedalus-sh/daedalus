@@ -96,8 +96,12 @@ export function verdictOf(request: Request): Verdict {
   if (provenByProxy(get)) return 'proxied'
   const { pathname } = new URL(request.url)
   if (selfAuthenticating(pathname)) return 'exempt'
-  if (openControllerRequest(pathname, request.method)) return 'controller'
   if (READS.has(request.method) && readerTokenMatches(get(READER_TOKEN_HEADER))) return 'reader'
+  // Last: it may only claim what would otherwise be refused. Ahead of the
+  // reader it took the headless browser's bootstrap (the reader's GET on this
+  // socket, forwarded by the controller), and core/dispatch.ts serves only
+  // `proxied` and `reader`: every page then failed with a 403.
+  if (openControllerRequest(pathname, request.method)) return 'controller'
   return 'unproven'
 }
 

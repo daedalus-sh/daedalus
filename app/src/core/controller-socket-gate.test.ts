@@ -7,6 +7,7 @@ import type { NodeHttp1Handler } from 'srvx'
 import { toNodeHandler } from 'srvx/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runOnControllerSocket } from './bridge'
+import { dispatch } from './dispatch'
 import { gate } from './request-gate'
 
 // The controller's own requests on its socket (CONTROLLER_WEB_LEGACY), as the
@@ -23,6 +24,18 @@ const machineStep = (body: string) =>
   `POST /api/controller/machine-step HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
 
 const INPUTS = { version: 1, apps: [] }
+
+// What core/dispatch.ts reads beyond the request: the session (a signed-in
+// admin) and the operation table (one read, one admin write).
+vi.mock('./authz', () => ({
+  authorize: async () => ({ actor: { ok: true, value: 'owner' }, admin: true, role: 'guest' }),
+}))
+vi.mock('./legacy.gen', () => ({
+  legacy: new Map([
+    ['tab.read', { admin: false, read: true, call: async () => 'ok' }],
+    ['apply', { admin: true, call: async () => 'ok' }],
+  ]),
+}))
 
 beforeEach(() => {
   vi.stubEnv('PROXY_PROOF', 'p'.repeat(64))
@@ -41,10 +54,12 @@ afterEach(async () => {
 })
 
 /** A listener like server.mjs's: the gate, then what the route answers. */
-async function listen(onControllerSocket: boolean): Promise<string> {
+async function listen(
+  onControllerSocket: boolean,
+  route: (request: Request) => Promise<Response> = async () => Response.json(INPUTS),
+): Promise<string> {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const app = async (request: Request) =>
-    (await gate(request, async () => false)) ?? Response.json(INPUTS)
+  const app = async (request: Request) => (await gate(request, async () => false)) ?? route(request)
   const fetch = (request: Request) =>
     onControllerSocket ? runOnControllerSocket(() => app(request)) : app(request)
   dir = mkdtempSync(join(tmpdir(), 'gate-'))
@@ -115,3 +130,84 @@ describe('the controller’s requests on its socket', () => {
     expect((await exchange(path, machineStep('{}'))).split('\r\n')[0]).toMatch(/ 403 /)
   })
 })
+
+// The browser's bootstrap as the controller forwards it (agent/src/service/
+// web/mod.rs, Route::Bootstrap): rewritten to /api/controller/bootstrap, the
+// allow-listed headers copied, then x-forwarded-host, x-forwarded-proto and
+// x-controller-revision. hyper writes HTTP/1.1; `Connection: close` only so
+// the exchange below ends with the answer.
+const bootstrap = (lines: string[]) =>
+  [
+    'GET /api/controller/bootstrap HTTP/1.1',
+    ...lines,
+    'x-forwarded-host: daedalus.example',
+    'x-forwarded-proto: https',
+    'x-controller-revision: rev-1',
+    'Connection: close',
+    '',
+    '',
+  ].join('\r\n')
+
+describe('the browser’s bootstrap, forwarded by the controller', () => {
+  it('answers the headless browser’s reader: the reads it may make', async () => {
+    // shot's reader socket sends only `host` and `x-reader-token`; the
+    // controller inserts the token first and copies the host.
+    const path = await listen(true, dispatch)
+    const raw = await exchange(
+      path,
+      bootstrap([`x-reader-token: ${'r'.repeat(64)}`, 'host: daedalus.example']),
+    )
+    expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 200 /)
+    expect(JSON.parse(bodyOf(raw))).toEqual({
+      version: 1,
+      revision: 'rev-1',
+      allowed: ['tab.read'],
+    })
+  })
+
+  it('answers a signed-in browser through traefik: its operations, signed in', async () => {
+    const path = await listen(true, dispatch)
+    const raw = await exchange(
+      path,
+      bootstrap([
+        'host: daedalus.example',
+        `x-proxy-proof: ${'p'.repeat(64)}`,
+        'cookie: session=s',
+        'user-agent: Mozilla/5.0',
+        'accept: */*',
+      ]),
+    )
+    expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 200 /)
+    expect(JSON.parse(bodyOf(raw))).toEqual({
+      version: 1,
+      revision: 'rev-1',
+      allowed: ['tab.read', 'apply'],
+      signedIn: true,
+    })
+  })
+
+  it('is refused with neither proof nor token, on the socket or off it', async () => {
+    for (const socket of [true, false]) {
+      const path = await listen(socket, dispatch)
+      const raw = await exchange(path, bootstrap(['host: daedalus.example']))
+      expect(raw.split('\r\n')[0]).toMatch(/ 403 /)
+      await new Promise((done) => server?.close(done))
+      server = undefined
+    }
+  })
+})
+
+/** An HTTP/1.1 answer's body, chunked or not. */
+function bodyOf(raw: string): string {
+  const end = raw.indexOf('\r\n\r\n')
+  let rest = raw.slice(end + 4)
+  if (!/\r\ntransfer-encoding: chunked/i.test(raw.slice(0, end))) return rest
+  let out = ''
+  for (;;) {
+    const line = rest.indexOf('\r\n')
+    const size = Number.parseInt(rest.slice(0, line), 16)
+    if (!size) return out
+    out += rest.slice(line + 2, line + 2 + size)
+    rest = rest.slice(line + 2 + size + 2)
+  }
+}
