@@ -667,8 +667,8 @@ mod tests {
     }
 
     /// The real capture (history-capture.sh and .sql), the real source and
-    /// store, against a disposable cluster that
-    /// docs/daedalus-1.0/phases/6-rust/check-history-capture.sh starts.
+    /// store, against the disposable cluster of the VM test
+    /// nix/tests/history-capture-vm (`.#vmtest-history-capture`).
     #[test]
     #[ignore = "needs the disposable PostgreSQL of check-history-capture.sh"]
     fn live_postgres() -> Result<()> {
