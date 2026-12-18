@@ -3,7 +3,10 @@ import { pageLogs } from './page-logs'
 
 describe('a generic page’s logs', () => {
   it('lists every container, then every unit the module declares', () => {
-    const logs = pageLogs({ runs: ['zot'], units: ['registry-config-render', 'registry-prom-password'] })
+    const logs = pageLogs({
+      runs: ['zot'],
+      units: ['registry-config-render', 'registry-prom-password'],
+    })
     expect(logs.map((l) => l.source)).toEqual([
       { container: 'zot' },
       { unit: 'registry-config-render.service' },

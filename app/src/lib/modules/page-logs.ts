@@ -12,7 +12,10 @@ export type PageLog = {
   note: string
 }
 
-export function pageLogs(subject: { runs: readonly string[]; units: readonly string[] }): PageLog[] {
+export function pageLogs(subject: {
+  runs: readonly string[]
+  units: readonly string[]
+}): PageLog[] {
   return [
     ...subject.runs.map((run) => ({
       source: { container: run },
