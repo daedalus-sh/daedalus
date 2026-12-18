@@ -1348,6 +1348,15 @@ in
         # The metrics reader itself, for what the controller asks it outside
         # a tab input: the MCP monitoring tools (agent/src/service/web/mcp/ops.rs).
         ++ lib.optional metricsReader "DAEDALUS_METRICS_SOCKET=${metricsDir}/metrics.sock"
+        # The pinned versions the stacks hand the app by name
+        # (fleet.dashboard.<id>.env, `*_VERSION`), each as DAEDALUS_<name>:
+        # what a whole-tab composer reports as running
+        # (agent/src/service/web/compose.rs).
+        ++ lib.mapAttrsToList (name: value: "DAEDALUS_${name}=${value}") (
+          lib.filterAttrs (name: _: lib.hasSuffix "_VERSION" name) (
+            lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
+          )
+        )
         ++ lib.optionals servicesReader [
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"

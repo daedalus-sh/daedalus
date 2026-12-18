@@ -73,6 +73,17 @@ async fn summary(q: Summary) -> Option<daedalus_queries::summary::Projection> {
     q.reply(&body)
 }
 
+// ── dns.records ─────────────────────────────────────────────────────────────
+
+/// `dns.records`: `loadDns`, the whole DNS tab, from the controller's
+/// composer for it (`web/compose.rs`).
+pub(super) fn dns<'a>(ctx: &'a Context, _: J, _: bool) -> Run<'a> {
+    Box::pin(async move {
+        let tab = super::super::compose::dns(ctx.export.as_deref()).await;
+        Ok(Outcome::value(&tab))
+    })
+}
+
 // ── health ──────────────────────────────────────────────────────────────────
 
 /// `health`: `loadHealth`, every gatus probe outside `machines`, failing

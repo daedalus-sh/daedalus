@@ -541,15 +541,46 @@ pub(super) async fn compare(
     }
 }
 
-/// Members that are ages at the moment of the call, by tool: the app reads
-/// them first and the controller after it, so at `both` a number within
-/// this many seconds of the app's is the same.
-const MOVES: &[(&str, &[&str], f64)] = &[
-    ("alerts.recent", &["agoSeconds"], 60.0),
+/// Members that move between two reads a moment apart, by tool, each with
+/// its allowance: the app reads first and the controller after it, so at
+/// `both` a number within the allowance of the app's is the same. Ages in
+/// seconds; for `dns.records`, Pi-hole's live counters too (the tab inputs'
+/// own allowances, `daily/inputs.rs`).
+const MOVES: &[(&str, &[(&str, f64)])] = &[
+    ("alerts.recent", &[("agoSeconds", 60.0)]),
     (
         "jobs.status",
-        &["lastPingAgo", "lastRunAgo", "nextIn"],
-        60.0,
+        &[
+            ("lastPingAgo", 60.0),
+            ("lastRunAgo", 60.0),
+            ("nextIn", 60.0),
+        ],
+    ),
+    (
+        "dns.records",
+        &[
+            ("changedAgo", 60.0),
+            ("createdAgo", 60.0),
+            ("registeredAgo", 60.0),
+            ("expiresIn", 60.0),
+            ("sinceSeconds", 60.0),
+            ("local", 500.0),
+            ("cached", 500.0),
+            ("forwarded", 500.0),
+            ("blocked", 500.0),
+            ("total", 500.0),
+            ("value", 500.0),
+            ("count", 500.0),
+            ("inserted", 500.0),
+            ("evicted", 500.0),
+            ("expired", 500.0),
+            ("queries", 500.0),
+            ("perSecond", 5.0),
+            ("active", 5.0),
+            ("blockedPct", 1.0),
+            ("replyMs", 5.0),
+            ("bytes", 1_048_576.0),
+        ],
     ),
 ];
 
@@ -557,7 +588,7 @@ const MOVES: &[(&str, &[&str], f64)] = &[
 /// block each, the same error flag, and the two values alike member by
 /// member, in the same order. `at` collects the JSON pointers that differ.
 fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool {
-    let Some(&(_, keys, by)) = MOVES.iter().find(|(t, _, _)| *t == tool) else {
+    let Some(&(_, keys)) = MOVES.iter().find(|(t, _)| *t == tool) else {
         return false;
     };
     #[derive(serde::Deserialize)]
@@ -586,27 +617,20 @@ fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool 
     let Some(b) = reports::parse(&b.text) else {
         return false;
     };
-    alike(&a, &b, "", None, keys, by, at);
+    alike(&a, &b, "", None, keys, at);
     at.is_empty()
 }
-fn alike(
-    a: &J,
-    b: &J,
-    path: &str,
-    key: Option<&str>,
-    keys: &[&str],
-    by: f64,
-    at: &mut Vec<String>,
-) {
+fn alike(a: &J, b: &J, path: &str, key: Option<&str>, keys: &[(&str, f64)], at: &mut Vec<String>) {
+    let by = key.and_then(|k| keys.iter().find(|(m, _)| *m == k).map(|(_, by)| *by));
     match (a, b) {
-        (J::Num(x), J::Num(y)) if key.is_some_and(|k| keys.contains(&k)) => {
-            if (x - y).abs() > by {
+        (J::Num(x), J::Num(y)) if by.is_some() => {
+            if by.is_some_and(|by| (x - y).abs() > by) {
                 at.push(path.to_owned());
             }
         }
         (J::Arr(x), J::Arr(y)) if x.len() == y.len() => {
             for (i, (x, y)) in x.iter().zip(y).enumerate() {
-                alike(x, y, &format!("{path}/{i}"), None, keys, by, at);
+                alike(x, y, &format!("{path}/{i}"), None, keys, at);
             }
         }
         (J::Obj(x), J::Obj(y))
@@ -615,7 +639,7 @@ fn alike(
             for ((k, x), (_, y)) in x.iter().zip(y) {
                 let k = String::from_utf16_lossy(k);
                 let p = format!("{path}/{}", k.replace('~', "~0").replace('/', "~1"));
-                alike(x, y, &p, Some(&k), keys, by, at);
+                alike(x, y, &p, Some(&k), keys, at);
             }
         }
         _ if a != b => at.push(path.to_owned()),

@@ -823,6 +823,38 @@ async fn image_labels() -> std::collections::BTreeMap<String, Labels> {
     .unwrap_or_default()
 }
 
+/// Every input of the tab `module`/`tab` the controller reads, in this
+/// table's order, each at its socket (`_SOCKET` at `rust`, else
+/// `_COMPARE_SOCKET` at `both`): a whole-tab composer's fills over the base
+/// it built (`web/compose.rs`). `data` carries `tab`, as the app's answer
+/// does; an input that fails keeps the base's value.
+pub(in crate::service::web) async fn fill_tab(
+    data: &mut Value,
+    module: &str,
+    tab: &str,
+) -> Result<()> {
+    let socket = |tag: &str| {
+        env::var_os(format!("DAEDALUS_{tag}_SOCKET"))
+            .or_else(|| env::var_os(format!("DAEDALUS_{tag}_COMPARE_SOCKET")))
+            .map(PathBuf::from)
+    };
+    let selected = configured(socket)
+        .into_iter()
+        .filter(|Enabled(spec, _)| spec.module == module && spec.tab == tab)
+        .collect();
+    fill(data, selected).await
+}
+
+/// `versionGap` of one catalog binding through the feed reader
+/// (`DAEDALUS_FEED_SOCKET`), for a composer's own version fields.
+pub(in crate::service::web) async fn release_gap(
+    binding: &str,
+    running: Option<String>,
+) -> Result<Value> {
+    let socket = env::var_os("DAEDALUS_FEED_SOCKET").context("no feed reader")?;
+    gap(Path::new(&socket), binding, running).await
+}
+
 /// `versionGap` of one catalog binding through the feed reader at `socket`.
 async fn gap(socket: &Path, binding: &str, running: Option<String>) -> Result<Value> {
     feeds::ask::<Value>(

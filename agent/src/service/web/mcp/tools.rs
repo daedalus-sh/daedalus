@@ -18,6 +18,7 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("aoe.history", aoe_history),
     ("aoe.match", aoe_match),
     ("aoe.now", aoe_now),
+    ("dns.records", super::ops::dns),
     ("health", super::ops::health),
     ("health.storage", super::ops::storage),
     ("jobs.status", super::ops::jobs),

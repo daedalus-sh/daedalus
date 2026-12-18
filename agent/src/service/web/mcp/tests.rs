@@ -235,3 +235,33 @@ fn ages_move_and_nothing_else_does() {
         &mut at
     ));
 }
+
+/// `dns.records` allows each counter its own move: bytes by a mebibyte, a
+/// count by 500, an age by a minute.
+#[test]
+fn each_member_moves_by_its_own_allowance() {
+    let ours = Outcome::value(
+        &reports::parse(r#"{"store":{"bytes":1000000,"sinceSeconds":10},"tally":{"total":48}}"#)
+            .unwrap(),
+    );
+    let theirs = |body: &str| {
+        format!(
+            "{{\"content\":[{{\"type\":\"text\",\"text\":{}}}]}}",
+            quote(&pretty(&reports::parse(body).unwrap()))
+        )
+    };
+    let mut at = Vec::new();
+    assert!(same(
+        "dns.records",
+        &ours,
+        &theirs(r#"{"store":{"bytes":1500000,"sinceSeconds":40},"tally":{"total":50}}"#),
+        &mut at
+    ));
+    assert!(!same(
+        "dns.records",
+        &ours,
+        &theirs(r#"{"store":{"bytes":1000000,"sinceSeconds":100},"tally":{"total":48}}"#),
+        &mut at
+    ));
+    assert_eq!(at, ["/store/sinceSeconds"]);
+}
