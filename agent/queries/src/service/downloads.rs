@@ -265,8 +265,8 @@ mod tests {
         assert_eq!(s["data"]["jobs"][1]["pct"], Value::Null);
         let n = nzbget([
             None,
-            Some(br#"{"result":[{"NZBName":"a","FileSizeMB":10,"RemainingSizeMB":0}]}"#),
             None,
+            Some(br#"{"result":[{"NZBName":"a","FileSizeMB":10,"RemainingSizeMB":0}]}"#),
         ])
         .unwrap();
         assert_eq!(n["data"]["groups"][0]["pct"].to_string(), "100");
