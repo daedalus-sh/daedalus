@@ -398,6 +398,9 @@ fn prune(value: &Value, trie: &Trie) -> Option<Value> {
             }
             Some(Value::Array(out))
         }
+        // A null where an object was declared is the answer's own null: kept,
+        // so a reader sees it as the service sent it.
+        Value::Null => Some(Value::Null),
         _ => None,
     }
 }
@@ -518,6 +521,15 @@ mod tests {
         assert_eq!(
             cut(br#"[1,{"a":1}]"#, &["/*".into()]).unwrap(),
             json!([1, {"a":1}])
+        );
+        // A null on the way to a declared field is the service's own: kept.
+        assert_eq!(
+            cut(
+                br#"{"s":[{"p":null,"q":1},{"p":{"n":"x","z":2}}]}"#,
+                &["/s/*/p/n".into()]
+            )
+            .unwrap(),
+            json!({"s":[{"p":null},{"p":{"n":"x"}}]})
         );
         assert!(cut(b"not json", &["/a".into()]).is_none());
         assert_eq!(text("héllo".as_bytes(), 2), json!("h"));
