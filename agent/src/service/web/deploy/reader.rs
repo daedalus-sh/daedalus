@@ -41,6 +41,27 @@ pub(super) fn configured() -> bool {
 /// One ask, its answer; None when the reader is not there, is not the
 /// adapter nix names, or drops the ask (one it does not allow).
 pub(super) fn ask(a: &Ask) -> Option<Answer> {
+    // Share seven of the listener's eight slots across platform discovery,
+    // icons, registry reads and concurrent pages. Leave one spare while a
+    // completed socket is closing. No new connection before admission.
+    use std::sync::{Condvar, Mutex};
+    static FREE: Mutex<usize> = Mutex::new(7);
+    static READY: Condvar = Condvar::new();
+    struct Permit;
+    impl Drop for Permit {
+        fn drop(&mut self) {
+            *FREE.lock().unwrap_or_else(|p| p.into_inner()) += 1;
+            READY.notify_one();
+        }
+    }
+    let slots = FREE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut slots = READY
+        .wait_while(slots, |n| *n == 0)
+        .unwrap_or_else(|p| p.into_inner());
+    *slots -= 1;
+    drop(slots);
+    let _permit = Permit;
+
     let socket = std::env::var_os("DAEDALUS_DEPLOY_READER").filter(|v| !v.is_empty())?;
     let uid: u32 = std::env::var("DAEDALUS_DEPLOY_READER_UID")
         .ok()?
@@ -343,26 +364,7 @@ static ICONS: std::sync::LazyLock<std::sync::Mutex<IconCache>> =
 /// How many icon asks run at once: under the reader's eight connections.
 const ICON_WIDTH: usize = 4;
 
-// A list may resolve several icons at once. Bound the combined socket
-// traffic across all lists and detail pages, leaving two slots for APIs.
 fn icon_fetch(url: &str) -> Option<Fetched> {
-    use std::sync::{Condvar, Mutex};
-    static FREE: Mutex<usize> = Mutex::new(6);
-    static READY: Condvar = Condvar::new();
-    struct Permit;
-    impl Drop for Permit {
-        fn drop(&mut self) {
-            *FREE.lock().unwrap_or_else(|p| p.into_inner()) += 1;
-            READY.notify_one();
-        }
-    }
-    let slots = FREE.lock().unwrap_or_else(|p| p.into_inner());
-    let mut slots = READY
-        .wait_while(slots, |n| *n == 0)
-        .unwrap_or_else(|p| p.into_inner());
-    *slots -= 1;
-    drop(slots);
-    let _permit = Permit;
     fetched(icon_ask(url).and_then(|a| ask(&a)))
 }
 

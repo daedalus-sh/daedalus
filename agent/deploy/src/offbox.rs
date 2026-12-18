@@ -662,6 +662,36 @@ pub fn is_slug(s: &str) -> bool {
     s.split_once('/').is_some_and(|(a, b)| part(a) && part(b))
 }
 
+// Independent requests may finish in any order. Merge in input order so
+// duplicate sites, platform status and fallbacks keep their precedence.
+// The live host also caps combined access at the reader socket.
+fn batch<T: Sync, R: Send>(
+    host: &mut dyn OffboxHost,
+    items: &[T],
+    f: impl Fn(&mut dyn OffboxHost, &T) -> R + Sync,
+) -> Vec<R> {
+    let mut results = Vec::with_capacity(items.len());
+    for group in items.chunks(4) {
+        std::thread::scope(|scope| {
+            let mut work = Vec::new();
+            let f = &f;
+            for item in group {
+                if let Some(mut reader) = host.parallel_reader() {
+                    work.push(scope.spawn(move || f(reader.as_mut(), item)));
+                } else {
+                    // Single-reader fixtures have no concurrent handles.
+                    results.push(f(host, item));
+                }
+            }
+            results.extend(
+                work.into_iter()
+                    .map(|worker| worker.join().expect("provider task")),
+            );
+        });
+    }
+    results
+}
+
 type Found2 = (Vec<ExternalApp>, Vec<ProviderStatus>);
 
 /// `discoverPages`.
@@ -682,12 +712,49 @@ pub fn discover_pages(host: &mut dyn OffboxHost) -> Done<Found2> {
         ));
     }
     let now = host.now();
-    for inst in list
+    let enabled: Vec<_> = list
         .iter()
         .filter(|i| !i.missing.iter().any(|m| m == "pages"))
-    {
-        let repos = match installation_repos(host, inst.as_) {
-            Ok(r) => r,
+        .collect();
+    let listings = batch(host, &enabled, |reader, inst| {
+        installation_repos(reader, inst.as_)
+    });
+    let mut tasks = Vec::new();
+    let mut counts = Vec::new();
+    for (inst, listing) in enabled.iter().zip(listings) {
+        let before = tasks.len();
+        match listing {
+            Ok(repos) => {
+                tasks.extend(
+                    repos
+                        .into_iter()
+                        .filter(|r| r.has_pages && !r.archived && is_slug(&r.full_name))
+                        .map(|repo| (inst.as_, repo)),
+                );
+                counts.push(Ok(tasks.len() - before));
+            }
+            Err(reason) => counts.push(Err(reason)),
+        }
+    }
+    let mut answers = batch(host, &tasks, |host, (installation, repo)| {
+        let r = host.gh(&format!("/repos/{}/pages", repo.full_name), *installation);
+        let Some(site) = body(&r).filter(|_| ok(&r)).cloned() else {
+            let reason = (r.error.is_some() || r.status != 404)
+                .then(|| format!("{}: {}", repo.full_name, describe_gh_failure(&r)));
+            return Ok((None, reason));
+        };
+        let (deployed, published) = last_publish(
+            host,
+            &repo.full_name,
+            get(Some(&site), "build_type")?,
+            *installation,
+        )?;
+        Ok((pages_row(repo, &site, deployed, published, now), None))
+    })
+    .into_iter();
+    for (inst, result) in enabled.iter().zip(counts) {
+        let count = match result {
+            Ok(count) => count,
             Err(reason) => {
                 st.push(status(
                     PAGES,
@@ -698,33 +765,17 @@ pub fn discover_pages(host: &mut dyn OffboxHost) -> Done<Found2> {
                 continue;
             }
         };
-        for repo in repos
-            .iter()
-            .filter(|r| r.has_pages && !r.archived && is_slug(&r.full_name))
-        {
-            let r = host.gh(&format!("/repos/{}/pages", repo.full_name), inst.as_);
-            let Some(site) = body(&r).filter(|_| ok(&r)).cloned() else {
-                if r.error.is_some() || r.status != 404 {
-                    st.push(status(
-                        PAGES,
-                        Some(inst.account.clone()),
-                        "error",
-                        Some(&format!("{}: {}", repo.full_name, describe_gh_failure(&r))),
-                    ));
-                }
-                continue;
-            };
-            let (deployed, published) = last_publish(
-                host,
-                &repo.full_name,
-                get(Some(&site), "build_type")?,
-                inst.as_,
-            )?;
-            // `r.body.html_url` and the rest on a primitive body are undefined;
-            // only an object can name a host.
-            if let Some(row) = pages_row(repo, &site, deployed, published, now) {
-                sites.push(row);
+        for answer in answers.by_ref().take(count) {
+            let (row, reason) = answer?;
+            if let Some(reason) = reason {
+                st.push(status(
+                    PAGES,
+                    Some(inst.account.clone()),
+                    "error",
+                    Some(&reason),
+                ));
             }
+            sites.extend(row);
         }
         st.push(status(PAGES, Some(inst.account.clone()), "ok", None));
     }
@@ -1141,10 +1192,9 @@ pub fn discover_vercel(host: &mut dyn OffboxHost) -> Done<Found2> {
             ))
         }
     };
-    let mut answered = Vec::new();
-    for s in &scopes {
-        answered.push(projects_in(host, s)?);
-    }
+    let answered = batch(host, &scopes, projects_in)
+        .into_iter()
+        .collect::<Done<Vec<_>>>()?;
     let mut seen: Vec<String> = Vec::new();
     let mut sites = Vec::new();
     let mut st = Vec::new();
@@ -1180,8 +1230,9 @@ pub fn discover_vercel(host: &mut dyn OffboxHost) -> Done<Found2> {
         } else {
             s.clone()
         };
-        for p in fresh {
-            let warnings = domain_warnings(host, p, s)?;
+        let checks = batch(host, &fresh, |reader, p| domain_warnings(reader, p, s));
+        for (p, check) in fresh.into_iter().zip(checks) {
+            let warnings = check?;
             if let Some(row) = vercel_row(p, &named, warnings)? {
                 sites.push(row);
             }
@@ -1400,28 +1451,34 @@ pub fn load(host: &mut dyn OffboxHost) -> Offbox {
         seen.push(s.id.clone());
         sites.push(s);
     }
-    for site in &mut sites {
-        if site.description.is_some() {
-            continue;
-        }
-        let Some(repo) = site.repo.clone() else {
-            continue;
-        };
-        let key = repo.to_lowercase();
-        // `Map` keeps the last description given for a key.
-        if let Some((_, d)) = known.iter().rev().find(|(k, _)| *k == key) {
-            site.description = d.clone();
-            continue;
-        }
-        let r = host.gh(&format!("/repos/{repo}"), None);
-        let d = if r.error.is_none() && r.status == 200 {
+    let requests: Vec<_> = sites
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(i, site)| {
+            if site.description.is_some() {
+                return None;
+            }
+            let repo = site.repo.as_ref()?;
+            let key = repo.to_lowercase();
+            if let Some((_, d)) = known.iter().rev().find(|(k, _)| *k == key) {
+                site.description = d.clone();
+                return None;
+            }
+            Some((i, repo.clone()))
+        })
+        .collect();
+    for (i, description) in batch(host, &requests, |reader, (i, repo)| {
+        let r = reader.gh(&format!("/repos/{repo}"), None);
+        let description = if r.error.is_none() && r.status == 200 {
             oget(body(&r), "description")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         } else {
             None
         };
-        site.description = d.filter(|d| !d.is_empty());
+        (*i, description.filter(|d| !d.is_empty()))
+    }) {
+        sites[i].description = description;
     }
     sites.sort_by(|a, b| {
         order(&a.platform)

@@ -45,9 +45,11 @@ fn settle_order(v: &Value) -> Value {
     v
 }
 
+#[derive(Clone)]
 struct Fake {
     w: Value,
-    calls: Vec<String>,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    parallel: bool,
 }
 
 fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
@@ -55,6 +57,10 @@ fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
 }
 
 impl OffboxHost for Fake {
+    fn parallel_reader(&self) -> Option<Box<dyn OffboxHost + Send>> {
+        self.parallel
+            .then(|| Box::new(self.clone()) as Box<dyn OffboxHost + Send>)
+    }
     fn now(&mut self) -> i64 {
         self.w["now"].as_i64().unwrap()
     }
@@ -84,7 +90,7 @@ impl OffboxHost for Fake {
             return none("no-token");
         }
         let who = as_.map_or("owner".into(), |id| id.to_string());
-        self.calls.push(format!("gh {who} {path}"));
+        self.calls.lock().unwrap().push(format!("gh {who} {path}"));
         let r = self.w["gh"]
             .get(format!("{who} {path}"))
             .cloned()
@@ -106,7 +112,10 @@ impl OffboxHost for Fake {
         self.w["vercelToken"] != ""
     }
     fn vercel(&mut self, path_and_query: &str) -> Got {
-        self.calls.push(format!("vercel {path_and_query}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("vercel {path_and_query}"));
         let r = self.w["vercel"]
             .get(path_and_query)
             .cloned()
@@ -152,7 +161,7 @@ fn replay(op: &str, args: &Value, h: &mut Fake) -> Value {
             steps.push(ids(&v));
             cache.refresh(h);
             steps.push(ids(&cache.read(h).0));
-            h.calls.clear();
+            h.calls.lock().unwrap().clear();
             Value::Array(steps)
         }
         other => panic!("no replay for {other}"),
@@ -161,13 +170,23 @@ fn replay(op: &str, args: &Value, h: &mut Fake) -> Value {
 
 #[test]
 fn every_recorded_offbox_exchange_replays() {
+    replay_all(false);
+}
+
+#[test]
+fn concurrent_offbox_reads_preserve_values_and_calls() {
+    replay_all(true);
+}
+
+fn replay_all(parallel: bool) {
     let all = exchanges();
     let mut failures = Vec::new();
     for x in &all {
         let (op, case) = (x["op"].as_str().unwrap(), x["case"].as_str().unwrap());
         let mut h = Fake {
             w: x["input"]["world"].clone(),
-            calls: Vec::new(),
+            calls: Default::default(),
+            parallel,
         };
         let got = replay(op, &x["input"]["args"], &mut h);
         let want = &x["output"]["value"];
@@ -179,11 +198,12 @@ fn every_recorded_offbox_exchange_replays() {
         if norm(&got) != norm(&want) {
             failures.push(format!("{op} / {case}:\n  node {want}\n  rust {got}"));
         }
-        h.calls.sort();
-        if json!(h.calls) != x["output"]["calls"] {
+        let mut calls = h.calls.lock().unwrap();
+        calls.sort();
+        if json!(*calls) != x["output"]["calls"] {
             failures.push(format!(
                 "{op} / {case} (calls):\n  node {}\n  rust {:?}",
-                x["output"]["calls"], h.calls
+                x["output"]["calls"], *calls
             ));
         }
     }
