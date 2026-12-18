@@ -156,7 +156,7 @@ pub enum OffboxDetail {
     Vercel(VercelDetail),
 }
 
-/// `offboxDetail`'s answer, and `offbox.get`'s.
+/// `offboxDetail`'s answer. `offbox.get` answers its `detail` alone, or null.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Found {
     pub site: ExternalApp,

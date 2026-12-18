@@ -3,12 +3,12 @@
 //!
 //! The deploy platform's own parts are here: the latest build with its
 //! detection, the recent builds, the deploy history (ingested first, as
-//! Node does) and the secrets tab's masking. The rest are other areas'
-//! reads, asked of the host only for the tab that shows them and placed as
-//! read: metrics and log volume (Prometheus, Loki), the access log, the
-//! VPN, the database, the tasks, the stored secret names and the env
-//! snapshot. `controller_metric` is `ctx.prom.controllerMetric`: when the
-//! controller answers a section, the page is told to wait for it.
+//! Node does) and the secrets tab's masking. The tasks, the stored secret
+//! names and the env snapshot are other areas' reads, asked of the host
+//! only for the tab that shows them. Since 6.0.5 every figure and log
+//! section (resources, database, VPN, access, activity) is the
+//! controller's to fill: the tab answers its pending marker, its scope and
+//! the empty value.
 
 use serde_json::Value;
 
@@ -24,8 +24,6 @@ use crate::views::summarize;
 pub const DEPLOYMENTS_SHOWN: i64 = 25;
 /// The builds it lists.
 pub const BUILDS_SHOWN: i64 = 10;
-/// The activity lines it asks for.
-pub const ACTIVITY_LINES: usize = 60;
 
 /// One env snapshot variable (host/env-snapshot.ts).
 #[derive(Clone, Debug)]
@@ -46,22 +44,14 @@ pub struct EnvSnapshot {
     pub vars: Vec<EnvVar>,
 }
 
-/// The reads other areas own, each asked only by the tab that shows it.
-/// Each answers its own empty value (`NO_RESOURCES`, `noAccess`, …) when it
-/// fails, as Node's `.catch` does.
+/// The reads other areas own, each asked only by the tab that shows it,
+/// and the empty values the controller fills in.
 pub trait AppTabHost: DeploymentsHost {
     fn site(&mut self) -> Site;
-    fn controller_metric(&mut self) -> Option<String>;
     fn app(&mut self, name: &str) -> Option<App>;
-    fn resources(&mut self, name: &str) -> OJson;
     fn no_resources(&mut self) -> OJson;
-    fn database_size(&mut self, name: &str) -> OJson;
-    fn log_volume(&mut self, name: &str) -> OJson;
-    /// The app's last lines: when, in ms, and the line.
-    fn activity(&mut self, name: &str, lines: usize) -> Vec<(i64, String)>;
     /// `lastDeploy(name)?.digest`.
     fn last_deploy_digest(&mut self, name: &str) -> Option<String>;
-    fn access(&mut self, hostname: &str, window: &Value) -> OJson;
     fn no_access(&mut self, window: &Value) -> OJson;
     fn app_secrets(&mut self, name: &str) -> OJson;
     fn operator_secret_apps(&mut self) -> Vec<String>;
@@ -72,27 +62,14 @@ pub trait AppTabHost: DeploymentsHost {
         declared: &[(String, Option<String>)],
         operator_secrets: bool,
     ) -> EnvSnapshot;
-    fn app_database(&mut self, name: &str) -> OJson;
     fn no_database(&mut self) -> OJson;
     fn tasks(&mut self, name: &str) -> OJson;
-    fn vpn(&mut self, container: &str) -> OJson;
     fn no_vpn(&mut self) -> OJson;
-    /// The clock, in ms (`logTime` asks whether a line is from today).
-    fn now_ms(&mut self) -> i64;
 }
 
 fn kind(k: &str) -> (&'static str, OJson) {
     ("kind", OJson::str(k))
 }
-
-/// Set `k` in place, or add it at the end: what `{...a, ...b}` does.
-fn put(o: &mut Vec<(&'static str, OJson)>, k: &'static str, v: OJson) {
-    match o.iter_mut().find(|(x, _)| *x == k) {
-        Some(slot) => slot.1 = v,
-        None => o.push((k, v)),
-    }
-}
-
 fn scope_name_postgres(r: &App) -> OJson {
     OJson::obj(vec![
         ("name", OJson::str(&r.name)),
@@ -127,87 +104,43 @@ pub fn app_tab(
     let Some(r) = host.app(name) else {
         return Ok(OJson::obj(vec![kind("settings")]));
     };
-    let mode = host.controller_metric();
-    let mode = mode.as_deref();
+    // Since 6.0.5 every figure and log section is the controller's to fill:
+    // Node answers each with its pending marker and the empty value.
     let out = match tab {
         "overview" => {
-            let selected = matches!(mode, Some("app-overview" | "app-complete"));
-            let volume = matches!(mode, Some("app-volume" | "app-complete"));
-            let resources = if selected {
-                host.no_resources()
-            } else {
-                host.resources(name)
-            };
-            let db_size = if !selected && r.postgres {
-                host.database_size(name)
-            } else {
-                OJson::Null
-            };
-            let logs = if volume {
-                OJson::Null
-            } else {
-                host.log_volume(name)
-            };
             let latest = ledger.latest_succeeded_any(&r.id, crate::builds::Lane::Main)?;
-            // Node's order: `metricsState`, `logState`, then the scope.
-            let mut o = vec![kind("overview")];
-            if selected {
-                put(&mut o, "metricsState", OJson::str("pending"));
-            }
-            if volume {
-                put(&mut o, "logState", OJson::str("pending"));
-            }
-            if selected || volume {
-                put(&mut o, "metricsScope", scope_name_postgres(&r));
-            }
-            o.extend([
-                ("resources", resources),
-                ("dbSize", db_size),
-                ("logs1h", logs),
+            vec![
+                kind("overview"),
+                ("metricsState", OJson::str("pending")),
+                ("logState", OJson::str("pending")),
+                ("metricsScope", scope_name_postgres(&r)),
+                ("resources", host.no_resources()),
+                ("dbSize", OJson::Null),
+                ("logs1h", OJson::Null),
                 ("build", overview_build(latest.as_ref())),
-            ]);
-            o
+            ]
         }
         "deployments" => {
             ingest(ledger, host, &r.id, name)?;
-            let delegated = mode == Some("app-activity");
             let deploys = ledger.list_deployments(&r.id, DEPLOYMENTS_SHOWN)?;
-            let activity = if delegated {
-                Vec::new()
-            } else {
-                host.activity(name, ACTIVITY_LINES)
-            };
             let current = host.last_deploy_digest(name);
             let builds = if r.source_mode == "local" {
                 Vec::new()
             } else {
                 ledger.recent_builds(&r.id, BUILDS_SHOWN)?
             };
-            let mut o = vec![kind("deployments")];
-            if delegated {
-                o.push(("logState", OJson::str("pending")));
-                o.push((
+            vec![
+                kind("deployments"),
+                ("logState", OJson::str("pending")),
+                (
                     "metricsScope",
                     OJson::obj(vec![("name", OJson::str(&r.name))]),
-                ));
-            }
-            let now = host.now_ms();
-            let activity = activity
-                .into_iter()
-                .map(|(ts, line)| {
-                    OJson::obj(vec![
-                        ("ts", OJson::str(crate::builds::iso(ts))),
-                        ("at", OJson::str(log_time(ts, now))),
-                        ("line", OJson::str(line)),
-                    ])
-                })
-                .collect();
-            o.extend([
+                ),
                 (
                     "builds",
                     OJson::Array(builds.iter().map(|b| OJson::obj(summarize(b))).collect()),
                 ),
-                ("activity", OJson::Array(activity)),
+                ("activity", OJson::Array(Vec::new())),
                 (
                     "deployments",
                     OJson::Array(
@@ -217,41 +150,25 @@ pub fn app_tab(
                             .collect(),
                     ),
                 ),
-            ]);
-            o
+            ]
         }
         "access" => {
-            let live = r.stage == "live";
             let site = host.site();
             let hostname = effective_hostname(&site, &r.name, r.hostname.as_deref());
-            if mode == Some("app-access") {
-                vec![
-                    kind("access"),
-                    ("access", host.no_access(window)),
-                    ("logState", OJson::str("pending")),
-                    (
-                        "metricsScope",
-                        OJson::obj(vec![
-                            ("name", OJson::str(&r.name)),
-                            (
-                                "host",
-                                if live {
-                                    OJson::str(hostname)
-                                } else {
-                                    OJson::Null
-                                },
-                            ),
-                        ]),
-                    ),
-                ]
+            let host_name = if r.stage == "live" {
+                OJson::str(hostname)
             } else {
-                let access = if live {
-                    host.access(&hostname, window)
-                } else {
-                    host.no_access(window)
-                };
-                vec![kind("access"), ("access", access)]
-            }
+                OJson::Null
+            };
+            vec![
+                kind("access"),
+                ("access", host.no_access(window)),
+                ("logState", OJson::str("pending")),
+                (
+                    "metricsScope",
+                    OJson::obj(vec![("name", OJson::str(&r.name)), ("host", host_name)]),
+                ),
+            ]
         }
         "variables" => vec![kind("variables"), ("secrets", host.app_secrets(name))],
         "secrets" => {
@@ -297,60 +214,26 @@ pub fn app_tab(
             ]
         }
         "logs" => vec![kind("logs")],
-        "database" => {
-            let selected = mode == Some("app-database");
-            let mut o = vec![kind("database")];
-            if selected {
-                o.push(("metricsState", OJson::str("pending")));
-                o.push(("metricsScope", scope_name_postgres(&r)));
-            }
-            let db = if !selected && r.postgres {
-                host.app_database(name)
-            } else {
-                host.no_database()
-            };
-            o.push(("database", db));
-            o
-        }
+        "database" => vec![
+            kind("database"),
+            ("metricsState", OJson::str("pending")),
+            ("metricsScope", scope_name_postgres(&r)),
+            ("database", host.no_database()),
+        ],
         "tasks" => vec![kind("tasks"), ("tasks", host.tasks(name))],
-        "vpn" => {
-            let selected = mode == Some("app-vpn");
-            let mut o = vec![kind("vpn")];
-            if selected {
-                o.push(("metricsState", OJson::str("pending")));
-                o.push((
-                    "metricsScope",
-                    OJson::obj(vec![
-                        ("name", OJson::str(&r.name)),
-                        ("configured", OJson::Bool(r.egress_container.is_some())),
-                    ]),
-                ));
-            }
-            let vpn = match (&r.egress_container, selected) {
-                (Some(c), false) => host.vpn(c),
-                _ => host.no_vpn(),
-            };
-            o.push(("vpn", vpn));
-            o
-        }
+        "vpn" => vec![
+            kind("vpn"),
+            ("metricsState", OJson::str("pending")),
+            (
+                "metricsScope",
+                OJson::obj(vec![
+                    ("name", OJson::str(&r.name)),
+                    ("configured", OJson::Bool(r.egress_container.is_some())),
+                ]),
+            ),
+            ("vpn", host.no_vpn()),
+        ],
         _ => vec![kind("settings")],
     };
     Ok(OJson::obj(out))
-}
-
-/// `logTime` in UTC, the zone the control plane runs in: `HH:MM:SS.mmm`
-/// for a line from today, else `Mon DD HH:MM:SS`.
-pub fn log_time(at_ms: i64, now_ms: i64) -> String {
-    use chrono::{TimeZone, Utc};
-    let (Some(at), Some(now)) = (
-        Utc.timestamp_millis_opt(at_ms).single(),
-        Utc.timestamp_millis_opt(now_ms).single(),
-    ) else {
-        return "—".to_owned();
-    };
-    if at.date_naive() == now.date_naive() {
-        at.format("%H:%M:%S%.3f").to_string()
-    } else {
-        at.format("%b %d %H:%M:%S").to_string()
-    }
 }

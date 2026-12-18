@@ -13,8 +13,6 @@ use serde_json::{json, Value};
 
 struct World {
     w: Value,
-    metric: Option<String>,
-    now: i64,
     minted: u64,
     calls: Vec<Value>,
 }
@@ -50,9 +48,6 @@ impl AppTabHost for World {
         )
         .unwrap()
     }
-    fn controller_metric(&mut self) -> Option<String> {
-        self.metric.clone()
-    }
     fn app(&mut self, name: &str) -> Option<App> {
         self.w["apps"]
             .as_array()
@@ -61,41 +56,11 @@ impl AppTabHost for World {
             .find(|a| a["name"] == name)
             .map(|a| serde_json::from_value(a.clone()).unwrap())
     }
-    fn resources(&mut self, name: &str) -> OJson {
-        OJson::obj(vec![("cpu", OJson::str(name))])
-    }
     fn no_resources(&mut self) -> OJson {
         OJson::obj(vec![("none", OJson::str("resources"))])
     }
-    fn database_size(&mut self, _: &str) -> OJson {
-        OJson::int(4096)
-    }
-    fn log_volume(&mut self, _: &str) -> OJson {
-        OJson::int(12)
-    }
-    fn activity(&mut self, name: &str, lines: usize) -> Vec<(i64, String)> {
-        self.calls.push(json!({ "activity": [name, lines] }));
-        self.w["activity"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|a| {
-                (
-                    ms(&a["ts"]).unwrap(),
-                    a["line"].as_str().unwrap().to_owned(),
-                )
-            })
-            .collect()
-    }
     fn last_deploy_digest(&mut self, name: &str) -> Option<String> {
         self.w["lastDeploy"][name].as_str().map(str::to_owned)
-    }
-    fn access(&mut self, hostname: &str, window: &Value) -> OJson {
-        self.calls.push(json!({ "access": hostname }));
-        OJson::obj(vec![
-            ("host", OJson::str(hostname)),
-            ("win", OJson::from(window)),
-        ])
     }
     fn no_access(&mut self, window: &Value) -> OJson {
         OJson::obj(vec![("none", OJson::from(window))])
@@ -135,23 +100,14 @@ impl AppTabHost for World {
                 .collect(),
         }
     }
-    fn app_database(&mut self, name: &str) -> OJson {
-        OJson::obj(vec![("db", OJson::str(name))])
-    }
     fn no_database(&mut self) -> OJson {
         OJson::obj(vec![("none", OJson::str("database"))])
     }
     fn tasks(&mut self, name: &str) -> OJson {
         OJson::obj(vec![("tasks", OJson::str(name))])
     }
-    fn vpn(&mut self, container: &str) -> OJson {
-        OJson::obj(vec![("vpn", OJson::str(container))])
-    }
     fn no_vpn(&mut self) -> OJson {
         OJson::obj(vec![("none", OJson::str("vpn"))])
-    }
-    fn now_ms(&mut self) -> i64 {
-        self.now
     }
 }
 
@@ -198,8 +154,6 @@ fn every_recorded_tab_replays() {
         let mut ledger = ledger_of(w);
         let mut host = World {
             w: w.clone(),
-            metric: args["controllerMetric"].as_str().map(str::to_owned),
-            now: args["now"].as_i64().unwrap(),
             minted: 0,
             calls: Vec::new(),
         };
@@ -236,20 +190,6 @@ fn every_recorded_tab_replays() {
         assert_eq!(json!(ids), x["output"]["table"], "{case}");
     }
     assert_eq!(lines.len(), 25);
-}
-
-#[test]
-fn log_time_reads_as_node_in_utc() {
-    let now = deployments::parse_time("2026-12-01T12:00:00Z").unwrap();
-    let at = |s| deployments::parse_time(s).unwrap();
-    assert_eq!(
-        app_tab::log_time(at("2026-12-01T00:00:00.005Z"), now),
-        "00:00:00.005"
-    );
-    assert_eq!(
-        app_tab::log_time(at("2026-11-30T23:59:59Z"), now),
-        "Nov 30 23:59:59"
-    );
 }
 
 #[test]

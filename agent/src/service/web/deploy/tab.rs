@@ -406,7 +406,6 @@ fn gauge() -> OJson {
 struct TabHost {
     site: Site,
     apps: Vec<App>,
-    tab: String,
     operator_secret_apps: Vec<String>,
 }
 
@@ -444,24 +443,8 @@ impl AppTabHost for TabHost {
     fn site(&mut self) -> Site {
         self.site.clone()
     }
-    /// Since 6.0.5 Node leaves every figure section pending, whatever the
-    /// controller's selection: each tab answers under its own metric.
-    fn controller_metric(&mut self) -> Option<String> {
-        match self.tab.as_str() {
-            "overview" => Some("app-complete"),
-            "deployments" => Some("app-activity"),
-            "access" => Some("app-access"),
-            "database" => Some("app-database"),
-            "vpn" => Some("app-vpn"),
-            _ => None,
-        }
-        .map(str::to_owned)
-    }
     fn app(&mut self, name: &str) -> Option<App> {
         self.apps.iter().find(|a| a.name == name).cloned()
-    }
-    fn resources(&mut self, _: &str) -> OJson {
-        self.no_resources()
     }
     fn no_resources(&mut self) -> OJson {
         OJson::obj(vec![
@@ -471,20 +454,8 @@ impl AppTabHost for TabHost {
             ("oomKills", OJson::Null),
         ])
     }
-    fn database_size(&mut self, _: &str) -> OJson {
-        OJson::Null
-    }
-    fn log_volume(&mut self, _: &str) -> OJson {
-        OJson::Null
-    }
-    fn activity(&mut self, _: &str, _: usize) -> Vec<(i64, String)> {
-        Vec::new()
-    }
     fn last_deploy_digest(&mut self, name: &str) -> Option<String> {
         files::str_of(files::last_deploy(name).get("digest")).map(str::to_owned)
-    }
-    fn access(&mut self, _: &str, window: &Value) -> OJson {
-        no_access(window)
     }
     fn no_access(&mut self, window: &Value) -> OJson {
         no_access(window)
@@ -502,9 +473,6 @@ impl AppTabHost for TabHost {
         operator_secrets: bool,
     ) -> EnvSnapshot {
         env_snapshot(name, declared, operator_secrets)
-    }
-    fn app_database(&mut self, _: &str) -> OJson {
-        self.no_database()
     }
     fn no_database(&mut self) -> OJson {
         let null = || OJson::Null;
@@ -541,9 +509,6 @@ impl AppTabHost for TabHost {
             ]),
         }
     }
-    fn vpn(&mut self, _: &str) -> OJson {
-        self.no_vpn()
-    }
     fn no_vpn(&mut self) -> OJson {
         OJson::obj(vec![
             ("up", OJson::Null),
@@ -554,9 +519,6 @@ impl AppTabHost for TabHost {
             ("uptime24h", OJson::Null),
             ("history", OJson::Array(Vec::new())),
         ])
-    }
-    fn now_ms(&mut self) -> i64 {
-        chrono::Utc::now().timestamp_millis()
     }
 }
 
@@ -587,7 +549,6 @@ pub(in super::super) fn app_tab_entry(_: &Context, input: Value) -> Boxed<'_> {
             let mut host = TabHost {
                 site: site(),
                 apps: std::mem::take(&mut copy.apps),
-                tab: tab.clone(),
                 operator_secret_apps,
             };
             app_tab::app_tab(&mut copy.ledger, &mut host, &name, &tab, &window).map_err(|e| {
