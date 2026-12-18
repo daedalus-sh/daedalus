@@ -256,6 +256,23 @@ const HANDLERS: &[(&str, Handler)] = &[
         "provider.always_on",
         super::machine_writes::provider_always_on_entry,
     ),
+    // The machine verbs and a model's residency (6.3.4).
+    ("machine.command", super::machine_writes::command_entry),
+    ("claude.session", super::machine_writes::claude_session_entry),
+    ("claude.restart", super::machine_writes::claude_restart_entry),
+    (
+        "nodes.rotate_controller_key",
+        super::machine_writes::rotate_entry,
+    ),
+    (
+        "providers.load_provider_model",
+        super::machine_writes::load_model_entry,
+    ),
+    (
+        "providers.unload_provider_model",
+        super::machine_writes::unload_model_entry,
+    ),
+    ("nodes.gateway_sync", super::machine_writes::gateway_sync_entry),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),

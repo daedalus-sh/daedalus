@@ -140,9 +140,10 @@ pub(super) async fn provider(
     let op = Operation::decode(id, &input).map_err(|_| OpError::Failed)?;
     let (machine, install) = match &op {
         Operation::Install { machine, .. } => (machine.clone(), true),
-        Operation::Power { machine, .. } | Operation::AlwaysOn { machine, .. } => {
-            (machine.clone(), false)
-        }
+        Operation::Power { machine, .. }
+        | Operation::AlwaysOn { machine, .. }
+        | Operation::Load { machine, .. }
+        | Operation::Unload { machine, .. } => (machine.clone(), false),
         _ => return Err(OpError::Failed),
     };
     // The row and the machine's hello, from what the controller holds.
@@ -340,6 +341,7 @@ fn run_provider(
         store: file.into(),
         actor: actor.to_owned(),
     };
+    let residency = matches!(effect, providers::Effect::Residency(_));
     let reply = exec::run(
         &mut store,
         &turn,
@@ -349,8 +351,158 @@ fn run_provider(
             stored: seen.providers,
         },
         &mut live,
-    )?;
+    );
+    // A model's load or unload answers the controller's refusal in words
+    // (server/providers.ts `send`'s catch, `errorText`); the lifecycle
+    // writes throw it.
+    let reply = match reply {
+        Err(e) if residency => match e.downcast_ref::<Refused>() {
+            Some(r) => providers::refused(&r.sentence()),
+            None => return Err(e),
+        },
+        other => other?,
+    };
     Ok((reply, version))
+}
+
+/// The controller's own API refused a forwarded verb: its words.
+#[derive(Debug)]
+struct Refused {
+    method: String,
+    msg: String,
+}
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.method, self.msg)
+    }
+}
+impl std::error::Error for Refused {}
+impl Refused {
+    /// `errorText`: the message's first line, at most 300 UTF-16 units.
+    fn sentence(&self) -> String {
+        let line = self.msg.split('\n').next().unwrap_or_default();
+        let mut units = 0;
+        line.chars()
+            .take_while(|c| {
+                units += c.len_utf16();
+                units <= 300
+            })
+            .collect()
+    }
+}
+
+// ── The machine verbs (server/nodes.ts, server/claude.ts) ───────────────────
+
+pub(super) fn command_entry(_: &Context, v: Value) -> Entry<'_> {
+    Box::pin(verb("machine.command", v))
+}
+pub(super) fn claude_session_entry(_: &Context, v: Value) -> Entry<'_> {
+    Box::pin(verb("claude.session", v))
+}
+pub(super) fn claude_restart_entry(_: &Context, v: Value) -> Entry<'_> {
+    Box::pin(verb("claude.restart", v))
+}
+pub(super) fn rotate_entry(_: &Context, v: Value) -> Entry<'_> {
+    Box::pin(verb("nodes.rotate_controller_key", v))
+}
+pub(super) fn load_model_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(provider_reply("providers.load_provider_model", ctx, v))
+}
+pub(super) fn unload_model_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(provider_reply("providers.unload_provider_model", ctx, v))
+}
+
+/// `nodes.gateway_sync` (`readLastGatewaySync`): the last sync's summary,
+/// null before the first. The sync is Rust's while it owns the machines.
+pub(super) fn gateway_sync_entry(_: &Context, _: Value) -> Entry<'_> {
+    Box::pin(async { output(&exec::gateway::last()) })
+}
+
+/// One verb forwarded to the controller's own API, as Node forwards it:
+/// its answer, every refusal thrown (the empty 500).
+async fn verb(id: &'static str, input: Value) -> Reply {
+    let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
+    let api = super::machines::api().ok_or(OpError::Failed)?;
+    let answer = tokio::task::spawn_blocking(move || run_verb(id, &input, &grant, api))
+        .await
+        .map_err(|_| OpError::Failed)?;
+    match answer {
+        Ok(Some(value)) => output(&value),
+        Ok(None) => Err(OpError::Failed),
+        Err(error) => {
+            tracing::warn!(operation = id, error = %format!("{error:#}"), "machine verb not run");
+            Err(OpError::Failed)
+        }
+    }
+}
+
+/// None is a refusal Node throws: its validator's, or `sendNodeCommand`'s
+/// (no such machine, a phone).
+fn run_verb(
+    id: &'static str,
+    input: &Value,
+    grant: &Grant,
+    api: Arc<Api>,
+) -> Result<Option<Value>> {
+    use crate::controller::machines::{Operation, Target};
+    let actor = grant.actor.as_deref().context("the grant names no actor")?;
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let mut store = Store::open(std::path::Path::new(&file))?;
+    let owner = store
+        .machines_owner()?
+        .context("the machines were never handed over")?;
+    ensure!(
+        owner.executor == Executor::Rust && !owner.paused,
+        "Rust does not own the machines now"
+    );
+    let Ok(op) = Operation::decode(id, input) else {
+        return Ok(None);
+    };
+    // `nodeById`, any state: the machine a command names.
+    let machine = match &op {
+        Operation::Command(c) => Some(c.id.clone()),
+        Operation::Session { node, .. } => node.clone(),
+        _ => None,
+    };
+    let all = store.machines()?;
+    let row = machine
+        .as_deref()
+        .and_then(|m| all.iter().find(|i| text(i, "id") == Some(m)));
+    let target = row.map(|i| Target {
+        id: text(i, "id").unwrap_or_default(),
+        light: light(text(i, "os").unwrap_or("")),
+    });
+    let Ok(request) = op.plan(target.as_ref()) else {
+        return Ok(None);
+    };
+    let target = machine.unwrap_or_else(|| "box".to_owned());
+    let intent: [u8; 32] =
+        Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
+    let turn = Turn {
+        fence: owner.fence(),
+        request: Request {
+            principal: actor,
+            operation: id,
+            target: &target,
+            key: &grant.request,
+            intent: &intent,
+        },
+        by: actor,
+        now: &now,
+    };
+    let mut live = Live {
+        api,
+        sql: mirror::Psql::from_env().context("no psql for the machines")?,
+        store: file.into(),
+        actor: actor.to_owned(),
+    };
+    Ok(Some(exec::run(
+        &mut store,
+        &turn,
+        Work::Machine(request),
+        &mut live,
+    )?))
 }
 
 async fn decide(id: &'static str, input: Value) -> Reply {
@@ -688,10 +840,12 @@ impl Effects for Live {
             o.insert("p".into(), params.clone());
         }
         let request: ApiRequest = serde_json::from_value(Value::Object(o))?;
-        let answer = self
-            .api
-            .call(request)
-            .map_err(|e| anyhow::anyhow!("{method}: {}", e.msg))?;
+        let answer = self.api.call(request).map_err(|e| {
+            anyhow::Error::new(Refused {
+                method: method.to_owned(),
+                msg: e.msg,
+            })
+        })?;
         Ok(serde_json::from_str(answer.get())?)
     }
     fn answer(&mut self, step: &Step) -> Result<Value> {
@@ -884,5 +1038,29 @@ mod tests {
         );
         i.insert("policy".into(), json!({"name": "mbp"}));
         assert_eq!(net_name(&i), "mbp");
+    }
+
+    /// A model's load or unload answers the controller's refusal as
+    /// `errorText` reads it: the first line, at most 300 UTF-16 units, and
+    /// the refusal is told apart from any other failure of the run.
+    #[test]
+    fn a_refused_residency_verb_is_answered_in_its_words() {
+        let r = Refused {
+            method: "nodes.provider_model".into(),
+            msg: "that machine is offline\nsecond line".into(),
+        };
+        assert_eq!(r.sentence(), "that machine is offline");
+        assert_eq!(
+            r.to_string(),
+            "nodes.provider_model: that machine is offline\nsecond line"
+        );
+        let long = Refused {
+            method: "m".into(),
+            msg: "😀".repeat(200),
+        };
+        assert_eq!(long.sentence().chars().count(), 150);
+        let e = anyhow::Error::new(r).context("the run");
+        assert!(e.downcast_ref::<Refused>().is_some());
+        assert!(anyhow::anyhow!("store").downcast_ref::<Refused>().is_none());
     }
 }
