@@ -1,11 +1,6 @@
 import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
-import { AlertsView } from './alerts'
-import { JobsView } from './jobs'
-import { LogsView } from './logs'
-import { MetricsView } from './metrics'
-import { ProbesView } from './probes'
 
 // The Monitoring pages — a tab per watcher (why: ../data/index.ts).
 //
@@ -14,10 +9,11 @@ import { ProbesView } from './probes'
 // boards — leading with the gap rather than the total — the changelog and
 // the log.
 
-export const views = defineViews<typeof manifest, Tabs>(manifest, {
-  alerts: AlertsView,
-  probes: ProbesView,
-  metrics: MetricsView,
-  logs: LogsView,
-  jobs: JobsView,
-})
+// Every tab is drawn by its watcher's own page (D19), beside its module:
+// alerts and metrics by nix/modules/monitoring/page/, probes by gatus's,
+// logs by logging's, jobs by healthchecks'.
+export const views = defineViews<
+  typeof manifest,
+  Tabs,
+  'alerts' | 'probes' | 'metrics' | 'logs' | 'jobs'
+>(manifest, {}, ['alerts', 'probes', 'metrics', 'logs', 'jobs'])

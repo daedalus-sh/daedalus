@@ -2,7 +2,6 @@ import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
 import { AoeView } from './aoe'
-import { FactorioView } from './factorio'
 import { LeagueView } from './league'
 import { MinecraftView } from './minecraft'
 
@@ -24,9 +23,9 @@ import { MinecraftView } from './minecraft'
 // live in ServiceHead's `compare`, behind the verdict chip that already says
 // the answer ("current").
 
-export const views = defineViews<typeof manifest, Tabs>(manifest, {
-  factorio: FactorioView,
-  minecraft: MinecraftView,
-  league: LeagueView,
-  aoe: AoeView,
-})
+// Factorio is drawn by its module's own page (nix/modules/factorio/page/, D19).
+export const views = defineViews<typeof manifest, Tabs, 'factorio'>(
+  manifest,
+  { minecraft: MinecraftView, league: LeagueView, aoe: AoeView },
+  ['factorio'],
+)
