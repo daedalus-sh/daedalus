@@ -23,7 +23,7 @@ use daedalus_deploy::projection::Copy;
 use daedalus_deploy::sweep::GhAnswer;
 use serde_json::{json, Value};
 
-use super::files::{self, F};
+use super::files;
 use super::{field, from_copy, site, Boxed};
 use crate::api::wire::{ApiRequest, RootFollow, RootRun};
 use crate::ipc::rpc::ErrorCode;
@@ -89,6 +89,11 @@ fn ended_text(verb: &str, phase: &str) -> String {
              The rebuild may or may not have completed — check `journalctl -u 'daedalus-apply@*'` \
              and `git log` in the configuration checkout before applying again."
         ),
+        "image-update" => format!(
+            "The host agent ended during \"{phase}\" without reporting a result. \
+             The rebuild may or may not have completed — check `journalctl -u 'daedalus-image-update@*'` \
+             and `git log` in the configuration checkout before retrying."
+        ),
         _ => format!(
             "The host agent ended during \"{phase}\" without reporting a result. \
              Check `journalctl -u 'daedalus-register@*'` and `git status` in the configuration checkout."
@@ -106,7 +111,7 @@ fn set(v: &mut OJson, key: &str, value: OJson) {
 }
 
 /// `verb.readStatus`: the file, with a run that ended unreported as failed.
-async fn verb_status(verb: &str, shape: &[(&str, F)]) -> OJson {
+pub(super) async fn verb_status(verb: &str, shape: files::Shape) -> OJson {
     let mut s = files::verb_status(verb, shape);
     let running = files::str_of(s.get("state")) == Some("running");
     let Some(id) = files::str_of(s.get("id"))
@@ -169,7 +174,7 @@ const REGISTRY_SCHEMA_VERSION: f64 = 2.0;
 /// The applied registry and the nix-declared apps, sorted by name; an error
 /// where Node's read throws (a missing or malformed applied registry, a
 /// malformed export).
-fn manifest() -> Result<Vec<ManifestEntry>, OpError> {
+pub(super) fn manifest() -> Result<Vec<ManifestEntry>, OpError> {
     let failed = |what: &str| {
         tracing::warn!(file = what, "deploy read: the manifest cannot be read");
         OpError::Failed
@@ -307,7 +312,7 @@ impl OffboxHost for Unsourced {
 
 /// A value as Node writes it: a struct's fields in their declared order
 /// (serde_json's `Value` would sort them, and a comparison is byte-exact).
-fn ordered(v: &impl serde::Serialize) -> OJson {
+pub(super) fn ordered(v: &impl serde::Serialize) -> OJson {
     serde_json::to_string(v)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -315,7 +320,7 @@ fn ordered(v: &impl serde::Serialize) -> OJson {
 }
 
 /// `appIcon` / `siteIcon`: the probe has no source here; no icon.
-fn no_icon() -> bool {
+pub(super) fn no_icon() -> bool {
     Unsourced::note("icon-probe");
     false
 }
@@ -389,7 +394,7 @@ impl ListHost for Host<'_> {
         self.facts.manifest.clone()
     }
     fn offbox(&mut self) -> (Vec<OJson>, OJson) {
-        let loaded = offbox::load(&mut Unsourced);
+        let loaded = super::sites::cached();
         let sites = loaded.sites.iter().map(ordered).collect();
         (sites, ordered(&loaded.status))
     }

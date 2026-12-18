@@ -92,7 +92,26 @@ pub(super) enum F {
     OB(bool),
     /// `optional(literal(...), d)`
     OL(&'static [&'static str], &'static str),
+    /// `nullable(bool)`
+    NB,
+    /// `optional(nullable(num), null)`
+    Onn,
+    /// `literal(...)`
+    L(&'static [&'static str]),
+    /// `obj(shape)`
+    O(Shape),
+    /// `optional(obj(shape), d)`, `d` written as JSON
+    OO(Shape, &'static str),
+    /// `optional(arrayOf(str), [])`
+    Oas,
+    /// `optional(arrayOf(obj(shape)), [])`
+    Oao(Shape),
+    /// `optional(recordOf(str), {})`
+    Ors,
 }
+
+/// An `obj` decoder's fields, in its key order.
+pub(super) type Shape = &'static [(&'static str, F)];
 
 pub(super) fn field(f: F, v: Option<&OJson>) -> Option<OJson> {
     let s = |v: Option<&OJson>| {
@@ -123,7 +142,47 @@ pub(super) fn field(f: F, v: Option<&OJson>) -> Option<OJson> {
         },
         F::OL(allowed, d) => match v {
             None => Some(OJson::str(d)),
+            v => field(F::L(allowed), v),
+        },
+        F::NB => null(v).or_else(|| field(F::B, v)),
+        F::Onn => match v {
+            None => Some(OJson::Null),
+            v => field(F::NN, v),
+        },
+        F::L(allowed) => match v {
             Some(OJson::String(x)) if allowed.contains(&x.as_str()) => v.cloned(),
+            _ => None,
+        },
+        F::O(shape) => obj(v?, shape),
+        F::OO(shape, d) => match v {
+            None => serde_json::from_str(d).ok(),
+            Some(v) => obj(v, shape),
+        },
+        F::Oas => match v {
+            None => Some(OJson::Array(Vec::new())),
+            Some(OJson::Array(items)) => items
+                .iter()
+                .map(|i| s(Some(i)))
+                .collect::<Option<Vec<_>>>()
+                .map(OJson::Array),
+            _ => None,
+        },
+        F::Oao(shape) => match v {
+            None => Some(OJson::Array(Vec::new())),
+            Some(OJson::Array(items)) => items
+                .iter()
+                .map(|i| obj(i, shape))
+                .collect::<Option<Vec<_>>>()
+                .map(OJson::Array),
+            _ => None,
+        },
+        F::Ors => match v {
+            None => Some(OJson::Object(Vec::new())),
+            Some(OJson::Object(pairs)) => pairs
+                .iter()
+                .all(|(_, x)| matches!(x, OJson::String(_)))
+                .then(|| v.cloned())
+                .flatten(),
             _ => None,
         },
     }
@@ -173,9 +232,33 @@ pub(super) const REGISTER: &[(&str, F)] = &[
     ("commit", F::Ons),
 ];
 
+/// `IMAGE_STATUS` (host/image-update.ts).
+pub(super) const IMAGE_UPDATE: Shape = &[
+    ("id", F::Ons),
+    ("targets", F::Oas),
+    ("state", F::OL(STATES, "idle")),
+    ("phase", F::OS("")),
+    ("error", F::OS("")),
+    (
+        "moves",
+        F::Oao(&[
+            ("container", F::S),
+            ("repo", F::S),
+            ("fromTag", F::S),
+            ("fromDigest", F::S),
+            ("toTag", F::S),
+            ("toDigest", F::S),
+            ("changed", F::B),
+        ]),
+    ),
+    ("startedAt", F::Ons),
+    ("finishedAt", F::Ons),
+    ("commit", F::Ons),
+];
+
 /// `readFileStatus`: `<verb>-status.json` decoded, idle when missing or
 /// broken.
-pub(super) fn verb_status(verb: &str, shape: &[(&str, F)]) -> OJson {
+pub(super) fn verb_status(verb: &str, shape: Shape) -> OJson {
     let idle = || obj(&OJson::Object(Vec::new()), shape).unwrap_or(OJson::Null);
     let Some(dir) = path("DAEDALUS_DEPLOY_VERBS") else {
         return idle();
@@ -387,10 +470,13 @@ pub(super) fn uptime() -> Option<f64> {
 /// `readSnapshot`'s whole answer, for the readers that say how fresh the
 /// file was: the payload when it decoded, `generatedAt` (the envelope's,
 /// else the file's mtime), and whether it is older than `max_age_ms`.
+/// `broken` is Node's `error !== null`: the file was there and did not
+/// parse, named a version not understood, or failed to decode.
 pub(super) struct Snap {
     pub(super) data: Option<OJson>,
     pub(super) generated_at: Option<String>,
     pub(super) stale: bool,
+    pub(super) broken: bool,
 }
 
 pub(super) fn read_snapshot(
@@ -403,6 +489,7 @@ pub(super) fn read_snapshot(
         data: None,
         generated_at: None,
         stale: false,
+        broken: false,
     };
     let Some(path) = path else {
         return missing;
@@ -410,8 +497,15 @@ pub(super) fn read_snapshot(
     let Ok(meta) = std::fs::metadata(&path) else {
         return missing;
     };
-    let Some(doc) = json(&path) else {
+    let Some(raw) = text(&path) else {
         return missing;
+    };
+    let broken = Snap {
+        broken: true,
+        ..missing
+    };
+    let Ok(doc) = serde_json::from_str::<OJson>(&raw) else {
+        return broken;
     };
     let mut generated = None;
     let payload = match doc.get("daedalusExport") {
@@ -428,13 +522,13 @@ pub(super) fn read_snapshot(
                 Some((version, at))
             })();
             let Some((version, at)) = head else {
-                return missing;
+                return broken;
             };
             let at = Some(at).filter(|a| !a.is_empty());
             if !accept.is_empty() && !accept.contains(&version) {
                 return Snap {
                     generated_at: at,
-                    ..missing
+                    ..broken
                 };
             }
             generated = at;
@@ -444,7 +538,7 @@ pub(super) fn read_snapshot(
     let Some(data) = decode(&payload) else {
         return Snap {
             generated_at: generated,
-            ..missing
+            ..broken
         };
     };
     let mtime = meta
@@ -462,6 +556,7 @@ pub(super) fn read_snapshot(
         data: Some(data),
         generated_at: generated.or_else(|| mtime.map(daedalus_deploy::builds::iso)),
         stale: matches!((max_age_ms, age), (Some(max), Some(age)) if age > max),
+        broken: false,
     }
 }
 

@@ -1,0 +1,130 @@
+//! The off-box sites (core/offbox): the list, cached in the process and
+//! served stale while a refresh runs behind the reply, as Node's `offbox`
+//! does; `registry.offbox_site` and `offbox.get` read through it.
+//!
+//! Every source here is GitHub's or Vercel's, which no controller reader
+//! carries yet ([`Unsourced`]): the list is then empty, so both reads answer
+//! null where Node's sources answered.
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+use daedalus_deploy::offbox::{self, Cache, Offbox};
+use daedalus_deploy::ojson::OJson;
+use serde_json::Value;
+
+use super::super::operations::{Context, OpError, Reply};
+use super::reads::{no_icon, ordered, Unsourced};
+use super::{field, raw, Boxed};
+
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+fn cache() -> MutexGuard<'static, Cache> {
+    CACHE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// A list older than its TTL is refreshed behind the reply, once.
+fn refresh_behind(stale: bool) {
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::SeqCst;
+    if stale && !RUNNING.swap(true, SeqCst) {
+        std::thread::spawn(|| {
+            cache().refresh(&mut Unsourced);
+            RUNNING.store(false, SeqCst);
+        });
+    }
+}
+
+/// `offbox(ctx)`: the list, loaded now only when there is none yet.
+pub(super) fn cached() -> Offbox {
+    let (list, stale) = cache().read(&mut Unsourced);
+    refresh_behind(stale);
+    list
+}
+
+/// `offboxId`: `{ id: str }`.
+fn site_id(input: &Value) -> Result<String, OpError> {
+    match field(input, "id") {
+        Value::String(id) => Ok(id.clone()),
+        _ => Err(OpError::Invalid),
+    }
+}
+
+async fn blocking(answer: impl FnOnce() -> Result<OJson, OpError> + Send + 'static) -> Reply {
+    let value = tokio::task::spawn_blocking(answer)
+        .await
+        .map_err(|_| OpError::Failed)??;
+    raw(&value)
+}
+
+/// `registry.offbox_site` (`fetchOffboxSite`): the row with whether it has
+/// an icon; null when no platform lists it.
+pub(in super::super) fn offbox_site_entry(_: &Context, input: Value) -> Boxed<'_> {
+    Box::pin(async move {
+        let id = site_id(&input)?;
+        blocking(move || {
+            let Some(site) = cached().sites.into_iter().find(|s| s.id == id) else {
+                return Ok(OJson::Null);
+            };
+            let mut row = ordered(&site);
+            if let OJson::Object(pairs) = &mut row {
+                pairs.push(("hasIcon".into(), OJson::Bool(no_icon())));
+            }
+            Ok(row)
+        })
+        .await
+    })
+}
+
+/// `offbox.get` (`fetchOffboxDetail`): the site's platform asked afresh;
+/// null when no platform lists it or answers for it.
+pub(in super::super) fn offbox_get_entry(_: &Context, input: Value) -> Boxed<'_> {
+    Box::pin(async move {
+        let id = site_id(&input)?;
+        blocking(move || {
+            let mut host = Unsourced;
+            let (found, stale) = {
+                let mut cache = cache();
+                offbox::detail(&mut cache, &mut host, &id)
+            }
+            .map_err(|_| OpError::Failed)?;
+            refresh_behind(stale);
+            Ok(found
+                .and_then(|f| f.detail)
+                .map_or(OJson::Null, |d| ordered(&d)))
+        })
+        .await
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn a_site_id_is_a_string() {
+        let ctx = Context::configured();
+        for input in [json!(null), json!({}), json!({"id": 3})] {
+            assert!(matches!(
+                offbox_site_entry(&ctx, input.clone()).await,
+                Err(OpError::Invalid)
+            ));
+            assert!(matches!(
+                offbox_get_entry(&ctx, input).await,
+                Err(OpError::Invalid)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unlisted_site_is_null() {
+        let ctx = Context::configured();
+        let reply = offbox_site_entry(&ctx, json!({"id": "pages:nobody/nothing"}))
+            .await
+            .unwrap();
+        assert_eq!(reply.get(), "null");
+        let reply = offbox_get_entry(&ctx, json!({"id": "pages:nobody/nothing"}))
+            .await
+            .unwrap();
+        assert_eq!(reply.get(), "null");
+    }
+}

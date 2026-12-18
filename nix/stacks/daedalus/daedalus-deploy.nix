@@ -23,6 +23,8 @@ let
     workspacesDir
     envDir
     repoDir
+    imageDir
+    builderDir
     ;
 
   mirror = config.fleet.daedalus.deployMirror.enable;
@@ -144,6 +146,10 @@ in
                 # facts (the operator secrets' history).
                 DAEDALUS_DEPLOY_ENV = envDir;
                 DAEDALUS_DEPLOY_REPO_FACTS = "${repoDir}/repo.json";
+                # Apps › Builder: the image-freshness probe (the toolchain rows) and
+                # the builder snapshot (its machinery).
+                DAEDALUS_DEPLOY_IMAGE_FRESHNESS = "${imageDir}/freshness.json";
+                DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
                 DAEDALUS_DEPLOY_SHOTTER =
                   if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
                 DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
