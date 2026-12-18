@@ -262,7 +262,9 @@ let
         # A page its module draws (`page/<category>.<key>.page.tsx`) names its
         # tab: plain text, beside the module's own mark. A generic page's name
         # is its subject's.
-        && require "${at}.label" (!(p ? label) || (!(p ? view) && builtins.match "[^<>]{1,40}" p.label != null))
+        && require "${at}.label" (
+          !(p ? label) || (!(p ? view) && builtins.match "[^<>]{1,40}" p.label != null)
+        )
     ) (lib.attrNames (m.faces.pages or { }));
     m;
 in
