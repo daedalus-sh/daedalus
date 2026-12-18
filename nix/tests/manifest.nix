@@ -324,4 +324,81 @@ assert
   && (run { a-restart = verb [ "a" ] { unit = "a@{x}.service"; }; } restart true).errors != [ ]
   && (run { } restart false).errors == [ ]
   && !((run { } restart false).data.modules.a ? actions);
+# Roles, their providers and dependents (6.6.4): a dependent that is on and
+# blocks makes the role required; one that is off does not; a module needed
+# by name counts as a dependent too; an account lists what uses it.
+assert
+  let
+    infra = import ../lib/manifest/infrastructure.nix { inherit lib; };
+    out =
+      on:
+      (infra {
+        definitions = {
+          idp = {
+            name = "IdP";
+            provides.sign-in = "idp";
+          };
+          app = {
+            needs.login = {
+              role = "sign-in";
+              version = 1;
+              missing = "block";
+              reason = "No local login.";
+            };
+          };
+          mcp = {
+            needs.app = {
+              module = "app";
+              version = 1;
+              missing = "degrade";
+              reason = "Reads the app.";
+            };
+          };
+        };
+        enabled = id: id != "app" || on;
+        inventory.idp = {
+          runs.idp = { };
+          unitContributions = [
+            "podman-idp"
+            "idp-clients"
+          ];
+        };
+        accounts.dns = {
+          label = "DNS";
+          settings = null;
+          users = [
+            "b"
+            "a"
+            "b"
+          ];
+        };
+      }).data;
+    live = out true;
+  in
+  live.roles.sign-in.provider == "idp"
+  && live.roles.sign-in.required
+  &&
+    live.roles.sign-in.consumers == [
+      {
+        module = "app";
+        need = "login";
+        enabled = true;
+        missing = "block";
+        reason = "No local login.";
+        via = "sign-in";
+      }
+    ]
+  &&
+    live.modules.idp.impact == {
+      runs = [ "idp" ];
+      units = [ "idp-clients" ];
+    }
+  && map (d: d.module) live.modules.app.dependents == [ "mcp" ]
+  && !live.modules.app.required
+  && !(out false).roles.sign-in.required
+  &&
+    live.accounts.dns.users == [
+      "a"
+      "b"
+    ];
 pkgs.runCommand "manifest-contract" { } "touch $out"

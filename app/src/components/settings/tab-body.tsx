@@ -5,6 +5,7 @@ import type { McpTokenRow } from '../../host/mcp/tokens'
 import type { MachinesData } from '../../lib/dashboard/machines'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import type { ThemeChoice } from '../../lib/theme'
+import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
 import { useAction } from '../use-action'
@@ -12,6 +13,7 @@ import { Appearance } from './appearance'
 import { Developer } from './developer'
 import { General } from './general'
 import type { GithubAppProps } from './github-app'
+import { Accounts, Infrastructure } from './infrastructure'
 import { Integrations } from './integrations'
 import { Machines } from './machines'
 import { Modules } from './modules'
@@ -37,6 +39,8 @@ type SettingsTabData = {
   site: Promise<SiteState> | null
   machines: Promise<MachinesData> | null
   modules: Promise<ModuleSwitch[]> | null
+  roles: Roles | null
+  accounts: AccountsData | null
 }
 
 /**
@@ -118,6 +122,17 @@ export function SettingsTabBody({
           render={(state) => <Repository settings={settings} site={state} edit={edit} />}
         />
       )}
+      {tab === 'infrastructure' && data.roles !== null && data.modules !== null && (
+        <GuardedAwait
+          resetKey={tab}
+          slot="modules"
+          promise={data.modules}
+          fallback={<BoardsSkeleton spans={[12]} />}
+        >
+          {(rows) => data.roles !== null && <Infrastructure roles={data.roles} switches={rows} />}
+        </GuardedAwait>
+      )}
+      {tab === 'accounts' && data.accounts !== null && <Accounts accounts={data.accounts} />}
       {tab === 'modules' && data.modules !== null && (
         <GuardedAwait
           resetKey={tab}

@@ -6,6 +6,7 @@ mod deploy;
 mod dispatch;
 mod feeds;
 pub(super) mod frames;
+mod infrastructure;
 pub(super) mod machines;
 mod machine_writes;
 mod mcp;

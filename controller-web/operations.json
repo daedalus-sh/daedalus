@@ -1,4 +1,5 @@
 {
+  "accounts.list": ["infrastructure", "fetchAccounts", "readFn", "R"],
   "aoe.history": ["aoe", "fetchAoeGamesFn", "readFn", "R"],
   "aoe.match": ["aoe", "fetchAoeGameFn", "readFn", "R"],
   "aoe.name": ["aoe", "teachAoeNameFn", "adminFn", "W"],
@@ -106,6 +107,7 @@
   "registry.run_task_now": ["registry", "runTaskNow", "adminFn", "W"],
   "registry.save_app": ["registry", "saveApp", "adminFn", "W"],
   "registry.set_app_secret": ["registry", "setAppSecretFn", "adminFn", "W"],
+  "roles.list": ["infrastructure", "fetchRoles", "readFn", "R"],
   "settings.box_settings": ["settings", "fetchBoxSettings", "readFn", "R"],
   "settings.discard_github_pending_apply": ["settings", "discardGithubPendingApplyFn", "adminFn", "W"],
   "settings.github_app_status": ["settings", "fetchGithubAppStatus", "readFn", "R"],

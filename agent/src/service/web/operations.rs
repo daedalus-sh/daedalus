@@ -146,6 +146,8 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
     ("modules.action_run", super::module_page::run_entry),
+    ("roles.list", super::infrastructure::roles_entry),
+    ("accounts.list", super::infrastructure::accounts_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

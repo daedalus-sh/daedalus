@@ -48,15 +48,70 @@ let
       ;
     owners = verbOwners.${name} or [ ];
   }) (config.fleet.daedalus.rootVerbs or { });
+  # Project ownership (inventory.nix), with a unit kept only by the one module
+  # or stack that writes it: a unit another one also defines (wg-easy adding
+  # to the controller's) belongs to neither page, nor to either's impact.
+  unitWriters = lib.zipAttrsWith (_: lib.unique) (
+    lib.concatMap (d: lib.optional (owner d.file != null) (lib.mapAttrs (_: _: owner d.file) d.value)) (
+      options.systemd.services.definitionsWithLocations or [ ]
+    )
+  );
+  inventory = lib.mapAttrs (
+    _: inv:
+    inv
+    // {
+      unitContributions = lib.filter (u: lib.length (unitWriters.${u} or [ ]) <= 1) inv.unitContributions;
+    }
+  ) (import ./inventory.nix { inherit lib; } { inherit config options; }).modules;
   faces = import ./faces.nix { inherit lib; } {
     inherit definitions verbs;
     enabled = id: config.fleet.modules.${id}.enable or false;
-    inventory = (import ./inventory.nix { inherit lib; } { inherit config options; }).modules;
+    inherit inventory;
     webApps = lib.mapAttrs (_: w: {
       inherit (w) hostname;
       healthPath = w.healthPath or null;
     }) config.fleet.webApps;
     settingOf = id: name: config.fleet.modules.${id}.${name} or null;
+  };
+  # What uses an account: the modules, stacks and platform parts whose files
+  # define one of its vault entries, where that definition is live.
+  live =
+    v:
+    let
+      t = v._type or null;
+    in
+    if t == "if" then
+      v.condition && live v.content
+    else if t == "merge" then
+      lib.any live v.contents
+    else if t == "override" || t == "order" then
+      live v.content
+    else
+      true;
+  user =
+    file:
+    let
+      match = builtins.match ".*/(modules|stacks|platform)/([^/]+)/.*" file;
+    in
+    if match == null then null else builtins.elemAt match 1;
+  usersOf =
+    option: names:
+    lib.concatMap (
+      d:
+      lib.optionals (user d.file != null) (
+        lib.concatMap (n: lib.optional (d.value ? ${n} && live d.value.${n}) (user d.file)) names
+      )
+    ) (option.definitionsWithLocations or [ ]);
+  infrastructure = import ./infrastructure.nix { inherit lib; } {
+    inherit definitions;
+    enabled = id: config.fleet.modules.${id}.enable or false;
+    inherit inventory;
+    accounts = lib.mapAttrs (_: a: {
+      inherit (a) label settings;
+      users =
+        usersOf (options.sops.secrets or { }) a.secrets
+        ++ usersOf (options.sops.templates or { }) a.templates;
+    }) config.fleet.accounts;
   };
   resolved = import ./resolve.nix { inherit lib; } {
     inherit selected roles;
@@ -65,6 +120,7 @@ let
   };
 in
 {
+  imports = [ ./accounts.nix ];
   options.fleet.moduleDefinitions = lib.mkOption {
     type = lib.types.attrsOf lib.types.raw;
     internal = true;
@@ -74,9 +130,14 @@ in
     inherit lib;
     inherit (config) fleet;
   };
-  # The rail's pages, by the module that fronts each (faces.nix).
   # A generic page shows the logs of every unit its module declares.
   config.fleet.daedalus.viewer.units = faces.viewerUnits;
+  # Roles, providers, dependents and accounts (infrastructure.nix).
+  config.fleet.export.domains.infrastructure = {
+    schemaVersion = 1;
+    inherit (infrastructure) data;
+  };
+  # The rail's pages, by the module that fronts each (faces.nix).
   config.fleet.export.domains.faces = {
     schemaVersion = 1;
     inherit (faces) data;

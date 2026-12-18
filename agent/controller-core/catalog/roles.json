@@ -1,4 +1,5 @@
 [
+  ["accounts.list", "owner"],
   ["alerts.recent", "owner"],
   ["aoe.history", "owner"],
   ["aoe.match", "owner"],
@@ -122,6 +123,7 @@
   ["registry.run_task_now", "owner"],
   ["registry.save_app", "owner"],
   ["registry.set_app_secret", "owner"],
+  ["roles.list", "owner"],
   ["report.daily", "owner"],
   ["settings.box_settings", "owner"],
   ["settings.discard_github_pending_apply", "owner"],

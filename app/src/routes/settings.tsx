@@ -9,6 +9,7 @@ import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
 import { siteBarFields } from '../lib/module-switch'
+import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
 import { fetchApplyStatus } from '../server/registry'
@@ -68,6 +69,8 @@ const TABS = [
   { id: 'integrations', label: 'Integrations' },
   { id: 'repository', label: 'Site' },
   { id: 'machines', label: 'Machines' },
+  { id: 'infrastructure', label: 'Infrastructure' },
+  { id: 'accounts', label: 'Accounts' },
   { id: 'modules', label: 'Modules' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'developer', label: 'Developer' },
@@ -133,8 +136,8 @@ export const Route = createFileRoute('/settings')({
   // shows them; so does the machine list, which probes the LAN.
   loader: async ({ deps }) => {
     const general = !isTab(deps.tab) || deps.tab === 'general'
-    const [theme, settings, edit, applyStatus, timezones, githubApp, mcpTokens] = await Promise.all(
-      [
+    const [theme, settings, edit, applyStatus, timezones, githubApp, mcpTokens, roles, accounts] =
+      await Promise.all([
         known('settings/theme', fetchTheme),
         known('settings/box', fetchBoxSettings),
         known('settings/edit', fetchSiteEdit),
@@ -147,8 +150,11 @@ export const Route = createFileRoute('/settings')({
           : Promise.resolve(null),
         // One indexed table read, and only for the tab that lists them.
         deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
-      ],
-    )
+        // The controller's reads of the manifests (wave 6.6.4): null from Node,
+        // which hides both tabs until `roles.list` and `accounts.list` run in Rust.
+        known('settings/roles', fetchRoles),
+        known('settings/accounts', fetchAccounts),
+      ])
     return {
       theme,
       settings,
@@ -157,12 +163,15 @@ export const Route = createFileRoute('/settings')({
       timezones,
       githubApp,
       mcpTokens,
+      roles,
+      accounts,
       // One table read plus a LAN probe of every machine, which can take
       // seconds when one is asleep: streamed, behind a skeleton the first
       // time and in place after.
       machines: deps.tab === 'machines' ? fetchMachinesFn() : null,
       // Four export reads and the site draft, for the tab that lists the switches.
-      modules: deps.tab === 'modules' ? fetchModuleSwitches() : null,
+      modules:
+        deps.tab === 'modules' || deps.tab === 'infrastructure' ? fetchModuleSwitches() : null,
       // The zone list asks Cloudflare, so it streams in behind the tab like the
       // integration checks.
       zones: general ? fetchZones() : null,
@@ -185,7 +194,15 @@ function SettingsPage() {
       ? [{ name: 'site', fields: siteBarFields(edit.changes, edit.moduleChanges) }]
       : []
   const search = Route.useSearch()
-  const tab: SettingsTab = isTab(search.tab) ? search.tab : 'general'
+  // Infrastructure and Accounts are drawn from the controller's reads, and
+  // hidden while those answer nothing (the dispatch still at `node`).
+  const tabs = TABS.filter(
+    (t) =>
+      (t.id !== 'infrastructure' || data.roles !== null) &&
+      (t.id !== 'accounts' || data.accounts !== null),
+  )
+  const tab: SettingsTab =
+    isTab(search.tab) && tabs.some((t) => t.id === search.tab) ? search.tab : 'general'
   // Held here, above the GuardedAwait in the tab body that remounts the tab
   // when the live checks land (components/settings/use-github-landing.ts).
   const github = useGithubLanding(search, githubApp)
@@ -198,7 +215,7 @@ function SettingsPage() {
       </PageHead>
 
       <TabBar
-        tabs={TABS}
+        tabs={tabs}
         active={tab}
         linkTo={(id) => ({ to: '/settings', search: { tab: id } })}
       />
