@@ -1,11 +1,11 @@
-import { defineViews } from '../../../lib/modules/tabs'
+import { defineViews, withOptions } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
 import { CleanupView } from './cleanup'
-import { DownloadersView } from './downloaders'
+import { DOWNLOADER_OPTIONS, DownloadersView } from './downloaders'
 import { ProwlarrView } from './indexer'
 import { RyotView } from './ryot'
-import { WantedView } from './wanted'
+import { WANTED_OPTIONS, WantedView } from './wanted'
 
 // The Media pages — a tab per job, and a switch inside the page for the
 // services that share one.
@@ -25,9 +25,15 @@ export const views = defineViews<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
   manifest,
   {
     ryot: ({ data }) => <RyotView d={data} />,
-    wanted: ({ data }) => <WantedView d={data} />,
+    wanted: withOptions(
+      ({ data, option }) => <WantedView d={data} option={option} />,
+      WANTED_OPTIONS,
+    ),
     indexer: ({ data }) => <ProwlarrView d={data} />,
-    downloaders: ({ data }) => <DownloadersView d={data} />,
+    downloaders: withOptions(
+      ({ data, option }) => <DownloadersView d={data} option={option} />,
+      DOWNLOADER_OPTIONS,
+    ),
     cleanup: ({ data }) => <CleanupView d={data} />,
   },
   ['jellyfin', 'calibre'],

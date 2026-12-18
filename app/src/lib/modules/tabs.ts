@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Ctx } from '../../core/ctx'
 import type { ModuleManifest } from './manifest'
+import type { PageOption } from './pages'
 
 // The per-tab contract a module's two halves agree on.
 //
@@ -98,4 +99,17 @@ export function defineViews<
   _pages: readonly P[] = [],
 ): Omit<TabViews<M, D>, P> {
   return views
+}
+
+/**
+ * A tab view that switches between services, with the switch's options. The
+ * boards draw the switch (components/modules/boards.tsx) and hand the view the
+ * option selected; a module page offering the same option takes it over, so a
+ * service moves out to its module's page without the switch changing.
+ */
+export function withOptions<D>(
+  view: (props: { data: D; option?: string }) => ReactNode,
+  options: readonly PageOption<D>[],
+): ((props: { data: D; option?: string }) => ReactNode) & { options: readonly PageOption<D>[] } {
+  return Object.assign(view, { options })
 }

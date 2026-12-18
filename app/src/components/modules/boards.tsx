@@ -1,8 +1,24 @@
-import { type ComponentType, type LazyExoticComponent, lazy, type ReactNode, Suspense } from 'react'
+import {
+  type ComponentType,
+  type LazyExoticComponent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useState,
+} from 'react'
 import { cn } from '../../lib/cn'
 import { nixModulesOf } from '../../lib/modules/manifest'
-import { inTabOrder, type PageFile, pageKey, pagesByTab } from '../../lib/modules/pages'
+import {
+  inTabOrder,
+  type PageFile,
+  type PageView,
+  pageKey,
+  pagesByTab,
+  switchOf,
+  type TabPart,
+} from '../../lib/modules/pages'
 import { moduleById } from '../../lib/modules/registry'
+import { ServiceBar, tone } from '../service-bar'
 import { ServiceSettingsButton } from '../service-settings'
 import { MONO } from '../tokens'
 import { GLASS } from '../viz/board'
@@ -36,12 +52,13 @@ type TabProps = { tab: string; data: { tab: string } }
 // The tabs module pages draw (lib/modules/pages.ts), each module's section
 // its own lazy chunk. Found by file name, so a build whose modules bring no
 // page finds none. A tab several modules draw shows the category's remaining
-// view, then each section in the order the tab lists its nix modules.
-const PAGES = pagesByTab(
-  import.meta.glob<ComponentType<{ data: unknown }>>('../../module-pages/*/*.page.tsx', {
-    import: 'default',
-  }),
-)
+// view, then each section in the order the tab lists its nix modules. A page
+// that exports `options` shares one switch with the others (lib/modules/pages.ts
+// `switchOf`) and is drawn only while one of its options is selected.
+const PAGES = pagesByTab(import.meta.glob<PageView>('../../module-pages/*/*.page.tsx'))
+
+/** A part's view: a switch tab's page also gets the option selected. */
+type PartView = ComponentType<{ data: unknown; option?: string }>
 
 /** One lazy component per module, and per paged tab, made once: a fresh one per render would remount it. */
 const LAZY = new Map<string, LazyExoticComponent<ComponentType<TabProps>>>()
@@ -62,6 +79,9 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
         // manifest, so a missing view is a module that shipped a loader without
         // its pair — a bug, and one the tab records should have refused to compile.
         if (View === undefined) throw new Error(`module ${kind} has no view for tab ${tab}`)
+        // A view that offers options draws its own switch the way a paged tab does.
+        const part = categoryPart(kind, View)
+        if (part?.options !== undefined) return <TabParts parts={[part]} data={data} />
         // Rendered as an element, not called: a view is a component and may hold hooks.
         return <View data={data} />
       },
@@ -79,7 +99,7 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
 function pagedView(
   kind: string,
   tab: string,
-  pages: readonly (PageFile & { load: () => Promise<ComponentType<{ data: unknown }>> })[],
+  pages: readonly (PageFile & { load: () => Promise<PageView> })[],
 ): LazyExoticComponent<ComponentType<TabProps>> {
   const key = `page:${pageKey(kind, tab)}`
   const made = LAZY.get(key)
@@ -90,24 +110,68 @@ function pagedView(
   const view = lazy(async () => {
     const [views, sections] = await Promise.all([
       category === undefined ? undefined : category(),
-      Promise.all(ordered.map(async (p) => ({ module: p.module, View: await p.load() }))),
+      Promise.all(
+        ordered.map(async (p): Promise<TabPart<PartView>> => {
+          const page = await p.load()
+          return { module: p.module, View: page.default, options: page.options }
+        }),
+      ),
     ])
-    const Rest = views?.[tab] as ComponentType<{ data: unknown }> | undefined
+    const rest = categoryPart(kind, views?.[tab])
+    const parts = rest === undefined ? sections : [rest, ...sections]
     return {
       default: function PagedTab({ data }: TabProps) {
-        return (
-          <>
-            {Rest !== undefined && <Rest data={data} />}
-            {sections.map(({ module, View }) => (
-              <View key={module} data={data} />
-            ))}
-          </>
-        )
+        return <TabParts parts={parts} data={data} />
       },
     }
   })
   LAZY.set(key, view)
   return view
+}
+
+/**
+ * The category's own view of a tab as a part. It goes first, and it yields:
+ * an option of its switch (a static `options` on the view, `withOptions` in
+ * lib/modules/tabs.ts) that a page also offers is drawn by the page.
+ */
+function categoryPart(kind: string, view: unknown): TabPart<PartView> | undefined {
+  if (view === undefined) return undefined
+  const View = view as PartView & { options?: TabPart<PartView>['options'] }
+  return { module: kind, View, options: View.options, yields: true }
+}
+
+/** The parts of one tab: stacked sections, or one switch over every part's options. */
+function TabParts({ parts, data }: { parts: readonly TabPart<PartView>[]; data: unknown }) {
+  const [selected, select] = useState<string>()
+  const bar = switchOf(parts, data, selected)
+  if (bar === null) {
+    return (
+      <>
+        {parts.map(({ module, View }) => (
+          <View key={module} data={data} />
+        ))}
+      </>
+    )
+  }
+  const { current, options, always } = bar
+  return (
+    <>
+      {current !== null && (
+        <ServiceBar
+          value={current.option}
+          onChange={select}
+          options={options.map((o) => ({
+            ...o,
+            dot: o.dot === undefined ? undefined : tone(o.dot),
+          }))}
+        />
+      )}
+      {current !== null && <current.part.View data={data} option={current.option} />}
+      {always.map(({ module, View }) => (
+        <View key={module} data={data} />
+      ))}
+    </>
+  )
 }
 
 /** What a module's server function answers with, as the route holds it. */

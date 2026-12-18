@@ -1,5 +1,4 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { Segmented } from '../../../components/controls'
 import type { LogNeighbour } from '../../../components/logs'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection as HouseTableSection } from '../../../components/table-section'
@@ -35,36 +34,10 @@ export const LIST = 'm-0 flex list-none flex-col p-0'
 export const PROVS = 'm-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0'
 export const PROV = 'flex items-center gap-1.5 text-[0.8rem]'
 
-/**
- * A tri-state health as a dot tone.
- *
- * `null` is "could not be read", which is grey — deliberately not the same
- * claim as down, and the state a service lands in when the thing that would
- * answer for it is itself unreachable.
- */
-export function tone(ok: boolean | null): Tone | null {
-  return ok === null ? null : ok ? 'ok' : 'bad'
-}
-
-/** The switch above a tab that holds more than one service. */
-export function ServiceBar<T extends string>({
-  value,
-  onChange,
-  options,
-}: {
-  value: T
-  onChange: (v: T) => void
-  options: { value: T; label: string; dot?: Tone | null }[]
-}) {
-  return (
-    // The switch is always on the right, whether or not anything sits to its
-    // left — `ml-auto` on the last child does both cases, where `justify-between`
-    // would park a lone child at the start.
-    <div className="mt-6 mb-5 flex flex-wrap items-center gap-4 [&>*:last-child]:ml-auto">
-      <Segmented value={value} onChange={onChange} options={options} label="Service" />
-    </div>
-  )
-}
+// The switch above a tab of several services, and its dot: the shell's now
+// (components/service-bar.tsx), because a tab whose services are module
+// pages is composed by the boards.
+export { ServiceBar, tone } from '../../../components/service-bar'
 
 /**
  * A service's own health checks.

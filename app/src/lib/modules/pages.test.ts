@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { nixModulesOf } from './manifest'
-import { inTabOrder, mergeSlices, pageFile, pagesByTab } from './pages'
+import { inTabOrder, mergeSlices, type PageOption, pageFile, pagesByTab, switchOf } from './pages'
 import { moduleById } from './registry'
 
 const app = new URL('../../..', import.meta.url).pathname
@@ -155,5 +155,67 @@ describe.skipIf(priv === undefined)('the engine', () => {
       ([id, files]) => `${id} (${files.length}): ${files.slice(0, 4).join(', ')}`,
     )
     expect(Object.keys(named), `the engine names:\n${where.join('\n')}`).toEqual([])
+  })
+})
+
+describe('a switch tab', () => {
+  const opt = (value: string, extra: Partial<PageOption<{ on: string[] }>> = {}) => ({
+    value,
+    label: value,
+    ...extra,
+  })
+  const category = {
+    module: 'media',
+    View: 'rest',
+    yields: true,
+    options: [opt('seerr'), opt('sonarr'), opt('bazarr')],
+  }
+
+  it('is stacked sections when no part offers an option', () => {
+    expect(switchOf([{ module: 'a', View: 'a' }], {}, undefined)).toBeNull()
+  })
+
+  it("gives a page the category's option, in the category's place", () => {
+    const bar = switchOf(
+      [category, { module: 'tv', View: 'tv', options: [opt('bazarr'), opt('qbt')] }],
+      {},
+      'bazarr',
+    )
+    expect(bar?.options.map((o) => o.value)).toEqual(['seerr', 'sonarr', 'bazarr', 'qbt'])
+    expect(bar?.current).toEqual({
+      part: expect.objectContaining({ module: 'tv' }),
+      option: 'bazarr',
+    })
+  })
+
+  it('falls back to the first option shown when the selection is gone', () => {
+    const shown = (d: { on: string[] }) => d.on.includes('sonarr')
+    const parts = [
+      {
+        module: 'm',
+        View: 'm',
+        options: [opt('seerr', { shown: () => false }), opt('sonarr', { shown })],
+      },
+    ]
+    expect(switchOf(parts, { on: ['sonarr'] }, 'seerr')?.current?.option).toBe('sonarr')
+    expect(switchOf(parts, { on: [] }, undefined)?.current).toBeNull()
+  })
+
+  it('reads each dot from the payload and draws option-less parts beside the switch', () => {
+    const bar = switchOf(
+      [
+        { module: 'm', View: 'm', options: [opt('x', { dot: (d) => d.on.length > 0 })] },
+        { module: 'n', View: 'n' },
+      ],
+      { on: [] },
+      undefined,
+    )
+    expect(bar?.options[0]?.dot).toBe(false)
+    expect(bar?.always.map((p) => p.module)).toEqual(['n'])
+  })
+
+  it('refuses two pages offering one option', () => {
+    const page = (module: string) => ({ module, View: module, options: [opt('x')] })
+    expect(() => switchOf([page('a'), page('b')], {}, undefined)).toThrow(/offered by a and b/)
   })
 })

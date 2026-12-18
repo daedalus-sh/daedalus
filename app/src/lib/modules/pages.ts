@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import type { CommitGap, VersionGap } from '../dashboard/github'
 import type { ImageFreshness, RunningVersion } from '../dashboard/images'
 
@@ -24,6 +25,26 @@ import type { ImageFreshness, RunningVersion } from '../dashboard/images'
 // Which tabs a module page draws, and which it feeds, is read from file names
 // alone, so the shell knows it without loading a page, and a box whose
 // modules bring no page builds with an empty set.
+
+/**
+ * One service a page offers on a tab drawn one service at a time. The boards
+ * put every option of the tab's pages on one switch, in module order, and
+ * draw the page that owns the selected one with `option` set to its value.
+ * `dot` is its health from the payload (null: could not be read); `shown`
+ * hides it on a box where it is not there.
+ */
+export type PageOption<D = never> = {
+  value: string
+  label: string
+  dot?(data: D): boolean | null
+  shown?(data: D): boolean
+}
+
+/** What a page's view file exports: the view, and the options it offers if it shares a switch. */
+export type PageView = {
+  default: ComponentType<{ data: unknown; option?: string }>
+  options?: readonly PageOption<unknown>[]
+}
 
 /** Where a page file was found: the module it lives with, and the tab it serves. */
 export type PageFile = { module: string; category: string; tab: string }
@@ -175,4 +196,64 @@ function ownerOf(owner: Map<string, string>, path: string): string {
     if (who !== undefined) return who
   }
   return '?'
+}
+
+/**
+ * One part of a paged tab: the category's remaining view or a module's page,
+ * with the options it offers. The category's part `yields`: an option a page
+ * also offers is the page's, in the place the category gave it, so a service
+ * moves out to its module without the switch changing.
+ */
+export type TabPart<V> = {
+  module: string
+  View: V
+  options?: readonly PageOption<unknown>[]
+  yields?: boolean
+}
+
+/**
+ * Which part a switch tab draws. The options of every part make the one
+ * switch: a yielding part's first, in its order, then the rest in part order;
+ * those `shown` hides are left out. The selected value picks its part (the
+ * first option when the selection is gone, e.g. a module switched off). Parts
+ * that offer no options are drawn beside it, always. Null when no part offers
+ * an option: the tab is stacked sections, not a switch.
+ */
+export function switchOf<V>(
+  parts: readonly TabPart<V>[],
+  data: unknown,
+  selected: string | undefined,
+): {
+  options: { value: string; label: string; dot: boolean | null | undefined }[]
+  current: { part: TabPart<V>; option: string } | null
+  always: TabPart<V>[]
+} | null {
+  if (!parts.some((p) => (p.options?.length ?? 0) > 0)) return null
+  type Offer = { part: TabPart<V>; o: PageOption<unknown> }
+  const owned = new Map<string, Offer>()
+  for (const part of parts) {
+    if (part.yields) continue
+    for (const o of part.options ?? []) {
+      const had = owned.get(o.value)
+      if (had !== undefined)
+        throw new Error(`option ${o.value} is offered by ${had.part.module} and ${part.module}`)
+      owned.set(o.value, { part, o })
+    }
+  }
+  const ordered: Offer[] = []
+  for (const part of parts.filter((p) => p.yields)) {
+    for (const o of part.options ?? []) {
+      const page = owned.get(o.value)
+      ordered.push(page ?? { part, o })
+      owned.delete(o.value)
+    }
+  }
+  ordered.push(...owned.values())
+  const offered = ordered.filter(({ o }) => o.shown?.(data) ?? true)
+  const pick = offered.find(({ o }) => o.value === selected) ?? offered[0]
+  return {
+    options: offered.map(({ o }) => ({ value: o.value, label: o.label, dot: o.dot?.(data) })),
+    current: pick === undefined ? null : { part: pick.part, option: pick.o.value },
+    always: parts.filter((p) => (p.options?.length ?? 0) === 0),
+  }
 }
