@@ -340,6 +340,7 @@ pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) ->
                 || hashed_equal(id, &body, legacy)
                 || on_their_clocks(id, &body, legacy)
                 || in_host_words(id, &body, legacy)
+                || super::deploy::sites::status_rows_in_any_order(id, &body, legacy)
                 || super::machines::own_fields(id, &body, legacy)
                 || super::nodes::own_fields(id, &body, legacy) =>
         {

@@ -97,6 +97,91 @@ pub(in super::super) fn offbox_get_entry(_: &Context, input: Value) -> Boxed<'_>
     })
 }
 
+// ── the comparison at `both` ───────────────────────────────────────────────
+
+/// The operations whose `offboxStatus` rows Node pushes in completion order:
+/// `discoverPages` adds each installation's row when its own requests finish
+/// (`Promise.all`), so the order is whichever GitHub answered first. Rust
+/// asks one installation after another, in `installations()` order, the
+/// owner's first. The rows are compared as a set; everything else as sent.
+const STATUS_IN_ANY_ORDER: &[&str] = &["apps.list"];
+const STATUS_KEY: &[u8] = b"\"offboxStatus\":";
+
+/// The span of the JSON array that starts at `from` (its `[`), end exclusive.
+fn array_span(body: &[u8], from: usize) -> Option<std::ops::Range<usize>> {
+    if body.get(from) != Some(&b'[') {
+        return None;
+    }
+    let (mut depth, mut in_str, mut escaped) = (0usize, false, false);
+    for (i, &b) in body.iter().enumerate().skip(from) {
+        if in_str {
+            match (escaped, b) {
+                (true, _) => escaped = false,
+                (false, b'\\') => escaped = true,
+                (false, b'"') => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(from..i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The `offboxStatus` array of a reply's top-level value: one occurrence.
+fn status_span(body: &[u8]) -> Option<std::ops::Range<usize>> {
+    let mut found = body
+        .windows(STATUS_KEY.len())
+        .enumerate()
+        .filter(|(_, w)| *w == STATUS_KEY)
+        .map(|(i, _)| i);
+    let at = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    array_span(body, at + STATUS_KEY.len())
+}
+
+/// Rust's reply with its `offboxStatus` rows put in Node's order, when the
+/// two hold the same rows, is Node's byte for byte.
+pub(in super::super) fn status_rows_in_any_order(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    if !STATUS_IN_ANY_ORDER.contains(&id) {
+        return false;
+    }
+    let (Some(ours), Some(theirs)) = (status_span(rust), status_span(legacy)) else {
+        return false;
+    };
+    let (Ok(a), Ok(b)) = (
+        serde_json::from_slice::<Vec<Value>>(&rust[ours.clone()]),
+        serde_json::from_slice::<Vec<Value>>(&legacy[theirs.clone()]),
+    ) else {
+        return false;
+    };
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut left = a;
+    for row in &b {
+        let Some(i) = left.iter().position(|r| r == row) else {
+            return false;
+        };
+        left.swap_remove(i);
+    }
+    let mut body = rust.to_vec();
+    body.splice(ours, legacy[theirs].iter().copied());
+    body == legacy
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +213,31 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reply.get(), "null");
+    }
+
+    #[test]
+    fn status_rows_compare_as_a_set_and_the_rest_as_sent() {
+        let node = br#"{"version":1,"requestId":"r","value":{"applyStatus":null,"offboxStatus":[{"platform":"GitHub Pages","account":"b","state":"ok","detail":null},{"platform":"GitHub Pages","account":"a]{\"","state":"ok","detail":null},{"platform":"Vercel","account":"v","state":"ok","detail":null}],"external":[]}}"#;
+        let rust = br#"{"version":1,"requestId":"r","value":{"applyStatus":null,"offboxStatus":[{"platform":"GitHub Pages","account":"a]{\"","state":"ok","detail":null},{"platform":"GitHub Pages","account":"b","state":"ok","detail":null},{"platform":"Vercel","account":"v","state":"ok","detail":null}],"external":[]}}"#;
+        assert!(status_rows_in_any_order("apps.list", rust, node));
+        assert!(!status_rows_in_any_order("apps.get", rust, node));
+        // A row only one side has is still a mismatch.
+        let other = String::from_utf8_lossy(rust).replace("\"v\"", "\"w\"");
+        assert!(!status_rows_in_any_order(
+            "apps.list",
+            other.as_bytes(),
+            node
+        ));
+        // So is any difference outside the rows.
+        let outside = String::from_utf8_lossy(rust).replace("\"external\":[]", "\"external\":[1]");
+        assert!(!status_rows_in_any_order(
+            "apps.list",
+            outside.as_bytes(),
+            node
+        ));
+        // A duplicated row does not stand in for a missing one.
+        let dup = br#"{"value":{"offboxStatus":[{"a":1},{"a":1}]}}"#;
+        let pair = br#"{"value":{"offboxStatus":[{"a":1},{"a":2}]}}"#;
+        assert!(!status_rows_in_any_order("apps.list", dup, pair));
     }
 }
