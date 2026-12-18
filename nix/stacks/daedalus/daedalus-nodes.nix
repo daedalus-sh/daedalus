@@ -219,6 +219,20 @@ in
     '';
   };
 
+  options.fleet.daedalus.gatewayKeyFile = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "/run/litellm-daedalus/env";
+    description = ''
+      The file the controller reads the gateway's key from for that sync: the
+      same file the app's own sync reads (a bare key, or a `LITELLM_API_KEY=`
+      line), rendered by the module that runs the gateway from the key's one
+      source and readable by the operator, whom the controller runs as. Never
+      a copy of its own: the power moves from the app to the controller, it
+      is not added. Unset: the controller's sync says it has no key.
+    '';
+  };
+
   options.fleet.daedalus.nodesWriter = lib.mkOption {
     type = lib.types.enum [
       "legacy"
@@ -300,6 +314,9 @@ in
             DAEDALUS_GATEWAY_URL = lib.mkIf (
               config.fleet.daedalus.gatewayUrl != null
             ) config.fleet.daedalus.gatewayUrl;
+            DAEDALUS_GATEWAY_KEY_FILE = lib.mkIf (
+              config.fleet.daedalus.gatewayKeyFile != null
+            ) config.fleet.daedalus.gatewayKeyFile;
             DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
             DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
             DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [
