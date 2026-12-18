@@ -413,6 +413,9 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
+                if daily::DEPLOY_COMPOSED.contains(&id) {
+                    selection = daily::Selection::new(&self.metrics, &msg);
+                }
                 match self.owner(id) {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
@@ -477,9 +480,15 @@ impl Web {
                         access::Decision::Allowed { actor } => {
                             // Its owner is the grant, as Node's would be.
                             let grant = machine_writes::Grant::own(actor, &msg.request_id);
-                            return machine_writes::GRANT.scope(grant, self.answer(msg)).await;
+                            let selection = Self::composed(&self.metrics, &msg);
+                            return machine_writes::GRANT
+                                .scope(grant, self.answer(msg, selection))
+                                .await;
                         }
                     }
+                }
+                if daily::DEPLOY_COMPOSED.contains(&id) {
+                    selection = daily::Selection::new(&self.metrics, &msg);
                 }
                 match owner {
                     Owner::Rust => rust = Some(msg),
@@ -557,6 +566,13 @@ impl Web {
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
+        // A Rust-owned read keeps its selection to itself: Node only
+        // authorizes it, so it is never challenged.
+        let own = if rust.is_some() {
+            selection.take()
+        } else {
+            None
+        };
         if let Some(s) = &mut selection {
             s.attach(&mut request)?;
         }
@@ -619,10 +635,11 @@ impl Web {
             None => {}
         }
         if let Some((nonce, msg)) = rust {
-            return self.serve(&nonce, msg, response).await;
+            return self.serve(&nonce, msg, own, response).await;
         }
         if let Some(msg) = compare {
-            return self.compare(msg, response).await;
+            let response = self.compare(msg, response).await?;
+            return daily::compose(selection, response).await;
         }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
         let response = daily::compose(selection, response).await?;
@@ -673,6 +690,7 @@ impl Web {
         &self,
         nonce: &str,
         msg: Envelope,
+        selection: Option<daily::Selection>,
         mut response: Response<Body>,
     ) -> Result<Response<Body>> {
         let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1;
@@ -691,7 +709,7 @@ impl Web {
         let grant = machine_writes::Grant::of(response.headers(), &msg.request_id);
         drop(response);
         machine_writes::GRANT
-            .scope(grant, self.run(handler, msg))
+            .scope(grant, self.run(handler, msg, selection))
             .await
     }
     /// An MCP call the controller answers: Node ran its token gate
@@ -753,13 +771,31 @@ impl Web {
     }
     /// A Rust-owned operation the controller's own session authorized
     /// (access.rs), on this request alone: Node is not asked.
-    async fn answer(&self, msg: Envelope) -> Result<Response<Body>> {
+    async fn answer(
+        &self,
+        msg: Envelope,
+        selection: Option<daily::Selection>,
+    ) -> Result<Response<Body>> {
         let Some(handler) = operations::handler(&msg.id) else {
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         };
-        self.run(handler, msg).await
+        self.run(handler, msg, selection).await
     }
-    async fn run(&self, handler: operations::Handler, msg: Envelope) -> Result<Response<Body>> {
+    /// The selection a Rust-owned deploy read answers under (`DEPLOY_COMPOSED`).
+    fn composed(metrics: &daily::Inputs, msg: &Envelope) -> Option<daily::Selection> {
+        daily::DEPLOY_COMPOSED
+            .contains(&msg.id.as_str())
+            .then(|| daily::Selection::new(metrics, msg))
+            .flatten()
+    }
+    /// A handler's reply, under its selection when it has one: the reply then
+    /// carries the metrics pending, and `compose` fills them as for Node's.
+    async fn run(
+        &self,
+        handler: operations::Handler,
+        msg: Envelope,
+        selection: Option<daily::Selection>,
+    ) -> Result<Response<Body>> {
         let body = match handler(&self.handlers, msg.input)
             .await
             .and_then(|value| operations::envelope(&msg.request_id, &value))
@@ -767,12 +803,17 @@ impl Web {
             Ok(body) => body,
             Err(error) => return Ok(refuse(error.status())),
         };
-        Ok(Response::builder()
+        let mut response = Response::builder()
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::CONTENT_LENGTH, body.len())
             .header(header::CACHE_CONTROL, "no-store")
             .header("x-content-type-options", "nosniff")
-            .body(full(body))?)
+            .body(full(body))?;
+        let Some(selected) = selection else {
+            return Ok(response);
+        };
+        selected.stamp(&mut response)?;
+        daily::compose(Some(selected), response).await
     }
     async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {
         // Assets are a read-only Nix output. Reject links escaping the root

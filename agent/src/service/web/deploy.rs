@@ -26,6 +26,9 @@ use std::{future::Future, pin::Pin};
 /// How long a comparison waits for the copy to reach Node's read.
 const CATCH_UP: Duration = Duration::from_secs(1);
 
+mod files;
+pub(super) mod reads;
+
 type Boxed<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
 /// Whether this handler runs as a `both` comparison (web/mod.rs `compared`).

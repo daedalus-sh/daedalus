@@ -196,7 +196,7 @@ fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
 #[test]
 fn dispatch_refuses_to_start() {
     for (raw, error) in [
-        (r#"{"apps.list":"rust"}"#, "no Rust handler for apps.list"),
+        (r#"{"apply":"rust"}"#, "no Rust handler for apply"),
         (
             r#"{"system.memory.metrics":"both"}"#,
             "no comparison path for input system.memory.metrics",
@@ -577,8 +577,8 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     // A refused table or an unreadable file keeps the table in force, and says so.
     for (bytes, error) in [
         (
-            file(r#"{"apps.list":"rust"}"#),
-            "no Rust handler for apps.list",
+            file(r#"{"apply":"rust"}"#),
+            "no Rust handler for apply",
         ),
         (file(r#"{"identity.login":"rust"}"#), "stays legacy"),
         (Some(b"{".to_vec()), "site/dispatch.json is invalid"),

@@ -80,6 +80,8 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("builds.builder_now", super::deploy::builder_now_entry),
     ("builds.build_app", super::deploy::build_app_entry),
     ("builds.get", super::deploy::builds_get_entry),
+    ("apps.list", super::deploy::reads::apps_list_entry),
+    ("apps.get", super::deploy::reads::apps_get_entry),
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
@@ -457,7 +459,7 @@ mod tests {
         let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
         let ids: Vec<_> = HANDLERS.iter().map(|(id, _)| id.to_string()).collect();
         assert_eq!(ids, exported);
-        assert!(handler("apps.list").is_none());
+        assert!(handler("apply").is_none());
     }
 
     /// Expected values are Node's own: `fixtures/timezones.json` is written by

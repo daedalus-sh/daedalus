@@ -16,7 +16,12 @@
 }:
 
 let
-  inherit (import ./daedalus-lib.nix { inherit config lib pkgs; }) controllerDir;
+  inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
+    controllerDir
+    verbsDir
+    workspaceRoot
+    workspacesDir
+    ;
 
   mirror = config.fleet.daedalus.deployMirror.enable;
   db = config.fleet.appDatabases.daedalus or null;
@@ -25,6 +30,11 @@ let
   passFile = "${dir}/pgpass";
   # Every stack's env for the control plane, merged as container.nix does.
   dashboardEnv = lib.foldl' (env: d: env // d.env) { } (lib.attrValues config.fleet.dashboard);
+  # Shotter's state as the app mounts it (fleet.dashboard's volumes): the
+  # post-deploy screenshot pointers the app page reads.
+  shotterVolume = lib.findFirst (v: lib.hasSuffix ":/shotter:ro" v) null (
+    lib.concatMap (d: d.volumes or [ ]) (lib.attrValues config.fleet.dashboard)
+  );
   psql = pkgs.postgresql;
   capture = pkgs.writeShellApplication {
     name = "daedalus-deploy-capture";
@@ -119,6 +129,16 @@ in
                 DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
                 # The box builds' logs, which the app reads through its mount.
                 DAEDALUS_DEPLOY_BUILD_LOGS = config.fleet.builder.logDir;
+                # The files the app's registry pages read through its mounts
+                # (container.nix): the root verbs' status files, the deploy
+                # units' records and journals, the workspaces snapshot and the
+                # clones' root, Shotter's pointers.
+                DAEDALUS_DEPLOY_VERBS = verbsDir;
+                DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
+                DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
+                DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;
+                DAEDALUS_DEPLOY_SHOTTER =
+                  if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
                 DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
                   "host=postgres.${config.fleet.baseDomain}"
                   "port=5432"
