@@ -52,7 +52,9 @@ describe('moduleCall in flight', () => {
       now -= 1
       return { value: 'ok' }
     })
-    const all = await Promise.all(Array.from({ length: 9 }, (_, i) => moduleCall(ctx, 'tv', `c${i}`)))
+    const all = await Promise.all(
+      Array.from({ length: 9 }, (_, i) => moduleCall(ctx, 'tv', `c${i}`)),
+    )
     expect(all).toEqual(Array(9).fill('ok'))
     expect(most).toBe(IN_FLIGHT)
   })
