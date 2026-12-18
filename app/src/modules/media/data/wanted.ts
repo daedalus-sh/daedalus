@@ -1,6 +1,7 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
@@ -70,6 +71,10 @@ const ARRS = {
 
 /** How far ahead the calendar looks. Two weeks is a fortnight of evenings. */
 const CALENDAR_DAYS = 14
+
+// Sonarr's, Radarr's and Recyclarr's release gaps are the controller's feed
+// reader's at `rust` (`media.wanted.feeds`, lib/dashboard/feed-gap.ts).
+const FEEDS = 'media.wanted.feeds'
 
 export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrData> {
   const cfg = ARRS[app]
@@ -144,7 +149,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
   return {
     app,
     version,
-    gap: await versionGap(cfg.repo, version, { tag: ARR_TAG }),
+    gap: await feedGap(FEEDS, cfg.repo, version, { tag: ARR_TAG }),
     health: (health ?? [])
       // `notice` is the level the *arrs use for "this is how it is configured",
       // which is not a fault and would sit permanently on the panel.
@@ -299,7 +304,7 @@ export async function loadRecyclarr(): Promise<RecyclarrData> {
 
   return {
     running,
-    gap: await versionGap('recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
+    gap: await feedGap(FEEDS, 'recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
     logState: 'pending' as const,
     lastRun: null,
     errors: null,
