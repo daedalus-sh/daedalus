@@ -26,6 +26,7 @@ use hyper::{body::Bytes, header, HeaderMap, Method, Response, StatusCode};
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, sync::LazyLock};
 
+mod league;
 mod ops;
 mod tools;
 

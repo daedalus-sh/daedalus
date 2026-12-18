@@ -1,0 +1,5276 @@
+{
+ "now": 1797588030400,
+ "screens": {
+  "d-lobby": {
+   "at": "2026-12-18T09:59:58.000Z",
+   "width": 2560,
+   "height": 1440,
+   "window": "game"
+  }
+ },
+ "games": [
+  {
+   "gameId": 7000000000,
+   "startedAt": "2026-12-18T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": 0,
+    "deaths": 0,
+    "assists": 0,
+    "cs": 100,
+    "gold": 8000,
+    "durationSecs": 1200,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000001,
+   "startedAt": "2026-12-18T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 11,
+    "cs": 109,
+    "gold": 8333,
+    "durationSecs": 1261,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000002,
+   "startedAt": "2026-12-18T12:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": "win",
+    "kills": 10,
+    "deaths": 6,
+    "assists": 5,
+    "cs": 118,
+    "gold": 8666,
+    "durationSecs": 1322,
+    "startedAt": null
+   },
+   "frames": 20,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000003,
+   "startedAt": "2026-12-17T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": "loss",
+    "kills": 2,
+    "deaths": 2,
+    "assists": 16,
+    "cs": 127,
+    "gold": 8999,
+    "durationSecs": 1383,
+    "startedAt": null
+   },
+   "frames": 30,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000004,
+   "startedAt": "2026-12-17T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 7,
+    "deaths": 0,
+    "assists": 10,
+    "cs": 136,
+    "gold": 9332,
+    "durationSecs": 1444,
+    "startedAt": null
+   },
+   "frames": 40,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000005,
+   "startedAt": "2026-12-17T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 12,
+    "deaths": 1,
+    "assists": 4,
+    "cs": 145,
+    "gold": 9665,
+    "durationSecs": 1505,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000006,
+   "startedAt": "2026-12-16T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": null,
+    "deaths": 4,
+    "assists": 15,
+    "cs": 154,
+    "gold": 9998,
+    "durationSecs": 1566,
+    "startedAt": null
+   },
+   "frames": 60,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000007,
+   "startedAt": "2026-12-16T17:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": null,
+    "queue": null,
+    "result": "win",
+    "kills": 9,
+    "deaths": 0,
+    "assists": 9,
+    "cs": 163,
+    "gold": 10331,
+    "durationSecs": 1627,
+    "startedAt": null
+   },
+   "frames": 70,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000008,
+   "startedAt": "2026-12-16T18:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": "win",
+    "kills": 1,
+    "deaths": 0,
+    "assists": 3,
+    "cs": null,
+    "gold": 10664,
+    "durationSecs": 1688,
+    "startedAt": null
+   },
+   "frames": 80,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000009,
+   "startedAt": "2026-12-15T19:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": 6,
+    "deaths": 6,
+    "assists": 14,
+    "cs": 181,
+    "gold": null,
+    "durationSecs": 1749,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000010,
+   "startedAt": "2026-12-15T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 11,
+    "deaths": 2,
+    "assists": 8,
+    "cs": 190,
+    "gold": 11330,
+    "durationSecs": null,
+    "startedAt": null
+   },
+   "frames": 100,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000011,
+   "startedAt": "2026-12-15T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 3,
+    "deaths": 5,
+    "assists": 2,
+    "cs": 199,
+    "gold": 11663,
+    "durationSecs": 0,
+    "startedAt": null
+   },
+   "frames": 110,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000012,
+   "startedAt": null,
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": "loss",
+    "kills": 8,
+    "deaths": 0,
+    "assists": 13,
+    "cs": 208,
+    "gold": 11996,
+    "durationSecs": 1932,
+    "startedAt": null
+   },
+   "frames": 120,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000013,
+   "startedAt": "2026-12-14T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 0,
+    "deaths": 4,
+    "assists": 7,
+    "cs": 217,
+    "gold": 12329,
+    "durationSecs": 1993,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000014,
+   "startedAt": "2026-12-14T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 5,
+    "deaths": 0,
+    "assists": 1,
+    "cs": 226,
+    "gold": 12662,
+    "durationSecs": 2054,
+    "startedAt": null
+   },
+   "frames": 140,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000015,
+   "startedAt": "2026-12-13T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": 10,
+    "deaths": 3,
+    "assists": 12,
+    "cs": 235,
+    "gold": 12995,
+    "durationSecs": 2115,
+    "startedAt": null
+   },
+   "frames": 150,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000016,
+   "startedAt": "2026-12-13T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 2,
+    "deaths": 0,
+    "assists": 6,
+    "cs": 244,
+    "gold": 13328,
+    "durationSecs": 2176,
+    "startedAt": null
+   },
+   "frames": 160,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000017,
+   "startedAt": "2026-12-13T17:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": null,
+    "queue": null,
+    "result": "win",
+    "kills": 7,
+    "deaths": 2,
+    "assists": 0,
+    "cs": 253,
+    "gold": 13661,
+    "durationSecs": 2237,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000018,
+   "startedAt": "2026-12-12T18:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": "loss",
+    "kills": 12,
+    "deaths": 5,
+    "assists": 11,
+    "cs": 262,
+    "gold": 13994,
+    "durationSecs": 2298,
+    "startedAt": null
+   },
+   "frames": 180,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000019,
+   "startedAt": "2026-12-12T19:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 4,
+    "deaths": 1,
+    "assists": 5,
+    "cs": 271,
+    "gold": 14327,
+    "durationSecs": 2359,
+    "startedAt": null
+   },
+   "frames": 190,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000020,
+   "startedAt": "2026-12-12T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 9,
+    "deaths": 0,
+    "assists": 16,
+    "cs": 280,
+    "gold": 14660,
+    "durationSecs": 2420,
+    "startedAt": null
+   },
+   "frames": 200,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000021,
+   "startedAt": "2026-12-11T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": 1,
+    "deaths": 0,
+    "assists": 10,
+    "cs": 289,
+    "gold": 14993,
+    "durationSecs": 2481,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000022,
+   "startedAt": "2026-12-11T12:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": null,
+    "kills": 6,
+    "deaths": 3,
+    "assists": 4,
+    "cs": 298,
+    "gold": 15326,
+    "durationSecs": 2542,
+    "startedAt": null
+   },
+   "frames": 220,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000023,
+   "startedAt": "2026-12-11T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": "win",
+    "kills": 11,
+    "deaths": 6,
+    "assists": 15,
+    "cs": 307,
+    "gold": 15659,
+    "durationSecs": 2603,
+    "startedAt": null
+   },
+   "frames": 230,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000024,
+   "startedAt": "2026-12-10T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "loss",
+    "kills": 3,
+    "deaths": 0,
+    "assists": 9,
+    "cs": 316,
+    "gold": 15992,
+    "durationSecs": 2664,
+    "startedAt": null
+   },
+   "frames": 240,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000025,
+   "startedAt": "2026-12-10T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 8,
+    "deaths": 5,
+    "assists": 3,
+    "cs": 325,
+    "gold": 16325,
+    "durationSecs": 2725,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000026,
+   "startedAt": "2026-12-10T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 0,
+    "deaths": 1,
+    "assists": 14,
+    "cs": 334,
+    "gold": 16658,
+    "durationSecs": 2786,
+    "startedAt": null
+   },
+   "frames": 260,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  }
+ ],
+ "unfinished": [
+  {
+   "gameId": 7000000000,
+   "startedAt": "2026-12-18T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 0,
+    "deaths": 0,
+    "assists": 0,
+    "cs": 100,
+    "gold": 8000,
+    "durationSecs": 1200,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000001,
+   "startedAt": "2026-12-18T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 5,
+    "deaths": 3,
+    "assists": 11,
+    "cs": 109,
+    "gold": 8333,
+    "durationSecs": 1261,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000002,
+   "startedAt": "2026-12-18T12:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": null,
+    "kills": 10,
+    "deaths": 6,
+    "assists": 5,
+    "cs": 118,
+    "gold": 8666,
+    "durationSecs": 1322,
+    "startedAt": null
+   },
+   "frames": 20,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000003,
+   "startedAt": "2026-12-17T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 2,
+    "deaths": 2,
+    "assists": 16,
+    "cs": 127,
+    "gold": 8999,
+    "durationSecs": 1383,
+    "startedAt": null
+   },
+   "frames": 30,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000004,
+   "startedAt": "2026-12-17T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 7,
+    "deaths": 0,
+    "assists": 10,
+    "cs": 136,
+    "gold": 9332,
+    "durationSecs": 1444,
+    "startedAt": null
+   },
+   "frames": 40,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000005,
+   "startedAt": "2026-12-17T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 12,
+    "deaths": 1,
+    "assists": 4,
+    "cs": 145,
+    "gold": 9665,
+    "durationSecs": 1505,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000006,
+   "startedAt": "2026-12-16T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": null,
+    "deaths": 4,
+    "assists": 15,
+    "cs": 154,
+    "gold": 9998,
+    "durationSecs": 1566,
+    "startedAt": null
+   },
+   "frames": 60,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000007,
+   "startedAt": "2026-12-16T17:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": null,
+    "queue": null,
+    "result": null,
+    "kills": 9,
+    "deaths": 0,
+    "assists": 9,
+    "cs": 163,
+    "gold": 10331,
+    "durationSecs": 1627,
+    "startedAt": null
+   },
+   "frames": 70,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000008,
+   "startedAt": "2026-12-16T18:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 1,
+    "deaths": 0,
+    "assists": 3,
+    "cs": null,
+    "gold": 10664,
+    "durationSecs": 1688,
+    "startedAt": null
+   },
+   "frames": 80,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000009,
+   "startedAt": "2026-12-15T19:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 6,
+    "deaths": 6,
+    "assists": 14,
+    "cs": 181,
+    "gold": null,
+    "durationSecs": 1749,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000010,
+   "startedAt": "2026-12-15T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 11,
+    "deaths": 2,
+    "assists": 8,
+    "cs": 190,
+    "gold": 11330,
+    "durationSecs": null,
+    "startedAt": null
+   },
+   "frames": 100,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000011,
+   "startedAt": "2026-12-15T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 3,
+    "deaths": 5,
+    "assists": 2,
+    "cs": 199,
+    "gold": 11663,
+    "durationSecs": 0,
+    "startedAt": null
+   },
+   "frames": 110,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000012,
+   "startedAt": null,
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": null,
+    "kills": 8,
+    "deaths": 0,
+    "assists": 13,
+    "cs": 208,
+    "gold": 11996,
+    "durationSecs": 1932,
+    "startedAt": null
+   },
+   "frames": 120,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000013,
+   "startedAt": "2026-12-14T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 0,
+    "deaths": 4,
+    "assists": 7,
+    "cs": 217,
+    "gold": 12329,
+    "durationSecs": 1993,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000014,
+   "startedAt": "2026-12-14T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 5,
+    "deaths": 0,
+    "assists": 1,
+    "cs": 226,
+    "gold": 12662,
+    "durationSecs": 2054,
+    "startedAt": null
+   },
+   "frames": 140,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000015,
+   "startedAt": "2026-12-13T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 10,
+    "deaths": 3,
+    "assists": 12,
+    "cs": 235,
+    "gold": 12995,
+    "durationSecs": 2115,
+    "startedAt": null
+   },
+   "frames": 150,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000016,
+   "startedAt": "2026-12-13T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 2,
+    "deaths": 0,
+    "assists": 6,
+    "cs": 244,
+    "gold": 13328,
+    "durationSecs": 2176,
+    "startedAt": null
+   },
+   "frames": 160,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000017,
+   "startedAt": "2026-12-13T17:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": null,
+    "queue": null,
+    "result": null,
+    "kills": 7,
+    "deaths": 2,
+    "assists": 0,
+    "cs": 253,
+    "gold": 13661,
+    "durationSecs": 2237,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000018,
+   "startedAt": "2026-12-12T18:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 12,
+    "deaths": 5,
+    "assists": 11,
+    "cs": 262,
+    "gold": 13994,
+    "durationSecs": 2298,
+    "startedAt": null
+   },
+   "frames": 180,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000019,
+   "startedAt": "2026-12-12T19:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 4,
+    "deaths": 1,
+    "assists": 5,
+    "cs": 271,
+    "gold": 14327,
+    "durationSecs": 2359,
+    "startedAt": null
+   },
+   "frames": 190,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000020,
+   "startedAt": "2026-12-12T10:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 9,
+    "deaths": 0,
+    "assists": 16,
+    "cs": 280,
+    "gold": 14660,
+    "durationSecs": 2420,
+    "startedAt": null
+   },
+   "frames": 200,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000021,
+   "startedAt": "2026-12-11T11:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": 64,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 1,
+    "deaths": 0,
+    "assists": 10,
+    "cs": 289,
+    "gold": 14993,
+    "durationSecs": 2481,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000022,
+   "startedAt": "2026-12-11T12:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Garen",
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": null,
+    "result": null,
+    "kills": 6,
+    "deaths": 3,
+    "assists": 4,
+    "cs": 298,
+    "gold": 15326,
+    "durationSecs": 2542,
+    "startedAt": null
+   },
+   "frames": 220,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000023,
+   "startedAt": "2026-12-11T13:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": null,
+    "championId": null,
+    "mode": "CLASSIC",
+    "queue": "ARAM",
+    "result": null,
+    "kills": 11,
+    "deaths": 6,
+    "assists": 15,
+    "cs": 307,
+    "gold": 15659,
+    "durationSecs": 2603,
+    "startedAt": null
+   },
+   "frames": 230,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000024,
+   "startedAt": "2026-12-10T14:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 3,
+    "deaths": 0,
+    "assists": 9,
+    "cs": 316,
+    "gold": 15992,
+    "durationSecs": 2664,
+    "startedAt": null
+   },
+   "frames": 240,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000025,
+   "startedAt": "2026-12-10T15:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Lux",
+    "championId": 99,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 8,
+    "deaths": 5,
+    "assists": 3,
+    "cs": 325,
+    "gold": 16325,
+    "durationSecs": 2725,
+    "startedAt": null
+   },
+   "frames": 0,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  },
+  {
+   "gameId": 7000000026,
+   "startedAt": "2026-12-10T16:00:00.000Z",
+   "endedAt": null,
+   "summary": {
+    "champion": "Jinx",
+    "championId": 222,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": null,
+    "kills": 0,
+    "deaths": 1,
+    "assists": 14,
+    "cs": 334,
+    "gold": 16658,
+    "durationSecs": 2786,
+    "startedAt": null
+   },
+   "frames": 260,
+   "has": {
+    "detail": true,
+    "timeline": false,
+    "eog": true
+   }
+  }
+ ],
+ "latest": {
+  "closed": [
+   "a-closed",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": false,
+      "phase": null
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 103,
+       "name": "Other Ahri"
+      }
+     ]
+    }
+   ]
+  ],
+  "running": [
+   "b-running",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "Lobby"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 103,
+       "name": "Ahri",
+       "roles": [
+        "mage",
+        "assassin"
+       ]
+      },
+      {
+       "id": 99,
+       "name": "Lux",
+       "roles": [
+        "mage",
+        "support"
+       ]
+      },
+      {
+       "id": 222,
+       "name": "Jinx",
+       "roles": [
+        "marksman"
+       ]
+      },
+      {
+       "id": 60019,
+       "name": "Jinx",
+       "roles": [
+        "other"
+       ]
+      },
+      {
+       "id": "x",
+       "name": "Bad"
+      },
+      {
+       "id": 64,
+       "name": ""
+      }
+     ]
+    }
+   ]
+  ],
+  "playing": [
+   "c-playing",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "InProgress"
+     }
+    },
+    {
+     "kind": "live",
+     "key": "/liveclientdata/allgamedata",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameData": {
+       "gameTime": 10
+      }
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 99,
+       "name": "Lux (playing)"
+      }
+     ]
+    }
+   ]
+  ],
+  "lobby": [
+   "d-lobby",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "Lobby"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-summoner/v1/current-summoner",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameName": "Sol",
+      "tagLine": "EUW",
+      "summonerLevel": 312
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/riotclient/region-locale",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "region": "EUW",
+      "locale": "es_ES"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/system/v1/builds",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "version": "16.24.731.2490"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-ranked/v1/current-ranked-stats",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "queues": [
+       {
+        "queueType": "RANKED_SOLO_5x5",
+        "tier": "GOLD",
+        "division": "II",
+        "leaguePoints": 41,
+        "wins": 30,
+        "losses": 28
+       },
+       {
+        "queueType": "RANKED_FLEX_SR",
+        "tier": "NONE",
+        "division": "NA",
+        "leaguePoints": 0,
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT",
+        "tier": "MASTER",
+        "division": "NA",
+        "leaguePoints": 120,
+        "wins": 5,
+        "losses": 2
+       },
+       {
+        "queueType": "RANKED_TFT_TURBO",
+        "tier": "",
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT_DOUBLE_UP",
+        "wins": 1,
+        "losses": 0
+       },
+       {
+        "queueType": "CHERRY",
+        "tier": "GOLD"
+       },
+       "junk"
+      ]
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-lobby/v2/lobby",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameConfig": {
+       "queueId": 420
+      }
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-matchmaking/v1/search",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "timeInQueue": 31.5,
+      "estimatedQueueTime": 90
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 103,
+       "name": "Ahri",
+       "roles": [
+        "mage",
+        "assassin"
+       ]
+      },
+      {
+       "id": 99,
+       "name": "Lux",
+       "roles": [
+        "mage",
+        "support"
+       ]
+      },
+      {
+       "id": 222,
+       "name": "Jinx",
+       "roles": [
+        "marksman"
+       ]
+      },
+      {
+       "id": 60019,
+       "name": "Jinx",
+       "roles": [
+        "other"
+       ]
+      },
+      {
+       "id": "x",
+       "name": "Bad"
+      },
+      {
+       "id": 64,
+       "name": ""
+      }
+     ]
+    }
+   ]
+  ],
+  "queue": [
+   "e-queue",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "Matchmaking"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-summoner/v1/current-summoner",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameName": "Sol",
+      "tagLine": "EUW",
+      "summonerLevel": 312
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/riotclient/region-locale",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "region": "EUW",
+      "locale": "es_ES"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/system/v1/builds",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "version": "16.24.731.2490"
+     }
+    }
+   ]
+  ],
+  "check": [
+   "f-check",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "ReadyCheck"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-lobby/v2/lobby",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameConfig": {
+       "queueId": 3100
+      }
+     }
+    }
+   ]
+  ],
+  "select": [
+   "g-select",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "ChampSelect"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champ-select/v1/session",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "localPlayerCellId": 2,
+      "myTeam": [
+       {
+        "cellId": 1,
+        "championId": 99,
+        "championPickIntent": 0,
+        "assignedPosition": "top"
+       },
+       {
+        "cellId": 2,
+        "championId": 0,
+        "championPickIntent": 103,
+        "assignedPosition": "middle"
+       },
+       {
+        "cellId": 3,
+        "championId": 0,
+        "championPickIntent": 0,
+        "assignedPosition": ""
+       },
+       {
+        "cellId": 4,
+        "championId": 555,
+        "championPickIntent": 0,
+        "assignedPosition": "bottom"
+       }
+      ],
+      "theirTeam": [
+       {
+        "cellId": 5,
+        "championId": 222,
+        "championPickIntent": 0,
+        "assignedPosition": ""
+       },
+       {}
+      ],
+      "actions": [
+       [
+        {
+         "actorCellId": 1,
+         "type": "ban",
+         "isInProgress": false
+        }
+       ],
+       [
+        {
+         "actorCellId": 2,
+         "type": "pick",
+         "isInProgress": true
+        },
+        {
+         "actorCellId": 5,
+         "type": "pick",
+         "isInProgress": true
+        }
+       ],
+       "x"
+      ],
+      "timer": {
+       "phase": "BAN_PICK",
+       "adjustedTimeLeftInPhase": 24500
+      },
+      "bans": {
+       "myTeamBans": [
+        64,
+        0,
+        -1,
+        7
+       ],
+       "theirTeamBans": []
+      }
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champion-mastery/v1/local-player/champion-mastery",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "championId": 99,
+       "championLevel": 7,
+       "championPoints": 120000,
+       "lastPlayTime": 1797328830400
+      },
+      {
+       "championId": 103,
+       "championLevel": 10,
+       "championPoints": 250000,
+       "lastPlayTime": 1797458430400
+      },
+      {
+       "championId": 64,
+       "championLevel": 2,
+       "championPoints": 120000
+      },
+      {
+       "championId": 4242,
+       "championPoints": null
+      },
+      {
+       "championId": 900,
+       "championLevel": 1,
+       "championPoints": 1000
+      },
+      {
+       "championId": 901,
+       "championLevel": 1,
+       "championPoints": 990
+      },
+      {
+       "championId": 902,
+       "championLevel": 1,
+       "championPoints": 980
+      },
+      {
+       "championId": 903,
+       "championLevel": 1,
+       "championPoints": 970
+      },
+      {
+       "championId": 904,
+       "championLevel": 1,
+       "championPoints": 960
+      },
+      {
+       "championId": 905,
+       "championLevel": 1,
+       "championPoints": 950
+      },
+      {
+       "championId": 906,
+       "championLevel": 1,
+       "championPoints": 940
+      },
+      {
+       "championId": 907,
+       "championLevel": 1,
+       "championPoints": 930
+      },
+      {
+       "championId": 908,
+       "championLevel": 1,
+       "championPoints": 920
+      },
+      {
+       "championId": 909,
+       "championLevel": 1,
+       "championPoints": 910
+      },
+      {
+       "championId": 910,
+       "championLevel": 1,
+       "championPoints": 900
+      },
+      {
+       "championId": 911,
+       "championLevel": 1,
+       "championPoints": 890
+      },
+      {
+       "championId": 912,
+       "championLevel": 1,
+       "championPoints": 880
+      },
+      {
+       "championId": 913,
+       "championLevel": 1,
+       "championPoints": 870
+      }
+     ]
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-summoner/v1/current-summoner",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameName": "Sol",
+      "tagLine": "EUW",
+      "summonerLevel": 312
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/riotclient/region-locale",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "region": "EUW",
+      "locale": "es_ES"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/system/v1/builds",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "version": "16.24.731.2490"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-ranked/v1/current-ranked-stats",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "queues": [
+       {
+        "queueType": "RANKED_SOLO_5x5",
+        "tier": "GOLD",
+        "division": "II",
+        "leaguePoints": 41,
+        "wins": 30,
+        "losses": 28
+       },
+       {
+        "queueType": "RANKED_FLEX_SR",
+        "tier": "NONE",
+        "division": "NA",
+        "leaguePoints": 0,
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT",
+        "tier": "MASTER",
+        "division": "NA",
+        "leaguePoints": 120,
+        "wins": 5,
+        "losses": 2
+       },
+       {
+        "queueType": "RANKED_TFT_TURBO",
+        "tier": "",
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT_DOUBLE_UP",
+        "wins": 1,
+        "losses": 0
+       },
+       {
+        "queueType": "CHERRY",
+        "tier": "GOLD"
+       },
+       "junk"
+      ]
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-lobby/v2/lobby",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameConfig": {
+       "queueId": 420
+      }
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-matchmaking/v1/search",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "timeInQueue": 31.5,
+      "estimatedQueueTime": 90
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 103,
+       "name": "Ahri",
+       "roles": [
+        "mage",
+        "assassin"
+       ]
+      },
+      {
+       "id": 99,
+       "name": "Lux",
+       "roles": [
+        "mage",
+        "support"
+       ]
+      },
+      {
+       "id": 222,
+       "name": "Jinx",
+       "roles": [
+        "marksman"
+       ]
+      },
+      {
+       "id": 60019,
+       "name": "Jinx",
+       "roles": [
+        "other"
+       ]
+      },
+      {
+       "id": "x",
+       "name": "Bad"
+      },
+      {
+       "id": 64,
+       "name": ""
+      }
+     ]
+    }
+   ]
+  ],
+  "empty": [
+   "h-empty",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "ChampSelect"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champ-select/v1/session",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "myTeam": []
+     }
+    }
+   ]
+  ],
+  "odd": [
+   "i-odd",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": "Patching"
+     }
+    }
+   ]
+  ],
+  "nophase": [
+   "j-nophase",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": true,
+      "phase": null
+     }
+    }
+   ]
+  ],
+  "shut": [
+   "k-shut",
+   [
+    {
+     "kind": "client",
+     "key": "",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "running": false,
+      "phase": "Lobby"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-summoner/v1/current-summoner",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameName": "Sol",
+      "tagLine": "EUW",
+      "summonerLevel": 312
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/riotclient/region-locale",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "region": "EUW",
+      "locale": "es_ES"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/system/v1/builds",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "version": "16.24.731.2490"
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-ranked/v1/current-ranked-stats",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "queues": [
+       {
+        "queueType": "RANKED_SOLO_5x5",
+        "tier": "GOLD",
+        "division": "II",
+        "leaguePoints": 41,
+        "wins": 30,
+        "losses": 28
+       },
+       {
+        "queueType": "RANKED_FLEX_SR",
+        "tier": "NONE",
+        "division": "NA",
+        "leaguePoints": 0,
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT",
+        "tier": "MASTER",
+        "division": "NA",
+        "leaguePoints": 120,
+        "wins": 5,
+        "losses": 2
+       },
+       {
+        "queueType": "RANKED_TFT_TURBO",
+        "tier": "",
+        "wins": 0,
+        "losses": 0
+       },
+       {
+        "queueType": "RANKED_TFT_DOUBLE_UP",
+        "wins": 1,
+        "losses": 0
+       },
+       {
+        "queueType": "CHERRY",
+        "tier": "GOLD"
+       },
+       "junk"
+      ]
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-lobby/v2/lobby",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "gameConfig": {
+       "queueId": 420
+      }
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-matchmaking/v1/search",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": {
+      "timeInQueue": 31.5,
+      "estimatedQueueTime": 90
+     }
+    },
+    {
+     "kind": "lcu",
+     "key": "/lol-champions/v1/owned-champions-minimal",
+     "seq": 1,
+     "at": "2026-12-18T10:00:00.000Z",
+     "body": [
+      {
+       "id": 103,
+       "name": "Ahri",
+       "roles": [
+        "mage",
+        "assassin"
+       ]
+      },
+      {
+       "id": 99,
+       "name": "Lux",
+       "roles": [
+        "mage",
+        "support"
+       ]
+      },
+      {
+       "id": 222,
+       "name": "Jinx",
+       "roles": [
+        "marksman"
+       ]
+      },
+      {
+       "id": 60019,
+       "name": "Jinx",
+       "roles": [
+        "other"
+       ]
+      },
+      {
+       "id": "x",
+       "name": "Bad"
+      },
+      {
+       "id": 64,
+       "name": ""
+      }
+     ]
+    }
+   ]
+  ]
+ },
+ "details": {
+  "1": {
+   "gameId": 1,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 180,
+    "gold": 11000,
+    "durationSecs": 1800,
+    "startedAt": null
+   },
+   "startedAt": "2026-12-17T20:00:00.000Z",
+   "endedAt": "2026-12-17T20:30:00.000Z",
+   "series": [
+    {
+     "t": 2,
+     "teams": {
+      "ORDER": {
+       "kills": 0,
+       "itemGold": 0
+      },
+      "CHAOS": {
+       "kills": 0,
+       "itemGold": 0
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 0
+     },
+     "players": []
+    },
+    {
+     "t": 47,
+     "teams": {
+      "CHAOS": {
+       "kills": 1,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 7
+     },
+     "players": []
+    },
+    {
+     "t": 92,
+     "teams": {
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 200
+      },
+      "CHAOS": {
+       "kills": 4,
+       "itemGold": 180
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 14
+     },
+     "players": []
+    },
+    {
+     "t": 137,
+     "teams": {
+      "CHAOS": {
+       "kills": 3,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": null
+     },
+     "players": []
+    },
+    {
+     "t": 182,
+     "teams": {
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 400
+      },
+      "CHAOS": {
+       "kills": 8,
+       "itemGold": 360
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 28
+     },
+     "players": []
+    },
+    {
+     "t": 227,
+     "teams": {
+      "CHAOS": {
+       "kills": 5,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 35
+     },
+     "players": []
+    },
+    {
+     "t": 272,
+     "teams": {
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 600
+      },
+      "CHAOS": {
+       "kills": 12,
+       "itemGold": 540
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 42
+     },
+     "players": []
+    },
+    {
+     "t": 317,
+     "teams": {
+      "CHAOS": {
+       "kills": 7,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 49
+     },
+     "players": []
+    },
+    {
+     "t": 362,
+     "teams": {
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 800
+      },
+      "CHAOS": {
+       "kills": 16,
+       "itemGold": 720
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 56
+     },
+     "players": []
+    },
+    {
+     "t": 407,
+     "teams": {
+      "CHAOS": {
+       "kills": 9,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 63
+     },
+     "players": []
+    },
+    {
+     "t": 452,
+     "teams": {
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 1000
+      },
+      "CHAOS": {
+       "kills": 20,
+       "itemGold": 900
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 70
+     },
+     "players": []
+    },
+    {
+     "t": 497,
+     "teams": {
+      "CHAOS": {
+       "kills": 11,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 77
+     },
+     "players": []
+    },
+    {
+     "t": 542,
+     "teams": {
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 1200
+      },
+      "CHAOS": {
+       "kills": 24,
+       "itemGold": 1080
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 84
+     },
+     "players": []
+    },
+    {
+     "t": 587,
+     "teams": {
+      "CHAOS": {
+       "kills": 13,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 14,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 91
+     },
+     "players": []
+    },
+    {
+     "t": 632,
+     "teams": {
+      "ORDER": {
+       "kills": 14,
+       "itemGold": 1400
+      },
+      "CHAOS": {
+       "kills": 28,
+       "itemGold": 1260
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 98
+     },
+     "players": []
+    },
+    {
+     "t": 677,
+     "teams": {
+      "CHAOS": {
+       "kills": 15,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 16,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 105
+     },
+     "players": []
+    },
+    {
+     "t": 722,
+     "teams": {
+      "ORDER": {
+       "kills": 16,
+       "itemGold": 1600
+      },
+      "CHAOS": {
+       "kills": 32,
+       "itemGold": 1440
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 112
+     },
+     "players": []
+    },
+    {
+     "t": 767,
+     "teams": {
+      "CHAOS": {
+       "kills": 17,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 18,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 119
+     },
+     "players": []
+    },
+    {
+     "t": 812,
+     "teams": {
+      "ORDER": {
+       "kills": 18,
+       "itemGold": 1800
+      },
+      "CHAOS": {
+       "kills": 36,
+       "itemGold": 1620
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 126
+     },
+     "players": []
+    },
+    {
+     "t": 857,
+     "teams": {
+      "CHAOS": {
+       "kills": 19,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 20,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 133
+     },
+     "players": []
+    },
+    {
+     "t": 902,
+     "teams": {
+      "ORDER": {
+       "kills": 20,
+       "itemGold": 2000
+      },
+      "CHAOS": {
+       "kills": 40,
+       "itemGold": 1800
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 140
+     },
+     "players": []
+    },
+    {
+     "t": 947,
+     "teams": {
+      "CHAOS": {
+       "kills": 21,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 22,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 147
+     },
+     "players": []
+    },
+    {
+     "t": 992,
+     "teams": {
+      "ORDER": {
+       "kills": 22,
+       "itemGold": 2200
+      },
+      "CHAOS": {
+       "kills": 44,
+       "itemGold": 1980
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 154
+     },
+     "players": []
+    },
+    {
+     "t": 1037,
+     "teams": {
+      "CHAOS": {
+       "kills": 23,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 24,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 161
+     },
+     "players": []
+    },
+    {
+     "t": 1082,
+     "teams": {
+      "ORDER": {
+       "kills": 24,
+       "itemGold": 2400
+      },
+      "CHAOS": {
+       "kills": 48,
+       "itemGold": 2160
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 168
+     },
+     "players": []
+    },
+    {
+     "t": 1127,
+     "teams": {
+      "CHAOS": {
+       "kills": 25,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 26,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 175
+     },
+     "players": []
+    },
+    {
+     "t": 1172,
+     "teams": {
+      "ORDER": {
+       "kills": 26,
+       "itemGold": 2600
+      },
+      "CHAOS": {
+       "kills": 52,
+       "itemGold": 2340
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 182
+     },
+     "players": []
+    },
+    {
+     "t": 1217,
+     "teams": {
+      "CHAOS": {
+       "kills": 27,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 28,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 189
+     },
+     "players": []
+    },
+    {
+     "t": 1262,
+     "teams": {
+      "ORDER": {
+       "kills": 28,
+       "itemGold": 2800
+      },
+      "CHAOS": {
+       "kills": 56,
+       "itemGold": 2520
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 196
+     },
+     "players": []
+    },
+    {
+     "t": 1307,
+     "teams": {
+      "CHAOS": {
+       "kills": 29,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 30,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 203
+     },
+     "players": []
+    },
+    {
+     "t": 1352,
+     "teams": {
+      "ORDER": {
+       "kills": 30,
+       "itemGold": 3000
+      },
+      "CHAOS": {
+       "kills": 60,
+       "itemGold": 2700
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 210
+     },
+     "players": []
+    },
+    {
+     "t": 1397,
+     "teams": {
+      "CHAOS": {
+       "kills": 31,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 32,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 217
+     },
+     "players": []
+    },
+    {
+     "t": 1442,
+     "teams": {
+      "ORDER": {
+       "kills": 32,
+       "itemGold": 3200
+      },
+      "CHAOS": {
+       "kills": 64,
+       "itemGold": 2880
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 224
+     },
+     "players": []
+    },
+    {
+     "t": 1487,
+     "teams": {
+      "CHAOS": {
+       "kills": 33,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 34,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 231
+     },
+     "players": []
+    },
+    {
+     "t": 1532,
+     "teams": {
+      "ORDER": {
+       "kills": 34,
+       "itemGold": 3400
+      },
+      "CHAOS": {
+       "kills": 68,
+       "itemGold": 3060
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 238
+     },
+     "players": []
+    },
+    {
+     "t": 1577,
+     "teams": {
+      "CHAOS": {
+       "kills": 35,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 36,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 245
+     },
+     "players": []
+    },
+    {
+     "t": 1622,
+     "teams": {
+      "ORDER": {
+       "kills": 36,
+       "itemGold": 3600
+      },
+      "CHAOS": {
+       "kills": 72,
+       "itemGold": 3240
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 252
+     },
+     "players": []
+    },
+    {
+     "t": 1667,
+     "teams": {
+      "CHAOS": {
+       "kills": 37,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 38,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 259
+     },
+     "players": []
+    },
+    {
+     "t": 1712,
+     "teams": {
+      "ORDER": {
+       "kills": 38,
+       "itemGold": 3800
+      },
+      "CHAOS": {
+       "kills": 76,
+       "itemGold": 3420
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 266
+     },
+     "players": []
+    },
+    {
+     "t": 1757,
+     "teams": {
+      "CHAOS": {
+       "kills": 39,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 40,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 273
+     },
+     "players": []
+    },
+    {
+     "t": 1802,
+     "teams": {
+      "ORDER": {
+       "kills": 40,
+       "itemGold": 4000
+      },
+      "CHAOS": {
+       "kills": 80,
+       "itemGold": 3600
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 280
+     },
+     "players": []
+    }
+   ],
+   "final": {
+    "me": {
+     "team": "CHAOS"
+    }
+   },
+   "board": {
+    "teams": [
+     {
+      "teamId": 100,
+      "win": true,
+      "kills": 20,
+      "gold": 60000,
+      "towers": 9,
+      "dragons": 3,
+      "barons": 1,
+      "players": [
+       {
+        "championId": 103,
+        "name": "P#1",
+        "me": true,
+        "level": 15,
+        "kills": 5,
+        "deaths": 2,
+        "assists": 8,
+        "cs": 155,
+        "gold": 9005,
+        "damage": 20005,
+        "vision": 25,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 99,
+        "name": "P#1",
+        "me": false,
+        "level": 11,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 4,
+        "cs": 151,
+        "gold": 9001,
+        "damage": 20001,
+        "vision": 21,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 222,
+        "name": "P#1",
+        "me": false,
+        "level": null,
+        "kills": 0,
+        "deaths": 2,
+        "assists": 3,
+        "cs": 150,
+        "gold": 9000,
+        "damage": 20000,
+        "vision": 20,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": null,
+        "name": "P#1",
+        "me": false,
+        "level": 12,
+        "kills": 2,
+        "deaths": 2,
+        "assists": 5,
+        "cs": 152,
+        "gold": 9002,
+        "damage": 20002,
+        "vision": 22,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "teamId": 200,
+      "win": false,
+      "kills": 12,
+      "gold": 50000,
+      "towers": null,
+      "dragons": null,
+      "barons": null,
+      "players": [
+       {
+        "championId": 60019,
+        "name": "P#1",
+        "me": false,
+        "level": 14,
+        "kills": 4,
+        "deaths": 2,
+        "assists": 7,
+        "cs": 154,
+        "gold": 9004,
+        "damage": 20004,
+        "vision": 24,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 77,
+        "name": "P#1",
+        "me": false,
+        "level": 13,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 6,
+        "cs": 153,
+        "gold": 9003,
+        "damage": 20003,
+        "vision": 23,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "patch": "16.24"
+   },
+   "keys": [],
+   "bodies": {
+    "champSelect": null,
+    "session": null,
+    "eog": null,
+    "detail": null,
+    "timeline": null,
+    "live": null
+   }
+  },
+  "2": {
+   "gameId": 2,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "ARAM",
+    "queue": null,
+    "result": "loss",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 180,
+    "gold": 11000,
+    "durationSecs": null,
+    "startedAt": null
+   },
+   "startedAt": "2026-12-17T20:00:00.000Z",
+   "endedAt": "2026-12-17T20:30:00.000Z",
+   "series": [
+    {
+     "t": 2,
+     "teams": {
+      "ORDER": {
+       "kills": 0,
+       "itemGold": 0
+      },
+      "CHAOS": {
+       "kills": 0,
+       "itemGold": 0
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 0
+     },
+     "players": []
+    },
+    {
+     "t": 47,
+     "teams": {
+      "CHAOS": {
+       "kills": 1,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 7
+     },
+     "players": []
+    },
+    {
+     "t": 92,
+     "teams": {
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 200
+      },
+      "CHAOS": {
+       "kills": 4,
+       "itemGold": 180
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 14
+     },
+     "players": []
+    },
+    {
+     "t": 137,
+     "teams": {
+      "CHAOS": {
+       "kills": 3,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": null
+     },
+     "players": []
+    },
+    {
+     "t": 182,
+     "teams": {
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 400
+      },
+      "CHAOS": {
+       "kills": 8,
+       "itemGold": 360
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 28
+     },
+     "players": []
+    },
+    {
+     "t": 227,
+     "teams": {
+      "CHAOS": {
+       "kills": 5,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 35
+     },
+     "players": []
+    },
+    {
+     "t": 272,
+     "teams": {
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 600
+      },
+      "CHAOS": {
+       "kills": 12,
+       "itemGold": 540
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 42
+     },
+     "players": []
+    },
+    {
+     "t": 317,
+     "teams": {
+      "CHAOS": {
+       "kills": 7,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 49
+     },
+     "players": []
+    },
+    {
+     "t": 362,
+     "teams": {
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 800
+      },
+      "CHAOS": {
+       "kills": 16,
+       "itemGold": 720
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 56
+     },
+     "players": []
+    },
+    {
+     "t": 407,
+     "teams": {
+      "CHAOS": {
+       "kills": 9,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 63
+     },
+     "players": []
+    },
+    {
+     "t": 452,
+     "teams": {
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 1000
+      },
+      "CHAOS": {
+       "kills": 20,
+       "itemGold": 900
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 70
+     },
+     "players": []
+    },
+    {
+     "t": 497,
+     "teams": {
+      "CHAOS": {
+       "kills": 11,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 77
+     },
+     "players": []
+    },
+    {
+     "t": 542,
+     "teams": {
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 1200
+      },
+      "CHAOS": {
+       "kills": 24,
+       "itemGold": 1080
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 84
+     },
+     "players": []
+    }
+   ],
+   "final": null,
+   "board": {
+    "teams": [
+     {
+      "teamId": 100,
+      "win": true,
+      "kills": 20,
+      "gold": 60000,
+      "towers": 9,
+      "dragons": 3,
+      "barons": 1,
+      "players": [
+       {
+        "championId": 103,
+        "name": "P#1",
+        "me": true,
+        "level": 15,
+        "kills": 5,
+        "deaths": 2,
+        "assists": 8,
+        "cs": 155,
+        "gold": 9005,
+        "damage": 20005,
+        "vision": 25,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 99,
+        "name": "P#1",
+        "me": false,
+        "level": 11,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 4,
+        "cs": 151,
+        "gold": 9001,
+        "damage": 20001,
+        "vision": 21,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 222,
+        "name": "P#1",
+        "me": false,
+        "level": null,
+        "kills": 0,
+        "deaths": 2,
+        "assists": 3,
+        "cs": 150,
+        "gold": 9000,
+        "damage": 20000,
+        "vision": 20,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": null,
+        "name": "P#1",
+        "me": false,
+        "level": 12,
+        "kills": 2,
+        "deaths": 2,
+        "assists": 5,
+        "cs": 152,
+        "gold": 9002,
+        "damage": 20002,
+        "vision": 22,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "teamId": 200,
+      "win": false,
+      "kills": 12,
+      "gold": 50000,
+      "towers": null,
+      "dragons": null,
+      "barons": null,
+      "players": [
+       {
+        "championId": 60019,
+        "name": "P#1",
+        "me": false,
+        "level": 14,
+        "kills": 4,
+        "deaths": 2,
+        "assists": 7,
+        "cs": 154,
+        "gold": 9004,
+        "damage": 20004,
+        "vision": 24,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 77,
+        "name": "P#1",
+        "me": false,
+        "level": 13,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 6,
+        "cs": 153,
+        "gold": 9003,
+        "damage": 20003,
+        "vision": 23,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "patch": "16.24"
+   },
+   "keys": [],
+   "bodies": {
+    "champSelect": null,
+    "session": null,
+    "eog": null,
+    "detail": null,
+    "timeline": null,
+    "live": null
+   }
+  },
+  "3": {
+   "gameId": 3,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": null,
+    "queue": null,
+    "result": "win",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 180,
+    "gold": 11000,
+    "durationSecs": 1800,
+    "startedAt": null
+   },
+   "startedAt": "2026-12-17T20:00:00.000Z",
+   "endedAt": "2026-12-17T20:30:00.000Z",
+   "series": [
+    {
+     "t": 30,
+     "teams": {
+      "ORDER": {
+       "kills": 1,
+       "itemGold": 2
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 5
+     },
+     "players": []
+    }
+   ],
+   "final": null,
+   "board": null,
+   "keys": [],
+   "bodies": {
+    "champSelect": null,
+    "session": null,
+    "eog": null,
+    "detail": null,
+    "timeline": null,
+    "live": null
+   }
+  },
+  "4": {
+   "gameId": 4,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 180,
+    "gold": 11000,
+    "durationSecs": 1800,
+    "startedAt": null
+   },
+   "startedAt": "2026-12-17T20:00:00.000Z",
+   "endedAt": "2026-12-17T20:30:00.000Z",
+   "series": [
+    {
+     "t": 30,
+     "teams": {},
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 5
+     },
+     "players": []
+    },
+    {
+     "t": 90,
+     "teams": {
+      "ORDER": {
+       "kills": 1,
+       "itemGold": 2
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": null
+     },
+     "players": []
+    }
+   ],
+   "final": {
+    "me": {
+     "team": "ORDER"
+    }
+   },
+   "board": {
+    "teams": [
+     {
+      "teamId": 100,
+      "win": true,
+      "kills": 20,
+      "gold": 60000,
+      "towers": 9,
+      "dragons": 3,
+      "barons": 1,
+      "players": [
+       {
+        "championId": 103,
+        "name": "P#1",
+        "me": true,
+        "level": 15,
+        "kills": 5,
+        "deaths": 2,
+        "assists": 8,
+        "cs": 155,
+        "gold": 9005,
+        "damage": 20005,
+        "vision": 25,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 99,
+        "name": "P#1",
+        "me": false,
+        "level": 11,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 4,
+        "cs": 151,
+        "gold": 9001,
+        "damage": 20001,
+        "vision": 21,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 222,
+        "name": "P#1",
+        "me": false,
+        "level": null,
+        "kills": 0,
+        "deaths": 2,
+        "assists": 3,
+        "cs": 150,
+        "gold": 9000,
+        "damage": 20000,
+        "vision": 20,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": null,
+        "name": "P#1",
+        "me": false,
+        "level": 12,
+        "kills": 2,
+        "deaths": 2,
+        "assists": 5,
+        "cs": 152,
+        "gold": 9002,
+        "damage": 20002,
+        "vision": 22,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "teamId": 200,
+      "win": false,
+      "kills": 12,
+      "gold": 50000,
+      "towers": null,
+      "dragons": null,
+      "barons": null,
+      "players": [
+       {
+        "championId": 60019,
+        "name": "P#1",
+        "me": false,
+        "level": 14,
+        "kills": 4,
+        "deaths": 2,
+        "assists": 7,
+        "cs": 154,
+        "gold": 9004,
+        "damage": 20004,
+        "vision": 24,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 77,
+        "name": "P#1",
+        "me": false,
+        "level": 13,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 6,
+        "cs": 153,
+        "gold": 9003,
+        "damage": 20003,
+        "vision": 23,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "patch": "16.24"
+   },
+   "keys": [],
+   "bodies": {
+    "champSelect": null,
+    "session": null,
+    "eog": null,
+    "detail": null,
+    "timeline": null,
+    "live": null
+   }
+  },
+  "5": {
+   "gameId": 5,
+   "summary": {
+    "champion": "Ahri",
+    "championId": 103,
+    "mode": "CLASSIC",
+    "queue": "Ranked Solo/Duo",
+    "result": "win",
+    "kills": 5,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 180,
+    "gold": 11000,
+    "durationSecs": 1800,
+    "startedAt": null
+   },
+   "startedAt": "2026-12-17T20:00:00.000Z",
+   "endedAt": "2026-12-17T20:30:00.000Z",
+   "series": [
+    {
+     "t": 2,
+     "teams": {
+      "ORDER": {
+       "kills": 0,
+       "itemGold": 0
+      },
+      "CHAOS": {
+       "kills": 0,
+       "itemGold": 0
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 0
+     },
+     "players": []
+    },
+    {
+     "t": 47,
+     "teams": {
+      "CHAOS": {
+       "kills": 1,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 7
+     },
+     "players": []
+    },
+    {
+     "t": 92,
+     "teams": {
+      "ORDER": {
+       "kills": 2,
+       "itemGold": 200
+      },
+      "CHAOS": {
+       "kills": 4,
+       "itemGold": 180
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 14
+     },
+     "players": []
+    },
+    {
+     "t": 137,
+     "teams": {
+      "CHAOS": {
+       "kills": 3,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": null
+     },
+     "players": []
+    },
+    {
+     "t": 182,
+     "teams": {
+      "ORDER": {
+       "kills": 4,
+       "itemGold": 400
+      },
+      "CHAOS": {
+       "kills": 8,
+       "itemGold": 360
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 28
+     },
+     "players": []
+    },
+    {
+     "t": 227,
+     "teams": {
+      "CHAOS": {
+       "kills": 5,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 35
+     },
+     "players": []
+    },
+    {
+     "t": 272,
+     "teams": {
+      "ORDER": {
+       "kills": 6,
+       "itemGold": 600
+      },
+      "CHAOS": {
+       "kills": 12,
+       "itemGold": 540
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 42
+     },
+     "players": []
+    },
+    {
+     "t": 317,
+     "teams": {
+      "CHAOS": {
+       "kills": 7,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 49
+     },
+     "players": []
+    },
+    {
+     "t": 362,
+     "teams": {
+      "ORDER": {
+       "kills": 8,
+       "itemGold": 800
+      },
+      "CHAOS": {
+       "kills": 16,
+       "itemGold": 720
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 56
+     },
+     "players": []
+    },
+    {
+     "t": 407,
+     "teams": {
+      "CHAOS": {
+       "kills": 9,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 63
+     },
+     "players": []
+    },
+    {
+     "t": 452,
+     "teams": {
+      "ORDER": {
+       "kills": 10,
+       "itemGold": 1000
+      },
+      "CHAOS": {
+       "kills": 20,
+       "itemGold": 900
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 70
+     },
+     "players": []
+    },
+    {
+     "t": 497,
+     "teams": {
+      "CHAOS": {
+       "kills": 11,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 77
+     },
+     "players": []
+    },
+    {
+     "t": 542,
+     "teams": {
+      "ORDER": {
+       "kills": 12,
+       "itemGold": 1200
+      },
+      "CHAOS": {
+       "kills": 24,
+       "itemGold": 1080
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 84
+     },
+     "players": []
+    },
+    {
+     "t": 587,
+     "teams": {
+      "CHAOS": {
+       "kills": 13,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 14,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 91
+     },
+     "players": []
+    },
+    {
+     "t": 632,
+     "teams": {
+      "ORDER": {
+       "kills": 14,
+       "itemGold": 1400
+      },
+      "CHAOS": {
+       "kills": 28,
+       "itemGold": 1260
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 98
+     },
+     "players": []
+    },
+    {
+     "t": 677,
+     "teams": {
+      "CHAOS": {
+       "kills": 15,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 16,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 105
+     },
+     "players": []
+    },
+    {
+     "t": 722,
+     "teams": {
+      "ORDER": {
+       "kills": 16,
+       "itemGold": 1600
+      },
+      "CHAOS": {
+       "kills": 32,
+       "itemGold": 1440
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 112
+     },
+     "players": []
+    },
+    {
+     "t": 767,
+     "teams": {
+      "CHAOS": {
+       "kills": 17,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 18,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 119
+     },
+     "players": []
+    },
+    {
+     "t": 812,
+     "teams": {
+      "ORDER": {
+       "kills": 18,
+       "itemGold": 1800
+      },
+      "CHAOS": {
+       "kills": 36,
+       "itemGold": 1620
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 126
+     },
+     "players": []
+    },
+    {
+     "t": 857,
+     "teams": {
+      "CHAOS": {
+       "kills": 19,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 20,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 133
+     },
+     "players": []
+    },
+    {
+     "t": 902,
+     "teams": {
+      "ORDER": {
+       "kills": 20,
+       "itemGold": 2000
+      },
+      "CHAOS": {
+       "kills": 40,
+       "itemGold": 1800
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 140
+     },
+     "players": []
+    },
+    {
+     "t": 947,
+     "teams": {
+      "CHAOS": {
+       "kills": 21,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 22,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 147
+     },
+     "players": []
+    },
+    {
+     "t": 992,
+     "teams": {
+      "ORDER": {
+       "kills": 22,
+       "itemGold": 2200
+      },
+      "CHAOS": {
+       "kills": 44,
+       "itemGold": 1980
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 154
+     },
+     "players": []
+    },
+    {
+     "t": 1037,
+     "teams": {
+      "CHAOS": {
+       "kills": 23,
+       "itemGold": 50
+      },
+      "ORDER": {
+       "kills": 24,
+       "itemGold": 75
+      }
+     },
+     "me": {
+      "gold": 100,
+      "level": 3,
+      "cs": 161
+     },
+     "players": []
+    }
+   ],
+   "final": null,
+   "board": {
+    "teams": [
+     {
+      "teamId": 100,
+      "win": true,
+      "kills": 20,
+      "gold": 60000,
+      "towers": 9,
+      "dragons": 3,
+      "barons": 1,
+      "players": [
+       {
+        "championId": 103,
+        "name": "P#1",
+        "me": true,
+        "level": 15,
+        "kills": 5,
+        "deaths": 2,
+        "assists": 8,
+        "cs": 155,
+        "gold": 9005,
+        "damage": 20005,
+        "vision": 25,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 99,
+        "name": "P#1",
+        "me": false,
+        "level": 11,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 4,
+        "cs": 151,
+        "gold": 9001,
+        "damage": 20001,
+        "vision": 21,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 222,
+        "name": "P#1",
+        "me": false,
+        "level": null,
+        "kills": 0,
+        "deaths": 2,
+        "assists": 3,
+        "cs": 150,
+        "gold": 9000,
+        "damage": 20000,
+        "vision": 20,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": null,
+        "name": "P#1",
+        "me": false,
+        "level": 12,
+        "kills": 2,
+        "deaths": 2,
+        "assists": 5,
+        "cs": 152,
+        "gold": 9002,
+        "damage": 20002,
+        "vision": 22,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "teamId": 200,
+      "win": false,
+      "kills": 12,
+      "gold": 50000,
+      "towers": null,
+      "dragons": null,
+      "barons": null,
+      "players": [
+       {
+        "championId": 60019,
+        "name": "P#1",
+        "me": false,
+        "level": 14,
+        "kills": 4,
+        "deaths": 2,
+        "assists": 7,
+        "cs": 154,
+        "gold": 9004,
+        "damage": 20004,
+        "vision": 24,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "championId": 77,
+        "name": "P#1",
+        "me": false,
+        "level": 13,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 6,
+        "cs": 153,
+        "gold": 9003,
+        "damage": 20003,
+        "vision": 23,
+        "items": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "patch": "16.24"
+   },
+   "keys": [],
+   "bodies": {
+    "champSelect": null,
+    "session": null,
+    "eog": null,
+    "detail": null,
+    "timeline": null,
+    "live": null
+   }
+  }
+ },
+ "cases": [
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 1
+   },
+   "text": "{\"form\":{\"games\":18,\"record\":\"11W 7L\",\"kda\":\"6.05\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"Jinx\",\"games\":3,\"wins\":3,\"kda\":\"4.17\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"},{\"champion\":\"—\",\"games\":3,\"wins\":0,\"kda\":\"5.45\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 3
+   },
+   "text": "{\"form\":{\"games\":18,\"record\":\"11W 7L\",\"kda\":\"6.05\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"Jinx\",\"games\":3,\"wins\":3,\"kda\":\"4.17\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"},{\"champion\":\"—\",\"games\":3,\"wins\":0,\"kda\":\"5.45\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20},{\"gameId\":7000000001,\"when\":\"2026-12-18T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"5/3/11\",\"cs\":109,\"gold\":8333,\"minutes\":21},{\"gameId\":7000000002,\"when\":\"2026-12-18T12:00:00.000Z\",\"queue\":\"CLASSIC\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"10/6/5\",\"cs\":118,\"gold\":8666,\"minutes\":22,\"secondBySecond\":true}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 10
+   },
+   "text": "{\"form\":{\"games\":18,\"record\":\"11W 7L\",\"kda\":\"6.05\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"Jinx\",\"games\":3,\"wins\":3,\"kda\":\"4.17\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"},{\"champion\":\"—\",\"games\":3,\"wins\":0,\"kda\":\"5.45\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20},{\"gameId\":7000000001,\"when\":\"2026-12-18T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"5/3/11\",\"cs\":109,\"gold\":8333,\"minutes\":21},{\"gameId\":7000000002,\"when\":\"2026-12-18T12:00:00.000Z\",\"queue\":\"CLASSIC\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"10/6/5\",\"cs\":118,\"gold\":8666,\"minutes\":22,\"secondBySecond\":true},{\"gameId\":7000000003,\"when\":\"2026-12-17T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"loss\",\"kda\":\"2/2/16\",\"cs\":127,\"gold\":8999,\"minutes\":23,\"secondBySecond\":true},{\"gameId\":7000000005,\"when\":\"2026-12-17T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"12/1/4\",\"cs\":145,\"gold\":9665,\"minutes\":25},{\"gameId\":7000000006,\"when\":\"2026-12-16T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"null/4/15\",\"cs\":154,\"gold\":9998,\"minutes\":26,\"secondBySecond\":true},{\"gameId\":7000000007,\"when\":\"2026-12-16T17:00:00.000Z\",\"queue\":null,\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"9/0/9\",\"cs\":163,\"gold\":10331,\"minutes\":27,\"secondBySecond\":true},{\"gameId\":7000000008,\"when\":\"2026-12-16T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"1/0/3\",\"cs\":null,\"gold\":10664,\"minutes\":28,\"secondBySecond\":true},{\"gameId\":7000000009,\"when\":\"2026-12-15T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"6/6/14\",\"cs\":181,\"gold\":null,\"minutes\":29},{\"gameId\":7000000010,\"when\":\"2026-12-15T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"11/2/8\",\"cs\":190,\"gold\":11330,\"minutes\":null,\"secondBySecond\":true}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 20
+   },
+   "text": "{\"form\":{\"games\":18,\"record\":\"11W 7L\",\"kda\":\"6.05\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"Jinx\",\"games\":3,\"wins\":3,\"kda\":\"4.17\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"},{\"champion\":\"—\",\"games\":3,\"wins\":0,\"kda\":\"5.45\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20},{\"gameId\":7000000001,\"when\":\"2026-12-18T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"5/3/11\",\"cs\":109,\"gold\":8333,\"minutes\":21},{\"gameId\":7000000002,\"when\":\"2026-12-18T12:00:00.000Z\",\"queue\":\"CLASSIC\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"10/6/5\",\"cs\":118,\"gold\":8666,\"minutes\":22,\"secondBySecond\":true},{\"gameId\":7000000003,\"when\":\"2026-12-17T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"loss\",\"kda\":\"2/2/16\",\"cs\":127,\"gold\":8999,\"minutes\":23,\"secondBySecond\":true},{\"gameId\":7000000005,\"when\":\"2026-12-17T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"12/1/4\",\"cs\":145,\"gold\":9665,\"minutes\":25},{\"gameId\":7000000006,\"when\":\"2026-12-16T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"null/4/15\",\"cs\":154,\"gold\":9998,\"minutes\":26,\"secondBySecond\":true},{\"gameId\":7000000007,\"when\":\"2026-12-16T17:00:00.000Z\",\"queue\":null,\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"9/0/9\",\"cs\":163,\"gold\":10331,\"minutes\":27,\"secondBySecond\":true},{\"gameId\":7000000008,\"when\":\"2026-12-16T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"1/0/3\",\"cs\":null,\"gold\":10664,\"minutes\":28,\"secondBySecond\":true},{\"gameId\":7000000009,\"when\":\"2026-12-15T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"6/6/14\",\"cs\":181,\"gold\":null,\"minutes\":29},{\"gameId\":7000000010,\"when\":\"2026-12-15T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"11/2/8\",\"cs\":190,\"gold\":11330,\"minutes\":null,\"secondBySecond\":true},{\"gameId\":7000000011,\"when\":\"2026-12-15T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"3/5/2\",\"cs\":199,\"gold\":11663,\"minutes\":0,\"secondBySecond\":true},{\"gameId\":7000000012,\"when\":null,\"queue\":\"CLASSIC\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"8/0/13\",\"cs\":208,\"gold\":11996,\"minutes\":32,\"secondBySecond\":true},{\"gameId\":7000000014,\"when\":\"2026-12-14T14:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"5/0/1\",\"cs\":226,\"gold\":12662,\"minutes\":34,\"secondBySecond\":true},{\"gameId\":7000000015,\"when\":\"2026-12-13T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"10/3/12\",\"cs\":235,\"gold\":12995,\"minutes\":35,\"secondBySecond\":true},{\"gameId\":7000000016,\"when\":\"2026-12-13T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"2/0/6\",\"cs\":244,\"gold\":13328,\"minutes\":36,\"secondBySecond\":true},{\"gameId\":7000000017,\"when\":\"2026-12-13T17:00:00.000Z\",\"queue\":null,\"champion\":null,\"result\":\"win\",\"kda\":\"7/2/0\",\"cs\":253,\"gold\":13661,\"minutes\":37},{\"gameId\":7000000018,\"when\":\"2026-12-12T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"12/5/11\",\"cs\":262,\"gold\":13994,\"minutes\":38,\"secondBySecond\":true},{\"gameId\":7000000019,\"when\":\"2026-12-12T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"4/1/5\",\"cs\":271,\"gold\":14327,\"minutes\":39,\"secondBySecond\":true}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 26
+   },
+   "text": "{\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20},{\"gameId\":7000000001,\"when\":\"2026-12-18T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"5/3/11\",\"cs\":109,\"gold\":8333,\"minutes\":21},{\"gameId\":7000000002,\"when\":\"2026-12-18T12:00:00.000Z\",\"queue\":\"CLASSIC\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"10/6/5\",\"cs\":118,\"gold\":8666,\"minutes\":22,\"secondBySecond\":true},{\"gameId\":7000000003,\"when\":\"2026-12-17T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"loss\",\"kda\":\"2/2/16\",\"cs\":127,\"gold\":8999,\"minutes\":23,\"secondBySecond\":true},{\"gameId\":7000000005,\"when\":\"2026-12-17T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"12/1/4\",\"cs\":145,\"gold\":9665,\"minutes\":25},{\"gameId\":7000000006,\"when\":\"2026-12-16T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"null/4/15\",\"cs\":154,\"gold\":9998,\"minutes\":26,\"secondBySecond\":true},{\"gameId\":7000000007,\"when\":\"2026-12-16T17:00:00.000Z\",\"queue\":null,\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"9/0/9\",\"cs\":163,\"gold\":10331,\"minutes\":27,\"secondBySecond\":true},{\"gameId\":7000000008,\"when\":\"2026-12-16T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"1/0/3\",\"cs\":null,\"gold\":10664,\"minutes\":28,\"secondBySecond\":true},{\"gameId\":7000000009,\"when\":\"2026-12-15T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"6/6/14\",\"cs\":181,\"gold\":null,\"minutes\":29},{\"gameId\":7000000010,\"when\":\"2026-12-15T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"11/2/8\",\"cs\":190,\"gold\":11330,\"minutes\":null,\"secondBySecond\":true},{\"gameId\":7000000011,\"when\":\"2026-12-15T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"3/5/2\",\"cs\":199,\"gold\":11663,\"minutes\":0,\"secondBySecond\":true},{\"gameId\":7000000012,\"when\":null,\"queue\":\"CLASSIC\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"8/0/13\",\"cs\":208,\"gold\":11996,\"minutes\":32,\"secondBySecond\":true},{\"gameId\":7000000014,\"when\":\"2026-12-14T14:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"5/0/1\",\"cs\":226,\"gold\":12662,\"minutes\":34,\"secondBySecond\":true},{\"gameId\":7000000015,\"when\":\"2026-12-13T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"10/3/12\",\"cs\":235,\"gold\":12995,\"minutes\":35,\"secondBySecond\":true},{\"gameId\":7000000016,\"when\":\"2026-12-13T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"2/0/6\",\"cs\":244,\"gold\":13328,\"minutes\":36,\"secondBySecond\":true},{\"gameId\":7000000017,\"when\":\"2026-12-13T17:00:00.000Z\",\"queue\":null,\"champion\":null,\"result\":\"win\",\"kda\":\"7/2/0\",\"cs\":253,\"gold\":13661,\"minutes\":37},{\"gameId\":7000000018,\"when\":\"2026-12-12T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"12/5/11\",\"cs\":262,\"gold\":13994,\"minutes\":38,\"secondBySecond\":true},{\"gameId\":7000000019,\"when\":\"2026-12-12T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"4/1/5\",\"cs\":271,\"gold\":14327,\"minutes\":39,\"secondBySecond\":true},{\"gameId\":7000000020,\"when\":\"2026-12-12T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"9/0/16\",\"cs\":280,\"gold\":14660,\"minutes\":40,\"secondBySecond\":true},{\"gameId\":7000000021,\"when\":\"2026-12-11T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"1/0/10\",\"cs\":289,\"gold\":14993,\"minutes\":41},{\"gameId\":7000000023,\"when\":\"2026-12-11T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"win\",\"kda\":\"11/6/15\",\"cs\":307,\"gold\":15659,\"minutes\":43,\"secondBySecond\":true},{\"gameId\":7000000024,\"when\":\"2026-12-10T14:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"3/0/9\",\"cs\":316,\"gold\":15992,\"minutes\":44,\"secondBySecond\":true},{\"gameId\":7000000025,\"when\":\"2026-12-10T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"8/5/3\",\"cs\":325,\"gold\":16325,\"minutes\":45}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "games",
+    "limit": 50
+   },
+   "text": "{\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"games\":[{\"gameId\":7000000000,\"when\":\"2026-12-18T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"0/0/0\",\"cs\":100,\"gold\":8000,\"minutes\":20},{\"gameId\":7000000001,\"when\":\"2026-12-18T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"5/3/11\",\"cs\":109,\"gold\":8333,\"minutes\":21},{\"gameId\":7000000002,\"when\":\"2026-12-18T12:00:00.000Z\",\"queue\":\"CLASSIC\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"10/6/5\",\"cs\":118,\"gold\":8666,\"minutes\":22,\"secondBySecond\":true},{\"gameId\":7000000003,\"when\":\"2026-12-17T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"loss\",\"kda\":\"2/2/16\",\"cs\":127,\"gold\":8999,\"minutes\":23,\"secondBySecond\":true},{\"gameId\":7000000005,\"when\":\"2026-12-17T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"12/1/4\",\"cs\":145,\"gold\":9665,\"minutes\":25},{\"gameId\":7000000006,\"when\":\"2026-12-16T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"null/4/15\",\"cs\":154,\"gold\":9998,\"minutes\":26,\"secondBySecond\":true},{\"gameId\":7000000007,\"when\":\"2026-12-16T17:00:00.000Z\",\"queue\":null,\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"9/0/9\",\"cs\":163,\"gold\":10331,\"minutes\":27,\"secondBySecond\":true},{\"gameId\":7000000008,\"when\":\"2026-12-16T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"1/0/3\",\"cs\":null,\"gold\":10664,\"minutes\":28,\"secondBySecond\":true},{\"gameId\":7000000009,\"when\":\"2026-12-15T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"6/6/14\",\"cs\":181,\"gold\":null,\"minutes\":29},{\"gameId\":7000000010,\"when\":\"2026-12-15T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"11/2/8\",\"cs\":190,\"gold\":11330,\"minutes\":null,\"secondBySecond\":true},{\"gameId\":7000000011,\"when\":\"2026-12-15T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"win\",\"kda\":\"3/5/2\",\"cs\":199,\"gold\":11663,\"minutes\":0,\"secondBySecond\":true},{\"gameId\":7000000012,\"when\":null,\"queue\":\"CLASSIC\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"8/0/13\",\"cs\":208,\"gold\":11996,\"minutes\":32,\"secondBySecond\":true},{\"gameId\":7000000014,\"when\":\"2026-12-14T14:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"5/0/1\",\"cs\":226,\"gold\":12662,\"minutes\":34,\"secondBySecond\":true},{\"gameId\":7000000015,\"when\":\"2026-12-13T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"10/3/12\",\"cs\":235,\"gold\":12995,\"minutes\":35,\"secondBySecond\":true},{\"gameId\":7000000016,\"when\":\"2026-12-13T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Garen\",\"result\":\"win\",\"kda\":\"2/0/6\",\"cs\":244,\"gold\":13328,\"minutes\":36,\"secondBySecond\":true},{\"gameId\":7000000017,\"when\":\"2026-12-13T17:00:00.000Z\",\"queue\":null,\"champion\":null,\"result\":\"win\",\"kda\":\"7/2/0\",\"cs\":253,\"gold\":13661,\"minutes\":37},{\"gameId\":7000000018,\"when\":\"2026-12-12T18:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"12/5/11\",\"cs\":262,\"gold\":13994,\"minutes\":38,\"secondBySecond\":true},{\"gameId\":7000000019,\"when\":\"2026-12-12T19:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"4/1/5\",\"cs\":271,\"gold\":14327,\"minutes\":39,\"secondBySecond\":true},{\"gameId\":7000000020,\"when\":\"2026-12-12T10:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"9/0/16\",\"cs\":280,\"gold\":14660,\"minutes\":40,\"secondBySecond\":true},{\"gameId\":7000000021,\"when\":\"2026-12-11T11:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":null,\"result\":\"loss\",\"kda\":\"1/0/10\",\"cs\":289,\"gold\":14993,\"minutes\":41},{\"gameId\":7000000023,\"when\":\"2026-12-11T13:00:00.000Z\",\"queue\":\"ARAM\",\"champion\":null,\"result\":\"win\",\"kda\":\"11/6/15\",\"cs\":307,\"gold\":15659,\"minutes\":43,\"secondBySecond\":true},{\"gameId\":7000000024,\"when\":\"2026-12-10T14:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Ahri\",\"result\":\"loss\",\"kda\":\"3/0/9\",\"cs\":316,\"gold\":15992,\"minutes\":44,\"secondBySecond\":true},{\"gameId\":7000000025,\"when\":\"2026-12-10T15:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Lux\",\"result\":\"win\",\"kda\":\"8/5/3\",\"cs\":325,\"gold\":16325,\"minutes\":45},{\"gameId\":7000000026,\"when\":\"2026-12-10T16:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"champion\":\"Jinx\",\"result\":\"win\",\"kda\":\"0/1/14\",\"cs\":334,\"gold\":16658,\"minutes\":46,\"secondBySecond\":true}]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 1
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 3
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 10
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 20
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 26
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "unfinished",
+    "limit": 50
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 1
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 3
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 10
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 20
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 26
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.history",
+   "args": {
+    "set": "none",
+    "limit": 50
+   },
+   "text": "{\"form\":{\"games\":0,\"record\":\"0W 0L\",\"kda\":\"Perfect\",\"csPerMin\":null,\"mostPlayed\":[]},\"games\":[]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 1
+   },
+   "text": "{\"gameId\":1,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":5,\"itemValueLead\":-60,\"kills\":\"12-6\",\"yourCs\":42},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":9,\"itemValueLead\":-120,\"kills\":\"24-12\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":-25,\"kills\":\"15-16\",\"yourCs\":105},{\"minute\":14,\"itemValueLead\":-180,\"kills\":\"36-18\",\"yourCs\":126},{\"minute\":16,\"itemValueLead\":-25,\"kills\":\"21-22\",\"yourCs\":147},{\"minute\":18,\"itemValueLead\":-240,\"kills\":\"48-24\",\"yourCs\":168},{\"minute\":20,\"itemValueLead\":-25,\"kills\":\"27-28\",\"yourCs\":189},{\"minute\":23,\"itemValueLead\":-300,\"kills\":\"60-30\",\"yourCs\":210},{\"minute\":25,\"itemValueLead\":-25,\"kills\":\"33-34\",\"yourCs\":231},{\"minute\":27,\"itemValueLead\":-360,\"kills\":\"72-36\",\"yourCs\":252},{\"minute\":29,\"itemValueLead\":-25,\"kills\":\"39-40\",\"yourCs\":273}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 2
+   },
+   "text": "{\"gameId\":2,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"ARAM\",\"result\":\"loss\",\"minutes\":null,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":1,\"itemValueLead\":-25,\"kills\":\"1-2\",\"yourCs\":7},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":4,\"itemValueLead\":-25,\"kills\":\"5-6\",\"yourCs\":35},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":5,\"itemValueLead\":-25,\"kills\":\"7-8\",\"yourCs\":49},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":8,\"itemValueLead\":-25,\"kills\":\"11-12\",\"yourCs\":77},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 3
+   },
+   "text": "{\"gameId\":3,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":null,\"result\":\"win\",\"minutes\":30,\"teams\":null}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 4
+   },
+   "text": "{\"gameId\":4,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":1,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":5},{\"minute\":2,\"itemValueLead\":2,\"kills\":\"1-0\",\"yourCs\":null}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 5
+   },
+   "text": "{\"gameId\":5,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":140,\"kills\":\"14-28\",\"yourCs\":98},{\"minute\":12,\"itemValueLead\":160,\"kills\":\"16-32\",\"yourCs\":112},{\"minute\":14,\"itemValueLead\":180,\"kills\":\"18-36\",\"yourCs\":126},{\"minute\":15,\"itemValueLead\":200,\"kills\":\"20-40\",\"yourCs\":140},{\"minute\":17,\"itemValueLead\":220,\"kills\":\"22-44\",\"yourCs\":154}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [],
+    "gameId": 9
+   },
+   "error": "No game 9 is kept. league.history lists them."
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 1
+   },
+   "text": "{\"gameId\":1,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Other Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":5,\"itemValueLead\":-60,\"kills\":\"12-6\",\"yourCs\":42},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":9,\"itemValueLead\":-120,\"kills\":\"24-12\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":-25,\"kills\":\"15-16\",\"yourCs\":105},{\"minute\":14,\"itemValueLead\":-180,\"kills\":\"36-18\",\"yourCs\":126},{\"minute\":16,\"itemValueLead\":-25,\"kills\":\"21-22\",\"yourCs\":147},{\"minute\":18,\"itemValueLead\":-240,\"kills\":\"48-24\",\"yourCs\":168},{\"minute\":20,\"itemValueLead\":-25,\"kills\":\"27-28\",\"yourCs\":189},{\"minute\":23,\"itemValueLead\":-300,\"kills\":\"60-30\",\"yourCs\":210},{\"minute\":25,\"itemValueLead\":-25,\"kills\":\"33-34\",\"yourCs\":231},{\"minute\":27,\"itemValueLead\":-360,\"kills\":\"72-36\",\"yourCs\":252},{\"minute\":29,\"itemValueLead\":-25,\"kills\":\"39-40\",\"yourCs\":273}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 2
+   },
+   "text": "{\"gameId\":2,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"ARAM\",\"result\":\"loss\",\"minutes\":null,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Other Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":1,\"itemValueLead\":-25,\"kills\":\"1-2\",\"yourCs\":7},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":4,\"itemValueLead\":-25,\"kills\":\"5-6\",\"yourCs\":35},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":5,\"itemValueLead\":-25,\"kills\":\"7-8\",\"yourCs\":49},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":8,\"itemValueLead\":-25,\"kills\":\"11-12\",\"yourCs\":77},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 3
+   },
+   "text": "{\"gameId\":3,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":null,\"result\":\"win\",\"minutes\":30,\"teams\":null}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 4
+   },
+   "text": "{\"gameId\":4,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Other Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":1,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":5},{\"minute\":2,\"itemValueLead\":2,\"kills\":\"1-0\",\"yourCs\":null}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 5
+   },
+   "text": "{\"gameId\":5,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Other Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"#99\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":140,\"kills\":\"14-28\",\"yourCs\":98},{\"minute\":12,\"itemValueLead\":160,\"kills\":\"16-32\",\"yourCs\":112},{\"minute\":14,\"itemValueLead\":180,\"kills\":\"18-36\",\"yourCs\":126},{\"minute\":15,\"itemValueLead\":200,\"kills\":\"20-40\",\"yourCs\":140},{\"minute\":17,\"itemValueLead\":220,\"kills\":\"22-44\",\"yourCs\":154}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed"
+    ],
+    "gameId": 9
+   },
+   "error": "No game 9 is kept. league.history lists them."
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 1
+   },
+   "text": "{\"gameId\":1,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"Jinx\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"Jinx\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":5,\"itemValueLead\":-60,\"kills\":\"12-6\",\"yourCs\":42},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":9,\"itemValueLead\":-120,\"kills\":\"24-12\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":-25,\"kills\":\"15-16\",\"yourCs\":105},{\"minute\":14,\"itemValueLead\":-180,\"kills\":\"36-18\",\"yourCs\":126},{\"minute\":16,\"itemValueLead\":-25,\"kills\":\"21-22\",\"yourCs\":147},{\"minute\":18,\"itemValueLead\":-240,\"kills\":\"48-24\",\"yourCs\":168},{\"minute\":20,\"itemValueLead\":-25,\"kills\":\"27-28\",\"yourCs\":189},{\"minute\":23,\"itemValueLead\":-300,\"kills\":\"60-30\",\"yourCs\":210},{\"minute\":25,\"itemValueLead\":-25,\"kills\":\"33-34\",\"yourCs\":231},{\"minute\":27,\"itemValueLead\":-360,\"kills\":\"72-36\",\"yourCs\":252},{\"minute\":29,\"itemValueLead\":-25,\"kills\":\"39-40\",\"yourCs\":273}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 2
+   },
+   "text": "{\"gameId\":2,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"ARAM\",\"result\":\"loss\",\"minutes\":null,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"Jinx\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"Jinx\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":1,\"itemValueLead\":-25,\"kills\":\"1-2\",\"yourCs\":7},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":4,\"itemValueLead\":-25,\"kills\":\"5-6\",\"yourCs\":35},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":5,\"itemValueLead\":-25,\"kills\":\"7-8\",\"yourCs\":49},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":8,\"itemValueLead\":-25,\"kills\":\"11-12\",\"yourCs\":77},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 3
+   },
+   "text": "{\"gameId\":3,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":null,\"result\":\"win\",\"minutes\":30,\"teams\":null}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 4
+   },
+   "text": "{\"gameId\":4,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"Jinx\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"Jinx\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":1,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":5},{\"minute\":2,\"itemValueLead\":2,\"kills\":\"1-0\",\"yourCs\":null}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 5
+   },
+   "text": "{\"gameId\":5,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"Ahri\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"Jinx\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"Jinx\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":140,\"kills\":\"14-28\",\"yourCs\":98},{\"minute\":12,\"itemValueLead\":160,\"kills\":\"16-32\",\"yourCs\":112},{\"minute\":14,\"itemValueLead\":180,\"kills\":\"18-36\",\"yourCs\":126},{\"minute\":15,\"itemValueLead\":200,\"kills\":\"20-40\",\"yourCs\":140},{\"minute\":17,\"itemValueLead\":220,\"kills\":\"22-44\",\"yourCs\":154}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "closed",
+     "running"
+    ],
+    "gameId": 9
+   },
+   "error": "No game 9 is kept. league.history lists them."
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 1
+   },
+   "text": "{\"gameId\":1,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":5,\"itemValueLead\":-60,\"kills\":\"12-6\",\"yourCs\":42},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":9,\"itemValueLead\":-120,\"kills\":\"24-12\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":-25,\"kills\":\"15-16\",\"yourCs\":105},{\"minute\":14,\"itemValueLead\":-180,\"kills\":\"36-18\",\"yourCs\":126},{\"minute\":16,\"itemValueLead\":-25,\"kills\":\"21-22\",\"yourCs\":147},{\"minute\":18,\"itemValueLead\":-240,\"kills\":\"48-24\",\"yourCs\":168},{\"minute\":20,\"itemValueLead\":-25,\"kills\":\"27-28\",\"yourCs\":189},{\"minute\":23,\"itemValueLead\":-300,\"kills\":\"60-30\",\"yourCs\":210},{\"minute\":25,\"itemValueLead\":-25,\"kills\":\"33-34\",\"yourCs\":231},{\"minute\":27,\"itemValueLead\":-360,\"kills\":\"72-36\",\"yourCs\":252},{\"minute\":29,\"itemValueLead\":-25,\"kills\":\"39-40\",\"yourCs\":273}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 2
+   },
+   "text": "{\"gameId\":2,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"ARAM\",\"result\":\"loss\",\"minutes\":null,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":1,\"itemValueLead\":-25,\"kills\":\"1-2\",\"yourCs\":7},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":4,\"itemValueLead\":-25,\"kills\":\"5-6\",\"yourCs\":35},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":5,\"itemValueLead\":-25,\"kills\":\"7-8\",\"yourCs\":49},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":8,\"itemValueLead\":-25,\"kills\":\"11-12\",\"yourCs\":77},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 3
+   },
+   "text": "{\"gameId\":3,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":null,\"result\":\"win\",\"minutes\":30,\"teams\":null}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 4
+   },
+   "text": "{\"gameId\":4,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":1,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":5},{\"minute\":2,\"itemValueLead\":2,\"kills\":\"1-0\",\"yourCs\":null}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 5
+   },
+   "text": "{\"gameId\":5,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":140,\"kills\":\"14-28\",\"yourCs\":98},{\"minute\":12,\"itemValueLead\":160,\"kills\":\"16-32\",\"yourCs\":112},{\"minute\":14,\"itemValueLead\":180,\"kills\":\"18-36\",\"yourCs\":126},{\"minute\":15,\"itemValueLead\":200,\"kills\":\"20-40\",\"yourCs\":140},{\"minute\":17,\"itemValueLead\":220,\"kills\":\"22-44\",\"yourCs\":154}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "running",
+     "playing"
+    ],
+    "gameId": 9
+   },
+   "error": "No game 9 is kept. league.history lists them."
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 1
+   },
+   "text": "{\"gameId\":1,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":5,\"itemValueLead\":-60,\"kills\":\"12-6\",\"yourCs\":42},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":9,\"itemValueLead\":-120,\"kills\":\"24-12\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":-25,\"kills\":\"15-16\",\"yourCs\":105},{\"minute\":14,\"itemValueLead\":-180,\"kills\":\"36-18\",\"yourCs\":126},{\"minute\":16,\"itemValueLead\":-25,\"kills\":\"21-22\",\"yourCs\":147},{\"minute\":18,\"itemValueLead\":-240,\"kills\":\"48-24\",\"yourCs\":168},{\"minute\":20,\"itemValueLead\":-25,\"kills\":\"27-28\",\"yourCs\":189},{\"minute\":23,\"itemValueLead\":-300,\"kills\":\"60-30\",\"yourCs\":210},{\"minute\":25,\"itemValueLead\":-25,\"kills\":\"33-34\",\"yourCs\":231},{\"minute\":27,\"itemValueLead\":-360,\"kills\":\"72-36\",\"yourCs\":252},{\"minute\":29,\"itemValueLead\":-25,\"kills\":\"39-40\",\"yourCs\":273}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 2
+   },
+   "text": "{\"gameId\":2,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"ARAM\",\"result\":\"loss\",\"minutes\":null,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":1,\"itemValueLead\":-25,\"kills\":\"1-2\",\"yourCs\":7},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":2,\"itemValueLead\":-25,\"kills\":\"3-4\",\"yourCs\":null},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":4,\"itemValueLead\":-25,\"kills\":\"5-6\",\"yourCs\":35},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":5,\"itemValueLead\":-25,\"kills\":\"7-8\",\"yourCs\":49},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":7,\"itemValueLead\":-25,\"kills\":\"9-10\",\"yourCs\":63},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":8,\"itemValueLead\":-25,\"kills\":\"11-12\",\"yourCs\":77},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 3
+   },
+   "text": "{\"gameId\":3,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":null,\"result\":\"win\",\"minutes\":30,\"teams\":null}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 4
+   },
+   "text": "{\"gameId\":4,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":1,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":5},{\"minute\":2,\"itemValueLead\":2,\"kills\":\"1-0\",\"yourCs\":null}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 5
+   },
+   "text": "{\"gameId\":5,\"when\":\"2026-12-17T20:00:00.000Z\",\"queue\":\"Ranked Solo/Duo\",\"result\":\"win\",\"minutes\":30,\"teams\":[{\"team\":\"yours\",\"won\":true,\"kills\":20,\"gold\":60000,\"towers\":9,\"dragons\":3,\"barons\":1,\"players\":[{\"you\":true,\"champion\":\"#103\",\"level\":15,\"kda\":\"5/2/8\",\"cs\":155,\"gold\":9005,\"damage\":20005,\"vision\":25},{\"champion\":\"Lux (playing)\",\"level\":11,\"kda\":\"1/2/4\",\"cs\":151,\"gold\":9001,\"damage\":20001,\"vision\":21},{\"champion\":\"#222\",\"level\":null,\"kda\":\"0/2/3\",\"cs\":150,\"gold\":9000,\"damage\":20000,\"vision\":20},{\"champion\":null,\"level\":12,\"kda\":\"2/2/5\",\"cs\":152,\"gold\":9002,\"damage\":20002,\"vision\":22}]},{\"team\":\"theirs\",\"won\":false,\"kills\":12,\"gold\":50000,\"towers\":null,\"dragons\":null,\"barons\":null,\"players\":[{\"champion\":\"#60019\",\"level\":14,\"kda\":\"4/2/7\",\"cs\":154,\"gold\":9004,\"damage\":20004,\"vision\":24},{\"champion\":\"#77\",\"level\":13,\"kda\":\"3/2/6\",\"cs\":153,\"gold\":9003,\"damage\":20003,\"vision\":23}]}],\"howItWent\":[{\"minute\":0,\"itemValueLead\":0,\"kills\":\"0-0\",\"yourCs\":0},{\"minute\":2,\"itemValueLead\":20,\"kills\":\"2-4\",\"yourCs\":14},{\"minute\":3,\"itemValueLead\":40,\"kills\":\"4-8\",\"yourCs\":28},{\"minute\":5,\"itemValueLead\":60,\"kills\":\"6-12\",\"yourCs\":42},{\"minute\":6,\"itemValueLead\":80,\"kills\":\"8-16\",\"yourCs\":56},{\"minute\":8,\"itemValueLead\":100,\"kills\":\"10-20\",\"yourCs\":70},{\"minute\":9,\"itemValueLead\":120,\"kills\":\"12-24\",\"yourCs\":84},{\"minute\":11,\"itemValueLead\":140,\"kills\":\"14-28\",\"yourCs\":98},{\"minute\":12,\"itemValueLead\":160,\"kills\":\"16-32\",\"yourCs\":112},{\"minute\":14,\"itemValueLead\":180,\"kills\":\"18-36\",\"yourCs\":126},{\"minute\":15,\"itemValueLead\":200,\"kills\":\"20-40\",\"yourCs\":140},{\"minute\":17,\"itemValueLead\":220,\"kills\":\"22-44\",\"yourCs\":154}]}"
+  },
+  {
+   "tool": "league.match",
+   "args": {
+    "machines": [
+     "playing",
+     "closed"
+    ],
+    "gameId": 9
+   },
+   "error": "No game 9 is kept. league.history lists them."
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": []
+   },
+   "text": "{\"state\":\"no machine has reported League of Legends yet\",\"hint\":\"The Daedalus agent reads the client once it is open on a machine.\"}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "lobby"
+    ]
+   },
+   "text": "{\"state\":\"in a lobby\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[{\"queue\":\"Solo/Duo\",\"rank\":\"GOLD II 41 LP\",\"wins\":30,\"losses\":28},{\"queue\":\"Flex\",\"rank\":\"unranked\",\"wins\":0,\"losses\":0},{\"queue\":\"TFT\",\"rank\":\"MASTER  120 LP\",\"wins\":5,\"losses\":2},{\"queue\":\"TFT Double Up\",\"rank\":\"unranked\",\"wins\":1,\"losses\":0}]},\"queue\":{\"name\":\"Ranked Solo/Duo\",\"waitedSecs\":31.5,\"usualSecs\":90},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":{\"ageSecs\":32,\"size\":\"2560x1440\"}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "queue"
+    ]
+   },
+   "text": "{\"state\":\"in queue\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[]},\"queue\":{\"name\":null,\"waitedSecs\":null,\"usualSecs\":null},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "check"
+    ]
+   },
+   "text": "{\"state\":\"match found\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"queue\":{\"name\":\"Queue 3100\",\"waitedSecs\":null,\"usualSecs\":null},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "select"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"phase\":\"BAN_PICK\",\"secondsLeft\":25,\"yourTurn\":\"pick\",\"yourTeam\":[{\"role\":\"top\",\"champion\":\"Lux\",\"type\":\"mage/support\"},{\"you\":true,\"role\":\"middle\",\"champion\":\"Ahri\",\"type\":\"mage/assassin\",\"hovering\":true},{\"role\":null,\"champion\":null},{\"role\":\"bottom\",\"champion\":\"#555\",\"type\":null}],\"theirTeam\":[{\"role\":null,\"champion\":\"Jinx\",\"type\":\"marksman\"},{\"role\":null,\"champion\":null}],\"bans\":{\"yours\":[\"#64\",\"#7\"],\"theirs\":[]},\"yourChampions\":[{\"champion\":\"Ahri\",\"mastery\":10,\"points\":250000,\"lastPlayedDaysAgo\":2,\"kept\":\"0W 5L, 7.89 KDA\"},{\"champion\":\"Lux\",\"mastery\":7,\"points\":120000,\"lastPlayedDaysAgo\":3,\"kept\":\"4W 0L, 6.00 KDA\"},{\"champion\":\"#64\",\"mastery\":2,\"points\":120000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#900\",\"mastery\":1,\"points\":1000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#901\",\"mastery\":1,\"points\":990,\"lastPlayedDaysAgo\":null},{\"champion\":\"#902\",\"mastery\":1,\"points\":980,\"lastPlayedDaysAgo\":null},{\"champion\":\"#903\",\"mastery\":1,\"points\":970,\"lastPlayedDaysAgo\":null},{\"champion\":\"#904\",\"mastery\":1,\"points\":960,\"lastPlayedDaysAgo\":null},{\"champion\":\"#905\",\"mastery\":1,\"points\":950,\"lastPlayedDaysAgo\":null},{\"champion\":\"#906\",\"mastery\":1,\"points\":940,\"lastPlayedDaysAgo\":null},{\"champion\":\"#907\",\"mastery\":1,\"points\":930,\"lastPlayedDaysAgo\":null},{\"champion\":\"#908\",\"mastery\":1,\"points\":920,\"lastPlayedDaysAgo\":null},{\"champion\":\"#909\",\"mastery\":1,\"points\":910,\"lastPlayedDaysAgo\":null},{\"champion\":\"#910\",\"mastery\":1,\"points\":900,\"lastPlayedDaysAgo\":null},{\"champion\":\"#911\",\"mastery\":1,\"points\":890,\"lastPlayedDaysAgo\":null}]}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "empty"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"state\":\"champion select\",\"hint\":\"Not in champion select.\"}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "odd"
+    ]
+   },
+   "text": "{\"state\":\"Patching\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "nophase"
+    ]
+   },
+   "text": "{\"state\":\"running\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "shut"
+    ]
+   },
+   "text": "{\"state\":\"the client is closed\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[{\"queue\":\"Solo/Duo\",\"rank\":\"GOLD II 41 LP\",\"wins\":30,\"losses\":28},{\"queue\":\"Flex\",\"rank\":\"unranked\",\"wins\":0,\"losses\":0},{\"queue\":\"TFT\",\"rank\":\"MASTER  120 LP\",\"wins\":5,\"losses\":2},{\"queue\":\"TFT Double Up\",\"rank\":\"unranked\",\"wins\":1,\"losses\":0}]},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "closed"
+    ]
+   },
+   "text": "{\"state\":\"the client is closed\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":{\"games\":20,\"record\":\"12W 8L\",\"kda\":\"6.95\",\"csPerMin\":6.7,\"mostPlayed\":[{\"champion\":\"Jinx\",\"games\":4,\"wins\":4,\"kda\":\"8.33\"},{\"champion\":\"Ahri\",\"games\":4,\"wins\":0,\"kda\":\"6.56\"},{\"champion\":\"—\",\"games\":4,\"wins\":0,\"kda\":\"6.45\"},{\"champion\":\"Lux\",\"games\":3,\"wins\":3,\"kda\":\"10.75\"},{\"champion\":\"—\",\"games\":3,\"wins\":3,\"kda\":\"3.50\"}]},\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "games",
+    "machines": [
+     "shut",
+     "select"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"phase\":\"BAN_PICK\",\"secondsLeft\":25,\"yourTurn\":\"pick\",\"yourTeam\":[{\"role\":\"top\",\"champion\":\"Lux\",\"type\":\"mage/support\"},{\"you\":true,\"role\":\"middle\",\"champion\":\"Ahri\",\"type\":\"mage/assassin\",\"hovering\":true},{\"role\":null,\"champion\":null},{\"role\":\"bottom\",\"champion\":\"#555\",\"type\":null}],\"theirTeam\":[{\"role\":null,\"champion\":\"Jinx\",\"type\":\"marksman\"},{\"role\":null,\"champion\":null}],\"bans\":{\"yours\":[\"#64\",\"#7\"],\"theirs\":[]},\"yourChampions\":[{\"champion\":\"Ahri\",\"mastery\":10,\"points\":250000,\"lastPlayedDaysAgo\":2,\"kept\":\"0W 5L, 7.89 KDA\"},{\"champion\":\"Lux\",\"mastery\":7,\"points\":120000,\"lastPlayedDaysAgo\":3,\"kept\":\"4W 0L, 6.00 KDA\"},{\"champion\":\"#64\",\"mastery\":2,\"points\":120000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#900\",\"mastery\":1,\"points\":1000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#901\",\"mastery\":1,\"points\":990,\"lastPlayedDaysAgo\":null},{\"champion\":\"#902\",\"mastery\":1,\"points\":980,\"lastPlayedDaysAgo\":null},{\"champion\":\"#903\",\"mastery\":1,\"points\":970,\"lastPlayedDaysAgo\":null},{\"champion\":\"#904\",\"mastery\":1,\"points\":960,\"lastPlayedDaysAgo\":null},{\"champion\":\"#905\",\"mastery\":1,\"points\":950,\"lastPlayedDaysAgo\":null},{\"champion\":\"#906\",\"mastery\":1,\"points\":940,\"lastPlayedDaysAgo\":null},{\"champion\":\"#907\",\"mastery\":1,\"points\":930,\"lastPlayedDaysAgo\":null},{\"champion\":\"#908\",\"mastery\":1,\"points\":920,\"lastPlayedDaysAgo\":null},{\"champion\":\"#909\",\"mastery\":1,\"points\":910,\"lastPlayedDaysAgo\":null},{\"champion\":\"#910\",\"mastery\":1,\"points\":900,\"lastPlayedDaysAgo\":null},{\"champion\":\"#911\",\"mastery\":1,\"points\":890,\"lastPlayedDaysAgo\":null}]}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": []
+   },
+   "text": "{\"state\":\"no machine has reported League of Legends yet\",\"hint\":\"The Daedalus agent reads the client once it is open on a machine.\"}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "lobby"
+    ]
+   },
+   "text": "{\"state\":\"in a lobby\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[{\"queue\":\"Solo/Duo\",\"rank\":\"GOLD II 41 LP\",\"wins\":30,\"losses\":28},{\"queue\":\"Flex\",\"rank\":\"unranked\",\"wins\":0,\"losses\":0},{\"queue\":\"TFT\",\"rank\":\"MASTER  120 LP\",\"wins\":5,\"losses\":2},{\"queue\":\"TFT Double Up\",\"rank\":\"unranked\",\"wins\":1,\"losses\":0}]},\"queue\":{\"name\":\"Ranked Solo/Duo\",\"waitedSecs\":31.5,\"usualSecs\":90},\"form\":null,\"picture\":{\"ageSecs\":32,\"size\":\"2560x1440\"}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "queue"
+    ]
+   },
+   "text": "{\"state\":\"in queue\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[]},\"queue\":{\"name\":null,\"waitedSecs\":null,\"usualSecs\":null},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "check"
+    ]
+   },
+   "text": "{\"state\":\"match found\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"queue\":{\"name\":\"Queue 3100\",\"waitedSecs\":null,\"usualSecs\":null},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "select"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"phase\":\"BAN_PICK\",\"secondsLeft\":25,\"yourTurn\":\"pick\",\"yourTeam\":[{\"role\":\"top\",\"champion\":\"Lux\",\"type\":\"mage/support\"},{\"you\":true,\"role\":\"middle\",\"champion\":\"Ahri\",\"type\":\"mage/assassin\",\"hovering\":true},{\"role\":null,\"champion\":null},{\"role\":\"bottom\",\"champion\":\"#555\",\"type\":null}],\"theirTeam\":[{\"role\":null,\"champion\":\"Jinx\",\"type\":\"marksman\"},{\"role\":null,\"champion\":null}],\"bans\":{\"yours\":[\"#64\",\"#7\"],\"theirs\":[]},\"yourChampions\":[{\"champion\":\"Ahri\",\"mastery\":10,\"points\":250000,\"lastPlayedDaysAgo\":2},{\"champion\":\"Lux\",\"mastery\":7,\"points\":120000,\"lastPlayedDaysAgo\":3},{\"champion\":\"#64\",\"mastery\":2,\"points\":120000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#900\",\"mastery\":1,\"points\":1000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#901\",\"mastery\":1,\"points\":990,\"lastPlayedDaysAgo\":null},{\"champion\":\"#902\",\"mastery\":1,\"points\":980,\"lastPlayedDaysAgo\":null},{\"champion\":\"#903\",\"mastery\":1,\"points\":970,\"lastPlayedDaysAgo\":null},{\"champion\":\"#904\",\"mastery\":1,\"points\":960,\"lastPlayedDaysAgo\":null},{\"champion\":\"#905\",\"mastery\":1,\"points\":950,\"lastPlayedDaysAgo\":null},{\"champion\":\"#906\",\"mastery\":1,\"points\":940,\"lastPlayedDaysAgo\":null},{\"champion\":\"#907\",\"mastery\":1,\"points\":930,\"lastPlayedDaysAgo\":null},{\"champion\":\"#908\",\"mastery\":1,\"points\":920,\"lastPlayedDaysAgo\":null},{\"champion\":\"#909\",\"mastery\":1,\"points\":910,\"lastPlayedDaysAgo\":null},{\"champion\":\"#910\",\"mastery\":1,\"points\":900,\"lastPlayedDaysAgo\":null},{\"champion\":\"#911\",\"mastery\":1,\"points\":890,\"lastPlayedDaysAgo\":null}]}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "empty"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"state\":\"champion select\",\"hint\":\"Not in champion select.\"}}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "odd"
+    ]
+   },
+   "text": "{\"state\":\"Patching\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "nophase"
+    ]
+   },
+   "text": "{\"state\":\"running\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "shut"
+    ]
+   },
+   "text": "{\"state\":\"the client is closed\",\"patch\":\"16.24\",\"account\":{\"riotId\":\"Sol#EUW\",\"level\":312,\"region\":\"EUW\",\"ranked\":[{\"queue\":\"Solo/Duo\",\"rank\":\"GOLD II 41 LP\",\"wins\":30,\"losses\":28},{\"queue\":\"Flex\",\"rank\":\"unranked\",\"wins\":0,\"losses\":0},{\"queue\":\"TFT\",\"rank\":\"MASTER  120 LP\",\"wins\":5,\"losses\":2},{\"queue\":\"TFT Double Up\",\"rank\":\"unranked\",\"wins\":1,\"losses\":0}]},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "closed"
+    ]
+   },
+   "text": "{\"state\":\"the client is closed\",\"patch\":null,\"account\":{\"riotId\":\"?#\",\"level\":null,\"region\":null,\"ranked\":[]},\"form\":null,\"picture\":null}"
+  },
+  {
+   "tool": "league.now",
+   "args": {
+    "set": "unfinished",
+    "machines": [
+     "shut",
+     "select"
+    ]
+   },
+   "text": "{\"state\":\"champion select\",\"draft\":{\"phase\":\"BAN_PICK\",\"secondsLeft\":25,\"yourTurn\":\"pick\",\"yourTeam\":[{\"role\":\"top\",\"champion\":\"Lux\",\"type\":\"mage/support\"},{\"you\":true,\"role\":\"middle\",\"champion\":\"Ahri\",\"type\":\"mage/assassin\",\"hovering\":true},{\"role\":null,\"champion\":null},{\"role\":\"bottom\",\"champion\":\"#555\",\"type\":null}],\"theirTeam\":[{\"role\":null,\"champion\":\"Jinx\",\"type\":\"marksman\"},{\"role\":null,\"champion\":null}],\"bans\":{\"yours\":[\"#64\",\"#7\"],\"theirs\":[]},\"yourChampions\":[{\"champion\":\"Ahri\",\"mastery\":10,\"points\":250000,\"lastPlayedDaysAgo\":2},{\"champion\":\"Lux\",\"mastery\":7,\"points\":120000,\"lastPlayedDaysAgo\":3},{\"champion\":\"#64\",\"mastery\":2,\"points\":120000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#900\",\"mastery\":1,\"points\":1000,\"lastPlayedDaysAgo\":null},{\"champion\":\"#901\",\"mastery\":1,\"points\":990,\"lastPlayedDaysAgo\":null},{\"champion\":\"#902\",\"mastery\":1,\"points\":980,\"lastPlayedDaysAgo\":null},{\"champion\":\"#903\",\"mastery\":1,\"points\":970,\"lastPlayedDaysAgo\":null},{\"champion\":\"#904\",\"mastery\":1,\"points\":960,\"lastPlayedDaysAgo\":null},{\"champion\":\"#905\",\"mastery\":1,\"points\":950,\"lastPlayedDaysAgo\":null},{\"champion\":\"#906\",\"mastery\":1,\"points\":940,\"lastPlayedDaysAgo\":null},{\"champion\":\"#907\",\"mastery\":1,\"points\":930,\"lastPlayedDaysAgo\":null},{\"champion\":\"#908\",\"mastery\":1,\"points\":920,\"lastPlayedDaysAgo\":null},{\"champion\":\"#909\",\"mastery\":1,\"points\":910,\"lastPlayedDaysAgo\":null},{\"champion\":\"#910\",\"mastery\":1,\"points\":900,\"lastPlayedDaysAgo\":null},{\"champion\":\"#911\",\"mastery\":1,\"points\":890,\"lastPlayedDaysAgo\":null}]}}"
+  }
+ ]
+}

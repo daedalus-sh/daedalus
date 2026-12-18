@@ -384,6 +384,16 @@ fn timestamp(field: &Option<String>) -> Result<Option<String>, OpError> {
 }
 
 fn league_games(reader: &mut Reader) -> Reply {
+    league_games_limit(reader, GAMES_LISTED)
+}
+
+/// `readGames(limit)` (read.ts): the MCP tools read 200 where the tab reads 50.
+#[allow(dead_code)] // league.now, next commit
+pub(super) async fn league_games_up_to(limit: usize) -> Reply {
+    with_reader(move |r| league_games_limit(r, limit)).await
+}
+
+fn league_games_limit(reader: &mut Reader, limit: usize) -> Reply {
     struct Row {
         at: i64,
         game_id: J,
@@ -492,7 +502,7 @@ fn league_games(reader: &mut Reader) -> Reply {
         }
     }
     games.sort_by_key(|g| std::cmp::Reverse(g.at));
-    games.truncate(GAMES_LISTED);
+    games.truncate(limit);
     let key = |k: &str| (s16(k), J::Null);
     let text = |s: &Option<String>| s.as_deref().map_or(J::Null, |s| J::Str(s16(s)));
     let list = games

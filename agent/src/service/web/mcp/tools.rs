@@ -23,6 +23,8 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("health", super::ops::health),
     ("health.storage", super::ops::storage),
     ("jobs.status", super::ops::jobs),
+    ("league.history", super::league::history),
+    ("league.match", super::league::game),
     ("provider.always_on", provider_always_on),
     ("provider.install", provider_install),
     ("provider.power", provider_power),
@@ -55,7 +57,7 @@ fn or_null(v: Option<&J>) -> J {
     }
 }
 /// An operation's value, read as JavaScript reads it.
-async fn value(ctx: &Context, id: &str, input: serde_json::Value) -> Result<J, OpError> {
+pub(super) async fn value(ctx: &Context, id: &str, input: serde_json::Value) -> Result<J, OpError> {
     let handler = operations::handler(id).ok_or(OpError::Failed)?;
     let raw = handler(ctx, input).await?;
     reports::parse(raw.get()).ok_or(OpError::Failed)
@@ -122,7 +124,7 @@ fn changelog_of(container: &str, n: &J) -> J {
 // ── the game tools (host/mcp/aoe.ts, core/aoe/assist.ts) ────────────────────
 
 /// `reply(data)` in `aoe.ts` and `league.ts`: compact JSON, one text block.
-fn compact(data: &J) -> Outcome {
+pub(super) fn compact(data: &J) -> Outcome {
     Outcome {
         content: vec![super::Content::Text(reports::stringify(Some(data)))],
         error: false,

@@ -10,6 +10,7 @@ use super::super::reports::{number, parse, stringify, J};
 use super::{vendor, Latest, Screen};
 
 mod game;
+pub(in crate::service::web) mod mcp;
 use daedalus_queries::release::wire::VendorQuery;
 use daedalus_store::history::read::{Field, Reader};
 use daedalus_store::history::Table;
