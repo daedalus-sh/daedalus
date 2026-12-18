@@ -9,13 +9,14 @@
     "pnpm": ">=11"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/module-pages.mjs && vite dev",
     "build": "node scripts/build.mjs",
     "start": "node server.mjs",
     "preview": "vite preview",
     "generate-routes": "tsr generate",
-    "typecheck": "tsr generate && tsc --noEmit",
-    "test": "vitest run",
+    "pages": "node scripts/module-pages.mjs",
+    "typecheck": "node scripts/module-pages.mjs && tsr generate && tsc --noEmit",
+    "test": "node scripts/module-pages.mjs && vitest run",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "db:generate": "drizzle-kit generate",

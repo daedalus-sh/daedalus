@@ -1,18 +1,18 @@
-import { LogBoard } from '../../../components/logs'
-import { Changelog } from '../../../components/release-notes'
-import { compareOf, Open, ServiceHead, verdictOf } from '../../../components/service-head'
-import { CAPTION, FOOT, NOTE } from '../../../components/tokens'
-import { Board, BoardGrid, Facts, Measures } from '../../../components/viz'
-import { num } from '../../../lib/format'
-import type { HealthData } from '../data'
-import { gapTitle, VersionAside } from './shared'
+import { LogBoard } from '@daedalus/ui/components/logs'
+import { Changelog } from '@daedalus/ui/components/release-notes'
+import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
+import { CAPTION, FOOT, NOTE } from '@daedalus/ui/components/tokens'
+import { Board, BoardGrid, Facts, Measures } from '@daedalus/ui/components/viz'
+import { num } from '@daedalus/ui/lib/format'
+import type { HealthData } from '@daedalus/ui/modules/health/data'
+import { gapTitle, VersionAside } from '@daedalus/ui/modules/health/view/shared'
 
 // Health › Pantry: Grocy — stock past its date, and the chores and tasks lists —
 // and the MCP server that lets a model read and write the same stock.
 
 type Pantry = Extract<HealthData, { tab: 'pantry' }>
 
-export function PantryView({ data: d }: { data: Pantry }) {
+export default function PantryView({ data: d }: { data: Pantry }) {
   const alarm = (d.overdue ?? 0) + (d.expired ?? 0)
   const listsEmpty = d.chores.total === 0 && d.tasks.total === 0
 

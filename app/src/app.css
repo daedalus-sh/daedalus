@@ -44,6 +44,8 @@
 @source "./components";
 @source "./lib";
 @source "./modules";
+/* The module pages, gathered before the build (scripts/module-pages.mjs). */
+@source "./module-pages";
 
 /* The dark theme is an explicit attribute, never `prefers-color-scheme`.
    The scheme is resolved onto `data-theme` in one place — by the server from

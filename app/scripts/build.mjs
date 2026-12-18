@@ -28,6 +28,8 @@ for (const [name, value] of Object.entries(IDENTITY_CANARY)) {
 }
 
 for (const [cmd, args] of [
+  // The module pages first (scripts/module-pages.mjs): a no-op in an image build.
+  [process.execPath, ['scripts/module-pages.mjs']],
   ['node_modules/.bin/vite', ['build']],
   [process.execPath, ['scripts/check-build.mjs']],
 ]) {

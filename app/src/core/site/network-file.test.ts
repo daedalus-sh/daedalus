@@ -5,10 +5,10 @@ import { body, INVALID, MEMBER, plan, render, UNREADABLE, words } from './networ
 // The same fixtures as agent/controller-core/src/apply/network.rs: the two
 // sides must word and render a network edit identically.
 const FILE =
-  '{"managedBy":"daedalus","version":1,\n  "allocations": {\n    "a": {\n      "subnet": "10.0.0.0/24"\n    }\n  },\n  "exits": {\n    "gluetun": {\n      "keyExpiry": "2027-04-03",\n      "reminderDates": [\n        "2027-03-04"\n      ],\n      "vault": "downloads"\n    }\n  },\n  "overrides": {}\n}\n'
+  '{"managedBy":"daedalus","version":1,\n  "allocations": {\n    "a": {\n      "subnet": "10.0.0.0/24"\n    }\n  },\n  "exits": {\n    "gluetun": {\n      "keyExpiry": "2027-04-03",\n      "reminderDates": [\n        "2027-03-04"\n      ],\n      "vault": "vpn-main"\n    }\n  },\n  "overrides": {}\n}\n'
 
 const gluetun = () => ({
-  gluetun: { keyExpiry: '2027-04-03', reminderDates: ['2027-03-04'], vault: 'downloads' },
+  gluetun: { keyExpiry: '2027-04-03', reminderDates: ['2027-03-04'], vault: 'vpn-main' },
 })
 const read = { kind: 'read', text: FILE } as const
 
@@ -74,7 +74,7 @@ const facts: Facts = {
 }
 
 describe('a network edit', () => {
-  const base = { exits: { ...gluetun(), 'gluetun-argus': { vault: 'argus-vpn' } }, overrides: {} }
+  const base = { exits: { ...gluetun(), 'gluetun-argus': { vault: 'vpn-second' } }, overrides: {} }
 
   it('moves a run only to an exit its module allows, and back', () => {
     const moved = applyEdit(base, { kind: 'run', id: 'sonarr', exit: 'gluetun-argus' }, facts)
@@ -112,7 +112,7 @@ describe('a network edit', () => {
       vault: 'test-vpn',
     })
     expect(() => applyEdit(added, add, facts)).toThrow(/exists/)
-    expect(() => applyEdit(base, { ...add, vault: 'downloads' }, facts)).toThrow(/already uses/)
+    expect(() => applyEdit(base, { ...add, vault: 'vpn-main' }, facts)).toThrow(/already uses/)
     expect(() => applyEdit(base, { ...add, keyExpiry: '2027-02-29' }, facts)).toThrow(/date/)
     expect(() => applyEdit(base, { ...add, reminderDates: ['2029-01-01'] }, facts)).toThrow()
     expect(applyEdit(added, { kind: 'removeExit', name: 'gluetun-test' }, facts).exits).toEqual(

@@ -65,10 +65,19 @@ export function defineLoader<const M extends ModuleManifest, D extends TabDataMa
  * The views record, checked against the manifest. Identity at runtime; the
  * point is the constraint, which makes a missing tab a compile error at the
  * one call site that names both.
+ *
+ * `pages` names the tabs a module draws with its own page instead
+ * (lib/modules/pages.ts, D19): those are left out of the record, and only
+ * those. components/modules/boards.tsx finds their views by file name.
  */
-export function defineViews<const M extends ModuleManifest, D extends TabDataMap<M>>(
+export function defineViews<
+  const M extends ModuleManifest,
+  D extends TabDataMap<M>,
+  const P extends TabId<M> = never,
+>(
   _manifest: M,
-  views: TabViews<M, D>,
-): TabViews<M, D> {
+  views: Omit<TabViews<M, D>, P>,
+  _pages: readonly P[] = [],
+): Omit<TabViews<M, D>, P> {
   return views
 }

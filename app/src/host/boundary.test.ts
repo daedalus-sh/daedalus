@@ -72,6 +72,8 @@ const isClient = (f: string) =>
   f.startsWith('src/components/') ||
   (f.startsWith('src/routes/') && !/^src\/routes\/api\./.test(f)) ||
   /^src\/modules\/[^/]+\/view\//.test(f) ||
+  // A module's own page (lib/modules/pages.ts): browser code, like a view.
+  f.startsWith('src/module-pages/') ||
   /^src\/modules\/[^/]+\/(manifest|releases)\.ts$/.test(f)
 
 /** A dashboard module's files, which reach the machine only through their `Ctx`. */
@@ -129,8 +131,10 @@ for (const f of files) {
 
 /** Extensionless relative imports, resolved the way Vite's resolver does. */
 function resolveSpec(from: string, spec: string): string | null {
-  if (!spec.startsWith('.')) return null
-  const base = resolve(dirname(from), spec)
+  // @daedalus/ui/*, the name a module page reaches the shell by (tsconfig.json).
+  const shell = spec.startsWith('@daedalus/ui/') ? join(SRC, spec.slice(13)) : null
+  if (shell === null && !spec.startsWith('.')) return null
+  const base = shell ?? resolve(dirname(from), spec)
   for (const c of [
     base,
     `${base}.ts`,

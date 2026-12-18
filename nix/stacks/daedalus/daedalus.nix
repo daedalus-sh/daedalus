@@ -157,17 +157,45 @@ let
     ".output"
     "dist"
     "src/routeTree.gen.ts"
+    "src/module-pages"
   ];
+  appContext = lib.fileset.toSource {
+    root = ../../..;
+    fileset = lib.fileset.unions (
+      runtimeFiles ++ [ (lib.fileset.difference ../../../app (lib.fileset.unions appJunk)) ]
+    );
+  };
+
+  # A module's own page lives with its module (D19, wave 6.6.3): the engine's
+  # in nix/modules/<id>/page/ (or nix/stacks/<id>/page/), the host's in its
+  # config's modules/<id>/page/ (fleet.daedalus.modulePages, from lib.mkHost).
+  # The UI is built with the pages of the modules this box has, so each is
+  # copied into the context at app/src/module-pages/<id>/; with none, the
+  # context is the engine's files alone.
+  pagesUnder =
+    root:
+    lib.mapAttrs (id: _: root + "/${id}/page") (
+      lib.filterAttrs (id: kind: kind == "directory" && builtins.pathExists (root + "/${id}/page")) (
+        builtins.readDir root
+      )
+    );
+  modulePages =
+    pagesUnder ../../modules // pagesUnder ../../stacks // config.fleet.daedalus.modulePages;
+  imageContext =
+    if modulePages == { } then
+      appContext
+    else
+      pkgs.runCommand "daedalus-image-context" { } ''
+        ${pkgs.bash}/bin/bash ${./host/image-context.sh} ${appContext} "$out" ${
+          lib.escapeShellArgs (lib.mapAttrsToList (id: dir: "${id}=${dir}") modulePages)
+        }
+      '';
+
   npmMirror = config.fleet.builder.npmMirrorHost;
   localImage = mkLocalImage {
     name = "app-daedalus";
     tagPrefix = appVersion;
-    contextDir = lib.fileset.toSource {
-      root = ../../..;
-      fileset = lib.fileset.unions (
-        runtimeFiles ++ [ (lib.fileset.difference ../../../app (lib.fileset.unions appJunk)) ]
-      );
-    };
+    contextDir = imageContext;
     file = "Dockerfile";
     # The install goes through the mirror the box publishes, the same one the
     # dev container and the app builds use. It is served by the reverse proxy
@@ -248,6 +276,18 @@ in
       which names no commit. The engine's own components that carry no
       release of their own (the service adapter, `daedalus-edge`) are
       compared as this commit on the engine's `main`.
+    '';
+  };
+
+  options.fleet.daedalus.modulePages = lib.mkOption {
+    type = lib.types.attrsOf lib.types.path;
+    default = { };
+    internal = true;
+    description = ''
+      The host's own modules' pages by module id: each module's `page/`
+      folder in the config repo (D19). Set by `lib.mkHost` from the modules
+      it discovers; the engine's own pages are found beside its modules. A
+      `local` image is built with both (app/scripts/module-pages.mjs).
     '';
   };
 

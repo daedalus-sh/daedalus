@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 // only needs Vite's resolver so the codebase's extensionless relative imports
 // keep working.
 export default defineConfig({
+  // @daedalus/ui/*, the name a module page imports the shell by (tsconfig.json).
+  resolve: { tsconfigPaths: true },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',

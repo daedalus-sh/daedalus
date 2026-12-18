@@ -171,14 +171,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const FILE: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"allocations\": {\n    \"a\": {\n      \"subnet\": \"10.0.0.0/24\"\n    }\n  },\n  \"exits\": {\n    \"gluetun\": {\n      \"keyExpiry\": \"2027-04-03\",\n      \"reminderDates\": [\n        \"2027-03-04\"\n      ],\n      \"vault\": \"downloads\"\n    }\n  },\n  \"overrides\": {}\n}\n";
+    const FILE: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"allocations\": {\n    \"a\": {\n      \"subnet\": \"10.0.0.0/24\"\n    }\n  },\n  \"exits\": {\n    \"gluetun\": {\n      \"keyExpiry\": \"2027-04-03\",\n      \"reminderDates\": [\n        \"2027-03-04\"\n      ],\n      \"vault\": \"vpn-main\"\n    }\n  },\n  \"overrides\": {}\n}\n";
 
     fn draft(exits: Value, overrides: Value) -> Value {
         json!({"identity": {}, MEMBER: {"exits": exits, "overrides": overrides}})
     }
 
     fn gluetun() -> Value {
-        json!({"gluetun": {"keyExpiry": "2027-04-03", "reminderDates": ["2027-03-04"], "vault": "downloads"}})
+        json!({"gluetun": {"keyExpiry": "2027-04-03", "reminderDates": ["2027-03-04"], "vault": "vpn-main"}})
     }
 
     #[test]

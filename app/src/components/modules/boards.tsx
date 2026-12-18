@@ -1,6 +1,7 @@
 import { type ComponentType, type LazyExoticComponent, lazy, type ReactNode, Suspense } from 'react'
 import { cn } from '../../lib/cn'
 import { nixModulesOf } from '../../lib/modules/manifest'
+import { pageKey, pagesByTab } from '../../lib/modules/pages'
 import { moduleById } from '../../lib/modules/registry'
 import { ServiceSettingsButton } from '../service-settings'
 import { MONO } from '../tokens'
@@ -32,10 +33,31 @@ const LOADERS = import.meta.glob<ViewsRecord>('../../modules/*/view/index.tsx', 
 
 type TabProps = { tab: string; data: { tab: string } }
 
-/** One lazy component per module, made once: a fresh one per render would remount it. */
+// The tabs a module draws with its own page (lib/modules/pages.ts), one lazy
+// chunk per tab. Found by file name, so a tab here never loads its category's
+// views, and a build whose modules bring no page finds none.
+const PAGES = pagesByTab(
+  import.meta.glob<ComponentType<{ data: unknown }>>('../../module-pages/*/*.page.tsx', {
+    import: 'default',
+  }),
+)
+
+/** One lazy component per module, and per module page, made once: a fresh one per render would remount it. */
 const LAZY = new Map<string, LazyExoticComponent<ComponentType<TabProps>>>()
 
-function moduleView(kind: string): LazyExoticComponent<ComponentType<TabProps>> {
+function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentType<TabProps>> {
+  const page = PAGES.get(pageKey(kind, tab))
+  if (page !== undefined) {
+    const key = `page:${pageKey(kind, tab)}`
+    const made = LAZY.get(key)
+    if (made !== undefined) return made
+    const view = lazy(async () => {
+      const View = await page.load()
+      return { default: ({ data }: TabProps) => <View data={data} /> }
+    })
+    LAZY.set(key, view)
+    return view
+  }
   const made = LAZY.get(kind)
   if (made !== undefined) return made
   const load = LOADERS[`../../modules/${kind}/view/index.tsx`]
@@ -70,7 +92,7 @@ export function ModuleBoards({
   fallback: ReactNode
 }) {
   if (payload.off === true) return <OffPanel module={payload.kind} tab={payload.data.tab} />
-  const View = moduleView(payload.kind)
+  const View = moduleView(payload.kind, payload.data.tab)
   return (
     <Suspense fallback={fallback}>
       <View tab={payload.data.tab} data={payload.data} />

@@ -15,6 +15,10 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
+    /* A module's page (src/module-pages/, gathered from its module's page/
+       folder) reaches the shell through this name, never a relative path: the
+       page is written beside its module, not here. */
+    "paths": { "@daedalus/ui/*": ["./src/*"] },
 
     /* Linting */
     "skipLibCheck": true,

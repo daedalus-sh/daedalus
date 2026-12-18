@@ -65,6 +65,10 @@ lib.nixosSystem {
       networking.hostName = hostName;
       system.configurationRevision = revision;
       fleet.daedalus.engineRevision = engine.rev or null;
+      # Each private module's own page (D19), built into a `local` image.
+      fleet.daedalus.modulePages = lib.mapAttrs (_: entry: entry.dir + "/page") (
+        lib.filterAttrs (_: entry: builtins.pathExists (entry.dir + "/page")) private.catalog
+      );
     }
   ]
   ++ private.imports
