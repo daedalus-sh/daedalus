@@ -71,6 +71,10 @@ let
     vars =
       operatorHomeVars
       // commitVars
+      // lib.optionalAttrs (config.fleet.daedalus.maintenanceUpdater == "rust") {
+        UPDATE_KIND = "claude-code";
+        MAINTENANCE_MODE = if config.fleet.daedalus.claudeCheckOnly then "check" else "update";
+      }
       // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
@@ -82,8 +86,16 @@ let
     files = [
       ./host/lib.sh
       ./host/update-trace.sh
-      ./host/claude-code-update.sh
-    ];
+    ]
+    ++ (
+      if config.fleet.daedalus.maintenanceUpdater == "rust" then
+        [
+          ./host/maintenance-run.sh
+          ./host/claude-run.sh
+        ]
+      else
+        [ ./host/claude-code-update.sh ]
+    );
   };
 
   pinReaper = mkUpdateReaper {

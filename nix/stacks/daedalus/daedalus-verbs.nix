@@ -154,7 +154,9 @@ in
           description = "Restart the box on daedalus's behalf";
           serviceConfig = {
             Type = "oneshot";
-            ExecStart = "${powerScript}/bin/daedalus-power";
+            ExecStart =
+              "${powerScript}/bin/daedalus-power"
+              + lib.optionalString (config.fleet.daedalus.maintenanceUpdater == "rust") " --rust";
             # Three cheap checks and a queued reboot; a minute is already generous,
             # and a hung agent here should surface rather than sit on the rebuild
             # lock it holds until it exits.

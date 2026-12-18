@@ -38,6 +38,8 @@
           # The update units' comparison (updates-plan.nix) exists only with
           # the plan on.
           fleet.daedalus.updatesPlan = "compare";
+          fleet.daedalus.maintenanceUpdater = "rust";
+          fleet.daedalus.claudeCheckOnly = true;
           fileSystems.${config.fleet.builder.root} = {
             device = "rpool/daedalus-builds";
             fsType = "zfs";

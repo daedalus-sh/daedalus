@@ -78,6 +78,30 @@ in
     '';
   };
 
+  options.fleet.daedalus.claudeCheckOnly = lib.mkOption {
+    type = lib.types.bool;
+    default = false;
+    description = ''
+      Temporarily restrict the Rust Claude Code pin unit to comparing the
+      current pin with the published release. A differing release refuses
+      the run before fetching a manifest, changing Git or rebuilding.
+    '';
+  };
+
+  options.fleet.daedalus.maintenanceUpdater = lib.mkOption {
+    type = lib.types.enum [
+      "bash"
+      "rust"
+    ];
+    default = "bash";
+    description = ''
+      Executor for version updates, the Claude Code pin and planned
+      restarts. The Rust drivers keep the existing root units, status
+      files and rebuild locks. Change only between runs, after checking
+      for unfinished work in the root unit's maintenance journals.
+    '';
+  };
+
   options.fleet.daedalus.imageUpdater = lib.mkOption {
     type = lib.types.enum [
       "bash"
@@ -117,6 +141,20 @@ in
   };
 
   config = lib.mkMerge [
+    (lib.mkIf
+      (config.fleet.modules.daedalus.enable && config.fleet.daedalus.maintenanceUpdater == "rust")
+      {
+        systemd.tmpfiles.rules = [ "d ${verbsDir}/maintenance 0700 root root 30d" ];
+      }
+    )
+    (lib.mkIf config.fleet.daedalus.claudeCheckOnly {
+      assertions = [
+        {
+          assertion = config.fleet.daedalus.maintenanceUpdater == "rust";
+          message = "claudeCheckOnly needs maintenanceUpdater = rust to enforce verification-only runs.";
+        }
+      ];
+    })
     (lib.mkIf config.fleet.modules.daedalus.enable {
       systemd.services.daedalus-controller.environment.DAEDALUS_UPDATES_REQUIRE_STORE = lib.mkIf (
         config.fleet.daedalus.updatesQueue == "store"

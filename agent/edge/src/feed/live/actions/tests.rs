@@ -400,3 +400,84 @@ fn the_published_workflow_files_are_scanned_and_cost_no_request() {
     assert!(parse_files(br#"{"version": 2, "repos": []}"#).is_none());
     assert!(parse_files(br#"{"version": 1, "repos": [], "x": 1}"#).is_none());
 }
+
+#[test]
+fn stable_scope_survives_rotation_but_new_repo_account_or_permissions_force_reads() {
+    let r = rig();
+    r.live.actions().unwrap();
+    let warmed = r.live.actions().unwrap();
+    let before = r.github.count();
+    *r.slot.lock().unwrap() = file(|v| {
+        v["generation"] = 6.into();
+        let grant = &mut v["grants"][0];
+        grant["token"] = "rotated-fixture".into();
+        grant["expiresAt"] = (NOW + 7200).into();
+        grant["repositories"].as_array_mut().unwrap().reverse();
+    });
+    let rotated = r.live.actions().unwrap();
+    assert_eq!(r.github.count(), before);
+    assert_eq!(rotated.repos, warmed.repos);
+
+    fn changed_scope(edit: fn(&mut Value)) {
+        let r = rig();
+        r.live.actions().unwrap();
+        r.live.actions().unwrap();
+        let before = r.github.count();
+        *r.slot.lock().unwrap() = file(edit);
+        r.live.actions().unwrap();
+        let requests = r.github.asked.lock().unwrap();
+        let paths = &requests[before..];
+        assert!(paths.iter().any(|(p, _)| p == RUNS));
+        assert!(paths.iter().any(|(p, _)| p.contains("/jobs?")));
+        assert!(paths.iter().all(|(p, _)| p.starts_with("/repos/org/")));
+    }
+    changed_scope(|v| v["grants"][0]["repositories"][0]["id"] = 44.into());
+    changed_scope(|v| v["grants"][0]["accountId"] = 55.into());
+    changed_scope(|v| v["grants"][0]["installation"] = 66.into());
+    changed_scope(|v| v["grants"][0]["permissions"] = json!({"actions":"read"}));
+}
+
+#[test]
+fn incomplete_or_ambiguous_repository_identity_never_authorizes_a_cached_read() {
+    let kept = |edit: fn(&mut Value)| parse(&file(edit), NOW).unwrap().grants.len();
+    assert_eq!(
+        kept(|v| {
+            v["grants"][0].as_object_mut().unwrap().remove("accountId");
+        }),
+        1
+    );
+    assert_eq!(
+        kept(|v| v["grants"][0]["repositories"][1]["id"] = 1.into()),
+        1
+    );
+    assert_eq!(
+        kept(|v| v["grants"][0]["repositories"][1]["fullName"] = "ORG/app".into()),
+        1
+    );
+}
+
+#[test]
+fn recheck_the_complete_grant_after_the_last_input_including_expiry() {
+    fn changed(edit: fn(&mut Value)) {
+        let mut r = rig();
+        let slot = r.slot.clone();
+        r.live.actions.files = Box::new(move |_| {
+            *slot.lock().unwrap() = file(edit);
+            None
+        });
+        assert!(r.live.actions().is_err());
+    }
+    changed(|v| v["generation"] = 6.into());
+    changed(|v| v["grants"][0]["token"] = "rotated-fixture".into());
+    changed(|v| v["grants"][0]["expiresAt"] = (NOW + 7200).into());
+    changed(|v| v["grants"][0]["repositories"][0]["id"] = 99.into());
+    changed(|v| v["grants"][0]["permissions"] = json!({"actions":"read"}));
+    changed(|v| v["grants"] = json!([]));
+    let mut r = rig();
+    let clock = r.clock.clone();
+    r.live.actions.files = Box::new(move |_| {
+        clock.store(NOW + 3600 - MARGIN, SeqCst);
+        None
+    });
+    assert!(r.live.actions().is_err());
+}

@@ -71,6 +71,10 @@ let
       operatorHomeVars
       // commitVars
       // grafanaVars
+      // lib.optionalAttrs (config.fleet.daedalus.maintenanceUpdater == "rust") {
+        UPDATE_KIND = "version";
+        MAINTENANCE_MODE = "update";
+      }
       // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
@@ -85,8 +89,16 @@ let
       ./host/lib.sh
       ./host/grafana-lib.sh
       ./host/update-trace.sh
-      ./host/version-update.sh
-    ];
+    ]
+    ++ (
+      if config.fleet.daedalus.maintenanceUpdater == "rust" then
+        [
+          ./host/maintenance-run.sh
+          ./host/version-run.sh
+        ]
+      else
+        [ ./host/version-update.sh ]
+    );
   };
 
   # The status file's undertaker (host/update-reaper.sh), shared by every

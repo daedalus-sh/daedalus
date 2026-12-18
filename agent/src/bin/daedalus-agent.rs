@@ -59,6 +59,10 @@ fn main() {
             Ok(code) => std::process::exit(code),
             Err(e) => Err(e),
         },
+        #[cfg(feature = "controller")]
+        "maintenance-update" => daedalus_agent::controller::image_update::maintenance::run(rest),
+        #[cfg(feature = "controller")]
+        "planned-restart" => daedalus_agent::controller::image_update::restart::run(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

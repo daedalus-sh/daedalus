@@ -24,6 +24,8 @@
 //! waits for the controller to own these runs. With `UPDATES_TRACE` set the
 //! steps are written there too, the lines the bash verb writes, so 6.7.2's
 //! comparison keeps counting runs.
+pub mod maintenance;
+pub mod restart;
 use anyhow::{bail, Context, Result};
 use daedalus_updates::compare::{Header, Line};
 use daedalus_updates::image::ImageUpdate;

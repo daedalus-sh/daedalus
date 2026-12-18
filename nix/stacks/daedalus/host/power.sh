@@ -14,6 +14,16 @@
 
 set -euo pipefail
 
+case "${1-}" in
+--rust) exec daedalus-agent planned-restart "$0" "$LOCKFILE" ;;
+--quiet-restart)
+  quiet_begin reboot "daedalus reboot: planned restarts" 20
+  exit 0
+  ;;
+"") ;;
+*) exit 2 ;;
+esac
+
 # A reboot in the middle of a `nixos-rebuild switch` is the one way this button
 # can leave the box worse than it found it: the bootloader entry, the store
 # paths and the activation script land at different moments, so a switch cut in

@@ -24,9 +24,10 @@
 //!
 //! Answers are remembered per path as `ghRead` remembers them (`LIST_TTL`,
 //! `REFUSED_TTL`, `DONE_TTL`), but bound to the grant that read them: an
-//! entry is served only while the same installation holds the same
-//! repositories, so a narrowed or re-pointed grant never serves another's
-//! page. Jobs follow `readJobs`: every remembered one is free, then at most
+//! entry is served only for the same account, installation, repository
+//! IDs and names, and read permissions. A refreshed token can reuse those
+//! pages. A collection must still finish under the exact slot it started on.
+//! Jobs follow `readJobs`: every remembered one is free, then at most
 //! `FRESH_JOB_READS` fresh reads, live runs first, then failed, then newest.
 use super::{bounded, Failure, Live};
 use daedalus_queries::actions::{
@@ -37,10 +38,10 @@ use daedalus_queries::actions::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io::Read as _,
     path::Path,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -90,6 +91,8 @@ pub(super) struct Watched {
 #[serde(rename_all = "camelCase")]
 struct GrantRow {
     account: String,
+    #[serde(default)]
+    account_id: u64,
     installation: u64,
     repositories: Vec<RepoRow>,
     permissions: BTreeMap<String, String>,
@@ -103,27 +106,34 @@ struct RepoRow {
     full_name: String,
 }
 
-/// One usable grant: an installation's token on some repositories.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Grant {
-    pub(super) installation: u64,
-    /// Lower-cased `owner/name`, sorted.
-    pub(super) repos: Vec<String>,
-    pub(super) token: String,
+/// Only validated scope enters the page cache. Share it across paths
+/// without retaining a credential in any of the remembered answers.
+#[derive(PartialEq, Eq)]
+struct Scope {
+    account: String,
+    account_id: u64,
+    installation: u64,
+    repositories: BTreeMap<String, u64>,
+    permissions: BTreeMap<String, String>,
 }
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Grant {
+    scope: Arc<Scope>,
+    token: String,
+    expires_at: u64,
+}
+
 impl Grant {
-    /// What a remembered answer is bound to: the installation and the
-    /// repositories it reaches, never the token, which turns over hourly.
-    fn identity(&self) -> String {
-        format!("{}:{}", self.installation, self.repos.join(","))
-    }
     fn covers(&self, repo: &str) -> bool {
-        self.repos.binary_search(&repo.to_lowercase()).is_ok()
+        self.scope
+            .repositories
+            .contains_key(&repo.to_ascii_lowercase())
     }
 }
 
-/// The slot, read at one instant.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The slot, read at one instant. Never format a credential for diagnostics.
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Slot {
     pub(super) generation: u64,
     pub(super) watched: Vec<Watched>,
@@ -168,6 +178,7 @@ pub(super) fn parse(bytes: &[u8], now: u64) -> Option<Slot> {
                     .all(|(k, v)| ALLOWED.contains(&k.as_str()) && v == "read")
                 && token_ok(&g.token)
                 && g.expires_at > now.saturating_add(MARGIN)
+                && g.account_id > 0
                 && g.installation > 0
                 && !g.repositories.is_empty()
                 && g.repositories.iter().all(|r| {
@@ -178,19 +189,29 @@ pub(super) fn parse(bytes: &[u8], now: u64) -> Option<Slot> {
                             .is_some_and(|(o, _)| o.eq_ignore_ascii_case(&g.account))
                 })
         })
-        .map(|g| {
-            let mut repos: Vec<String> = g
-                .repositories
-                .iter()
-                .map(|r| r.full_name.to_lowercase())
-                .collect();
-            repos.sort();
-            repos.dedup();
-            Grant {
-                installation: g.installation,
-                repos,
-                token: g.token,
+        .filter_map(|g| {
+            let mut repositories = BTreeMap::new();
+            let mut ids = BTreeSet::new();
+            for r in g.repositories {
+                if !ids.insert(r.id)
+                    || repositories
+                        .insert(r.full_name.to_ascii_lowercase(), r.id)
+                        .is_some()
+                {
+                    return None;
+                }
             }
+            Some(Grant {
+                scope: Arc::new(Scope {
+                    account: g.account.to_ascii_lowercase(),
+                    account_id: g.account_id,
+                    installation: g.installation,
+                    repositories,
+                    permissions: g.permissions,
+                }),
+                token: g.token,
+                expires_at: g.expires_at,
+            })
         })
         .collect();
     Some(Slot {
@@ -235,7 +256,7 @@ type Source = Box<dyn Fn(u64) -> Option<Vec<u8>> + Send + Sync>;
 /// One remembered answer (`ghRead`'s slot).
 #[derive(Clone)]
 struct Remembered {
-    grant: String,
+    grant: Arc<Scope>,
     at: u64,
     ttl: u64,
     access: &'static str,
@@ -378,7 +399,7 @@ impl Live {
     fn remembered(&self, grant: &Grant, path: &str, now: u64) -> Option<Answer> {
         let memory = self.actions.memory.lock().ok()?;
         let hit = memory.0.get(path)?;
-        (hit.grant == grant.identity() && now >= hit.at && now - hit.at < hit.ttl).then(|| Answer {
+        (hit.grant == grant.scope && now >= hit.at && now - hit.at < hit.ttl).then(|| Answer {
             access: hit.access,
             value: hit.value.clone(),
         })
@@ -399,7 +420,7 @@ impl Live {
         map.insert(
             path.to_owned(),
             Remembered {
-                grant: grant.identity(),
+                grant: grant.scope.clone(),
                 at: now,
                 ttl,
                 access: answer.access,
@@ -459,7 +480,7 @@ impl Live {
         else {
             return Answer::of("unreachable");
         };
-        if !self.admit_actions(grant.installation, now) {
+        if !self.admit_actions(grant.scope.installation, now) {
             return Answer::of("budget");
         }
         let answered = match self
@@ -471,7 +492,7 @@ impl Live {
         };
         if let Some(seconds) = answered.pause {
             if let Ok(mut paused) = self.actions.paused.lock() {
-                let until = paused.entry(grant.installation).or_default();
+                let until = paused.entry(grant.scope.installation).or_default();
                 *until = (*until).max(now.saturating_add(seconds));
             }
         }
@@ -519,7 +540,7 @@ impl Live {
                         };
                         let binding = Binding {
                             repo: &w.full_name,
-                            installation: grant.installation,
+                            installation: grant.scope.installation,
                             generation: slot.generation,
                         };
                         let runs = self.read_actions(
@@ -554,7 +575,7 @@ impl Live {
             };
             let binding = Binding {
                 repo: &w.full_name,
-                installation: grant.installation,
+                installation: grant.scope.installation,
                 generation: slot.generation,
             };
             let rows = runs
@@ -599,7 +620,7 @@ impl Live {
                         let attempt = u32::try_from(run["attempt"].as_u64()?).ok()?;
                         let binding = Binding {
                             repo: &w.full_name,
-                            installation: grant.installation,
+                            installation: grant.scope.installation,
                             generation: slot.generation,
                         };
                         let ttl = if run["status"] == "completed" {
@@ -633,14 +654,6 @@ impl Live {
                 .collect()
         });
 
-        // `reader.check()`: the grants must be the ones the collection began
-        // with, or nothing read under them is answered.
-        let identities = |s: &Slot| s.grants.iter().map(Grant::identity).collect::<Vec<_>>();
-        let after = self.slot().ok_or(())?;
-        if identities(&after) != identities(&slot) || after.watched != slot.watched {
-            return Err(());
-        }
-
         let mut repos: Vec<RepoActions> = slot
             .watched
             .iter()
@@ -667,6 +680,12 @@ impl Live {
         }
         if let Some(doc) = (self.actions.files)(now).as_deref().and_then(parse_files) {
             tabs::with_files(&mut repos, &doc);
+        }
+        // As with reader.check(), re-read after the last input. Recheck
+        // expiry at the current time, and reject even a scope-equivalent
+        // rotation mid-collection. A later collection may reuse pages.
+        if self.slot().as_ref() != Some(&slot) {
+            return Err(());
         }
         Ok(Collection { repos })
     }
