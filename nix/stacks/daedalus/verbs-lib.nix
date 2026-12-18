@@ -159,6 +159,9 @@ let
         # `core`: nodes.json is the nodes-file verb's, never an Apply's
         # (daedalus-nodes.nix).
         NODES_WRITER = config.fleet.daedalus.nodesWriter;
+        # `core`: modules.json is a file an Apply writes, beside site.json
+        # (daedalus-site.nix, wave 6.5.5).
+        MODULES_WRITER = config.fleet.daedalus.modulesWriter;
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
       };

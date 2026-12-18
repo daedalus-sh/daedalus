@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('./contract/domains/apply', () => ({
   applyByController: async () => h.owner === 'rust',
+  applyExport: async () => ({ owner: h.owner, modulesWriter: 'legacy' }),
+  moduleKeysInSite: async () => true,
 }))
 vi.mock('./contract/domains/nodes', () => ({
   nodesExport: async () => ({ writer: h.writer, built: { sha256: null, nodes: [] } }),

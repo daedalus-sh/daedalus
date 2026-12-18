@@ -94,6 +94,30 @@ in
         nobody, so switch back only with none running.
       '';
     };
+
+    modulesWriter = lib.mkOption {
+      type = lib.types.enum [
+        "legacy"
+        "core"
+      ];
+      default = "legacy";
+      description = ''
+        Where an Apply writes the module keys: each module's switch, a game
+        server's roster, a coding-agent server's hidden projects, the label of
+        the hostname a module publishes under its own id, and a web app's
+        reach. `legacy`: `site.json`'s `modules` member, which wins over
+        `modules.json` (platform/site.nix). `core` (Daedalus 1.0 wave 6.5.5):
+        the controller's Apply writes them to `modules.json` (the module's
+        `enabled` and its settings `players`, `hiddenProjects` and `label`)
+        and `network.json` (`overrides.http.<app>.reach`), and the first
+        Apply after the switch moves the ones `site.json` still holds there
+        and deletes the member: the built system is the same before and
+        after (check-site-modules-built.sh). Needs the controller to run
+        Apply (`applyOwner = "rust"`). Back to `legacy` keeps the keys where
+        they are: `modules.json` holds them, and the next edit from a page
+        goes to `site.json` again, over them.
+      '';
+    };
   };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
@@ -112,8 +136,24 @@ in
             assertion = config.fleet.daedalus.applyOwner == "node" || config.fleet.daedalus.privateWeb;
             message = ''fleet.daedalus.applyOwner = "rust" needs fleet.daedalus.privateWeb: the controller reads the app's inputs through its socket.'';
           }
+          {
+            assertion =
+              config.fleet.daedalus.modulesWriter == "legacy" || config.fleet.daedalus.applyOwner == "rust";
+            message = ''fleet.daedalus.modulesWriter = "core" needs fleet.daedalus.applyOwner = "rust": the app's Apply writes the module keys into site.json.'';
+          }
         ];
       }
+
+      # What the controller's Apply needs to move the module keys (wave
+      # 6.5.5): the web apps whose reach network.json may set, and that the
+      # writer is on (the app renders site.json without the member then).
+      # Each module's switch as built is the modules export.
+      (lib.mkIf (config.fleet.daedalus.modulesWriter == "core") {
+        fleet.export.domains.apply.data.modules = {
+          writer = "core";
+          http = builtins.attrNames (lib.filterAttrs (_: w: w.sitePolicy != null) config.fleet.webApps);
+        };
+      })
 
       # Asked only by the controller's `apply.run`, before it plans an Apply
       # after one nobody saw end. A refusal is the controller's to report, so

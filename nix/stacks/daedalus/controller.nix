@@ -558,6 +558,11 @@ let
       # Who plans and starts an Apply (daedalus-site.nix): `apply.*`.
       apply_runner = true;
     }
+    // lib.optionalAttrs (config.fleet.daedalus.modulesWriter == "core") {
+      # Where an Apply writes the module keys (daedalus-site.nix): their own
+      # files, never site.json.
+      modules_writer = true;
+    }
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).
       session_host = {

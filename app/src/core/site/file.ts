@@ -145,6 +145,13 @@ export type SiteDocument = {
    * its list (core/site/hidden-projects.ts): workspace roots, every other one
    * shown. Nix hands it to the stack as `fleet.site.hiddenProjects.<id>`, with
    * the module settings' list where it is silent, as for a roster.
+   *
+   * With the controller as the writer of these keys (wave 6.5.5,
+   * `fleet.daedalus.modulesWriter = "core"`) the member stays in the draft's
+   * document, where the pages write it, and never reaches the file: the
+   * controller's Apply moves each key to modules.json (`enabled`, and the
+   * settings `players`, `hiddenProjects` and `label`) or network.json (reach),
+   * and renderSiteFile leaves it out (`withModules: false`).
    */
   modules: {
     enabled: Record<string, boolean>
@@ -236,8 +243,17 @@ function networkAsWritten(network: SiteDocument['network']): Record<string, unkn
   return Object.fromEntries(Object.entries(network).filter(([k]) => k !== 'dailyResetAt'))
 }
 
-export function renderSiteFile(doc: SiteDocument): string {
-  const { github, oidc, developer, commits, modules, ...rest } = doc
+/**
+ * `withModules: false` renders the file without the `modules` member: with
+ * the controller as the writer of the module keys (wave 6.5.5,
+ * `fleet.daedalus.modulesWriter = "core"`), they live in modules.json and
+ * network.json, and site.json never holds them again.
+ */
+export function renderSiteFile(doc: SiteDocument, { withModules = true } = {}): string {
+  const { github, oidc, developer, commits, modules: given, ...rest } = doc
+  const modules: SiteDocument['modules'] = withModules
+    ? given
+    : { enabled: {}, web: {}, players: {}, hiddenProjects: {} }
   const app = github?.app ?? null
   const oidcSaid = Object.values(oidc).some((v) => v !== '')
   const trusted = [...(github?.trustedAccounts ?? [])].sort((a, b) => a.id - b.id)

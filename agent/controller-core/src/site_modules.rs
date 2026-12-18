@@ -25,6 +25,11 @@
 //! runs with (`/export/modules.json`), so the plain definition it adds is the
 //! value already built.
 //!
+//! Called by every Apply with the controller as the writer of these keys
+//! (`apply::modules`, `fleet.daedalus.modulesWriter = "core"`), on the
+//! document the Apply would write: the first one moves what `site.json` still
+//! holds, every later one moves the draft's edits.
+//!
 //! Pure: bytes in, bytes out. `site.json` keeps its own text with the one
 //! member cut out (verified by parsing both); `modules.json` and, when it
 //! changes, `network.json` are written as their managed form, the header line
@@ -62,6 +67,7 @@ pub enum Refusal {
 }
 
 /// What the built system says, for the moves that need it.
+#[derive(Clone, Copy)]
 pub struct Facts<'a> {
     /// The web apps whose reach `network.json` may set
     /// (`fleet.webApps.<n>.sitePolicy` present).

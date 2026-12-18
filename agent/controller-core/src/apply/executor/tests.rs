@@ -67,6 +67,7 @@ impl Fixture {
             running,
             modules: None,
             network: crate::apply::network::Committed::Missing,
+            module_keys: crate::apply::modules::Writer::Legacy,
         }
     }
 }
@@ -326,4 +327,173 @@ fn a_network_edit_rides_the_apply_as_its_own_file() {
         ..f.inputs(Writer::Legacy, None)
     };
     assert!(preview(&untouched).unwrap().preview.blocked.is_none());
+}
+
+/// modules.json as the box commits it, and what the running system says.
+const MODULES: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"modules\": {\n    \"n8n\": {\n      \"enabled\": true,\n      \"parts\": {},\n      \"settings\": {}\n    }\n  }\n}\n";
+
+struct Running {
+    http: BTreeSet<String>,
+    switches: BTreeMap<String, bool>,
+}
+
+impl Running {
+    fn new() -> Self {
+        Self {
+            http: BTreeSet::new(),
+            switches: BTreeMap::from([("n8n".into(), true), ("minecraft".into(), true)]),
+        }
+    }
+    fn core_facts(&self) -> Option<crate::site_modules::Facts<'_>> {
+        Some(crate::site_modules::Facts {
+            http: &self.http,
+            switches: &self.switches,
+        })
+    }
+    fn core(&self) -> crate::apply::modules::Writer<'_> {
+        crate::apply::modules::Writer::Core {
+            modules: crate::apply::network::Committed::Read(MODULES.as_bytes()),
+            facts: self.core_facts(),
+        }
+    }
+}
+
+fn holding() -> Value {
+    let mut c = committed();
+    c["modules"] = json!({"enabled": {"n8n": false},
+        "players": {"minecraft": [{"name": "alice", "uuid": "u", "op": true}]}});
+    c
+}
+
+#[test]
+fn the_core_writer_moves_the_keys_site_json_holds_on_the_first_apply() {
+    let mut f = Fixture::new();
+    f.committed = holding();
+    let (b, facts, running) = (base(), facts(), Running::new());
+    // The legacy writer: nothing to apply, as before the switch.
+    let legacy = f.inputs(Writer::Legacy, None);
+    assert_eq!(
+        plan(&legacy, &binding("op", &b, &facts, false)).err(),
+        Some(Refusal::Noop)
+    );
+    let inputs = Inputs {
+        module_keys: running.core(),
+        ..f.inputs(Writer::Legacy, None)
+    };
+    let p = preview(&inputs).unwrap().preview;
+    assert!(p.site.is_empty() && p.blocked.is_none());
+    assert_eq!(p.changed.len(), 1);
+    assert_eq!(p.changed[0].name, "modules");
+    assert_eq!(
+        p.changed[0].fields,
+        [
+            "n8n switch moves to modules.json",
+            "minecraft players move to modules.json"
+        ]
+    );
+    let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
+    // site.json leaves the member and keeps the rest, byte for byte.
+    let mut without = holding();
+    without.as_object_mut().unwrap().remove("modules");
+    assert_eq!(
+        planned.files["site.json"].as_bytes(),
+        render::site(&without).unwrap()
+    );
+    let modules: Value = serde_json::from_str(&planned.files["modules.json"]).unwrap();
+    assert_eq!(modules["modules"]["n8n"]["enabled"], false);
+    assert_eq!(
+        modules["modules"]["minecraft"],
+        json!({"enabled": true, "parts": {}, "settings": {
+            "players": [{"name": "alice", "uuid": "u", "op": true}]}})
+    );
+    assert!(!planned.files.contains_key("network.json"));
+}
+
+#[test]
+fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
+    let mut f = Fixture::new();
+    let mut draft = committed();
+    draft["modules"] = json!({"enabled": {"n8n": false}});
+    f.draft = Some(draft);
+    let (b, facts, running) = (base(), facts(), Running::new());
+    let inputs = Inputs {
+        module_keys: running.core(),
+        ..f.inputs(Writer::Legacy, None)
+    };
+    let p = preview(&inputs).unwrap().preview;
+    assert_eq!(p.site, ["modules.enabled"]);
+    assert_eq!(p.changed.len(), 1, "the site entry's words, no move");
+    assert_eq!(p.changed[0].name, "site");
+    let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
+    assert!(!planned.files.contains_key("site.json"));
+    let modules: Value = serde_json::from_str(&planned.files["modules.json"]).unwrap();
+    assert_eq!(modules["modules"]["n8n"]["enabled"], false);
+    // The legacy writer writes the same edit into site.json.
+    let legacy = plan(
+        &f.inputs(Writer::Legacy, None),
+        &binding("op", &b, &facts, false),
+    )
+    .unwrap();
+    assert!(legacy.files["site.json"].contains("\"modules\""));
+    assert!(!legacy.files.contains_key("modules.json"));
+    assert_ne!(legacy.digest, planned.digest);
+
+    // A field of site.json's own beside it: site.json without the member.
+    let mut both = mail_draft();
+    both["modules"] = json!({"enabled": {"n8n": false}});
+    f.draft = Some(both);
+    let inputs = Inputs {
+        module_keys: running.core(),
+        ..f.inputs(Writer::Legacy, None)
+    };
+    let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
+    assert!(planned.files["site.json"].contains("c@example.test"));
+    assert!(!planned.files["site.json"].contains("\"modules\""));
+    assert!(planned.files.contains_key("modules.json"));
+}
+
+#[test]
+fn the_core_writer_blocks_on_what_it_cannot_read() {
+    let mut f = Fixture::new();
+    f.committed = holding();
+    let (b, facts) = (base(), facts());
+    for (writer, reason) in [
+        (
+            crate::apply::modules::Writer::Core {
+                modules: crate::apply::network::Committed::Read(MODULES.as_bytes()),
+                facts: None,
+            },
+            crate::apply::modules::NO_FACTS,
+        ),
+        (
+            crate::apply::modules::Writer::Core {
+                modules: crate::apply::network::Committed::Unreadable,
+                facts: None,
+            },
+            crate::apply::modules::NO_FACTS,
+        ),
+    ] {
+        let inputs = Inputs {
+            module_keys: writer,
+            ..f.inputs(Writer::Legacy, None)
+        };
+        let p = preview(&inputs).unwrap().preview;
+        assert_eq!(p.blocked.as_deref(), Some(reason));
+        assert_eq!(
+            plan(&inputs, &binding("op", &b, &facts, false)).err(),
+            Some(Refusal::Unavailable(reason.into()))
+        );
+    }
+    let running = Running::new();
+    let unreadable = Inputs {
+        module_keys: crate::apply::modules::Writer::Core {
+            modules: crate::apply::network::Committed::Unreadable,
+            facts: running.core_facts(),
+        },
+        ..f.inputs(Writer::Legacy, None)
+    };
+    assert_eq!(
+        preview(&unreadable).unwrap().preview.blocked.as_deref(),
+        Some(crate::apply::modules::UNREADABLE)
+    );
 }

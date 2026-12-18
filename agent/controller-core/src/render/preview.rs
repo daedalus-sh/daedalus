@@ -86,6 +86,20 @@ pub struct Snapshot<'a> {
     /// (`apply::network::plan`): nothing, the planned file, or why it cannot
     /// be planned.
     pub network: Network<'a>,
+    /// The module keys, with the controller as their writer (wave 6.5.5,
+    /// `apply::modules`): the moves of the keys site.json still holds, or why
+    /// they cannot be planned.
+    pub module_keys: ModuleKeys<'a>,
+}
+
+/// The modules.json entry on the bar.
+#[derive(Clone, Copy)]
+pub enum ModuleKeys<'a> {
+    /// The legacy writer, or nothing site.json still holds.
+    Unchanged,
+    /// The words of each key site.json holds, moving to its own file.
+    Moved(&'a [String]),
+    Blocked(&'static str),
 }
 
 /// The network.json entry on the bar.
@@ -224,6 +238,25 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         }
     };
 
+    let mod_warning = match input.module_keys {
+        ModuleKeys::Unchanged => None,
+        ModuleKeys::Moved([]) => None,
+        ModuleKeys::Moved(words) => {
+            changed.push(Change {
+                name: crate::apply::modules::NAME.into(),
+                fields: words.to_vec(),
+            });
+            None
+        }
+        ModuleKeys::Blocked(reason) => {
+            changed.push(Change {
+                name: crate::apply::modules::NAME.into(),
+                fields: vec![reason.into()],
+            });
+            Some(reason)
+        }
+    };
+
     let file = match input.nodes_file {
         NodesFile::Read(bytes) => Some(bytes),
         NodesFile::Missing | NodesFile::Unreadable => None,
@@ -269,7 +302,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             | "switching" | "testing" | "pushing" | "rebuilding"),
         ) => Some(format!("an apply is already running ({phase})")),
         Some(_) => Some("an apply is already running".into()),
-        None => warning.or(net_warning).map(String::from),
+        None => warning.or(net_warning).or(mod_warning).map(String::from),
     };
     Some(Preview {
         changed,

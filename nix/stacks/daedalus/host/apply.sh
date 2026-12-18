@@ -122,7 +122,7 @@ base_moved() {
       return
     fi
   fi
-  for f in site.json nodes.json network.json; do
+  for f in site.json nodes.json network.json modules.json; do
     want="$(jq -r --arg f "$f" '.base.files[$f] // ""' <<<"$REQ_JSON")"
     [ -n "$want" ] || continue
     got="$(base_digest "$f" || echo unreadable)"
@@ -212,6 +212,19 @@ if [ "${NODES_WRITER:-legacy}" = core ]; then
   if [ "$(jq -r 'if (.files["nodes.json"] | type) == "string" then "yes" else "no" end' "$PAYLOAD_COPY")" = yes ]; then
     echo "apply: nodes.json in the payload is not written: the controller writes it"
   fi
+fi
+# With the module keys in their own files (fleet.daedalus.modulesWriter =
+# "core", wave 6.5.5) an Apply writes modules.json beside site.json, which
+# no longer holds them. Listed after network.json and before the vault
+# entries, so the subject's orderings above still hold. Under the legacy
+# writer it is not a name an Apply may write.
+if [ "${MODULES_WRITER:-legacy}" = core ]; then
+  WITH_MODULES=()
+  for f in "${MANAGED[@]}"; do
+    WITH_MODULES+=("$f")
+    [ "$f" != network.json ] || WITH_MODULES+=(modules.json)
+  done
+  MANAGED=("${WITH_MODULES[@]}")
 fi
 WRITTEN=()
 for f in "${MANAGED[@]}"; do
@@ -354,6 +367,7 @@ apps.json) PREFIX=apps ;;
 nodes.json) PREFIX=nodes ;;
 site.json) PREFIX=site ;;
 network.json) PREFIX=network ;;
+modules.json) PREFIX=modules ;;
 vault/*) PREFIX=vault ;;
 "site.json vault/"*)
   if [ "${#SUBJECT[@]}" -eq 2 ]; then PREFIX=vault; else PREFIX=apply; fi

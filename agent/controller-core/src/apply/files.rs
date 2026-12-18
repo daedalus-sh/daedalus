@@ -25,6 +25,9 @@ pub struct Rendered<'a> {
     pub site: Option<&'a [u8]>,
     /// network.json, when the draft changes it (apply/network.rs).
     pub network: Option<&'a [u8]>,
+    /// modules.json, with the controller as the writer of the module keys
+    /// (apply/modules.rs, wave 6.5.5).
+    pub modules: Option<&'a [u8]>,
     pub readme: &'a [u8],
     pub stamp: &'a [u8],
 }
@@ -50,6 +53,9 @@ impl Rendered<'_> {
         }
         if let Some(network) = self.network {
             expected.insert("network.json", network);
+        }
+        if let Some(modules) = self.modules {
+            expected.insert("modules.json", modules);
         }
         match &self.change {
             ChangeSet::Registry { apps, nodes } => {
@@ -167,6 +173,7 @@ mod tests {
             },
             site: None,
             network: None,
+            modules: None,
             readme: b"r\n",
             stamp: b"s",
         };
@@ -265,6 +272,7 @@ mod tests {
             },
             site: Some(b"current"),
             network: None,
+            modules: None,
             readme: b"r",
             stamp: b"s",
         };

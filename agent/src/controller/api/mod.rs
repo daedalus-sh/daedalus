@@ -417,6 +417,8 @@ pub struct Api {
     /// Where the update verbs write their status files, once the update
     /// family lives in the store (wave 6.7.3).
     updates_verbs: Option<std::path::PathBuf>,
+    /// The module keys go to their own files in the Apply (wave 6.5.5).
+    modules_writer: bool,
     /// `MAX_IN_FLIGHT`, except in the tests of the `busy` answer.
     max_in_flight: usize,
 }
@@ -447,6 +449,7 @@ impl Api {
                 .updates
                 .as_ref()
                 .map(|u| u.verbs_dir.to_path_buf()),
+            modules_writer: cfg.controller.modules_writer,
             max_in_flight: MAX_IN_FLIGHT,
         }
     }

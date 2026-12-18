@@ -509,6 +509,7 @@ mod tests {
             running: Some("building"),
             modules: None,
             network: preview::Network::Unchanged,
+            module_keys: preview::ModuleKeys::Unchanged,
         };
         let result = apply(snapshot()).unwrap();
         assert_eq!(result.site, ["mail.sender"]);

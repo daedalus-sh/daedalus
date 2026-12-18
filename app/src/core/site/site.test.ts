@@ -131,6 +131,21 @@ describe('site.json round trip', () => {
     expect(webOnly).not.toContain('"enabled"')
   })
 
+  it('leaves the module keys out with the controller as their writer', () => {
+    // Wave 6.5.5: they live in modules.json and network.json, and the rest
+    // of the file is the bytes a document without them renders.
+    const keys = {
+      enabled: { n8n: false },
+      web: { grocy: { label: 'pantry', public: true } },
+      players: { minecraft: [] },
+      hiddenProjects: { t3code: ['/p/a'] },
+    }
+    const without = renderSiteFile({ ...doc, modules: keys }, { withModules: false })
+    expect(without).not.toContain('modules')
+    expect(without).toBe(renderSiteFile(doc))
+    expect(renderSiteFile({ ...doc, modules: keys })).toContain('"modules"')
+  })
+
   it('writes a roster sorted by name, and keeps an empty one', () => {
     const bob = { name: 'bob_', uuid: '00000000-0000-4000-8000-000000000002', op: false }
     const alice = { name: 'Alice', uuid: '00000000-0000-4000-8000-000000000001', op: true }

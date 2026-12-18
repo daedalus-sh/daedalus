@@ -228,12 +228,17 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
   const [committed, modulesFile] = await Promise.all([readCommittedSite(), readModulesFile()])
   const committedDoc = committed.ok ? committed.value.doc : null
   const settings = moduleLists(modulesFile)
-  const { applyByController } = await import('../../host/contract/domains/apply')
-  const desired = (await applyByController())
-    ? // The controller plans the Apply (wave 6.5.4): the document it would
-      // write is its own overlay of the draft it holds.
-      decodeSiteDocument(JSON.parse((await ctx.controller.call('apply.site')).desired))
-    : await overlay(ctx, committedDoc)
+  const { applyExport } = await import('../../host/contract/domains/apply')
+  const apply = await applyExport()
+  // With the module keys in their own files (wave 6.5.5) site.json is
+  // rendered without them: an Apply never writes them there again.
+  const withModules = apply.modulesWriter === 'legacy'
+  const desired =
+    apply.owner === 'rust'
+      ? // The controller plans the Apply (wave 6.5.4): the document it would
+        // write is its own overlay of the draft it holds.
+        decodeSiteDocument(JSON.parse((await ctx.controller.call('apply.site')).desired))
+      : await overlay(ctx, committedDoc)
   const {
     hiddenProjectChangeWords,
     moduleChangeWords,
@@ -266,7 +271,10 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
               desired.github?.trustedAccounts ?? [],
             ),
           ],
-    render: { before: committed.ok ? committed.value.bytes : null, after: renderSiteFile(desired) },
+    render: {
+      before: committed.ok ? committed.value.bytes : null,
+      after: renderSiteFile(desired, { withModules }),
+    },
   }
 }
 
@@ -582,6 +590,8 @@ export async function siteStampFacts() {
 export async function siteState(ctx: Ctx, facts?: RepoFacts): Promise<SiteState> {
   const dir = (facts ?? (await repoFacts()).data).site
   const { desired } = await siteEdit(ctx)
+  const { moduleKeysInSite } = await import('../../host/contract/domains/apply')
+  const withModules = await moduleKeysInSite()
   const compare = (f: SiteFile, bytes: string): boolean | null =>
     f.sha256 === null ? null : f.sha256 === sha256(bytes)
   const files = dir.files
@@ -591,7 +601,7 @@ export async function siteState(ctx: Ctx, facts?: RepoFacts): Promise<SiteState>
       {
         name: 'site.json',
         status: files['site.json'].status,
-        current: compare(files['site.json'], renderSiteFile(desired)),
+        current: compare(files['site.json'], renderSiteFile(desired, { withModules })),
       },
       { name: 'apps.json', status: files['apps.json'].status, current: null },
       // Rendered by an Apply from the nodes table, like apps.json; the

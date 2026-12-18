@@ -24,9 +24,10 @@ use std::io::{Read, Write as _};
 use std::path::Path;
 
 use daedalus_controller_core::apply::executor::{self, Base, Binding, Inputs, Refusal};
-use daedalus_controller_core::apply::network;
+use daedalus_controller_core::apply::{modules, network};
 use daedalus_controller_core::nodes_file::sha256_hex;
 use daedalus_controller_core::render::{self, preview};
+use daedalus_controller_core::site_modules::Facts;
 use daedalus_store::apply_ops::State;
 use daedalus_store::draft::Owner;
 use daedalus_store::Store;
@@ -173,10 +174,15 @@ struct SiteRead {
     /// `network.json`, for a draft that edits it (apply::network): its
     /// bytes, or None when absent; Err when it cannot be read.
     network: Result<Option<Vec<u8>>, ()>,
+    /// `modules.json` as bytes, for the module keys' own writer (wave
+    /// 6.5.5): None when absent; Err when it cannot be read.
+    modules_file: Result<Option<Vec<u8>>, ()>,
     base: Base,
 }
 
-fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
+/// `modules_writer`: modules.json is a file the Apply writes (wave 6.5.5),
+/// so its digest is part of the base the host rechecks under the lock.
+fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
     let file = |name: &str| match std::fs::read(site.join(name)) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -195,10 +201,17 @@ fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
     if let Ok(n) = &network {
         files.insert("network.json", digest(n));
     }
+    let modules_file = file("modules.json");
+    if modules_writer {
+        if let Ok(m) = &modules_file {
+            files.insert("modules.json", digest(m));
+        }
+    }
     let committed = site_bytes
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(render::decodes);
-    let modules = file("modules.json")
+    let modules = modules_file
+        .clone()
         .ok()
         .flatten()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
@@ -207,6 +220,7 @@ fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
         nodes,
         modules,
         network,
+        modules_file,
         base: Base {
             head: site.parent().and_then(head),
             files,
@@ -265,10 +279,59 @@ fn draft(store: &Store) -> Result<(Option<Value>, String), ApiError> {
     Ok((doc, format!("draft {}.{}", d.generation, d.revision)))
 }
 
+/// What the running system says, for the module keys' own writer
+/// (controller-core `site_modules::Facts`).
+struct ModuleFacts {
+    /// The web apps `network.json` may set the reach of: the apply export's
+    /// `modules.http` (daedalus-site.nix, only while the writer is on).
+    http: BTreeSet<String>,
+    /// Every declared module and the switch it runs with: the modules export.
+    switches: std::collections::BTreeMap<String, bool>,
+}
+
+/// An export's `data`, from the directory nix publishes them in
+/// (`DAEDALUS_CONTROLLER_EXPORT`): schema version 1 only.
+fn export_data(name: &str) -> Option<Value> {
+    let dir = std::env::var_os("DAEDALUS_CONTROLLER_EXPORT")?;
+    let file = std::fs::File::open(Path::new(&dir).join(name)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(INPUTS_MAX as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > INPUTS_MAX {
+        return None;
+    }
+    let mut doc: Value = serde_json::from_slice(&bytes).ok()?;
+    if doc.get("schemaVersion")?.as_u64()? != 1 {
+        return None;
+    }
+    Some(doc.get_mut("data")?.take())
+}
+
+/// None when either export cannot be read: the Apply is blocked then.
+fn module_facts() -> Option<ModuleFacts> {
+    let switches = export_data("modules.json")?
+        .as_object()?
+        .iter()
+        .map(|(id, on)| Some((id.clone(), on.as_bool()?)))
+        .collect::<Option<_>>()?;
+    let http = export_data("apply.json")?
+        .get("modules")?
+        .get("http")?
+        .as_array()?
+        .iter()
+        .map(|n| n.as_str().map(String::from))
+        .collect::<Option<_>>()?;
+    Some(ModuleFacts { http, switches })
+}
+
 /// Everything one call decides from.
 struct Gathered {
     fetched: Fetched,
     read: SiteRead,
+    /// Some while the module keys go to their own files: the running
+    /// system's facts, None inside when they cannot be read.
+    modules: Option<Option<ModuleFacts>>,
     draft: Option<Value>,
     epoch: String,
     /// The phase of an Apply under way, once a status that says `running`
@@ -307,6 +370,20 @@ impl Gathered {
                 Ok(None) => network::Committed::Missing,
                 Err(()) => network::Committed::Unreadable,
             },
+            module_keys: match &self.modules {
+                None => modules::Writer::Legacy,
+                Some(facts) => modules::Writer::Core {
+                    modules: match &self.read.modules_file {
+                        Ok(Some(b)) => network::Committed::Read(b),
+                        Ok(None) => network::Committed::Missing,
+                        Err(()) => network::Committed::Unreadable,
+                    },
+                    facts: facts.as_ref().map(|f| Facts {
+                        http: &f.http,
+                        switches: &f.switches,
+                    }),
+                },
+            },
         }
     }
 }
@@ -328,13 +405,14 @@ impl Api {
     fn gather(&self, store: &Store) -> Result<Gathered, ApiError> {
         let site = self.site_dir()?;
         let fetched = fetch()?;
-        let read = read_site(site)?;
+        let read = read_site(site, self.modules_writer)?;
         let (draft, epoch) = draft(store)?;
         let running = (fetched.status.state == "running" && !self.ended(&fetched.status))
             .then(|| fetched.status.phase.clone());
         Ok(Gathered {
             fetched,
             read,
+            modules: self.modules_writer.then(module_facts),
             draft,
             epoch,
             running,
@@ -386,7 +464,7 @@ impl Api {
     pub(super) fn apply_site(&self) -> Result<wire::ApplySiteDocument, ApiError> {
         let store = open_store()?;
         let site = self.site_dir()?;
-        let read = read_site(site)?;
+        let read = read_site(site, self.modules_writer)?;
         let (draft, _) = draft(&store)?;
         let base = match &read.committed {
             Some(c) => c.clone(),

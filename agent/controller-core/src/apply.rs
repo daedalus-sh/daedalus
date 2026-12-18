@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod checkout;
 pub mod executor;
 pub mod files;
+pub mod modules;
 pub mod network;
 pub mod prerequisites;
 pub mod receipts;

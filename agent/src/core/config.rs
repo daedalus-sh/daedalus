@@ -240,6 +240,12 @@ pub struct ControllerConfig {
     /// root helper's `apply` verb. Off unless nix says so: the app runs it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub apply_runner: bool,
+    /// Write the module keys (switches, rosters, hidden lists, labels,
+    /// reach) to `modules.json` and `network.json` in the Apply, never to
+    /// `site.json` (wave 6.5.5, controller-core `apply::modules`). Off unless
+    /// nix says so: an Apply keeps them in `site.json` then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modules_writer: bool,
     /// Keep the update queue, the update runs and the update lists in the
     /// controller's store (`updates.*`, wave 6.7.3). Absent unless nix says
     /// so: the app's setting holds the queue then.

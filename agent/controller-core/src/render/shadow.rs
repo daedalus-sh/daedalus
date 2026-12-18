@@ -140,6 +140,8 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
             Ok(Some(p)) => preview::Network::Planned(p),
             Err(reason) => preview::Network::Blocked(reason),
         },
+        // Compared beside Node, whose Apply keeps the keys in site.json.
+        module_keys: preview::ModuleKeys::Unchanged,
     })
     .ok_or(Invalid)?;
     let reference = &input.expected;
@@ -182,6 +184,8 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
                 .ok()
                 .and_then(|n| n.as_ref())
                 .map(|n| n.render.as_bytes()),
+            // The Node Apply this compares never writes modules.json.
+            modules: None,
             readme: &super::readme(&input.desired).ok_or(Invalid)?,
             stamp: &super::stamp(&facts).ok_or(Invalid)?,
         };
