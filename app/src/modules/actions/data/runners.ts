@@ -261,7 +261,21 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
       minutes: taken.reduce((s, j) => s + minutesOf(j), 0),
       longest,
     },
-    pass: lastPass(),
+    pass: await passHere(lastPass),
+  }
+}
+
+/** The last pass: the controller's once it owns the machines (wave 6.3.4). */
+async function passHere(
+  own: () => { at: string | null; notes: string[] },
+): Promise<{ at: string | null; notes: string[] }> {
+  const { machinesAtController, machinesWrite } = await import('../../../host/machines-door')
+  if (!machinesAtController()) return own()
+  const v = await machinesWrite('runner_notes', {}).catch(() => null)
+  const r = v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  return {
+    at: typeof r.at === 'string' ? r.at : null,
+    notes: Array.isArray(r.notes) ? r.notes.filter((n): n is string => typeof n === 'string') : [],
   }
 }
 

@@ -6,7 +6,8 @@
 # MODE=install mints the role's password into PASSFILE (libpq's pgpass
 # format) the first time and grants it `nodes`: read, insert, update,
 # delete (a deletion cascades to node_tokens and node_tunnels as Node's
-# does), the same on the seven game tables, whose journal it feeds too,
+# does), the same on the seven game tables and the two runner tables,
+# whose journal it feeds too,
 # and a read of `node_tunnels`, whether a machine logged in with a
 # tunnel (revoke and forget ask). MODE=remove, the default switch, takes
 # the login away and drops the password. Parameters: MODE, DB, ROLE,
@@ -17,7 +18,7 @@ psql_db() { podman exec -i pg psql -X -q -U postgres -d "$DB" -tA -v ON_ERROR_ST
 
 if [ "$MODE" = remove ]; then
   if [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | psql_db)" = 1 ]; then
-    echo "ALTER ROLE $ROLE NOLOGIN; REVOKE ALL ON public.nodes FROM $ROLE; REVOKE ALL ON public.node_tunnels FROM $ROLE; REVOKE ALL ON public.league_games, public.league_frames, public.league_latest, public.aoe_clients, public.aoe_games, public.aoe_ops, public.aoe_names FROM $ROLE; REVOKE CONNECT ON DATABASE \"$DB\" FROM $ROLE" | psql_db
+    echo "ALTER ROLE $ROLE NOLOGIN; REVOKE ALL ON public.nodes FROM $ROLE; REVOKE ALL ON public.node_tunnels FROM $ROLE; REVOKE ALL ON public.league_games, public.league_frames, public.league_latest, public.aoe_clients, public.aoe_games, public.aoe_ops, public.aoe_names, public.runner_jobs, public.runners FROM $ROLE; REVOKE CONNECT ON DATABASE \"$DB\" FROM $ROLE" | psql_db
   fi
   rm -f "$PASSFILE"
   echo "machines-writer: removed"
@@ -57,6 +58,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.nodes TO $ROLE;
 GRANT SELECT ON public.node_tunnels TO $ROLE;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.league_games, public.league_frames,
   public.league_latest, public.aoe_clients, public.aoe_games, public.aoe_ops,
-  public.aoe_names TO $ROLE;
+  public.aoe_names, public.runner_jobs, public.runners TO $ROLE;
 SQL
 echo "machines-writer: converged"

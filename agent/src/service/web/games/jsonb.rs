@@ -8,7 +8,7 @@
 use super::super::reports::{number, quote, J};
 
 /// `jsonb` text of a value.
-pub(super) fn text(v: &J) -> String {
+pub(in crate::service::web) fn text(v: &J) -> String {
     let mut out = String::new();
     write(&mut out, v);
     out
@@ -99,7 +99,7 @@ pub(super) fn timestamp(ms: f64) -> Option<J> {
     timestamp_micros(ms.trunc() as i64 * 1000).map(|t| J::Str(t.encode_utf16().collect()))
 }
 
-pub(super) fn timestamp_micros(micros: i64) -> Option<String> {
+pub(in crate::service::web) fn timestamp_micros(micros: i64) -> Option<String> {
     let t = chrono::DateTime::from_timestamp_micros(micros)?;
     let mut s = t.format("%Y-%m-%dT%H:%M:%S").to_string();
     let frac = micros.rem_euclid(1_000_000);

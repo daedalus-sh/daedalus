@@ -2,9 +2,9 @@
 -- Applied by daedalus-history-capture (history.nix) as the cluster's
 -- superuser on every start; every statement is idempotent. Never by hand.
 --
--- Node's tables of area 6.3 (the seven game tables, `nodes` and the
--- allowlisted `settings` rows) stay authoritative and untouched; this
--- adds a `history` schema beside them.
+-- Node's tables of area 6.3 (the seven game tables, `nodes`, the two
+-- runner tables and the allowlisted `settings` rows) stay authoritative
+-- and untouched; this adds a `history` schema beside them.
 -- Every write to a captured table takes one
 -- writer lock (history.head), so committed transactions get consecutive
 -- positions in commit order, and each committed transaction leaves one
@@ -203,6 +203,8 @@ BEGIN
             WHEN 'aoe_games' THEN old_key := jsonb_build_object('key', OLD.key);
             WHEN 'aoe_ops' THEN old_key := jsonb_build_object('key', OLD.key, 'first', OLD.first);
             WHEN 'nodes' THEN old_key := jsonb_build_object('id', OLD.id);
+            WHEN 'runner_jobs' THEN old_key := jsonb_build_object('id', OLD.id);
+            WHEN 'runners' THEN old_key := jsonb_build_object('name', OLD.name);
             WHEN 'settings' THEN old_key := jsonb_build_object('key', OLD.key);
         END CASE;
         IF image_new @> old_key THEN
@@ -297,7 +299,7 @@ BEGIN
     REVOKE ALL ON history.league_frames FROM PUBLIC;
     FOREACH name IN ARRAY ARRAY['league_games', 'league_frames', 'league_latest',
                                 'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes',
-                                'settings']
+                                'settings', 'runner_jobs', 'runners']
     LOOP
         added := added OR NOT EXISTS (SELECT 1 FROM pg_trigger
             WHERE tgrelid = format('public.%I', name)::regclass AND tgname = 'history_record');

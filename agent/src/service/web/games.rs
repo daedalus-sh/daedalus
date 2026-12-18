@@ -12,7 +12,7 @@
 //! (`DAEDALUS_MACHINES_OWNER`); without it nothing runs.
 mod aoe;
 mod diff;
-mod jsonb;
+pub(super) mod jsonb;
 mod league;
 mod summary;
 #[cfg(test)]

@@ -1,12 +1,13 @@
-//! 6.3.4, dormant: the seven game tables once Rust owns the machines. The
-//! game loop (the controller's ingest of `nodes.league` and `nodes.aoe`)
-//! then writes the copy itself, and an ordered journal feeds Postgres's
-//! tables as a passive copy until 6.3.5, so the way back hands Node tables
-//! that hold every game.
+//! 6.3.4, dormant: the seven game tables and the two runner tables once
+//! Rust owns the machines. The game loop (the controller's ingest of
+//! `nodes.league` and `nodes.aoe`) and the runner pass then write the copy
+//! themselves, and an ordered journal feeds Postgres's tables as a passive
+//! copy until 6.3.5, so the way back hands Node tables that hold every game
+//! and every runner. The names below say "game" for all nine.
 //!
 //! The follower (history/follow.rs) keeps the copy of `nodes` and the
 //! allowlisted `settings` rows from Postgres as before, but while Rust owns
-//! the family it leaves the game tables alone: what it would bring of them
+//! the family it leaves the nine alone: what it would bring of them
 //! is the mirror's echo of Rust's own writes, older than the copy, and
 //! applying it would move a game back until the next echo. A comparison
 //! leaves them out for the same reason.
@@ -20,21 +21,24 @@ use crate::ownership::{machines::FAMILY, require, Executor, Fence};
 use anyhow::Context;
 use rusqlite::OptionalExtension;
 
-/// The game tables by source name, for SQL.
-pub(super) const GAME_SOURCES: &str = "('league_latest','league_games','league_frames',\
-'aoe_clients','aoe_games','aoe_ops','aoe_names')";
+/// The tables the controller writes while it owns the machines, by
+/// source name, for SQL.
+pub(super) const OWNED_SOURCES: &str = "('league_latest','league_games','league_frames',\
+'aoe_clients','aoe_games','aoe_ops','aoe_names','runner_jobs','runners')";
 
 impl Table {
-    /// One of the seven game tables, which the game loop writes.
-    pub fn game(self) -> bool {
+    /// One of the tables the controller writes while it owns the machines:
+    /// the seven game tables (the game loop) and the two runner tables
+    /// (the runner pass).
+    pub fn owned(self) -> bool {
         !matches!(self, Self::Nodes | Self::Settings)
     }
     /// The columns of the table's key.
     pub fn key_columns(self) -> &'static [&'static str] {
         self.spec().1
     }
-    /// The seven game tables.
-    pub const GAMES: [Table; 7] = [
+    /// The seven game tables and the two runner tables.
+    pub const OWNED: [Table; 9] = [
         Self::LeagueGames,
         Self::LeagueFrames,
         Self::LeagueLatest,
@@ -42,6 +46,8 @@ impl Table {
         Self::AoeGames,
         Self::AoeOps,
         Self::AoeNames,
+        Self::RunnerJobs,
+        Self::Runners,
     ];
 }
 
@@ -133,7 +139,11 @@ impl Store {
         let mut left = CAP;
         let mut items = Vec::with_capacity(changes.len());
         for c in changes {
-            ensure!(c.table.game(), "not a game table: {}", c.table.name());
+            ensure!(
+                c.table.owned(),
+                "not a table the controller owns: {}",
+                c.table.name()
+            );
             let (source, key) = c.identity(&mut left)?;
             items.push((source, key, c));
         }
@@ -174,7 +184,11 @@ impl Store {
     /// One row of a game table by its key (an image holding at least the
     /// key's columns), as its image's text; None when there is none.
     pub fn game_row(&self, table: Table, key: &str) -> Result<Option<String>> {
-        ensure!(table.game(), "not a game table: {}", table.name());
+        ensure!(
+            table.owned(),
+            "not a table the controller owns: {}",
+            table.name()
+        );
         let value: Value = serde_json::from_str(key).context("an invalid key")?;
         let identity = table.key(&value)?;
         Ok(self
@@ -195,7 +209,11 @@ impl Store {
         only: Option<(&str, &str)>,
         paths: &[&str],
     ) -> Result<Vec<Vec<Option<String>>>> {
-        ensure!(table.game(), "not a game table: {}", table.name());
+        ensure!(
+            table.owned(),
+            "not a table the controller owns: {}",
+            table.name()
+        );
         ensure!(!paths.is_empty() && paths.len() <= 16, "invalid fields");
         let columns: Vec<String> = (0..paths.len())
             .map(|i| format!("image->?{}", i + 4))
@@ -260,7 +278,11 @@ impl Store {
     /// Every image of a game table, for the handoff's
     /// comparison with Postgres.
     pub fn game_images(&self, table: Table) -> Result<Vec<String>> {
-        ensure!(table.game(), "not a game table: {}", table.name());
+        ensure!(
+            table.owned(),
+            "not a table the controller owns: {}",
+            table.name()
+        );
         // An unseeded copy holds no game row.
         let seeded: Option<i64> = self.0.query_row(
             "SELECT max(version) FROM migrations WHERE area='game_history'",
@@ -298,7 +320,7 @@ impl Store {
             Ok(GameEntry {
                 seq,
                 table: Table::from_name(&source)
-                    .filter(|t| t.game())
+                    .filter(|t| t.owned())
                     .context("a journal entry of no game table")?,
                 delete,
                 json,

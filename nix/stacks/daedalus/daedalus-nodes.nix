@@ -206,6 +206,19 @@ in
     '';
   };
 
+  options.fleet.daedalus.gatewayUrl = lib.mkOption {
+    type = lib.types.nullOr (lib.types.strMatching "https://[^/]+");
+    default = null;
+    example = "https://litellm.example.org";
+    description = ''
+      Where the controller reaches the AI gateway (LiteLLM) for the model
+      sync it runs once it owns the machines (wave 6.3.4): the gateway's
+      published HTTPS origin, through traefik, never its bridge. Set by the
+      module that runs the gateway. Unset: no gateway on this box, and the
+      sync says so, as Node's does.
+    '';
+  };
+
   options.fleet.daedalus.nodesWriter = lib.mkOption {
     type = lib.types.enum [
       "legacy"
@@ -284,6 +297,9 @@ in
           after = [ "daedalus-machines-writer.service" ];
           environment = {
             DAEDALUS_MACHINES_OWNER = machinesOwner;
+            DAEDALUS_GATEWAY_URL = lib.mkIf (
+              config.fleet.daedalus.gatewayUrl != null
+            ) config.fleet.daedalus.gatewayUrl;
             DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
             DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
             DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [

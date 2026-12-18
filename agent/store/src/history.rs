@@ -29,6 +29,8 @@ pub enum Table {
     AoeNames,
     Nodes,
     Settings,
+    RunnerJobs,
+    Runners,
 }
 /// The `settings` rows the copy holds: an allowlist, never the table. A
 /// settings row can hold anything the app keeps; the capture shows the
@@ -36,7 +38,7 @@ pub enum Table {
 /// store refuses any other.
 pub const SETTINGS: &[&str] = &["providers.box"];
 impl Table {
-    pub const ALL: [Table; 9] = [
+    pub const ALL: [Table; 11] = [
         Self::LeagueGames,
         Self::LeagueFrames,
         Self::LeagueLatest,
@@ -46,6 +48,8 @@ impl Table {
         Self::AoeNames,
         Self::Nodes,
         Self::Settings,
+        Self::RunnerJobs,
+        Self::Runners,
     ];
     /// The source table's name, as PostgreSQL and the change stream spell it.
     pub fn name(self) -> &'static str {
@@ -75,6 +79,8 @@ impl Table {
             Self::AoeNames => ("aoe_names", &["kind", "id"]),
             Self::Nodes => ("nodes", &["id"]),
             Self::Settings => ("settings", &["key"]),
+            Self::RunnerJobs => ("runner_jobs", &["id"]),
+            Self::Runners => ("runners", &["name"]),
         }
     }
     fn key(self, value: &Value) -> Result<String> {
@@ -83,6 +89,7 @@ impl Table {
             let part = &value[field];
             let valid = match field {
                 "game_id" => part.as_i64().is_some(),
+                "id" if self == Self::RunnerJobs => part.as_i64().is_some(),
                 "id" if self == Self::Nodes => part
                     .as_str()
                     .is_some_and(|s| !s.contains('\0') && s.len() <= 4096),
@@ -278,7 +285,7 @@ impl Store {
             let mut delete =
                 tx.prepare("DELETE FROM game_history_rows WHERE source=? AND identity=?")?;
             for (source, key, row) in items {
-                if games_off && row.table.game() {
+                if games_off && row.table.owned() {
                     continue;
                 }
                 if row.delete {
@@ -317,7 +324,7 @@ fn prepare_write(tx: &rusqlite::Transaction<'_>, at: Checkpoint, write: Write) -
             tx.execute(
                 &format!(
                     "DELETE FROM game_history_rows WHERE source NOT IN {}",
-                    own::GAME_SOURCES
+                    own::OWNED_SOURCES
                 ),
                 [],
             )?;

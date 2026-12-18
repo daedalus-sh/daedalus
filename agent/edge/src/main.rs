@@ -15,6 +15,7 @@ mod modules;
 mod observed;
 mod outbound;
 mod registration;
+mod runners;
 mod service;
 mod services;
 mod viewer;
@@ -57,6 +58,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-cloudflare") {
         return UnixStream::connect(cloudflare::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-runners") {
+        return UnixStream::connect(runners::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-deploy") {
         return UnixStream::connect(deploy::SOCKET).map(drop);
     }
@@ -87,6 +91,7 @@ fn main() -> io::Result<()> {
                 | "--services-reader"
                 | "--cloudflare-reader"
                 | "--deploy-reader"
+                | "--runner-reader"
                 | "--daily-reader"
                 | "--service-reader"
         )
@@ -116,6 +121,8 @@ fn main() -> io::Result<()> {
             cloudflare::daemon()
         } else if role.as_deref() == Some("--deploy-reader") {
             deploy::daemon()
+        } else if role.as_deref() == Some("--runner-reader") {
+            runners::daemon()
         } else if role.as_deref() == Some("--metrics-reader") {
             daily::daemon()
         } else if role.as_deref() == Some("--daily-reader") {

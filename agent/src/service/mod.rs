@@ -31,6 +31,8 @@ mod web;
 pub use deploy::check as deploy_copy_check;
 #[cfg(feature = "controller")]
 pub use web::daily::check_daily;
+#[cfg(feature = "controller")]
+pub(crate) use web::runners::live as runners;
 mod workers;
 
 use std::path::PathBuf;

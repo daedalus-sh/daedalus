@@ -21,6 +21,8 @@ export type MachinesWriteKind =
   | 'approve'
   | 'restore'
   | 'pair_facts'
+  | 'runner_job'
+  | 'runner_notes'
 
 /** One write through the controller; its answer. Throws when it refuses. */
 export async function machinesWrite(

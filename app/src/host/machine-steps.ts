@@ -85,9 +85,9 @@ export async function runHandedStep(ctx: Ctx, s: HandedStep): Promise<unknown> {
       return null
     }
     case 'refresh-runner-pins': {
+      // The controller's runner pass reads `failed` into its notes.
       const { refreshRunnerPins } = await import('./runners/release')
-      await refreshRunnerPins(ctx).catch(() => undefined)
-      return null
+      return refreshRunnerPins(ctx)
     }
     case 'restart-session-host': {
       const { restartSessionHost } = await import('./session-host')

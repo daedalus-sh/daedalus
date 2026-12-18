@@ -165,6 +165,8 @@ impl ControllerDoors {
         // (web/frames.rs).
         super::web::frames::start(&shared.events);
         super::web::games::start(&shared.events);
+        // GitHub's runners on the machines, while Rust owns them (6.3.4).
+        super::web::runners::live::start();
         // The gateway sync, run here while Rust owns the machines (6.3.4).
         super::web::nodes::gateway::start();
         // Where nix names a web socket, the private UI is behind it: a

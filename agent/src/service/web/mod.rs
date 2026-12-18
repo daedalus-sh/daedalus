@@ -18,6 +18,7 @@ pub(super) mod nodes;
 mod operations;
 mod reports;
 mod routes;
+pub(crate) mod runners;
 mod tabs;
 mod viewer;
 use anyhow::{ensure, Context, Result};

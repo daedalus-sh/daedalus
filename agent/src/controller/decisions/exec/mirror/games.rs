@@ -1,10 +1,10 @@
-//! 6.3.4, dormant: Postgres's side of the game tables while Rust owns the
-//! machines. The game loop's journal (store history/own.rs) feeds the seven
-//! tables in order, as a passive copy until 6.3.5, the same way the
-//! registry's feeds `nodes`: whole rows typed through each table's row
-//! type, a replayed batch harmless, the checkpoint moved only after
-//! Postgres committed. A frame sent is then given its stored size, which
-//! only Postgres knows.
+//! 6.3.4, dormant: Postgres's side of the game and runner tables while Rust
+//! owns the machines. The journal of the game loop and the runner pass
+//! (store history/own.rs) feeds the nine tables in order, as a passive
+//! copy until 6.3.5, the same way the registry's feeds `nodes`: whole
+//! rows typed through each table's row type, a replayed batch harmless,
+//! the checkpoint moved only after Postgres committed. A frame sent is
+//! then given its stored size, which only Postgres knows.
 //!
 //! The two copies are compared at both ends of a handoff, row by row, by
 //! the SHA-256 of each image's text: the copy holds `to_jsonb(row)::text`
@@ -127,7 +127,7 @@ fn sha(text: &str) -> String {
         .collect()
 }
 
-/// Every row's digest of the seven tables in Postgres, in one snapshot.
+/// Every row's digest of the nine tables in Postgres, in one snapshot.
 pub const DIGESTS: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout='60s';
 SET LOCAL TimeZone='UTC';
@@ -139,13 +139,15 @@ SELECT 'aoe_clients '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex'
 SELECT 'aoe_games '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.aoe_games t;
 SELECT 'aoe_ops '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.aoe_ops t;
 SELECT 'aoe_names '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.aoe_names t;
+SELECT 'runner_jobs '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.runner_jobs t;
+SELECT 'runners '||encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.runners t;
 COMMIT;";
 
 /// The tables whose rows differ between the copy and Postgres, with how
 /// many rows each side holds that the other does not.
 pub fn differences(store: &Store, postgres: &[String]) -> Result<Vec<(Table, usize, usize)>> {
     let mut out = vec![];
-    for table in Table::GAMES {
+    for table in Table::OWNED {
         let prefix = format!("{} ", table.name());
         let mut theirs: Vec<&str> = postgres
             .iter()
@@ -182,7 +184,7 @@ pub fn differences(store: &Store, postgres: &[String]) -> Result<Vec<(Table, usi
     Ok(out)
 }
 
-/// The copy's seven tables equal Postgres's, row by row.
+/// The copy's nine tables equal Postgres's, row by row.
 pub fn equal(store: &Store, sql: &mut dyn Sql) -> Result<()> {
     let out = sql.run(DIGESTS)?;
     let differ = differences(store, &out)?;

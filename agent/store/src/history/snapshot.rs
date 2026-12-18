@@ -123,7 +123,7 @@ impl Store {
             prepare_write(&tx, at, write)?;
             // A replacement while Rust owns the games keeps them (own.rs).
             let filter = if replace && super::own::rust_owns(&tx)? {
-                format!(" WHERE source NOT IN {}", super::own::GAME_SOURCES)
+                format!(" WHERE source NOT IN {}", super::own::OWNED_SOURCES)
             } else {
                 String::new()
             };
@@ -150,7 +150,7 @@ impl Store {
             // While Rust owns the games, Postgres's copy of them trails the
             // store's: the comparison is of the rest (own.rs).
             let rest = if super::own::rust_owns(&tx)? {
-                format!("NOT IN {}", super::own::GAME_SOURCES)
+                format!("NOT IN {}", super::own::OWNED_SOURCES)
             } else {
                 "IS NOT NULL".to_owned()
             };

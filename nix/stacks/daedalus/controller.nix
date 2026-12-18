@@ -32,6 +32,8 @@ let
     mkAgent
     haveGithubApp
     githubAppField
+    githubTokenDir
+    runnerJitDir
     verbsDir
     ;
 
@@ -279,6 +281,17 @@ let
         cf.zoneId != ""
     );
   cloudflareReader = lib.any cloudflareReachable activeInputs;
+  # The run reader (agent/edge/src/runners.rs), for the controller's runner
+  # pass while Rust owns the machines (wave 6.3.4): what started a workflow
+  # run, the one GET it may send, with the installation token of the run's
+  # account. The tokens are the ones the github-token verb already mints;
+  # daedalus-runners-tokens projects them (account and token, nothing else)
+  # for this reader's uid alone, since the verb's own files are the
+  # operator's. Its own container, nothing else of the box mounted.
+  runnersReader = haveGithubApp && config.fleet.daedalus.machinesOwner != null;
+  runnersDir = "/run/daedalus-runners-ipc";
+  runnersBinding = "/run/daedalus-runners-binding";
+  runnersUser = adapter "runners";
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -391,7 +404,8 @@ let
   ++ lib.optional feedReader "daedalus-feeds"
   ++ lib.optional indexerComparison "daedalus-indexer"
   ++ lib.optional servicesReader "daedalus-services"
-  ++ lib.optional cloudflareReader "daedalus-cloudflare";
+  ++ lib.optional cloudflareReader "daedalus-cloudflare"
+  ++ lib.optional runnersReader "daedalus-runners";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -643,6 +657,7 @@ in
         "feeds"
         "services"
         "cloudflare"
+        "runners"
       ]
       (
         name:
@@ -656,6 +671,7 @@ in
               feeds = 64004;
               services = 64005;
               cloudflare = 64006;
+              runners = 64008;
             }
             .${name};
           description = ''
@@ -809,6 +825,8 @@ in
     ++ lib.optional feedReader (serverDir feedsUser feedsDir)
     ++ lib.optional servicesReader (serverDir servicesUser servicesDir)
     ++ lib.optional cloudflareReader (serverDir cloudflareUser cloudflareDir)
+    ++ lib.optional runnersReader (serverDir runnersUser runnersDir)
+    ++ lib.optional runnersReader "d ${runnersBinding} 0711 root root -"
     # Root's alone to write; the reader traverses it to its one file.
     ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
@@ -939,6 +957,8 @@ in
       (lib.mkIf feedReader { daedalus-feeds = { }; })
       # Its one route out, to api.cloudflare.com; no bridge to the box.
       (lib.mkIf cloudflareReader { daedalus-cloudflare = { }; })
+      # Its one route out, to api.github.com.
+      (lib.mkIf runnersReader { daedalus-runners = { }; })
       (lib.mkIf (promReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
@@ -1041,6 +1061,21 @@ in
             "${cloudflareBinding}:/run/binding:ro"
           ];
           extraOptions = edgeOptions "--check-cloudflare";
+        };
+      })
+      (lib.mkIf runnersReader {
+        daedalus-runners = mkRootlessContainer {
+          inherit (runnersUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--runner-reader" ];
+          # The controller, as this container's user namespace sees it.
+          environment.DAEDALUS_RUNNERS_PEER_UID = "0";
+          volumes = [
+            "${runnersDir}:/run/queries:rw"
+            "${runnersBinding}:/run/binding:ro"
+          ];
+          extraOptions = edgeOptions "--check-runners";
         };
       })
       (lib.mkIf metricsReader {
@@ -1224,6 +1259,50 @@ in
       owner = cloudflareUser.host;
       group = cloudflareUser.host;
     });
+    # The run reader's tokens, projected from the github-token verb's files
+    # each time it mints (daedalus-runners-tokens.path) and before the
+    # reader starts.
+    systemd.services.daedalus-runners-tokens = lib.mkIf runnersReader {
+      description = "Project the GitHub installation tokens for the run reader";
+      serviceConfig = hardening // {
+        Type = "oneshot";
+        ExecStart = lib.getExe (
+          pkgs.writeShellApplication {
+            name = "daedalus-runners-tokens";
+            runtimeInputs = [
+              pkgs.jq
+              pkgs.coreutils
+            ];
+            text = builtins.readFile ./host/runners-tokens.sh;
+          }
+        );
+        Environment = [
+          "TOKEN_DIR=${githubTokenDir}"
+          "OUT_DIR=${runnersBinding}"
+          "READER_UID=${toString runnersUser.host}"
+        ];
+        UMask = "0077";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ReadWritePaths = [ runnersBinding ];
+        PrivateNetwork = true;
+        CapabilityBoundingSet = [
+          "CAP_CHOWN"
+          "CAP_DAC_READ_SEARCH"
+        ];
+      };
+    };
+    systemd.paths.daedalus-runners-tokens = lib.mkIf runnersReader {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathChanged = [
+        "${githubTokenDir}/installation.json"
+        "${githubTokenDir}/installations.json"
+      ];
+    };
+    systemd.services.podman-daedalus-runners = lib.mkIf runnersReader {
+      requires = [ "daedalus-runners-tokens.service" ];
+      after = [ "daedalus-runners-tokens.service" ];
+    };
     systemd.services.podman-daedalus-cloudflare = lib.mkIf cloudflareReader {
       requires = [ "daedalus-cloudflare-key.service" ];
       after = [ "daedalus-cloudflare-key.service" ];
@@ -1362,6 +1441,12 @@ in
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"
         ]
         ++ lib.optional cloudflareReader "DAEDALUS_CLOUDFLARE_UID=${toString cloudflareUser.host}"
+        ++ lib.optionals runnersReader [
+          "DAEDALUS_RUNNER_READER=${runnersDir}/runners.sock"
+          "DAEDALUS_RUNNERS_UID=${toString runnersUser.host}"
+          # Where the runner-github verb publishes a registration's config.
+          "DAEDALUS_RUNNER_JIT_DIR=${runnerJitDir}"
+        ]
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ lib.optionals feedReader [

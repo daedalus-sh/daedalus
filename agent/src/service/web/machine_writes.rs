@@ -302,7 +302,7 @@ impl Live {
 }
 
 /// One body to Node's step door; its `value`.
-fn post(step: &Value) -> Result<Value> {
+pub(in crate::service::web) fn post(step: &Value) -> Result<Value> {
     let body = serde_json::to_vec(step)?;
     let socket = std::env::var_os("DAEDALUS_WEB_LEGACY").context("no app socket")?;
     let mut s = std::os::unix::net::UnixStream::connect(&socket)?;

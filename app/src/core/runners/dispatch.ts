@@ -112,6 +112,9 @@ export function wakeRunners(): void {
 
 /** The thirty-second pass, started once per process by host/background.ts. Idempotent. */
 export function ensureRunners(): void {
+  // Wave 6.3.4: once the controller owns the machines, its own pass runs
+  // the runners (agent/src/service/web/runners.rs) and this one never starts.
+  if (process.env.DAEDALUS_MACHINES_OWNER === 'rust') return
   const s = slot()
   if (s.handle !== null) return
   const handle = setInterval(wakeRunners, TICK_MS)

@@ -196,12 +196,16 @@ pub const NODES_FILE_VERB: &str = "nodes-file";
 /// machine's row, on the controller's registry (decisions/exec/door.rs),
 /// then the journal into the `nodes` copy Node reads back. `unavailable`
 /// while the machines are not Rust's, or paused in a handoff: Node writes
-/// nothing then.
+/// nothing then. Two kinds are the runner pass's (wave 6.3.4): `runner_job`,
+/// one job GitHub delivered (Node's webhook, `recordJob`), into the
+/// controller's `runner_jobs` and a pass woken; `runner_notes`, what the last
+/// pass said, for the Runners tab.
 fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiError> {
     use crate::controller::decisions::exec::{door, mirror};
     use daedalus_store::{ownership::Executor, Store};
     use rand_core::{OsRng, RngCore};
-    if !door::KINDS.contains(&p.kind.as_str()) {
+    const RUNNERS: [&str; 2] = ["runner_job", "runner_notes"];
+    if !door::KINDS.contains(&p.kind.as_str()) && !RUNNERS.contains(&p.kind.as_str()) {
         return Err(ApiError::new(
             ErrorCode::BadRequest,
             format!("`machines.write`: no kind `{}`", p.kind),
@@ -219,6 +223,10 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
     let Some(owner) = owner.filter(|o| o.executor == Executor::Rust && !o.paused) else {
         return Err(unavailable("Rust does not own the machines now"));
     };
+    if p.kind == "runner_notes" {
+        let value = crate::service::runners::last_pass();
+        return Ok(wire::MachinesWritten { value });
+    }
     let mut key = [0u8; 16];
     OsRng.fill_bytes(&mut key);
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
@@ -228,7 +236,12 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
         key: &hex::encode(key),
         now: &now,
     };
-    let value = door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?;
+    let value = if p.kind == "runner_job" {
+        crate::service::runners::record_job(&mut store, owner.fence(), &p.input).map_err(failed)?;
+        serde_json::Value::Null
+    } else {
+        door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?
+    };
     // Node reads the copy straight after; the owner's loop catches up on
     // what this could not push.
     match mirror::Psql::from_env() {

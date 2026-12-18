@@ -15,6 +15,7 @@ pub mod observed;
 mod prom;
 pub mod release;
 mod resources;
+pub mod runners;
 pub mod scope;
 pub mod service;
 pub mod services;
