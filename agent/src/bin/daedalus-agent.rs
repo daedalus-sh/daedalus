@@ -49,6 +49,8 @@ fn main() {
         // grant minter (host/feeds-actions-grant.sh), never a person.
         #[cfg(feature = "controller")]
         "actions-watched" => daedalus_agent::controller::actions_watched::run(rest),
+        #[cfg(feature = "controller")]
+        "actions-files" => daedalus_agent::controller::actions_watched::files_run(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

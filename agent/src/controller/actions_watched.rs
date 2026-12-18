@@ -16,12 +16,17 @@
 //! - every off-box project naming a repository (`deploy::offbox::load`,
 //!   the same port Settings › Projects reads), GitHub Pages and Vercel.
 //!
+//! `daedalus-agent actions-files` reads, for the same list, each repository's
+//! workflow files (`readWorkflows`'s `contents` reads), so the feed reader,
+//! whose grant carries no `contents`, can scan them for the workflows tab.
+//!
 //! Every request goes through `curl`, its credential on stdin as a config
-//! line, never in argv. Root runs this, from the minter alone.
+//! line, never in argv. Root runs both, from the minter alone.
 use anyhow::{bail, Context, Result};
 use daedalus_deploy::github_app::{Installation, Snapshot};
 use daedalus_deploy::offbox::{self, Failure, Got, OffboxHost};
 use daedalus_deploy::sweep::GhAnswer;
+use daedalus_queries::actions::tabs::{FileText, FilesDoc, RepoFiles};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -266,26 +271,7 @@ fn usable(available: bool, i: &Installation, now: i64) -> Option<String> {
 }
 
 impl Host {
-    fn others(&self) -> (bool, Vec<Installation>) {
-        let Some((v, _)) = read_json(&self.token_dir.join("installations.json")) else {
-            return (false, Vec::new());
-        };
-        if v.get("version") != Some(&Value::from(1)) {
-            return (false, Vec::new());
-        }
-        let list = v
-            .get("installations")
-            .cloned()
-            .and_then(|l| serde_json::from_value::<Vec<Installation>>(l).ok());
-        list.map_or((false, Vec::new()), |l| (true, l))
-    }
-}
-
-impl OffboxHost for Host {
-    fn now(&mut self) -> i64 {
-        now_ms()
-    }
-    fn owner_installation(&mut self) -> Snapshot {
+    fn primary(&self) -> Snapshot {
         match read_json(&self.token_dir.join("installation.json"))
             .and_then(|(v, stale)| Some((serde_json::from_value::<Installation>(v).ok()?, stale)))
             .filter(|(i, _)| i.version == 1)
@@ -302,10 +288,24 @@ impl OffboxHost for Host {
             },
         }
     }
-    fn other_installations(&mut self) -> Vec<Installation> {
-        self.others().1
+    fn others(&self) -> (bool, Vec<Installation>) {
+        let Some((v, _)) = read_json(&self.token_dir.join("installations.json")) else {
+            return (false, Vec::new());
+        };
+        if v.get("version") != Some(&Value::from(1)) {
+            return (false, Vec::new());
+        }
+        let list = v
+            .get("installations")
+            .cloned()
+            .and_then(|l| serde_json::from_value::<Vec<Installation>>(l).ok());
+        list.map_or((false, Vec::new()), |l| (true, l))
     }
-    fn gh(&mut self, path: &str, as_: Option<i64>) -> GhAnswer {
+}
+
+impl Host {
+    /// One GET as the installation `as_` names (`None`: the owner's).
+    fn get(&self, path: &str, as_: Option<i64>) -> GhAnswer {
         let none = |error: &str| GhAnswer {
             status: 0,
             body: None,
@@ -318,7 +318,7 @@ impl OffboxHost for Host {
         let now = now_ms();
         let token = match as_ {
             None => {
-                let s = self.owner_installation();
+                let s = self.primary();
                 usable(s.available, &s.data, now)
             }
             Some(id) => {
@@ -355,6 +355,21 @@ impl OffboxHost for Host {
             error: None,
             retry_after_ms: retry_after_ms(&r, now),
         }
+    }
+}
+
+impl OffboxHost for Host {
+    fn now(&mut self) -> i64 {
+        now_ms()
+    }
+    fn owner_installation(&mut self) -> Snapshot {
+        self.primary()
+    }
+    fn other_installations(&mut self) -> Vec<Installation> {
+        self.others().1
+    }
+    fn gh(&mut self, path: &str, as_: Option<i64>) -> GhAnswer {
+        self.get(path, as_)
     }
     fn app_names(&mut self) -> Option<Vec<String>> {
         Some(self.apps.clone())
@@ -444,6 +459,273 @@ pub fn run(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+// ── `actions-files`: the workflow files, for the workflows tab ─────────────
+
+/// The reader's cap on the published document (`MAX_FILES` in
+/// edge/src/feed/live/actions.rs), less room for the JSON around the text.
+const FILES_BUDGET: usize = 4 * 1024 * 1024 - 256 * 1024;
+const FILE_WORKERS: usize = 8;
+
+/// How `ghRead` names a read of the workflow directory, as the App alone
+/// (the reader is never anonymous, so neither is this).
+fn dir_access(a: &GhAnswer) -> &'static str {
+    match (a.status, a.error.as_deref()) {
+        (_, Some("invalid-path")) => "denied",
+        (_, Some("no-token")) | (403, None) => "needs-actions",
+        (_, Some(_)) => "unreachable",
+        // A directory that is not there is a repository with no workflows.
+        (200 | 404, None) => "app",
+        _ => "denied",
+    }
+}
+
+/// The `.ya?ml` files among `contentsListDecoder`'s entries, as (path,
+/// sha), or none when the page is not that list.
+fn listing(body: &Value) -> Option<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for e in body.as_array()? {
+        let s = |k: &str| e.get(k).and_then(Value::as_str);
+        e.get("size").and_then(Value::as_f64)?;
+        let (name, path, kind) = (s("name")?, s("path")?, s("type")?);
+        if kind == "file" && (name.ends_with(".yml") || name.ends_with(".yaml")) {
+            out.push((path.to_owned(), s("sha").unwrap_or("").to_owned()));
+        }
+    }
+    Some(out)
+}
+
+/// `decodeContent(contentsFileDecoder(body))`, or none for a file Node
+/// leaves out: one GitHub truncated, or a body that is not one file.
+fn file_text(body: &Value) -> Option<String> {
+    let field = |k: &str| body.get(k).filter(|v| !v.is_null());
+    let content = match field("content") {
+        None => "",
+        Some(v) => v.as_str()?,
+    };
+    let encoding = match field("encoding") {
+        None => "base64",
+        Some(v) => v.as_str()?,
+    };
+    let truncated = match field("truncated") {
+        None => false,
+        Some(v) => v.as_bool()?,
+    };
+    if truncated {
+        return None;
+    }
+    if encoding != "base64" {
+        return Some(content.to_owned());
+    }
+    use base64::Engine as _;
+    let clean: String = content
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(clean)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A repository path as one URL path: each segment percent-encoded, and
+/// none that `actionsReader` refuses (`..`, `.`, `#`, `%`, `\`).
+fn url_path(path: &str) -> Option<String> {
+    let mut out = Vec::new();
+    for seg in path.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." || seg.contains(['#', '%', '\\']) {
+            return None;
+        }
+        let mut enc = String::new();
+        for b in seg.bytes() {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                enc.push(char::from(b));
+            } else {
+                enc.push_str(&format!("%{b:02X}"));
+            }
+        }
+        out.push(enc);
+    }
+    Some(out.join("/"))
+}
+
+/// The installation that reads `repo`: the owner's, or the trusted
+/// installation of the repository's account (`actionAccounts`).
+fn reader_of(owner: &str, others: &[Installation], repo: &str) -> Option<Option<i64>> {
+    let account = repo.split('/').next()?.to_lowercase();
+    if account == owner.to_lowercase() {
+        return Some(None);
+    }
+    others
+        .iter()
+        .find(|i| {
+            i.state == "ok"
+                && i.account
+                    .as_ref()
+                    .is_some_and(|a| a.login.to_lowercase() == account)
+        })
+        .and_then(|i| i.installation_id)
+        .map(Some)
+}
+
+/// One repository's workflow directory: its access and every `.ya?ml` file
+/// GitHub answered in full, a file whose sha is unchanged since `previous`
+/// taken from it rather than read again.
+fn read_dir(
+    host: &Host,
+    owner: &str,
+    others: &[Installation],
+    repo: &str,
+    previous: Option<&RepoFiles>,
+) -> RepoFiles {
+    let done = |access: &str, files| RepoFiles {
+        full_name: repo.to_owned(),
+        access: access.into(),
+        files,
+    };
+    let Some(as_) = reader_of(owner, others, repo) else {
+        return done("needs-actions", Vec::new());
+    };
+    let dir = host.get(&format!("/repos/{repo}/contents/.github/workflows"), as_);
+    let access = dir_access(&dir);
+    if dir.status != 200 || dir.error.is_some() {
+        return done(access, Vec::new());
+    }
+    let Some(entries) = dir.body.as_ref().and_then(listing) else {
+        return done("denied", Vec::new());
+    };
+    let mut files = Vec::new();
+    for (path, sha) in entries {
+        let kept = previous
+            .and_then(|p| p.files.iter().find(|f| f.path == path))
+            .filter(|f| !sha.is_empty() && f.sha == sha);
+        if let Some(f) = kept {
+            files.push(f.clone());
+            continue;
+        }
+        let Some(url) = url_path(&path) else { continue };
+        let got = host.get(&format!("/repos/{repo}/contents/{url}"), as_);
+        if got.status != 200 || got.error.is_some() {
+            continue;
+        }
+        if let Some(text) = got.body.as_ref().and_then(file_text) {
+            files.push(FileText { path, sha, text });
+        }
+    }
+    done(access, files)
+}
+
+/// `actions-files --token-dir DIR --owner LOGIN --watched FILE
+/// [--previous FILE] [--fresh-for SECONDS]`: `tabs::FilesDoc` on stdout,
+/// every watched repository's workflow files as `readWorkflows` reads them
+/// (`modules/actions/data/collect.ts`), with the primary minter's tokens.
+/// A previous document younger than `--fresh-for` that names the same
+/// repositories is answered again unread, so GitHub is asked at most as
+/// often as Node's ten-minute cache would.
+pub fn files_run(args: &[String]) -> Result<()> {
+    let (mut token_dir, mut owner, mut watched, mut previous, mut fresh_for) =
+        (None, None, None, None, 0_u64);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next().with_context(|| format!("{flag} takes a value"))?;
+        match flag.as_str() {
+            "--token-dir" => token_dir = Some(PathBuf::from(value)),
+            "--owner" => owner = Some(value.clone()),
+            "--watched" => watched = Some(PathBuf::from(value)),
+            "--previous" => previous = Some(PathBuf::from(value)),
+            "--fresh-for" => fresh_for = value.parse().context("--fresh-for takes seconds")?,
+            _ => bail!("unknown flag {flag}"),
+        }
+    }
+    let owner = owner.context("--owner is required")?;
+    let watched: Value =
+        serde_json::from_slice(&std::fs::read(watched.context("--watched is required")?)?)?;
+    let repos: Vec<String> = watched["repos"]
+        .as_array()
+        .context("no watched repositories")?
+        .iter()
+        .map(|r| {
+            r["fullName"]
+                .as_str()
+                .filter(|s| slug(s))
+                .map(str::to_owned)
+        })
+        .collect::<Option<_>>()
+        .context("a watched name that is not a repository")?;
+    let prev: Option<(FilesDoc, bool)> = previous.and_then(|p| {
+        let young = std::fs::metadata(&p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .is_some_and(|age| age.as_secs() < fresh_for);
+        let doc = serde_json::from_slice::<FilesDoc>(&std::fs::read(&p).ok()?).ok()?;
+        (doc.version == 1).then_some((doc, young))
+    });
+    if let Some((doc, true)) = &prev {
+        let same = doc.repos.len() == repos.len()
+            && doc
+                .repos
+                .iter()
+                .zip(&repos)
+                .all(|(d, r)| d.full_name.eq_ignore_ascii_case(r));
+        if same {
+            println!("{}", serde_json::to_string(doc)?);
+            return Ok(());
+        }
+    }
+    let host = Host {
+        token_dir: token_dir.context("--token-dir is required")?,
+        apps: Vec::new(),
+        vercel: None,
+    };
+    let others = host.others().1;
+    let before = |repo: &str| {
+        prev.as_ref().and_then(|(d, _)| {
+            d.repos
+                .iter()
+                .find(|r| r.full_name.eq_ignore_ascii_case(repo))
+        })
+    };
+    let mut read: Vec<RepoFiles> = Vec::with_capacity(repos.len());
+    for chunk in repos.chunks(FILE_WORKERS) {
+        let got: Vec<RepoFiles> = std::thread::scope(|s| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|repo| {
+                    let (host, owner, others) = (&host, owner.as_str(), others.as_slice());
+                    let previous = before(repo);
+                    s.spawn(move || read_dir(host, owner, others, repo, previous))
+                })
+                .collect();
+            handles
+                .into_iter()
+                .zip(chunk)
+                .map(|(h, repo)| {
+                    h.join().unwrap_or_else(|_| RepoFiles {
+                        full_name: repo.clone(),
+                        access: "unreachable".into(),
+                        files: Vec::new(),
+                    })
+                })
+                .collect()
+        });
+        read.extend(got);
+    }
+    // Within the reader's cap: past it, a file is left out, in order.
+    let mut used = 0_usize;
+    for r in &mut read {
+        r.files.retain(|f| {
+            used += f.text.len() + f.path.len() + f.sha.len();
+            used <= FILES_BUDGET
+        });
+    }
+    let doc = FilesDoc {
+        version: 1,
+        repos: read,
+    };
+    println!("{}", serde_json::to_string(&doc)?);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,5 +778,78 @@ mod tests {
         assert!(!token_ok("a\"b"));
         assert!(!token_ok("a\nheader = x"));
         assert!(!token_ok(""));
+    }
+
+    fn answer(status: u16, error: Option<&str>) -> GhAnswer {
+        GhAnswer {
+            status,
+            body: None,
+            error: error.map(Into::into),
+            retry_after_ms: None,
+        }
+    }
+
+    #[test]
+    fn the_workflow_directory_reads_as_ghread_names_it() {
+        assert_eq!(dir_access(&answer(200, None)), "app");
+        // No directory: a repository with no workflows, not a refusal.
+        assert_eq!(dir_access(&answer(404, None)), "app");
+        assert_eq!(dir_access(&answer(403, None)), "needs-actions");
+        assert_eq!(dir_access(&answer(0, Some("no-token"))), "needs-actions");
+        assert_eq!(dir_access(&answer(0, Some("timeout"))), "unreachable");
+        assert_eq!(dir_access(&answer(0, Some("invalid-path"))), "denied");
+        assert_eq!(dir_access(&answer(500, None)), "denied");
+    }
+
+    #[test]
+    fn only_yaml_files_of_a_well_formed_listing_are_read() {
+        let page = serde_json::json!([
+            {"name": "ci.yml", "path": ".github/workflows/ci.yml", "type": "file", "size": 10, "sha": "a"},
+            {"name": "x.yaml", "path": ".github/workflows/x.yaml", "type": "file", "size": 10, "sha": "b"},
+            {"name": "README.md", "path": ".github/workflows/README.md", "type": "file", "size": 1, "sha": "c"},
+            {"name": "sub.yml", "path": ".github/workflows/sub.yml", "type": "dir", "size": 0, "sha": "d"}
+        ]);
+        let got = listing(&page).unwrap();
+        assert_eq!(
+            got.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
+            [".github/workflows/ci.yml", ".github/workflows/x.yaml"]
+        );
+        // An entry without a size, or a file where a directory was asked.
+        assert!(
+            listing(&serde_json::json!([{"name": "a.yml", "path": "a", "type": "file"}])).is_none()
+        );
+        assert!(listing(&serde_json::json!({"type": "file"})).is_none());
+    }
+
+    #[test]
+    fn a_file_decodes_as_decode_content_does() {
+        // "on: push\n" in base64, split over lines as GitHub sends it.
+        let b = serde_json::json!({"content": "b246IHB1\nc2gK\n", "encoding": "base64"});
+        assert_eq!(file_text(&b).as_deref(), Some("on: push\n"));
+        let raw = serde_json::json!({"content": "as is", "encoding": "none"});
+        assert_eq!(file_text(&raw).as_deref(), Some("as is"));
+        assert_eq!(file_text(&serde_json::json!({})).as_deref(), Some(""));
+        assert!(file_text(&serde_json::json!({"content": "eA==", "truncated": true})).is_none());
+        assert!(file_text(&serde_json::json!({"content": 1})).is_none());
+    }
+
+    #[test]
+    fn a_path_is_encoded_and_never_escapes_the_repository() {
+        assert_eq!(
+            url_path(".github/workflows/a b.yml").as_deref(),
+            Some(".github/workflows/a%20b.yml")
+        );
+        assert!(url_path(".github/../x").is_none());
+        assert!(url_path(".github/workflows/a#b.yml").is_none());
+        assert!(url_path(".github//x").is_none());
+    }
+
+    #[test]
+    fn each_repository_is_read_as_its_own_account() {
+        let others = [inst("org2", "ok"), inst("org3", "untrusted")];
+        assert_eq!(reader_of("Owner", &others, "owner/app"), Some(None));
+        assert_eq!(reader_of("owner", &others, "ORG2/site"), Some(Some(7)));
+        assert_eq!(reader_of("owner", &others, "org3/x"), None);
+        assert_eq!(reader_of("owner", &others, "nobody/x"), None);
     }
 }

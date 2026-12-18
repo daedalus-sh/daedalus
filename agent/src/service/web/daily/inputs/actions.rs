@@ -5,10 +5,10 @@
 //! is a failed fill, which keeps the app's value.
 //!
 //! What a tab carries that this does not: the runs tab's `budget` (Node's
-//! own count of its anonymous calls; nothing here is anonymous), and the
-//! workflows tab's file fields (what each workflow file says), which need
-//! `contents` and the grant carries none, so the workflows input owns only
-//! the workflow count.
+//! own count of its anonymous calls; nothing here is anonymous). The
+//! workflows tab's file fields come from the workflow files the host reads
+//! with the primary token and publishes beside the grant; the reader, which
+//! holds no `contents`, scans them. Without them the workflows fill fails.
 use super::feed;
 use anyhow::{Context, Result};
 use daedalus_queries::actions::tabs::{self, Collection};
@@ -75,18 +75,12 @@ pub(super) async fn minutes(data: &mut Value, _socket: &Path) -> Result<()> {
     copy(data, &tab, &keys)
 }
 
-pub(super) const WORKFLOWS: &[&str] = &["/totals/workflows"];
+pub(super) const WORKFLOWS: &[&str] = &["/repos", "/totals"];
 
-/// `assembleWorkflows(collect())`'s count of workflows: the one figure the
-/// tab draws from the workflows list alone.
+/// `assembleWorkflows(collect())`, the whole tab.
 pub(super) async fn workflows(data: &mut Value, _socket: &Path) -> Result<()> {
     let c = collection().await?;
-    let tab = tabs::workflows(&c.repos);
-    let count = tab
-        .pointer("/totals/workflows")
-        .cloned()
-        .context("no workflow count")?;
-    anyhow::ensure!(data["totals"].is_object(), "no totals");
-    data["totals"]["workflows"] = count;
-    Ok(())
+    let tab = tabs::workflows(&c.repos).context("the workflow files are not published")?;
+    let keys: Vec<&str> = WORKFLOWS.iter().map(|p| &p[1..]).collect();
+    copy(data, &tab, &keys)
 }

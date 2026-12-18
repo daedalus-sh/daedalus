@@ -100,6 +100,7 @@ struct Rig {
     live: Live,
     github: Arc<GitHub>,
     slot: Arc<Mutex<Vec<u8>>>,
+    files: Arc<Mutex<Option<Vec<u8>>>>,
     clock: Arc<AtomicU64>,
 }
 
@@ -118,7 +119,12 @@ fn rig() -> Rig {
     )
     .unwrap();
     let bytes = slot.clone();
-    live.actions = State::new(Box::new(move |_| Some(bytes.lock().unwrap().clone())));
+    let files = Arc::new(Mutex::new(None::<Vec<u8>>));
+    let published = files.clone();
+    live.actions = State::new(
+        Box::new(move |_| Some(bytes.lock().unwrap().clone())),
+        Box::new(move |_| published.lock().unwrap().clone()),
+    );
     // org/app: twenty runs, the newest live, two failed; org2/site: one.
     let mut runs = vec![run(
         "org/app",
@@ -178,6 +184,7 @@ fn rig() -> Rig {
         live,
         github,
         slot,
+        files,
         clock,
     }
 }
@@ -341,4 +348,55 @@ fn no_list_is_no_answer() {
     *r.slot.lock().unwrap() = b"not json".to_vec();
     assert!(r.live.actions().is_err());
     assert_eq!(r.github.count(), 0);
+}
+
+#[test]
+fn the_published_workflow_files_are_scanned_and_cost_no_request() {
+    let r = rig();
+    // Not published: no repository has files, and the tab is not assembled.
+    let c = r.live.actions().unwrap();
+    assert!(c.repos.iter().all(|x| x.files.is_none()));
+    assert_eq!(tabs::workflows(&c.repos), None);
+    let asked = r.github.count();
+
+    let doc = json!({"version": 1, "repos": [
+        {"fullName": "org/app", "access": "app", "files": [
+            {"path": ".github/workflows/ci.yml", "sha": "s1",
+             "text": "name: CI\non: [push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n"}]},
+        {"fullName": "ORG/denied", "access": "needs-actions", "files": []},
+        {"fullName": "org2/site", "access": "app", "files": [
+            {"path": ".github/workflows/pages.yml", "sha": "s2", "text": "on: push\n"}]},
+        {"fullName": "other/none", "access": "unreachable", "files": []}
+    ]});
+    *r.files.lock().unwrap() = Some(serde_json::to_vec(&doc).unwrap());
+    let c = r.live.actions().unwrap();
+    // The files cost the reader no request: it never asks for `contents`.
+    let asked: Vec<String> = r.github.asked.lock().unwrap()[asked..]
+        .iter()
+        .map(|(p, _)| p.clone())
+        .collect();
+    assert!(asked.iter().all(|p| p.contains("/actions/")), "{asked:?}");
+    let app = c.repos.iter().find(|x| x.full_name == "org/app").unwrap();
+    assert_eq!(app.access.files.as_deref(), Some("app"));
+    let files = app.files.as_ref().unwrap();
+    assert_eq!(files[0].file["triggers"], json!(["push"]));
+    assert_eq!(files[0].file["runsOn"], json!(["ubuntu-latest"]));
+    assert_eq!(c.repos[1].access.files.as_deref(), Some("needs-actions"));
+    let tab = tabs::workflows(&c.repos).unwrap();
+    assert_eq!(tab["totals"]["onPush"], 2);
+    let row = &tab["repos"][0]["workflows"][0];
+    assert_eq!(
+        (row["id"].clone(), row["triggers"].clone()),
+        (json!("9"), json!(["push"]))
+    );
+    // org2/site's API lists none: its rows are its files.
+    let row = &tab["repos"][2]["workflows"][0];
+    assert_eq!(row["id"], ".github/workflows/pages.yml");
+    assert_eq!(row["name"], "pages.yml");
+    assert_eq!(row["state"], "unknown");
+
+    // Too many bytes, or another version, is no document.
+    assert!(parse_files(&vec![b' '; MAX_FILES + 1]).is_none());
+    assert!(parse_files(br#"{"version": 2, "repos": []}"#).is_none());
+    assert!(parse_files(br#"{"version": 1, "repos": [], "x": 1}"#).is_none());
 }

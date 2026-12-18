@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { collect, type RepoActions } from './collect'
 import type { Access, RepoKind } from './github'
@@ -140,5 +141,8 @@ export function assembleWorkflows(repos: RepoActions[]): WorkflowsData {
 }
 
 export async function loadWorkflows(ctx: Ctx): Promise<WorkflowsData> {
-  return assembleWorkflows(await collect(ctx))
+  // The controller reads the tab (`actions.workflows.github`), its files from
+  // the host: leave the tab as an empty collection gives it.
+  const own = controllerInput('actions.workflows.github')
+  return assembleWorkflows(own ? [] : await collect(ctx))
 }

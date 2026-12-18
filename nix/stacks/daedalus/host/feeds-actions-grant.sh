@@ -49,6 +49,18 @@
 # `expiresAt` is epoch seconds. A watched repository no grant covers is
 # answered `needs-actions` by the reader.
 #
+# $OUT_DIR/actions-files.json, on the same terms: the workflow files of every
+# watched repository, as text, for the workflows tab. The grants carry no
+# `contents`, so the reader cannot read them; the host reads them here with
+# the primary minter's tokens (`daedalus-agent actions-files`), refetching
+# only a file whose blob sha changed and not at all within ten minutes of
+# the last read (Node's cache), and the reader scans the text. Read-only
+# text of files GitHub serves to the App anyway; no token goes in it:
+#
+#   { version: 1, repos: [{ fullName, access, files: [{ path, sha, text }] }] }
+#
+# A failed read keeps the previous file.
+#
 # ── failure policy ────────────────────────────────────────────────────────
 #
 # The watched list or GitHub's installation list unreadable: the previous
@@ -91,14 +103,15 @@ prev_valid() {
   jq -e --argjson floor "$FLOOR" 'any(.grants[]; .expiresAt > $floor)' "$OUT" >/dev/null 2>&1
 }
 
-# stdin (a JSON object) → $OUT, 0400, the reader's, by rename.
+# stdin (a JSON object) → $1 (default $OUT), 0400, the reader's, by rename.
 publish() {
-  local tmp="$OUT_DIR/.actions.json.new"
+  local to="${1:-$OUT}"
+  local tmp="$OUT_DIR/.${to##*/}.new"
   rm -f -- "$tmp"
   cat >"$tmp"
   chmod 0400 "$tmp"
   chown "$READER_UID" "$tmp"
-  mv -f -- "$tmp" "$OUT"
+  mv -f -- "$tmp" "$to"
 }
 
 # Revoke every token in JSON file $1's `.grants` that file $2's does not
@@ -326,3 +339,20 @@ publish <"$GH_TMP/actions.json"
 cp -- "$OUT" "$GH_TMP/now.json"
 revoke_dropped "$GH_TMP/prev.json" "$GH_TMP/now.json"
 echo "published $(jq '.grants | length' "$GH_TMP/now.json") Actions grant(s) on $(jq '[.grants[].repositories[]] | length' "$GH_TMP/now.json") of $(jq '.watched | length' "$GH_TMP/now.json") watched repositories; refused: $(jq -c '[.refused[].account]' "$GH_TMP/now.json")" >&2
+
+# ── the workflow files ────────────────────────────────────────────────────
+
+FILES_OUT="$OUT_DIR/actions-files.json"
+files_args=(--token-dir "$TOKEN_DIR" --owner "$OWNER" --watched "$GH_TMP/watched.json" --fresh-for 600)
+if [ -f "$FILES_OUT" ] && [ ! -L "$FILES_OUT" ]; then
+  files_args+=(--previous "$FILES_OUT")
+fi
+if daedalus-agent actions-files "${files_args[@]}" >"$GH_TMP/files.json" 2>"$GH_TMP/files.err" &&
+  jq -e '.version == 1 and (.repos | type) == "array"
+    and all(.repos[]; (.fullName | type) == "string" and (.files | type) == "array")' \
+    "$GH_TMP/files.json" >/dev/null 2>&1; then
+  publish "$FILES_OUT" <"$GH_TMP/files.json"
+  echo "published the workflow files of $(jq '.repos | length' "$GH_TMP/files.json") repositories" >&2
+else
+  echo "actions grant: reading the workflow files: $(gh_redact <"$GH_TMP/files.err"); the previous files are kept" >&2
+fi

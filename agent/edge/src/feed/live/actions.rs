@@ -6,9 +6,12 @@
 //! host (the reader cannot discover them: that takes the primary token and
 //! the Vercel token), and one grant per account, each an installation
 //! token cut to `actions: read` and `metadata: read` on that account's
-//! watched repositories alone. No `contents`: no workflow file is read. The
-//! reader holds the file to the same terms and drops a grant at the first
-//! doubt:
+//! watched repositories alone. No `contents`: the reader reads no workflow
+//! file. The host reads them with the primary token and publishes their
+//! text as `/run/grant/actions-files.json` (`tabs::FilesDoc`); the reader
+//! scans them into each repository's `files`, and without that file the
+//! workflows tab is not assembled. The reader holds the grant file to the
+//! same terms and drops a grant at the first doubt:
 //!
 //! - a grant naming any permission but `actions` and `metadata`, any value
 //!   but `read`, or no `actions`, is not used; nor one that has expired, or a
@@ -28,7 +31,7 @@
 use super::{bounded, Failure, Live};
 use daedalus_queries::actions::{
     minutes::Kind,
-    tabs::{Collection, Jobs, RepoAccess, RepoActions},
+    tabs::{self, Collection, FilesDoc, Jobs, RepoAccess, RepoActions},
     Binding, Read,
 };
 use serde::Deserialize;
@@ -43,6 +46,9 @@ use std::{
 
 const SLOT: &str = "/run/grant/actions.json";
 const MAX_FILE: usize = 256 * 1024;
+/// The workflow files the host read, as text.
+const FILES_SLOT: &str = "/run/grant/actions-files.json";
+const MAX_FILES: usize = 4 * 1024 * 1024;
 const API: &str = "https://api.github.com";
 /// The permissions an Actions grant may carry, each `read`.
 const ALLOWED: [&str; 2] = ["actions", "metadata"];
@@ -194,17 +200,34 @@ pub(super) fn parse(bytes: &[u8], now: u64) -> Option<Slot> {
     })
 }
 
-fn disk(_now: u64) -> Option<Vec<u8>> {
-    if !Path::new(SLOT).is_file() {
+fn read_capped(path: &str, cap: usize) -> Option<Vec<u8>> {
+    if !Path::new(path).is_file() {
         return None;
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(SLOT)
+    std::fs::File::open(path)
         .ok()?
-        .take(MAX_FILE as u64 + 1)
+        .take(cap as u64 + 1)
         .read_to_end(&mut bytes)
         .ok()?;
     Some(bytes)
+}
+fn disk(_now: u64) -> Option<Vec<u8>> {
+    read_capped(SLOT, MAX_FILE)
+}
+fn disk_files(_now: u64) -> Option<Vec<u8>> {
+    read_capped(FILES_SLOT, MAX_FILES)
+}
+
+/// The published workflow files, or none when the bytes are too many or
+/// not the document.
+pub(super) fn parse_files(bytes: &[u8]) -> Option<FilesDoc> {
+    if bytes.len() > MAX_FILES {
+        return None;
+    }
+    serde_json::from_slice::<FilesDoc>(bytes)
+        .ok()
+        .filter(|d| d.version == 1)
 }
 
 type Source = Box<dyn Fn(u64) -> Option<Vec<u8>> + Send + Sync>;
@@ -229,21 +252,23 @@ struct Allowance {
 /// remembers, the hourly allowance, and each installation's quota pause.
 pub(super) struct State {
     source: Source,
+    files: Source,
     memory: Mutex<(HashMap<String, Remembered>, Vec<String>)>,
     allowance: Mutex<Allowance>,
     paused: Mutex<HashMap<u64, u64>>,
 }
 impl State {
-    pub(super) fn new(source: Source) -> Self {
+    pub(super) fn new(source: Source, files: Source) -> Self {
         Self {
             source,
+            files,
             memory: Mutex::new((HashMap::new(), Vec::new())),
             allowance: Mutex::new(Allowance::default()),
             paused: Mutex::new(HashMap::new()),
         }
     }
     pub(super) fn disk() -> Self {
-        Self::new(Box::new(disk))
+        Self::new(Box::new(disk), Box::new(disk_files))
     }
 }
 
@@ -626,10 +651,12 @@ impl Live {
                 access: RepoAccess {
                     runs: runs.access.into(),
                     workflows: workflows.access.into(),
+                    files: None,
                 },
                 runs: runs.value,
                 workflows: workflows.value,
                 jobs: Vec::new(),
+                files: None,
             })
             .collect();
         for (i, j) in jobs {
@@ -637,6 +664,9 @@ impl Live {
         }
         for r in &mut repos {
             r.jobs.sort_by_key(|j| j.run);
+        }
+        if let Some(doc) = (self.actions.files)(now).as_deref().and_then(parse_files) {
+            tabs::with_files(&mut repos, &doc);
         }
         Ok(Collection { repos })
     }

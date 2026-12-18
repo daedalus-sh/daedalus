@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "repos": [
+    {
+      "fullName": "org/app",
+      "access": "app",
+      "files": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "sha": "sha-ci.yml",
+          "text": "name: CI\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: \"actions/setup-node@v4\"\n      - uses: ./.github/actions/local\n      - uses: docker://alpine:3\n      - uses: github/codeql-action/init@v3\n  lint:\n    runs-on: [self-hosted, linux, x64]\n    steps:\n      - uses: actions/checkout@v4\n"
+        },
+        {
+          "path": ".github/workflows/deploy.yml",
+          "sha": "sha-deploy.yml",
+          "text": "name:   \"Deploy\"   \r\non:\r\n  push:\r\n    branches: [main]\r\n  # a comment\r\n\r\n  workflow_dispatch:\r\n   bogus: x\r\njobs:\r\n  build:\r\n    strategy:\r\n      matrix:\r\n        os: [ubuntu-24.04, 'windows-latest', macos-14]\r\n    runs-on: ${{ matrix.os }}\r\n    steps:\r\n      - uses: actions/cache@v4\r\n  # not a job\r\n  ship-it:\r\n    runs-on: 'macos-latest'\r\n    steps:\r\n      -   uses:   actions/checkout@v4\r\n"
+        },
+        {
+          "path": ".github/workflows/extra.yaml",
+          "sha": "sha-extra.yaml",
+          "text": "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/deploy-pages@v4\n"
+        },
+        {
+          "path": ".github/workflows/nightly.yml",
+          "sha": "sha-nightly.yml",
+          "text": "name: Nightly\n'on':\n  schedule:\n    - cron: '0 3 * * *'\n    - cron: \"*/15 * * * *\"   # every quarter\n    - cron:   30 4 * * 1\n    - cron: '0 */6 * * *'\n    - cron: '5 7 1 * *'\n  - workflow_dispatch\njobs:\n  run:\n    runs-on: windows-2022\n    steps: []\n  other:\n    runs-on: ${{ inputs.runner }}\nenv:\n  X: 1\n"
+        }
+      ]
+    },
+    {
+      "fullName": "org2/site",
+      "access": "app",
+      "files": [
+        {
+          "path": ".github/workflows/pages.yml",
+          "sha": "sha-pages.yml",
+          "text": "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/deploy-pages@v4\n"
+        },
+        {
+          "path": ".github/workflows/release.yaml",
+          "sha": "sha-release.yaml",
+          "text": "name: Release\n\"on\": release\njobs:\n  publish:\n    runs-on: [self-hosted, macOS]\n"
+        },
+        {
+          "path": ".github/workflows/empty.yml",
+          "sha": "sha-empty.yml",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "fullName": "org/private",
+      "access": "needs-actions",
+      "files": []
+    },
+    {
+      "fullName": "Daedalus-SH/daedalus",
+      "access": "app",
+      "files": [
+        {
+          "path": ".github/workflows/checks.yml",
+          "sha": "sha-checks.yml",
+          "text": "name: Engine checks\non:\n  pull_request:\n  push:\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: cachix/install-nix-action@v31\n      - uses: actions/checkout@v4\n"
+        }
+      ]
+    }
+  ]
+}

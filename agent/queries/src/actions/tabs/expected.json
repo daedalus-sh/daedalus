@@ -584,6 +584,11 @@
     "repo": "app",
     "kind": "app",
     "url": "https://github.com/org/app",
+    "access": {
+     "runs": "app",
+     "workflows": "app",
+     "files": "app"
+    },
     "workflows": [
      {
       "id": "11",
@@ -591,11 +596,21 @@
       "path": ".github/workflows/ci.yml",
       "url": "https://github.com/org/app/blob/main/.github/workflows/ci.yml",
       "state": "active",
-      "triggers": [],
+      "triggers": [
+       "push",
+       "pull_request"
+      ],
       "schedules": [],
-      "runsOn": [],
-      "uses": [],
-      "jobs": 0,
+      "runsOn": [
+       "ubuntu-latest",
+       "self-hosted, linux, x64"
+      ],
+      "uses": [
+       "actions/checkout",
+       "actions/setup-node",
+       "github/codeql-action"
+      ],
+      "jobs": 2,
       "runs": 5,
       "failed": 1,
       "p50": 270,
@@ -612,11 +627,22 @@
       "path": ".github/workflows/deploy.yml",
       "url": "https://github.com/org/app/blob/main/.github/workflows/deploy.yml",
       "state": "active",
-      "triggers": [],
+      "triggers": [
+       "push",
+       "workflow_dispatch"
+      ],
       "schedules": [],
-      "runsOn": [],
-      "uses": [],
-      "jobs": 0,
+      "runsOn": [
+       "ubuntu-24.04",
+       "windows-latest",
+       "macos-14",
+       "macos-latest"
+      ],
+      "uses": [
+       "actions/cache",
+       "actions/checkout"
+      ],
+      "jobs": 2,
       "runs": 1,
       "failed": 0,
       "p50": null,
@@ -633,11 +659,23 @@
       "path": ".github/workflows/nightly.yml",
       "url": "https://github.com/org/app/blob/main/.github/workflows/nightly.yml",
       "state": "active",
-      "triggers": [],
-      "schedules": [],
-      "runsOn": [],
+      "triggers": [
+       "schedule",
+       "workflow_dispatch"
+      ],
+      "schedules": [
+       "daily at 03:00 UTC",
+       "every 15 minutes",
+       "Mon at 04:30 UTC",
+       "every 6 hours",
+       "5 7 1 * *"
+      ],
+      "runsOn": [
+       "windows-2022",
+       "${{ inputs.runner }}"
+      ],
       "uses": [],
-      "jobs": 0,
+      "jobs": 2,
       "runs": 1,
       "failed": 1,
       "p50": 3600,
@@ -670,35 +708,159 @@
     "repo": "site",
     "kind": "project",
     "url": "https://github.com/org2/site",
-    "workflows": []
+    "access": {
+     "runs": "app",
+     "workflows": "app",
+     "files": "app"
+    },
+    "workflows": [
+     {
+      "id": ".github/workflows/pages.yml",
+      "name": "pages.yml",
+      "path": ".github/workflows/pages.yml",
+      "url": "https://github.com/org2/site/blob/HEAD/.github/workflows/pages.yml",
+      "state": "unknown",
+      "triggers": [
+       "push"
+      ],
+      "schedules": [],
+      "runsOn": [
+       "ubuntu-latest"
+      ],
+      "uses": [
+       "actions/deploy-pages"
+      ],
+      "jobs": 1,
+      "runs": 0,
+      "failed": 0,
+      "p50": null,
+      "lastRun": null
+     },
+     {
+      "id": ".github/workflows/release.yaml",
+      "name": "Release",
+      "path": ".github/workflows/release.yaml",
+      "url": "https://github.com/org2/site/blob/HEAD/.github/workflows/release.yaml",
+      "state": "unknown",
+      "triggers": [
+       "release"
+      ],
+      "schedules": [],
+      "runsOn": [
+       "self-hosted, macOS"
+      ],
+      "uses": [],
+      "jobs": 1,
+      "runs": 0,
+      "failed": 0,
+      "p50": null,
+      "lastRun": null
+     },
+     {
+      "id": ".github/workflows/empty.yml",
+      "name": "empty.yml",
+      "path": ".github/workflows/empty.yml",
+      "url": "https://github.com/org2/site/blob/HEAD/.github/workflows/empty.yml",
+      "state": "unknown",
+      "triggers": [],
+      "schedules": [],
+      "runsOn": [],
+      "uses": [],
+      "jobs": 0,
+      "runs": 0,
+      "failed": 0,
+      "p50": null,
+      "lastRun": null
+     }
+    ]
    },
    {
     "repo": "private",
     "kind": "app",
     "url": "https://github.com/org/private",
+    "access": {
+     "runs": "needs-actions",
+     "workflows": "needs-actions",
+     "files": "needs-actions"
+    },
     "workflows": []
    },
    {
     "repo": "daedalus",
     "kind": "engine",
     "url": "https://github.com/daedalus-sh/daedalus",
-    "workflows": []
+    "access": {
+     "runs": "app",
+     "workflows": "denied",
+     "files": "app"
+    },
+    "workflows": [
+     {
+      "id": ".github/workflows/checks.yml",
+      "name": "Engine checks",
+      "path": ".github/workflows/checks.yml",
+      "url": "https://github.com/daedalus-sh/daedalus/blob/HEAD/.github/workflows/checks.yml",
+      "state": "unknown",
+      "triggers": [
+       "pull_request",
+       "push"
+      ],
+      "schedules": [],
+      "runsOn": [
+       "ubuntu-latest"
+      ],
+      "uses": [
+       "cachix/install-nix-action",
+       "actions/checkout"
+      ],
+      "jobs": 1,
+      "runs": 0,
+      "failed": 0,
+      "p50": null,
+      "lastRun": null
+     }
+    ]
    }
   ],
   "totals": {
-   "workflows": 4,
-   "scheduled": 0,
-   "dispatchable": 0,
-   "onPush": 0,
-   "onPullRequest": 0,
+   "workflows": 8,
+   "scheduled": 1,
+   "dispatchable": 2,
+   "onPush": 4,
+   "onPullRequest": 2,
    "images": {
-    "linux": 0,
-    "windows": 0,
-    "macos": 0,
-    "unknown": 0
+    "linux": 4,
+    "windows": 2,
+    "macos": 2,
+    "unknown": 1
    },
-   "selfHosted": 0,
-   "actions": []
+   "selfHosted": 2,
+   "actions": [
+    {
+     "label": "actions/checkout",
+     "value": 3
+    },
+    {
+     "label": "actions/setup-node",
+     "value": 1
+    },
+    {
+     "label": "github/codeql-action",
+     "value": 1
+    },
+    {
+     "label": "actions/cache",
+     "value": 1
+    },
+    {
+     "label": "actions/deploy-pages",
+     "value": 1
+    },
+    {
+     "label": "cachix/install-nix-action",
+     "value": 1
+    }
+   ]
   }
  },
  "minutes": {
@@ -961,5 +1123,214 @@
    "macos": 10,
    "unknown": 1
   }
- }
+ },
+ "scans": [
+  {
+   "path": "org/app:.github/workflows/ci.yml",
+   "file": {
+    "name": "CI",
+    "triggers": [
+     "push",
+     "pull_request"
+    ],
+    "crons": [],
+    "runsOn": [
+     "ubuntu-latest",
+     "self-hosted, linux, x64"
+    ],
+    "uses": [
+     "actions/checkout",
+     "actions/setup-node",
+     "github/codeql-action"
+    ],
+    "jobs": 2
+   }
+  },
+  {
+   "path": "org/app:.github/workflows/deploy.yml",
+   "file": {
+    "name": "\"Deploy\"",
+    "triggers": [
+     "push",
+     "workflow_dispatch"
+    ],
+    "crons": [],
+    "runsOn": [
+     "ubuntu-24.04",
+     "windows-latest",
+     "macos-14",
+     "macos-latest"
+    ],
+    "uses": [
+     "actions/cache",
+     "actions/checkout"
+    ],
+    "jobs": 2
+   }
+  },
+  {
+   "path": "org/app:.github/workflows/extra.yaml",
+   "file": {
+    "name": null,
+    "triggers": [
+     "push"
+    ],
+    "crons": [],
+    "runsOn": [
+     "ubuntu-latest"
+    ],
+    "uses": [
+     "actions/deploy-pages"
+    ],
+    "jobs": 1
+   }
+  },
+  {
+   "path": "org/app:.github/workflows/nightly.yml",
+   "file": {
+    "name": "Nightly",
+    "triggers": [
+     "schedule",
+     "workflow_dispatch"
+    ],
+    "crons": [
+     "0 3 * * *",
+     "*/15 * * * *",
+     "30 4 * * 1",
+     "0 */6 * * *",
+     "5 7 1 * *"
+    ],
+    "runsOn": [
+     "windows-2022",
+     "${{ inputs.runner }}"
+    ],
+    "uses": [],
+    "jobs": 2
+   }
+  },
+  {
+   "path": "org2/site:.github/workflows/pages.yml",
+   "file": {
+    "name": null,
+    "triggers": [
+     "push"
+    ],
+    "crons": [],
+    "runsOn": [
+     "ubuntu-latest"
+    ],
+    "uses": [
+     "actions/deploy-pages"
+    ],
+    "jobs": 1
+   }
+  },
+  {
+   "path": "org2/site:.github/workflows/release.yaml",
+   "file": {
+    "name": "Release",
+    "triggers": [
+     "release"
+    ],
+    "crons": [],
+    "runsOn": [
+     "self-hosted, macOS"
+    ],
+    "uses": [],
+    "jobs": 1
+   }
+  },
+  {
+   "path": "org2/site:.github/workflows/empty.yml",
+   "file": {
+    "name": null,
+    "triggers": [],
+    "crons": [],
+    "runsOn": [],
+    "uses": [],
+    "jobs": 0
+   }
+  },
+  {
+   "path": "Daedalus-SH/daedalus:.github/workflows/checks.yml",
+   "file": {
+    "name": "Engine checks",
+    "triggers": [
+     "pull_request",
+     "push"
+    ],
+    "crons": [],
+    "runsOn": [
+     "ubuntu-latest"
+    ],
+    "uses": [
+     "cachix/install-nix-action",
+     "actions/checkout"
+    ],
+    "jobs": 1
+   }
+  }
+ ],
+ "crons": [
+  [
+   "0 3 * * *",
+   "daily at 03:00 UTC"
+  ],
+  [
+   "*/15 * * * *",
+   "every 15 minutes"
+  ],
+  [
+   "30 4 * * 1",
+   "Mon at 04:30 UTC"
+  ],
+  [
+   "30 4 * * 7",
+   "7 at 04:30 UTC"
+  ],
+  [
+   "0 */6 * * *",
+   "every 6 hours"
+  ],
+  [
+   "5 7 1 * *",
+   "5 7 1 * *"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "  ",
+   "  "
+  ],
+  [
+   "5",
+   "5"
+  ],
+  [
+   "7 8",
+   "7 8"
+  ],
+  [
+   "1 2 * * * extra",
+   "daily at 02:01 UTC"
+  ],
+  [
+   " 0  9 * * * ",
+   "daily at 09:00 UTC"
+  ],
+  [
+   "0 */2 1 * *",
+   "0 */2 1 * *"
+  ],
+  [
+   "*/5 */2 * * *",
+   "*/5 */2 * * *"
+  ],
+  [
+   "x y * *",
+   "x y * *"
+  ]
+ ]
 }

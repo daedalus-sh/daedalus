@@ -4,15 +4,20 @@
 //!
 //! The collection is the projected pages of `super::Request::project`, per
 //! watched repository, in the host's order (`knownRepos`). Nothing here reads
-//! GitHub. Two things are not Node's: no read here is anonymous, so the runs
-//! tab's `budget` (Node's own count of anonymous calls) is not assembled; and
-//! no workflow file is read, because the grant carries no `contents`.
+//! GitHub. No read here is anonymous, so the runs tab's `budget` (Node's own
+//! count of anonymous calls) is not assembled. The workflow files are not
+//! the reader's read: the grant carries no `contents`. The host reads them
+//! with the primary token (`daedalus-agent actions-files`) and publishes
+//! their text beside the grant ([`FilesDoc`]); the reader scans them
+//! ([`scan::scan_workflow`]) into each repository's `files`.
 use super::minutes::{self, Kind, Repository};
 use super::Binding;
 use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+
+pub mod scan;
 
 pub const WINDOW_DAYS: i64 = 30;
 const DAY_MS: i64 = 86_400_000;
@@ -43,6 +48,19 @@ pub struct Jobs {
 pub struct RepoAccess {
     pub runs: String,
     pub workflows: String,
+    /// How the workflow directory's read went, when the host read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
+}
+
+/// One workflow file as the reader scanned it: `files.get(path)` in
+/// `readWorkflows`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scanned {
+    pub path: String,
+    /// `scanWorkflow(text)`.
+    pub file: Value,
 }
 
 /// One watched repository's collection (`RepoActions` in `collect.ts`).
@@ -59,6 +77,11 @@ pub struct RepoActions {
     pub workflows: Option<Value>,
     #[serde(default)]
     pub jobs: Vec<Jobs>,
+    /// The workflow files, in the directory's order, when the host
+    /// published them. `None`: not published, and the workflows tab is not
+    /// assembled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<Scanned>>,
 }
 
 /// What the reader answers an Actions request with.
@@ -66,6 +89,66 @@ pub struct RepoActions {
 #[serde(deny_unknown_fields)]
 pub struct Collection {
     pub repos: Vec<RepoActions>,
+}
+
+/// One workflow file's text as the host read it through `contents`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileText {
+    pub path: String,
+    /// The blob's sha, so the next read fetches only what changed.
+    pub sha: String,
+    /// `decodeContent(file)`.
+    pub text: String,
+}
+
+/// One watched repository's workflow directory, as the host read it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RepoFiles {
+    pub full_name: String,
+    /// `dir.access`: `app` (a missing directory is a repository with no
+    /// workflows), `needs-actions`, `denied` or `unreachable`.
+    pub access: String,
+    pub files: Vec<FileText>,
+}
+
+/// What the host publishes as `actions-files.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FilesDoc {
+    pub version: u32,
+    pub repos: Vec<RepoFiles>,
+}
+
+/// `readWorkflows`'s `files`: each repository's published files, scanned,
+/// with the directory's access. A repository the document does not name
+/// keeps `None`, and so does every one when the document is not version 1
+/// or names an access `ghRead` never answers.
+pub fn with_files(repos: &mut [RepoActions], doc: &FilesDoc) {
+    if doc.version != 1 {
+        return;
+    }
+    for r in repos {
+        let Some(read) = doc
+            .repos
+            .iter()
+            .find(|d| d.full_name.eq_ignore_ascii_case(&r.full_name))
+            .filter(|d| ACCESS.contains(&d.access.as_str()))
+        else {
+            continue;
+        };
+        r.access.files = Some(read.access.clone());
+        r.files = Some(
+            read.files
+                .iter()
+                .map(|f| Scanned {
+                    path: f.path.clone(),
+                    file: scan::scan_workflow(&f.text),
+                })
+                .collect(),
+        );
+    }
 }
 
 /// A number as JavaScript writes it: an integral one without a fraction,
@@ -406,73 +489,174 @@ pub fn runs(repos: &[RepoActions], now: i64) -> Value {
     })
 }
 
-/// `assembleWorkflows(repos)` with no workflow file: every row's file
-/// fields are those of a workflow whose file was not read.
-pub fn workflows(repos: &[RepoActions]) -> Value {
-    let mut count = 0_u64;
-    let out: Vec<Value> = repos
+/// One row of the tab (`WorkflowRow`): its listing, its file, and how its
+/// runs in the window went.
+fn workflow_row(
+    (id, name, path, url, state): (String, String, Value, Value, Value),
+    file: Option<&Value>,
+    runs: &[Run<'_>],
+) -> Value {
+    let mine: Vec<&Run<'_>> = runs
         .iter()
-        .map(|r| {
-            let runs: Vec<Run<'_>> = r.run_rows().iter().map(Run).collect();
-            let listed = r
-                .workflows
-                .as_ref()
-                .and_then(|p| p["workflows"].as_array())
-                .map_or(&[][..], Vec::as_slice);
-            let rows: Vec<Value> = listed
-                .iter()
-                .map(|w| {
-                    count += 1;
-                    let id = w["id"].as_u64().map(|n| n.to_string()).unwrap_or_default();
-                    let name = w["name"].as_str().unwrap_or("");
-                    let mine: Vec<&Run<'_>> = runs
-                        .iter()
-                        .filter(|x| {
-                            x.0["workflowId"].as_u64().map(|n| n.to_string()).as_deref()
-                                == Some(id.as_str())
-                                || x.s("workflow") == Some(name)
-                        })
-                        .collect();
-                    let last = mine.first().map_or(Value::Null, |l| {
-                        json!({"at": l.0["createdAt"], "conclusion": l.0["conclusion"], "status": l.status(), "url": l.0["url"]})
-                    });
-                    json!({
-                        "id": id,
-                        "name": name,
-                        "path": w["path"],
-                        "url": w["url"],
-                        "state": w["state"],
-                        "triggers": [],
-                        "schedules": [],
-                        "runsOn": [],
-                        "uses": [],
-                        "jobs": 0,
-                        "runs": mine.len(),
-                        "failed": mine.iter().filter(|x| x.failed()).count(),
-                        // Completed runs only, so the clock does not enter.
-                        "p50": percentile(&seconds_of(mine.iter().copied().filter(|x| x.completed()), 0), 50.0),
-                        "lastRun": last,
-                    })
-                })
-                .collect();
-            json!({
-                "repo": short(&r.full_name),
-                "kind": kind_word(r.kind),
-                "url": r.url(),
-                "workflows": rows,
-            })
+        .filter(|x| {
+            x.0["workflowId"].as_u64().map(|n| n.to_string()).as_deref() == Some(id.as_str())
+                || x.s("workflow") == Some(name.as_str())
         })
         .collect();
+    let last = mine.first().map_or(Value::Null, |l| {
+        json!({"at": l.0["createdAt"], "conclusion": l.0["conclusion"], "status": l.status(), "url": l.0["url"]})
+    });
+    let field = |k: &str| file.map_or(json!([]), |f| f[k].clone());
+    let schedules: Vec<String> = file
+        .and_then(|f| f["crons"].as_array())
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|c| scan::cron_words(c.as_str().unwrap_or("")))
+        .collect();
     json!({
+        "id": id,
+        "name": name,
+        "path": path,
+        "url": url,
+        "state": state,
+        "triggers": field("triggers"),
+        "schedules": schedules,
+        "runsOn": field("runsOn"),
+        "uses": field("uses"),
+        "jobs": file.map_or(json!(0), |f| f["jobs"].clone()),
+        "runs": mine.len(),
+        "failed": mine.iter().filter(|x| x.failed()).count(),
+        // Completed runs only, so the clock does not enter.
+        "p50": percentile(&seconds_of(mine.iter().copied().filter(|x| x.completed()), 0), 50.0),
+        "lastRun": last,
+    })
+}
+
+fn strings(v: &Value) -> impl Iterator<Item = &str> {
+    v.as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(Value::as_str)
+}
+
+/// `assembleWorkflows(repos)`, the rows as `readWorkflows` builds them: from
+/// the API's list with each row's file, or, when the API lists none, from the
+/// files themselves. `None` when a repository's files were not published.
+pub fn workflows(repos: &[RepoActions]) -> Option<Value> {
+    let mut images: BTreeMap<&str, u64> = ["linux", "windows", "macos", "unknown"]
+        .into_iter()
+        .map(|os| (os, 0))
+        .collect();
+    let (mut self_hosted, mut count) = (0_u64, 0_u64);
+    let (mut scheduled, mut dispatchable, mut on_push, mut on_pull) = (0_u64, 0_u64, 0_u64, 0_u64);
+    // Insertion order, so the stable sort below ties as Node's Map does.
+    let mut actions: Vec<(String, u64)> = Vec::new();
+    let mut out = Vec::new();
+    for r in repos {
+        let files = r.files.as_ref()?;
+        let access_files = r.access.files.clone()?;
+        let runs: Vec<Run<'_>> = r.run_rows().iter().map(Run).collect();
+        let listed = r
+            .workflows
+            .as_ref()
+            .and_then(|p| p["workflows"].as_array())
+            .map_or(&[][..], Vec::as_slice);
+        let file_of = |path: &str| files.iter().find(|f| f.path == path).map(|f| &f.file);
+        let rows: Vec<(_, Option<&Value>)> = if listed.is_empty() {
+            files
+                .iter()
+                .map(|f| {
+                    let name = f.file["name"].as_str().map_or_else(
+                        || {
+                            f.path
+                                .strip_prefix(".github/workflows/")
+                                .unwrap_or(&f.path)
+                                .to_owned()
+                        },
+                        str::to_owned,
+                    );
+                    let url = format!("{}/blob/HEAD/{}", r.url(), f.path);
+                    (
+                        (
+                            f.path.clone(),
+                            name,
+                            json!(f.path),
+                            json!(url),
+                            json!("unknown"),
+                        ),
+                        Some(&f.file),
+                    )
+                })
+                .collect()
+        } else {
+            listed
+                .iter()
+                .map(|w| {
+                    let id = w["id"].as_u64().map(|n| n.to_string()).unwrap_or_default();
+                    let name = w["name"].as_str().unwrap_or("").to_owned();
+                    let file = w["path"].as_str().and_then(file_of);
+                    (
+                        (
+                            id,
+                            name,
+                            w["path"].clone(),
+                            w["url"].clone(),
+                            w["state"].clone(),
+                        ),
+                        file,
+                    )
+                })
+                .collect()
+        };
+        let mut built = Vec::new();
+        for (listing, file) in rows {
+            count += 1;
+            if let Some(f) = file {
+                let has = |t: &str| strings(&f["triggers"]).any(|x| x == t);
+                scheduled += u64::from(has("schedule"));
+                dispatchable += u64::from(has("workflow_dispatch"));
+                on_push += u64::from(has("push"));
+                on_pull += u64::from(has("pull_request"));
+                for label in strings(&f["runsOn"]) {
+                    let parts: Vec<&str> = label.split(',').map(scan::js_trim).collect();
+                    let (os, hosted, _) = runs_on(&parts);
+                    if hosted {
+                        *images.entry(os).or_default() += 1;
+                    } else {
+                        self_hosted += 1;
+                    }
+                }
+                for u in strings(&f["uses"]) {
+                    match actions.iter_mut().find(|(l, _)| l == u) {
+                        Some((_, n)) => *n += 1,
+                        None => actions.push((u.to_owned(), 1)),
+                    }
+                }
+            }
+            built.push(workflow_row(listing, file, &runs));
+        }
+        out.push(json!({
+            "repo": short(&r.full_name),
+            "kind": kind_word(r.kind),
+            "url": r.url(),
+            "access": {"runs": r.access.runs, "workflows": r.access.workflows, "files": access_files},
+            "workflows": built,
+        }));
+    }
+    actions.sort_by_key(|a| std::cmp::Reverse(a.1));
+    Some(json!({
         "repos": out,
         "totals": {
             "workflows": count,
-            "scheduled": 0, "dispatchable": 0, "onPush": 0, "onPullRequest": 0,
-            "images": {"linux": 0, "windows": 0, "macos": 0, "unknown": 0},
-            "selfHosted": 0,
-            "actions": [],
+            "scheduled": scheduled,
+            "dispatchable": dispatchable,
+            "onPush": on_push,
+            "onPullRequest": on_pull,
+            "images": images,
+            "selfHosted": self_hosted,
+            "actions": actions.iter().map(|(l, v)| json!({"label": l, "value": v})).collect::<Vec<_>>(),
         },
-    })
+    }))
 }
 
 /// `assembleMinutes(repos, now)`, through `minutes::assemble`: a repository
