@@ -80,17 +80,113 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("builds.builder_now", super::deploy::builder_now_entry),
     ("builds.build_app", super::deploy::build_app_entry),
     ("builds.get", super::deploy::builds_get_entry),
-    ("builds.builder_tab", super::deploy::builder::builder_tab_entry),
+    (
+        "builds.builder_tab",
+        super::deploy::builder::builder_tab_entry,
+    ),
     ("apps.list", super::deploy::reads::apps_list_entry),
     ("apps.get", super::deploy::reads::apps_get_entry),
     ("registry.app_tab", super::deploy::tab::app_tab_entry),
-    ("apps.variable_reveal", super::deploy::tab::variable_reveal_entry),
-    ("registry.offbox_site", super::deploy::sites::offbox_site_entry),
+    (
+        "apps.variable_reveal",
+        super::deploy::tab::variable_reveal_entry,
+    ),
+    (
+        "registry.offbox_site",
+        super::deploy::sites::offbox_site_entry,
+    ),
     ("offbox.get", super::deploy::sites::offbox_get_entry),
-    ("registry.new_app_options", super::deploy::create::new_app_options_entry),
-    ("registry.app_preflight", super::deploy::create::app_preflight_entry),
-    ("builds.build_commit", super::deploy::github::build_commit_entry),
-    ("settings.github_app_status", super::deploy::github::github_app_status_entry),
+    (
+        "registry.new_app_options",
+        super::deploy::create::new_app_options_entry,
+    ),
+    (
+        "registry.app_preflight",
+        super::deploy::create::app_preflight_entry,
+    ),
+    (
+        "builds.build_commit",
+        super::deploy::github::build_commit_entry,
+    ),
+    (
+        "settings.github_app_status",
+        super::deploy::github::github_app_status_entry,
+    ),
+    ("build.now", super::deploy::writes::build_now_entry),
+    ("build.cancel", super::deploy::writes::cancel_build_entry),
+    (
+        "builds.retry_report",
+        super::deploy::writes::retry_report_entry,
+    ),
+    (
+        "builds.set_build_settings",
+        super::deploy::writes::set_build_settings_entry,
+    ),
+    (
+        "deploy.trigger",
+        super::deploy::writes::deploy_trigger_entry,
+    ),
+    (
+        "registry.clone_workspace",
+        super::deploy::writes::clone_workspace_entry,
+    ),
+    (
+        "registry.delete_app",
+        super::deploy::writes::delete_app_entry,
+    ),
+    (
+        "registry.remove_app_secret",
+        super::deploy::writes::remove_app_secret_entry,
+    ),
+    (
+        "registry.retry_app_setup",
+        super::deploy::writes::retry_app_setup_entry,
+    ),
+    (
+        "registry.run_task_now",
+        super::deploy::writes::run_task_now_entry,
+    ),
+    (
+        "registry.set_app_secret",
+        super::deploy::writes::set_app_secret_entry,
+    ),
+    (
+        "settings.discard_github_pending_apply",
+        super::deploy::writes::discard_github_pending_apply_entry,
+    ),
+    (
+        "settings.github_install_landed",
+        super::deploy::writes::github_install_landed_entry,
+    ),
+    (
+        "settings.paste_app_key",
+        super::deploy::writes::paste_app_key_entry,
+    ),
+    (
+        "settings.retry_github_apply",
+        super::deploy::writes::retry_github_apply_entry,
+    ),
+    (
+        "settings.start_github_app",
+        super::deploy::writes::start_github_app_entry,
+    ),
+    (
+        "settings.trust_account",
+        super::deploy::writes::trust_account_entry,
+    ),
+    (
+        "settings.trust_installation",
+        super::deploy::writes::trust_installation_entry,
+    ),
+    (
+        "settings.untrust_account",
+        super::deploy::writes::untrust_account_entry,
+    ),
+    (
+        "registry.create_app",
+        super::deploy::writes::create_app_entry,
+    ),
+    ("registry.save_app", super::deploy::writes::save_app_entry),
     ("settings.timezones", timezones_entry),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
@@ -203,6 +299,7 @@ pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) ->
             if (!HASHED.contains(&id) && body == legacy)
                 || hashed_equal(id, &body, legacy)
                 || on_their_clocks(id, &body, legacy)
+                || in_host_words(id, &body, legacy)
                 || super::machines::own_fields(id, &body, legacy)
                 || super::nodes::own_fields(id, &body, legacy) =>
         {
@@ -230,6 +327,40 @@ const CLOCKS: &[(&str, &str)] = &[("updates.nixos_release", "checkedAt")];
 /// as its handler starts, the handler's after Node replied, within the
 /// comparison's ten seconds.
 const CLOCK_SKEW_MS: i64 = 30_000;
+
+/// Fields that are a root verb's own words (a `RootAnswer`'s `detail`: the unit's
+/// last line), which no plan can know. The plan (deploy/writes.rs)
+/// answers the verb as run, with no words; the comparison takes Node's words
+/// for them and compares everything else, the outcome included, as sent.
+const HOST_WORDS: &[(&str, &str)] = &[
+    ("deploy.trigger", "detail"),
+    ("registry.clone_workspace", "detail"),
+    ("registry.remove_app_secret", "detail"),
+    ("registry.run_task_now", "detail"),
+    ("registry.set_app_secret", "detail"),
+];
+
+fn in_host_words(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+    let Some((_, field)) = HOST_WORDS.iter().find(|(op, _)| *op == id) else {
+        return false;
+    };
+    let Ok(theirs) = serde_json::from_slice::<Value>(legacy) else {
+        return false;
+    };
+    let Some(Ok(words)) = theirs["value"][field].as_str().map(serde_json::to_string) else {
+        return false;
+    };
+    let from = format!("\"{field}\":\"\"");
+    let mut body = rust.to_vec();
+    let Some(at) = body.windows(from.len()).position(|w| w == from.as_bytes()) else {
+        return false;
+    };
+    body.splice(
+        at..at + from.len(),
+        format!("\"{field}\":{words}").into_bytes(),
+    );
+    body == legacy
+}
 
 /// The handler's body with each clock field of `id` set to Node's reading,
 /// when both are timestamps within `CLOCK_SKEW_MS`, is Node's byte for byte.

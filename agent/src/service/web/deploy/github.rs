@@ -61,7 +61,7 @@ fn site_file() -> Option<PathBuf> {
 
 /// `readCommittedSite`, the sections the status reads. None when the file is
 /// missing or does not decode.
-fn committed_site() -> Option<SiteGithub> {
+pub(super) fn committed_site() -> Option<SiteGithub> {
     let doc: Value = serde_json::from_str(&files::text(&site_file()?)?).ok()?;
     let identity = doc.get("identity")?.as_object()?;
     let base_domain = identity.get("baseDomain")?.as_str()?.to_owned();
@@ -93,11 +93,14 @@ fn committed_site() -> Option<SiteGithub> {
 }
 
 /// What `status` reads: the committed site, the pending Apply from the
-/// copy's settings, the installation (unsourced). Every other effect of the
-/// trait is the writes', never reached from here.
-struct Status {
-    site: Option<SiteGithub>,
-    pending: Option<Value>,
+/// copy's settings, the installation (unsourced). The writes plan through it
+/// too (deploy/writes.rs): a settings write, a delete and a log line are
+/// recorded by name; sealing, a secret Apply, GitHub and the finish lock are
+/// not sourced here, so a plan that reaches one fails as Node's throw would.
+pub(super) struct Status {
+    pub(super) site: Option<SiteGithub>,
+    pub(super) pending: Option<Value>,
+    pub(super) effects: Vec<&'static str>,
 }
 
 impl GithubAppHost for Status {
@@ -120,10 +123,12 @@ impl GithubAppHost for Status {
         })
     }
     fn write(&mut self, _: Key, _: Value) -> Done<()> {
-        Err(Threw)
+        self.effects.push("settings: write a GitHub App record");
+        Ok(())
     }
     fn delete(&mut self, _: Key) -> Done<()> {
-        Err(Threw)
+        self.effects.push("settings: delete a GitHub App record");
+        Ok(())
     }
     fn committed_site(&mut self) -> Done<Option<SiteGithub>> {
         Ok(self.site.clone())
@@ -154,7 +159,9 @@ impl GithubAppHost for Status {
     fn installation(&mut self) -> Done<Snapshot> {
         Ok(Unsourced.owner_installation())
     }
-    fn log(&mut self, _: &str) {}
+    fn log(&mut self, _: &str) {
+        self.effects.push("journal: the GitHub App line");
+    }
     fn take_finish(&mut self, _: &str, _: i64) -> Done<Option<i64>> {
         Err(Threw)
     }
@@ -175,8 +182,12 @@ pub(in super::super) fn github_app_status_entry(_: &Context, _input: Value) -> B
             .map_err(|_| OpError::Failed)?;
         from_copy(move |copy| {
             let pending = copy.settings.get("github.app.pendingApply").cloned();
-            let status = github_app::status(&mut Status { site, pending })
-                .map_err(|Threw| OpError::Failed)?;
+            let status = github_app::status(&mut Status {
+                site,
+                pending,
+                effects: Vec::new(),
+            })
+            .map_err(|Threw| OpError::Failed)?;
             Ok(ordered(&status))
         })
         .await
@@ -218,6 +229,7 @@ mod tests {
         let status = github_app::status(&mut Status {
             site: Some(site),
             pending: None,
+            effects: Vec::new(),
         })
         .unwrap();
         let out = ordered(&status).compact();

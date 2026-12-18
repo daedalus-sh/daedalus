@@ -252,12 +252,14 @@ async fn compared(
     context: operations::Context,
     msg: Envelope,
     reply: Bytes,
+    before: Option<deploy::writes::Before>,
 ) {
     // Under COMPARING: the deploy write handlers plan only here, and refuse
     // anywhere else; one that answered from a copy behind Node says so.
     let (rust, stale) = COMPARING
         .scope(std::cell::Cell::new(false), async {
-            let rust = timeout(Duration::from_secs(10), handler(&context, msg.input))
+            let run = handler(&context, msg.input);
+            let rust = timeout(Duration::from_secs(10), deploy::writes::scoped(before, run))
                 .await
                 .unwrap_or(Err(operations::OpError::Failed));
             (rust, COMPARING.with(std::cell::Cell::get))
@@ -592,6 +594,12 @@ impl Web {
         } else {
             None
         };
+        // A deploy write at `both` plans from the copy as it stood before
+        // Node writes (deploy/writes.rs): taken now, ahead of the forward.
+        let before = match &compare {
+            Some(msg) => deploy::writes::before(&msg.id).await,
+            None => None,
+        };
         let socket = UnixStream::connect(&self.legacy).await?;
         ensure!(
             Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
@@ -638,7 +646,7 @@ impl Web {
             return self.serve(&nonce, msg, own, response).await;
         }
         if let Some(msg) = compare {
-            let response = self.compare(msg, response).await?;
+            let response = self.compare(msg, response, before).await?;
             return daily::compose(selection, response).await;
         }
         let response = daily::diagnostics::compose(pending, response, self.legacy.clone()).await?;
@@ -658,7 +666,12 @@ impl Web {
     /// runs on the same input, off the request's path, and the verdict alone
     /// is logged, never the input or either value. A refusal is Node's, as
     /// sent: nothing runs.
-    async fn compare(&self, msg: Envelope, response: Response<Body>) -> Result<Response<Body>> {
+    async fn compare(
+        &self,
+        msg: Envelope,
+        response: Response<Body>,
+        before: Option<deploy::writes::Before>,
+    ) -> Result<Response<Body>> {
         if response.status() != StatusCode::OK {
             return Ok(response);
         }
@@ -679,6 +692,7 @@ impl Web {
             self.handlers.clone(),
             msg,
             legacy.clone(),
+            before,
         ));
         Ok(Response::from_parts(parts, full(legacy)))
     }

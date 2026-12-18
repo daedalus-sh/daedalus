@@ -328,16 +328,16 @@ pub(super) fn no_icon() -> bool {
 // ── the hosts ───────────────────────────────────────────────────────────────
 
 /// What a page read takes beside the copy, read before it.
-struct Facts {
+pub(super) struct Facts {
     site: Site,
-    manifest: Vec<ManifestEntry>,
+    pub(super) manifest: Vec<ManifestEntry>,
     apply: OJson,
     register: OJson,
     selected: bool,
 }
 
 impl Facts {
-    async fn read(id: &str, input: &Value) -> Result<Self, OpError> {
+    pub(super) async fn read(id: &str, input: &Value) -> Result<Self, OpError> {
         let manifest = tokio::task::spawn_blocking(manifest)
             .await
             .map_err(|_| OpError::Failed)??;
@@ -351,9 +351,9 @@ impl Facts {
     }
 }
 
-struct Host<'a> {
-    copy: &'a Copy,
-    facts: Facts,
+pub(super) struct Host<'a> {
+    pub(super) copy: &'a Copy,
+    pub(super) facts: Facts,
 }
 
 impl SetupHost for Host<'_> {

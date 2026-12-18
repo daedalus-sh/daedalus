@@ -26,19 +26,18 @@ use std::{future::Future, pin::Pin};
 /// How long a comparison waits for the copy to reach Node's read.
 const CATCH_UP: Duration = Duration::from_secs(1);
 
-mod files;
-pub(super) mod reads;
-pub(super) mod tab;
 pub(super) mod builder;
-pub(super) mod sites;
 pub(super) mod create;
+mod files;
 pub(super) mod github;
+pub(super) mod reads;
+pub(super) mod sites;
+pub(super) mod tab;
+pub(super) mod writes;
 
 type Boxed<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
 /// Whether this handler runs as a `both` comparison (web/mod.rs `compared`).
-// Until the write plans land (the next commit), only the tests call these two.
-#[allow(dead_code)]
 pub(super) fn comparing() -> bool {
     super::COMPARING.try_with(|_| ()).is_ok()
 }
@@ -48,7 +47,6 @@ fn mark_stale() {
     let _ = super::COMPARING.try_with(|stale| stale.set(true));
 }
 
-#[allow(dead_code)]
 /// A write's guard: it plans beside Node only. Served at `rust` (or
 /// anywhere but a comparison) it refuses, because before 6.8.4 the only
 /// writer of the deploy platform is Node.
