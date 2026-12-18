@@ -249,7 +249,7 @@ export async function forgetNode(
  * that cannot be written is logged and the decision goes on: every call
  * checks the row's state, and a forgotten row takes its token with it.
  */
-async function dropNodeToken(id: string): Promise<void> {
+export async function dropNodeToken(id: string): Promise<void> {
   try {
     const { revokeNodeToken } = await import('../host/node-tokens')
     if (await revokeNodeToken(id)) console.info(`nodes: ${id}'s API token deleted`)
@@ -289,12 +289,12 @@ async function hasTunnel(id: string): Promise<boolean> {
 }
 
 /** The desired set, sent and answered now (a decision's own sync is not awaited). */
-async function syncNow(ctx: Ctx): Promise<void> {
+export async function syncNow(ctx: Ctx): Promise<void> {
   const s = await syncDesired(ctx)
   if (s.error !== null) console.warn(`nodes: the controller did not take the set: ${s.error}`)
 }
 
-async function boxWgEasy() {
+export async function boxWgEasy() {
   const { wgEasy } = await import('../host/wg-easy')
   return wgEasy()
 }
@@ -305,7 +305,7 @@ async function boxWgEasy() {
  * trusted, revoked or forgotten is one whose providers are routed or not, now
  * rather than at the next five-minute sync.
  */
-async function afterDecision(ctx: Ctx): Promise<void> {
+export async function afterDecision(ctx: Ctx): Promise<void> {
   await publishDhcpHosts(ctx)
   requestDesiredSync(ctx)
   requestGatewaySync()

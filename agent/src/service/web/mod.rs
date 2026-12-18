@@ -7,6 +7,7 @@ mod dispatch;
 mod feeds;
 pub(super) mod frames;
 pub(super) mod machines;
+mod machine_writes;
 mod mcp;
 mod module_page;
 pub(super) mod nodes;
@@ -680,8 +681,12 @@ impl Web {
             tracing::warn!(operation = %msg.id, %status, "authorize-only answer without its grant");
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         };
+        // Whom Node granted it to, for a write recorded under them.
+        let grant = machine_writes::Grant::of(response.headers(), &msg.request_id);
         drop(response);
-        self.run(handler, msg).await
+        machine_writes::GRANT
+            .scope(grant, self.run(handler, msg))
+            .await
     }
     /// An MCP call the controller answers: Node ran its token gate
     /// authorize-only (`host/mcp/http.ts`). Its refusal passes through as sent;

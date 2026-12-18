@@ -6,15 +6,17 @@
 # MODE=install mints the role's password into PASSFILE (libpq's pgpass
 # format) the first time and grants it `nodes` alone: read, insert, update,
 # delete (a deletion cascades to node_tokens and node_tunnels as Node's
-# does). MODE=remove, the default switch, takes the login away and drops
-# the password. Parameters: MODE, DB, ROLE, PASSFILE.
+# does), and a read of `node_tunnels`, whether a machine logged in with a
+# tunnel (revoke and forget ask). MODE=remove, the default switch, takes
+# the login away and drops the password. Parameters: MODE, DB, ROLE,
+# PASSFILE.
 
 umask 077
 psql_db() { podman exec -i pg psql -X -q -U postgres -d "$DB" -tA -v ON_ERROR_STOP=1; }
 
 if [ "$MODE" = remove ]; then
   if [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | psql_db)" = 1 ]; then
-    echo "ALTER ROLE $ROLE NOLOGIN; REVOKE ALL ON public.nodes FROM $ROLE; REVOKE CONNECT ON DATABASE \"$DB\" FROM $ROLE" | psql_db
+    echo "ALTER ROLE $ROLE NOLOGIN; REVOKE ALL ON public.nodes FROM $ROLE; REVOKE ALL ON public.node_tunnels FROM $ROLE; REVOKE CONNECT ON DATABASE \"$DB\" FROM $ROLE" | psql_db
   fi
   rm -f "$PASSFILE"
   echo "machines-writer: removed"
@@ -51,5 +53,6 @@ ALTER ROLE $ROLE SET idle_in_transaction_session_timeout = '60s';
 GRANT CONNECT ON DATABASE "$DB" TO $ROLE;
 GRANT USAGE ON SCHEMA public TO $ROLE;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.nodes TO $ROLE;
+GRANT SELECT ON public.node_tunnels TO $ROLE;
 SQL
 echo "machines-writer: converged"

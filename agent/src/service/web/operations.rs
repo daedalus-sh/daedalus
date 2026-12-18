@@ -115,6 +115,33 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("aoe.now", super::frames::aoe_now_entry),
     ("aoe.history", super::frames::aoe_history_entry),
     ("aoe.match", super::frames::aoe_match_entry),
+    // The machine decisions, once Rust owns the machines (6.3.4): writes,
+    // so `rust` only, and refused while the family is Node's.
+    ("nodes.approve_node", super::machine_writes::approve_entry),
+    ("nodes.revoke_node", super::machine_writes::revoke_entry),
+    ("nodes.forget_node", super::machine_writes::forget_entry),
+    ("machine.policy", super::machine_writes::policy_entry),
+    (
+        "nodes.save_accessory_name",
+        super::machine_writes::accessory_name_entry,
+    ),
+    (
+        "nodes.grant_santree",
+        super::machine_writes::grant_santree_entry,
+    ),
+    (
+        "nodes.restart_session_host",
+        super::machine_writes::restart_session_host_entry,
+    ),
+    (
+        "nodes.run_gateway_sync",
+        super::machine_writes::run_gateway_sync_entry,
+    ),
+    (
+        "nodes.save_box_providers",
+        super::machine_writes::save_box_providers_entry,
+    ),
+    ("aoe.name", super::machine_writes::aoe_name_entry),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),

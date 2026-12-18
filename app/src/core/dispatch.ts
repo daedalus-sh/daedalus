@@ -122,11 +122,17 @@ async function invoke(
 ) {
   if (!isRecord(body) || body.id !== id || typeof body.requestId !== 'string') return reject(400)
   if (body.version !== 1 || body.revision !== revision) return reject(412)
-  // Granted, for this request alone: the controller keeps no grant.
+  // Granted, for this request alone: the controller keeps no grant. The
+  // actor goes with it, for the writes the controller records under it
+  // (the machines it owns from 6.3.4), URI-encoded as a header must be.
   if (authorizeOnly !== null)
     return new Response(null, {
       status: 204,
-      headers: { ...headers, 'x-controller-authorize-only': authorizeOnly },
+      headers: {
+        ...headers,
+        'x-controller-authorize-only': authorizeOnly,
+        ...(owner === null ? {} : { 'x-controller-actor': encodeURIComponent(owner) }),
+      },
     })
   try {
     // Invoke the SSR function with the same request context, validator,

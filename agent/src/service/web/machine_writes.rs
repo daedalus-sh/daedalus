@@ -1,0 +1,482 @@
+//! 6.3.4: the machine decisions the controller serves once Rust owns the
+//! family (decisions.rs `OPERATIONS`; site/dispatch.json `rust`). Node still
+//! authorizes each request, and its grant names the actor the write is
+//! recorded under (core/dispatch.ts); the request id is the run's key, so a
+//! repeat of the same request is refused rather than run twice.
+//!
+//! The view is read from the registry the controller now holds; the
+//! machine's tunnel from Postgres (`node_tunnels`, the app's until 6.4.3)
+//! and the session host from the controller's own API. The plan runs in
+//! decisions/exec.rs. Its effects: the controller's own API for a forwarded
+//! verb and a pending key; everything else is handed back to Node
+//! (`/api/controller/machine-step`, host/machine-steps.ts), after the
+//! registry's journal reached the `nodes` copy, since those steps read it.
+//!
+//! While the family is Node's, or paused in a handoff, every one of these
+//! fails as the empty 500, as a request to an operation nobody serves.
+use super::operations::{output, Context, OpError, Reply};
+use crate::api::wire::ApiRequest;
+use crate::controller::api::Api;
+use crate::controller::decisions::{
+    self,
+    exec::{self, mirror, Effects, Turn, Work},
+    Decoded, Row, Step, View,
+};
+use anyhow::{bail, ensure, Context as _, Result};
+use daedalus_store::{
+    ownership::{machines::Image, Executor, Request},
+    Store,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// What Node's grant said of this request: who asked, and its id.
+#[derive(Clone, Debug)]
+pub(super) struct Grant {
+    pub(super) actor: Option<String>,
+    pub(super) request: String,
+}
+tokio::task_local! {
+    pub(super) static GRANT: Grant;
+}
+impl Grant {
+    /// Node's grant of `request`: the actor its `x-controller-actor` names,
+    /// URI-encoded as core/dispatch.ts sends it.
+    pub(super) fn of(headers: &hyper::HeaderMap, request: &str) -> Self {
+        let actor = headers
+            .get("x-controller-actor")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| {
+                form_urlencoded::parse(format!("a={v}").as_bytes())
+                    .next()
+                    .map(|(_, a)| a.into_owned())
+            })
+            .filter(|a| !a.is_empty() && !a.chars().any(char::is_control));
+        Self {
+            actor,
+            request: request.to_owned(),
+        }
+    }
+}
+
+/// How long Node may take over one handed-back step (the gateway sync and
+/// the session host's restart are the long ones).
+const STEP_WAIT: Duration = Duration::from_secs(120);
+const STEP_MAX: usize = 1 << 20;
+const STEP_PATH: &str = "/api/controller/machine-step";
+
+type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
+
+macro_rules! entries {
+    ($($name:ident => $id:literal),* $(,)?) => {
+        $(pub(super) fn $name(_: &Context, v: Value) -> Entry<'_> {
+            Box::pin(decide($id, v))
+        })*
+    };
+}
+entries! {
+    approve_entry => "nodes.approve_node",
+    revoke_entry => "nodes.revoke_node",
+    forget_entry => "nodes.forget_node",
+    policy_entry => "machine.policy",
+    accessory_name_entry => "nodes.save_accessory_name",
+    grant_santree_entry => "nodes.grant_santree",
+    restart_session_host_entry => "nodes.restart_session_host",
+    run_gateway_sync_entry => "nodes.run_gateway_sync",
+    save_box_providers_entry => "nodes.save_box_providers",
+    aoe_name_entry => "aoe.name",
+}
+
+async fn decide(id: &'static str, input: Value) -> Reply {
+    let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
+    let api = super::machines::api().ok_or(OpError::Failed)?;
+    let answer = tokio::task::spawn_blocking(move || run_decision(id, input, &grant, api))
+        .await
+        .map_err(|_| OpError::Failed)?;
+    match answer {
+        Ok(Ok(value)) => output(&value),
+        // Node's refusal, thrown: its empty 500, logged by its name alone.
+        Ok(Err(())) => Err(OpError::Failed),
+        Err(error) => {
+            tracing::warn!(operation = id, error = %format!("{error:#}"), "machine decision not run");
+            Err(OpError::Failed)
+        }
+    }
+}
+
+/// Ok(Err(())) is a refusal the plan throws, as Node's validator or handler
+/// does; Err is a decision that could not be run.
+fn run_decision(
+    id: &'static str,
+    input: Value,
+    grant: &Grant,
+    api: Arc<Api>,
+) -> Result<std::result::Result<Value, ()>> {
+    let actor = grant.actor.as_deref().context("the grant names no actor")?;
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let mut store = Store::open(std::path::Path::new(&file))?;
+    let owner = store
+        .machines_owner()?
+        .context("the machines were never handed over")?;
+    ensure!(
+        owner.executor == Executor::Rust && !owner.paused,
+        "Rust does not own the machines now"
+    );
+    let Ok(op) = decisions::decode(id, &input) else {
+        return Ok(Err(()));
+    };
+    let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
+    let target = target_of(&op).unwrap_or("box").to_owned();
+    let view = view_of(&store, &op, &mut sql, &api)?;
+    let Ok(plan) = decisions::plan(op, &view) else {
+        return Ok(Err(()));
+    };
+    let intent: [u8; 32] =
+        Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
+    let turn = Turn {
+        fence: owner.fence(),
+        request: Request {
+            principal: actor,
+            operation: id,
+            target: &target,
+            key: &grant.request,
+            intent: &intent,
+        },
+        by: actor,
+        now: &now,
+    };
+    let mut live = Live {
+        api,
+        sql,
+        store: file.into(),
+        actor: actor.to_owned(),
+    };
+    Ok(Ok(exec::run(
+        &mut store,
+        &turn,
+        Work::Decision(plan),
+        &mut live,
+    )?))
+}
+
+/// The machine an operation names.
+fn target_of(op: &Decoded) -> Option<&str> {
+    match op {
+        Decoded::Approve { id }
+        | Decoded::Revoke { id }
+        | Decoded::Forget { id }
+        | Decoded::Policy { id, .. }
+        | Decoded::GrantSantree { id, .. } => Some(id),
+        Decoded::WatchName { phone, .. } => Some(phone),
+        _ => None,
+    }
+}
+
+fn text<'a>(i: &'a Image, k: &str) -> Option<&'a str> {
+    i.get(k).and_then(Value::as_str)
+}
+
+/// `netNameOf`: the policy's label, else the hostname's slug.
+fn net_name(i: &Image) -> String {
+    match i.get("policy").and_then(|p| p.get("name")) {
+        Some(Value::String(s)) => s.clone(),
+        _ => crate::controller::roster::slug(text(i, "hostname").unwrap_or("")),
+    }
+}
+
+fn light(os: &str) -> bool {
+    matches!(os, "ios" | "ipados")
+}
+
+/// What Node reads beside the row, from what the controller holds.
+fn view_of(store: &Store, op: &Decoded, sql: &mut dyn mirror::Sql, api: &Api) -> Result<View> {
+    let all = store.machines()?;
+    let id = target_of(op);
+    let image = id.and_then(|id| all.iter().find(|i| text(i, "id") == Some(id)));
+    let row = image.map(|i| {
+        let os = text(i, "os").unwrap_or("");
+        let policy = i.get("policy");
+        Row {
+            approved: text(i, "state") == Some("approved"),
+            light: light(os),
+            fingerprint: super::nodes::fingerprint(text(i, "public_key").unwrap_or("")),
+            public_key: text(i, "public_key").unwrap_or("").to_owned(),
+            santree: policy.and_then(|p| p.get("santree")) == Some(&Value::Bool(true)),
+            providers: policy.and_then(|p| p.get("providers")).cloned(),
+            // `watchOf(keptDeviceFacts(n.device))`.
+            watch: i
+                .get("device")
+                .and_then(|d| d.get("accessories"))
+                .and_then(Value::as_array)
+                .is_some_and(|a| a.iter().any(|a| a.get("kind") == Some(&json!("watch")))),
+        }
+    });
+    let tunnel = match (op, id) {
+        (Decoded::Revoke { .. } | Decoded::Forget { .. }, Some(id)) => mirror::has_tunnel(sql, id)?,
+        _ => false,
+    };
+    // `netNameTakenBy(name, id)`: another approved machine, not a phone,
+    // already called the name a patch sets.
+    let name_taken_by = match (op, id) {
+        (Decoded::Policy { set, .. }, Some(id)) => match set.get("name") {
+            Some(Value::String(name)) => all
+                .iter()
+                .filter(|i| text(i, "id") != Some(id))
+                .filter(|i| text(i, "state") == Some("approved"))
+                .filter(|i| !light(text(i, "os").unwrap_or("")))
+                .find(|i| &net_name(i) == name)
+                .and_then(|i| text(i, "hostname"))
+                .map(str::to_owned),
+            _ => None,
+        },
+        _ => None,
+    };
+    // `readSessionHost` is null where the box serves no session host.
+    let session_host = match op {
+        Decoded::GrantSantree { .. } | Decoded::RestartSessionHost => {
+            match api.call(ApiRequest::SantreeStatus) {
+                Ok(_) => true,
+                Err(e) if e.code == crate::ipc::rpc::ErrorCode::Unsupported => false,
+                Err(e) => bail!("the session host could not be read: {}", e.msg),
+            }
+        }
+        _ => false,
+    };
+    Ok(View {
+        row,
+        tunnel,
+        name_taken_by,
+        session_host,
+    })
+}
+
+/// The effects, live.
+struct Live {
+    api: Arc<Api>,
+    sql: mirror::Psql,
+    store: std::path::PathBuf,
+    actor: String,
+}
+
+impl Live {
+    /// The journal into `nodes` before Node reads it.
+    fn flush(&mut self) -> Result<()> {
+        let mut store = Store::open(&self.store)?;
+        while mirror::push(&mut store, &mut self.sql, 256)? > 0 {}
+        Ok(())
+    }
+    /// One step handed back to Node, after the flush; its answer.
+    fn hand(&mut self, step: Value) -> Result<Value> {
+        self.flush()?;
+        let body = serde_json::to_vec(&step)?;
+        let socket = std::env::var_os("DAEDALUS_WEB_LEGACY").context("no app socket")?;
+        let mut s = std::os::unix::net::UnixStream::connect(&socket)?;
+        ensure!(
+            crate::os::peer_uid(&s).is_some() && crate::os::peer_uid(&s) == crate::os::own_uid(),
+            "the app's socket is not served by this agent's user"
+        );
+        s.set_read_timeout(Some(STEP_WAIT))?;
+        s.set_write_timeout(Some(STEP_WAIT))?;
+        s.write_all(
+            format!(
+                "POST {STEP_PATH} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )
+            .as_bytes(),
+        )?;
+        s.write_all(&body)?;
+        let mut raw = Vec::new();
+        s.take(STEP_MAX as u64 + 1).read_to_end(&mut raw)?;
+        ensure!(raw.len() <= STEP_MAX, "the app's answer is too large");
+        let body = ok_body(&raw).context("the app refused the step")?;
+        let answer: Value = serde_json::from_slice(body)?;
+        Ok(answer.get("value").cloned().unwrap_or(Value::Null))
+    }
+    /// A step whose failure Node logs and goes past.
+    fn hand_quietly(&mut self, step: Value) {
+        let name = step["step"].clone();
+        if let Err(error) = self.hand(step) {
+            tracing::warn!(step = %name, error = %format!("{error:#}"), "machine step not done");
+        }
+    }
+}
+
+/// The body of an HTTP/1.x 200 that is not chunked and is as long as it says.
+fn ok_body(raw: &[u8]) -> Option<&[u8]> {
+    let end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&raw[..end]).ok()?;
+    let body = &raw[end + 4..];
+    let mut lines = head.split("\r\n");
+    let mut words = lines.next()?.split(' ');
+    if !words.next()?.starts_with("HTTP/1.") || words.next()? != "200" {
+        return None;
+    }
+    for line in lines {
+        let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("content-length")
+            && value.trim().parse::<usize>().ok()? != body.len()
+        {
+            return None;
+        }
+    }
+    Some(body)
+}
+
+impl Effects for Live {
+    fn pending(&mut self, id: &str) -> Result<Option<Image>> {
+        let d = self
+            .api
+            .call(ApiRequest::NodesGet(crate::api::wire::NodeGet {
+                id: id.to_owned(),
+                full: false,
+            }))
+            .map_err(|e| anyhow::anyhow!("nodes.get: {}", e.msg))?;
+        let d: Value = serde_json::from_str(d.get())?;
+        pending_image(&d).map(Some)
+    }
+    fn sync_desired(&mut self) -> Result<()> {
+        self.hand(json!({"step": "sync-now"})).map(drop)
+    }
+    fn after_decision(&mut self) {
+        self.hand_quietly(json!({"step": "after-decision"}));
+    }
+    fn request_gateway_sync(&mut self) {
+        self.hand_quietly(json!({"step": "request-gateway-sync"}));
+    }
+    fn refresh_runner_pins(&mut self) {
+        self.hand_quietly(json!({"step": "refresh-runner-pins"}));
+    }
+    fn forward(&mut self, method: &str, params: &Value) -> Result<Value> {
+        let mut o = serde_json::Map::new();
+        o.insert("m".into(), json!(method));
+        if !params.is_null() {
+            o.insert("p".into(), params.clone());
+        }
+        let request: ApiRequest = serde_json::from_value(Value::Object(o))?;
+        let answer = self
+            .api
+            .call(request)
+            .map_err(|e| anyhow::anyhow!("{method}: {}", e.msg))?;
+        Ok(serde_json::from_str(answer.get())?)
+    }
+    fn answer(&mut self, step: &Step) -> Result<Value> {
+        match step {
+            Step::RestartSessionHost => {
+                let actor = self.actor.clone();
+                self.hand(json!({"step": "restart-session-host", "actor": actor}))
+            }
+            Step::GatewaySync => self.hand(json!({"step": "gateway-sync"})),
+            other => bail!("{other:?} has no answer"),
+        }
+    }
+    fn delegate(&mut self, step: &Step) -> Result<()> {
+        let body = match step {
+            Step::DropToken { id } => json!({"step": "drop-token", "id": id}),
+            Step::ReleaseTunnel { id } => json!({"step": "release-tunnel", "id": id}),
+            Step::WriteSetting { key, value } => {
+                json!({"step": "write-setting", "key": key, "value": value})
+            }
+            Step::TeachAoeName { kind, id, name } => {
+                json!({"step": "teach-aoe-name", "kind": kind, "id": id, "name": name})
+            }
+            other => bail!("{other:?} is not Node's"),
+        };
+        // `dropNodeToken` and `releaseTunnel` log and go on; the others throw.
+        match step {
+            Step::DropToken { .. } | Step::ReleaseTunnel { .. } => {
+                self.hand_quietly(body);
+                Ok(())
+            }
+            _ => self.hand(body).map(drop),
+        }
+    }
+}
+
+/// `enrollValues(nodes.get)`: the columns of a new row from the key the
+/// controller holds pending and its hello.
+fn pending_image(d: &Value) -> Result<Image> {
+    ensure!(
+        d["state"] == "pending",
+        "the controller does not hold this key pending"
+    );
+    let key = d["public_key"]
+        .as_str()
+        .context("no key")?
+        .to_ascii_lowercase();
+    ensure!(
+        key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+        "the controller's key is not 64 hex characters"
+    );
+    let h = &d["hello"];
+    let hostname = h["hostname"].as_str().unwrap_or("");
+    ensure!(!hostname.is_empty(), "no hello yet; wait for it to connect");
+    let mut i = Image::new();
+    i.insert("public_key".into(), json!(key));
+    i.insert("hostname".into(), json!(hostname));
+    for (col, k) in [
+        ("os", "os"),
+        ("arch", "arch"),
+        ("agent_version", "agent_version"),
+    ] {
+        i.insert(
+            col.into(),
+            json!(h[k].as_str().context("a hello without its facts")?),
+        );
+    }
+    i.insert("mac".into(), h["mac"].clone());
+    i.insert("lan_ip".into(), h["lan_ip"].clone());
+    Ok(i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pending_key_becomes_the_columns_node_writes() {
+        let d = json!({"id": "0123456789abcdef", "state": "pending",
+            "public_key": "AB".repeat(32),
+            "hello": {"hostname": "mac", "os": "macos", "arch": "aarch64",
+                      "agent_version": "0.40.0", "mac": null, "lan_ip": "192.0.2.4"}});
+        let i = pending_image(&d).unwrap();
+        assert_eq!(i["public_key"], json!("ab".repeat(32)));
+        assert_eq!(i["agent_version"], json!("0.40.0"));
+        assert_eq!(i["lan_ip"], json!("192.0.2.4"));
+        assert_eq!(i["mac"], Value::Null);
+        let mut approved = d.clone();
+        approved["state"] = json!("approved");
+        assert!(pending_image(&approved).is_err());
+        let mut silent = d;
+        silent["hello"]["hostname"] = json!("");
+        assert!(pending_image(&silent).is_err());
+    }
+
+    #[test]
+    fn only_a_200_of_its_stated_length_is_an_answer() {
+        let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n{\"value\":null}";
+        assert_eq!(ok_body(ok), Some(&b"{\"value\":null}"[..]));
+        assert!(ok_body(b"HTTP/1.1 400 Bad\r\n\r\n").is_none());
+        assert!(ok_body(b"HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\n{}").is_none());
+        assert!(ok_body(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").is_none());
+    }
+
+    #[test]
+    fn a_machine_goes_by_its_label_else_its_hostname() {
+        let mut i = Image::new();
+        i.insert("hostname".into(), json!("Ada's Laptop"));
+        i.insert("policy".into(), json!({}));
+        assert_eq!(
+            net_name(&i),
+            crate::controller::roster::slug("Ada's Laptop")
+        );
+        i.insert("policy".into(), json!({"name": "mbp"}));
+        assert_eq!(net_name(&i), "mbp");
+    }
+}

@@ -418,6 +418,12 @@ describe('authorize-only', () => {
     expect(await response.text()).toBe('')
   }
 
+  it('names the signed-in actor with the grant', async () => {
+    const response = await ask('apps.list')
+    await granted(response)
+    expect(response.headers.get('x-controller-actor')).toBe('owner')
+  })
+
   it('grants what the same request would be allowed, and never calls the handler', async () => {
     invoke.mockClear()
     try {

@@ -118,8 +118,12 @@ fn equal(sql: &mut dyn Sql, images: &[Image]) -> Result<()> {
 }
 
 /// Send what Postgres has not acknowledged, at most `limit` entries; how
-/// many went. An error leaves the checkpoint where it was.
+/// many went. An error leaves the checkpoint where it was. One push at a
+/// time in this process (the owner's tick and a decision's flush), so two
+/// never send the same batch and race to acknowledge it.
 pub fn push(store: &mut Store, sql: &mut dyn Sql, limit: u32) -> Result<usize> {
+    static PUSHING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = PUSHING.lock().unwrap_or_else(|p| p.into_inner());
     let (acked, _) = store.mirror_position()?;
     let entries = store.machine_journal(acked, limit)?;
     let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
@@ -215,6 +219,40 @@ pub struct Psql {
     pub bin: std::path::PathBuf,
     pub dsn: String,
     pub passfile: std::path::PathBuf,
+}
+
+impl Psql {
+    /// The controller's psql child, as nix names it while the machines
+    /// switch is set (`DAEDALUS_MACHINES_*`).
+    pub fn from_env() -> Option<Self> {
+        let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
+        Some(Self {
+            bin: var("DAEDALUS_MACHINES_PSQL")?.into(),
+            dsn: var("DAEDALUS_MACHINES_DSN")?.into_string().ok()?,
+            passfile: var("DAEDALUS_MACHINES_PASSFILE")?.into(),
+        })
+    }
+}
+
+/// Whether the app holds a tunnel for machine `id` (`node_tunnels`, the
+/// app's until 6.4.3; the writer role may read it).
+pub fn has_tunnel(sql: &mut dyn Sql, id: &str) -> Result<bool> {
+    ensure!(
+        daedalus_store::ownership::machines::valid_node_id(id),
+        "not a node id"
+    );
+    let out = sql.run(&format!(
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT EXISTS(SELECT 1 FROM node_tunnels WHERE node_id={});
+COMMIT;",
+        literal(id)?
+    ))?;
+    match out.iter().find(|l| !l.is_empty()).map(|l| l.trim()) {
+        Some("t") => Ok(true),
+        Some("f") => Ok(false),
+        _ => anyhow::bail!("no answer about the tunnel"),
+    }
 }
 
 impl Sql for Psql {

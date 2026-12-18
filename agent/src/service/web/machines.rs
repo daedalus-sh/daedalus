@@ -66,6 +66,12 @@ tokio::task_local! {
     pub(super) static FAKE: Fake;
 }
 
+/// The controller's API itself, for a caller already on a blocking thread
+/// (`machine_writes`): none before `provide`, or on a build without it.
+pub(super) fn api() -> Option<Arc<Api>> {
+    SOURCES.get().and_then(|s| s.api.clone())
+}
+
 /// One API method, on a blocking thread (the registry takes locks).
 pub(super) async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, ApiError>, OpError> {
     #[cfg(test)]

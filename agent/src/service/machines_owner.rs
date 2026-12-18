@@ -42,11 +42,7 @@ impl Config {
         Some(Self {
             want,
             store: var("DAEDALUS_CONTROLLER_STORE")?.into(),
-            psql: Psql {
-                bin: var("DAEDALUS_MACHINES_PSQL")?.into(),
-                dsn: var("DAEDALUS_MACHINES_DSN")?.into_string().ok()?,
-                passfile: var("DAEDALUS_MACHINES_PASSFILE")?.into(),
-            },
+            psql: Psql::from_env()?,
         })
     }
 }

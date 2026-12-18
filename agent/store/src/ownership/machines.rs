@@ -66,6 +66,9 @@ pub(super) fn installed(db: &Connection) -> Result<()> {
 }
 
 /// A node id: sixteen lowercase hex characters.
+pub fn valid_node_id(id: &str) -> bool {
+    valid_id(id)
+}
 fn valid_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }

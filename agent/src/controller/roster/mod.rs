@@ -87,7 +87,7 @@ struct Storage {
     free_bytes: Option<u64>,
 }
 
-fn slug(host: &str) -> String {
+pub(crate) fn slug(host: &str) -> String {
     let mut name = String::new();
     for c in host.to_lowercase().chars() {
         if matches!(c, '\'' | '’') {

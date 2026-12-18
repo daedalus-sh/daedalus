@@ -25,8 +25,11 @@ export function openControllerRequest(path: string, method: string) {
         // The controller's own read for its Apply (host/apply-inputs.ts).
         path === '/api/controller/apply-inputs')) ||
       (method === 'POST' &&
-        path.startsWith('/api/controller/') &&
-        publicOperation(path.slice('/api/controller/'.length))))
+        // A machine decision's step the controller hands back
+        // (host/machine-steps.ts), under the grant it already checked.
+        (path === '/api/controller/machine-step' ||
+          (path.startsWith('/api/controller/') &&
+            publicOperation(path.slice('/api/controller/'.length))))))
   )
 }
 
