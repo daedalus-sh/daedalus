@@ -127,6 +127,9 @@ pub struct Run {
     /// The batch a queue run claimed.
     pub claim: Option<Vec<Item>>,
     pub outcome: Option<Value>,
+    /// Driven by the controller step by step (6.7.4, `drive`): resumed by
+    /// its driver, never settled from a status file.
+    pub driven: bool,
 }
 
 /// How a queue write ended. Only `Written` changed anything.
@@ -773,10 +776,15 @@ impl Store {
     pub fn update_runs(&self, session: &str, after: i64, limit: u32) -> Result<Vec<Run>> {
         let tx = self.0.unchecked_transaction()?;
         installed(&tx)?;
-        let mut stmt = tx.prepare(
-            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit
-             FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?",
-        )?;
+        let driven = if drive::drives_installed(&tx)? {
+            "EXISTS(SELECT 1 FROM update_drives d WHERE d.run=id)"
+        } else {
+            "0"
+        };
+        let mut stmt = tx.prepare(&format!(
+            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit,{driven}
+             FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?"
+        ))?;
         let rows = stmt.query_map(params![FAMILY, after, limit], |r| {
             Ok((
                 (
@@ -795,14 +803,14 @@ impl Store {
                     r.get::<_, Option<String>>(10)?,
                     r.get::<_, Option<String>>(11)?,
                 ),
-                r.get::<_, Option<String>>(12)?,
+                (r.get::<_, Option<String>>(12)?, r.get::<_, bool>(13)?),
             ))
         })?;
         rows.map(|row| {
             let (
                 (id, generation, kind, operation, principal, state),
                 (owner, lost, phase, request, claim, outcome),
-                unit,
+                (unit, driven),
             ) = row?;
             let state = match state.as_str() {
                 "pending" => State::Pending,
@@ -824,6 +832,7 @@ impl Store {
                 request: serde_json::from_str(&request)?,
                 claim: claim.map(|c| serde_json::from_str(&c)).transpose()?,
                 outcome: outcome.map(|o| serde_json::from_str(&o)).transpose()?,
+                driven,
             })
         })
         .collect()
@@ -875,6 +884,9 @@ impl Store {
             .transpose()
     }
 }
+
+mod drive;
+pub use drive::Driven;
 
 #[cfg(test)]
 mod tests;

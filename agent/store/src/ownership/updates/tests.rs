@@ -512,3 +512,105 @@ fn a_later_schema_is_refused() {
     .unwrap();
     assert!(s.update_queue().is_err());
 }
+
+/// 6.7.4: a run the controller drives keeps its context and its journal
+/// across a restart, is adopted by the next controller life rather than
+/// left for a status file, and is settled only by its driver.
+#[test]
+fn a_driven_run_keeps_its_journal_and_is_adopted_after_a_restart() {
+    let dir = Fixture::new("driven");
+    let (rust, id) = {
+        let mut s = dir.open();
+        let rust = hand_in(&mut s, &[item("grafana", None)]);
+        let id = admit(&mut s, rust, "q1", Kind::Image, true).unwrap();
+        // Nothing driven yet: the 6.7.3 store, unchanged.
+        assert!(s.driven_updates().unwrap().is_empty());
+        assert!(!s.update_runs("boot-1", 0, 8).unwrap()[0].driven);
+        let context = json!({"pins": {"grafana": {"tag": "12.0"}}, "site": {}});
+        s.begin_driven_update(rust, id, "boot-1", "run-a", &context, true)
+            .unwrap();
+        (rust, id)
+    };
+    {
+        let mut s = dir.open();
+        let line = |n: i64| json!({"entry": "started", "value": {"effect": "build", "n": n}});
+        s.append_update_step(rust, id, "run-a", 0, &line(0))
+            .unwrap();
+        // A gap, a line written twice, another worker: refused.
+        assert!(s
+            .append_update_step(rust, id, "run-a", 2, &line(2))
+            .is_err());
+        assert!(s
+            .append_update_step(rust, id, "run-a", 0, &line(0))
+            .is_err());
+        assert!(s
+            .append_update_step(rust, id, "run-b", 1, &line(1))
+            .is_err());
+        s.append_update_step(rust, id, "run-a", 1, &line(1))
+            .unwrap();
+        assert_eq!(states(&s, "boot-1"), [(id, State::Running)]);
+        let runs = s.update_runs("boot-1", 0, 8).unwrap();
+        assert!(runs[0].driven);
+    }
+    {
+        let mut s = dir.open();
+        // The next controller life: in flight, someone else's, to adopt.
+        assert_eq!(states(&s, "boot-2"), [(id, State::Uncertain)]);
+        let flying = s.driven_updates().unwrap();
+        assert_eq!(flying.len(), 1);
+        assert_eq!(flying[0].unit, "run-a");
+        assert_eq!(flying[0].session.as_deref(), Some("boot-1"));
+        assert_eq!(flying[0].context["pins"]["grafana"]["tag"], "12.0");
+        let journal = s.update_steps(id).unwrap();
+        assert_eq!(journal.len(), 2);
+        assert_eq!(journal[1].0["value"]["n"], 1);
+        assert!(s.adopt_update(rust, id, "boot-2", "run-b").is_err());
+        s.adopt_update(rust, id, "boot-2", "run-a").unwrap();
+        assert_eq!(states(&s, "boot-2"), [(id, State::Running)]);
+        s.append_update_step(rust, id, "run-a", 2, &json!({"entry": "replied"}))
+            .unwrap();
+        s.finish_update(
+            rust,
+            id,
+            "run-a",
+            Observation::Applied,
+            &json!({"state": "done", "phase": "complete"}),
+            true,
+            "controller",
+        )
+        .unwrap();
+    }
+    let mut s = dir.open();
+    assert!(s.driven_updates().unwrap().is_empty());
+    assert_eq!(s.update_queue().unwrap().1, Vec::<Item>::new());
+    // Ended: no more lines, no adoption.
+    assert!(s
+        .append_update_step(rust, id, "run-a", 3, &json!({}))
+        .is_err());
+    assert!(s.adopt_update(rust, id, "boot-3", "run-a").is_err());
+}
+
+#[test]
+fn a_driven_run_given_up_on_is_not_resumed() {
+    let dir = Fixture::new("driven-lost");
+    let mut s = dir.open();
+    let rust = hand_in(&mut s, &[]);
+    let id = admit(&mut s, rust, "k", Kind::Image, false).unwrap();
+    s.begin_driven_update(rust, id, "boot-1", "run-a", &json!({}), true)
+        .unwrap();
+    s.lose_update(rust, id).unwrap();
+    assert!(s.driven_updates().unwrap().is_empty());
+    assert!(s.adopt_update(rust, id, "boot-2", "run-a").is_err());
+    // Held for a person, who settles it from the box.
+    assert!(admit(&mut s, rust, "k2", Kind::Image, false).is_err());
+    s.reconcile_update(
+        rust,
+        id,
+        Observation::NotApplied,
+        &json!({"state": "failed"}),
+        false,
+        "op",
+    )
+    .unwrap();
+    assert!(admit(&mut s, rust, "k2", Kind::Image, false).is_ok());
+}

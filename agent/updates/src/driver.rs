@@ -49,6 +49,15 @@ pub trait Host {
     fn relock(&mut self, lock: &Effect) -> Result<bool, Lost> {
         self.perform(lock).map(|r| r.is_ok())
     }
+    /// Keep one journal line where a restart finds it (6.7.4: the store),
+    /// as the driver takes it: a `Started` before its effect is asked for,
+    /// a `Replied` before the machine absorbs it. A line that cannot be kept
+    /// stops the run (`Halted`) with the journal as far as it was kept: a
+    /// start never kept is an effect never asked for, and a reply never kept
+    /// leaves its effect pending, inspected on resume.
+    fn record(&mut self, _entry: &Entry) -> Result<(), Lost> {
+        Ok(())
+    }
 }
 
 /// Where a call to [`Driver::run`] left the run.
@@ -153,10 +162,7 @@ impl<M: Machine> Driver<M> {
         if let Some(effect) = self.pending.clone() {
             if !effect.idempotent() {
                 match host.inspect(&effect) {
-                    Observation::Applied(reply) => {
-                        self.record(&effect, reply);
-                        return None;
-                    }
+                    Observation::Applied(reply) => return self.record(host, &effect, reply),
                     Observation::NotApplied => {}
                     Observation::Running => return Some(Progress::Waiting(effect)),
                     Observation::Unknown => return Some(Progress::Blocked(effect)),
@@ -166,10 +172,7 @@ impl<M: Machine> Driver<M> {
                 return Some(stop);
             }
             return match host.perform(&effect) {
-                Ok(reply) => {
-                    self.record(&effect, reply);
-                    None
-                }
+                Ok(reply) => self.record(host, &effect, reply),
                 Err(Lost) => Some(Progress::Halted),
             };
         }
@@ -179,13 +182,14 @@ impl<M: Machine> Driver<M> {
                 if let Some(stop) = self.relock(host, &effect) {
                     return Some(stop);
                 }
-                self.journal.push(Entry::Started(effect.clone()));
+                let started = Entry::Started(effect.clone());
+                if host.record(&started).is_err() {
+                    return Some(Progress::Halted);
+                }
+                self.journal.push(started);
                 self.pending = Some(effect.clone());
                 match host.perform(&effect) {
-                    Ok(reply) => {
-                        self.record(&effect, reply);
-                        None
-                    }
+                    Ok(reply) => self.record(host, &effect, reply),
                     Err(Lost) => Some(Progress::Halted),
                 }
             }
@@ -215,7 +219,13 @@ impl<M: Machine> Driver<M> {
         None
     }
 
-    fn record(&mut self, effect: &Effect, reply: Reply) {
+    /// The reply, kept and then absorbed. Not kept: the effect stays
+    /// pending, as if its reply had been lost.
+    fn record(&mut self, host: &mut impl Host, effect: &Effect, reply: Reply) -> Option<Progress> {
+        let replied = Entry::Replied(reply.clone());
+        if host.record(&replied).is_err() {
+            return Some(Progress::Halted);
+        }
         if reply.is_ok() {
             match effect {
                 Effect::AcquireRebuildLock => self.rebuild_lock = true,
@@ -224,8 +234,9 @@ impl<M: Machine> Driver<M> {
                 _ => {}
             }
         }
-        self.journal.push(Entry::Replied(reply.clone()));
+        self.journal.push(replied);
         self.pending = None;
         self.machine.absorb(effect, reply);
+        None
     }
 }

@@ -1471,6 +1471,82 @@ fn a_restart_takes_the_rebuild_lock_again() {
     assert_eq!(d.run(&mut f), Progress::Waiting(Effect::Build));
 }
 
+/// The fake, keeping the journal as a store would (6.7.4), refusing the
+/// `fail_at`-th line once.
+struct Kept<'a> {
+    fake: &'a mut Fake,
+    kept: Vec<Entry>,
+    calls: usize,
+    fail_at: usize,
+    /// The last answer, and one whose line was not kept: the real host
+    /// finds it again (the reply file the step wrote), so the fake does.
+    last: Option<(Effect, Reply)>,
+    unkept: Option<(Effect, Reply)>,
+}
+
+impl Host for Kept<'_> {
+    fn perform(&mut self, e: &Effect) -> Result<Reply, Lost> {
+        let r = self.fake.perform(e)?;
+        self.last = Some((e.clone(), r.clone()));
+        Ok(r)
+    }
+    fn inspect(&mut self, e: &Effect) -> Observation {
+        match self.unkept.take() {
+            Some((x, r)) if &x == e => Observation::Applied(r),
+            _ => self.fake.inspect(e),
+        }
+    }
+    fn relock(&mut self, lock: &Effect) -> Result<bool, Lost> {
+        self.fake.relock(lock)
+    }
+    fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
+        self.calls += 1;
+        if self.calls == self.fail_at {
+            if matches!(entry, Entry::Replied(_)) {
+                self.unkept = self.last.clone();
+            }
+            return Err(Lost);
+        }
+        self.kept.push(entry.clone());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_line_the_store_does_not_keep_stops_the_run_and_it_resumes_from_what_was_kept() {
+    let make = || {
+        ImageUpdate::new(
+            image_request("immich", Some("v1.1.0")),
+            image_pins(),
+            site(),
+        )
+    };
+    let mut clean = Fake::new(image_script());
+    let plan = drive(make(), &mut clean);
+    let lines = clean.log.len() * 2;
+    for fail_at in 1..=lines {
+        let mut fake = Fake::new(image_script());
+        let mut host = Kept {
+            fake: &mut fake,
+            kept: Vec::new(),
+            calls: 0,
+            fail_at,
+            last: None,
+            unkept: None,
+        };
+        let mut d = Driver::start(make());
+        assert_eq!(d.run(&mut host), Progress::Halted, "line {fail_at}");
+        let mut d = Driver::resume(make(), host.kept.clone()).unwrap();
+        let outcome = match d.run(&mut host) {
+            Progress::Finished(o) => o,
+            p => panic!("line {fail_at}: {p:?}"),
+        };
+        assert_eq!(outcome, plan, "line {fail_at}");
+        assert_eq!(host.kept, d.journal(), "line {fail_at}");
+        assert_eq!(fake.applied, clean.applied, "line {fail_at}");
+    }
+}
+
 #[test]
 fn status_reads_like_the_verbs() {
     let o = Outcome::failed(Phase::Building, "eval error");
