@@ -1,7 +1,7 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { networkFacts } from '../../../host/contract/domains/network'
-import { versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
 import serviceFeeds from '../../../lib/feeds.json'
 import { getJson } from '../../../lib/http'
 import type { ResolverData, Upstream } from './dns'
@@ -92,7 +92,9 @@ export async function loadResolver(ctx: Ctx, base: string): Promise<ResolverData
   const declared = (await networkFacts()).dnsUpstreams
 
   const [gap, r] = await Promise.all([
-    versionGap(serviceFeeds['pihole-ftl'].repo, version),
+    // The release gap is the controller's feed reader's at `rust`
+    // (`network.dns.feeds`, lib/dashboard/feed-gap.ts).
+    feedGap('network.dns.feeds', serviceFeeds['pihole-ftl'].repo, version),
     fetchResolver(base),
   ])
   const { summary, ftl, blocking } = r

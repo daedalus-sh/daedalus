@@ -1,6 +1,7 @@
 import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { localDay } from '../../../lib/format'
 
 /**
@@ -106,7 +107,11 @@ export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
     api === undefined || controllerInput('network.intercept.state')
       ? null
       : ctx.http.getJson<State>(`${api}/api/state`),
-    version === null ? EMPTY_GAP : versionGap('mitmproxy/mitmproxy', version),
+    // The release gap is the controller's feed reader's at `rust`
+    // (`network.intercept.feeds`, lib/dashboard/feed-gap.ts).
+    version === null
+      ? EMPTY_GAP
+      : feedGap('network.intercept.feeds', 'mitmproxy/mitmproxy', version),
   ])
 
   const seen = state?.tenants ?? {}

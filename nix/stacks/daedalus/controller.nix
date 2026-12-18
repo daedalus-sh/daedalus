@@ -780,6 +780,26 @@ in
       "network.general.wan" = "GENERAL_WAN";
       "network.wireguard.tunnel" = "INBOUND_TUNNEL";
       "network.wireguard.ingress" = "INBOUND_INGRESS";
+      # Each tab's release gaps, through the feed reader (wave 6.2.3,
+      # daily/inputs/releases.rs).
+      "communications.matrix.feeds" = "MATRIX_FEEDS";
+      "communications.proton.feeds" = "PROTON_FEEDS";
+      "network.wireguard.feeds" = "INBOUND_FEEDS";
+      "network.outbound.feeds" = "OUTBOUND_FEEDS";
+      "network.intercept.feeds" = "INTERCEPT_FEEDS";
+      "network.dns.feeds" = "DNS_FEEDS";
+      "media.ryot.feeds" = "RYOT_FEEDS";
+      "media.indexer.feeds" = "INDEXER_FEEDS";
+      "media.cleanup.feeds" = "CLEANUP_FEEDS";
+      "media.wanted.feeds" = "WANTED_FEEDS";
+      "media.downloaders.feeds" = "DOWNLOADERS_FEEDS";
+      "home.finance.feeds" = "FINANCE_FEEDS";
+      "home.signin.feeds" = "SIGNIN_FEEDS";
+      "health.nutrition.feeds" = "NUTRITION_FEEDS";
+      "health.training.feeds" = "TRAINING_FEEDS";
+      "health.pantry.feeds" = "PANTRY_FEEDS";
+      "ai.gateway.feeds" = "GATEWAY_FEEDS";
+      "ai.hermes-agent.feeds" = "HERMES_FEEDS";
     };
     # The platform's and the control plane's own units.
     fleet.daedalus.viewer.units = [

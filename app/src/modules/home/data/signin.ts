@@ -18,7 +18,8 @@ import {
   STATIC_KEY_USER_ID,
 } from '../../../core/identity/pocket-id'
 import { declaredSsoClients } from '../../../host/contract/domains/sso'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { localDay, since } from '../../../lib/format'
 
@@ -181,7 +182,9 @@ export async function loadIdp(ctx: Ctx): Promise<IdpData> {
     idpGroups(ctx),
     idpAuditLog(ctx, windowStart),
     idpSettings(ctx),
-    versionGap('pocket-id/pocket-id', version),
+    // The release gap is the controller's feed reader's at `rust`
+    // (`home.signin.feeds`, lib/dashboard/feed-gap.ts).
+    feedGap('home.signin.feeds', 'pocket-id/pocket-id', version),
     declaredSsoClients(),
   ])
 

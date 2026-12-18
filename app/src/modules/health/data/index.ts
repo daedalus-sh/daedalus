@@ -4,7 +4,8 @@ import serviceFeeds from '../../../lib/feeds.json'
 // it, a tab per subject. The tab order and the rule on it are ../manifest.ts's;
 // Pantry's loader is ./pantry.ts.
 
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
 import { manifest } from '../manifest'
@@ -31,7 +32,7 @@ export const load = defineLoader<typeof manifest, Tabs, 'record'>(
 )
 
 // Nutrition's two gaps and Training's are the controller's feed reader's at
-// `rust` (`health.nutrition.feeds`, `health.training.feeds`).
+// `rust` (`health.nutrition.feeds`, `health.training.feeds`; lib/dashboard/feed-gap.ts).
 
 /* ── Nutrition: the Yazio MCP server ─────────────────────────────────── */
 
@@ -50,8 +51,8 @@ async function loadNutrition(ctx: Ctx): Promise<NutritionData> {
   const version = ctx.env('YAZIO_MCP_VERSION') || null
   const supergateway = ctx.env('SUPERGATEWAY_VERSION') || null
   const [gap, sgGap] = await Promise.all([
-    versionGap(serviceFeeds['mcp-yazio'].repo, version),
-    versionGap(serviceFeeds['supergateway'].repo, supergateway),
+    feedGap('health.nutrition.feeds', serviceFeeds['mcp-yazio'].repo, version),
+    feedGap('health.nutrition.feeds', serviceFeeds['supergateway'].repo, supergateway),
   ])
   return { version, gap, supergateway: { version: supergateway, gap: sgGap } }
 }
@@ -64,6 +65,11 @@ async function loadTraining(): Promise<TrainingData> {
   const version = await imageTag('mcp-hevy')
   return {
     version,
-    gap: await versionGap('chrisdoc/hevy-mcp', version, releases['mcp-hevy']?.opts),
+    gap: await feedGap(
+      'health.training.feeds',
+      'chrisdoc/hevy-mcp',
+      version,
+      releases['mcp-hevy']?.opts,
+    ),
   }
 }

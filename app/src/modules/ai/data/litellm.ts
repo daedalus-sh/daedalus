@@ -1,8 +1,8 @@
 import { hash as fingerprint } from 'node:crypto'
 import type { Ctx, Gateway } from '../../../core/ctx'
+import { feedCommits } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
-  commitsSince,
   EMPTY_GAP,
   type VersionGap,
   versionGap,
@@ -358,12 +358,18 @@ function notConfigured(url: string): LitellmData {
  *                      COMMIT and builds it, so commits-since is the only
  *                      question that has an answer.
  */
+// Both neighbours' commits since their build are the controller's feed
+// reader's at `rust` (`ai.gateway.feeds`, lib/dashboard/feed-gap.ts); the
+// SearXNG banner is still read here, from Loki.
+const FEEDS = 'ai.gateway.feeds'
+
 async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
   const pgvectorRev = ctx.env('PGVECTOR_REV') || null
 
   const [searxBanner, pgvectorBuild] = await Promise.all([
     ctx.loki.latest('{container="searxng"} |~ "^SearXNG [0-9]"'),
-    commitsSince(
+    feedCommits(
+      FEEDS,
       serviceFeeds['litellm-pgvector'].repo,
       pgvectorRev,
       serviceFeeds['litellm-pgvector'].branch,
@@ -384,7 +390,7 @@ async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
       repo: 'searxng/searxng',
       version: searx,
       gap: null,
-      build: await commitsSince('searxng/searxng', searxCommit, 'master'),
+      build: await feedCommits(FEEDS, 'searxng/searxng', searxCommit, 'master'),
     },
     {
       container: 'litellm-pgvector',

@@ -3,7 +3,8 @@ import type { Ctx } from '../../../core/ctx'
 import { moduleSwitches } from '../../../core/site/switches'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { tunnelOf } from '../../../lib/contract/vpn-egress'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
 import { nixModulesOf } from '../../../lib/modules/manifest'
@@ -85,8 +86,12 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
   ])
 
   const metubeVer = metube ? await imageTag('metube') : null
+  // The release gap is the controller's feed reader's at `rust`
+  // (`media.downloaders.feeds`, lib/dashboard/feed-gap.ts).
   const metubeGap = metube
-    ? await versionGap('alexta69/metube', metubeVer, { tag: /^(\d{4}\.\d{2}\.\d{2})$/ })
+    ? await feedGap('media.downloaders.feeds', 'alexta69/metube', metubeVer, {
+        tag: /^(\d{4}\.\d{2}\.\d{2})$/,
+      })
     : EMPTY_GAP
   const done = metubeHistory?.done ?? []
 

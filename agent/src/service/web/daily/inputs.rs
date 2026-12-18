@@ -20,6 +20,7 @@ mod exits;
 mod host;
 mod intercept;
 pub(super) mod modules;
+pub(super) mod releases;
 mod routes;
 pub(in crate::service::web) mod services;
 mod vendors;
@@ -614,6 +615,7 @@ pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Enable
     SPECS
         .iter()
         .chain(modules::SPECS)
+        .chain(releases::SPECS)
         .filter_map(|spec| Some(Enabled(spec, socket(spec.tag)?)))
         .collect()
 }
@@ -698,7 +700,12 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
 /// `both`: fill a copy of the app's tab with the controller's read and
 /// compare the input's fields.
 pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static str {
-    let Some(spec) = SPECS.iter().chain(modules::SPECS).find(|s| s.id == id) else {
+    let Some(spec) = SPECS
+        .iter()
+        .chain(modules::SPECS)
+        .chain(releases::SPECS)
+        .find(|s| s.id == id)
+    else {
         return "rust-failed";
     };
     let mut copy = node.clone();
@@ -1217,7 +1224,7 @@ mod tests {
     }
     #[test]
     fn every_move_lies_inside_a_field() {
-        for spec in SPECS.iter().chain(modules::SPECS) {
+        for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
             for (m, _) in spec.moves {
                 assert!(
                     spec.fields.iter().any(|f| m
@@ -1339,6 +1346,7 @@ mod tests {
         let ours: std::collections::BTreeMap<String, String> = SPECS
             .iter()
             .chain(modules::SPECS)
+            .chain(releases::SPECS)
             .filter(|s| s.source != "metrics")
             .map(|s| (s.id.into(), s.source.into()))
             .collect();
@@ -1383,7 +1391,7 @@ mod tests {
     #[test]
     fn ids_are_unique_and_tags_known() {
         let mut ids = std::collections::BTreeSet::new();
-        for spec in SPECS.iter().chain(modules::SPECS) {
+        for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
             assert!(ids.insert(spec.id));
             assert!(spec
                 .id

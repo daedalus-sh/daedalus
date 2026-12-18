@@ -2,13 +2,12 @@ import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
 import { controlOrigin } from '../../../lib/contract/vpn-egress'
+import { feedCommits, feedGap } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
-  commitsSince,
   EMPTY_COMMITS,
   EMPTY_GAP,
   type VersionGap,
-  versionGap,
 } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
 import { releases } from '../releases'
@@ -106,7 +105,7 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     // this lists what EXISTS and the panel says it cannot tell you which of it
     // is running — which is the true statement, and still tells you a release
     // came out.
-    versionGap(releases['gluetun-exporter'].repo, null, releases['gluetun-exporter'].opts),
+    feedGap(FEEDS, releases['gluetun-exporter'].repo, null, releases['gluetun-exporter'].opts),
   ])
 
   return {
@@ -118,6 +117,11 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
   }
 }
 
+// The exporter's release gap and gluetun's commits since its build are the
+// controller's feed reader's at `rust` (`network.outbound.feeds`,
+// lib/dashboard/feed-gap.ts); the banner is still read here, from Loki.
+const FEEDS = 'network.outbound.feeds'
+
 /** The commit gluetun states in its startup banner, and master since it. */
 async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
   if (container === '') return EMPTY_COMMITS
@@ -126,7 +130,7 @@ async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
   )
   // `Running version latest built on 2026-07-29T…Z (commit b00279b) on Linux …`
   const commit = /\(commit ([0-9a-f]{7,40})\)/.exec(banner ?? '')?.[1] ?? null
-  return commitsSince(releases.gluetun.repo, commit, releases.gluetun.branch)
+  return feedCommits(FEEDS, releases.gluetun.repo, commit, releases.gluetun.branch)
 }
 
 // The controller fills each tunnel's state, uptime and daily history, and its

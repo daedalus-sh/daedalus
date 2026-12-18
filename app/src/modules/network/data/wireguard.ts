@@ -1,7 +1,8 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import serviceFeeds from '../../../lib/feeds.json'
 import { getJson, getJsonResult, type JsonResult } from '../../../lib/http'
@@ -224,6 +225,10 @@ async function cfTunnel(ctx: Ctx): Promise<CfTunnelRead> {
   )
 }
 
+// wg-easy's and ddclient's release gaps are the controller's feed reader's at
+// `rust` (`network.wireguard.feeds`, lib/dashboard/feed-gap.ts).
+const FEEDS = 'network.wireguard.feeds'
+
 // ── WireGuard: the way in ──────────────────────────────────────────────────
 
 /**
@@ -244,7 +249,7 @@ async function loadWireguard(): Promise<WireguardData> {
 
   return {
     version,
-    gap: await versionGap('wg-easy/wg-easy', version),
+    gap: await feedGap(FEEDS, 'wg-easy/wg-easy', version),
     // The exporter's counts, peers and daily peak: the controller fills them.
     counts: { configured: null, enabled: null, connected: null },
     peers: [],
@@ -305,7 +310,10 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
     version,
     // cloudflared tags releases by date — `2026.7.3` — so the default
     // three-number pattern matches without help.
-    gap: await versionGap('cloudflare/cloudflared', version),
+    // At `rust` the controller reads the tunnel and fills its gap too.
+    gap: controllerInput('network.wireguard.tunnel')
+      ? EMPTY_GAP
+      : await versionGap('cloudflare/cloudflared', version),
     status: summary.status,
     connections: summary.connections,
     originIp: summary.originIp,
@@ -361,7 +369,7 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
     // The controller asks 1.1.1.1 through its feed reader once it owns the
     // answer (`network.wireguard.resolved`).
     controllerInput('network.wireguard.resolved') ? { ip: null, ttl: null } : resolvePublic(host),
-    versionGap(serviceFeeds['ddclient'].repo, version),
+    feedGap(FEEDS, serviceFeeds['ddclient'].repo, version),
   ])
 
   const seconds = interval === undefined ? null : Number(interval)

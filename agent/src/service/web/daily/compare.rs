@@ -47,6 +47,7 @@ fn all() -> impl Iterator<Item = Spec> {
     let generic = inputs::SPECS
         .iter()
         .chain(inputs::modules::SPECS)
+        .chain(inputs::releases::SPECS)
         .map(|s| Spec {
             id: s.id,
             module: s.module,

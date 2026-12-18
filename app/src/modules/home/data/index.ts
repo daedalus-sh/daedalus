@@ -5,6 +5,7 @@ import type { Ctx } from '../../../core/ctx'
 // the service itself says is wrong. The tab order and the rule on it are
 // ../manifest.ts's; Sign-in's loader is ./signin.ts.
 
+import { feedGap } from '../../../lib/dashboard/feed-gap'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
@@ -43,7 +44,12 @@ type FinanceData = { running: RunningVersion; gap: VersionGap }
 
 async function loadFinance(): Promise<FinanceData> {
   const running = await imageVersion('wealthfolio')
-  return { running, gap: await versionGap('afadil/wealthfolio', running.version) }
+  // The release gap is the controller's feed reader's at `rust`
+  // (`home.finance.feeds`, lib/dashboard/feed-gap.ts).
+  return {
+    running,
+    gap: await feedGap('home.finance.feeds', 'afadil/wealthfolio', running.version),
+  }
 }
 
 /* ── Tools: Stirling-PDF ──────────────────────────────────────────────── */

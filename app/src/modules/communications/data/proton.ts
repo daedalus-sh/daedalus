@@ -1,6 +1,7 @@
 import type { Ctx } from '../../../core/ctx'
 import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import { releases } from '../releases'
 import { type BridgeReport, readBridge } from './bridge'
 import type { BridgeLogs } from './bridge-logs'
@@ -35,7 +36,9 @@ export async function loadProton(ctx: Ctx): Promise<ProtonData> {
   const reported = report.reporting ? (report.status?.version ?? '') : ''
   const versionFrom = reported === '' ? 'pin' : 'bridge'
   const running = reported === '' ? (ctx.env('PROTON_BRIDGE_VERSION') ?? null) : reported
-  const gap = await versionGap(releases['proton-bridge'].repo, running)
+  // The release gap is the controller's feed reader's at `rust`
+  // (`communications.proton.feeds`, lib/dashboard/feed-gap.ts).
+  const gap = await feedGap('communications.proton.feeds', releases['proton-bridge'].repo, running)
   return {
     metricsState: 'pending' as const,
     report,

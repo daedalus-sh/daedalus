@@ -1,5 +1,6 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
 import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
@@ -59,7 +60,9 @@ export async function loadPantry(ctx: Ctx): Promise<PantryData> {
 
   const [gap, mcpGap] = await Promise.all([
     owned ? EMPTY_GAP : versionGap('grocy/grocy', info?.grocy_version?.Version ?? null),
-    versionGap('miguelangel-nubla/mcp-grocy', mcpVersion),
+    // The MCP server's release gap is the controller's feed reader's at `rust`
+    // (`health.pantry.feeds`, lib/dashboard/feed-gap.ts).
+    feedGap('health.pantry.feeds', 'miguelangel-nubla/mcp-grocy', mcpVersion),
   ])
 
   return {

@@ -1,4 +1,5 @@
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { feedGap } from '../../../lib/dashboard/feed-gap'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import {
   type ImageFreshness,
   imageFreshness,
@@ -69,9 +70,11 @@ export async function loadCleanup(): Promise<CleanupData> {
     imageFreshness('janitorr'),
   ])
 
+  // Both release gaps are the controller's feed reader's at `rust`
+  // (`media.cleanup.feeds`, lib/dashboard/feed-gap.ts).
   const [cleanuparrGap, janitorrGap] = await Promise.all([
-    versionGap('Cleanuparr/Cleanuparr', cleanuparrVersion),
-    versionGap('Schaka/janitorr', janitorr.version),
+    feedGap('media.cleanup.feeds', 'Cleanuparr/Cleanuparr', cleanuparrVersion),
+    feedGap('media.cleanup.feeds', 'Schaka/janitorr', janitorr.version),
   ])
 
   return {
