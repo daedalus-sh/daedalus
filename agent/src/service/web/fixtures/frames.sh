@@ -38,7 +38,7 @@ export const putLatest=async()=>{}, ensureGame=async()=>({summary:{},startedAt:n
 export const nextFrame=async()=>0, insertFrames=async()=>{}, prune=async()=>({frames:0,games:0})
 export const getGame=async(id)=>globalThis.__games.find((r)=>r.gameId===id)
 export const framesOf=async(id,kind,key)=>globalThis.__frames.filter((f)=>f.gameId===id&&(kind===undefined||f.kind===kind)&&(key===undefined||f.key===key)).sort((a,b)=>a.n-b.n)
-export const frameKeys=async(id)=>{const m=new Map();for(const f of globalThis.__frames.filter((f)=>f.gameId===id)){const k=f.kind+"\\u0000"+f.key;const e=m.get(k)??{kind:f.kind,key:f.key,count:0,bytes:null};e.count++;if(f.body!==null)e.bytes=(e.bytes??0)+JSON.stringify(f.body).length;m.set(k,e)}return [...m.values()].reverse()}`
+export const frameKeys=async(id)=>{const m=new Map();for(const f of globalThis.__frames.filter((f)=>f.gameId===id)){const k=f.kind+"\\u0000"+f.key;const e=m.get(k)??{kind:f.kind,key:f.key,count:0,bytes:null};e.count++;if(f.bodyBytes!==null)e.bytes=(e.bytes??0)+f.bodyBytes;m.set(k,e)}return [...m.values()].reverse()}`
 const byParent: Record<string, Record<string, string>> = {
   '/core/league/ingest.ts': { './track': 'export const observe=()=>{}' },
   '/server/league.ts': {
@@ -260,17 +260,19 @@ const gameRows = [
     detail: { participants: [{ teamId: 300, stats: { win: true, kills: 2, goldEarned: 10 } }, {}], gameVersion: 'v16' }, timeline: null, frames: 0 },
 ]
 const GAME_COLUMNS = ['game_id', 'node_id', 'started_at', 'ended_at', 'updated_at', 'summary', 'champ_select', 'session', 'live', 'eog', 'detail', 'timeline', 'frames']
-const FRAME_COLUMNS = ['game_id', 'n', 'at', 'kind', 'key', 'game_time', 'full', 'body']
+// As history.league_frames gives them: each body's stored size
+// (`pg_column_size`, made up here: never its text's length) beside the row.
+const FRAME_COLUMNS = ['body_bytes', 'game_id', 'n', 'at', 'kind', 'key', 'game_time', 'full', 'body']
 const gameImages = gameRows.map((r) => `{${GAME_COLUMNS.map((c) => `"${c}": ${jsonb((r as any)[c])}`).join(', ')}}`)
 // Out of `n` order, as the copy holds them in no order.
 const frameImages = [...frameRows].reverse().map((f) =>
-  `{${FRAME_COLUMNS.map((c) => `"${c}": ${jsonb(({ game_id: 101, at: '2026-12-16T20:06:00+00:00', game_time: null, ...f } as any)[c])}`).join(', ')}}`)
+  `{${FRAME_COLUMNS.map((c) => `"${c}": ${jsonb(({ game_id: 101, at: '2026-12-16T20:06:00+00:00', game_time: null, body_bytes: f.body === null ? null : 3 * JSON.stringify(f.body).length + 4, ...f } as any)[c])}`).join(', ')}}`)
 const games = gameImages.map((t) => JSON.parse(t)).map((r) => ({
   gameId: r.game_id, nodeId: r.node_id, startedAt: r.started_at === null ? null : new Date(r.started_at),
   endedAt: r.ended_at === null ? null : new Date(r.ended_at), updatedAt: new Date(r.updated_at), summary: r.summary,
   champSelect: r.champ_select, session: r.session, live: r.live, eog: r.eog, detail: r.detail, timeline: r.timeline, frames: r.frames,
 }))
-const frames = frameImages.map((t) => JSON.parse(t)).map((r) => ({ gameId: r.game_id, n: r.n, kind: r.kind, key: r.key, full: r.full, body: r.body }))
+const frames = frameImages.map((t) => JSON.parse(t)).map((r) => ({ gameId: r.game_id, n: r.n, kind: r.kind, key: r.key, full: r.full, body: r.body, bodyBytes: r.body_bytes }))
 g.__games = games
 g.__frames = frames
 const { fetchLeagueGameFn } = await import('/w/app/src/server/league.ts')

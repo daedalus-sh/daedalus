@@ -60,7 +60,7 @@ GRANT CONNECT ON DATABASE "$DB" TO $ROLE;
 GRANT USAGE ON SCHEMA public, history TO $ROLE;
 GRANT SELECT ON public.league_games, public.league_frames, public.league_latest,
   public.aoe_clients, public.aoe_names, public.aoe_games, public.aoe_ops, public.nodes,
-  history.settings TO $ROLE;
+  history.settings, history.league_frames TO $ROLE;
 GRANT EXECUTE ON FUNCTION history.current(), history.meta(bigint), history.setting_keys(),
   history.next(uuid, bigint) TO $ROLE;
 SQL

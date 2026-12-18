@@ -696,11 +696,15 @@ mod tests {
             "INSERT INTO league_games(game_id, summary) VALUES (9007199254740993, '{\"k\": 1.5}');
              INSERT INTO league_frames(game_id, n, at, kind, key, game_time, \"full\", body)
                VALUES (9007199254740993, 1, '2026-12-17 10:00:00.123456+00', 'live', 'k', 0.1, true, '{\"x\": \"tab\\there\"}');
+             -- A body stored compressed, whose size is not its text's, and none.
+             INSERT INTO league_frames(game_id, n, at, kind, key, game_time, \"full\", body)
+               VALUES (9007199254740993, 5, now(), 'live', 'k', 1, true, jsonb_build_object('pad', repeat('x', 100000))),
+                      (9007199254740993, 6, now(), 'live', 'k', 2, false, NULL);
              INSERT INTO aoe_games(key) VALUES ('g1');
              INSERT INTO aoe_ops(key, first, count, ops) VALUES ('g1', 0, 1, '[1]');",
         )?;
         let at = head(&mut admin)?;
-        assert_eq!(at.position, 4);
+        assert_eq!(at.position, 5);
         assert_eq!(store.follow_history(&mut src)?, Progress::Seeded(at));
         assert!(store.verify_history(&mut src)?);
         assert_eq!(store.follow_history(&mut src)?, Progress::Current(at));
@@ -713,7 +717,7 @@ mod tests {
             "UPDATE league_latest SET seq = 2, body = '{\"v\": 3.14159}'",
             "INSERT INTO aoe_names(kind, id, name) VALUES ('unit', 1, 'a'), ('unit', 2, 'b')",
             "UPDATE aoe_names SET id = 3 WHERE id = 2",
-            "UPDATE league_frames SET n = 2",
+            "UPDATE league_frames SET n = 2 WHERE n = 1",
             "DELETE FROM league_games",
             "BEGIN; SAVEPOINT s; INSERT INTO aoe_names(kind, id, name) VALUES ('x', 1, 'gone');
              ROLLBACK TO s; UPDATE aoe_ops SET count = 2; COMMIT;",

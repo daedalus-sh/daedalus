@@ -52,11 +52,13 @@ impl Table {
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|t| t.name() == name)
     }
-    /// The relation the snapshot reads: the table itself, or for `settings`
-    /// the view of its captured keys.
+    /// The relation the snapshot reads: the table itself, for `settings` the
+    /// view of its captured keys, for `league_frames` the view that adds each
+    /// body's stored size (`body_bytes`, as the capture writes it).
     pub fn relation(self) -> String {
         match self {
             Self::Settings => "history.settings".into(),
+            Self::LeagueFrames => "history.league_frames".into(),
             t => format!("public.{}", t.name()),
         }
     }

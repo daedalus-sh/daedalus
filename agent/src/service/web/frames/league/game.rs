@@ -28,7 +28,8 @@ const BODIES: [(&str, &str); 6] = [
 ];
 
 /// A frame of the game: `n`, kind, key, `full`, the body (null when none)
-/// and the bytes of its text.
+/// and its stored size (`pg_column_size(body)`, the capture's `body_bytes`;
+/// null for a frame without a body).
 struct Frame {
     n: f64,
     kind: String,
@@ -93,6 +94,7 @@ fn read(reader: &mut Reader, id: f64) -> Result<Read, OpError> {
                     Field::Json("$.key"),
                     Field::Json("$.full"),
                     Field::Json("$.body"),
+                    Field::Json("$.body_bytes"),
                 ],
                 |v| {
                     if !matches!(json(&v[0]), J::Num(g) if g == id) {
@@ -107,7 +109,10 @@ fn read(reader: &mut Reader, id: f64) -> Result<Read, OpError> {
                         kind: text(&v[2]).ok_or_else(bad)?,
                         key: text(&v[3]).ok_or_else(bad)?,
                         full: json(&v[4]) == J::Bool(true),
-                        bytes: (body != J::Null).then(|| v[5].as_deref().map_or(0, str::len)),
+                        bytes: match json(&v[6]) {
+                            J::Num(b) if b >= 0.0 => Some(b as usize),
+                            _ => None,
+                        },
                         body,
                     });
                     Ok(())

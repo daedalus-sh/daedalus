@@ -9,7 +9,9 @@
 //!
 //! **Bounded.** One entry per machine; per machine at most `MAX_KEYS` League
 //! keys (the oldest heard goes first), one picture and the picture being put
-//! together, and the `MAX_AOE` games heard last. A machine the controller
+//! together; across machines, the `MAX_AOE` AoE games heard last and each
+//! machine's AoE reader as it last described itself, which outlive the
+//! machine as they do in Node's ingest.ts. A machine the controller
 //! no longer counts as connected, and that has sent nothing for `GRACE`, is
 //! dropped at the next read; what a read then needs it finds in the copy
 //! (`league_latest`), as Node finds it in that table after a start.
@@ -74,10 +76,6 @@ struct Machine {
     league: Vec<Latest>,
     gathering: Option<Gathering>,
     screen: Option<Screen>,
-    /// The AoE games this machine sent a frame of lately, the newest last.
-    aoe: Vec<Heard>,
-    /// Its AoE reader as it last described itself: when, and the body.
-    aoe_client: Option<(String, String)>,
     heard: Option<Instant>,
 }
 
@@ -97,6 +95,17 @@ pub(super) struct Heard {
 #[derive(Default)]
 pub(super) struct Frames {
     machines: HashMap<String, Machine>,
+    /// Each machine's AoE reader as it last described itself: when (as the
+    /// frame wrote it) and the body. Never pruned with the machine: Node's
+    /// ingest.ts `clients` keeps a machine's word, `at` as the frame wrote
+    /// it, for as long as Node runs, after the machine leaves; only a
+    /// machine it never heard from comes from the table (`toISOString`).
+    aoe_clients: HashMap<String, (String, String)>,
+    /// The AoE games any machine sent a frame of lately, the newest last
+    /// (ingest.ts `games`, `IN_MEMORY` of them). Not the machine's: Node
+    /// keeps a game it heard after its machine leaves, with the lobby and
+    /// status as the bus carried them.
+    aoe: Vec<Heard>,
 }
 
 static FRAMES: OnceLock<Arc<Mutex<Frames>>> = OnceLock::new();
@@ -175,18 +184,20 @@ impl Frames {
                     .get("body")
                     .filter(|b| b.is_object() || b.is_array())
                     .map(Value::to_string);
-                let m = self.machine(id, now);
+                // The machine is heard; its reader and games outlive it here.
+                self.machine(id, now);
                 if kind == "client" {
                     let at = f.get("at").and_then(Value::as_str).unwrap_or("").to_owned();
-                    m.aoe_client = Some((at, body.unwrap_or_else(|| "null".into())));
+                    self.aoe_clients
+                        .insert(id.to_owned(), (at, body.unwrap_or_else(|| "null".into())));
                     return;
                 }
                 let Some(body) = body.filter(|_| !key.is_empty()) else {
                     return;
                 };
-                let i = m.aoe.iter().position(|h| h.key == key);
+                let i = self.aoe.iter().position(|h| h.key == key);
                 let mut h = match i {
-                    Some(i) => m.aoe.remove(i),
+                    Some(i) => self.aoe.remove(i),
                     None => Heard {
                         key: key.to_owned(),
                         node: None,
@@ -204,9 +215,9 @@ impl Frames {
                     "status" => h.status = Some(body),
                     _ => {}
                 }
-                m.aoe.push(h);
-                if m.aoe.len() > MAX_AOE {
-                    m.aoe.remove(0);
+                self.aoe.push(h);
+                if self.aoe.len() > MAX_AOE {
+                    self.aoe.remove(0);
                 }
             }
             _ => {}
@@ -320,16 +331,9 @@ pub(super) async fn seen() -> Seen {
         if let Some(s) = &machine.screen {
             seen.screens.insert(id.clone(), s.clone());
         }
-        for h in &machine.aoe {
-            // The newest of two machines' word on one game.
-            if seen.aoe.get(&h.key).is_none_or(|o| o.at < h.at) {
-                seen.aoe.insert(h.key.clone(), h.clone());
-            }
-        }
-        if let Some(c) = &machine.aoe_client {
-            seen.aoe_clients.insert(id.clone(), c.clone());
-        }
     }
+    seen.aoe = m.aoe.iter().map(|h| (h.key.clone(), h.clone())).collect();
+    seen.aoe_clients = m.aoe_clients.clone();
     seen
 }
 
@@ -608,6 +612,36 @@ mod tests {
         assert_eq!(m.machines.len(), 1);
         m.prune(&HashSet::new(), t0 + GRACE * 2);
         assert!(m.machines.is_empty());
+    }
+
+    /// Node's ingest.ts keeps a machine's AoE reader and the games it heard
+    /// after the machine leaves; so does this, the frame's `at` untouched.
+    #[test]
+    fn age_of_empires_outlives_the_machine() {
+        let mut m = Frames::default();
+        let t0 = Instant::now();
+        let frame = |kind: &str, key: &str, body: &str| {
+            format!(
+                r#"{{"e":"nodes.aoe","p":{{"id":"0123456789abcdef","frame":{{"at":"2026-12-17T21:40:34Z","kind":"{kind}","key":"{key}","body":{body}}}}}}}"#
+            )
+        };
+        m.take(&frame("client", "", r#"{"a":1}"#), t0);
+        for g in 0..=MAX_AOE {
+            m.take(
+                &frame("game", &format!("g{g}"), r#"{"map":{"a":1,"b":2}}"#),
+                t0,
+            );
+        }
+        m.prune(&HashSet::new(), t0 + GRACE * 2);
+        assert!(m.machines.is_empty());
+        let (at, body) = &m.aoe_clients["0123456789abcdef"];
+        assert_eq!(
+            (at.as_str(), body.as_str()),
+            ("2026-12-17T21:40:34Z", r#"{"a":1}"#)
+        );
+        let keys: Vec<_> = m.aoe.iter().map(|h| h.key.as_str()).collect();
+        assert_eq!(keys, ["g1", "g2", "g3", "g4"]);
+        assert_eq!(m.aoe[0].lobby.as_deref(), Some(r#"{"map":{"a":1,"b":2}}"#));
     }
 
     /// fixtures/frames.json: the bus lines fed to both, league_latest's

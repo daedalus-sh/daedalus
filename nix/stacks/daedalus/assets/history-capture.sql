@@ -175,6 +175,16 @@ BEGIN
     END IF;
     IF keep_new THEN
         image_new := to_jsonb(NEW);
+        -- A frame carries its body's stored size, the figure Node's
+        -- frameKeys sums (`pg_column_size`): the copy holds the text alone.
+        -- Read back from the table (`league_frames_n` is unique), because
+        -- NEW's body is already detoasted here: a body stored out of line
+        -- measures its in-memory size, not the stored one the view reads.
+        IF TG_TABLE_NAME = 'league_frames' THEN
+            image_new := image_new || jsonb_build_object('body_bytes',
+                (SELECT pg_column_size(f.body) FROM public.league_frames f
+                 WHERE f.game_id = NEW.game_id AND f.n = NEW.n));
+        END IF;
         image_bytes := octet_length(image_new::text);
         IF image_bytes > 8388608 THEN
             DELETE FROM history.batch WHERE position = p;
@@ -277,6 +287,14 @@ DECLARE
     name text;
     added boolean := false;
 BEGIN
+    -- The frames as the reader snapshots them, each with its body's stored
+    -- size as history.record() writes it. New, it is a new image shape: the
+    -- epoch rotates once so the copy reseeds with it. Replaced at every
+    -- start; the size comes first so a column the app adds goes after it.
+    added := added OR to_regclass('history.league_frames') IS NULL;
+    CREATE OR REPLACE VIEW history.league_frames AS
+        SELECT pg_column_size(f.body) AS body_bytes, f.* FROM public.league_frames f;
+    REVOKE ALL ON history.league_frames FROM PUBLIC;
     FOREACH name IN ARRAY ARRAY['league_games', 'league_frames', 'league_latest',
                                 'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes',
                                 'settings']
