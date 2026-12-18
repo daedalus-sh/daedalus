@@ -2,6 +2,7 @@
 //! queue and qBittorrent. Server names, file paths, peers, categories, trackers
 //! and every credential stay at the service boundary.
 use super::projection::{rows, text, Ordered, Projection};
+use crate::actions::tabs::js;
 use serde_json::{json, Value};
 
 const MB: f64 = 1024. * 1024.;
@@ -11,7 +12,7 @@ const MB: f64 = 1024. * 1024.;
 fn mb(v: &Value, key: &str) -> Value {
     match v.get(key) {
         None => Value::Null,
-        Some(n) => json!(n.as_f64().unwrap_or(0.) * MB),
+        Some(n) => js(n.as_f64().unwrap_or(0.) * MB),
     }
 }
 
@@ -43,8 +44,8 @@ pub fn nzbget(replies: [Option<&[u8]>; 3]) -> Option<Value> {
                 let left = g["RemainingSizeMB"].as_f64().unwrap_or(0.);
                 Some(json!({
                     "name": text(&g["NZBName"]).as_deref().unwrap_or("?"),
-                    "pct": if total > 0. { (total - left) / total * 100. } else { 0. },
-                    "remainingBytes": left * MB,
+                    "pct": js(if total > 0. { (total - left) / total * 100. } else { 0. }),
+                    "remainingBytes": js(left * MB),
                 }))
             })
             .collect::<Option<Vec<_>>>()
@@ -138,7 +139,7 @@ pub fn shelfmark(status: Option<&[u8]>) -> Option<Value> {
                 json!({
                     "title": text(&j["title"]).as_deref().unwrap_or("untitled"),
                     "state": state,
-                    "pct": j["progress"].as_f64(),
+                    "pct": if j["progress"].is_number() { j["progress"].clone() } else { Value::Null },
                 })
             })
         })
@@ -188,7 +189,7 @@ pub fn qbittorrent(session: Option<[Option<&[u8]>; 4]>) -> Option<Value> {
             let active = num("dlspeed") > 0. || num("upspeed") > 0.;
             let eta = &r["eta"];
             let row = json!({
-                "name": text(&r["name"]), "pct": pct, "state": text(&r["state"]),
+                "name": text(&r["name"]), "pct": js(pct), "state": text(&r["state"]),
                 "down": or_null(&r["dlspeed"]), "up": or_null(&r["upspeed"]),
                 "etaSeconds": if eta.as_f64().is_some_and(|e| e >= 8_640_000.) { Value::Null } else { or_null(eta) },
                 "size": or_null(&r["size"]), "active": active, "ratio": or_null(&r["ratio"]),
@@ -239,5 +240,38 @@ mod tests {
         assert_eq!(t["unavailable"], json!(["port"]));
         let q = qbittorrent(None).unwrap();
         assert_eq!(q["data"]["reachable"], false);
+    }
+    #[test]
+    fn percentages_are_written_as_the_app_writes_them() {
+        let q = qbittorrent(Some([
+            Some(b"v5.3.1"),
+            Some(br#"[{"name":"a","progress":0,"state":"stalledDL"},{"name":"b","progress":1,"state":"uploading"},{"name":"c","progress":0.5,"state":"pausedDL"}]"#),
+            Some(b"{}"),
+            Some(b"{}"),
+        ]))
+        .unwrap();
+        let pct: Vec<_> = q["data"]["transfers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["pct"].to_string())
+            .collect();
+        assert_eq!(pct, ["100", "50", "0"]);
+        let s = shelfmark(Some(
+            br#"{"downloading":{"1":{"title":"x","progress":40}},"queued":{"2":{"title":"y"}}}"#,
+        ))
+        .unwrap();
+        assert_eq!(s["data"]["jobs"][0]["pct"].to_string(), "40");
+        assert_eq!(s["data"]["jobs"][1]["pct"], Value::Null);
+        let n = nzbget([
+            None,
+            Some(br#"{"result":[{"NZBName":"a","FileSizeMB":10,"RemainingSizeMB":0}]}"#),
+            None,
+        ])
+        .unwrap();
+        assert_eq!(n["data"]["groups"][0]["pct"].to_string(), "100");
+        assert_eq!(n["data"]["groups"][0]["remainingBytes"].to_string(), "0");
+        let n = nzbget([None, Some(br#"{"result":{"RemainingSizeMB":2}}"#), None]).unwrap();
+        assert_eq!(n["data"]["remainingBytes"].to_string(), "2097152");
     }
 }

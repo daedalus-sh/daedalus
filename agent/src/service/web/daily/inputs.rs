@@ -21,6 +21,7 @@ mod host;
 mod intercept;
 pub(super) mod modules;
 pub(super) mod releases;
+use super::compare::Verdict;
 mod routes;
 pub(in crate::service::web) mod services;
 mod vendors;
@@ -753,15 +754,15 @@ pub(super) async fn fill_direct(data: &mut Value, selected: Vec<Enabled>) -> Res
 }
 
 /// `both`: fill a copy of the app's tab with the controller's read and
-/// compare the input's fields.
-pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static str {
+/// compare the input's fields. A mismatch carries where they part.
+pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> Verdict {
     let Some(spec) = SPECS
         .iter()
         .chain(modules::SPECS)
         .chain(releases::SPECS)
         .find(|s| s.id == id)
     else {
-        return "rust-failed";
+        return "rust-failed".into();
     };
     let mut copy = node.clone();
     // Inside the comparison's own 10 s, so a read that hangs is logged as
@@ -776,7 +777,7 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
                 differs(copy.pointer(f), node.pointer(f), f, spec.moves, &mut at);
             }
             if at.is_empty() {
-                return "match";
+                return "match".into();
             }
             // Where the input differs: JSON pointers, never a value.
             let more = at.len().saturating_sub(AT_MOST);
@@ -784,8 +785,10 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
             if more > 0 {
                 at.push(format!("+{more} more"));
             }
-            tracing::warn!(input = id, at = at.join(","), "tab input differs");
-            "mismatch"
+            Verdict {
+                word: "mismatch",
+                at: Some(at.join(",")),
+            }
         }
         // The error chain names the read and how it failed (the socket, the
         // peer, the reply), never a value: no secret reaches it.
@@ -796,7 +799,7 @@ pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static s
                 error = format!("{error:#}"),
                 "comparison read failed"
             );
-            "rust-failed"
+            "rust-failed".into()
         }
     }
 }

@@ -22,7 +22,20 @@ type Run = for<'a> fn(
     &'static str,
     &'a Value,
     PathBuf,
-) -> Pin<Box<dyn Future<Output = &'static str> + Send + 'a>>;
+) -> Pin<Box<dyn Future<Output = Verdict> + Send + 'a>>;
+
+/// A comparison's word, and for a mismatch where the two sides part: JSON
+/// pointers, never a value.
+pub(super) struct Verdict {
+    pub(super) word: &'static str,
+    pub(super) at: Option<String>,
+}
+
+impl From<&'static str> for Verdict {
+    fn from(word: &'static str) -> Self {
+        Verdict { word, at: None }
+    }
+}
 
 struct Spec {
     id: &'static str,
@@ -38,7 +51,7 @@ const SPECS: &[Spec] = &[Spec {
     module: "monitoring",
     tab: "metrics",
     socket: "MONITOR_TARGETS",
-    run: |_, node, path| Box::pin(targets::compare(node, path)),
+    run: |_, node, path| Box::pin(async { targets::compare(node, path).await.into() }),
 }];
 
 /// Every compared input: this table's and `inputs.rs`'s.
@@ -132,15 +145,18 @@ async fn run(selected: Vec<Compared>, request_id: String, reply: Value) {
         {
             continue;
         }
-        let verdict = timeout(
+        let Verdict { word: verdict, at } = timeout(
             Duration::from_secs(10),
             (spec.run)(spec.id, data, spec.path),
         )
         .await
-        .unwrap_or("rust-failed");
+        .unwrap_or_else(|_| "rust-failed".into());
         crate::service::comparisons::record(spec.id, verdict);
         if verdict == "match" {
             tracing::info!(input = spec.id, verdict, "dispatch comparison");
+        } else if let Some(at) = at {
+            // Where, never what, as an operation's mismatch says it.
+            tracing::warn!(input = spec.id, verdict, at = %at, "dispatch comparison");
         } else {
             tracing::warn!(input = spec.id, verdict, "dispatch comparison");
         }
