@@ -24,13 +24,18 @@ export type MachinesWriteKind =
   | 'runner_job'
   | 'runner_notes'
 
-/** One write through the controller; its answer. Throws when it refuses. */
+/**
+ * One write through the controller; its answer. Throws when it refuses.
+ * The repository writes that call this hold no Ctx, so the controller is
+ * taken from one made here: core/ctx.ts is the one place that hands it out.
+ */
 export async function machinesWrite(
   kind: MachinesWriteKind,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const { controller } = await import('./controller/client')
-  const { value } = await controller().call('machines.write', { kind, input })
+  const { makeCtx } = await import('../core/ctx')
+  const ctx = await makeCtx()
+  const { value } = await ctx.controller.call('machines.write', { kind, input })
   return value
 }
 

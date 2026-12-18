@@ -459,20 +459,24 @@ export function lastGatewaySync(): SyncSummary | null {
 /** How long "sync now" waits for the controller: its own wait, and a margin. */
 const NOW_WAIT_MS = 5 * 60_000 + 5_000
 
-async function atController(mode: 'last' | 'request' | 'now'): Promise<SyncSummary | null> {
-  const { controller } = await import('./controller/client')
+async function atController(
+  ctx: Pick<Ctx, 'controller'>,
+  mode: 'last' | 'request' | 'now',
+): Promise<SyncSummary | null> {
   const opts = mode === 'now' ? { waitMs: NOW_WAIT_MS } : undefined
-  const { summary } = await controller().call('gateway.sync', { mode }, opts)
+  const { summary } = await ctx.controller.call('gateway.sync', { mode }, opts)
   return summary
 }
 
 /** The last sync's summary, wherever it runs; null when it cannot be read. */
-export async function readLastGatewaySync(): Promise<SyncSummary | null> {
+export async function readLastGatewaySync(
+  ctx: Pick<Ctx, 'controller'>,
+): Promise<SyncSummary | null> {
   if (!machinesAtController()) return lastGatewaySync()
-  return atController('last').catch(() => null)
+  return atController(ctx, 'last').catch(() => null)
 }
 
-async function syncAtController(): Promise<SyncSummary> {
+async function syncAtController(ctx: Pick<Ctx, 'controller'>): Promise<SyncSummary> {
   const failed = (error: string): SyncSummary => ({
     at: Date.now(),
     created: [],
@@ -483,7 +487,7 @@ async function syncAtController(): Promise<SyncSummary> {
     error,
   })
   try {
-    return (await atController('now')) ?? failed('the controller did not run the sync in time')
+    return (await atController(ctx, 'now')) ?? failed('the controller did not run the sync in time')
   } catch (e) {
     return failed(e instanceof Error ? e.message : String(e))
   }
@@ -501,7 +505,7 @@ async function policiesOf(ctx: Ctx): Promise<(p: FleetProvider) => ModelPolicies
 }
 /** One sync, now. Concurrent callers share the run in flight. */
 export function syncGateway(ctx: Ctx, gw?: GatewayClient): Promise<SyncSummary> {
-  if (machinesAtController()) return syncAtController()
+  if (machinesAtController()) return syncAtController(ctx)
   const s = slot()
   if (s.running !== null) return s.running
   const run = (async (): Promise<SyncSummary> => {
@@ -556,7 +560,10 @@ export function syncGateway(ctx: Ctx, gw?: GatewayClient): Promise<SyncSummary> 
  */
 export function requestGatewaySync(): void {
   if (machinesAtController()) {
-    void atController('request').catch(() => undefined)
+    void import('../core/ctx')
+      .then(({ makeCtx }) => makeCtx())
+      .then((ctx) => atController(ctx, 'request'))
+      .catch(() => undefined)
     return
   }
   const s = slot()

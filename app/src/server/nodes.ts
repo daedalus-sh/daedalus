@@ -247,9 +247,9 @@ export const fetchProviderModelsFn = readFn
   })
 
 /** The last gateway sync's summary, for the line under the models table. */
-export const fetchGatewaySyncFn = readFn.handler(async () => {
+export const fetchGatewaySyncFn = readFn.handler(async ({ context }) => {
   const { readLastGatewaySync } = await import('../host/gateway-sync')
-  return readLastGatewaySync()
+  return readLastGatewaySync(await context.ctx())
 })
 
 /** "Sync now": one reconcile, awaited, its summary returned. */
