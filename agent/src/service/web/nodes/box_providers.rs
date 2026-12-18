@@ -30,6 +30,23 @@ pub(super) async fn box_providers(env: &Env, value: Value) -> Reply {
     answer(present, stored.as_ref())
 }
 
+/// `boxProviders`' two reads (host/providers/fleet.ts), for the gateway
+/// sync: whether the `tv` module runs, and the stored policy when
+/// `isBoxProviderPolicy` accepts it. A copy that cannot be read fails.
+pub(super) async fn box_policy(
+    export: Option<&std::path::Path>,
+) -> Result<(bool, Option<Value>), OpError> {
+    let stored = with_reader(stored).await?;
+    let present = match export {
+        Some(dir) => tv_enabled(&dir.join(MODULES)).await,
+        None => false,
+    };
+    Ok((
+        present,
+        stored.filter(is_box_provider_policy).map(|v| value_of(&v)),
+    ))
+}
+
 /// `{ present, policy }`: the stored policy as Node holds it, or `{}` when
 /// there is none or `isBoxProviderPolicy` refuses it.
 fn answer(present: bool, stored: Option<&J>) -> Reply {
@@ -112,7 +129,7 @@ fn is_box_provider_policy(v: &J) -> bool {
 
 /// A value for the checks `decisions` shares with the write; the order of
 /// keys is no part of what they check.
-fn value_of(v: &J) -> Value {
+pub(super) fn value_of(v: &J) -> Value {
     match v {
         J::Null => Value::Null,
         J::Bool(b) => Value::Bool(*b),

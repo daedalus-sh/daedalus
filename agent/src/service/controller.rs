@@ -164,6 +164,8 @@ impl ControllerDoors {
         // The machines' newest game frames, off the same bus the app reads
         // (web/frames.rs).
         super::web::frames::start(&shared.events);
+        // The gateway sync, run here while Rust owns the machines (6.3.4).
+        super::web::nodes::gateway::start();
         // Where nix names a web socket, the private UI is behind it: a
         // controller that cannot serve it is a failed controller, ended here
         // (and started again by systemd), never a green unit behind a 502.

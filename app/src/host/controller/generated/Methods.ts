@@ -16,6 +16,8 @@ import type { ClaudeStatus } from './ClaudeStatus'
 import type { CommandOk } from './CommandOk'
 import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
+import type { GatewaySyncAsk } from './GatewaySyncAsk'
+import type { GatewaySynced } from './GatewaySynced'
 import type { HelloOk } from './HelloOk'
 import type { HelloParams } from './HelloParams'
 import type { MachinesUnknownRuns } from './MachinesUnknownRuns'
@@ -104,6 +106,7 @@ export type Methods = {
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
   'machines.write': [MachinesWriteParams, MachinesWritten]
   'machines.unknown': [null, MachinesUnknownRuns]
+  'gateway.sync': [GatewaySyncAsk, GatewaySynced]
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
   'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]

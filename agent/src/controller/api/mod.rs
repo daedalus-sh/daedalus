@@ -81,6 +81,7 @@
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
+//! | `gateway.sync` | `GatewaySynced`: the gateway sync while Rust owns the machines (wave 6.3.4, decisions/exec/gateway.rs) `{mode}`: `last` (the last run's summary), `request` (a run soon), `now` (the next run's summary, waiting up to five minutes); `unavailable` otherwise | `controller` |
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
@@ -248,6 +249,56 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
 
 /// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
 /// for Settings › Machines. Empty while the machines are not Rust's: no
+/// `gateway.sync` (wave 6.3.4): the app's gateway sync, forwarded here
+/// while Rust owns the machines; refused otherwise, so two writers never
+/// share the gateway's model list.
+pub(crate) fn gateway_sync(p: wire::GatewaySyncAsk) -> Result<wire::GatewaySynced, ApiError> {
+    use crate::controller::decisions::exec::gateway as slot;
+    use daedalus_store::{ownership::Executor, Store};
+    let unavailable =
+        || ApiError::new(ErrorCode::Unavailable, "Rust does not own the machines now");
+    let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {
+        return Err(unavailable());
+    };
+    let failed =
+        |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`gateway.sync`: {e:#}"));
+    let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
+    let rust = store
+        .machines_owner()
+        .map_err(failed)?
+        .is_some_and(|o| o.executor == Executor::Rust && !o.paused);
+    drop(store);
+    if !rust {
+        return Err(unavailable());
+    }
+    let summary = match p.mode {
+        wire::GatewaySyncMode::Last => slot::last(),
+        wire::GatewaySyncMode::Request => {
+            slot::request();
+            None
+        }
+        wire::GatewaySyncMode::Now => slot::sync_now(),
+    };
+    Ok(wire::GatewaySynced {
+        summary: summary.map(|s| wire::GatewaySyncSummary {
+            at: s.at as f64,
+            created: s.created,
+            updated: s.updated,
+            deleted: s.deleted,
+            kept: s.kept,
+            skipped: s
+                .skipped
+                .into_iter()
+                .map(|k| wire::GatewaySkipped {
+                    alias: k.alias,
+                    why: k.why,
+                })
+                .collect(),
+            error: s.error,
+        }),
+    })
+}
+
 /// such run exists then.
 pub(crate) fn machines_unknown() -> Result<wire::MachinesUnknownRuns, ApiError> {
     use daedalus_store::{ownership::Executor, Store};
@@ -594,6 +645,10 @@ impl Api {
                 to_value(&draft::write(p)?)
             }
             R::SiteDraftHandoff(p) => {
+            R::GatewaySync(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&gateway_sync(p)?)
+            }
                 self.has(Capability::SiteDraft)?;
                 to_value(&draft::handoff(p)?)
             }

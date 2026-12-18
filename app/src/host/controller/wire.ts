@@ -14,6 +14,7 @@ import {
   nnum,
   nstr,
   nullable,
+  num,
   obj,
   oneOf,
   reads,
@@ -469,6 +470,23 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
     obj({
       runs: arrayOf(
         obj({ run: int, by: str, operation: str, target: str, step: nstr, since: str }),
+      ),
+    }),
+  ),
+  // The gateway sync, run by the controller while Rust owns the machines
+  // (wave 6.3.4, host/gateway-sync.ts forwards here).
+  'gateway.sync': reads<Methods['gateway.sync'][1]>()(
+    obj({
+      summary: nullable(
+        obj({
+          at: num,
+          created: ids,
+          updated: ids,
+          deleted: ids,
+          kept: ids,
+          skipped: arrayOf(obj({ alias: str, why: str })),
+          error: nstr,
+        }),
       ),
     }),
   ),

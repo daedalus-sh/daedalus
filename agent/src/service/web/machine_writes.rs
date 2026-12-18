@@ -346,6 +346,13 @@ impl exec::Inspect for Evidence {
             return Ok(restart_evidence(&status));
         }
         let ms = chrono::DateTime::parse_from_rfc3339(since)?.timestamp_millis();
+        if body["step"] == "gateway-sync" {
+            // Rust runs the sync now. It converges: a run begun since is
+            // what the lost one was for (machine-steps.ts `inspect`).
+            return Ok(exec::gateway::last()
+                .filter(|s| s.at >= ms)
+                .map(|s| s.error.is_none()));
+        }
         Ok(post(&json!({"inspect": body, "since": ms}))?.as_bool())
     }
 }
@@ -423,7 +430,8 @@ impl Effects for Live {
         self.hand_quietly(json!({"step": "after-decision"}));
     }
     fn request_gateway_sync(&mut self) {
-        self.hand_quietly(json!({"step": "request-gateway-sync"}));
+        // Rust runs the sync while it owns the machines (6.3.4).
+        exec::gateway::request();
     }
     fn refresh_runner_pins(&mut self) {
         self.hand_quietly(json!({"step": "refresh-runner-pins"}));
@@ -443,7 +451,12 @@ impl Effects for Live {
     }
     fn answer(&mut self, step: &Step) -> Result<Value> {
         match step {
-            Step::RestartSessionHost | Step::GatewaySync => {
+            // "Sync now": the run Rust makes, shared with one in flight.
+            Step::GatewaySync => {
+                let summary = exec::gateway::sync_now().context("the gateway sync did not run")?;
+                Ok(serde_json::to_value(summary)?)
+            }
+            Step::RestartSessionHost => {
                 let body = exec::in_flight(step, &self.actor).context("a step Node answers")?;
                 self.hand(body)
             }

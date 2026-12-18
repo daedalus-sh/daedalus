@@ -93,6 +93,8 @@ api_methods! {
     "machines.write" => MachinesWrite(MachinesWrite): MachinesWritten,
     /// The machines' runs that may or may not have run (wave 6.3.4).
     "machines.unknown" => MachinesUnknown: MachinesUnknownRuns,
+    /// The gateway sync, run here once Rust owns the machines (wave 6.3.4).
+    "gateway.sync" => GatewaySync(GatewaySyncAsk): GatewaySynced,
     /// The site draft and who owns it (wave 6.5.3).
     "site.draft.read" => SiteDraftRead: SiteDraft,
     /// Replace or drop the draft at the revision the caller read.
@@ -938,6 +940,55 @@ pub struct MachineUnknownRun {
 /// What the repository function answers: the row a policy request
 /// wrote, the standing before an approval, else null.
 #[cfg_attr(test, derive(ts_rs::TS))]
+/// `gateway.sync`: what the app asks of the controller's gateway sync
+/// while Rust owns the machines (`host/gateway-sync.ts` forwards here).
+/// `last`: the last run's summary. `request`: a run soon, a burst running
+/// one. `now`: the next run's summary, sharing one in flight.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GatewaySyncMode {
+    Last,
+    Request,
+    Now,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GatewaySyncAsk {
+    pub mode: GatewaySyncMode,
+}
+
+/// The summary `last` and `now` answer (`SyncSummary`); none before the
+/// first run, for `request`, or when the run did not happen in time.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GatewaySynced {
+    pub summary: Option<GatewaySyncSummary>,
+}
+
+/// One sync (controller-core `litellm::Summary`): `at` in milliseconds.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GatewaySyncSummary {
+    pub at: f64,
+    pub created: Vec<String>,
+    pub updated: Vec<String>,
+    pub deleted: Vec<String>,
+    pub kept: Vec<String>,
+    pub skipped: Vec<GatewaySkipped>,
+    pub error: Option<String>,
+}
+
+/// An alias the plan left out, and why.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GatewaySkipped {
+    pub alias: String,
+    pub why: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MachinesWritten {
     #[cfg_attr(test, ts(type = "unknown"))]
@@ -1937,6 +1988,23 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 outcome: SiteDraftOutcome::Conflict,
                 revision: 5,
                 owner: SiteDraftOwner::Store,
+        (
+            "gateway.sync",
+            v(&GatewaySynced {
+                summary: Some(GatewaySyncSummary {
+                    at: 1_766_000_000_000.0,
+                    created: vec!["qwen3".into()],
+                    updated: vec![],
+                    deleted: vec!["old-model".into()],
+                    kept: vec!["whisper".into()],
+                    skipped: vec![GatewaySkipped {
+                        alias: "llama".into(),
+                        why: "multiple offers, select a unique alias".into(),
+                    }],
+                    error: None,
+                }),
+            }),
+        ),
             }),
         ),
         (

@@ -16,6 +16,7 @@ import {
   resolveModel,
 } from '../lib/providers/policy'
 import { listNodes } from '../lib/repo/nodes'
+import { machinesAtController } from './machines-door'
 import { type FleetProvider, readFleetProviders } from './providers/fleet'
 import type { ProviderReading } from './providers/read'
 
@@ -449,6 +450,45 @@ export function lastGatewaySync(): SyncSummary | null {
   return slot().last
 }
 
+/* ── at the controller (wave 6.3.4, dormant) ─────────────────────────── */
+
+// Once the controller owns the machines (`machinesAtController`), it runs
+// the sync itself (agent/src/controller/decisions/exec/gateway.rs) and this
+// process only asks: two writers must never share LiteLLM's model list.
+
+/** How long "sync now" waits for the controller: its own wait, and a margin. */
+const NOW_WAIT_MS = 5 * 60_000 + 5_000
+
+async function atController(mode: 'last' | 'request' | 'now'): Promise<SyncSummary | null> {
+  const { controller } = await import('./controller/client')
+  const opts = mode === 'now' ? { waitMs: NOW_WAIT_MS } : undefined
+  const { summary } = await controller().call('gateway.sync', { mode }, opts)
+  return summary
+}
+
+/** The last sync's summary, wherever it runs; null when it cannot be read. */
+export async function readLastGatewaySync(): Promise<SyncSummary | null> {
+  if (!machinesAtController()) return lastGatewaySync()
+  return atController('last').catch(() => null)
+}
+
+async function syncAtController(): Promise<SyncSummary> {
+  const failed = (error: string): SyncSummary => ({
+    at: Date.now(),
+    created: [],
+    updated: [],
+    deleted: [],
+    kept: [],
+    skipped: [],
+    error,
+  })
+  try {
+    return (await atController('now')) ?? failed('the controller did not run the sync in time')
+  } catch (e) {
+    return failed(e instanceof Error ? e.message : String(e))
+  }
+}
+
 async function policiesOf(ctx: Ctx): Promise<(p: FleetProvider) => ModelPolicies | undefined> {
   const nodes = await listNodes(ctx)
   const box =
@@ -461,6 +501,7 @@ async function policiesOf(ctx: Ctx): Promise<(p: FleetProvider) => ModelPolicies
 }
 /** One sync, now. Concurrent callers share the run in flight. */
 export function syncGateway(ctx: Ctx, gw?: GatewayClient): Promise<SyncSummary> {
+  if (machinesAtController()) return syncAtController()
   const s = slot()
   if (s.running !== null) return s.running
   const run = (async (): Promise<SyncSummary> => {
@@ -514,6 +555,10 @@ export function syncGateway(ctx: Ctx, gw?: GatewayClient): Promise<SyncSummary> 
  * last. Never throws — a save must not fail because the gateway did.
  */
 export function requestGatewaySync(): void {
+  if (machinesAtController()) {
+    void atController('request').catch(() => undefined)
+    return
+  }
   const s = slot()
   if (s.debounce !== null) clearTimeout(s.debounce as ReturnType<typeof setTimeout>)
   s.debounce = setTimeout(() => {
@@ -529,6 +574,8 @@ export function requestGatewaySync(): void {
 
 /** The five-minute run, started once per process by host/background.ts. Idempotent. */
 export function ensureGatewaySync(): void {
+  // The controller keeps its own five-minute run.
+  if (machinesAtController()) return
   const s = slot()
   if (s.handle !== null) return
   const handle = setInterval(() => requestGatewaySync(), SYNC_EVERY_MS)

@@ -1,0 +1,22 @@
+{
+  "summary": {
+    "at": 1766000000000.0,
+    "created": [
+      "qwen3"
+    ],
+    "updated": [],
+    "deleted": [
+      "old-model"
+    ],
+    "kept": [
+      "whisper"
+    ],
+    "skipped": [
+      {
+        "alias": "llama",
+        "why": "multiple offers, select a unique alias"
+      }
+    ],
+    "error": null
+  }
+}

@@ -25,6 +25,7 @@
 //! the last good copy of an export it later cannot decode; here such a file
 //! is read as Node reads it the first time (as `feeds.rs`).
 mod box_providers;
+pub(in crate::service) mod gateway;
 mod head;
 mod models;
 mod system;
