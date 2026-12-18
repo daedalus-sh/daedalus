@@ -9,6 +9,7 @@ import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
 import { siteBarFields } from '../lib/module-switch'
+import { fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
@@ -95,6 +96,7 @@ export const Route = createFileRoute('/settings')({
     setup_action?: 'install' | 'update'
     node?: string
     santree?: 'on'
+    section?: 'inbound' | 'outbound'
   } => ({
     tab: typeof search.tab === 'string' ? search.tab : undefined,
     // What /settings/github/callback redirected with. Read once, then dropped.
@@ -123,6 +125,9 @@ export const Route = createFileRoute('/settings')({
         ? search.node
         : undefined,
     santree: search.santree === 'on' ? 'on' : undefined,
+    // Network's Inbound and Outbound (wave 6.6.5); anything else is its addresses.
+    section:
+      search.section === 'inbound' || search.section === 'outbound' ? search.section : undefined,
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   // The facts are awaited: files and one database row, no upstream to wait
@@ -171,7 +176,12 @@ export const Route = createFileRoute('/settings')({
       machines: deps.tab === 'machines' ? fetchMachinesFn() : null,
       // Four export reads and the site draft, for the tab that lists the switches.
       modules:
-        deps.tab === 'modules' || deps.tab === 'infrastructure' ? fetchModuleSwitches() : null,
+        deps.tab === 'modules' || deps.tab === 'infrastructure' || deps.tab === 'network'
+          ? fetchModuleSwitches()
+          : null,
+      // The controller's effective network record (wave 6.6.5): null from Node,
+      // which hides Inbound and Outbound until `network.effective` runs in Rust.
+      net: deps.tab === 'network' ? fetchNetworkEffective() : null,
       // The zone list asks Cloudflare, so it streams in behind the tab like the
       // integration checks.
       zones: general ? fetchZones() : null,
@@ -226,7 +236,7 @@ function SettingsPage() {
         {/* One place for the bytes an Apply would write, whichever tab the
             edit was made on — the tabs show fields, this shows the file. */}
         <SiteDiff edit={edit} />
-        <SettingsTabBody tab={tab} data={data} github={github} />
+        <SettingsTabBody tab={tab} section={search.section} data={data} github={github} />
       </Measure>
 
       <ApplyBar changed={changed} initialStatus={applyStatus} />

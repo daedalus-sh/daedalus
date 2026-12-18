@@ -5,6 +5,7 @@ import type { McpTokenRow } from '../../host/mcp/tokens'
 import type { MachinesData } from '../../lib/dashboard/machines'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import type { ThemeChoice } from '../../lib/theme'
+import type { NetworkEffective } from '../../server/connectivity'
 import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
@@ -18,6 +19,7 @@ import { Integrations } from './integrations'
 import { Machines } from './machines'
 import { Modules } from './modules'
 import { Network } from './network'
+import { NetworkSections } from './network-routes'
 import { Repository } from './repository'
 import { SignIn } from './sign-in'
 
@@ -41,6 +43,7 @@ type SettingsTabData = {
   modules: Promise<ModuleSwitch[]> | null
   roles: Roles | null
   accounts: AccountsData | null
+  net: Promise<NetworkEffective | null> | null
 }
 
 /**
@@ -70,10 +73,12 @@ function MaybeAwait<T>({
 
 export function SettingsTabBody({
   tab,
+  section,
   data,
   github,
 }: {
   tab: string
+  section?: 'inbound' | 'outbound' | undefined
   data: SettingsTabData
   github: GithubAppProps
 }) {
@@ -97,7 +102,21 @@ export function SettingsTabBody({
           )}
         />
       )}
-      {tab === 'network' && <Network settings={settings} edit={edit} />}
+      {tab === 'network' && (
+        <MaybeAwait
+          resetKey={tab}
+          slot="network"
+          promise={data.net}
+          render={(net) => (
+            <NetworkSections
+              section={net === null ? undefined : section}
+              net={net}
+              switches={data.modules}
+              addresses={<Network settings={settings} edit={edit} />}
+            />
+          )}
+        />
+      )}
       {tab === 'sign-in' && <SignIn settings={settings} edit={edit} />}
       {tab === 'integrations' && (
         <MaybeAwait

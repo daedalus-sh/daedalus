@@ -61,6 +61,7 @@
   ["modules.probe_health","modules","fetchProbeHealth","readFn","R"],
   ["modules.action_preview","modules","previewModuleAction","readFn","R"],
   ["modules.action_run","modules","runModuleAction","adminFn","W"],
+  ["network.effective","connectivity","fetchNetworkEffective","readFn","R"],
   ["nodes.add_phone","nodes","addPhoneFn","adminFn","W"],
   ["nodes.approve_node","nodes","approveNodeFn","adminFn","W"],
   ["nodes.box_providers","nodes","fetchBoxProvidersFn","readFn","R"],

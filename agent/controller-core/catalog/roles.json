@@ -76,6 +76,7 @@
   ["modules.probe_health", "owner"],
   ["modules.action_preview", "owner"],
   ["modules.action_run", "owner"],
+  ["network.effective", "owner"],
   ["nodes.add_phone", "owner"],
   ["nodes.approve_node", "owner"],
   ["nodes.box_providers", "owner"],
