@@ -17,11 +17,15 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("alerts.recent", super::ops::alerts),
     ("aoe.history", aoe_history),
     ("aoe.match", aoe_match),
+    ("aoe.name", aoe_name),
     ("aoe.now", aoe_now),
     ("dns.records", super::ops::dns),
     ("health", super::ops::health),
     ("health.storage", super::ops::storage),
     ("jobs.status", super::ops::jobs),
+    ("provider.always_on", provider_always_on),
+    ("provider.install", provider_install),
+    ("provider.power", provider_power),
     ("updates.changelog", changelog),
 ];
 
@@ -445,6 +449,84 @@ fn aoe_match<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
         Ok(match aoe_mcp::review_of(ctx.feeds.as_deref(), key).await? {
             Ok(review) => compact(&review),
             Err(message) => Outcome::refuse(message),
+        })
+    })
+}
+
+// ── the machine writes (host/mcp/server.ts, aoe.ts) ─────────────────────────
+// Writes: `rust` only, never beside the app. The scope gate is `run`'s
+// (mcp.rs); the actor is the grant's, Node's `mcp:<label>`.
+
+/// The arguments as JSON, for an operation's input.
+fn input(args: &J) -> Result<serde_json::Value, OpError> {
+    serde_json::from_str(&reports::stringify(Some(args))).map_err(|_| OpError::Failed)
+}
+
+/// `aoe.name` (`aoe.ts`): the operation the Gaming page's button runs, then
+/// what was saved or forgotten, under its label.
+fn aoe_name<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        let kind = super::text(get(&args, "kind")).ok_or(OpError::Invalid)?;
+        let id = match get(&args, "id") {
+            Some(J::Num(n)) => *n,
+            _ => return Err(OpError::Invalid),
+        };
+        let name = super::text(get(&args, "name")).ok_or(OpError::Invalid)?;
+        value(ctx, "aoe.name", input(&args)?).await?;
+        let label = format!("{kind} {}", reports::number(id));
+        let trimmed = name.trim();
+        Ok(compact(&if trimmed.is_empty() {
+            obj(vec![("forgot", s(&label))])
+        } else {
+            obj(vec![("saved", obj(vec![(label.as_str(), s(trimmed))]))])
+        }))
+    })
+}
+
+/// The three Lemonade tools (`server.ts`): the operation AI › Providers'
+/// buttons run, and its refusal as the tool's.
+async fn lifecycle(
+    ctx: &Context,
+    id: &'static str,
+    args: &J,
+) -> Result<Result<(serde_json::Value, Option<String>), String>, OpError> {
+    let (answer, version) = super::super::machine_writes::provider(id, ctx, input(args)?).await?;
+    if answer["ok"] == serde_json::Value::Bool(true) {
+        return Ok(Ok((answer["value"].clone(), version)));
+    }
+    Ok(Err(answer["reason"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()))
+}
+fn json_value(v: &serde_json::Value) -> J {
+    reports::parse(&v.to_string()).unwrap_or(J::Null)
+}
+fn provider_install<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        Ok(match lifecycle(ctx, "provider.install", &args).await? {
+            Ok((request, version)) => Outcome::value(&obj(vec![
+                ("request", json_value(&request)),
+                ("version", version.as_deref().map_or(J::Null, s)),
+            ])),
+            Err(reason) => Outcome::refuse(reason),
+        })
+    })
+}
+fn provider_power<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        Ok(match lifecycle(ctx, "provider.power", &args).await? {
+            Ok((request, _)) => Outcome::value(&obj(vec![("request", json_value(&request))])),
+            Err(reason) => Outcome::refuse(reason),
+        })
+    })
+}
+fn provider_always_on<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        let on = matches!(get(&args, "on"), Some(J::Bool(true)));
+        Ok(match lifecycle(ctx, "provider.always_on", &args).await? {
+            Ok(_) => Outcome::value(&obj(vec![("alwaysOn", J::Bool(on))])),
+            Err(reason) => Outcome::refuse(reason),
         })
     })
 }

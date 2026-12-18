@@ -117,10 +117,19 @@ export async function handleMcpRequest(
       return jsonRpcError(400, -32600, 'bad request')
     }
     void stampMcpTokenUse(gate.identity.id)
-    return new Response(null, {
-      status: 204,
-      headers: { 'x-controller-authorize-only': authorizeOnly, 'x-mcp-scope': gate.identity.scope },
-    })
+    // A write token also names whom a write the controller runs is recorded
+    // under: the actor server.ts's `authoriseWrite` gives the same token.
+    const headers: Record<string, string> = {
+      'x-controller-authorize-only': authorizeOnly,
+      'x-mcp-scope': gate.identity.scope,
+    }
+    if (gate.identity.scope === 'write') {
+      const { assertMachineActor } = await import('../../core/authz')
+      headers['x-controller-actor'] = encodeURIComponent(
+        assertMachineActor({ door: 'mcp-token', label: gate.identity.label, scope: 'write' }),
+      )
+    }
+    return new Response(null, { status: 204, headers })
   }
 
   // After the gate, never before: a stamp is a write, and an unauthenticated

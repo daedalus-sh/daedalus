@@ -758,8 +758,16 @@ impl Web {
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         }
         let scope = scope.unwrap_or_default().to_owned();
+        // A write token's grant names its actor (`mcp:<label>`); the nonce
+        // is the run's key, one call each.
+        let grant = machine_writes::Grant::of(response.headers(), nonce);
         drop(response);
-        Ok(mcp::answer(&self.handlers, &live.catalog, call, &scope).await)
+        Ok(machine_writes::GRANT
+            .scope(
+                grant,
+                mcp::answer(&self.handlers, &live.catalog, call, &scope),
+            )
+            .await)
     }
     /// An MCP tool at `both`: Node's reply goes to the client unchanged, and
     /// the tool runs here after on the same arguments.

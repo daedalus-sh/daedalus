@@ -249,6 +249,13 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::machine_writes::save_box_providers_entry,
     ),
     ("aoe.name", super::machine_writes::aoe_name_entry),
+    // Lemonade's lifecycle on a machine (host/providers/lifecycle.ts).
+    ("provider.install", super::machine_writes::provider_install_entry),
+    ("provider.power", super::machine_writes::provider_power_entry),
+    (
+        "provider.always_on",
+        super::machine_writes::provider_always_on_entry,
+    ),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),

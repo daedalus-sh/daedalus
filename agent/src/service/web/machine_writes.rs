@@ -108,6 +108,251 @@ entries! {
     aoe_name_entry => "aoe.name",
 }
 
+// ── Lemonade's lifecycle (host/providers/lifecycle.ts) ──────────────────────
+
+pub(super) fn provider_install_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(provider_reply("provider.install", ctx, v))
+}
+pub(super) fn provider_power_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(provider_reply("provider.power", ctx, v))
+}
+pub(super) fn provider_always_on_entry(ctx: &Context, v: Value) -> Entry<'_> {
+    Box::pin(provider_reply("provider.always_on", ctx, v))
+}
+async fn provider_reply(id: &'static str, ctx: &Context, input: Value) -> Reply {
+    output(&provider(id, ctx, input).await?.0)
+}
+
+/// One of the three lifecycle writes, as server/providers.ts answers it
+/// (`{ok, value: request}` or `{ok: false, reason}`; always-on's `value` is
+/// null), and the release an install pinned, which the MCP tool tells.
+/// While the machines are Node's, or paused in a handoff, it fails as the
+/// empty 500, as the decisions do.
+pub(super) async fn provider(
+    id: &'static str,
+    ctx: &Context,
+    input: Value,
+) -> Result<(Value, Option<String>), OpError> {
+    use crate::controller::providers::Operation;
+    let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
+    let api = super::machines::api().ok_or(OpError::Failed)?;
+    // Node's validator throws: the empty 500.
+    let op = Operation::decode(id, &input).map_err(|_| OpError::Failed)?;
+    let (machine, install) = match &op {
+        Operation::Install { machine, .. } => (machine.clone(), true),
+        Operation::Power { machine, .. } | Operation::AlwaysOn { machine, .. } => {
+            (machine.clone(), false)
+        }
+        _ => return Err(OpError::Failed),
+    };
+    // The row and the machine's hello, from what the controller holds.
+    let seen = {
+        let api = api.clone();
+        tokio::task::spawn_blocking(move || lifecycle_view(&machine, &api))
+            .await
+            .map_err(|_| OpError::Failed)?
+    };
+    let seen = seen.map_err(|error| {
+        tracing::warn!(operation = id, error = %format!("{error:#}"), "provider write not run");
+        OpError::Failed
+    })?;
+    // `resolveLemonadeRelease`, asked only where Node asks it: an install on
+    // an approved machine whose agent said hello. The feed reader resolves
+    // the pin from Lemonade's release list (edge/src/feed/installers.rs);
+    // none is Node's "GitHub did not answer".
+    let pin = match &seen.hello {
+        Some(hello) if install && seen.approved => {
+            installer(ctx, hello, input["version"].as_str()).await
+        }
+        _ => None,
+    };
+    let answer = tokio::task::spawn_blocking(move || {
+        run_provider(id, op, &input, seen, pin.as_ref(), install, &grant, api)
+    })
+    .await
+    .map_err(|_| OpError::Failed)?;
+    answer.map_err(|error| {
+        tracing::warn!(operation = id, error = %format!("{error:#}"), "provider write not run");
+        OpError::Failed
+    })
+}
+
+/// What the lifecycle plan reads of a machine.
+struct LifecycleView {
+    approved: bool,
+    light: bool,
+    hello: Option<crate::link::wire::Hello>,
+    providers: Option<Value>,
+}
+
+fn lifecycle_view(machine: &str, api: &Api) -> Result<LifecycleView> {
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let store = Store::open(std::path::Path::new(&file))?;
+    let all = store.machines()?;
+    let image = all.iter().find(|i| text(i, "id") == Some(machine));
+    // `lifecycleHello`: none when the machine has not said hello since the
+    // controller started.
+    let hello = match image {
+        Some(_) => match api.call(ApiRequest::NodesGet(crate::api::wire::NodeGet {
+            id: machine.to_owned(),
+            full: false,
+        })) {
+            Ok(d) => {
+                let d: Value = serde_json::from_str(d.get())?;
+                serde_json::from_value(d["hello"].clone()).ok()
+            }
+            Err(_) => None,
+        },
+        None => None,
+    };
+    Ok(LifecycleView {
+        approved: image.is_some_and(|i| text(i, "state") == Some("approved")),
+        light: image.is_some_and(|i| light(text(i, "os").unwrap_or(""))),
+        hello,
+        providers: image
+            .and_then(|i| i.get("policy"))
+            .and_then(|p| p.get("providers"))
+            .filter(|p| !p.is_null())
+            .cloned(),
+    })
+}
+
+/// The pin the feed reader resolves for this machine: `{version, url, size,
+/// sha256}`.
+async fn installer(
+    ctx: &Context,
+    hello: &crate::link::wire::Hello,
+    version: Option<&str>,
+) -> Option<Value> {
+    use daedalus_queries::release::wire::{InstallerKind, InstallerQuery, Request};
+    let socket = ctx.feeds.as_deref()?;
+    let request = Request::Installer(InstallerQuery {
+        provider: InstallerKind::Lemonade,
+        os: hello.os.clone(),
+        arch: hello.arch.clone(),
+        os_name: hello.facts.os_name.clone(),
+        os_version: hello.facts.os_version.clone(),
+        version: version.map(str::to_owned),
+    });
+    super::feeds::ask(socket, &request).await
+}
+
+/// The resolved pin as the one release `choose` picks from: its tag, and
+/// its one asset as its URL names it. The plan checks both again.
+struct Pinned {
+    tag: String,
+    name: String,
+    url: String,
+    size: u64,
+    digest: String,
+}
+fn pinned(pin: &Value) -> Option<Pinned> {
+    let url = pin["url"].as_str()?;
+    let (tag, name) = url
+        .strip_prefix(crate::node::providers::LEMONADE_RELEASES)?
+        .split_once('/')?;
+    Some(Pinned {
+        tag: tag.to_owned(),
+        name: name.to_owned(),
+        url: url.to_owned(),
+        size: pin["size"].as_u64()?,
+        digest: format!("sha256:{}", pin["sha256"].as_str()?),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_provider(
+    id: &'static str,
+    op: crate::controller::providers::Operation,
+    input: &Value,
+    seen: LifecycleView,
+    pin: Option<&Value>,
+    install: bool,
+    grant: &Grant,
+    api: Arc<Api>,
+) -> Result<(Value, Option<String>)> {
+    use crate::controller::providers::{self, Asset, Listed, Plan};
+    let actor = grant.actor.as_deref().context("the grant names no actor")?;
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let mut store = Store::open(std::path::Path::new(&file))?;
+    let owner = store
+        .machines_owner()?
+        .context("the machines were never handed over")?;
+    ensure!(
+        owner.executor == Executor::Rust && !owner.paused,
+        "Rust does not own the machines now"
+    );
+    let machine = input["machine"].as_str().unwrap_or_default().to_owned();
+    let view = providers::Machine {
+        id: &machine,
+        approved: seen.approved,
+        listed: seen.approved && !seen.light,
+        revision: 0,
+        hello: seen.hello.as_ref(),
+    };
+    let p = pin.and_then(pinned);
+    let listed: Option<Vec<Listed<'_>>> = p.as_ref().map(|p| {
+        vec![Listed {
+            tag: &p.tag,
+            draft: false,
+            prerelease: false,
+            assets: vec![Asset {
+                name: &p.name,
+                url: &p.url,
+                size: p.size,
+                digest: Some(&p.digest),
+            }],
+        }]
+    });
+    let wanted = input["version"].as_str();
+    // Only the release the reader resolved is listed, so it is the newest
+    // the plan can know of: `latest` holds for an install that names none.
+    let release = install.then(|| providers::choose(listed.as_deref(), wanted, true));
+    let plan = match providers::plan(op, Some(&view), crate::util::mint_id(), release) {
+        Ok(plan) => plan,
+        Err(reason) => return Ok((providers::refused(&reason), None)),
+    };
+    let Plan::Change {
+        machine, effect, ..
+    } = plan
+    else {
+        bail!("{id} planned no change");
+    };
+    let version = effect.desired_pin().map(|p| p.version);
+    let intent: [u8; 32] =
+        Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
+    let turn = Turn {
+        fence: owner.fence(),
+        request: Request {
+            principal: actor,
+            operation: id,
+            target: &machine,
+            key: &grant.request,
+            intent: &intent,
+        },
+        by: actor,
+        now: &now,
+    };
+    let mut live = Live {
+        api,
+        sql: mirror::Psql::from_env().context("no psql for the machines")?,
+        store: file.into(),
+        actor: actor.to_owned(),
+    };
+    let reply = exec::run(
+        &mut store,
+        &turn,
+        Work::Provider {
+            machine: machine.clone(),
+            effect,
+            stored: seen.providers,
+        },
+        &mut live,
+    )?;
+    Ok((reply, version))
+}
+
 async fn decide(id: &'static str, input: Value) -> Reply {
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let api = super::machines::api().ok_or(OpError::Failed)?;
@@ -535,6 +780,50 @@ fn pending_image(d: &Value) -> Result<Image> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The feed reader's pin becomes the one release the plan chooses from:
+    /// the newest when none is named, the named one when it is that one, and
+    /// a URL outside Lemonade's releases is no release.
+    #[test]
+    fn a_resolved_pin_is_the_release_the_plan_checks() {
+        use crate::controller::providers::{choose, Asset, Listed};
+        let sha = "ab".repeat(32);
+        let url = format!(
+            "{}v2026.51.5/Lemonade-2026.51.5-Darwin.pkg",
+            crate::node::providers::LEMONADE_RELEASES
+        );
+        let p = pinned(&json!({"version": "v2026.51.5", "url": url, "size": 42, "sha256": sha}))
+            .unwrap();
+        assert_eq!(
+            (p.tag.as_str(), p.name.as_str(), p.size),
+            ("v2026.51.5", "Lemonade-2026.51.5-Darwin.pkg", 42)
+        );
+        assert_eq!(p.digest, format!("sha256:{sha}"));
+        let list = [Listed {
+            tag: &p.tag,
+            draft: false,
+            prerelease: false,
+            assets: vec![Asset {
+                name: &p.name,
+                url: &p.url,
+                size: p.size,
+                digest: Some(&p.digest),
+            }],
+        }];
+        let newest = choose(Some(&list), None, true).unwrap();
+        assert!(newest.latest && newest.fresh && newest.stable);
+        assert_eq!(
+            choose(Some(&list), Some("2026.51.5"), true).unwrap().tag,
+            "v2026.51.5"
+        );
+        assert_eq!(
+            choose(None, None, true).err().unwrap(),
+            "GitHub did not answer for Lemonade’s releases"
+        );
+        assert!(
+            pinned(&json!({"url": "https://example.com/v1/x", "size": 1, "sha256": sha})).is_none()
+        );
+    }
 
     #[test]
     fn the_actor_is_decoded_as_node_encoded_it() {

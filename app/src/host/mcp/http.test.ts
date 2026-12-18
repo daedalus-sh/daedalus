@@ -395,6 +395,8 @@ describe('the controller answering a tool itself (waves 6.9.2–6.9.3)', () => {
       expect(res.status).toBe(204)
       expect(res.headers.get('x-controller-authorize-only')).toBe(NONCE)
       expect(res.headers.get('x-mcp-scope')).toBe(scope)
+      // Only a write grant names the actor a controller-run write records.
+      expect(res.headers.has('x-controller-actor')).toBe(scope === 'write')
     }
     expect(h.builds).toEqual([])
     expect(h.stamps).toEqual(['tok-read', 'tok-write'])
