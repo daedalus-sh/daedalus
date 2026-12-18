@@ -142,6 +142,7 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
         },
         // Compared beside Node, whose Apply keeps the keys in site.json.
         module_keys: preview::ModuleKeys::Unchanged,
+        keys_in: preview::KeysIn::Site,
     })
     .ok_or(Invalid)?;
     let reference = &input.expected;

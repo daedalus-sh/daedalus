@@ -246,29 +246,35 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
     trustChangeWords,
     webChangeWords,
   } = await import('../../lib/module-switch')
+  // With the keys in their own files, what is compared is what is in force
+  // (./keys-in-force.ts): a draft still holding the keys a migrating Apply
+  // moved, with the values it moved, is no change. `committed` and `desired`
+  // stay as written: the next edit is laid over the draft, not the files.
+  const [before, after] =
+    committedDoc === null ? [null, desired] : await inForceBoth(committedDoc, desired, withModules)
   return {
     committed: committedDoc,
     desired,
-    changes: committedDoc === null ? [] : changesBetween(committedDoc, desired),
+    changes: before === null ? [] : changesBetween(before, after),
     moduleChanges:
-      committedDoc === null
+      before === null
         ? []
         : [
-            ...moduleChangeWords(committedDoc.modules.enabled, desired.modules.enabled),
-            ...webChangeWords(committedDoc.modules.web, desired.modules.web),
+            ...moduleChangeWords(before.modules.enabled, after.modules.enabled),
+            ...webChangeWords(before.modules.web, after.modules.web),
             // Against what is in force: where site.json is silent, the
             // module settings in modules.json (module-settings.ts).
             ...playerChangeWords(
-              inForce(committedDoc.modules.players, settings.players),
-              inForce(desired.modules.players, settings.players),
+              inForce(before.modules.players, settings.players),
+              inForce(after.modules.players, settings.players),
             ),
             ...hiddenProjectChangeWords(
-              inForce(committedDoc.modules.hiddenProjects, settings.hiddenProjects),
-              inForce(desired.modules.hiddenProjects, settings.hiddenProjects),
+              inForce(before.modules.hiddenProjects, settings.hiddenProjects),
+              inForce(after.modules.hiddenProjects, settings.hiddenProjects),
             ),
             ...trustChangeWords(
-              committedDoc.github?.trustedAccounts ?? [],
-              desired.github?.trustedAccounts ?? [],
+              before.github?.trustedAccounts ?? [],
+              after.github?.trustedAccounts ?? [],
             ),
           ],
     render: {
@@ -276,6 +282,20 @@ export async function siteEdit(ctx: Ctx): Promise<SiteEdit> {
       after: renderSiteFile(desired, { withModules }),
     },
   }
+}
+
+/** The two documents as compared: as written, or with the module keys their files hold. */
+async function inForceBoth(
+  committed: SiteDocument,
+  desired: SiteDocument,
+  keysInSite: boolean,
+): Promise<[SiteDocument, SiteDocument]> {
+  if (keysInSite) return [committed, desired]
+  const { movedFiles, withKeysInForce } = await import('./keys-in-force')
+  const files = await movedFiles()
+  return files === null
+    ? [committed, desired]
+    : [withKeysInForce(committed, files), withKeysInForce(desired, files)]
 }
 
 // A draft only carries the editable fields' intent: everything else comes
@@ -485,8 +505,13 @@ export async function saveSiteEdit(
     decodeSiteDocument(JSON.parse(renderSiteFile(next)))
     // Dropped (null) when nothing differs: the setting's column is NOT NULL,
     // and the store keeps no copy of the committed file either.
+    // Measured as the bar measures it: with the module keys in their own
+    // files, against what is in force there.
+    const { moduleKeysInSite } = await import('../../host/contract/domains/apply')
     const unchanged =
-      current.committed !== null && changesBetween(current.committed, next).length === 0
+      current.committed !== null &&
+      changesBetween(...(await inForceBoth(current.committed, next, await moduleKeysInSite())))
+        .length === 0
     // A pending network.json edit (./network-edit.ts) rides the same draft and
     // is kept as it is: this patch touches the document's fields only.
     const { memberOf } = await import('./network-edit')

@@ -527,3 +527,82 @@ fn the_core_writer_puts_a_moved_label_back_to_the_host_s_word() {
     assert_eq!(modules["modules"]["n8n"]["settings"], json!({}));
     assert_eq!(modules["modules"]["n8n"]["enabled"], true);
 }
+
+#[test]
+fn a_draft_the_move_left_holding_the_moved_keys_is_no_change() {
+    // After the migrating Apply: site.json holds no modules member, the
+    // switch, the roster and the label are in modules.json and the reach in
+    // network.json, and the draft from before the move still holds them all,
+    // with the values that moved.
+    const MOVED: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"modules\": {\n    \"minecraft\": {\n      \"enabled\": true,\n      \"parts\": {},\n      \"settings\": {\n        \"players\": [{\"name\": \"alice\", \"uuid\": \"u\", \"op\": true}]\n      }\n    },\n    \"n8n\": {\n      \"enabled\": false,\n      \"parts\": {},\n      \"settings\": {\n        \"label\": \"flows\"\n      }\n    }\n  }\n}\n";
+    const NETWORK: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\"overrides\":{\"http\":{\"n8n\":{\"reach\":\"home\"}}}}";
+    let modules: Value = serde_json::from_str(MOVED).unwrap();
+    let mut f = Fixture::new();
+    let mut draft = holding();
+    draft["modules"]["web"] = json!({"n8n": {"label": "flows", "public": false}});
+    f.draft = Some(draft);
+    let (b, facts) = (base(), facts());
+    // n8n takes a reach, so network.json is where its exposure lives.
+    let running = Running {
+        http: BTreeSet::from(["n8n".into()]),
+        ..Running::new()
+    };
+    let core = |draft_modules: Value| {
+        let mut d = committed();
+        d["modules"] = draft_modules;
+        d
+    };
+    fn on_files<'a>(f: &'a Fixture, modules: &'a Value, running: &'a Running) -> Inputs<'a> {
+        Inputs {
+            modules: Some(modules),
+            network: crate::apply::network::Committed::Read(NETWORK.as_bytes()),
+            module_keys: crate::apply::modules::Writer::Core {
+                modules: crate::apply::network::Committed::Read(MOVED.as_bytes()),
+                facts: running.core_facts(),
+            },
+            ..f.inputs(Writer::Legacy, None)
+        }
+    }
+    let p = preview(&on_files(&f, &modules, &running)).unwrap().preview;
+    assert!(p.site.is_empty(), "{:?}", p.site);
+    assert!(
+        p.changed.is_empty(),
+        "no bar: {:?}",
+        p.changed
+            .iter()
+            .map(|c| (&c.name, &c.fields))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        plan(
+            &on_files(&f, &modules, &running),
+            &binding("op", &b, &facts, false)
+        )
+        .err(),
+        Some(Refusal::Noop)
+    );
+
+    // A draft value that differs from the files is still the change it was.
+    f.draft = Some(core(json!({"enabled": {"n8n": true}})));
+    let p = preview(&on_files(&f, &modules, &running)).unwrap().preview;
+    assert_eq!(p.site, ["modules.enabled"]);
+    assert_eq!(p.changed[0].fields, ["n8n on"]);
+    let planned = plan(
+        &on_files(&f, &modules, &running),
+        &binding("op", &b, &facts, false),
+    )
+    .unwrap();
+    let written: Value = serde_json::from_str(&planned.files["modules.json"]).unwrap();
+    assert_eq!(written["modules"]["n8n"]["enabled"], true);
+
+    // And the cog's reset, a web entry of nulls, is not filled from the files.
+    f.draft = Some(core(
+        json!({"web": {"n8n": {"label": null, "public": null}}}),
+    ));
+    let p = preview(&on_files(&f, &modules, &running)).unwrap().preview;
+    assert_eq!(p.site, ["modules.web"]);
+    assert_eq!(
+        p.changed[0].fields,
+        ["n8n at its own name", "n8n exposed as the host says"]
+    );
+}

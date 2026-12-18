@@ -192,6 +192,12 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
             ))
         }
     };
+    // The committed network.json, whose reach is in force where the document
+    // is silent; an unreadable or undecodable one holds nothing to compare.
+    let network_in_force = match input.network {
+        super::network::Committed::Read(bytes) => serde_json::from_slice::<Value>(bytes).ok(),
+        _ => None,
+    };
     let preview = preview::apply(preview::Snapshot {
         committed: input.committed,
         desired: &desired,
@@ -212,6 +218,12 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
             None => preview::ModuleKeys::Unchanged,
             Some(Ok(s)) => preview::ModuleKeys::Moved(&s.moved),
             Some(Err(reason)) => preview::ModuleKeys::Blocked(reason),
+        },
+        keys_in: match input.module_keys {
+            super::modules::Writer::Legacy => preview::KeysIn::Site,
+            super::modules::Writer::Core { .. } => preview::KeysIn::Files {
+                network: network_in_force.as_ref(),
+            },
         },
     })?;
     Some(Previewed {

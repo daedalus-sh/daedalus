@@ -154,7 +154,7 @@ impl Commits {
     }
 }
 
-#[derive(PartialEq, Deserialize, Serialize)]
+#[derive(Default, PartialEq, Deserialize, Serialize)]
 struct Web {
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<String>,
@@ -510,6 +510,7 @@ mod tests {
             modules: None,
             network: preview::Network::Unchanged,
             module_keys: preview::ModuleKeys::Unchanged,
+            keys_in: preview::KeysIn::Site,
         };
         let result = apply(snapshot()).unwrap();
         assert_eq!(result.site, ["mail.sender"]);

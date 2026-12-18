@@ -1,6 +1,6 @@
 //! Site preview uses decoded values before rendering sorts or deduplicates
 //! arrays. Keys in a map have no order. The result follows the existing UI.
-use super::{decode_site, nodes, registry, Player, Site, Value};
+use super::{decode_site, nodes, registry, Player, Site, Value, Web};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +90,23 @@ pub struct Snapshot<'a> {
     /// `apply::modules`): the moves of the keys site.json still holds, or why
     /// they cannot be planned.
     pub module_keys: ModuleKeys<'a>,
+    /// Where the module keys are in force beside the document.
+    pub keys_in: KeysIn<'a>,
+}
+
+/// Where the module keys are in force beside the document.
+#[derive(Clone, Copy)]
+pub enum KeysIn<'a> {
+    /// `site.json` holds them (the legacy writer): the document is compared
+    /// as written.
+    Site,
+    /// Their own files hold them (wave 6.5.5): where the document is silent,
+    /// `modules.json`'s switches and labels and `network.json`'s reach (the
+    /// committed file, None when there is none) are in force, as the build
+    /// reads them, and the comparison is of what is in force. A draft that
+    /// still holds the keys a migrating Apply moved, with the values it
+    /// moved, is then no change.
+    Files { network: Option<&'a Value> },
 }
 
 /// The modules.json entry on the bar.
@@ -172,6 +189,41 @@ fn in_force(site: &mut Site, modules: Option<&Value>) {
     }
 }
 
+/// The switches and the web entries in force where the document is silent,
+/// with the module keys in their own files: a module's `enabled` and its
+/// `settings.label` in `modules.json`, and an app's `reach` in
+/// `network.json` (`public` or `home`). A web entry the document holds is
+/// whole: its nulls are the operator's "back to the host's word"
+/// (`apply::modules`), so nothing is filled into it.
+fn held(site: &mut Site, modules: Option<&Value>, network: Option<&Value>) {
+    let all = modules
+        .and_then(|m| m.get("modules"))
+        .and_then(Value::as_object);
+    let reach = network
+        .and_then(|n| n.pointer("/overrides/http"))
+        .and_then(Value::as_object);
+    let mut web: BTreeMap<String, Web> = BTreeMap::new();
+    for (id, entry) in all.into_iter().flatten() {
+        if let Some(on) = entry.get("enabled").and_then(Value::as_bool) {
+            site.modules.enabled.entry(id.clone()).or_insert(on);
+        }
+        if let Some(label) = entry.pointer("/settings/label").and_then(Value::as_str) {
+            web.entry(id.clone()).or_default().label = Some(label.into());
+        }
+    }
+    for (app, row) in reach.into_iter().flatten() {
+        let public = match row.get("reach").and_then(Value::as_str) {
+            Some("public") => true,
+            Some("home") => false,
+            _ => continue,
+        };
+        web.entry(app.clone()).or_default().public = Some(public);
+    }
+    for (app, w) in web {
+        site.modules.web.entry(app).or_insert(w);
+    }
+}
+
 /// None means the comparison failed. Do not substitute an empty preview.
 pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
     let mut manifest = BTreeMap::new();
@@ -204,18 +256,24 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         }
     }
 
-    let desired = decode_site(input.desired)?;
+    let mut after = decode_site(input.desired)?;
     let mut site = Vec::new();
     if let Some(committed) = input.committed {
-        let before = decode_site(committed)?;
-        site = fields(&before, &desired);
+        let mut before = decode_site(committed)?;
+        if let KeysIn::Files { network } = input.keys_in {
+            for s in [&mut before, &mut after] {
+                held(s, input.modules, network);
+                in_force(s, input.modules);
+            }
+        }
+        site = fields(&before, &after);
         if !site.is_empty() {
-            let (mut a, mut b) = (before, decode_site(input.desired)?);
-            in_force(&mut a, input.modules);
-            in_force(&mut b, input.modules);
+            // The words are of what is in force with either writer.
+            in_force(&mut before, input.modules);
+            in_force(&mut after, input.modules);
             changed.push(Change {
                 name: "site".into(),
-                fields: labels::bar(&a, &b, &site),
+                fields: labels::bar(&before, &after, &site),
             });
         }
     }

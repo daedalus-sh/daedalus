@@ -2,6 +2,9 @@ import { arrayOf, bool, nullable, obj, optional, recordOf, str } from '../../lib
 import { type ModuleSwitch, STRUCTURAL_WHY, type WebOverride } from '../../lib/module-switch'
 import type { Ctx } from '../ctx'
 import { saveSiteEdit, siteEdit } from './index'
+import { movedFiles, movedWeb } from './keys-in-force'
+
+export { movedWeb } from './keys-in-force'
 
 // Switching a module off from its page — and back on.
 //
@@ -49,28 +52,6 @@ const publishingDecoder = obj({
 
 const NONE: WebOverride = { label: null, public: null }
 
-type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-/**
- * What the moved files hold for one hostname, once the controller writes the
- * module keys (wave 6.5.5, `modulesWriter = "core"`): its label in
- * modules.json (`modules.<name>.settings.label`), its reach in network.json
- * (`overrides.http.<name>.reach`, `public` or `home`). site.json holds
- * neither then, so this is what is committed.
- */
-export function movedWeb(modules: unknown, network: unknown, name: string): WebOverride {
-  const entry = isObj(modules) && isObj(modules.modules) ? modules.modules[name] : undefined
-  const settings = isObj(entry) && isObj(entry.settings) ? entry.settings : {}
-  const overrides = isObj(network) && isObj(network.overrides) ? network.overrides : {}
-  const row = isObj(overrides.http) ? overrides.http[name] : undefined
-  const reach = isObj(row) ? row.reach : undefined
-  return {
-    label: typeof settings.label === 'string' ? settings.label : null,
-    public: reach === 'public' ? true : reach === 'home' ? false : null,
-  }
-}
-
 /** The label of a hostname under the base domain, or the whole hostname when it is not under it. */
 function labelOf(hostname: string, domain: string): string {
   return hostname.endsWith(`.${domain}`) ? hostname.slice(0, -(domain.length + 1)) : hostname
@@ -96,24 +77,6 @@ function webAppsOf(
     )
     .map(([name]) => name)
     .sort()
-}
-
-/** The moved files, parsed, while the controller writes the module keys; null while site.json holds them. */
-async function movedFiles(): Promise<{ modules: unknown; network: unknown } | null> {
-  const { moduleKeysInSite } = await import('../../host/contract/domains/apply')
-  if (await moduleKeysInSite()) return null
-  const { readModulesFile } = await import('./module-settings')
-  const { readCommittedNetwork } = await import('./network-edit')
-  const network = await readCommittedNetwork()
-  let parsed: unknown = null
-  if (network.kind === 'read') {
-    try {
-      parsed = JSON.parse(network.text)
-    } catch {
-      parsed = null
-    }
-  }
-  return { modules: await readModulesFile(), network: parsed }
 }
 
 export async function moduleSwitches(ctx: Ctx): Promise<ModuleSwitch[]> {
