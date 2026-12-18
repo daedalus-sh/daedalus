@@ -41,6 +41,42 @@ describe('a module page', () => {
     expect(spec, `${category}/${tab} is no tab`).toBeDefined()
     expect(spec === undefined ? [] : nixModulesOf(spec)).toContain(module)
   })
+
+  it('feeds a tab from a data file named like its view', () => {
+    expect(pageFile('../module-pages/grocy/health.pantry.data.ts', 'data')).toEqual({
+      module: 'grocy',
+      category: 'health',
+      tab: 'pantry',
+    })
+    expect(pageFile('../module-pages/grocy/health.pantry.page.tsx', 'data')).toBeNull()
+    expect(pageFile('../module-pages/grocy/health.pantry.data.ts')).toBeNull()
+    expect(() =>
+      pagesByTab(
+        {
+          '../module-pages/a/health.pantry.data.ts': 1,
+          '../module-pages/b/health.pantry.data.ts': 2,
+        },
+        'data',
+      ),
+    ).toThrow(/two module pages: a and b/)
+  })
+
+  // A data file runs on the server with the module's calls handed to it
+  // (host/modules.ts), so it reaches nothing but its own folder: no server
+  // code, no shell, no other module. Type imports are erased and allowed.
+  // And it feeds a view: data with no page beside it draws nothing.
+  it.each(files.filter((f) => pageFile(f, 'data') !== null))(
+    '%s imports only its own folder and feeds a view beside it',
+    (f) => {
+      const text = readFileSync(join(app, 'src', f), 'utf8')
+      const specs = [
+        ...text.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]([^'"]+)['"]/gm),
+        ...text.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g),
+      ].map((m) => m[1] ?? '')
+      expect(specs.filter((s) => !s.startsWith('./'))).toEqual([])
+      expect(existsSync(join(app, 'src', f.replace(/\.data\.ts$/, '.page.tsx')))).toBe(true)
+    },
+  )
 })
 
 // The card's proof (6.6.3): the engine's tree names no stack of this box.
