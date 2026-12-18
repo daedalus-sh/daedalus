@@ -87,3 +87,17 @@ pub fn plan_dispatch(
         next: pick.row,
     }
 }
+
+/// The apps the host builder will accept (core/builds/dispatch.ts
+/// `buildableNames`): the entries of the committed apps.json that do not
+/// build from a local source, less those awaiting their first image while a
+/// register is writing the file (the work tree can hold one a moment before
+/// the index does).
+pub fn buildable_names(committed: &Map<String, Value>, writing: bool) -> Vec<String> {
+    committed
+        .iter()
+        .filter(|(_, e)| e.get("sourceMode").and_then(Value::as_str) != Some("local"))
+        .filter(|(_, e)| !(writing && e.get("awaitingImage") == Some(&Value::Bool(true))))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
