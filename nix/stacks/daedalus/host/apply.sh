@@ -122,7 +122,7 @@ base_moved() {
       return
     fi
   fi
-  for f in site.json nodes.json network.json modules.json; do
+  for f in site.json apps.json nodes.json network.json modules.json; do
     want="$(jq -r --arg f "$f" '.base.files[$f] // ""' <<<"$REQ_JSON")"
     [ -n "$want" ] || continue
     got="$(base_digest "$f" || echo unreadable)"
@@ -169,6 +169,15 @@ if [ -n "$OPERATION" ]; then
 fi
 
 write_status running validating ""
+
+# A conversion is an explicit state migration. A stale Apply from either
+# side of the conversion cannot select a different exporter.
+if jq -e '.files | has("apps.json")' "$PAYLOAD_COPY" >/dev/null && as_operator test -e "$SITE_DIR/apps.json"; then
+  read_as_operator "$SITE_DIR/apps.json" | jq -e --slurpfile request "$PAYLOAD_COPY" '
+    def format: [.managedBy, .version];
+    format == ($request[0].files["apps.json"] | fromjson | format)
+  ' >/dev/null 2>&1 || fail validating "stale: apps.json format changed. Nothing was changed."
+fi
 
 SUMMARY="$(jq -r '.summary // "update app registry"' <<<"$REQ_JSON")"
 ACTOR="$(jq -r '.actor // "daedalus"' <<<"$REQ_JSON")"

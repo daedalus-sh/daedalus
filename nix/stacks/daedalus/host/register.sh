@@ -64,6 +64,7 @@ INVALID="$(jq -rn --slurpfile new "$NEW" --slurpfile old "$OLD" '
   ($new[0] // null) as $n | ($old[0] // null) as $o
   | if ($n | type) != "object" or ($n.apps | type) != "object" then "apps.json is not an object with an `apps` object"
     elif ($o | type) != "object" or ($o.apps | type) != "object" then "the apps.json on disk is not an object with an `apps` object"
+    elif [$n.managedBy, $n.version] != [$o.managedBy, $o.version] then "a register cannot change the apps.json format"
     elif $n.schemaVersion != $o.schemaVersion then "schemaVersion \($n.schemaVersion) is not the one on disk (\($o.schemaVersion))"
     elif ([$n.apps[] | type == "object"] | all | not) then "every entry must be an object"
     elif ([$n.apps | keys[] | test("^[a-z0-9][a-z0-9-]{0,62}\\z") | not] | any) then "not an app name: " + ([$n.apps | keys[] | select(test("^[a-z0-9][a-z0-9-]{0,62}\\z") | not)] | join(", "))[0:200]

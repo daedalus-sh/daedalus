@@ -186,6 +186,22 @@ check "apps.json is back, index and work tree" \
   '[ "$(cat "$R/site/apps.json")" = "{\"apps\":\"old\"}" ] && git -C "$R" diff --quiet HEAD -- site'
 check "the unrelated edit is untouched" '[ "$(cat "$R/other.nix")" = "{ edited = true; }" ]'
 
+# The registry is now in the base. A hand edit without a commit and an old
+# exporter at a new HEAD are both refused before backup or build.
+: >"$CALLS"
+for reason in digest format; do
+  if [ "$reason" = digest ]; then
+    jq -n '{id:"c1", verb:"apply", selectors:{},payload:({operation:"abcdef0123456789",base:{files:{"apps.json":("0"*64)}},files:{"apps.json":"{}"}}|tojson)}' >"$A/creds/request"
+  else
+    jq -n '{id:"c2", verb:"apply", selectors:{},payload:({files:{"apps.json":({managedBy:"daedalus",version:1,apps:{}}|tojson)}}|tojson)}' >"$A/creds/request"
+  fi
+  rc=0
+  CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" PREV_DIR="$T/prev" FLAKE="$R" SITE_DIR="$R/site" ENGINE_CLONE="$T/none" \
+    LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply.sh" >"$T/apply.out" 2>&1 || rc=$?
+  check "a stale apps.json $reason refuses the Apply before any write" \
+    '[ "$rc" -ne 0 ] && [ ! -s "$CALLS" ] && jq -e ".state == \"failed\" and .phase == \"validating\" and (.error | contains(\"apps.json\"))" "$A/apply-status.json" >/dev/null && git -C "$R" diff --quiet HEAD -- site'
+done
+
 # ── 4. as_operator under a unit that already runs as the operator ─────────
 # Not root, so nothing to drop: the command runs as it is, setpriv never
 # (the real one's --init-groups fails without CAP_SETGID).
@@ -497,6 +513,8 @@ check "a name that is not an app name is refused" \
   'refused "{\"schemaVersion\":2,\"apps\":{\"iris\":{\"stage\":\"live\",\"postgres\":true},\"Bad/..\":{\"awaitingImage\":true}}}"'
 check "another schema version is refused" \
   'refused "{\"schemaVersion\":3,\"apps\":{\"iris\":{\"stage\":\"live\",\"postgres\":true}}}"'
+migrated="$(jq -c '. + {managedBy: "daedalus", version: 1}' <<<"$before")"
+check "a register cannot migrate the file even if all the entries are unchanged" 'refused "$migrated"'
 check "bytes that are not JSON are refused" 'refused "not json"'
 rc=0
 register_run "$(printf '%s\n' '{"schemaVersion":2,"apps":{"iris":{"stage":"live","postgres":true}}}')" false || rc=$?

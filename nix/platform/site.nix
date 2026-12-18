@@ -236,7 +236,8 @@ in
         '';
       };
 
-      # Registry snapshots and vault consumers embed the directory store path.
+      # Vault consumers embed the directory store path. The applied registry
+      # snapshot is generated from the evaluated runtime fields.
       # Keep evaluation-only policy out of that path so moving a switch to
       # JSON cannot invalidate every secret manifest or snapshot unit. site.json
       # is evaluation-only too (platform/site.nix reads it from `source`): its
@@ -263,6 +264,7 @@ in
                 !(builtins.elem path (
                   map (name: toString (cfg.site.source + "/${name}")) [
                     "dispatch.json"
+                    "apps.json"
                     "site.json"
                     "modules.json"
                     "network.json"
@@ -509,7 +511,7 @@ in
         webApps = lib.mapAttrs (_: webOverride) webAll;
 
         # The app registry, beside site.json.
-        registry.file = "${cfg.site.runtimeSource}/apps.json";
+        registry.file = cfg.site.source + "/apps.json";
 
         # Fields picked by name, for the reason `nodes` gives below.
         site.players = lib.mapAttrs (

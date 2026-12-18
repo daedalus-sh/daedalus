@@ -1,10 +1,12 @@
 import type { Ctx } from '../core/ctx'
 import type { SiteEdit } from '../core/site'
+import { buildOf, managedRegistry, type PublicClientSettings } from '../lib/apps/desired'
 import type { NodeForFile } from '../lib/nodes-file'
 import type { AppRecord } from '../lib/repo/apps'
 import type { ApplyComparison } from './controller/generated'
 import { MAX_LINE } from './controller/generated/constants'
 import type { ManifestEntry } from './nix-manifest'
+import { publicClientSettings } from './site-registry'
 
 // Private, passive comparison over the existing controller socket. No new
 // file reads or draft lookup. Only currentChanges' inputs are compared.
@@ -94,6 +96,16 @@ export function project(r: AppRecord) {
   }
 }
 
+export function projectRegistry(
+  records: AppRecord[],
+  managed: boolean,
+  policy: PublicClientSettings,
+) {
+  return records.map((row) =>
+    managed ? { ...project(row), build: buildOf(row, policy) } : project(row),
+  )
+}
+
 export function compareApply(
   { controller }: Pick<Ctx, 'controller'>,
   source: Source,
@@ -126,10 +138,15 @@ export function compareApply(
         )
       )
         return record(source, 'invalid')
+      const policy = candidate ? await publicClientSettings() : {}
       const snapshot = JSON.stringify({
         before: input.site.committed,
         desired: input.site.desired,
-        records: input.records.map(project),
+        records: projectRegistry(
+          input.records,
+          candidate ? managedRegistry(candidate.files['apps.json'], policy) : false,
+          policy,
+        ),
         manifest: [...input.manifest.values()],
         moved: [...input.secretsMoved],
         rows: input.machines.rows,

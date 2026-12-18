@@ -2,13 +2,17 @@ import type { Ctx } from '../../core/ctx'
 import { readApplyStatus } from '../../host/apply'
 import { type ManifestEntry, manifestEntries } from '../../host/nix-manifest'
 import { readRegisterStatus, startRegister } from '../../host/register'
-import { isAwaitingEntry, readCommittedRegistry } from '../../host/site-registry'
-import { renderRegistryFile } from '../registry-file'
+import {
+  isAwaitingEntry,
+  publicClientSettings,
+  readCommittedRegistry,
+} from '../../host/site-registry'
 import { type AppRecord, getApp, listApps, markFirstImage } from '../repo/apps'
 import type { Result } from '../result'
 import type { SetupProgress, SetupStep } from '../setup-progress'
+import { exportRegistry, managedRegistry, renderExport } from './desired'
 import { firstImage, gatedReference } from './image-gate'
-import { SET_UP, toRegistryExport } from './manifest-map'
+import { SET_UP } from './manifest-map'
 
 // A new app, from its create to its running container, in one rebuild.
 //
@@ -55,14 +59,23 @@ async function registerFile(records: AppRecord[]) {
     const r = byName.get(name)
     return r !== undefined && !r.awaitingImage
   })
-  const awaiting = toRegistryExport(records.filter((r) => r.awaitingImage && !r.managedInNix)).apps
+  const policy = await publicClientSettings()
+  const managed = managedRegistry(committed.text, policy)
+  const awaiting = exportRegistry(
+    records.filter((r) => r.awaitingImage && !r.managedInNix),
+    managed,
+    policy,
+  ).apps
   const apps = Object.fromEntries(
     [...kept, ...Object.entries(awaiting)].sort(([a], [b]) => a.localeCompare(b)),
   )
-  const text = renderRegistryFile({
-    schemaVersion: committed.schemaVersion as number,
-    apps: apps as Parameters<typeof renderRegistryFile>[0]['apps'],
-  })
+  const text = renderExport(
+    {
+      schemaVersion: committed.schemaVersion as number,
+      apps: apps as Parameters<typeof renderExport>[0]['apps'],
+    },
+    managed,
+  )
   const before = Object.keys(committed.apps).filter((n) => isAwaitingEntry(committed.apps[n]))
   const after = Object.keys(apps).filter((n) => isAwaitingEntry(apps[n]))
   return {

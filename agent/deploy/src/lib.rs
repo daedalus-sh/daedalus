@@ -18,6 +18,7 @@ pub mod builds;
 pub mod create;
 pub mod decode;
 pub mod deployments;
+pub mod desired;
 pub mod detect;
 pub mod dispatch;
 pub mod github_app;

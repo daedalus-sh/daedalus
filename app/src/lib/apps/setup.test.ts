@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../../core/ctx'
 import { siteFrom } from '../site'
@@ -28,6 +29,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../../host/site-registry', () => ({
   readCommittedRegistry: async () => h.committed,
+  publicClientSettings: async () => ({}),
   isAwaitingEntry: (e: unknown) =>
     typeof e === 'object' && e !== null && (e as Rec).awaitingImage === true,
 }))
@@ -135,6 +137,34 @@ beforeEach(() => {
 })
 
 describe('registerAwaiting', () => {
+  it('preserves the managed envelope, settled entries and build settings', async () => {
+    const text = readFileSync(
+      new URL('../../../../agent/deploy/fixtures/desired.json', import.meta.url),
+      'utf8',
+    )
+    const current = JSON.parse(text)
+    h.committed = { text, schemaVersion: 2, apps: current.apps }
+    h.apps = [
+      app('demo', { awaitingImage: false }),
+      app('second', {
+        mail: false,
+        buildStrategy: 'auto',
+        buildPublish: 'candidate',
+        railpackEnv: {},
+      }),
+    ]
+    expect((await registerAwaiting(ctx, 'op')).ok).toBe(true)
+    const file = h.calls.register[0]?.appsJson as string
+    expect(file.split('\n')[0]).toBe('{"managedBy":"daedalus","version":1,')
+    const doc = JSON.parse(file)
+    expect(doc.apps.demo).toEqual(current.apps.demo)
+    expect(doc.apps.second.build.buildPublish).toBe('candidate')
+    expect(doc.apps.second.awaitingImage).toBe(true)
+    h.committed = { text: file, schemaVersion: 2, apps: doc.apps }
+    expect(await registerAwaiting(ctx, 'op')).toEqual({ ok: true, value: null })
+    expect(h.calls.register).toHaveLength(1)
+  })
+
   it('adds the awaiting rows and keeps every other entry as written', async () => {
     h.apps.push(app('lintel'))
     const r = await registerAwaiting(ctx, 'op')

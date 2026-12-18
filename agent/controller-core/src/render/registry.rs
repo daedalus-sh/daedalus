@@ -1,4 +1,4 @@
-//! Comparison only. Project resolved app rows onto the v2 registry contract.
+//! Project resolved app rows onto the v2 Nix contract and managed v1 file.
 //! The adapter passes notes as Object.entries so JSON ordering survives a
 //! Value round trip. Never log these inputs or echo parse errors.
 use super::{encode, ordered};
@@ -188,8 +188,60 @@ impl Row {
     }
 }
 
+/// A managed registry keeps the existing Nix contract under a v1 envelope.
+/// The optional vault bundle is resolved by convention, never read here.
+pub const MANAGED: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n";
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Build {
+    build_on_box: bool,
+    build_strategy: String,
+    build_publish: String,
+    railpack_env: BTreeMap<String, String>,
+}
+
+/// Both the Apply verifier and the deploy platform use this encoder. The
+/// legacy renderer remains byte-for-byte unchanged until explicit conversion.
+pub fn managed_document(apps: BTreeMap<String, serde_json::Value>) -> Option<Vec<u8>> {
+    let object = serde_json::json!({"apps": apps, "schemaVersion": 2});
+    let mut bytes = MANAGED.as_bytes().to_vec();
+    bytes.extend_from_slice(encode(&object)?.strip_prefix(b"{\n")?);
+    Some(bytes)
+}
+
+pub fn managed_entry(
+    name: &str,
+    mut entry: serde_json::Value,
+    build: &serde_json::Value,
+) -> Option<serde_json::Value> {
+    // JavaScript renders whole numbers without a decimal point. PostgreSQL
+    // real and JSON can otherwise give the same CPU limit two spellings.
+    if let Some(cpus) = entry.pointer_mut("/resources/cpus") {
+        if let Some(n) = cpus
+            .as_f64()
+            .filter(|n| n.fract() == 0. && n.abs() <= i32::MAX as f64)
+        {
+            *cpus = serde_json::Value::from(n as i32);
+        }
+    }
+    let fields = entry.as_object_mut()?;
+    fields.insert("sourceMode".into(), "registry".into());
+    fields.insert(
+        "build".into(),
+        serde_json::to_value(Build::deserialize(build).ok()?).ok()?,
+    );
+    fields.insert(
+        "variables".into(),
+        serde_json::json!({"optionalBundle": format!("vault/apps/{name}-env.sops")}),
+    );
+    Some(entry)
+}
+
 pub fn render(rows: &serde_json::Value) -> Option<Vec<u8>> {
     let mut apps = BTreeMap::new();
+    let mut desired = BTreeMap::new();
+    let managed = rows.as_array()?.iter().any(|r| r.get("build").is_some());
     let mut seen = BTreeSet::new();
     for value in rows.as_array()? {
         let r = Row::deserialize(value).ok()?;
@@ -208,7 +260,21 @@ pub fn render(rows: &serde_json::Value) -> Option<Vec<u8>> {
         {
             return None;
         }
-        apps.insert(r.name.clone(), r.project()?);
+        let name = r.name.clone();
+        let projected = r.project()?;
+        if managed {
+            let entry = managed_entry(
+                &name,
+                serde_json::to_value(projected).ok()?,
+                value.get("build")?,
+            )?;
+            desired.insert(name, entry);
+        } else {
+            apps.insert(name, projected);
+        }
+    }
+    if managed {
+        return managed_document(desired);
     }
     encode(&Document {
         _generated: GENERATED,

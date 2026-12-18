@@ -1,0 +1,88 @@
+{"managedBy":"daedalus","version":1,
+  "apps": {
+    "demo": {
+      "auth": {
+        "allowedGroups": [
+          "admins"
+        ],
+        "bypassRule": "PathPrefix(`/hook`)",
+        "healthPath": "/health",
+        "isolated": true,
+        "mode": "proxy"
+      },
+      "build": {
+        "buildOnBox": true,
+        "buildPublish": "candidate",
+        "buildStrategy": "railpack",
+        "railpackEnv": {
+          "RAILPACK_NODE_VERSION": "24"
+        }
+      },
+      "deploy": {
+        "enable": false
+      },
+      "egress": {
+        "container": "tunnel",
+        "hostPort": 8081
+      },
+      "env": [
+        {
+          "key": "COLOR",
+          "note": "foreground",
+          "value": "blue"
+        },
+        {
+          "key": "ALPHA",
+          "note": null,
+          "value": "1"
+        }
+      ],
+      "hostname": "demo.example.org",
+      "image": null,
+      "litellm": false,
+      "mail": false,
+      "notes": {
+        "10": "first",
+        "2": "second",
+        "purpose": "demo"
+      },
+      "objectStorage": true,
+      "postgres": true,
+      "presentation": {
+        "description": "a synthetic app"
+      },
+      "prometheus": true,
+      "resources": {
+        "cpus": 0.5,
+        "memoryMb": 512,
+        "pids": 100
+      },
+      "sourceMode": "registry",
+      "stage": "live",
+      "tasks": [
+        {
+          "command": [
+            "bin/rotate",
+            "--with",
+            "two words"
+          ],
+          "id": "rotate",
+          "schedule": "*-*-* 08:23:00",
+          "timeoutSec": 60
+        },
+        {
+          "command": [
+            "bin/clean"
+          ],
+          "id": "clean",
+          "schedule": "*:41:00",
+          "timeoutSec": 300
+        }
+      ],
+      "variables": {
+        "optionalBundle": "vault/apps/demo-env.sops"
+      }
+    }
+  },
+  "schemaVersion": 2
+}

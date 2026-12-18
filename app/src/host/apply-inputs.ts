@@ -65,10 +65,10 @@ async function rawStatus(): Promise<ApplyInputs['status']> {
 
 export async function applyInputs(): Promise<ApplyInputs> {
   const { listApps } = await import('../lib/repo/apps')
-  const { toRegistryExport } = await import('../lib/apps/manifest-map')
-  const { renderRegistryFile } = await import('../lib/registry-file')
+  const { registryFormat } = await import('./site-registry')
+  const { renderExport, exportRegistry } = await import('../lib/apps/desired')
   const { manifestEntries } = await import('./nix-manifest')
-  const { project } = await import('./apply-comparison')
+  const { projectRegistry } = await import('./apply-comparison')
   const { secretChanges, commitSwitch } = await import('./apply-flow')
   const { nodesForFile } = await import('../lib/repo/nodes')
   const { nodesExport } = await import('./contract/domains/nodes')
@@ -76,6 +76,7 @@ export async function applyInputs(): Promise<ApplyInputs> {
   const { runningSite, siteStampFacts } = await import('../core/site')
 
   const records = await listApps()
+  const { managed, policy } = await registryFormat()
   const [manifest, moved, rows, exported, status, commit, facts, site] = await Promise.all([
     manifestEntries(),
     secretChanges(),
@@ -88,8 +89,8 @@ export async function applyInputs(): Promise<ApplyInputs> {
   ])
   return {
     version: 1,
-    records: records.map(project),
-    registry: renderRegistryFile(toRegistryExport(records)),
+    records: projectRegistry(records, managed, policy),
+    registry: renderExport(exportRegistry(records, managed, policy), managed),
     // One entry a name, as the comparison sends them.
     manifest: [...new Map(manifest.map((m) => [m.name, m])).values()],
     moved: [...moved],

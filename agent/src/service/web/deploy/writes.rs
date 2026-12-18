@@ -487,6 +487,11 @@ struct Register<'a> {
 }
 
 impl daedalus_deploy::apps::RegisterHost for Register<'_> {
+    fn public_client_settings(&self) -> daedalus_deploy::desired::PublicClientSettings {
+        super::files::snapshot(super::files::export("apps.json"), &[1.])
+            .map(|doc| daedalus_deploy::desired::PublicClientSettings::from_export(&doc.value()))
+            .unwrap_or_default()
+    }
     fn list_apps(&mut self) -> Vec<daedalus_deploy::apps::App> {
         self.apps.clone()
     }
@@ -535,6 +540,9 @@ struct Delete<'a> {
 }
 
 impl daedalus_deploy::apps::RegisterHost for Delete<'_> {
+    fn public_client_settings(&self) -> daedalus_deploy::desired::PublicClientSettings {
+        self.register.public_client_settings()
+    }
     fn list_apps(&mut self) -> Vec<daedalus_deploy::apps::App> {
         self.register.list_apps()
     }

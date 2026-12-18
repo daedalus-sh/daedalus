@@ -79,7 +79,10 @@
 }:
 
 let
-  registry = builtins.fromJSON (builtins.readFile config.fleet.registry.file);
+  registry = import (enginePath + "/platform/lib/registry-document-lib.nix") {
+    inherit lib;
+    inherit (config.fleet.registry) publicClientSettings;
+  } (builtins.readFile config.fleet.registry.file);
 
   # Every entry but the ones still waiting for their first image (see the
   # header). Compared with `== true` so a malformed marker counts as none.

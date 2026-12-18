@@ -548,6 +548,7 @@ in
         deploy.enable = config.fleet.apps.daedalus.deploy.enable;
       };
       inherit operatorSecretApps operatorSecretHashes;
+      inherit (config.fleet.registry) publicClientSettings;
     };
 
     # An image built on the box is built before the container starts

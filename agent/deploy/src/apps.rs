@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
+use crate::desired::PublicClientSettings;
 use crate::ojson::OJson;
 
 // ── records ─────────────────────────────────────────────────────────────────
@@ -438,8 +439,10 @@ pub fn render_registry_file(schema_version: OJson, apps: Vec<(String, OJson)>) -
 }
 
 /// The committed site/apps.json, as `readCommittedRegistry` reads it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Committed {
+    policy: PublicClientSettings,
+    managed: bool,
     pub text: String,
     pub schema_version: OJson,
     pub apps: Vec<(String, OJson)>,
@@ -447,12 +450,27 @@ pub struct Committed {
 
 /// Null for a file that is not a JSON object with an `apps` object.
 pub fn parse_committed(text: &str) -> Option<Committed> {
+    parse_committed_with_policy(text, PublicClientSettings::default())
+}
+
+pub fn parse_committed_with_policy(text: &str, policy: PublicClientSettings) -> Option<Committed> {
     let doc: OJson = serde_json::from_str(text).ok()?;
     let OJson::Object(_) = doc else { return None };
     let Some(OJson::Object(apps)) = doc.get("apps") else {
         return None;
     };
+    let managed = doc.get("managedBy").is_some() || doc.get("version").is_some();
+    if managed {
+        crate::desired::import_with_policy(text.as_bytes(), &policy).ok()?;
+    } else if apps
+        .iter()
+        .any(|(_, e)| e.get("variables").is_some() || e.get("build").is_some())
+    {
+        return None;
+    }
     Some(Committed {
+        policy,
+        managed,
         text: text.to_owned(),
         // `committed.schemaVersion as number`: an absent one is dropped by
         // JSON.stringify, which only a hand-broken file would show.
@@ -481,7 +499,7 @@ pub struct RegisterFile {
 /// awaiting their image, which become exactly the awaiting rows, plus an
 /// awaiting entry whose row has since been cleared (left for the Apply that
 /// sets it up).
-pub fn register_file(records: &[App], committed: &Committed) -> RegisterFile {
+pub fn register_file(records: &[App], committed: &Committed) -> Option<RegisterFile> {
     let by_name: HashMap<&str, &App> = records.iter().map(|r| (r.name.as_str(), r)).collect();
     let kept = committed.apps.iter().filter(|(name, entry)| {
         !is_awaiting(Some(entry))
@@ -494,9 +512,21 @@ pub fn register_file(records: &[App], committed: &Committed) -> RegisterFile {
         .filter(|r| r.awaiting_image && !r.managed_in_nix)
         .cloned()
         .collect();
+    let additions = if committed.managed {
+        let mut entries = Vec::new();
+        for row in &awaiting {
+            entries.push((
+                row.name.clone(),
+                OJson::from(&crate::desired::entry(row, &committed.policy).ok()?),
+            ));
+        }
+        entries
+    } else {
+        export_apps(&awaiting)
+    };
     let mut apps: Vec<(String, OJson)> = Vec::new();
     // Object.fromEntries: a later pair keeps the earlier one's place.
-    for (k, v) in kept.cloned().chain(export_apps(&awaiting)) {
+    for (k, v) in kept.cloned().chain(additions) {
         match apps.iter_mut().find(|(x, _)| *x == k) {
             Some(slot) => slot.1 = v,
             None => apps.push((k, v)),
@@ -514,8 +544,15 @@ pub fn register_file(records: &[App], committed: &Committed) -> RegisterFile {
         .filter(|(_, e)| is_awaiting(Some(e)))
         .map(|(n, _)| n.clone())
         .collect();
-    let text = render_registry_file(committed.schema_version.clone(), apps);
-    RegisterFile {
+    let text = if committed.managed {
+        let entries = apps.into_iter().map(|(k, v)| (k, v.value())).collect();
+        let bytes = daedalus_controller_core::render::registry::managed_document(entries)?;
+        crate::desired::import_with_policy(&bytes, &committed.policy).ok()?;
+        String::from_utf8(bytes).ok()?
+    } else {
+        render_registry_file(committed.schema_version.clone(), apps)
+    };
+    Some(RegisterFile {
         changed: text != committed.text,
         added: after
             .iter()
@@ -528,7 +565,7 @@ pub fn register_file(records: &[App], committed: &Committed) -> RegisterFile {
             .cloned()
             .collect(),
         text,
-    }
+    })
 }
 
 /// The register verb's request (host/register.ts `startRegister`).
@@ -542,6 +579,9 @@ pub struct RegisterRequest {
 }
 
 pub trait RegisterHost {
+    fn public_client_settings(&self) -> PublicClientSettings {
+        PublicClientSettings::default()
+    }
     fn list_apps(&mut self) -> Vec<App>;
     /// site/apps.json as committed; None when missing or unreadable.
     fn committed_registry(&mut self) -> Option<String>;
@@ -563,11 +603,11 @@ pub fn register_awaiting(
     let Some(committed) = host
         .committed_registry()
         .as_deref()
-        .and_then(parse_committed)
+        .and_then(|text| parse_committed_with_policy(text, host.public_client_settings()))
     else {
         return Err("site/apps.json is missing or unreadable.".into());
     };
-    let file = register_file(&records, &committed);
+    let file = register_file(&records, &committed).ok_or("Invalid site/apps.json registration.")?;
     if !file.changed {
         return Ok(None);
     }
@@ -1312,8 +1352,8 @@ pub fn settle_new_apps(host: &mut dyn SettleHost) {
         let file = host
             .committed_registry()
             .as_deref()
-            .and_then(parse_committed)
-            .map(|c| register_file(&records, &c));
+            .and_then(|text| parse_committed_with_policy(text, host.public_client_settings()))
+            .and_then(|c| register_file(&records, &c));
         if let Some(file) = file {
             let failed_same = register.state == "failed"
                 && host.remembered_register().as_deref() == Some(file.text.as_str());

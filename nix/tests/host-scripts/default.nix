@@ -1,6 +1,7 @@
 # The host agents (nix/stacks/daedalus/host/*.sh) run for real, in the build
 # sandbox, against temp git repositories. test.sh has the cases.
 { pkgs }:
+assert import ./registry.nix { inherit (pkgs) lib; };
 pkgs.runCommand "host-scripts"
   {
     nativeBuildInputs = [

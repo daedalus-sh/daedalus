@@ -338,9 +338,9 @@ const apply = defineFlow<
   'noop' | 'unavailable'
 >(gate, {
   prepare: async ({ ctx, actor }) => {
-    const { toRegistryExport } = await import('../lib/apps/manifest-map')
+    const { registryFormat } = await import('./site-registry')
     const { startApply, summarise } = await import('./apply')
-    const { renderRegistryFile } = await import('../lib/registry-file')
+    const { renderExport, exportRegistry } = await import('../lib/apps/desired')
     const { renderSiteMeta } = await import('../core/site')
 
     // With the controller as the writer of nodes.json, the table goes to it
@@ -370,6 +370,7 @@ const apply = defineFlow<
       ok: true,
       value: { changed },
       publish: async () => {
+        const { managed, policy } = await registryFormat()
         const candidate = {
           // Finished files, not data structures: the host agent writes these
           // bytes verbatim and never parses them. apps.json and nodes.json
@@ -379,7 +380,7 @@ const apply = defineFlow<
           // is rendered from the document, and the point of the stamp is that
           // every write into the directory says which engine made it.
           files: {
-            'apps.json': renderRegistryFile(toRegistryExport(records)),
+            'apps.json': renderExport(exportRegistry(records, managed, policy), managed),
             'nodes.json': nodesText,
             ...(site.changes.length > 0 ? { 'site.json': site.render.after } : {}),
             ...(network.planned === null || typeof network.planned === 'string'

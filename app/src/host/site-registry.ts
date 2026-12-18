@@ -35,3 +35,23 @@ export async function readCommittedRegistry(): Promise<CommittedRegistry | null>
 /** Whether an entry as written carries the marker (the host's own test: exactly `true`). */
 export const isAwaitingEntry = (entry: unknown): boolean =>
   isRecord(entry) && entry.awaitingImage === true
+
+/** Only a committed managed file selects v1. A damaged file cannot opt
+ * itself back into the legacy exporter. */
+export async function publicClientSettings() {
+  const { nixApps } = await import('./contract/domains/apps')
+  return (await nixApps()).data.publicClientSettings ?? {}
+}
+
+export async function registryFormat() {
+  const { managedRegistry } = await import('../lib/apps/desired')
+  let text: string
+  try {
+    text = await readFile(join(env.get('SITE_PATH'), 'apps.json'), 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { managed: false, policy: {} }
+    throw new Error('Cannot read apps.json')
+  }
+  const policy = await publicClientSettings()
+  return { managed: managedRegistry(text, policy), policy }
+}

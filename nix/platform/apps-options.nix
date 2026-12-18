@@ -37,6 +37,19 @@ in
     description = "The apps platform: the self-built apps declared in site/apps.json, deployed from the box's own registry.";
   };
 
+  # The private host pins only reviewed, intentionally public browser
+  # settings. The app registry cannot authorize a name or value itself.
+  options.fleet.registry.publicClientSettings = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.attrsOf (lib.types.strMatching "[0-9a-f]{64}"));
+    default = { };
+    description = ''
+      App ID to exact variable name to the independently approved lowercase
+      SHA-256 of the raw UTF-8 value (no newline). Declare literal digests
+      outside apps.json. Never derive approval from the registry being checked.
+      This applies only to exporting public settings and grants no reveal.
+    '';
+  };
+
   options.fleet.modules.apps.postgresExtensions = lib.mkOption {
     type = lib.types.attrsOf (lib.types.listOf lib.types.str);
     default = { };

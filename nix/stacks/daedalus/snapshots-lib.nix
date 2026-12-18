@@ -281,19 +281,21 @@ let
   # container can read what Nix last built without that content being part of
   # its unit.
   #
-  # The store-path dependency moves here, which is the point: this tiny oneshot
-  # re-runs whenever apps.json changes (its ExecStart embeds the file's store
-  # path, so the unit definition changes and systemd restarts it), while the
-  # container's definition stays put. Nothing else about the app moves.
-  # Into /run/daedalus-export — a READ-ONLY mount — never one the app writes:
-  # applied.json is the drift-comparison target, the one file the app must
-  # not be able to overwrite.
+  # Restart the oneshot only when the applied runtime view changes. Keep
+  # waiting entries and publish the drift target on the read-only mount.
+  registryDocument = import ../../platform/lib/registry-document-lib.nix {
+    inherit lib;
+    inherit (config.fleet.registry) publicClientSettings;
+  } (builtins.readFile config.fleet.registry.file);
+  appliedRegistry = pkgs.writeText "applied.json" (
+    builtins.toJSON (import ../../platform/lib/registry-applied.nix registryDocument)
+  );
   registrySnapshot = pkgs.writeShellApplication {
     name = "daedalus-registry-snapshot";
     runtimeInputs = [ pkgs.coreutils ];
     text = ''
       install -d -m 0755 /run/daedalus-export
-      install -m 0644 ${config.fleet.registry.file} /run/daedalus-export/applied.json
+      install -m 0644 ${appliedRegistry} /run/daedalus-export/applied.json
     '';
   };
 in

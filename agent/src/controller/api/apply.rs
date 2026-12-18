@@ -190,11 +190,13 @@ fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
     };
     let site_bytes =
         file("site.json").map_err(|()| unavailable("site/site.json cannot be read"))?;
+    let apps = file("apps.json").map_err(|()| unavailable("site/apps.json cannot be read"))?;
     let nodes = file("nodes.json");
     let network = file("network.json");
     let digest = |b: &Option<Vec<u8>>| b.as_deref().map_or_else(|| "absent".into(), sha256_hex);
     let mut files = std::collections::BTreeMap::new();
     files.insert("site.json", digest(&site_bytes));
+    files.insert("apps.json", digest(&apps));
     if let Ok(n) = &nodes {
         files.insert("nodes.json", digest(n));
     }
@@ -405,6 +407,17 @@ impl Api {
     fn gather(&self, store: &Store) -> Result<Gathered, ApiError> {
         let site = self.site_dir()?;
         let fetched = fetch()?;
+        if fetched.registry.starts_with(render::registry::MANAGED) {
+            // Verify against the host's own export, never a declaration from
+            // the legacy writer or the app being edited.
+            let policy = export_data("apps.json")
+                .map(|data| daedalus_deploy::desired::PublicClientSettings::from_export(&data))
+                .unwrap_or_default();
+            daedalus_deploy::desired::import_with_policy(fetched.registry.as_bytes(), &policy)
+                .map_err(|_| {
+                    unavailable("the managed apps.json is invalid or its public settings changed")
+                })?;
+        }
         let read = read_site(site, self.modules_writer)?;
         let (draft, epoch) = draft(store)?;
         let running = (fetched.status.state == "running" && !self.ended(&fetched.status))

@@ -24,19 +24,26 @@ export type NixApps = {
   nixManaged: Record<string, ManifestApp>
   operatorSecretApps: string[]
   operatorSecretHashes: Record<string, string>
+  publicClientSettings: Record<string, Record<string, string>>
 }
 
 const shape = obj({
   nixManaged: recordOf(manifestApp),
   operatorSecretApps: optional(arrayOf(str), []),
   operatorSecretHashes: optional(recordOf(str), {}),
+  publicClientSettings: optional(recordOf(recordOf(str)), {}),
 })
 
 export async function nixApps(): Promise<SnapshotResult<NixApps>> {
   return readSnapshot({
     path: join(env.get('EXPORT_DIR'), 'apps.json'),
     decoder: shape,
-    fallback: { nixManaged: {}, operatorSecretApps: [], operatorSecretHashes: {} },
+    fallback: {
+      nixManaged: {},
+      operatorSecretApps: [],
+      operatorSecretHashes: {},
+      publicClientSettings: {},
+    },
     acceptVersions: [1],
   })
 }
