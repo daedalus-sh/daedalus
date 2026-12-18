@@ -365,6 +365,12 @@ let
   hostServices = lib.unique (map (input: reads.${input}.service) (lib.filter onHost read));
   keyed = builtins.filter (name: (svc name).keys != [ ] || (svc name).gatewayKey != null) services;
   gatewayKeyed = builtins.filter (name: (svc name).gatewayKey != null) services;
+  # An *arr read: its disk rows keep the box's TV root (reader.rs `library_paths`).
+  arrRead =
+    lib.intersectLists [
+      "sonarr"
+      "radarr"
+    ] services != [ ];
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
   bridges = lib.unique (map bridge bridged);
   allBridges = lib.unique (bridges ++ map dBridge dBridged);
@@ -739,8 +745,7 @@ in
                 + lib.optionalString (svc service).published "@${(web service).hostname}"
             ) services;
           }
-          # The *arrs' disk rows keep the box's TV root (reader.rs `library_paths`).
-          // lib.optionalAttrs (config.fleet.data ? tv && lib.any (i: lib.hasPrefix "media.wanted." i && builtins.elem (reads.${i}.service) [ "sonarr" "radarr" ]) read) {
+          // lib.optionalAttrs (config.fleet.data ? tv && arrRead) {
             DAEDALUS_STORAGE_TV = config.fleet.data.tv;
           }
           // lib.optionalAttrs (declared != [ ]) { DAEDALUS_MODULES_CALLS = "/run/calls.json"; };
