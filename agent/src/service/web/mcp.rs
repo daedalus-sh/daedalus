@@ -143,7 +143,7 @@ pub(super) fn plan(
             let Some(schema) = server.schemas.get(name) else {
                 return Plan::Legacy;
             };
-            if !valid(schema, args) {
+            if !valid(schema, args) || !tools::takes(name, args) {
                 return Plan::Legacy;
             }
             match owner(name) {

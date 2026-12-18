@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 
 mod aoe;
 mod league;
+pub(super) use aoe::mcp as aoe_mcp;
 
 /// How long a machine that left keeps its frames here: AoE's "heard lately"
 /// (core/aoe/read.ts `HEARD_MS`), the only grace Node's memory knows.

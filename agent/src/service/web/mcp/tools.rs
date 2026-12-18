@@ -2,6 +2,8 @@
 //! (`host/mcp/server.ts`, `ops-tools.ts`, `league.ts`, `aoe.ts`) over the
 //! operation the browser already reads here: the same value, projected as
 //! the tool projects it, in the same key order.
+use super::super::frames::aoe_mcp;
+use super::super::machines::s16;
 use super::super::operations::{self, Context, OpError};
 use super::super::reports::{self, J};
 use super::{get, Outcome};
@@ -13,6 +15,8 @@ pub(super) type Run<'a> = Pin<Box<dyn Future<Output = Result<Outcome, OpError>> 
 /// names as `mcp.<name>` (a test holds them equal).
 pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("aoe.history", aoe_history),
+    ("aoe.match", aoe_match),
+    ("aoe.now", aoe_now),
     ("updates.changelog", changelog),
 ];
 
@@ -359,6 +363,93 @@ fn history_of(read: &J, limit: f64) -> Result<J, OpError> {
     ]))
 }
 
+/// `aoe.now` (`assist.ts` `now`): the reader and the game the `aoe.now`
+/// operation reads; in a game the brief (frames/aoe/mcp.rs), between games
+/// the reader and the last three games. A `picture` stays with the app
+/// (`takes`).
+fn aoe_now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        let since = match get(&args, "since") {
+            Some(J::Num(n)) => Some(*n),
+            _ => None,
+        };
+        let window = match get(&args, "window") {
+            Some(J::Num(n)) => *n,
+            _ => 60.0,
+        };
+        let live = value(ctx, "aoe.now", serde_json::Value::Null).await?;
+        let machines = match get(&live, "machines") {
+            Some(J::Arr(m)) => m.as_slice(),
+            _ => return Err(OpError::Failed),
+        };
+        let m = machines
+            .iter()
+            .find(|x| !matches!(get(x, "playing"), Some(J::Null)))
+            .or_else(|| machines.first());
+        let Some(m) = m else {
+            return Ok(compact(&obj(vec![(
+                "state",
+                s("No machine has reported Age of Empires. The agent (0.35 or later) on the Mac or Windows PC finds the game by itself."),
+            )])));
+        };
+        let game = get(&live, "game").filter(|g| **g != J::Null);
+        let data = match game {
+            Some(game) if truthy(get(game, "live")) => {
+                let J::Obj(mut f) = aoe_mcp::now(ctx.feeds.as_deref(), game, since, window).await?
+                else {
+                    return Err(OpError::Failed);
+                };
+                if let Some(name) = get(m, "name") {
+                    put(&mut f, s16("machine"), name.clone());
+                }
+                J::Obj(f)
+            }
+            _ => {
+                let read = value(ctx, "aoe.history", serde_json::Value::Null).await?;
+                let h = history_of(&read, 3.0)?;
+                let mut reader = vec![];
+                for (key, from) in [
+                    ("machine", "name"),
+                    ("recordingsFound", "found"),
+                    ("recordings", "recordings"),
+                ] {
+                    if let Some(v) = get(m, from) {
+                        put(&mut reader, s16(key), v.clone());
+                    }
+                }
+                if let Some(error) = get(m, "error").filter(|e| **e != J::Null) {
+                    put(&mut reader, s16("error"), error.clone());
+                }
+                obj(vec![
+                    ("state", s("not in a game")),
+                    ("reader", J::Obj(reader)),
+                    ("lastGames", get(&h, "games").cloned().unwrap_or(J::Null)),
+                    ("form", get(&h, "form").cloned().unwrap_or(J::Null)),
+                ])
+            }
+        };
+        Ok(compact(&data))
+    })
+}
+
+/// `aoe.match` (`assist.ts` `match`): one kept game's review, or the app's
+/// error for a game it does not keep.
+fn aoe_match<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
+    Box::pin(async move {
+        let key = super::text(get(&args, "key")).ok_or(OpError::Invalid)?;
+        Ok(match aoe_mcp::review_of(ctx.feeds.as_deref(), key).await? {
+            Ok(review) => compact(&review),
+            Err(message) => Outcome::refuse(message),
+        })
+    })
+}
+
+/// Whether the controller answers this call as it stands: a picture is the
+/// app's until the controller cuts pictures.
+pub(super) fn takes(tool: &str, args: &J) -> bool {
+    !(tool == "aoe.now" && get(args, "picture").is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,6 +472,13 @@ mod tests {
                 "limit {limit}"
             );
         }
+    }
+    #[test]
+    fn a_picture_stays_with_the_app() {
+        let args = |t: &str| reports::parse(t).unwrap();
+        assert!(!takes("aoe.now", &args(r#"{"picture":"full"}"#)));
+        assert!(takes("aoe.now", &args(r#"{"since":5}"#)));
+        assert!(takes("aoe.match", &args(r#"{"picture":"full"}"#)));
     }
     #[test]
     fn changelog_projects_as_the_app_does() {

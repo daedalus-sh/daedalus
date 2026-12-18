@@ -19,6 +19,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+pub(in crate::service::web) mod mcp;
+
 /// read.ts `HEARD_MS`, ingest.ts `GAMES_KEPT`.
 const HEARD: Duration = Duration::from_secs(30);
 const GAMES_KEPT: usize = 500;

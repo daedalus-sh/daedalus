@@ -1,0 +1,778 @@
+{
+ "tables": {
+  "whole": true,
+  "objects": {
+   "4": "Archer",
+   "7": "7",
+   "12": "Barracks",
+   "13": "Fishing Ship",
+   "70": "House",
+   "83": "Villager",
+   "86": "Stable",
+   "87": "Archery Range",
+   "109": "Town Center"
+  },
+  "techs": {
+   "22": "Loom",
+   "101": "Feudal Age",
+   "102": "Castle Age",
+   "103": "Imperial Age"
+  },
+  "civs": {
+   "1": "Britons",
+   "2": "Franks",
+   "3": "Mayans"
+  },
+  "maps": {
+   "9": "Arabia",
+   "29": "Arena"
+  },
+  "terrain": {},
+  "unit": {
+   "1790": [
+    "Shrivamsha Rider",
+    60,
+    0,
+    0,
+    0,
+    12
+   ]
+  },
+  "building": {},
+  "tech": {
+   "101": [
+    null,
+    0,
+    0,
+    0,
+    0,
+    130
+   ],
+   "102": [
+    null,
+    800,
+    0,
+    200,
+    0,
+    157
+   ],
+   "103": [
+    null,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "taught": [
+  [
+   "unit 1791",
+   "Taught Unit"
+  ],
+  [
+   "civ 99",
+   "Taught Civ"
+  ]
+ ],
+ "games": {
+  "team": {
+   "lobby": {
+    "gameId": "x",
+    "owner": 1,
+    "startedAt": 1765000000,
+    "version": "101.103",
+    "build": 166000,
+    "players": [
+     {
+      "player_number": 1,
+      "name": "Me",
+      "civ_id": 1,
+      "color_id": 1,
+      "player_type": 2,
+      "resolved_team_id": 2
+     },
+     {
+      "player_number": 2,
+      "name": "Ally",
+      "civ_id": 2,
+      "color_id": 2,
+      "player_type": 2,
+      "resolved_team_id": 2
+     },
+     {
+      "player_number": 3,
+      "name": "Rival",
+      "civ_id": 2,
+      "color_id": 3,
+      "player_type": 2,
+      "resolved_team_id": 3
+     },
+     {
+      "player_number": 4,
+      "name": "Foe",
+      "civ_id": 99,
+      "color_id": 4,
+      "player_type": 2,
+      "resolved_team_id": 3
+     }
+    ],
+    "settings": {
+     "resolved_map_id": 9
+    },
+    "map": {
+     "width": 120,
+     "height": 120
+    }
+   },
+   "ops": [
+    {
+     "i": 0,
+     "t": 1000,
+     "k": "queue",
+     "p": 1,
+     "unit": 83,
+     "amount": 3
+    },
+    {
+     "i": 1,
+     "t": 60000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 300,
+       "objects": 10
+      }
+     ]
+    },
+    {
+     "i": 2,
+     "t": 100000,
+     "k": "research",
+     "p": 4,
+     "tech": 101
+    },
+    {
+     "i": 3,
+     "t": 100000,
+     "k": "build",
+     "p": 3,
+     "building": 87,
+     "x": 5,
+     "y": 5
+    },
+    {
+     "i": 4,
+     "t": 200000,
+     "k": "research",
+     "p": 3,
+     "tech": 101
+    },
+    {
+     "i": 5,
+     "t": 230000,
+     "k": "chat",
+     "text": "<player_id,4,0> advanced to the Feudal Age"
+    },
+    {
+     "i": 6,
+     "t": 270000,
+     "k": "research",
+     "p": 1,
+     "tech": 101
+    },
+    {
+     "i": 7,
+     "t": 300000,
+     "k": "research",
+     "p": 4,
+     "tech": 102
+    },
+    {
+     "i": 8,
+     "t": 300000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 900,
+       "objects": 40
+      },
+      {
+       "p": 3,
+       "resources": 100,
+       "objects": 50
+      }
+     ]
+    },
+    {
+     "i": 9,
+     "t": 330000,
+     "k": "chat",
+     "text": "<player_id,3,0> advanced to the Feudal Age"
+    },
+    {
+     "i": 10,
+     "t": 400000,
+     "k": "chat",
+     "text": "<player_id,1,0> advanced to the Feudal Age"
+    },
+    {
+     "i": 11,
+     "t": 460000,
+     "k": "chat",
+     "text": "<player_id,4,0>  ha alcanzado la Edad de los Castillos"
+    },
+    {
+     "i": 12,
+     "t": 500000,
+     "k": "chat",
+     "text": "--Villager Created--"
+    },
+    {
+     "i": 13,
+     "t": 600000,
+     "k": "queue",
+     "p": 3,
+     "unit": 4,
+     "amount": 12
+    },
+    {
+     "i": 14,
+     "t": 600500,
+     "k": "queue",
+     "p": 3,
+     "unit": 13
+    },
+    {
+     "i": 15,
+     "t": 600000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 2500.75,
+       "objects": 120
+      },
+      {
+       "p": 3,
+       "resources": 1500,
+       "objects": 90
+      }
+     ]
+    },
+    {
+     "i": 16,
+     "t": 620000,
+     "k": "build",
+     "p": 3,
+     "building": 86,
+     "x": 1,
+     "y": 2
+    },
+    {
+     "i": 17,
+     "t": 621000,
+     "k": "build",
+     "p": 3,
+     "building": 70,
+     "x": 3,
+     "y": 2
+    },
+    {
+     "i": 18,
+     "t": 622000,
+     "k": "build",
+     "p": 3,
+     "building": 70,
+     "x": 4,
+     "y": 2
+    },
+    {
+     "i": 19,
+     "t": 640000,
+     "k": "chat",
+     "text": "--House Built--"
+    },
+    {
+     "i": 20,
+     "t": 641000,
+     "k": "chat",
+     "text": "--House Built--"
+    },
+    {
+     "i": 21,
+     "t": 645000,
+     "k": "chat",
+     "text": "--Loom Research Complete--"
+    },
+    {
+     "i": 22,
+     "t": 650000,
+     "k": "queue",
+     "p": 1,
+     "unit": 4,
+     "amount": 2
+    },
+    {
+     "i": 23,
+     "t": 650000,
+     "k": "research",
+     "p": 3,
+     "tech": 102
+    },
+    {
+     "i": 24,
+     "t": 655000,
+     "k": "queue",
+     "p": 4,
+     "unit": 1790,
+     "amount": 2
+    },
+    {
+     "i": 25,
+     "t": 656000,
+     "k": "queue",
+     "p": 4,
+     "unit": 1791
+    },
+    {
+     "i": 26,
+     "t": 657000,
+     "k": "queue",
+     "p": 4,
+     "unit": 7,
+     "amount": 4
+    },
+    {
+     "i": 27,
+     "t": 658000,
+     "k": "queue",
+     "p": 4
+    },
+    {
+     "i": 28,
+     "t": 660000,
+     "k": "chat",
+     "text": "--Something else--"
+    },
+    {
+     "i": 29,
+     "t": 661000,
+     "k": "chat",
+     "text": "--Something else--"
+    },
+    {
+     "i": 30,
+     "t": 680000,
+     "k": "chat",
+     "text": "--Your units are being attacked by Player 3!--"
+    },
+    {
+     "i": 31,
+     "t": 690000,
+     "k": "queue",
+     "p": 1,
+     "unit": 83
+    },
+    {
+     "i": 32,
+     "t": 690000,
+     "k": "research",
+     "p": 4,
+     "tech": 103
+    },
+    {
+     "i": 33,
+     "t": 690500,
+     "k": "chat",
+     "text": "@#4<player_id,4,0>: gl <player_id,2,0>"
+    },
+    {
+     "i": 34,
+     "t": 700000,
+     "k": "view",
+     "p": 1
+    }
+   ]
+  },
+  "duel": {
+   "lobby": {
+    "gameId": "x",
+    "owner": 1,
+    "startedAt": 1765000000,
+    "version": "101.103",
+    "build": 166000,
+    "players": [
+     {
+      "player_number": 1,
+      "name": "Me",
+      "civ_id": 3,
+      "color_id": 1,
+      "player_type": 2
+     },
+     {
+      "player_number": 2,
+      "name": "Opp",
+      "civ_id": 1,
+      "color_id": 2,
+      "player_type": 2
+     }
+    ],
+    "settings": {
+     "resolved_map_id": 29
+    },
+    "map": {
+     "width": 120,
+     "height": 120
+    }
+   },
+   "ops": [
+    {
+     "i": 0,
+     "t": 2000,
+     "k": "queue",
+     "p": 1,
+     "unit": 83,
+     "amount": 4
+    },
+    {
+     "i": 1,
+     "t": 3000,
+     "k": "build",
+     "p": 1,
+     "building": 70,
+     "x": 1,
+     "y": 1
+    },
+    {
+     "i": 2,
+     "t": 3500,
+     "k": "build",
+     "p": 1,
+     "building": 70,
+     "x": 2,
+     "y": 1
+    },
+    {
+     "i": 3,
+     "t": 4000,
+     "k": "build",
+     "p": 1,
+     "building": 70,
+     "x": 3,
+     "y": 1
+    },
+    {
+     "i": 4,
+     "t": 5000,
+     "k": "build",
+     "p": 2,
+     "building": 12,
+     "x": 9,
+     "y": 9
+    },
+    {
+     "i": 5,
+     "t": 90000,
+     "k": "research",
+     "p": 1,
+     "tech": 22
+    },
+    {
+     "i": 6,
+     "t": 250000,
+     "k": "research",
+     "p": 1,
+     "tech": 101
+    },
+    {
+     "i": 7,
+     "t": 299000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 200,
+       "objects": 30
+      },
+      {
+       "p": 2,
+       "resources": 150,
+       "objects": 28
+      }
+     ]
+    },
+    {
+     "i": 8,
+     "t": 301000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 250,
+       "objects": 31
+      }
+     ]
+    },
+    {
+     "i": 9,
+     "t": 380000,
+     "k": "chat",
+     "text": "<player_id,1,0> advanced to the Feudal Age"
+    },
+    {
+     "i": 10,
+     "t": 390000,
+     "k": "chat",
+     "text": "--Villager Created--"
+    },
+    {
+     "i": 11,
+     "t": 391000,
+     "k": "chat",
+     "text": "--Villager Created--"
+    },
+    {
+     "i": 12,
+     "t": 392000,
+     "k": "chat",
+     "text": "--Archer Created--"
+    },
+    {
+     "i": 13,
+     "t": 400000,
+     "k": "chat",
+     "text": "--Barracks Built--"
+    },
+    {
+     "i": 14,
+     "t": 410000,
+     "k": "chat",
+     "text": "--Loom Research Complete--"
+    },
+    {
+     "i": 15,
+     "t": 600000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 500,
+       "objects": 60
+      },
+      {
+       "p": 2,
+       "resources": 50,
+       "objects": 40
+      }
+     ]
+    },
+    {
+     "i": 16,
+     "t": 700000,
+     "k": "queue",
+     "p": 1,
+     "unit": 4,
+     "amount": 5
+    },
+    {
+     "i": 17,
+     "t": 900000,
+     "k": "research",
+     "p": 1,
+     "tech": 102
+    },
+    {
+     "i": 18,
+     "t": 1000000,
+     "k": "resign",
+     "p": 2
+    },
+    {
+     "i": 19,
+     "t": 1000500,
+     "k": "end",
+     "leaderboards": []
+    }
+   ]
+  },
+  "watched": {
+   "lobby": {
+    "gameId": "x",
+    "owner": 7,
+    "startedAt": 1765000000,
+    "version": "101.103",
+    "build": 166000,
+    "players": [
+     {
+      "player_number": 1,
+      "name": "A",
+      "civ_id": 1,
+      "color_id": 1,
+      "player_type": 2
+     },
+     {
+      "player_number": 2,
+      "name": "B",
+      "civ_id": 2,
+      "color_id": 2,
+      "player_type": 2
+     }
+    ],
+    "settings": {
+     "resolved_map_id": "9"
+    },
+    "map": {
+     "width": 120,
+     "height": 120
+    }
+   },
+   "ops": [
+    {
+     "i": 0,
+     "t": 5000,
+     "k": "queue",
+     "p": 1,
+     "unit": 83
+    },
+    {
+     "i": 1,
+     "t": 20000,
+     "k": "chat",
+     "text": "hello"
+    },
+    {
+     "i": 2,
+     "t": 30000,
+     "k": "resign",
+     "p": 2
+    }
+   ]
+  },
+  "lost": {
+   "lobby": {
+    "gameId": "x",
+    "owner": 1,
+    "startedAt": 1765000000,
+    "version": "101.103",
+    "build": 166000,
+    "players": [
+     {
+      "player_number": 1,
+      "name": "Me",
+      "civ_id": 1,
+      "color_id": 1,
+      "player_type": 2
+     },
+     {
+      "player_number": 2,
+      "name": "Them",
+      "civ_id": 2,
+      "color_id": 2,
+      "player_type": 2
+     }
+    ],
+    "settings": {
+     "resolved_map_id": "29"
+    },
+    "map": {
+     "width": 120,
+     "height": 120
+    }
+   },
+   "ops": [
+    {
+     "i": 0,
+     "t": 310000,
+     "k": "state",
+     "players": [
+      {
+       "p": 1,
+       "resources": 10,
+       "objects": 3
+      }
+     ]
+    },
+    {
+     "i": 1,
+     "t": 320000,
+     "k": "resign",
+     "p": 1
+    }
+   ]
+  }
+ },
+ "cases": [
+  {
+   "kind": "brief",
+   "game": "team",
+   "since": null,
+   "window": 60,
+   "holding": false,
+   "text": "{\"state\":\"in game\",\"clock\":\"11:40\",\"cursor\":700000,\"map\":\"Arabia\",\"alerts\":[\"Under attack by Rival (warned 20 s ago).\",\"No villager created for 200 s: is the Town Center idle?\",\"2,500.75 resources banked in the Feudal Age: spend them.\",\"Rival clicked Castle Age at 10:50: it lands about 13:27.\",\"Rival placed a first Stable at 10:20.\",\"Rival queued 12 military units in the last 3 minutes, you 2.\",\"Foe clicked Imperial Age at 11:30: it lands about 14:40.\",\"Foe is in the Castle Age, you in the Feudal Age.\"],\"me\":{\"name\":\"Me\",\"civ\":\"Britons\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"6:40\"},\"objects\":120,\"resources\":2500.75,\"objectsTwoMinutesAgo\":40,\"villagersQueued\":4,\"militaryQueued\":2,\"queuedLately\":{\"Archer\":2,\"Villager\":1},\"queuedAll\":{\"Villager\":4,\"Archer\":2},\"placed\":{},\"researched\":[\"4:30 Feudal Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"made\":{\"villagersCreated\":1,\"unitsCreated\":{\"Villager\":1},\"buildingsFinished\":{\"House\":2},\"researchFinished\":[\"10:45 Loom\"]}},\"allies\":[{\"name\":\"Ally\",\"civ\":\"Franks\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0}],\"enemies\":[{\"name\":\"Rival\",\"civ\":\"Franks\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"5:30\",\"castle\":\"clicked 10:50, arrives about 13:27\"},\"objects\":90,\"resources\":1500,\"objectsTwoMinutesAgo\":50,\"villagersQueued\":0,\"militaryQueued\":12,\"queuedLately\":{\"Archer\":12,\"Fishing Ship\":1},\"queuedAll\":{\"Archer\":12,\"Fishing Ship\":1},\"placed\":{\"Archery Range\":1,\"Stable\":1,\"House\":2},\"researched\":[\"3:20 Feudal Age\",\"10:50 Castle Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1},{\"name\":\"Foe\",\"civ\":\"Taught Civ\",\"age\":\"Castle Age\",\"ages\":{\"feudal\":\"3:50\",\"castle\":\"7:40\",\"imperial\":\"clicked 11:30, arrives about 14:40\"},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":7,\"queuedLately\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1,\"unit -1\":1},\"queuedAll\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1},\"placed\":{},\"researched\":[\"1:40 Feudal Age\",\"5:00 Castle Age\",\"11:30 Imperial Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1}],\"happened\":[\"10:50 Rival clicks Castle Age\",\"11:20 Rival attacks the recording player\",\"11:30 Foe clicks Imperial Age\",\"10:41 House Built\",\"10:45 Loom Research Complete\",\"11:00 Something else ×2\",\"11:30 chat: Foe: gl Ally\"]}"
+  },
+  {
+   "kind": "brief",
+   "game": "team",
+   "since": 600000,
+   "window": 60,
+   "holding": false,
+   "text": "{\"state\":\"in game\",\"clock\":\"11:40\",\"cursor\":700000,\"map\":\"Arabia\",\"alerts\":[\"Under attack by Rival (warned 20 s ago).\",\"No villager created for 200 s: is the Town Center idle?\",\"2,500.75 resources banked in the Feudal Age: spend them.\",\"Rival clicked Castle Age at 10:50: it lands about 13:27.\",\"Rival placed a first Stable at 10:20.\",\"Rival queued 12 military units in the last 3 minutes, you 2.\",\"Foe clicked Imperial Age at 11:30: it lands about 14:40.\",\"Foe is in the Castle Age, you in the Feudal Age.\"],\"me\":{\"name\":\"Me\",\"civ\":\"Britons\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"6:40\"},\"objects\":120,\"resources\":2500.75,\"objectsTwoMinutesAgo\":40,\"villagersQueued\":4,\"militaryQueued\":2,\"queuedLately\":{\"Archer\":2,\"Villager\":1},\"queuedAll\":{\"Villager\":4,\"Archer\":2},\"placed\":{},\"researched\":[\"4:30 Feudal Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"made\":{\"villagersCreated\":1,\"unitsCreated\":{\"Villager\":1},\"buildingsFinished\":{\"House\":2},\"researchFinished\":[\"10:45 Loom\"]}},\"allies\":[{\"name\":\"Ally\",\"civ\":\"Franks\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0}],\"enemies\":[{\"name\":\"Rival\",\"civ\":\"Franks\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"5:30\",\"castle\":\"clicked 10:50, arrives about 13:27\"},\"objects\":90,\"resources\":1500,\"objectsTwoMinutesAgo\":50,\"villagersQueued\":0,\"militaryQueued\":12,\"queuedLately\":{\"Archer\":12,\"Fishing Ship\":1},\"queuedAll\":{\"Archer\":12,\"Fishing Ship\":1},\"placed\":{\"Archery Range\":1,\"Stable\":1,\"House\":2},\"researched\":[\"3:20 Feudal Age\",\"10:50 Castle Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1},{\"name\":\"Foe\",\"civ\":\"Taught Civ\",\"age\":\"Castle Age\",\"ages\":{\"feudal\":\"3:50\",\"castle\":\"7:40\",\"imperial\":\"clicked 11:30, arrives about 14:40\"},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":7,\"queuedLately\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1,\"unit -1\":1},\"queuedAll\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1},\"placed\":{},\"researched\":[\"1:40 Feudal Age\",\"5:00 Castle Age\",\"11:30 Imperial Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1}],\"happened\":[\"10:50 Rival clicks Castle Age\",\"11:20 Rival attacks the recording player\",\"11:30 Foe clicks Imperial Age\",\"10:40 House Built ×2\",\"10:45 Loom Research Complete\",\"11:00 Something else ×2\",\"11:30 chat: Foe: gl Ally\"]}"
+  },
+  {
+   "kind": "brief",
+   "game": "team",
+   "since": null,
+   "window": 1200,
+   "holding": true,
+   "text": "{\"state\":\"in game\",\"clock\":\"11:40\",\"cursor\":700000,\"map\":\"Arabia\",\"held\":\"A ranked game: the opponents' commands arrive only when it ends, so their side is the game's figures alone.\",\"alerts\":[\"Under attack by Rival (warned 20 s ago).\",\"No villager created for 200 s: is the Town Center idle?\",\"2,500.75 resources banked in the Feudal Age: spend them.\",\"Rival clicked Castle Age at 10:50: it lands about 13:27.\",\"Rival placed a first Stable at 10:20.\",\"Rival queued 12 military units in the last 3 minutes, you 2.\",\"Foe clicked Imperial Age at 11:30: it lands about 14:40.\",\"Foe is in the Castle Age, you in the Feudal Age.\"],\"me\":{\"name\":\"Me\",\"civ\":\"Britons\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"6:40\"},\"objects\":120,\"resources\":2500.75,\"objectsTwoMinutesAgo\":40,\"villagersQueued\":4,\"militaryQueued\":2,\"queuedLately\":{\"Archer\":2,\"Villager\":1},\"queuedAll\":{\"Villager\":4,\"Archer\":2},\"placed\":{},\"researched\":[\"4:30 Feudal Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"made\":{\"villagersCreated\":1,\"unitsCreated\":{\"Villager\":1},\"buildingsFinished\":{\"House\":2},\"researchFinished\":[\"10:45 Loom\"]}},\"allies\":[{\"name\":\"Ally\",\"civ\":\"Franks\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0}],\"enemies\":[{\"name\":\"Rival\",\"civ\":\"Franks\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"5:30\",\"castle\":\"clicked 10:50, arrives about 13:27\"},\"objects\":90,\"resources\":1500,\"objectsTwoMinutesAgo\":50,\"villagersQueued\":0,\"militaryQueued\":12,\"queuedLately\":{\"Archer\":12,\"Fishing Ship\":1},\"queuedAll\":{\"Archer\":12,\"Fishing Ship\":1},\"placed\":{\"Archery Range\":1,\"Stable\":1,\"House\":2},\"researched\":[\"3:20 Feudal Age\",\"10:50 Castle Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1},{\"name\":\"Foe\",\"civ\":\"Taught Civ\",\"age\":\"Castle Age\",\"ages\":{\"feudal\":\"3:50\",\"castle\":\"7:40\",\"imperial\":\"clicked 11:30, arrives about 14:40\"},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":7,\"queuedLately\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1,\"unit -1\":1},\"queuedAll\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1},\"placed\":{},\"researched\":[\"1:40 Feudal Age\",\"5:00 Castle Age\",\"11:30 Imperial Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":1}],\"happened\":[\"1:40 Foe clicks Feudal Age\",\"3:20 Rival clicks Feudal Age\",\"3:50 Foe reaches the Feudal Age\",\"4:30 Me clicks Feudal Age\",\"5:00 Foe clicks Castle Age\",\"5:30 Rival reaches the Feudal Age\",\"6:40 Me reaches the Feudal Age\",\"7:40 Foe reaches the Castle Age\",\"10:50 Rival clicks Castle Age\",\"11:20 Rival attacks the recording player\",\"11:30 Foe clicks Imperial Age\",\"8:20 Villager Created\",\"10:40 House Built ×2\",\"10:45 Loom Research Complete\",\"11:00 Something else ×2\",\"11:30 chat: Foe: gl Ally\"]}"
+  },
+  {
+   "kind": "brief",
+   "game": "duel",
+   "since": null,
+   "window": 60,
+   "holding": false,
+   "text": "{\"state\":\"game over\",\"clock\":\"16:40\",\"cursor\":1000500,\"map\":\"Arena\",\"result\":\"win\",\"alerts\":[],\"me\":{\"name\":\"Me\",\"civ\":\"Mayans\",\"age\":\"Feudal Age\",\"ages\":{\"feudal\":\"6:20\",\"castle\":\"clicked 15:00, arrives about 17:37\"},\"objects\":60,\"resources\":500,\"objectsTwoMinutesAgo\":60,\"villagersQueued\":4,\"militaryQueued\":5,\"queuedLately\":{},\"queuedAll\":{\"Archer\":5,\"Villager\":4},\"placed\":{\"House\":3},\"researched\":[\"1:30 Loom\",\"4:10 Feudal Age\",\"15:00 Castle Age\"],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"made\":{\"villagersCreated\":2,\"unitsCreated\":{\"Villager\":2,\"Archer\":1},\"buildingsFinished\":{\"Barracks\":1},\"researchFinished\":[\"6:50 Loom\"]}},\"allies\":[],\"enemies\":[{\"name\":\"Opp\",\"civ\":\"Britons\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":40,\"resources\":50,\"objectsTwoMinutesAgo\":40,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{\"Barracks\":1},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"resigned\":\"16:40\"}],\"happened\":[\"16:40 Opp resigns\"]}"
+  },
+  {
+   "kind": "brief",
+   "game": "watched",
+   "since": null,
+   "window": 60,
+   "holding": false,
+   "text": "{\"state\":\"in game\",\"clock\":\"0:30\",\"cursor\":30000,\"map\":\"map -1\",\"alerts\":[],\"me\":null,\"allies\":[],\"enemies\":[{\"name\":\"A\",\"civ\":\"Britons\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":1,\"militaryQueued\":0,\"queuedLately\":{\"Villager\":1},\"queuedAll\":{\"Villager\":1},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":2},{\"name\":\"B\",\"civ\":\"Franks\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":2,\"resigned\":\"0:30\"}],\"happened\":[\"0:30 B resigns\",\"0:20 chat: hello\"],\"unnamed\":[\"map -1\"]}"
+  },
+  {
+   "kind": "brief",
+   "game": "lost",
+   "since": 0,
+   "window": 10,
+   "holding": false,
+   "text": "{\"state\":\"in game\",\"clock\":\"5:20\",\"cursor\":320000,\"map\":\"map -1\",\"alerts\":[\"No villager created for 320 s: is the Town Center idle?\"],\"me\":{\"name\":\"Me\",\"civ\":\"Britons\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":3,\"resources\":10,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0,\"resigned\":\"5:20\",\"made\":{\"villagersCreated\":0,\"unitsCreated\":{},\"buildingsFinished\":{},\"researchFinished\":[]}},\"allies\":[],\"enemies\":[{\"name\":\"Them\",\"civ\":\"Franks\",\"age\":\"Dark Age\",\"ages\":{},\"objects\":null,\"resources\":null,\"objectsTwoMinutesAgo\":null,\"villagersQueued\":0,\"militaryQueued\":0,\"queuedLately\":{},\"queuedAll\":{},\"placed\":{},\"researched\":[],\"market\":{\"bought\":{},\"sold\":{}},\"apm\":0}],\"happened\":[\"5:20 Me resigns\"],\"unnamed\":[\"map -1\"]}"
+  },
+  {
+   "kind": "review",
+   "game": "team",
+   "text": "{\"map\":\"Arabia\",\"length\":\"11:40\",\"result\":null,\"players\":[{\"name\":\"Me\",\"civ\":\"Britons\",\"me\":true,\"ages\":{\"feudal\":\"6:40\"},\"villagersQueued\":4,\"militaryQueued\":2,\"queued\":{\"Villager\":4,\"Archer\":2},\"placed\":{},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[\"4:30 Feudal Age\"],\"economy\":{\"5:00\":{\"objects\":40,\"resources\":900},\"10:00\":{\"objects\":120,\"resources\":2500.75}}},{\"name\":\"Ally\",\"civ\":\"Franks\",\"me\":false,\"ages\":{},\"villagersQueued\":0,\"militaryQueued\":0,\"queued\":{},\"placed\":{},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[],\"economy\":{\"5:00\":null,\"10:00\":null}},{\"name\":\"Rival\",\"civ\":\"Franks\",\"me\":false,\"ages\":{\"feudal\":\"5:30\",\"castle\":\"clicked 10:50, arrives about 13:27\"},\"villagersQueued\":0,\"militaryQueued\":12,\"queued\":{\"Archer\":12,\"Fishing Ship\":1},\"placed\":{\"Archery Range\":1,\"Stable\":1,\"House\":2},\"apm\":1,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[\"1:40 Archery Range\",\"3:20 Feudal Age\",\"10:20 Stable\",\"10:21 House ×2\",\"10:50 Castle Age\"],\"economy\":{\"5:00\":{\"objects\":50,\"resources\":100},\"10:00\":{\"objects\":90,\"resources\":1500}}},{\"name\":\"Foe\",\"civ\":\"Taught Civ\",\"me\":false,\"ages\":{\"feudal\":\"3:50\",\"castle\":\"7:40\",\"imperial\":\"clicked 11:30, arrives about 14:40\"},\"villagersQueued\":0,\"militaryQueued\":7,\"queued\":{\"7\":4,\"Shrivamsha Rider\":2,\"Taught Unit\":1},\"placed\":{},\"apm\":1,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[\"1:40 Feudal Age\",\"5:00 Castle Age\",\"11:30 Imperial Age\"],\"economy\":{\"5:00\":null,\"10:00\":null}}],\"made\":{\"villagersCreated\":1,\"unitsCreated\":{\"Villager\":1},\"buildingsFinished\":{\"House\":2},\"researchFinished\":[\"10:45 Loom\"]},\"events\":[\"1:40 Foe clicks Feudal Age\",\"3:20 Rival clicks Feudal Age\",\"3:50 Foe reaches the Feudal Age\",\"4:30 Me clicks Feudal Age\",\"5:00 Foe clicks Castle Age\",\"5:30 Rival reaches the Feudal Age\",\"6:40 Me reaches the Feudal Age\",\"7:40 Foe reaches the Castle Age\",\"10:50 Rival clicks Castle Age\",\"11:20 Rival attacks the recording player\",\"11:30 Foe clicks Imperial Age\"]}"
+  },
+  {
+   "kind": "review",
+   "game": "duel",
+   "text": "{\"map\":\"Arena\",\"length\":\"16:40\",\"result\":\"win\",\"players\":[{\"name\":\"Me\",\"civ\":\"Mayans\",\"me\":true,\"ages\":{\"feudal\":\"6:20\",\"castle\":\"clicked 15:00, arrives about 17:37\"},\"villagersQueued\":4,\"militaryQueued\":5,\"queued\":{\"Archer\":5,\"Villager\":4},\"placed\":{\"House\":3},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[\"0:03 House ×3\",\"1:30 Loom\",\"4:10 Feudal Age\",\"15:00 Castle Age\"],\"economy\":{\"5:00\":{\"objects\":30,\"resources\":200},\"10:00\":{\"objects\":60,\"resources\":500},\"15:00\":{\"objects\":60,\"resources\":500}}},{\"name\":\"Opp\",\"civ\":\"Britons\",\"me\":false,\"ages\":{},\"resigned\":\"16:40\",\"villagersQueued\":0,\"militaryQueued\":0,\"queued\":{},\"placed\":{\"Barracks\":1},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[\"0:05 Barracks\"],\"economy\":{\"5:00\":{\"objects\":28,\"resources\":150},\"10:00\":{\"objects\":40,\"resources\":50},\"15:00\":{\"objects\":40,\"resources\":50}}}],\"made\":{\"villagersCreated\":2,\"unitsCreated\":{\"Villager\":2,\"Archer\":1},\"buildingsFinished\":{\"Barracks\":1},\"researchFinished\":[\"6:50 Loom\"]},\"events\":[\"4:10 Me clicks Feudal Age\",\"6:20 Me reaches the Feudal Age\",\"15:00 Me clicks Castle Age\",\"16:40 Opp resigns\"]}"
+  },
+  {
+   "kind": "review",
+   "game": "watched",
+   "text": "{\"map\":\"Arabia\",\"length\":\"0:30\",\"unnamed\":[\"map -1\"],\"result\":null,\"players\":[{\"name\":\"A\",\"civ\":\"Britons\",\"me\":false,\"ages\":{},\"villagersQueued\":1,\"militaryQueued\":0,\"queued\":{\"Villager\":1},\"placed\":{},\"apm\":2,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[],\"economy\":{}},{\"name\":\"B\",\"civ\":\"Franks\",\"me\":false,\"ages\":{},\"resigned\":\"0:30\",\"villagersQueued\":0,\"militaryQueued\":0,\"queued\":{},\"placed\":{},\"apm\":2,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[],\"economy\":{}}],\"made\":{\"villagersCreated\":0,\"unitsCreated\":{},\"buildingsFinished\":{},\"researchFinished\":[]},\"events\":[\"0:30 B resigns\"]}"
+  },
+  {
+   "kind": "review",
+   "game": "lost",
+   "text": "{\"map\":\"Arena\",\"length\":\"5:20\",\"unnamed\":[\"map -1\"],\"result\":\"loss\",\"players\":[{\"name\":\"Me\",\"civ\":\"Britons\",\"me\":true,\"ages\":{},\"resigned\":\"5:20\",\"villagersQueued\":0,\"militaryQueued\":0,\"queued\":{},\"placed\":{},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[],\"economy\":{\"5:00\":null}},{\"name\":\"Them\",\"civ\":\"Franks\",\"me\":false,\"ages\":{},\"villagersQueued\":0,\"militaryQueued\":0,\"queued\":{},\"placed\":{},\"apm\":0,\"market\":{\"bought\":{},\"sold\":{}},\"buildOrder\":[],\"economy\":{\"5:00\":null}}],\"made\":{\"villagersCreated\":0,\"unitsCreated\":{},\"buildingsFinished\":{},\"researchFinished\":[]},\"events\":[\"5:20 Me resigns\"]}"
+  }
+ ]
+}
