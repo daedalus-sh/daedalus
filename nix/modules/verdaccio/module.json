@@ -7,6 +7,9 @@
   "provides": {
     "package-mirror": "verdaccio"
   },
+  "reads": {
+    "stats": {"operation": "registry.packages.verdaccio.v1", "binding": "web:verdaccio", "path": "/-/cached-packages/stats", "fields": ["published", "cached", "versions", "withTarball", "multiVersion", "reachable"]}
+  },
   "faces": {"pages": {
     "verdaccio": {"category": "system", "order": 130, "view": "generic"}
   }}

@@ -867,7 +867,126 @@ pub(in super::super) const SPECS: &[Spec] = &[
         moves: &[("/gateway/key/lastActiveAgo", 60.0)],
         fill: |data, path| Box::pin(hermes_gateway(data, path)),
     },
+    // System › Registry: zot's catalog and Verdaccio's package counts (6.1.4);
+    // their versions and gaps are `registry.{images,packages}.version`.
+    Spec {
+        id: "registry.images.catalog",
+        module: "registry",
+        tab: "images",
+        tag: "REGISTRY_CATALOG",
+        fields: &["/repositories", "/cachedRepos", "/reachable"],
+        source: "modules",
+        moves: &[],
+        fill: |data, path| Box::pin(fields(data, path, Read::Images, "", IMAGES, None)),
+    },
+    Spec {
+        id: "registry.packages.stats",
+        module: "registry",
+        tab: "packages",
+        tag: "REGISTRY_STATS",
+        fields: &[
+            "/published",
+            "/cached",
+            "/versions",
+            "/withTarball",
+            "/multiVersion",
+            "/reachable",
+        ],
+        source: "modules",
+        // A build can cache a package between the reads.
+        moves: &[
+            ("/cached", 3.0),
+            ("/versions", 10.0),
+            ("/withTarball", 10.0),
+            ("/multiVersion", 3.0),
+        ],
+        fill: |data, path| Box::pin(fields(data, path, Read::Packages, "", PACKAGES, None)),
+    },
+    // Media › Wanted's Sonarr and Radarr, and Media › Indexer's Prowlarr
+    // (6.1.5). Their release gaps are the feeds' inputs.
+    Spec {
+        id: "media.wanted.sonarr",
+        module: "media",
+        tab: "wanted",
+        tag: "WANTED_SONARR",
+        fields: ARR_SONARR,
+        source: "modules",
+        moves: &[
+            ("/sonarr/counts", 2.0),
+            ("/sonarr/queue", 5.0),
+            ("/sonarr/disk", 1e9),
+        ],
+        fill: |data, path| Box::pin(arr(data, path, Read::Sonarr, "/sonarr")),
+    },
+    Spec {
+        id: "media.wanted.radarr",
+        module: "media",
+        tab: "wanted",
+        tag: "WANTED_RADARR",
+        fields: ARR_RADARR,
+        source: "modules",
+        moves: &[
+            ("/radarr/counts", 2.0),
+            ("/radarr/queue", 5.0),
+            ("/radarr/disk", 1e9),
+        ],
+        fill: |data, path| Box::pin(arr(data, path, Read::Radarr, "/radarr")),
+    },
+    Spec {
+        id: "media.indexer.prowlarr",
+        module: "media",
+        tab: "indexer",
+        tag: "INDEXER_PROWLARR",
+        fields: &["/version", "/health", "/counts", "/indexers"],
+        source: "modules",
+        // Query and grab counts run on between the reads.
+        moves: &[("/indexers", 5.0)],
+        fill: |data, path| Box::pin(fields(data, path, Read::Indexer, "", PROWLARR, None)),
+    },
 ];
+
+const IMAGES: &[&str] = &["repositories", "cachedRepos", "reachable"];
+const PACKAGES: &[&str] = &[
+    "published",
+    "cached",
+    "versions",
+    "withTarball",
+    "multiVersion",
+    "reachable",
+];
+const PROWLARR: &[&str] = &["version", "health", "counts", "indexers"];
+const ARR: &[&str] = &[
+    "app", "version", "health", "counts", "queue", "upcoming", "history", "disk",
+];
+const ARR_SONARR: &[&str] = &[
+    "/sonarr/app",
+    "/sonarr/version",
+    "/sonarr/health",
+    "/sonarr/counts",
+    "/sonarr/queue",
+    "/sonarr/upcoming",
+    "/sonarr/history",
+    "/sonarr/disk",
+];
+const ARR_RADARR: &[&str] = &[
+    "/radarr/app",
+    "/radarr/version",
+    "/radarr/health",
+    "/radarr/counts",
+    "/radarr/queue",
+    "/radarr/upcoming",
+    "/radarr/history",
+    "/radarr/disk",
+];
+
+/// One *arr's section of Media › Wanted (`loadArr`), all but its gap. The
+/// app writes no section for an *arr it does not load, and none is made.
+async fn arr(data: &mut Value, socket: &Path, read: Read, at: &str) -> Result<()> {
+    if !data.pointer(at).is_some_and(Value::is_object) {
+        return Ok(());
+    }
+    fields(data, socket, read, at, ARR, None).await
+}
 
 #[cfg(test)]
 mod tests {

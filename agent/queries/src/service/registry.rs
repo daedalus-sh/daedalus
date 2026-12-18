@@ -147,6 +147,9 @@ reads! {
     "health.pantry.grocy.v1" Web "/api/chores" [] ["chores"];
     "health.pantry.grocy.v1" Web "/api/tasks" [] ["tasks"];
     "health.record.rag.v1" Web "/health" [] ["health"];
+    // System (6.1.4)
+    "registry.images.zot.v1" Web "/v2/_catalog" [] ["repositories","cachedRepos","reachable"];
+    "registry.packages.verdaccio.v1" Web "/-/cached-packages/stats" [] ["published","cached","versions","withTarball","multiVersion","reachable"];
 }
 
 /// The adapters, each a reviewed handshake with a fixed shape. A login is

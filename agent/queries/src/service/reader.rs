@@ -11,7 +11,9 @@
 //! milliseconds, and the box's UTC offset): the projections that count days
 //! read the box's day from them. Nothing else crosses: no path, no host, no
 //! argument.
-use super::{ai, downloads, gateway, home, library, open_webui, pantry, seerr};
+use super::{
+    ai, downloads, gateway, home, indexer, library, open_webui, pantry, registries, seerr, wanted,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -50,6 +52,13 @@ pub enum Service {
     /// The AI gateway again, with the Hermes Agent tab's own read-only key:
     /// one binding per key, as each tab has its own.
     LitellmHermes,
+    /// zot, the box's image registry: its catalog is anonymous.
+    Registry,
+    /// The npm mirror: its cached-packages stats are anonymous.
+    Verdaccio,
+    Sonarr,
+    Radarr,
+    Prowlarr,
 }
 
 /// How a service takes its credential: the one header the reader sends
@@ -78,7 +87,7 @@ pub enum Auth {
 /// The one write a read makes: qBittorrent's login, which answers a cookie.
 pub const SESSION_LOGIN: &str = "/api/v2/auth/login";
 
-pub const SERVICES: [Service; 19] = [
+pub const SERVICES: [Service; 24] = [
     Service::Grocy,
     Service::StirlingPdf,
     Service::Metube,
@@ -98,6 +107,11 @@ pub const SERVICES: [Service; 19] = [
     Service::Qbittorrent,
     Service::Litellm,
     Service::LitellmHermes,
+    Service::Registry,
+    Service::Verdaccio,
+    Service::Sonarr,
+    Service::Radarr,
+    Service::Prowlarr,
 ];
 
 impl Service {
@@ -122,6 +136,11 @@ impl Service {
             Self::Qbittorrent => "qbittorrent",
             Self::Litellm => "litellm",
             Self::LitellmHermes => "litellm-hermes",
+            Self::Registry => "registry",
+            Self::Verdaccio => "verdaccio",
+            Self::Sonarr => "sonarr",
+            Self::Radarr => "radarr",
+            Self::Prowlarr => "prowlarr",
         }
     }
     pub fn parse(id: &str) -> Option<Self> {
@@ -131,7 +150,12 @@ impl Service {
     pub const fn auth(self) -> Auth {
         match self {
             Self::Grocy => Auth::Header("grocy-api-key"),
-            Self::Immich | Self::Bazarr | Self::Seerr => Auth::Header("x-api-key"),
+            Self::Immich
+            | Self::Bazarr
+            | Self::Seerr
+            | Self::Sonarr
+            | Self::Radarr
+            | Self::Prowlarr => Auth::Header("x-api-key"),
             Self::N8n => Auth::Header("x-n8n-api-key"),
             Self::OpenWebui | Self::HomeAssistant | Self::Litellm | Self::LitellmHermes => {
                 Auth::Bearer
@@ -145,7 +169,9 @@ impl Service {
             | Self::GetbasedRag
             | Self::Subgen
             | Self::Nzbget
-            | Self::Shelfmark => Auth::None,
+            | Self::Shelfmark
+            | Self::Registry
+            | Self::Verdaccio => Auth::None,
         }
     }
 }
@@ -212,9 +238,21 @@ pub enum Read {
     /// AI › Hermes Agent: its row of the gateway's ledger and its key's
     /// policy (`ai/data/hermes-agent.ts`).
     HermesAgent,
+    /// System › Registry › Images: zot's catalog (`lib/apps/registries.ts`,
+    /// loadImages).
+    Images,
+    /// System › Registry › Packages: Verdaccio's cached-packages stats
+    /// (`lib/apps/registries.ts`, loadPackages).
+    Packages,
+    /// Media › Wanted: Sonarr (`media/data/wanted.ts`, loadArr).
+    Sonarr,
+    /// Media › Wanted: Radarr (`media/data/wanted.ts`, loadArr).
+    Radarr,
+    /// Media › Indexer: Prowlarr (`media/data/indexer.ts`, loadProwlarr).
+    Indexer,
 }
 
-pub const READS: [Read; 18] = [
+pub const READS: [Read; 23] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -233,6 +271,11 @@ pub const READS: [Read; 18] = [
     Read::Qbittorrent,
     Read::Gateway,
     Read::HermesAgent,
+    Read::Images,
+    Read::Packages,
+    Read::Sonarr,
+    Read::Radarr,
+    Read::Indexer,
 ];
 
 const GROCY: &str = "health.pantry.grocy.v1";
@@ -356,6 +399,59 @@ const HERMES: [Get; 2] = [
 ];
 /// The days the ledger is asked for, the last one the box's today.
 const LEDGER_DAYS: i64 = 14;
+const IMAGES: [Get; 1] = [get(
+    Service::Registry,
+    "registry.images.zot.v1",
+    "/v2/_catalog",
+)];
+const PACKAGES: [Get; 1] = [get(
+    Service::Verdaccio,
+    "registry.packages.verdaccio.v1",
+    "/-/cached-packages/stats",
+)];
+const ARR_OP: &str = "media.wanted.arr.v1";
+/// The library list, by kind (`series`, `movie`): a typed input.
+const ARR_ITEMS: &str = "/api/v3/{items}";
+/// What is coming, over the box's next fortnight (`calls`).
+const ARR_CALENDAR: &str = "/api/v3/calendar?start={start}&end={end}&includeSeries=true";
+/// The days ahead the calendar is asked for (Node's `CALENDAR_DAYS`).
+const ARR_DAYS: i64 = 14;
+/// An *arr's fixed GETs; `calls` puts the library and the calendar between
+/// them, in the order the projection takes the replies.
+const fn arr(service: Service) -> [Get; 6] {
+    [
+        get(service, ARR_OP, "/api/v3/system/status"),
+        get(service, ARR_OP, "/api/v3/health"),
+        get(service, ARR_OP, "/api/v3/wanted/missing?pageSize=1"),
+        get(
+            service,
+            ARR_OP,
+            "/api/v3/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true",
+        ),
+        get(
+            service,
+            ARR_OP,
+            "/api/v3/history?pageSize=12&sortKey=date&sortDirection=descending",
+        ),
+        get(service, ARR_OP, "/api/v3/diskspace"),
+    ]
+}
+const SONARR: [Get; 6] = arr(Service::Sonarr);
+const RADARR: [Get; 6] = arr(Service::Radarr);
+const PROWLARR_OP: &str = "media.indexer.prowlarr.v1";
+const INDEXER: [Get; 4] = [
+    get(Service::Prowlarr, PROWLARR_OP, "/api/v1/system/status"),
+    get(Service::Prowlarr, PROWLARR_OP, "/api/v1/health"),
+    get(Service::Prowlarr, PROWLARR_OP, "/api/v1/indexerstats"),
+    get(Service::Prowlarr, PROWLARR_OP, "/api/v1/indexer"),
+];
+/// The library paths a disk row may name: `/data` and the box's TV root
+/// (`DAEDALUS_STORAGE_TV`, the reader's environment), as Node's loader keeps.
+fn library_paths() -> Vec<String> {
+    let mut paths = vec!["/data".to_owned()];
+    paths.extend(std::env::var("DAEDALUS_STORAGE_TV").ok());
+    paths
+}
 
 impl Service {
     /// How much of an answer the reader keeps when it keeps only its head:
@@ -446,6 +542,20 @@ impl Read {
             Self::Qbittorrent => &QBITTORRENT,
             Self::Gateway => &GATEWAY,
             Self::HermesAgent => &HERMES,
+            Self::Images => &IMAGES,
+            Self::Packages => &PACKAGES,
+            Self::Sonarr => &SONARR,
+            Self::Radarr => &RADARR,
+            Self::Indexer => &INDEXER,
+        }
+    }
+
+    /// An *arr read: its app's name and its library's path segment.
+    const fn arr(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Sonarr => Some(("sonarr", "series")),
+            Self::Radarr => Some(("radarr", "movie")),
+            _ => None,
         }
     }
 
@@ -461,6 +571,31 @@ impl Read {
         };
         let day =
             |back: i64| super::clock::local_day(request.now - back * 86_400_000, request.offset);
+        if let Some((_, items)) = self.arr() {
+            // status, health, the library, wanted, queue, the calendar from
+            // the box's today to a fortnight on, history, disk.
+            let g = self.gets();
+            let call = |path: String| Call {
+                service: g[0].service,
+                operation: ARR_OP,
+                path,
+            };
+            let fixed = |i: usize| call(g[i].path.to_owned());
+            return vec![
+                fixed(0),
+                fixed(1),
+                call(ARR_ITEMS.replace("{items}", items)),
+                fixed(2),
+                fixed(3),
+                call(
+                    ARR_CALENDAR
+                        .replace("{start}", &day(0))
+                        .replace("{end}", &day(-ARR_DAYS)),
+                ),
+                fixed(4),
+                fixed(5),
+            ];
+        }
         ledger
             .map(|service| Call {
                 service,
@@ -579,6 +714,15 @@ impl Read {
             ),
             Self::Gateway => gateway::litellm(request.now, request.offset, r(0), r(1), r(2)),
             Self::HermesAgent => gateway::hermes(request.now, request.offset, r(0), r(1), r(2)),
+            Self::Images => registries::zot(r(0)),
+            Self::Packages => registries::verdaccio(r(0)),
+            Self::Sonarr | Self::Radarr => {
+                let paths = library_paths();
+                let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+                let app = self.arr().map_or("", |(app, _)| app);
+                wanted::project(app, request.now, std::array::from_fn(r), &paths)
+            }
+            Self::Indexer => indexer::project(r(0), r(1), r(2), r(3)),
         };
         let reply = projected.unwrap_or(Value::Null);
         match serde_json::to_vec(&reply) {
@@ -728,6 +872,66 @@ mod tests {
         assert_eq!(Service::Litellm.head(OPENAPI), Some(gateway::OPENAPI_HEAD));
         assert_eq!(Service::Litellm.head(KEY_LIST), None);
         assert_eq!(Service::Grocy.head(OPENAPI), None);
+    }
+
+    /// An *arr read asks its library by kind and the box's next fortnight,
+    /// each at its registered path, in the order the projection takes them.
+    #[test]
+    fn an_arr_asks_its_library_and_the_boxs_fortnight() {
+        // 02:00 UTC on 2024-03-01: still the 29th at UTC−3.
+        let request = Request {
+            read: Read::Sonarr,
+            now: 1_709_258_400_000,
+            offset: -3 * 3600,
+        };
+        for (read, items) in [(Read::Sonarr, "series"), (Read::Radarr, "movie")] {
+            let calls = read.calls(&request);
+            assert_eq!(calls.len(), 8);
+            assert_eq!(calls[2].path, format!("/api/v3/{items}"));
+            assert_eq!(
+                calls[5].path,
+                "/api/v3/calendar?start=2024-02-29&end=2024-03-14&includeSeries=true"
+            );
+            for (c, template) in [(2, ARR_ITEMS), (5, ARR_CALENDAR)] {
+                assert!(REGISTERED
+                    .iter()
+                    .any(|r| r.operation == calls[c].operation && r.path == template));
+            }
+            assert!(calls.iter().all(|c| c.service == read.gets()[0].service));
+            let fixed: Vec<&str> = calls
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| ![2, 5].contains(i))
+                .map(|(_, c)| c.path.as_str())
+                .collect();
+            assert_eq!(
+                fixed,
+                read.gets().iter().map(|g| g.path).collect::<Vec<_>>()
+            );
+        }
+        let reply: Value = serde_json::from_slice(&Read::Radarr.project(
+            &request,
+            &[
+                Some(br#"{"version":"5.1.2.3"}"#),
+                Some(b"[]"),
+                Some(br#"[{"monitored":true}]"#),
+                None,
+                None,
+                None,
+                None,
+                Some(br#"[{"path":"/data","freeSpace":1,"totalSpace":2},{"path":"/config"}]"#),
+            ],
+        ))
+        .unwrap();
+        assert_eq!(reply["data"]["app"], "radarr");
+        assert_eq!(reply["data"]["counts"]["monitored"], 1);
+        assert_eq!(reply["data"]["disk"].as_array().unwrap().len(), 1);
+        let indexer: Value = serde_json::from_slice(&Read::Indexer.project(
+            &request,
+            &[Some(br#"{"version":"1.2.3.4"}"#), Some(b"[]"), None, None],
+        ))
+        .unwrap();
+        assert_eq!(indexer["data"]["version"], "1.2.3.4");
     }
 
     #[test]

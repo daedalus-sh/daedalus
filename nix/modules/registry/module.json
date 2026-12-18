@@ -7,6 +7,9 @@
   "provides": {
     "registry": "registry"
   },
+  "reads": {
+    "catalog": {"operation": "registry.images.zot.v1", "binding": "web:registry", "path": "/v2/_catalog", "fields": ["repositories", "cachedRepos", "reachable"]}
+  },
   "faces": {"pages": {
     "zot": {"category": "system", "order": 120, "view": "generic"}
   }}

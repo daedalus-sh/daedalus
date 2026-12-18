@@ -15,8 +15,9 @@
 // usual reason — it is one round trip for a number the box is collecting
 // anyway.
 
+import { controllerInput } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
-import { type VersionGap, versionGap } from '../dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../dashboard/github'
 import { imageVersion, type RunningVersion } from '../dashboard/images'
 import serviceFeeds from '../feeds.json'
 
@@ -69,12 +70,18 @@ type Reads = Pick<Ctx, 'hosts' | 'http' | 'prom'>
 export async function loadImages(ctx: Reads): Promise<ImagesData> {
   const base = ctx.hosts.base
   // Storage, pulls, pushes and the request rates are the controller's to fill
-  // (`registry-images`).
+  // (`registry-images`). The catalog and the version are its too when it
+  // names them (`registry.images.catalog`, `registry.images.version`): then
+  // they read as a failed read gives, and it fills them.
+  const ownCatalog = controllerInput('registry.images.catalog')
+  const ownVersion = controllerInput('registry.images.version')
   const [catalog, info] = await Promise.all([
     // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
     // what lets this work with no credential at all.
-    ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`),
-    ctx.prom.vector('zot_info'),
+    ownCatalog
+      ? Promise.resolve(null)
+      : ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`),
+    ownVersion ? Promise.resolve([]) : ctx.prom.vector('zot_info'),
   ])
 
   const repos = catalog?.repositories ?? []
@@ -96,7 +103,7 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
     requestsPerHour: null,
     errorsPerHour: null,
     version,
-    gap: await versionGap('project-zot/zot', version),
+    gap: ownVersion ? EMPTY_GAP : await versionGap('project-zot/zot', version),
     reachable: catalog !== null,
     url: base('registry'),
   }
@@ -104,23 +111,34 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
 
 export async function loadPackages(ctx: Reads): Promise<PackagesData> {
   const base = ctx.hosts.base
+  const ownStats = controllerInput('registry.packages.stats')
+  const ownVersion = controllerInput('registry.packages.version')
   const [npm, release] = await Promise.all([
     // Served by the cached-packages plugin (nix/modules/verdaccio/assets):
     // verdaccio's own /-/v1/search saturates at that endpoint's 250-result cap
     // and cannot tell a package published here from one pulled off npmjs.
-    ctx.http.getJson<{
-      published?: number
-      cached?: number
-      cachedVersions?: number
-      cachedWithTarball?: number
-      multiVersion?: number
-    }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
+    ownStats
+      ? Promise.resolve(null)
+      : ctx.http.getJson<{
+          published?: number
+          cached?: number
+          cachedVersions?: number
+          cachedWithTarball?: number
+          multiVersion?: number
+        }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
     // The image is built here (mkLocalImage), so the running version is the
     // tag nix pinned rather than anything the container reports.
-    imageVersion('verdaccio').then(async (running) => ({
-      running,
-      gap: await versionGap(serviceFeeds['verdaccio'].repo, running.version),
-    })),
+    // The pin and its gap are the controller's when it names them: then the
+    // unknown version a failed read gives.
+    ownVersion
+      ? Promise.resolve({
+          running: { version: null, source: 'unknown' as const, revision: null },
+          gap: EMPTY_GAP,
+        })
+      : imageVersion('verdaccio').then(async (running) => ({
+          running,
+          gap: await versionGap(serviceFeeds['verdaccio'].repo, running.version),
+        })),
   ])
 
   return {

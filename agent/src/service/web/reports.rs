@@ -419,6 +419,8 @@ pub(super) enum S {
     Settings(&'static [&'static str]),
     /// The schema field: exactly this number, or `expected <words> N, got …`.
     Version(f64, &'static str),
+    /// A decoder that never throws (T3 Code's `update`): anything passes.
+    Any,
 }
 pub(super) fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
     match *shape {
@@ -532,6 +534,7 @@ pub(super) fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
             }
             Ok(J::Obj(out))
         }
+        S::Any => Ok(v.cloned().unwrap_or(J::Null)),
         S::Version(expected, words) => match v {
             Some(J::Num(n)) if *n == expected => Ok(J::Num(expected)),
             _ => Err(fail(
@@ -942,6 +945,218 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+// ── T3 Code's status file ────────────────────────────────────────────────────
+
+/// `t3code.t3_restart_confirm` (`app/src/host/t3code.ts`, `restartConfirm` in
+/// `app/src/lib/dashboard/t3code.ts`): what the Restart confirm says, from the
+/// status file the T3 Code stack's timer writes. The file decodes whole, as
+/// the app's `t3Status` decodes it, or it is no reading.
+pub(super) mod t3 {
+    use super::{date_parse, decode, number, parse, Fallback, ENVELOPE, J, S};
+
+    /// Five missed runs of a two-minute timer (`STALE_MS`).
+    const STALE_MS: f64 = 600_000.0;
+    const OSTR: S = S::Optional(&S::Nullable(&S::Str), Fallback::Null);
+    const ONUM: S = S::Optional(&S::Num, Fallback::Null);
+    const OSTRING: S = S::Optional(&S::Str, Fallback::Empty);
+    const OBOOL: S = S::Optional(&S::Bool, Fallback::False);
+    const THREAD: S = S::Obj(&[
+        ("title", OSTRING),
+        ("project", OSTR),
+        ("status", OSTRING),
+        // `threadState`: any string; an unknown one reads as idle.
+        ("state", OSTRING),
+        ("mode", OSTR),
+        ("model", OSTR),
+        ("updatedAt", OSTR),
+        ("startedAt", OSTR),
+        ("error", OSTR),
+    ]);
+    const STATUS: S = S::Obj(&[
+        ("schemaVersion", S::Version(1.0, "schema version")),
+        ("generatedAt", S::Str),
+        ("reachable", S::Bool),
+        ("reader", OBOOL),
+        ("installedVersion", OSTRING),
+        (
+            "server",
+            S::Optional(
+                &S::Nullable(&S::Obj(&[
+                    ("version", S::Str),
+                    ("environmentId", OSTR),
+                    ("label", OSTR),
+                    ("startedAt", OSTR),
+                ])),
+                Fallback::Null,
+            ),
+        ),
+        (
+            "counts",
+            S::Optional(
+                &S::Obj(&[
+                    ("projects", ONUM),
+                    ("threads", ONUM),
+                    ("archived", ONUM),
+                    ("running", ONUM),
+                    ("waiting", ONUM),
+                    ("failed", ONUM),
+                ]),
+                Fallback::Null,
+            ),
+        ),
+        (
+            "projects",
+            S::Optional(
+                &S::Arr(&S::Obj(&[
+                    ("title", S::Str),
+                    ("workspaceRoot", OSTRING),
+                    ("repository", OSTR),
+                    ("threads", ONUM),
+                ])),
+                Fallback::EmptyList,
+            ),
+        ),
+        ("active", S::Optional(&S::Arr(&THREAD), Fallback::EmptyList)),
+        ("recent", S::Optional(&S::Arr(&THREAD), Fallback::EmptyList)),
+        (
+            "devices",
+            S::Optional(
+                &S::Arr(&S::Obj(&[
+                    ("label", OSTR),
+                    ("deviceType", OSTR),
+                    ("os", OSTR),
+                    ("browser", OSTR),
+                    ("method", OSTRING),
+                    ("subject", OSTRING),
+                    ("connected", OBOOL),
+                    ("issuedAt", OSTR),
+                    ("lastConnectedAt", OSTR),
+                    ("expiresAt", OSTR),
+                    ("fullAccess", OBOOL),
+                ])),
+                Fallback::EmptyList,
+            ),
+        ),
+        ("pendingPairings", ONUM),
+        // `update` never throws: a malformed one is no check, not no reading.
+        ("update", S::Optional(&S::Any, Fallback::Null)),
+    ]);
+
+    /// The document, decoded, or `None` (no file, unparseable, another
+    /// schema, a field of the wrong kind, or `null`), as `readSnapshot`.
+    fn status(bytes: Option<&[u8]>) -> Option<J> {
+        let document = parse(&String::from_utf8_lossy(bytes?))?;
+        let payload = if document.get("daedalusExport").is_some() {
+            decode(&ENVELOPE, Some(&document), "").ok()?;
+            document.get("data").cloned()
+        } else {
+            Some(document)
+        };
+        match decode(&S::Nullable(&STATUS), payload.as_ref(), "").ok()? {
+            J::Null => None,
+            status => Some(status),
+        }
+    }
+
+    /// The confirm's words, at `now` (milliseconds since the epoch).
+    pub(in super::super) fn restart_confirm(bytes: Option<&[u8]>, now: f64) -> String {
+        const UNKNOWN: &str = "How many threads are running is not known right now. Restarting the server ends every one that is, and every open terminal.";
+        let Some(s) = status(bytes) else {
+            return UNKNOWN.into();
+        };
+        let at = match s.get("generatedAt") {
+            Some(J::Str(g)) => String::from_utf16(g).ok().and_then(|g| date_parse(&g)),
+            _ => None,
+        };
+        let stale = at.is_none_or(|at| now - at > STALE_MS);
+        if stale
+            || s.get("reachable") != Some(&J::Bool(true))
+            || s.get("reader") != Some(&J::Bool(true))
+        {
+            return UNKNOWN.into();
+        }
+        let n = |key: &str| match s.get("counts").and_then(|c| c.get(key)) {
+            Some(J::Num(n)) => *n,
+            _ => 0.0,
+        };
+        let (running, waiting) = (n("running"), n("waiting"));
+        if running == 0.0 && waiting == 0.0 {
+            return "No thread is running or waiting right now. Restarting the server still ends every open terminal.".into();
+        }
+        let count = |n: f64| format!("{} thread{}", number(n), if n == 1.0 { "" } else { "s" });
+        let be = |n: f64| if n == 1.0 { "is" } else { "are" };
+        let threads = if running > 0.0 && waiting > 0.0 {
+            format!(
+                "{} {} running and {} {} waiting on an answer",
+                count(running),
+                be(running),
+                number(waiting),
+                be(waiting)
+            )
+        } else if running > 0.0 {
+            format!("{} {} running", count(running), be(running))
+        } else {
+            format!("{} {} waiting on an answer", count(waiting), be(waiting))
+        };
+        let them = if running + waiting == 1.0 {
+            "it"
+        } else {
+            "them"
+        };
+        format!("{threads} right now. Restarting the server ends {them} and every open terminal.")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        const NOW: f64 = 1_765_000_000_000.0;
+        fn doc(extra: &str) -> Vec<u8> {
+            format!(r#"{{"schemaVersion":1,"generatedAt":"2025-12-06T05:46:00Z","reachable":true,"reader":true{extra}}}"#).into_bytes()
+        }
+        #[test]
+        fn the_confirm_counts_as_the_app_does() {
+            let say = |b: &[u8]| restart_confirm(Some(b), NOW);
+            assert!(restart_confirm(None, NOW).starts_with("How many threads"));
+            assert!(say(b"{").starts_with("How many threads"));
+            assert!(say(b"null").starts_with("How many threads"));
+            assert!(say(&doc("")).starts_with("No thread is running"));
+            assert_eq!(
+                say(&doc(r#","counts":{"running":1}"#)),
+                "1 thread is running right now. Restarting the server ends it and every open terminal."
+            );
+            assert_eq!(
+                say(&doc(r#","counts":{"running":2,"waiting":1}"#)),
+                "2 threads are running and 1 is waiting on an answer right now. Restarting the server ends them and every open terminal."
+            );
+            assert_eq!(
+                say(&doc(r#","counts":{"waiting":3}"#)),
+                "3 threads are waiting on an answer right now. Restarting the server ends them and every open terminal."
+            );
+            // A field of the wrong kind anywhere is no reading.
+            assert!(say(&doc(
+                r#","counts":{"running":2},"devices":[{"connected":"yes"}]"#
+            ))
+            .starts_with("How many threads"));
+            // A malformed update is no check, and the reading stands.
+            assert!(say(&doc(r#","counts":{"running":1},"update":7"#)).starts_with("1 thread"));
+            // Not the reader, stale or another schema: unknown.
+            let off = String::from_utf8(doc(r#","counts":{"running":1}"#)).unwrap();
+            assert!(say(off
+                .replace(r#""reader":true"#, r#""reader":false"#)
+                .as_bytes())
+            .starts_with("How many"));
+            assert!(
+                restart_confirm(Some(&doc(r#","counts":{"running":1}"#)), NOW + 3_600_000.0)
+                    .starts_with("How many")
+            );
+            assert!(say(off
+                .replace(r#""schemaVersion":1"#, r#""schemaVersion":2"#)
+                .as_bytes())
+            .starts_with("How many"));
+        }
+    }
 }
 
 #[cfg(test)]

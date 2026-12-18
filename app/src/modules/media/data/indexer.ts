@@ -1,6 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
 import { ARR_TAG } from './shared'
 import type { ArrData } from './wanted'
@@ -29,14 +29,17 @@ export type ProwlarrData = {
 export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
   const base = `${ctx.hosts.service('prowlarr')}/api/v1`
   const auth = { headers: { 'X-Api-Key': ctx.secret('PROWLARR_API_KEY') } }
+  // The controller reads it when it names 'media.indexer.prowlarr': then every read here is a
+  // failed one, and it fills those fields (all but the release gap).
+  const get: typeof getJson = controllerInput('media.indexer.prowlarr') ? async () => null : getJson
 
   const [status, health, stats, indexers] = await Promise.all([
-    getJson<{ version?: string }>(`${base}/system/status`, auth),
-    getJson<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
+    get<{ version?: string }>(`${base}/system/status`, auth),
+    get<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
       `${base}/health`,
       auth,
     ),
-    getJson<{
+    get<{
       indexers?: {
         indexerName?: string
         numberOfQueries?: number
@@ -46,7 +49,7 @@ export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
         averageResponseTime?: number
       }[]
     }>(`${base}/indexerstats`, auth),
-    getJson<{ name?: string; enable?: boolean; protocol?: string }[]>(`${base}/indexer`, auth),
+    get<{ name?: string; enable?: boolean; protocol?: string }[]>(`${base}/indexer`, auth),
   ])
 
   const version = status?.version ?? null
@@ -54,9 +57,7 @@ export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
 
   return {
     version,
-    // The release gap is the controller's feed reader's at `rust`
-    // (`media.indexer.feeds`, lib/dashboard/feed-gap.ts).
-    gap: await feedGap('media.indexer.feeds', 'Prowlarr/Prowlarr', version, { tag: ARR_TAG }),
+    gap: await versionGap('Prowlarr/Prowlarr', version, { tag: ARR_TAG }),
     health: (health ?? [])
       .filter((h) => h.type === 'warning' || h.type === 'error')
       .map((h) => ({

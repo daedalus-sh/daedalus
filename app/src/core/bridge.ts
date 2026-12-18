@@ -139,7 +139,18 @@ export function directMetricSelection(id: string, input: unknown, challenge: str
     return 'registry-images'
   if (id === 'registry.packages_tab' && /^registry-packages-[0-9a-f]{32}$/.test(challenge))
     return 'registry-packages'
+  // A registry tab whose metrics are not the controller's, while some of its
+  // other inputs are (`directTabs`).
+  if (Object.hasOwn(directTabs, id) && /^inputs-[0-9a-f]{32}$/.test(challenge)) return 'inputs'
   return undefined
+}
+/**
+ * The direct operations whose reply is one tab, as `tabInputs` names it: the
+ * controller fills their inputs as a `tab.read`'s (agent `inputs::direct_tab`).
+ */
+export const directTabs: Record<string, { module: string; tab: string }> = {
+  'registry.images_tab': { module: 'registry', tab: 'images' },
+  'registry.packages_tab': { module: 'registry', tab: 'packages' },
 }
 type MetricInputs =
   | (typeof selections)[number][3]
@@ -174,12 +185,8 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'actions.workflows.github': ['actions', 'workflows'],
   'ai.consumers.n8n': ['ai', 'consumers'],
   'ai.consumers.open-webui': ['ai', 'consumers'],
-  'ai.gateway.feeds': ['ai', 'gateway'],
   'ai.gateway.ledger': ['ai', 'gateway'],
-  'ai.hermes-agent.feeds': ['ai', 'hermes-agent'],
   'ai.hermes-agent.gateway': ['ai', 'hermes-agent'],
-  'communications.matrix.feeds': ['communications', 'matrix'],
-  'communications.proton.feeds': ['communications', 'proton'],
   'communications.relay.grafana': ['communications', 'relay'],
   'database.garage.console': ['database', 'garage'],
   'database.garage.version': ['database', 'garage'],
@@ -187,30 +194,23 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'database.postgres.version': ['database', 'postgres'],
   'gaming.factorio.feeds': ['gaming', 'factorio'],
   'gaming.minecraft.feeds': ['gaming', 'minecraft'],
-  'health.nutrition.feeds': ['health', 'nutrition'],
-  'health.pantry.feeds': ['health', 'pantry'],
   'health.pantry.grocy': ['health', 'pantry'],
   'health.record.rag': ['health', 'record'],
-  'health.training.feeds': ['health', 'training'],
   'home.files.nextcloud': ['home', 'files'],
-  'home.finance.feeds': ['home', 'finance'],
   'home.house.assistant': ['home', 'house'],
   'home.photos.immich': ['home', 'photos'],
-  'home.signin.feeds': ['home', 'signin'],
   'home.tools.stirling': ['home', 'tools'],
   'media.calibre.stats': ['media', 'calibre'],
-  'media.cleanup.feeds': ['media', 'cleanup'],
-  'media.downloaders.feeds': ['media', 'downloaders'],
   'media.downloaders.metube': ['media', 'downloaders'],
   'media.downloaders.nzbget': ['media', 'downloaders'],
   'media.downloaders.qbittorrent': ['media', 'downloaders'],
   'media.downloaders.shelfmark': ['media', 'downloaders'],
-  'media.indexer.feeds': ['media', 'indexer'],
+  'media.indexer.prowlarr': ['media', 'indexer'],
   'media.jellyfin.server': ['media', 'jellyfin'],
-  'media.ryot.feeds': ['media', 'ryot'],
   'media.wanted.bazarr': ['media', 'wanted'],
-  'media.wanted.feeds': ['media', 'wanted'],
+  'media.wanted.radarr': ['media', 'wanted'],
   'media.wanted.seerr': ['media', 'wanted'],
+  'media.wanted.sonarr': ['media', 'wanted'],
   'monitoring.alerts.grafana': ['monitoring', 'alerts'],
   'monitoring.alerts.mcp': ['monitoring', 'alerts'],
   'monitoring.jobs.checks': ['monitoring', 'jobs'],
@@ -224,7 +224,6 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.dns.blocking': ['network', 'dns'],
   'network.dns.cache': ['network', 'dns'],
   'network.dns.dnssec': ['network', 'dns'],
-  'network.dns.feeds': ['network', 'dns'],
   'network.dns.ftl': ['network', 'dns'],
   'network.dns.history': ['network', 'dns'],
   'network.dns.records': ['network', 'dns'],
@@ -240,16 +239,17 @@ export const tabInputs: Record<string, readonly [string, string]> = {
   'network.general.router': ['network', 'general'],
   'network.general.routers': ['network', 'general'],
   'network.general.wan': ['network', 'general'],
-  'network.intercept.feeds': ['network', 'intercept'],
   'network.intercept.state': ['network', 'intercept'],
   'network.outbound.exits': ['network', 'outbound'],
-  'network.outbound.feeds': ['network', 'outbound'],
   'network.proxy.routes': ['network', 'proxy'],
   'network.proxy.traefik': ['network', 'proxy'],
-  'network.wireguard.feeds': ['network', 'wireguard'],
   'network.wireguard.ingress': ['network', 'wireguard'],
   'network.wireguard.resolved': ['network', 'wireguard'],
   'network.wireguard.tunnel': ['network', 'wireguard'],
+  'registry.images.catalog': ['registry', 'images'],
+  'registry.images.version': ['registry', 'images'],
+  'registry.packages.stats': ['registry', 'packages'],
+  'registry.packages.version': ['registry', 'packages'],
 }
 /** The ids a header names for this tab, or undefined if any is not one. */
 export function tabInputSelection(header: string, module: unknown, tab: unknown) {

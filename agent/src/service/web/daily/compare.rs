@@ -47,7 +47,6 @@ fn all() -> impl Iterator<Item = Spec> {
     let generic = inputs::SPECS
         .iter()
         .chain(inputs::modules::SPECS)
-        .chain(inputs::releases::SPECS)
         .map(|s| Spec {
             id: s.id,
             module: s.module,
@@ -85,11 +84,16 @@ pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Compar
 
 /// The compared inputs of the tab this request reads, if any.
 pub(in super::super) fn select(all: &[Compared], msg: &Envelope) -> Vec<Compared> {
-    if msg.id != TAB {
+    // A direct operation whose reply is one tab is that tab's (`inputs::DIRECT`).
+    let direct = inputs::direct_tab(&msg.id, &msg.input);
+    if msg.id != TAB && direct.is_none() {
         return vec![];
     }
     all.iter()
-        .filter(|c| msg.input == json!({"module":c.module,"tab":c.tab}))
+        .filter(|c| match direct {
+            Some(tab) => tab == (c.module, c.tab),
+            None => msg.input == json!({"module":c.module,"tab":c.tab}),
+        })
         .cloned()
         .collect()
 }
@@ -115,12 +119,15 @@ pub(in super::super) async fn compose(
 async fn run(selected: Vec<Compared>, request_id: String, reply: Value) {
     for spec in selected {
         let value = &reply["value"];
-        let data = &value["data"];
+        // A direct operation's reply is the tab's data itself.
+        let whole = inputs::is_direct(spec.module, spec.tab);
+        let data = if whole { value } else { &value["data"] };
         if reply["version"] != 1
             || reply["requestId"] != request_id.as_str()
-            || value["kind"] != spec.module
-            || value["off"] == true
-            || data["tab"] != spec.tab
+            || (!whole
+                && (value["kind"] != spec.module
+                    || value["off"] == true
+                    || data["tab"] != spec.tab))
         {
             continue;
         }

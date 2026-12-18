@@ -86,6 +86,8 @@ impl Inputs {
 }
 pub(super) struct Selection {
     direct: Option<(PathBuf, direct::Target)>,
+    /// The reply is a direct operation's, one tab's data itself.
+    whole: bool,
     route: Option<routes::Enabled>,
     inputs: Vec<inputs::Enabled>,
     current: Option<PathBuf>,
@@ -100,7 +102,10 @@ pub(super) struct Selection {
 impl Selection {
     pub(super) fn new(inputs: &Inputs, msg: &Envelope) -> Option<Self> {
         let direct = direct::Target::select(inputs, msg);
-        if msg.id != TAB && direct.is_none() {
+        // A direct operation whose reply is one tab (System › Registry's):
+        // its inputs fill as a `tab.read`'s, on the reply itself.
+        let direct_tab = inputs::direct_tab(&msg.id, &msg.input);
+        if msg.id != TAB && direct.is_none() && direct_tab.is_none() {
             return None;
         }
         let general = msg.input == json!({"module":"network","tab":"general"});
@@ -108,6 +113,8 @@ impl Selection {
         let route = routes::Enabled::select(&inputs.enabled, &msg.input);
         let tab = if msg.id == TAB {
             inputs::select(&inputs.tab, &msg.input)
+        } else if let Some((module, tab)) = direct_tab {
+            inputs::select(&inputs.tab, &json!({"module":module,"tab":tab}))
         } else {
             vec![]
         };
@@ -141,6 +148,7 @@ impl Selection {
         let mut random = [0; 16];
         OsRng.fill_bytes(&mut random);
         Some(Self {
+            whole: direct.is_some() || direct_tab.is_some(),
             direct,
             daily: inputs.daily.clone().filter(|_| proxy),
             summary: inputs.summary.clone().filter(|_| proxy),
@@ -233,7 +241,7 @@ pub(super) async fn compose(
         selected.start.elapsed() < Duration::from_secs(8)
             && reply["version"] == 1
             && reply["requestId"] == selected.id
-            && (selected.direct.is_some()
+            && (selected.whole
                 || reply["value"]["kind"]
                     == selected
                         .route
@@ -246,6 +254,7 @@ pub(super) async fn compose(
     if reply["value"]["off"] != true && !early.is_empty() {
         inputs::fill(&mut reply["value"]["data"], early).await?;
     }
+    let whole = selected.whole;
     if let Some((path, target)) = selected.direct {
         reply["value"] = target
             .populate(reply["value"].take(), path, selected.query)
@@ -299,7 +308,9 @@ pub(super) async fn compose(
             populate(data, state, values)?;
         }
     }
-    if reply["value"]["off"] != true && !late.is_empty() {
+    if whole && !late.is_empty() {
+        inputs::fill_direct(&mut reply["value"], late).await?;
+    } else if reply["value"]["off"] != true && !late.is_empty() {
         inputs::fill(&mut reply["value"]["data"], late).await?;
     }
     parts.headers.remove(header::CONTENT_LENGTH);

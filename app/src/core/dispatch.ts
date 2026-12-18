@@ -2,6 +2,7 @@ import { isRecord } from '../lib/is-record'
 import { authorize } from './authz'
 import {
   directMetricSelection,
+  directTabs,
   metricSelection,
   onControllerSocket,
   publicOperation,
@@ -153,7 +154,9 @@ async function invoke(
         const tab =
           id === 'tab.read' && isRecord(body.input) && Object.keys(body.input).length === 2
             ? body.input
-            : undefined
+            : Object.hasOwn(directTabs, id) && (body.input === null || body.input === undefined)
+              ? directTabs[id]
+              : undefined
         const ids =
           listed === null || tab === undefined
             ? undefined

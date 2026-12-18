@@ -1,6 +1,6 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
@@ -71,29 +71,28 @@ const ARRS = {
 /** How far ahead the calendar looks. Two weeks is a fortnight of evenings. */
 const CALENDAR_DAYS = 14
 
-// Sonarr's, Radarr's and Recyclarr's release gaps are the controller's feed
-// reader's at `rust` (`media.wanted.feeds`, lib/dashboard/feed-gap.ts).
-const FEEDS = 'media.wanted.feeds'
-
 export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrData> {
   const cfg = ARRS[app]
   const base = `${ctx.hosts.service(app)}/api/v3`
   const auth = { headers: { 'X-Api-Key': ctx.secret(cfg.keyName) } }
   const now = Date.now()
   const day = 86_400_000
+  // The controller reads it when it names `media.wanted.${app}`: then every read here is a
+  // failed one, and it fills those fields (all but the release gap).
+  const get: typeof getJson = controllerInput(`media.wanted.${app}`) ? async () => null : getJson
 
   const [status, health, items, wanted, queue, calendar, history, disk] = await Promise.all([
-    getJson<{ version?: string }>(`${base}/system/status`, auth),
-    getJson<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
+    get<{ version?: string }>(`${base}/system/status`, auth),
+    get<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
       `${base}/health`,
       auth,
     ),
-    getJson<{ monitored?: boolean; statistics?: { sizeOnDisk?: number } }[]>(
+    get<{ monitored?: boolean; statistics?: { sizeOnDisk?: number } }[]>(
       `${base}/${cfg.items}`,
       auth,
     ),
-    getJson<{ totalRecords?: number }>(`${base}/wanted/missing?pageSize=1`, auth),
-    getJson<{
+    get<{ totalRecords?: number }>(`${base}/wanted/missing?pageSize=1`, auth),
+    get<{
       totalRecords?: number
       records?: {
         title?: string
@@ -105,7 +104,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
         errorMessage?: string
       }[]
     }>(`${base}/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true`, auth),
-    getJson<
+    get<
       {
         title?: string
         seriesTitle?: string
@@ -126,7 +125,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
       `${base}/calendar?start=${localDay(now)}&end=${localDay(now + CALENDAR_DAYS * day)}&includeSeries=true`,
       auth,
     ),
-    getJson<{
+    get<{
       records?: {
         eventType?: string
         date?: string
@@ -136,10 +135,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
         series?: { title?: string }
       }[]
     }>(`${base}/history?pageSize=12&sortKey=date&sortDirection=descending`, auth),
-    getJson<{ path?: string; freeSpace?: number; totalSpace?: number }[]>(
-      `${base}/diskspace`,
-      auth,
-    ),
+    get<{ path?: string; freeSpace?: number; totalSpace?: number }[]>(`${base}/diskspace`, auth),
   ])
 
   const version = status?.version ?? null
@@ -148,7 +144,7 @@ export async function loadArr(app: 'sonarr' | 'radarr', ctx: Ctx): Promise<ArrDa
   return {
     app,
     version,
-    gap: await feedGap(FEEDS, cfg.repo, version, { tag: ARR_TAG }),
+    gap: await versionGap(cfg.repo, version, { tag: ARR_TAG }),
     health: (health ?? [])
       // `notice` is the level the *arrs use for "this is how it is configured",
       // which is not a fault and would sit permanently on the panel.
@@ -303,7 +299,7 @@ export async function loadRecyclarr(): Promise<RecyclarrData> {
 
   return {
     running,
-    gap: await feedGap(FEEDS, 'recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
+    gap: await versionGap('recyclarr/recyclarr', running.version, { notesWhenUnknown: true }),
     logState: 'pending' as const,
     lastRun: null,
     errors: null,

@@ -23,15 +23,19 @@ pub enum Series {
     PgStatic,
     /// `garage_build_info{job="garage"}` (`database/data/garage.ts`).
     GarageBuild,
+    /// `zot_info` (`lib/apps/registries.ts`, loadImages): the `commit` label
+    /// carries the build's version.
+    ZotInfo,
 }
 
-const ALL: [Series; 2] = [Series::PgStatic, Series::GarageBuild];
+const ALL: [Series; 3] = [Series::PgStatic, Series::GarageBuild, Series::ZotInfo];
 
 impl Series {
     pub const fn frame(self) -> [u8; 16] {
         match self {
             Self::PgStatic => *b"PROMLABEL\npgstat",
             Self::GarageBuild => *b"PROMLABEL\ngarage",
+            Self::ZotInfo => *b"PROMLABEL\nzotinf",
         }
     }
     pub fn decode(frame: [u8; 16]) -> Option<Self> {
@@ -41,12 +45,14 @@ impl Series {
         match self {
             Self::PgStatic => "pg_static",
             Self::GarageBuild => "garage_build_info{job=\"garage\"}",
+            Self::ZotInfo => "zot_info",
         }
     }
     fn labels(self) -> &'static [&'static str] {
         match self {
             Self::PgStatic => &["short_version", "version"],
             Self::GarageBuild => &["version"],
+            Self::ZotInfo => &["commit"],
         }
     }
     pub fn path(self) -> String {

@@ -167,6 +167,10 @@ let
       "DAEDALUS_MATRIX_STATUS_FILE"
       "MATRIX_STATUS_FILE"
     ];
+    "t3code.t3_restart_confirm" = [
+      "DAEDALUS_T3CODE_STATUS_FILE"
+      "T3CODE_STATUS_FILE"
+    ];
   };
   fileEnv = lib.concatMap (
     id:

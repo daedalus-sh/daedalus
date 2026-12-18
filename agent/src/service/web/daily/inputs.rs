@@ -20,7 +20,6 @@ mod exits;
 mod host;
 mod intercept;
 pub(super) mod modules;
-pub(super) mod releases;
 mod routes;
 pub(in crate::service::web) mod services;
 mod vendors;
@@ -605,6 +604,28 @@ pub(super) const SPECS: &[Spec] = &[
         moves: &[],
         fill: |data, path| Box::pin(garage_version(data, path)),
     },
+    // System › Registry's versions (6.1.4): zot's from `zot_info`, Verdaccio's
+    // its pin (`imageVersion`), each with its release gap.
+    Spec {
+        id: "registry.images.version",
+        module: "registry",
+        tab: "images",
+        tag: "REGISTRY_VERSION",
+        fields: &["/version", "/gap"],
+        source: "metrics+feed",
+        moves: &[],
+        fill: |data, path| Box::pin(zot_version(data, path)),
+    },
+    Spec {
+        id: "registry.packages.version",
+        module: "registry",
+        tab: "packages",
+        tag: "VERDACCIO_VERSION",
+        fields: &["/running", "/gap"],
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(pinned(data, path, "verdaccio", "")),
+    },
 ];
 
 #[derive(Clone)]
@@ -615,7 +636,6 @@ pub(super) fn configured(socket: impl Fn(&str) -> Option<PathBuf>) -> Vec<Enable
     SPECS
         .iter()
         .chain(modules::SPECS)
-        .chain(releases::SPECS)
         .filter_map(|spec| Some(Enabled(spec, socket(spec.tag)?)))
         .collect()
 }
@@ -664,11 +684,44 @@ pub(super) fn before_routes(selected: Vec<Enabled>) -> (Vec<Enabled>, Vec<Enable
         .partition(|Enabled(spec, _)| BEFORE_ROUTES.contains(&spec.id))
 }
 
+/// The direct operations whose reply is one tab (System › Registry's two):
+/// the operation, its module and its tab. Their reply carries no `kind` and
+/// no `tab`; it is the tab's data itself.
+const DIRECT: &[(&str, &str, &str)] = &[
+    ("registry.images_tab", "registry", "images"),
+    ("registry.packages_tab", "registry", "packages"),
+];
+
+/// The tab a direct operation's reply is, when it is one and asked with no
+/// argument.
+pub(in crate::service::web) fn direct_tab(
+    id: &str,
+    input: &Value,
+) -> Option<(&'static str, &'static str)> {
+    input.is_null().then_some(())?;
+    DIRECT
+        .iter()
+        .find(|(op, _, _)| *op == id)
+        .map(|&(_, module, tab)| (module, tab))
+}
+
+/// Whether `module`/`tab` is a direct operation's reply (`DIRECT`).
+pub(in crate::service::web) fn is_direct(module: &str, tab: &str) -> bool {
+    DIRECT.iter().any(|&(_, m, t)| m == module && t == tab)
+}
+
 /// Fill every selected input. One that fails keeps the app's value and is
 /// logged by id; the tab is still answered.
 pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
-    for Enabled(spec, path) in selected {
+    for Enabled(spec, _) in &selected {
         ensure!(data["tab"] == spec.tab, "unrelated tab response");
+    }
+    fill_direct(data, selected).await
+}
+
+/// `fill` of a direct operation's reply, which names no tab (`DIRECT`).
+pub(super) async fn fill_direct(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
+    for Enabled(spec, path) in selected {
         if path == Path::new("disabled") {
             continue;
         }
@@ -700,12 +753,7 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
 /// `both`: fill a copy of the app's tab with the controller's read and
 /// compare the input's fields.
 pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> &'static str {
-    let Some(spec) = SPECS
-        .iter()
-        .chain(modules::SPECS)
-        .chain(releases::SPECS)
-        .find(|s| s.id == id)
-    else {
+    let Some(spec) = SPECS.iter().chain(modules::SPECS).find(|s| s.id == id) else {
         return "rust-failed";
     };
     let mut copy = node.clone();
@@ -794,6 +842,29 @@ async fn garage_version(data: &mut Value, path: &Path) -> Result<()> {
     data["version"] = json!(version);
     data["gap"] = without_partial(gap);
     Ok(())
+}
+
+/// `zot_info`'s `commit` label up to its first `-`, then `versionGap` of the
+/// `zot` binding (`loadImages`).
+async fn zot_version(data: &mut Value, path: &Path) -> Result<()> {
+    let rows = labels(path, Series::ZotInfo).await?;
+    let version = zot_label(&rows);
+    let gap = feed(&daedalus_queries::release::wire::Request::Gap(
+        daedalus_queries::release::wire::GapQuery {
+            binding: "zot".into(),
+            running: version.clone(),
+        },
+    ))
+    .await?;
+    data["version"] = json!(version);
+    data["gap"] = without_partial(gap);
+    Ok(())
+}
+
+/// `info[0]?.metric.commit?.split('-')[0] ?? null`.
+fn zot_label(rows: &[serde_json::Map<String, Value>]) -> Option<String> {
+    let c = rows.first()?.get("commit")?.as_str()?;
+    Some(c.split('-').next().unwrap_or(c).to_owned())
 }
 
 /// `info[0]?.metric.version?.replace(/^v/, '') ?? null`.
@@ -1224,7 +1295,7 @@ mod tests {
     }
     #[test]
     fn every_move_lies_inside_a_field() {
-        for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
+        for spec in SPECS.iter().chain(modules::SPECS) {
             for (m, _) in spec.moves {
                 assert!(
                     spec.fields.iter().any(|f| m
@@ -1346,7 +1417,6 @@ mod tests {
         let ours: std::collections::BTreeMap<String, String> = SPECS
             .iter()
             .chain(modules::SPECS)
-            .chain(releases::SPECS)
             .filter(|s| s.source != "metrics")
             .map(|s| (s.id.into(), s.source.into()))
             .collect();
@@ -1391,7 +1461,7 @@ mod tests {
     #[test]
     fn ids_are_unique_and_tags_known() {
         let mut ids = std::collections::BTreeSet::new();
-        for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
+        for spec in SPECS.iter().chain(modules::SPECS) {
             assert!(ids.insert(spec.id));
             assert!(spec
                 .id
@@ -1448,6 +1518,22 @@ mod tests {
             seen += 1;
         }
         assert_eq!(seen, 16);
+    }
+    /// zot reports its build as a label: the `commit` up to its first `-`.
+    #[test]
+    fn zot_s_version_is_its_commit_label() {
+        let row = |c: &str| {
+            let mut m = serde_json::Map::new();
+            m.insert("commit".into(), json!(c));
+            m
+        };
+        assert_eq!(
+            zot_label(&[row("v2.1.8-abc123")]).as_deref(),
+            Some("v2.1.8")
+        );
+        assert_eq!(zot_label(&[row("")]).as_deref(), Some(""));
+        assert_eq!(zot_label(&[serde_json::Map::new()]), None);
+        assert_eq!(zot_label(&[]), None);
     }
     #[tokio::test]
     async fn a_failed_fill_keeps_the_app_s_value() {

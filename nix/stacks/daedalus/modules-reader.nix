@@ -1,7 +1,8 @@
 # The modules reader (agent/edge/src/modules.rs): the tabs of the leaf
 # modules (waves 6.1.4 and 6.1.5: Pantry, Record, Photos, Files, Tools,
 # MeTube, Jellyfin, Calibre, Open WebUI, Seerr, n8n, Home Assistant, the
-# VPN group, the gateway's ledger), read from each service's own API, by
+# VPN group, the gateway's ledger, Sonarr, Radarr, Prowlarr, and the
+# registries' catalog and package counts), read from each service's own API, by
 # the registered paths of agent/queries/src/service/registry.rs, and
 # projected in the reader (agent/queries/src/service/reader.rs).
 #
@@ -149,6 +150,25 @@ let
       ];
       exit = true;
     };
+    # The *arrs, in the VPN exit's namespace, each with its own API key.
+    sonarr = {
+      module = "tv";
+      keys = [ "SONARR_API_KEY" ];
+      exit = true;
+    };
+    radarr = {
+      module = "tv";
+      keys = [ "RADARR_API_KEY" ];
+      exit = true;
+    };
+    prowlarr = {
+      module = "tv";
+      keys = [ "PROWLARR_API_KEY" ];
+      exit = true;
+    };
+    # The engine's registries: their catalog and stats are anonymous.
+    registry.module = "registry";
+    verdaccio.module = "verdaccio";
   };
   svc =
     name:
@@ -239,6 +259,26 @@ let
       tag = "HERMES_GATEWAY";
       service = "litellm-hermes";
       modules = [ "hermes-agent" ];
+    };
+    "media.wanted.sonarr" = {
+      tag = "WANTED_SONARR";
+      service = "sonarr";
+    };
+    "media.wanted.radarr" = {
+      tag = "WANTED_RADARR";
+      service = "radarr";
+    };
+    "media.indexer.prowlarr" = {
+      tag = "INDEXER_PROWLARR";
+      service = "prowlarr";
+    };
+    "registry.images.catalog" = {
+      tag = "REGISTRY_CATALOG";
+      service = "registry";
+    };
+    "registry.packages.stats" = {
+      tag = "REGISTRY_STATS";
+      service = "verdaccio";
     };
   };
   web = service: config.fleet.webApps.${(svc service).app};
@@ -698,6 +738,10 @@ in
                 "${service}=${(web service).serviceName}:${toString (web service).port}"
                 + lib.optionalString (svc service).published "@${(web service).hostname}"
             ) services;
+          }
+          # The *arrs' disk rows keep the box's TV root (reader.rs `library_paths`).
+          // lib.optionalAttrs (config.fleet.data ? tv && lib.any (i: lib.hasPrefix "media.wanted." i && builtins.elem (reads.${i}.service) [ "sonarr" "radarr" ]) read) {
+            DAEDALUS_STORAGE_TV = config.fleet.data.tv;
           }
           // lib.optionalAttrs (declared != [ ]) { DAEDALUS_MODULES_CALLS = "/run/calls.json"; };
           volumes = [

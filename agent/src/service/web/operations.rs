@@ -192,6 +192,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("updates.nixos_release", nixos_release_entry),
     ("communications.bridge_report", bridge_report_entry),
     ("communications.matrix_report", matrix_report_entry),
+    ("t3code.t3_restart_confirm", t3_restart_confirm_entry),
     ("claude.action", super::machines::claude_action_entry),
     ("league.history", super::machines::league_history_entry),
     ("nodes.session_host", super::machines::session_host_entry),
@@ -250,16 +251,28 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("aoe.name", super::machine_writes::aoe_name_entry),
     // Lemonade's lifecycle on a machine (host/providers/lifecycle.ts).
-    ("provider.install", super::machine_writes::provider_install_entry),
-    ("provider.power", super::machine_writes::provider_power_entry),
+    (
+        "provider.install",
+        super::machine_writes::provider_install_entry,
+    ),
+    (
+        "provider.power",
+        super::machine_writes::provider_power_entry,
+    ),
     (
         "provider.always_on",
         super::machine_writes::provider_always_on_entry,
     ),
     // The machine verbs and a model's residency (6.3.4).
     ("machine.command", super::machine_writes::command_entry),
-    ("claude.session", super::machine_writes::claude_session_entry),
-    ("claude.restart", super::machine_writes::claude_restart_entry),
+    (
+        "claude.session",
+        super::machine_writes::claude_session_entry,
+    ),
+    (
+        "claude.restart",
+        super::machine_writes::claude_restart_entry,
+    ),
     (
         "nodes.rotate_controller_key",
         super::machine_writes::rotate_entry,
@@ -272,7 +285,10 @@ const HANDLERS: &[(&str, Handler)] = &[
         "providers.unload_provider_model",
         super::machine_writes::unload_model_entry,
     ),
-    ("nodes.gateway_sync", super::machine_writes::gateway_sync_entry),
+    (
+        "nodes.gateway_sync",
+        super::machine_writes::gateway_sync_entry,
+    ),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
@@ -464,6 +480,28 @@ fn matrix_report_entry(
         super::reports::Report::Matrix,
         input,
     ))
+}
+fn t3_restart_confirm_entry(
+    _: &Context,
+    input: Value,
+) -> Pin<Box<dyn Future<Output = Reply> + Send + 'static>> {
+    Box::pin(t3_restart_confirm(input))
+}
+/// `t3code.t3_restart_confirm` (`app/src/server/t3code.ts`): what the Restart
+/// confirm says, from T3 Code's status file read now (`reports::t3`). The
+/// file is the host path of the app's `T3CODE_STATUS_FILE`; none is a box
+/// that mounts none, which is no reading. Node declares no input.
+async fn t3_restart_confirm(value: Value) -> Reply {
+    ignored(value);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| OpError::Failed)?
+        .as_millis() as f64;
+    let bytes = match absolute("DAEDALUS_T3CODE_STATUS_FILE") {
+        Some(path) => read_bounded(&path, super::reports::MAX_FILE).await,
+        None => None,
+    };
+    output(&super::reports::t3::restart_confirm(bytes.as_deref(), now))
 }
 /// `communications.bridge_report` and `communications.matrix_report`
 /// (`app/src/server/communications.ts`): the status file, read now. Node

@@ -57,6 +57,13 @@ it('requires exact no-argument registry operations and distinct challenges', () 
   expect(
     directMetricSelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
   ).toBe('registry-packages')
+  // Only inputs, without the metrics: the registry tab's other inputs.
+  const inputs = 'inputs-' + 'a'.repeat(32)
+  expect(directMetricSelection('registry.images_tab', null, inputs)).toBe('inputs')
+  expect(directMetricSelection('registry.images_tab', {}, inputs)).toBeUndefined()
+  expect(directMetricSelection('builds.builder_tab', null, inputs)).toBeUndefined()
+  expect(tabInputSelection('registry.images.catalog', 'registry', 'images')).toBeDefined()
+  expect(tabInputSelection('registry.packages.stats', 'registry', 'images')).toBeUndefined()
 })
 it('keeps registry lists and single app scopes distinct', () => {
   const nonce = 'b'.repeat(32)

@@ -12,6 +12,7 @@ pub mod open_webui;
 pub mod pantry;
 mod projection;
 pub mod reader;
+pub mod registries;
 pub mod registry;
 pub mod seerr;
 pub mod wanted;
