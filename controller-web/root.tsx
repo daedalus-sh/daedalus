@@ -4,13 +4,15 @@ import { useLayoutEffect } from 'react'
 import { ErrorPanel, NotFoundPanel } from '../components/error'
 import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
+import { isAccessPage } from '../lib/browser-sign-in'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
 import { MODULES } from '../lib/modules/registry'
 import { useResolvedScheme } from '../lib/scheme'
+import { UNBOUND_SITE } from '../lib/site'
 import { SiteProvider } from '../lib/site-context'
-import { presetById, themeCss } from '../lib/theme'
+import { DEFAULT_THEME, presetById, themeCss } from '../lib/theme'
 import { fetchModuleTabs } from '../server/modules'
 import { fetchAccount } from '../server/profile'
 import { fetchLoginShell, fetchShell } from '../server/shell'
@@ -22,6 +24,8 @@ import { fetchLoginShell, fetchShell } from '../server/shell'
 // page its module draws declares.
 export const Route = createRootRoute({
   loader: async ({ location }) => {
+    if (isAccessPage(location.pathname))
+      return { theme: DEFAULT_THEME, site: UNBOUND_SITE, modules: null, engineOverride: false, account: null }
     if (location.pathname === '/login')
       return { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
     const [shell, tabs] = await Promise.all([

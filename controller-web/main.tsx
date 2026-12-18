@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import { bootstrap, ControllerError } from './client'
+import { isAccessPage } from './lib/browser-sign-in'
 import { getRouter } from './router'
 
 async function start() {
@@ -10,7 +11,8 @@ async function start() {
   } catch {
     /* Storage may be disabled. */
   }
-  await bootstrap()
+  // These pages authenticate directly with the controller, even when Node is down.
+  if (!isAccessPage(location.pathname)) await bootstrap()
   const router = getRouter()
   await router.load()
   const root = router.state.matches[0]
