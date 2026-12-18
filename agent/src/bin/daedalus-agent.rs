@@ -51,6 +51,14 @@ fn main() {
         "actions-watched" => daedalus_agent::controller::actions_watched::run(rest),
         #[cfg(feature = "controller")]
         "actions-files" => daedalus_agent::controller::actions_watched::files_run(rest),
+        // The image machine running an image update (wave 6.7.4): root's
+        // unit, through host/image-run.sh, never a person.
+        #[cfg(feature = "controller")]
+        "image-update" => match daedalus_agent::controller::image_update::run(rest) {
+            Ok(0) => Ok(()),
+            Ok(code) => std::process::exit(code),
+            Err(e) => Err(e),
+        },
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

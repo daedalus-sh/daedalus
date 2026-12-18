@@ -259,78 +259,90 @@ let
   # pins is moved exactly like a container's pin and verified by its label;
   # the rest are there so a request for one is refused by name, with the file
   # to edit, rather than as an unknown container.
-  imageUpdateScript = mkAgent {
-    name = "daedalus-image-update";
-    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
-    # host/update-trace.sh), as in build-agent.nix.
-    excludeShellChecks = [ "SC2016" ];
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.git
-      pkgs.skopeo
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.util-linux # setpriv, flock
-      pkgs.coreutils
-      pkgs.gawk # lib.sh log_errtail
-      config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
-      config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
-      pkgs.openssh # git push over ssh
-      pkgs.curl # host/grafana-lib.sh
-    ];
-    vars =
-      operatorHomeVars
-      // commitVars
-      // grafanaVars
-      // {
-        VERBS_DIR = verbsDir;
-        FLAKE = config.fleet.config.repo;
-        # For lib.sh's site_engine_override: the agent refuses while one is set.
-        SITE_DIR = config.fleet.site.path;
-        PINS =
-          let
-            inherit (config.fleet.export.domains.images) data;
-          in
-          pkgs.writeText "daedalus-image-pins.json" (
-            builtins.toJSON (
-              data.pins
-              // lib.mapAttrs (
-                _: p:
-                {
-                  local = true;
-                }
-                // lib.getAttrs [
-                  "repo"
-                  "tag"
-                  "digest"
-                  "updatable"
-                  "lockstep"
-                  "ceremony"
-                  "containers"
-                  "label"
-                  "pinnedIn"
-                ] p
-              ) data.manual
-            )
-          );
-        # What "still working" means for each container, for the health half
-        # of verify (host/image-update.sh): the stack it belongs to (whose
-        # members' scrape targets it checks, by the instance's host part) and
-        # the web apps those members serve (whose gatus probes it checks).
-        HEALTH = pkgs.writeText "daedalus-image-health.json" (builtins.toJSON imageHealth);
-        LOCKFILE = config.fleet.rebuildLock;
-        HOSTNAME = config.networking.hostName;
-        OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
-        PODMAN = "${pkgs.podman}/bin/podman";
-      };
-    files = [
-      ./host/lib.sh
-      ./host/grafana-lib.sh
-      ./host/update-trace.sh
-      ./host/image-lock.sh
-      ./host/image-update.sh
-    ];
-  };
+  # Two agents share it (`fleet.daedalus.imageUpdater`, Daedalus 1.0 wave
+  # 6.7.4): the bash verb, and the Rust driver (agent controller/image_update.rs)
+  # with host/image-run.sh doing one effect per call, from the same helpers.
+  imageUpdateAgent =
+    files:
+    mkAgent {
+      inherit files;
+      name = "daedalus-image-update";
+      # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
+      # host/update-trace.sh), as in build-agent.nix.
+      excludeShellChecks = [ "SC2016" ];
+      runtimeInputs = [
+        pkgs.jq
+        pkgs.git
+        pkgs.skopeo
+        pkgs.gnugrep
+        pkgs.gnused
+        pkgs.util-linux # setpriv, flock
+        pkgs.coreutils
+        pkgs.gawk # lib.sh log_errtail
+        config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
+        config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
+        pkgs.openssh # git push over ssh
+        pkgs.curl # host/grafana-lib.sh
+      ];
+      vars =
+        operatorHomeVars
+        // commitVars
+        // grafanaVars
+        // {
+          VERBS_DIR = verbsDir;
+          FLAKE = config.fleet.config.repo;
+          # For lib.sh's site_engine_override: the agent refuses while one is set.
+          SITE_DIR = config.fleet.site.path;
+          PINS =
+            let
+              inherit (config.fleet.export.domains.images) data;
+            in
+            pkgs.writeText "daedalus-image-pins.json" (
+              builtins.toJSON (
+                data.pins
+                // lib.mapAttrs (
+                  _: p:
+                  {
+                    local = true;
+                  }
+                  // lib.getAttrs [
+                    "repo"
+                    "tag"
+                    "digest"
+                    "updatable"
+                    "lockstep"
+                    "ceremony"
+                    "containers"
+                    "label"
+                    "pinnedIn"
+                  ] p
+                ) data.manual
+              )
+            );
+          # What "still working" means for each container, for the health half
+          # of verify (host/image-update.sh): the stack it belongs to (whose
+          # members' scrape targets it checks, by the instance's host part) and
+          # the web apps those members serve (whose gatus probes it checks).
+          HEALTH = pkgs.writeText "daedalus-image-health.json" (builtins.toJSON imageHealth);
+          LOCKFILE = config.fleet.rebuildLock;
+          HOSTNAME = config.networking.hostName;
+          OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
+          PODMAN = "${pkgs.podman}/bin/podman";
+        };
+    };
+  imageUpdateScript = imageUpdateAgent [
+    ./host/lib.sh
+    ./host/grafana-lib.sh
+    ./host/update-trace.sh
+    ./host/image-lock.sh
+    ./host/image-update.sh
+  ];
+  imageRunScript = imageUpdateAgent [
+    ./host/lib.sh
+    ./host/grafana-lib.sh
+    ./host/update-trace.sh
+    ./host/image-run.sh
+  ];
 
   # The same undertaker for an Apply: a run killed mid-rebuild (its timeout,
   # OOM) would otherwise leave apply-status.json `running` and the Apply
@@ -435,6 +447,7 @@ in
     powerScript
     workspaceCloneScript
     imageUpdateScript
+    imageRunScript
     imageUpdateReaper
     githubTokenScript
     ;

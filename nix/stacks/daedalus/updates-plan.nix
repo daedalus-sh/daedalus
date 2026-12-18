@@ -78,6 +78,24 @@ in
     '';
   };
 
+  options.fleet.daedalus.imageUpdater = lib.mkOption {
+    type = lib.types.enum [
+      "bash"
+      "rust"
+    ];
+    default = "bash";
+    description = ''
+      What runs an image update (Daedalus 1.0 wave 6.7.4). `bash`: the verb
+      host/image-update.sh, as before. `rust`: the image machine in
+      agent/updates, driven by `daedalus-agent image-update` in the same root
+      unit, which holds the rebuild lock and writes the same status file; each
+      effect it asks for (resolve, pull, the lock file, commit, build, switch,
+      verify, revert, push) is one call of host/image-run.sh, made of the bash
+      verb's own helpers. Switch with no image update running; going back to
+      `bash` needs nothing else, since both leave the same status and commits.
+    '';
+  };
+
   options.fleet.daedalus.updatesQueue = lib.mkOption {
     type = lib.types.enum [
       "off"

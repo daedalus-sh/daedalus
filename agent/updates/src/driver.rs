@@ -158,7 +158,10 @@ impl<M: Machine> Driver<M> {
         }
     }
 
-    fn step(&mut self, host: &mut impl Host) -> Option<Progress> {
+    /// One step of [`Driver::run`]: `None` while the run goes on. For a
+    /// runner that reports between steps (the status file names the
+    /// machine's phase as it changes).
+    pub fn step(&mut self, host: &mut impl Host) -> Option<Progress> {
         if let Some(effect) = self.pending.clone() {
             if !effect.idempotent() {
                 match host.inspect(&effect) {

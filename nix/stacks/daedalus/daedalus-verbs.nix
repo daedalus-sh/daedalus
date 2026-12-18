@@ -36,6 +36,7 @@ let
     powerScript
     workspaceCloneScript
     imageUpdateScript
+    imageRunScript
     imageUpdateReaper
     ;
 
@@ -349,7 +350,8 @@ in
         unit = "daedalus-image-update";
         description = "Move a container's image pin and rebuild, on daedalus's behalf";
         verbDescription = "Move image pins (one commit, one rebuild) and verify the containers";
-        script = imageUpdateScript;
+        # The bash verb, or the Rust driver over the same helpers (6.7.4).
+        script = if config.fleet.daedalus.imageUpdater == "rust" then imageRunScript else imageUpdateScript;
         # A pull plus a build plus two switch attempts, on a cold cache — and
         # since one request may carry a queue of containers, the pulls scale
         # with it while the build and switch do not. Doubled from apply's
