@@ -12,19 +12,32 @@
 use super::{feed, put, without_partial, Path, Result, Spec, Value};
 use anyhow::{ensure, Context};
 use daedalus_queries::service::reader::{Read, Request, REPLY};
+use std::os::unix::fs::MetadataExt;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
 };
 
-/// One read, from the reader serving `socket`, which runs as the modules
-/// adapter's uid (`DAEDALUS_MODULES_UID`): the projection's `data`.
+/// One read, from the reader serving `socket`: the projection's `data`. The
+/// container runs as the modules adapter's uid (`DAEDALUS_MODULES_UID`); the
+/// host instance (`Read::on_host`) as a dynamic user, so its uid is not bound
+/// ahead: it is the owner of the socket's directory, which systemd creates
+/// for that unit alone, and is neither root nor this process's own
+/// (`inputs/host.rs`).
 pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing modules socket");
     let mut reader = UnixStream::connect(socket).await?;
-    let peer = crate::service::edge::adapter_uid("MODULES");
+    let uid = reader.peer_cred()?.uid();
+    let expected = if read.on_host() {
+        let dir = socket.parent().context("no modules directory")?;
+        let owner = tokio::fs::metadata(dir).await?.uid();
+        let own = tokio::fs::metadata("/proc/self").await?.uid();
+        (owner != 0 && owner != own).then_some(owner)
+    } else {
+        crate::service::edge::adapter_uid("MODULES")
+    };
     ensure!(
-        peer.is_some() && Some(reader.peer_cred()?.uid()) == peer,
+        expected.is_some() && Some(uid) == expected,
         "unexpected modules peer"
     );
     let now = chrono::Local::now();
@@ -186,6 +199,77 @@ async fn open_webui(data: &mut Value, socket: &Path) -> Result<()> {
     )
     .await
 }
+
+const SEERR: &[&str] = &["version", "selfBehind", "counts", "requests", "people"];
+
+/// Media › Wanted's Seerr section (`loadSeerr`): its counts, the newest
+/// requests with their titles (one lookup each, pooled as Node pools them),
+/// who asks most, and the version's gap (the `seerr` binding). Its MCP
+/// server's version is nix's, and stays the app's.
+async fn seerr(data: &mut Value, socket: &Path) -> Result<()> {
+    fields(data, socket, Read::Requests, "/seerr", SEERR, Some("seerr")).await
+}
+
+const N8N: &[&str] = &[
+    "daily", "window", "flows", "failures", "partial", "archived",
+];
+
+/// AI › Consumers' n8n section (`loadN8n`): a fortnight of executions (the
+/// cursor followed for up to four pages) against the workflow list. Its
+/// version is the image's, and its URL the host's: both stay the app's, as
+/// does the null it writes when the module is off. The two notes are the
+/// loader's own words for the two refusals the projection reports.
+async fn n8n(data: &mut Value, socket: &Path) -> Result<()> {
+    if !data["n8n"].is_object() {
+        return Ok(());
+    }
+    let mut p = read(socket, Read::N8n).await?;
+    copy(data, "/n8n", &mut p, N8N);
+    let refused = p["refused"].as_bool() == Some(true);
+    let names = p["workflowsRefused"].as_bool() == Some(true);
+    put(
+        data,
+        "/n8n/note",
+        if refused {
+            Value::from(
+                "n8n refused the executions API. The key needs the execution:read scope. Make one \
+                 in Settings → n8n API and put it in stacks/daedalus/service-keys.sops as N8N_API_KEY.",
+            )
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        data,
+        "/n8n/nameNote",
+        if names {
+            Value::from(
+                "The API key cannot read workflows, so these are ids and their on/off state is \
+                 unknown. Re-issue it in Settings → n8n API with the workflow:read scope.",
+            )
+        } else {
+            Value::Null
+        },
+    );
+    Ok(())
+}
+
+const HOUSE: &[&str] = &[
+    "version",
+    "reachable",
+    "people",
+    "lightsOn",
+    "lightsTotal",
+    "switchesOn",
+    "entities",
+    "automations",
+    "unavailable",
+    "unavailableBy",
+    "domains",
+    "temperatures",
+    "place",
+    "integrations",
+];
 
 pub(in super::super) const SPECS: &[Spec] = &[
     Spec {
@@ -382,6 +466,95 @@ pub(in super::super) const SPECS: &[Spec] = &[
         moves: &[("/openWebui/generating", 2.0)],
         fill: |data, path| Box::pin(open_webui(data, path)),
     },
+    Spec {
+        id: "media.wanted.seerr",
+        module: "media",
+        tab: "wanted",
+        tag: "WANTED_SEERR",
+        fields: &[
+            "/seerr/version",
+            "/seerr/gap",
+            "/seerr/selfBehind",
+            "/seerr/counts",
+            "/seerr/requests",
+            "/seerr/people",
+        ],
+        source: "modules+feed",
+        // A request can be made or move on between the two reads.
+        moves: &[
+            ("/seerr/counts/total", 2.0),
+            ("/seerr/counts/pending", 2.0),
+            ("/seerr/counts/approved", 2.0),
+            ("/seerr/counts/processing", 2.0),
+            ("/seerr/counts/available", 2.0),
+        ],
+        fill: |data, path| Box::pin(seerr(data, path)),
+    },
+    Spec {
+        id: "ai.consumers.n8n",
+        module: "ai",
+        tab: "consumers",
+        tag: "CONSUMERS_N8N",
+        fields: &[
+            "/n8n/daily",
+            "/n8n/window",
+            "/n8n/flows",
+            "/n8n/failures",
+            "/n8n/partial",
+            "/n8n/archived",
+            "/n8n/note",
+            "/n8n/nameNote",
+        ],
+        source: "modules",
+        // A workflow can run between the two reads.
+        moves: &[
+            ("/n8n/window/runs", 5.0),
+            ("/n8n/window/running", 3.0),
+            ("/n8n/window/failed", 2.0),
+        ],
+        fill: |data, path| Box::pin(n8n(data, path)),
+    },
+    Spec {
+        id: "home.house.assistant",
+        module: "home",
+        tab: "house",
+        tag: "HOUSE_ASSISTANT",
+        fields: &[
+            "/version",
+            "/gap",
+            "/reachable",
+            "/people",
+            "/lightsOn",
+            "/lightsTotal",
+            "/switchesOn",
+            "/entities",
+            "/automations",
+            "/unavailable",
+            "/unavailableBy",
+            "/domains",
+            "/temperatures",
+            "/place",
+            "/integrations",
+        ],
+        source: "modules+feed",
+        // A light or a sensor can change between the two reads.
+        moves: &[
+            ("/lightsOn", 2.0),
+            ("/switchesOn", 2.0),
+            ("/unavailable", 3.0),
+            ("/entities", 3.0),
+        ],
+        fill: |data, path| {
+            Box::pin(fields(
+                data,
+                path,
+                Read::House,
+                "",
+                HOUSE,
+                Some("home-assistant"),
+            ))
+        },
+    },
 ];
 
 #[cfg(test)]
@@ -416,6 +589,41 @@ mod tests {
         copy(&mut tab, "", &mut p, PANTRY);
         assert_eq!(tab["version"], "4.5.0");
         assert_eq!(tab["chores"], Value::Null);
+    }
+
+    /// What a fill copies is a field the projection writes, even when every
+    /// GET went unanswered.
+    #[test]
+    fn copied_fields_are_projected() {
+        for (read, copied, gets) in [
+            (Read::Requests, SEERR, 4),
+            (Read::N8n, N8N, 2),
+            (Read::House, HOUSE, 2),
+        ] {
+            let replies = vec![None; gets];
+            let request = Request {
+                read,
+                now: 1_765_000_000_000,
+                offset: 0,
+            };
+            let reply: Value = serde_json::from_slice(&read.project(&request, &replies)).unwrap();
+            for field in copied {
+                assert!(
+                    reply["data"].get(*field).is_some(),
+                    "{read:?}: {field} in {reply}"
+                );
+            }
+        }
+        let reply: Value = serde_json::from_slice(&Read::N8n.project(
+            &Request {
+                read: Read::N8n,
+                now: 1_765_000_000_000,
+                offset: 0,
+            },
+            &[None, None],
+        ))
+        .unwrap();
+        assert_eq!(reply["data"]["refused"], true);
     }
 
     /// Each input belongs to one tab, names its own tag, and owns fields no

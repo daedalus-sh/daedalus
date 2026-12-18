@@ -75,6 +75,7 @@ fn main() -> io::Result<()> {
                 | "--indexer-reader"
                 | "--sonarr-reader"
                 | "--modules-reader"
+                | "--modules-host-reader"
                 | "--radarr-reader"
                 | "--metrics-reader"
                 | "--feed-reader"
@@ -97,7 +98,9 @@ fn main() -> io::Result<()> {
         } else if role.as_deref() == Some("--indexer-daemon") {
             indexer::daemon()
         } else if role.as_deref() == Some("--modules-reader") {
-            modules::daemon()
+            modules::daemon(false)
+        } else if role.as_deref() == Some("--modules-host-reader") {
+            modules::daemon(true)
         } else if role.as_deref() == Some("--feed-reader") {
             feed::live::daemon()
         } else if role.as_deref() == Some("--host-reader") {

@@ -72,6 +72,9 @@
         "health.pantry.grocy" = "both";
         "home.tools.stirling" = "both";
         "media.downloaders.metube" = "both";
+        "media.wanted.seerr" = "both";
+        "ai.consumers.n8n" = "both";
+        "home.house.assistant" = "both";
         "health.record.rag" = "both";
         "home.photos.immich" = "both";
         "home.files.nextcloud" = "both";

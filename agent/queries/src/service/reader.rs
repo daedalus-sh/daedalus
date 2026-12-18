@@ -11,7 +11,7 @@
 //! milliseconds, and the box's UTC offset): the projections that count days
 //! read the box's day from them. Nothing else crosses: no path, no host, no
 //! argument.
-use super::{downloads, home, library, open_webui, pantry, seerr};
+use super::{ai, downloads, home, library, open_webui, pantry, seerr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,6 +41,9 @@ pub enum Service {
     Subgen,
     Nzbget,
     Shelfmark,
+    Seerr,
+    N8n,
+    HomeAssistant,
 }
 
 /// How a service takes its credential: the one header the reader sends
@@ -61,7 +64,7 @@ pub enum Auth {
     NextcloudToken,
 }
 
-pub const SERVICES: [Service; 13] = [
+pub const SERVICES: [Service; 16] = [
     Service::Grocy,
     Service::StirlingPdf,
     Service::Metube,
@@ -75,6 +78,9 @@ pub const SERVICES: [Service; 13] = [
     Service::Subgen,
     Service::Nzbget,
     Service::Shelfmark,
+    Service::Seerr,
+    Service::N8n,
+    Service::HomeAssistant,
 ];
 
 impl Service {
@@ -93,6 +99,9 @@ impl Service {
             Self::Subgen => "subgen",
             Self::Nzbget => "nzbget",
             Self::Shelfmark => "shelfmark",
+            Self::Seerr => "seerr",
+            Self::N8n => "n8n",
+            Self::HomeAssistant => "home-assistant",
         }
     }
     pub fn parse(id: &str) -> Option<Self> {
@@ -102,8 +111,9 @@ impl Service {
     pub const fn auth(self) -> Auth {
         match self {
             Self::Grocy => Auth::Header("grocy-api-key"),
-            Self::Immich | Self::Bazarr => Auth::Header("x-api-key"),
-            Self::OpenWebui => Auth::Bearer,
+            Self::Immich | Self::Bazarr | Self::Seerr => Auth::Header("x-api-key"),
+            Self::N8n => Auth::Header("x-n8n-api-key"),
+            Self::OpenWebui | Self::HomeAssistant => Auth::Bearer,
             Self::CalibreWeb => Auth::Basic,
             Self::Jellyfin => Auth::MediaBrowser,
             Self::Nextcloud => Auth::NextcloudToken,
@@ -162,9 +172,17 @@ pub enum Read {
     Nzbget,
     /// Media › Downloads: Shelfmark's jobs (`media/data/downloaders.ts`).
     Shelfmark,
+    /// Media › Requests: Seerr, then each shown request's title
+    /// (`media/data/wanted.ts`, loadSeerr).
+    Requests,
+    /// AI › Consumers: n8n's workflows and up to four executions pages
+    /// (`ai/data/n8n.ts`).
+    N8n,
+    /// Home › House: Home Assistant's states and config (`home/data/index.ts`).
+    House,
 }
 
-pub const READS: [Read; 12] = [
+pub const READS: [Read; 15] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -177,6 +195,9 @@ pub const READS: [Read; 12] = [
     Read::Bazarr,
     Read::Nzbget,
     Read::Shelfmark,
+    Read::Requests,
+    Read::N8n,
+    Read::House,
 ];
 
 const GROCY: &str = "health.pantry.grocy.v1";
@@ -248,6 +269,58 @@ const SHELFMARK: [Get; 1] = [get(
     "/api/status",
 )];
 
+const SEERR_OP: &str = "media.requests.seerr.v1";
+const REQUESTS: [Get; 4] = [
+    get(Service::Seerr, SEERR_OP, "/api/v1/status"),
+    get(Service::Seerr, SEERR_OP, "/api/v1/request/count"),
+    get(
+        Service::Seerr,
+        SEERR_OP,
+        "/api/v1/request?take=8&sort=added",
+    ),
+    get(
+        Service::Seerr,
+        SEERR_OP,
+        "/api/v1/user?take=20&sort=requests",
+    ),
+];
+const N8N_OP: &str = "ai.automation.n8n.v1";
+const N8N_EXECUTIONS: &str = "/api/v1/executions?limit=250";
+const N8N: [Get; 2] = [
+    get(Service::N8n, N8N_OP, "/api/v1/workflows?limit=250"),
+    get(Service::N8n, N8N_OP, N8N_EXECUTIONS),
+];
+const HASS: &str = "home.assistant.v1";
+const HOUSE: [Get; 2] = [
+    get(Service::HomeAssistant, HASS, "/api/states"),
+    get(Service::HomeAssistant, HASS, "/api/config"),
+];
+/// Follow-up rounds a read may take after its fixed GETs, at most.
+pub const ROUNDS: usize = 3;
+
+/// A follow-up GET, built from a reply: the registered path of `operation`
+/// with its typed arguments put in, each one checked before it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub service: Service,
+    pub operation: &'static str,
+    pub path: String,
+}
+
+/// A cursor as a query value: every byte but the unreserved ones escaped.
+fn escape(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 /// What the controller asks: one read, at its clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -295,6 +368,54 @@ impl Read {
             Self::Bazarr => &BAZARR,
             Self::Nzbget => &NZBGET,
             Self::Shelfmark => &SHELFMARK,
+            Self::Requests => &REQUESTS,
+            Self::N8n => &N8N,
+            Self::House => &HOUSE,
+        }
+    }
+
+    /// Whether the host instance answers this read
+    /// (`--modules-host-reader`): Home Assistant runs on the host's own
+    /// network, which no internal bridge reaches.
+    pub const fn on_host(self) -> bool {
+        matches!(self, Self::House)
+    }
+
+    /// The next round of GETs, from every reply so far (the fixed GETs', then
+    /// each round's, in order); empty when the read is complete. Seerr looks
+    /// up each shown request's title once its list is in; n8n follows its
+    /// executions cursor one page at a time, as Node's loader does, until a
+    /// page has none or `ai::N8N_PAGES` are read.
+    pub fn follow(self, replies: &[Option<&[u8]>]) -> Vec<Call> {
+        match self {
+            Self::Requests if replies.len() == REQUESTS.len() => replies[2]
+                .map(seerr::title_lookups)
+                .unwrap_or_default()
+                .into_iter()
+                .flatten()
+                .map(|(kind, id)| Call {
+                    service: Service::Seerr,
+                    operation: SEERR_OP,
+                    path: format!("/api/v1/{kind}/{id}"),
+                })
+                .collect(),
+            Self::N8n => {
+                let pages = &replies[N8N.len() - 1..];
+                let cursor = (pages.len() < ai::N8N_PAGES)
+                    .then(|| pages.last().copied().flatten())
+                    .flatten()
+                    .and_then(ai::n8n_cursor)
+                    .filter(|c| !c.is_empty() && c.len() <= 512);
+                cursor
+                    .map(|c| Call {
+                        service: Service::N8n,
+                        operation: N8N_OP,
+                        path: format!("{N8N_EXECUTIONS}&cursor={}", escape(&c)),
+                    })
+                    .into_iter()
+                    .collect()
+            }
+            _ => vec![],
         }
     }
 
@@ -319,6 +440,25 @@ impl Read {
             Self::Bazarr => seerr::bazarr(std::array::from_fn(r)),
             Self::Nzbget => downloads::nzbget(std::array::from_fn(r)),
             Self::Shelfmark => downloads::shelfmark(r(0)),
+            Self::Requests => {
+                // The titles came back for the lookups that made a call, in
+                // order; the projection takes one per shown request.
+                let mut answered = replies.iter().skip(REQUESTS.len()).copied();
+                let titles: Vec<Option<&[u8]>> = r(2)
+                    .map(seerr::title_lookups)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|l| l.and_then(|_| answered.next().flatten()))
+                    .collect();
+                seerr::seerr(request.now, request.offset, std::array::from_fn(r), &titles)
+            }
+            Self::N8n => ai::n8n(
+                request.now,
+                request.offset,
+                replies.get(1..).unwrap_or_default(),
+                r(0),
+            ),
+            Self::House => home::assistant(r(0), r(1)),
         };
         let reply = projected.unwrap_or(Value::Null);
         match serde_json::to_vec(&reply) {
@@ -345,10 +485,15 @@ mod tests {
                     .iter()
                     .find(|r| r.operation == g.operation && r.path == g.path)
                     .unwrap_or_else(|| panic!("{read:?}: {} {}", g.operation, g.path));
-                assert!(registered.inputs.is_empty(), "{read:?}: typed inputs");
+                // n8n's first executions page is the cursor read without one.
+                assert!(
+                    registered.inputs.is_empty() || g.path == N8N_EXECUTIONS,
+                    "{read:?}: typed inputs"
+                );
                 assert!(registered.adapter.is_none(), "{read:?}: an adapter");
                 assert!(
-                    matches!(registered.binding, Binding::Web | Binding::Service),
+                    matches!(registered.binding, Binding::Web | Binding::Service)
+                        || (read == Read::House && registered.binding == Binding::Host),
                     "{read:?}: {:?}",
                     registered.binding
                 );
@@ -359,6 +504,70 @@ mod tests {
                     .all(|b| b.is_ascii_graphic() && !b"{}\"<>\\^`|".contains(&b)));
             }
         }
+    }
+
+    /// A follow-up is its registered path with checked arguments put in, and
+    /// a read stops: Seerr after its titles, n8n after four pages or a page
+    /// without a cursor.
+    #[test]
+    fn follow_ups_are_registered_paths_and_end() {
+        let list: &[u8] = br#"{"results":[{"type":"tv","media":{"tmdbId":7}},{"media":{}},{"type":"movie","media":{"tmdbId":12}}]}"#;
+        let first = [None, None, Some(list), None];
+        let calls = Read::Requests.follow(&first);
+        assert_eq!(
+            calls.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
+            ["/api/v1/tv/7", "/api/v1/movie/12"]
+        );
+        for c in &calls {
+            assert!(REGISTERED
+                .iter()
+                .any(|r| r.operation == c.operation && r.path == "/api/v1/{kind}/{tmdbId}"));
+        }
+        let titled = [
+            None,
+            None,
+            Some(list),
+            None,
+            Some(&br#"{"name":"A show","firstAirDate":"2020-01-01"}"#[..]),
+            None,
+        ];
+        assert!(Read::Requests.follow(&titled).is_empty());
+        let reply: Value = serde_json::from_slice(&Read::Requests.project(
+            &Request {
+                read: Read::Requests,
+                now: 1_765_000_000_000,
+                offset: 0,
+            },
+            &titled,
+        ))
+        .unwrap();
+        let titles: Vec<&Value> = reply["data"]["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["title"])
+            .collect();
+        assert_eq!(
+            titles,
+            [&json!("A show (2020)"), &json!("#0"), &json!("#12")]
+        );
+
+        let page: &[u8] = br#"{"data":[],"nextCursor":"a b/c=="}"#;
+        let calls = Read::N8n.follow(&[None, Some(page)]);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            calls[0].path,
+            "/api/v1/executions?limit=250&cursor=a%20b%2Fc%3D%3D"
+        );
+        assert!(calls[0].path.starts_with(N8N_EXECUTIONS));
+        assert!(Read::N8n
+            .follow(&[None, Some(page), Some(page), Some(page), Some(page)])
+            .is_empty());
+        assert!(Read::N8n
+            .follow(&[None, Some(br#"{"data":[]}"#)])
+            .is_empty());
+        assert!(Read::N8n.follow(&[None, None]).is_empty());
+        assert!(Read::House.follow(&[None, None]).is_empty());
     }
 
     #[test]

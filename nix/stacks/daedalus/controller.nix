@@ -904,6 +904,7 @@ in
       image = "localhost/daedalus-edge:${edgeImage.imageTag}";
       imageStream = edgeImage;
       options = edgeOptions;
+      package = edge;
     };
     fleet.logStacks.daedalus = edgeContainers;
     # The adapter has no release of its own: its Cargo version names no

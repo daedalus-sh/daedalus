@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
@@ -158,18 +159,25 @@ export async function loadN8n(ctx: Ctx): Promise<N8nData> {
   // one either, so the tag the image is pinned to IS the running version.
   const version = await imageTag('n8n')
 
+  // While the controller owns the runs, nothing is read here: what a refused
+  // read gives, which its fill replaces, the notes included. The version and
+  // its gap stay this loader's.
+  const owned = controllerInput('ai.consumers.n8n')
+
   const [execs, flows] = await Promise.all([
-    listExecutions(base, auth),
-    getJson<{
-      data?: {
-        id: string
-        name: string
-        active?: boolean
-        isArchived?: boolean
-        versionId?: string | null
-        activeVersionId?: string | null
-      }[]
-    }>(`${base}/api/v1/workflows?limit=250`, auth),
+    owned ? { rows: [] as Execution[], refused: true, partial: false } : listExecutions(base, auth),
+    owned
+      ? null
+      : getJson<{
+          data?: {
+            id: string
+            name: string
+            active?: boolean
+            isArchived?: boolean
+            versionId?: string | null
+            activeVersionId?: string | null
+          }[]
+        }>(`${base}/api/v1/workflows?limit=250`, auth),
   ])
 
   const all = flows?.data ?? []

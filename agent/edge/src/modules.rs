@@ -17,7 +17,12 @@
 //! What goes out is the fixed GET, `host`, `connection` and that service's
 //! one credential: never a header an auth proxy sets, which a header-trusting
 //! app on the pair bridge would take as a signed-in user.
-use daedalus_queries::service::reader::{Auth, Read, Request, Service, BODY, REPLY};
+//!
+//! A read can take follow-up rounds (`Read::follow`): Seerr's titles, four at
+//! a time, and n8n's executions cursor. The host instance
+//! (`--modules-host-reader`) answers the reads of the services on the host's
+//! own network, dialled on the loopback with keys from systemd's credentials.
+use daedalus_queries::service::reader::{Auth, Read, Request, Service, BODY, REPLY, ROUNDS};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::{
     body::Bytes,
@@ -34,6 +39,12 @@ use tokio::{
 
 pub(super) const SOCKET: &str = "/run/queries/modules.sock";
 
+/// The host instance (`--modules-host-reader`): a dynamic user in the host's
+/// own network namespace, for the services only the host reaches (Home
+/// Assistant runs on the host's network). It dials the loopback alone, and
+/// its keys are the credentials systemd hands it.
+pub(super) const HOST_SOCKET: &str = "/run/daedalus-modules-host/modules.sock";
+
 /// A bound service: where it is dialled, the name it is asked for, its key.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Bound {
@@ -47,6 +58,9 @@ struct Binding {
     /// The only uid whose connections are answered: the controller's, as
     /// this container sees it.
     peer: u32,
+    /// The host instance: answers the reads `Read::on_host` names, and no
+    /// other; the container answers the rest.
+    host: bool,
     services: BTreeMap<&'static str, Bound>,
 }
 
@@ -73,7 +87,10 @@ fn hostname(name: &str) -> bool {
 
 /// `DAEDALUS_MODULES_SERVICES`: `id=name:port[@host]`, comma-separated, each
 /// id a known service once; `None` for anything else.
-fn services(list: &str) -> Option<BTreeMap<&'static str, (String, Option<String>)>> {
+fn services(
+    list: &str,
+    loopback: bool,
+) -> Option<BTreeMap<&'static str, (String, Option<String>)>> {
     let mut out = BTreeMap::new();
     for entry in list.split(',').filter(|e| !e.is_empty()) {
         let (id, target) = entry.split_once('=')?;
@@ -83,8 +100,12 @@ fn services(list: &str) -> Option<BTreeMap<&'static str, (String, Option<String>
             None => (target, None),
         };
         let (name, port) = address.split_once(':')?;
-        if !label(name)
-            || !port.parse::<u16>().is_ok_and(|p| p > 0)
+        // The host instance dials the loopback, the container a bridge name.
+        if !(if loopback {
+            name == "127.0.0.1"
+        } else {
+            label(name)
+        }) || !port.parse::<u16>().is_ok_and(|p| p > 0)
             || port.starts_with('0')
             || host.is_some_and(|h| !hostname(h))
         {
@@ -112,14 +133,22 @@ fn key(dir: &Path, name: &str) -> Option<String> {
     .then(|| key.to_owned())
 }
 
-fn binding() -> io::Result<Binding> {
+fn binding(host: bool) -> io::Result<Binding> {
     let peer = std::env::var("DAEDALUS_MODULES_PEER_UID")
         .ok()
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| io::Error::other("no DAEDALUS_MODULES_PEER_UID"))?;
-    let listed = services(&std::env::var("DAEDALUS_MODULES_SERVICES").unwrap_or_default())
-        .ok_or_else(|| io::Error::other("invalid DAEDALUS_MODULES_SERVICES"))?;
-    let dir = Path::new("/run/binding");
+    let listed = services(
+        &std::env::var("DAEDALUS_MODULES_SERVICES").unwrap_or_default(),
+        host,
+    )
+    .ok_or_else(|| io::Error::other("invalid DAEDALUS_MODULES_SERVICES"))?;
+    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY").map(std::path::PathBuf::from);
+    let dir = match (host, &credentials) {
+        (false, _) => Path::new("/run/binding"),
+        (true, Some(dir)) => dir.as_path(),
+        (true, None) => Path::new("/nonexistent"),
+    };
     let services = listed
         .into_iter()
         .map(|(id, (address, host))| {
@@ -127,12 +156,17 @@ fn binding() -> io::Result<Binding> {
             (id, Bound { address, host, key })
         })
         .collect();
-    Ok(Binding { peer, services })
+    Ok(Binding {
+        peer,
+        host,
+        services,
+    })
 }
 
-pub(super) fn daemon() -> io::Result<()> {
-    let binding = std::sync::Arc::new(binding()?);
-    super::listener::listen(SOCKET, 4, Duration::from_secs(9), move |client| {
+pub(super) fn daemon(host: bool) -> io::Result<()> {
+    let binding = std::sync::Arc::new(binding(host)?);
+    let socket = if host { HOST_SOCKET } else { SOCKET };
+    super::listener::listen(socket, 4, Duration::from_secs(9), move |client| {
         let binding = binding.clone();
         async move { serve(client, &binding).await }
     })
@@ -151,6 +185,9 @@ async fn serve(client: UnixStream, binding: &Binding) -> io::Result<()> {
     let Some(request) = Request::decode(&line) else {
         return Ok(());
     };
+    if request.read.on_host() != binding.host {
+        return Ok(());
+    }
     let reply = answer(&request, binding).await;
     let mut client = client.into_inner();
     if reply.len() > REPLY {
@@ -159,28 +196,47 @@ async fn serve(client: UnixStream, binding: &Binding) -> io::Result<()> {
     client.write_all(&reply).await
 }
 
-/// Every GET of the read at once, then the projection.
+/// Every GET of the read at once, then each follow-up round the replies call
+/// for (`Read::follow`, at most `ROUNDS`), then the projection.
 async fn answer(request: &Request, binding: &Binding) -> Vec<u8> {
     let read: Read = request.read;
-    let replies = futures_join(read, binding).await;
+    let fixed = read.gets().iter().map(|g| (g.service, g.path.to_owned()));
+    let mut replies = futures_join(fixed.collect(), binding).await;
+    for _ in 0..ROUNDS {
+        let borrowed: Vec<Option<&[u8]>> = replies.iter().map(|r| r.as_deref()).collect();
+        let calls = read.follow(&borrowed);
+        if calls.is_empty() {
+            break;
+        }
+        let next = calls.into_iter().map(|c| (c.service, c.path)).collect();
+        replies.extend(futures_join(next, binding).await);
+    }
     let borrowed: Vec<Option<&[u8]>> = replies.iter().map(|r| r.as_deref()).collect();
     read.project(request, &borrowed)
 }
 
-async fn futures_join(read: Read, binding: &Binding) -> Vec<Option<Bytes>> {
+/// At most this many GETs of one round in flight, as Node's loader pools
+/// Seerr's title lookups.
+const POOL: usize = 4;
+
+async fn futures_join(gets: Vec<(Service, String)>, binding: &Binding) -> Vec<Option<Bytes>> {
+    let mut replies = vec![None; gets.len()];
     let mut tasks = tokio::task::JoinSet::new();
-    for (i, g) in read.gets().iter().enumerate() {
-        let bound = binding.services.get(g.service.id()).cloned();
-        let (service, path) = (g.service, g.path);
+    for (i, (service, path)) in gets.into_iter().enumerate() {
+        while tasks.len() >= POOL {
+            if let Some(Ok((i, body))) = tasks.join_next().await {
+                replies[i] = body;
+            }
+        }
+        let bound = binding.services.get(service.id()).cloned();
         tasks.spawn(async move {
             let body = match bound {
-                Some(bound) => fetch(service, &bound, path).await,
+                Some(bound) => fetch(service, &bound, &path).await,
                 None => None,
             };
             (i, body)
         });
     }
-    let mut replies = vec![None; read.gets().len()];
     while let Some(Ok((i, body))) = tasks.join_next().await {
         replies[i] = body;
     }
@@ -220,7 +276,7 @@ fn credential(auth: Auth, key: Option<&str>) -> Option<Vec<(HeaderName, HeaderVa
 const CONNECT: [u64; 4] = [400, 800, 1_500, 2_500];
 const ANSWER: Duration = Duration::from_secs(6);
 
-async fn fetch(service: Service, bound: &Bound, path: &'static str) -> Option<Bytes> {
+async fn fetch(service: Service, bound: &Bound, path: &str) -> Option<Bytes> {
     let headers = credential(service.auth(), bound.key.as_deref())?;
     let mut socket = None;
     for ms in CONNECT {
@@ -333,6 +389,7 @@ mod tests {
     fn bound(address: &str) -> Binding {
         Binding {
             peer: own_uid(),
+            host: false,
             services: SERVICES
                 .into_iter()
                 .map(|s| {
@@ -395,7 +452,11 @@ mod tests {
         let server = tokio::spawn(upstream(listener, b"{}", tx));
         let binding = bound(&address);
         for read in READS {
-            exchange(&binding, read).await;
+            let one = Binding {
+                host: read.on_host(),
+                ..bound(&address)
+            };
+            exchange(&one, read).await;
             for g in read.gets() {
                 let head = rx.recv().await.unwrap();
                 let first = head.lines().next().unwrap();
@@ -508,6 +569,28 @@ mod tests {
                 .encode(),
             ),
             (bound("127.0.0.1:9"), b"{\"read\":\"grafana\"}\n".to_vec()),
+            // A host read at the container, a container read at the host.
+            (
+                bound("127.0.0.1:9"),
+                Request {
+                    read: Read::House,
+                    now: 1_709_251_200_000,
+                    offset: 0,
+                }
+                .encode(),
+            ),
+            (
+                Binding {
+                    host: true,
+                    ..bound("127.0.0.1:9")
+                },
+                Request {
+                    read: Read::Tools,
+                    now: 1_709_251_200_000,
+                    offset: 0,
+                }
+                .encode(),
+            ),
             (bound("127.0.0.1:9"), vec![b'x'; 4096]),
         ] {
             let (mut core, reader) = UnixStream::pair().unwrap();
@@ -521,13 +604,17 @@ mod tests {
 
     #[test]
     fn the_binding_is_known_services_at_container_names() {
-        let s = services("grocy=grocy:80,nextcloud=nextcloud-app:80@cloud.example.org").unwrap();
+        let s = services(
+            "grocy=grocy:80,nextcloud=nextcloud-app:80@cloud.example.org",
+            false,
+        )
+        .unwrap();
         assert_eq!(s["grocy"], ("grocy:80".into(), None));
         assert_eq!(
             s["nextcloud"],
             ("nextcloud-app:80".into(), Some("cloud.example.org".into()))
         );
-        assert_eq!(services(""), Some(BTreeMap::new()));
+        assert_eq!(services("", false), Some(BTreeMap::new()));
         for bad in [
             "grafana=grafana:3000",
             "grocy=grocy",
@@ -539,8 +626,20 @@ mod tests {
             "grocy=grocy:80@bad host",
             "grocy=user@grocy:80",
         ] {
-            assert_eq!(services(bad), None, "{bad}");
+            assert_eq!(services(bad, false), None, "{bad}");
         }
+        // The host instance dials the loopback and nothing else.
+        assert_eq!(
+            services("home-assistant=127.0.0.1:8123", true).unwrap()["home-assistant"],
+            ("127.0.0.1:8123".into(), None)
+        );
+        for bad in [
+            "home-assistant=hass:8123",
+            "home-assistant=192.168.1.2:8123",
+        ] {
+            assert_eq!(services(bad, true), None, "{bad}");
+        }
+        assert_eq!(services("home-assistant=127.0.0.1:8123", false), None);
     }
 
     #[test]

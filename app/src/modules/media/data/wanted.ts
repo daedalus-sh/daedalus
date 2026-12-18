@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
@@ -62,30 +63,40 @@ export async function loadSeerr(ctx: Ctx): Promise<SeerrData> {
   const base = ctx.hosts.base('seerr')
   const h = { headers: { 'X-Api-Key': ctx.secret('SEERR_API_KEY') } }
   const now = Date.now()
+  // While the controller owns Seerr's half, nothing is read here: what a
+  // failed read gives, which its fill replaces, gap included.
+  const owned = controllerInput('media.wanted.seerr')
 
   const [status, counts, list, users] = await Promise.all([
-    getJson<{ version?: string; commitsBehind?: number }>(`${base}/api/v1/status`, h),
-    getJson<{
-      total?: number
-      pending?: number
-      approved?: number
-      processing?: number
-      available?: number
-      declined?: number
-    }>(`${base}/api/v1/request/count`, h),
-    getJson<{
-      results?: {
-        type?: string
-        status?: number
-        createdAt?: string
-        media?: { tmdbId?: number; status?: number }
-        requestedBy?: { displayName?: string; username?: string }
-      }[]
-    }>(`${base}/api/v1/request?take=${String(REQUESTS_SHOWN)}&sort=added`, h),
-    getJson<{ results?: { displayName?: string; username?: string; requestCount?: number }[] }>(
-      `${base}/api/v1/user?take=20&sort=requests`,
-      h,
-    ),
+    owned
+      ? null
+      : getJson<{ version?: string; commitsBehind?: number }>(`${base}/api/v1/status`, h),
+    owned
+      ? null
+      : getJson<{
+          total?: number
+          pending?: number
+          approved?: number
+          processing?: number
+          available?: number
+          declined?: number
+        }>(`${base}/api/v1/request/count`, h),
+    owned
+      ? null
+      : getJson<{
+          results?: {
+            type?: string
+            status?: number
+            createdAt?: string
+            media?: { tmdbId?: number; status?: number }
+            requestedBy?: { displayName?: string; username?: string }
+          }[]
+        }>(`${base}/api/v1/request?take=${String(REQUESTS_SHOWN)}&sort=added`, h),
+    owned
+      ? null
+      : getJson<{
+          results?: { displayName?: string; username?: string; requestCount?: number }[]
+        }>(`${base}/api/v1/user?take=20&sort=requests`, h),
   ])
 
   const version = status?.version ?? null

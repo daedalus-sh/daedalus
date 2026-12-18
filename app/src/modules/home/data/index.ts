@@ -84,17 +84,22 @@ type HassState = { entity_id: string; state: string; attributes?: Record<string,
 
 async function loadHouse(ctx: Ctx): Promise<HouseData> {
   const h = { headers: { Authorization: `Bearer ${ctx.secret('HASS_API_KEY')}` } }
+  // While the controller owns the house, nothing is read here: what a failed
+  // read gives, which its fill replaces, gap included.
+  const owned = controllerInput('home.house.assistant')
 
   const [states, config] = await Promise.all([
-    getJson<HassState[]>(`${ctx.hosts.hc}:8123/api/states`, h),
-    getJson<{
-      version?: string
-      location_name?: string
-      country?: string
-      time_zone?: string
-      state?: string
-      components?: string[]
-    }>(`${ctx.hosts.hc}:8123/api/config`, h),
+    owned ? null : getJson<HassState[]>(`${ctx.hosts.hc}:8123/api/states`, h),
+    owned
+      ? null
+      : getJson<{
+          version?: string
+          location_name?: string
+          country?: string
+          time_zone?: string
+          state?: string
+          components?: string[]
+        }>(`${ctx.hosts.hc}:8123/api/config`, h),
   ])
 
   const version = config?.version ?? null

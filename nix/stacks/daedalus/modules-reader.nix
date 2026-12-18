@@ -1,6 +1,6 @@
 # The modules reader (agent/edge/src/modules.rs): the tabs of the leaf
 # modules (waves 6.1.4 and 6.1.5: Pantry, Record, Photos, Files, Tools,
-# MeTube, Jellyfin, Calibre, Open WebUI), read from each service's own API, by
+# MeTube, Jellyfin, Calibre, Open WebUI, Seerr, n8n, Home Assistant), read from each service's own API, by
 # the registered paths of agent/queries/src/service/registry.rs, and
 # projected in the reader (agent/queries/src/service/reader.rs).
 #
@@ -16,6 +16,10 @@
 # (`fleet.daedalus.modulesSockets`, controller.nix `inputSocket`); an input
 # whose module this host does not run, or whose key it does not hold, is
 # disabled.
+#
+# Home Assistant runs on the host's network, which no internal bridge
+# reaches: a second instance of the same reader, a host unit, reads it on the
+# loopback (`daedalus-modules-host`, below).
 {
   config,
   lib,
@@ -76,6 +80,20 @@ let
       module = "open-webui";
       keys = [ "OPENWEBUI_KEY" ];
     };
+    seerr = {
+      module = "seerr";
+      keys = [ "SEERR_API_KEY" ];
+    };
+    n8n = {
+      module = "n8n";
+      keys = [ "N8N_API_KEY" ];
+    };
+    # On the host's own network: read by the host instance (below).
+    home-assistant = {
+      module = "home-assistant";
+      keys = [ "HASS_API_KEY" ];
+      onHost = true;
+    };
   };
   svc =
     name:
@@ -83,6 +101,7 @@ let
       keys = [ ];
       published = false;
       pin = null;
+      onHost = false;
     }
     // serviceTable.${name};
   # Each input: its tag and the service it reads.
@@ -123,9 +142,31 @@ let
       tag = "CONSUMERS_OPEN_WEBUI";
       service = "open-webui";
     };
+    "media.wanted.seerr" = {
+      tag = "WANTED_SEERR";
+      service = "seerr";
+    };
+    "ai.consumers.n8n" = {
+      tag = "CONSUMERS_N8N";
+      service = "n8n";
+    };
+    "home.house.assistant" = {
+      tag = "HOUSE_ASSISTANT";
+      service = "home-assistant";
+    };
   };
   web = service: config.fleet.webApps.${service};
   isolated = service: (web service).isolated or false;
+  # A host service's port: the one its web app is dialled at through
+  # `host.containers.internal`, which the host instance dials on the loopback.
+  hostPort =
+    service:
+    let
+      url = (web service).serviceUrl or null;
+      m =
+        if url == null then null else builtins.match "http://host[.]containers[.]internal:([0-9]+)/?" url;
+    in
+    if m == null then null else lib.head m;
   active = builtins.attrNames (
     lib.filterAttrs (
       input: owner:
@@ -144,17 +185,28 @@ let
     in
     (config.fleet.modules.${s.module}.enable or false)
     && config.fleet.webApps ? ${name}
-    && (web name).serviceName != null
-    && (!(isolated name) || s.pin != null)
+    && (
+      if s.onHost then
+        hostPort name != null
+      else
+        (web name).serviceName != null && (!(isolated name) || s.pin != null)
+    )
     && (s.keys == [ ] || config.sops.secrets ? daedalus-service-keys);
   read = builtins.filter reachable active;
-  services = lib.unique (map (input: reads.${input}.service) read);
+  onHost = input: (svc reads.${input}.service).onHost;
+  # The container's services, and the host instance's.
+  services = lib.unique (map (input: reads.${input}.service) (lib.filter (i: !(onHost i)) read));
+  hostServices = lib.unique (map (input: reads.${input}.service) (lib.filter onHost read));
   keyed = builtins.filter (name: (svc name).keys != [ ]) services;
   bridge = service: if isolated service then "daedalus-modules-${service}" else "daedalus-modules";
   bridges = lib.unique (map bridge services);
   pairs = builtins.filter isolated services;
-  on = read != [ ];
+  on = services != [ ];
+  hostOn = hostServices != [ ];
+  hostDir = "/run/daedalus-modules-host";
+  hostBinding = "/run/daedalus-modules-host-binding";
   edge = cfg.edgeAdapter;
+  inherit (import ../../platform/lib/hardening-lib.nix) hardening;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # A key file's content: the one key, or a user and password as Basic.
   keyPrep =
@@ -192,7 +244,8 @@ in
     internal = true;
     description = ''
       The edge image every adapter container runs (controller.nix): `image`,
-      `imageStream` and `options`, the podman options given a health check.
+      `imageStream` and `options` (the podman options given a health check),
+      and `package`, the binary itself, which a host instance runs.
     '';
   };
   options.fleet.daedalus.modulesSockets = lib.mkOption {
@@ -210,7 +263,13 @@ in
       {
         fleet.daedalus.metricInputs = lib.mapAttrs (_: r: r.tag) reads;
         fleet.daedalus.modulesSockets = lib.genAttrs active (
-          input: if reachable input then "${dir}/modules.sock" else "disabled"
+          input:
+          if !(reachable input) then
+            "disabled"
+          else if onHost input then
+            "${hostDir}/modules.sock"
+          else
+            "${dir}/modules.sock"
         );
       }
       (lib.mkIf on {
@@ -283,6 +342,83 @@ in
         );
         fleet.logStacks.daedalus = [ "daedalus-modules" ];
         fleet.manualPins.daedalus-edge.containers = [ "daedalus-modules" ];
+      })
+      # The host instance: the services on the host's own network (Home
+      # Assistant), which no internal bridge reaches. A dynamic user in the
+      # host's namespace, as the host reader is (controller.nix), allowed the
+      # loopback alone; its keys are credentials systemd hands it, rendered
+      # root's alone. The controller takes the owner of its socket's
+      # directory as its uid (`inputs/modules.rs`).
+      (lib.mkIf hostOn {
+        systemd.services = lib.mkMerge (
+          map (name: {
+            "daedalus-modules-host-${name}-key" = mkSecretRender {
+              description = "Render ${name}'s key for the modules reader's host instance";
+              prep = keyPrep name;
+              content = "$KEY";
+              gates = [ "daedalus-modules-host.service" ];
+              dir = hostBinding;
+              file = "${hostBinding}/${name}";
+              owner = "root";
+              group = "root";
+            };
+          }) hostServices
+          ++ [
+            {
+              daedalus-modules-host =
+                let
+                  units = map (name: "daedalus-modules-host-${name}-key.service") hostServices;
+                in
+                {
+                  description = "Daedalus modules reader, host instance: the module services on the host's network, for the controller";
+                  wantedBy = [ "multi-user.target" ];
+                  requires = units;
+                  after = units;
+                  serviceConfig = hardening // {
+                    Type = "simple";
+                    ExecStart = "${lib.getExe edge.package} --modules-host-reader";
+                    DynamicUser = true;
+                    # The socket's directory: traversable by the controller,
+                    # which connects; the reader answers the operator's uid
+                    # alone.
+                    RuntimeDirectory = baseNameOf hostDir;
+                    RuntimeDirectoryMode = "0711";
+                    ReadWritePaths = [ hostDir ];
+                    LoadCredential = map (name: "${name}:${hostBinding}/${name}") hostServices;
+                    Environment = [
+                      "DAEDALUS_MODULES_PEER_UID=${toString config.fleet.operator.uid}"
+                      "DAEDALUS_MODULES_SERVICES=${
+                        lib.concatMapStringsSep "," (name: "${name}=127.0.0.1:${hostPort name}") hostServices
+                      }"
+                    ];
+                    Restart = "always";
+                    RestartSec = "5s";
+                    IPAddressDeny = "any";
+                    IPAddressAllow = [ "127.0.0.1" ];
+                    RestrictAddressFamilies = [
+                      "AF_UNIX"
+                      "AF_INET"
+                    ];
+                    ProtectSystem = "strict";
+                    ProtectHome = true;
+                    PrivateDevices = true;
+                    ProtectProc = "invisible";
+                    ProcSubset = "pid";
+                    CapabilityBoundingSet = "";
+                    AmbientCapabilities = "";
+                    RestrictNamespaces = true;
+                    MemoryDenyWriteExecute = true;
+                    SystemCallArchitectures = "native";
+                    SystemCallFilter = [
+                      "@system-service"
+                      "~@privileged @resources"
+                    ];
+                    UMask = "0077";
+                  };
+                };
+            }
+          ]
+        );
       })
     ]
   );
