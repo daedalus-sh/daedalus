@@ -32,7 +32,6 @@ let
   # controller.nix's `deployBinding`, mounted into the reader at /run/binding.
   dir = "/run/daedalus-deploy-binding";
   on = config.fleet.modules.daedalus.enable && config.fleet.daedalus.deployReader.enable;
-  op = config.fleet.operator;
   readerUid = hostUid config.fleet.daedalus.adapterUids.deploy;
   vercelVault = "${config.fleet.site.runtimeSource}/vault/vercel-api-token.sops";
   haveVercel = builtins.pathExists vercelVault;
@@ -70,8 +69,11 @@ in
   config = lib.mkIf on (
     lib.mkMerge [
       {
-        # The reader mounts it whether or not a credential is there yet.
-        systemd.tmpfiles.rules = [ "d ${dir} 0755 ${op.user} ${op.group} -" ];
+        # The reader mounts it whether or not a credential is there yet. Its
+        # one owner is root: the grant (root, no DAC_OVERRIDE) writes
+        # github.json here and the Vercel render (dirOwner below) keeps it
+        # so. Both files are handed to the reader's uid, 0400.
+        systemd.tmpfiles.rules = [ "d ${dir} 0755 root root -" ];
       }
       (lib.mkIf haveGithubApp {
         systemd.services.daedalus-deploy-grant = {
@@ -89,8 +91,6 @@ in
             UMask = "0077";
             ProtectSystem = "strict";
             ProtectHome = true;
-            # As the Vercel render makes it, so neither undoes the other.
-            ExecStartPre = "+${pkgs.coreutils}/bin/install -d -m 0755 -o ${op.user} -g ${op.group} ${dir}";
             ReadWritePaths = [ "-${dir}" ];
             PrivateDevices = true;
             RestrictAddressFamilies = [
@@ -140,6 +140,9 @@ in
           content = "$KEY";
           gates = [ "podman-daedalus-deploy-reader.service" ];
           inherit dir;
+          # The tmpfiles rule's owner, so the render never re-owns the dir.
+          dirOwner = "root";
+          dirGroup = "root";
           file = "${dir}/vercel-token";
           owner = readerUid;
           group = readerUid;

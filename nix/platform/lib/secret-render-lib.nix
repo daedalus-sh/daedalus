@@ -6,9 +6,9 @@
 # a DSN — sourced from an already-decrypted secret. `prep` computes
 # shell vars with standalone assignments; `content` is the heredoc body
 # written to `file`, and only REFERENCES them.
-# The dir is operator-owned 0755 so rootless podman can traverse it at
-# --env-file mount time (pre-userns-remap); the file itself stays
-# `mode` (default 0400).
+# The dir is operator-owned 0755 (`dirOwner`) so rootless podman can
+# traverse it at --env-file mount time (pre-userns-remap); the file itself
+# stays `mode` (default 0400).
 #
 # Two guarantees, the helper's rather than each caller's:
 #   - never an empty credential. A `$(…)` inside the heredoc runs where
@@ -41,6 +41,10 @@
   # file as a non-root user after its entrypoint privilege-drop.
   owner ? operator.user,
   group ? operator.group,
+  # Owner of the DIR, operator by default (rootless podman traverses it at
+  # --env-file time). A dir another writer shares, root-owned, names root.
+  dirOwner ? operator.user,
+  dirGroup ? operator.group,
   prep ? "",
   # Variables `content` names that may legitimately render empty.
   optional ? [ ],
@@ -89,7 +93,7 @@ assert lib.assertMsg (!(lib.hasInfix "$(" content || lib.hasInfix "`" content)) 
     # the main command's sandbox, built afresh, binds it writable. No
     # network, no devices; root only to read other owners' files and to hand
     # the result to its owner.
-    ExecStartPre = "+${pkgs.coreutils}/bin/install -d -m 0755 -o ${operator.user} -g ${operator.group} ${dir}";
+    ExecStartPre = "+${pkgs.coreutils}/bin/install -d -m 0755 -o ${dirOwner} -g ${dirGroup} ${dir}";
     ProtectSystem = "strict";
     ProtectHome = "read-only";
     ReadWritePaths = [ "-${dir}" ];
