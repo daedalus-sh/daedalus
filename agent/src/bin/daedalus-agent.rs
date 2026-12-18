@@ -31,6 +31,10 @@ fn main() {
         "status" => status_cmd(),
         #[cfg(feature = "controller")]
         "check-daily" => daedalus_agent::service::check_daily(rest),
+        // Read-only: one pass of the deploy copy's follower into a store of
+        // its own, then a comparison with the source (wave 6.8.2).
+        #[cfg(feature = "controller")]
+        "deploy-copy-check" => daedalus_agent::service::deploy_copy_check(rest),
         // Read-only: site/nodes.json against the nodes table on stdin.
         #[cfg(feature = "controller")]
         "check-nodes" => check_nodes(rest),

@@ -26,6 +26,8 @@ mod watchdog;
 #[cfg(feature = "controller")]
 mod web;
 #[cfg(feature = "controller")]
+pub use deploy::check as deploy_copy_check;
+#[cfg(feature = "controller")]
 pub use web::daily::check_daily;
 mod workers;
 

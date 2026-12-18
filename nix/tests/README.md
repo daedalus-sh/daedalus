@@ -6,7 +6,7 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 
 | Check | Proves | Reads |
 |---|---|---|
-| `checks.example-host` | The example host evaluates as a whole NixOS system — its `site.json` and non-empty `nodes.json` read by `platform/site.nix` — and every `apps.json` entry, at a version `registry-lib.nix` accepts, maps through `mkApp` | `example-host/` (`example-host/default.nix`) |
+| `checks.example-host` | The example host evaluates as a whole NixOS system â its `site.json` and non-empty `nodes.json` read by `platform/site.nix` â and every `apps.json` entry, at a version `registry-lib.nix` accepts, maps through `mkApp` | `example-host/` (`example-host/default.nix`) |
 | `checks.all-modules` | The same host with every catalog module on still evaluates | `example-host/` + `all-modules/leaves.nix` |
 | `checks.daedalus-minimal` | The control plane and the platform evaluate with the catalog off but for what the control plane needs (`apps`, `registry`, `traefik`; `gatus` for the example site), so neither reaches into a module a host may leave off | `example-host/` + `daedalus-minimal/` |
 | `checks.host-scripts` | The root verbs' scripts, run in the sandbox against temp git repos with nixos-rebuild, curl and gpg stubbed: a refused Claude Code pin push leaves a dirty engine clone byte-for-byte; `site_commit` commits only the files it names; an Apply whose build fails restores its files and never switches; `as_operator` under a unit that is not root runs the command itself, never setpriv | `nix/stacks/daedalus/host/` (`host-scripts/test.sh`) |
@@ -44,12 +44,18 @@ the result. All VPN keys are generated inside the VM and disappear with it.
 
 ## The deploy platform's change stream
 
-`nix build --no-link -L .#vmtest-deploy-capture` applies
-`nix/stacks/daedalus/assets/deploy-capture.sql` to a disposable PostgreSQL
-17 in a VM. It checks that a write to a `settings` key that is not the
-deploy platform's (the local session secret among them) leaves no capture
-row, that each deploy key's change is one batch, and that the reader's role
-gets exactly the four deploy keys through `settings_images()` and nothing
-from `settings` itself. It prints a settings write's execution time before
-and after the capture is armed (on its first run: 0.2 ms, then 2–3 ms).
-Run it after any change to the capture.
+`nix build --no-link -L .#vmtest-deploy-capture` runs the box's own capture
+script (`nix/stacks/daedalus/assets/deploy-capture.sh`, with its SQL) against a
+disposable PostgreSQL 17 in a VM, and the controller's follower
+(`daedalus-agent deploy-copy-check`) against that, as the read-only role
+logging in with its password. It checks that install and remove each
+converge twice, that a transaction over the six tables is one batch in
+statement order, that a rolled-back write leaves nothing, that a `settings`
+key that is not the deploy platform's (the local session secret among them)
+leaves no capture row while the role gets exactly the four deploy keys
+through `settings_images()` and nothing from `settings` itself, and that the
+follower seeds a fresh copy from a snapshot, then follows the batches since,
+equal to the source by count and content each time. It prints a settings
+write's execution time before and after the capture is armed (on its first
+run: 0.2 ms, then 2–3 ms). Run it after any change to the capture or the
+follower; it builds the agent.

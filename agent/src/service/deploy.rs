@@ -657,6 +657,69 @@ impl Door {
     }
 }
 
+/// `daedalus-agent deploy-copy-check STORE`: one pass of the follower, by
+/// hand. It follows the source into STORE until it reaches the head, compares
+/// the whole copy with one consistent read of the source by count and
+/// content, prints what it did as JSON, and fails unless the two are equal.
+/// The source is the same three variables the controller reads
+/// (DAEDALUS_DEPLOY_PSQL, _DSN, _PASSFILE). STORE is a copy of its own (a
+/// fresh file seeds from a snapshot; one kept from an earlier run follows the
+/// batches since), never the controller's store while it runs. Read-only
+/// toward PostgreSQL, like the follower.
+pub fn check(args: &[String]) -> Result<()> {
+    let [store] = args else {
+        bail!("usage: deploy-copy-check STORE");
+    };
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .with_context(|| format!("{name} is not set"))
+    };
+    let config = Config {
+        psql: var("DAEDALUS_DEPLOY_PSQL")?.into(),
+        dsn: var("DAEDALUS_DEPLOY_DSN")?
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("DAEDALUS_DEPLOY_DSN is not UTF-8"))?,
+        passfile: var("DAEDALUS_DEPLOY_PASSFILE")?.into(),
+        status: PathBuf::new(),
+        store: PathBuf::from(store),
+    };
+    // A missing STORE is made whole as the controller makes its own.
+    drop(daedalus_store::Store::open(&config.store)?);
+    let mut copy = Mirror::open(&config.store)?;
+    let mut psql = Psql::spawn(&config)?;
+    let mut status = Status {
+        state: "following",
+        ..Status::default()
+    };
+    // A source written to without pause never reaches its head: give up
+    // rather than follow it forever.
+    let mut turns = 0usize;
+    let at = loop {
+        turns += 1;
+        ensure!(turns <= 1_000_000, "the source never reached its head");
+        match copy.follow(&mut psql)? {
+            Progress::Seeded(_) => status.seeded += 1,
+            Progress::Replaced(_) => status.replaced += 1,
+            Progress::Advanced(_) => status.advanced += 1,
+            Progress::Current(at) => break at,
+        }
+    };
+    status.at(at);
+    let equal = copy.verify(&mut psql)?;
+    status.verified = Some(if equal { "equal" } else { "different" });
+    status.verified_position = Some(at.position);
+    status.verified_at = Some(now());
+    status.updated_at = now();
+    status.state = "current";
+    if equal {
+        status.tables = summary(&mut copy, at)?;
+    }
+    println!("{}", serde_json::to_string_pretty(&status)?);
+    ensure!(equal, "the copy differs from its source");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
