@@ -75,6 +75,8 @@ in
     inherit (config) fleet;
   };
   # The rail's pages, by the module that fronts each (faces.nix).
+  # A generic page shows the logs of every unit its module declares.
+  config.fleet.daedalus.viewer.units = faces.viewerUnits;
   config.fleet.export.domains.faces = {
     schemaVersion = 1;
     inherit (faces) data;

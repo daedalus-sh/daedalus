@@ -311,6 +311,9 @@ assert
       }
     ]
   && page.subject.units == [ "a-render" ]
+  # The viewer lists the units a generic page shows, and none of a module that is off.
+  && good.viewerUnits == [ "a-render" ]
+  && (run { } { } false).viewerUnits == [ ]
   && page.subject.settings.groups.value == [ "admins" ]
   && page.subject.settings.root.value == null
   && good.data.modules.a.actions.restart.unit == "a-restart.service"

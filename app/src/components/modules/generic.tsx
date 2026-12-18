@@ -5,6 +5,7 @@ import { fetchProbeHealth, type ModulePage, type ModuleSubject } from '../../ser
 import { fetchUpdateNotes } from '../../server/updates'
 import { type Notes, NotesPanel } from '../image-row-parts'
 import { LogBoard } from '../logs'
+import { pageLogs } from '../../lib/modules/page-logs'
 import { compareOf, Open, ServiceHead, verdictOf } from '../service-head'
 import { ServiceSettingsButton } from '../service-settings'
 import { FOOT, MONO, NOTE } from '../tokens'
@@ -36,6 +37,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
   const health = useHealth(page.enabled ? s.services.map((x) => x.name) : [])
   const main = s.runs[0] === undefined ? undefined : notes[s.runs[0]]
   const gap = main?.data?.gap ?? null
+  const logs = pageLogs(s)
 
   if (!page.enabled) {
     return (
@@ -148,16 +150,11 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
           </Board>
         )}
 
-        {s.runs[0] !== undefined && (
+        {logs[0] !== undefined && (
           <LogBoard
-            source={{ container: s.runs[0] }}
-            title={`${s.runs[0]} logs`}
-            neighbours={s.runs.slice(1).map((run) => ({
-              source: { container: run },
-              label: run,
-              role: 'container',
-              note: `The ${run} container's own output.`,
-            }))}
+            source={logs[0].source}
+            title={`${logs[0].label} logs`}
+            neighbours={logs.slice(1)}
           />
         )}
       </BoardGrid>
