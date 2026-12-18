@@ -5,9 +5,9 @@
 //! GitHub's, as the App installation; the image's presence is the box's
 //! registry's. The picker reads GitHub through the deploy reader (reader.rs);
 //! without it the picker lists nothing with GitHub's failure as its reason.
-//! The preflight has no reader yet ([`Unsourced`]): the repo build reads
-//! `unknown` and a box-registry image reads `missing`, where Node's sources
-//! answered.
+//! The preflight asks the registry and GitHub through it too; without it
+//! ([`Unsourced`]) the repo build reads `unknown` and a box-registry image
+//! reads `missing`.
 use daedalus_deploy::apps::Site;
 use daedalus_deploy::create::{self, PreflightHost, RepoFile};
 use daedalus_deploy::offbox::{locale_compare, OffboxHost};
@@ -137,20 +137,26 @@ pub(in super::super) fn new_app_options_entry(_: &Context, _input: Value) -> Box
     })
 }
 
-/// Zot and GitHub, unsourced.
+/// Zot and GitHub through the deploy reader; unsourced without it.
 struct Preflight(Site);
 
 impl PreflightHost for Preflight {
     fn site(&mut self) -> Site {
         self.0.clone()
     }
-    fn image_digest(&mut self, _: &str, _: &str) -> Option<String> {
-        Unsourced::note("registry-image");
-        None
+    fn image_digest(&mut self, repo: &str, reference: &str) -> Option<String> {
+        if !super::reader::configured() {
+            Unsourced::note("registry-image");
+            return None;
+        }
+        super::reader::image_info(repo, reference).digest
     }
-    fn repo_file(&mut self, _: &str, _: &str) -> RepoFile {
-        Unsourced::note("github-contents");
-        RepoFile::Unknown
+    fn repo_file(&mut self, full_name: &str, path: &str) -> RepoFile {
+        if !super::reader::configured() {
+            Unsourced::note("github-contents");
+            return RepoFile::Unknown;
+        }
+        super::reader::repo_file(full_name, path)
     }
 }
 

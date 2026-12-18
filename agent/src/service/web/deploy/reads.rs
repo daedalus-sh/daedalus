@@ -319,7 +319,7 @@ pub(super) fn ordered(v: &impl serde::Serialize) -> OJson {
         .unwrap_or(OJson::Null)
 }
 
-/// `appIcon` / `siteIcon`: the probe has no source here; no icon.
+/// `appIcon` / `siteIcon` with no deploy reader: no icon.
 pub(super) fn no_icon() -> bool {
     Unsourced::note("icon-probe");
     false
@@ -408,11 +408,11 @@ impl ListHost for Host<'_> {
     fn apply_status(&mut self) -> OJson {
         self.facts.apply.clone()
     }
-    fn app_icon(&mut self, _: &str, _: &str, _: bool) -> bool {
-        no_icon()
+    fn app_icon(&mut self, name: &str, hostname: &str, reachable: bool) -> bool {
+        super::reader::app_has_icon(name, hostname, reachable)
     }
-    fn site_icon(&mut self, _: &str, _: &str) -> bool {
-        no_icon()
+    fn site_icon(&mut self, id: &str, host: &str) -> bool {
+        super::reader::site_has_icon(id, host)
     }
     fn workspaces(&mut self) -> (String, Vec<OJson>) {
         files::workspaces()
@@ -450,8 +450,8 @@ impl DetailHost for Host<'_> {
     fn publishing(&mut self) -> (Vec<String>, OJson) {
         files::publishing()
     }
-    fn app_icon(&mut self, _: &str, _: &str, _: bool) -> bool {
-        no_icon()
+    fn app_icon(&mut self, name: &str, hostname: &str, reachable: bool) -> bool {
+        super::reader::app_has_icon(name, hostname, reachable)
     }
     fn workspaces(&mut self) -> (String, Vec<OJson>) {
         files::workspaces()

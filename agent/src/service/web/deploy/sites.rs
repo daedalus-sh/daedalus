@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::super::operations::{Context, OpError, Reply};
 use super::reader::Reader;
-use super::reads::{no_icon, ordered};
+use super::reads::ordered;
 use super::{field, raw, Boxed};
 
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
@@ -65,9 +65,10 @@ pub(in super::super) fn offbox_site_entry(_: &Context, input: Value) -> Boxed<'_
             let Some(site) = cached().sites.into_iter().find(|s| s.id == id) else {
                 return Ok(OJson::Null);
             };
+            let icon = super::reader::site_has_icon(&site.id, &site.host);
             let mut row = ordered(&site);
             if let OJson::Object(pairs) = &mut row {
-                pairs.push(("hasIcon".into(), OJson::Bool(no_icon())));
+                pairs.push(("hasIcon".into(), OJson::Bool(icon)));
             }
             Ok(row)
         })

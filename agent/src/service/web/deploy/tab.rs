@@ -413,14 +413,13 @@ impl DeploymentsHost for TabHost {
     fn journal(&mut self, app: &str) -> Option<String> {
         files::journal(app)
     }
-    /// The image's labels are the registry's: no reader carries it yet.
-    fn image_info(&mut self, _: &str, _: &str) -> ImageInfo {
-        super::reads::Unsourced::note("registry-image");
-        ImageInfo {
-            revision: None,
-            source_url: None,
-            created_at: None,
+    /// The image's labels, the box registry's through the deploy reader.
+    fn image_info(&mut self, app: &str, digest: &str) -> ImageInfo {
+        if !super::reader::configured() {
+            super::reads::Unsourced::note("registry-image");
+            return ImageInfo::default();
         }
+        super::reader::image_info(app, digest).info
     }
     fn mint_id(&mut self) -> String {
         let mut b = [0u8; 16];
