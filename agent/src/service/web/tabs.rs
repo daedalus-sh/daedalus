@@ -149,6 +149,17 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Data, OpError> {
     if export.domain != "faces" || export.schema_version != 1 {
         return Err(OpError::Failed);
     }
+    // Only the built-in generic view may be selected by a declaration.
+    // A page drawn by release code has no view selector or generic subject.
+    for module in export.data.modules.values() {
+        for page in module.pages.values() {
+            match (page.view.as_deref(), &page.subject) {
+                (None, None) => {}
+                (Some("generic"), Some(Value::Object(_))) if !page.join => {}
+                _ => return Err(OpError::Failed),
+            }
+        }
+    }
     Ok(export.data)
 }
 
@@ -292,6 +303,18 @@ mod tests {
         assert_eq!(resolve(&on).unwrap().categories["c"][0].state, "on");
         assert_eq!(resolve(&off).unwrap().categories["c"][0].state, "off");
         assert!(resolve(&gone).unwrap().categories.is_empty());
+    }
+
+    #[test]
+    fn generic_pages_require_a_bound_subject_and_a_trusted_view() {
+        for p in [
+            json!({"category":"c","order":1,"view":"generic"}),
+            json!({"category":"c","order":1,"view":"custom","subject":{}}),
+            json!({"category":"c","order":1,"subject":{}}),
+        ] {
+            let bytes = export(json!({"a":{"kind":"app","enabled":true,"pages":{"t":p}}}));
+            assert!(parse(&bytes).is_err());
+        }
     }
 
     #[test]

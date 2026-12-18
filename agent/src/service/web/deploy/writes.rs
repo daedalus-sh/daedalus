@@ -944,6 +944,7 @@ mod tests {
         let mut ids: Vec<String> =
             serde_json::from_str(daedalus_controller_core::operations::PLANNED_WRITES).unwrap();
         let mut writes: Vec<String> = WRITES.iter().map(|w| (*w).to_owned()).collect();
+        writes.push("modules.action_run".into());
         ids.sort();
         writes.sort();
         assert_eq!(writes, ids);

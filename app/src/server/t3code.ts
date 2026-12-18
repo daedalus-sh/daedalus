@@ -11,16 +11,11 @@ export const fetchT3RestartConfirmFn = readFn.handler(async ({ context }) => {
   return readT3RestartConfirm(await context.ctx())
 })
 
-/**
- * Restart the T3 Code server (the root helper's `t3code-restart`), which is
- * how a build a rebuild installed takes over. Every running thread and open
- * terminal ends; the page says how many threads before the click. Answers
- * once the unit has finished.
- */
-export const restartT3CodeFn = adminFn.handler(async ({ context }) => {
-  const { restartT3Code } = await import('../host/t3code')
-  return restartT3Code(await context.ctx(), { actor: context.actor })
-})
+/** Old tabs have no preview binding. Never let them bypass the named action. */
+export const restartT3CodeFn = adminFn.handler(async () => ({
+  outcome: 'refused' as const,
+  detail: 'Reload the page and preview the restart again.',
+}))
 
 const root = is((v): v is string => typeof v === 'string' && v.startsWith('/'), 'an absolute path')
 

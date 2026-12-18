@@ -4,6 +4,7 @@
   "builds.retry_report",
   "builds.set_build_settings",
   "deploy.trigger",
+  "modules.action_run",
   "registry.clone_workspace",
   "registry.create_app",
   "registry.delete_app",

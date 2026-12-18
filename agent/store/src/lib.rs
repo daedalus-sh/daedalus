@@ -197,6 +197,7 @@ pub mod apply_ops;
 pub mod catalog;
 pub mod draft;
 pub mod history;
+pub mod module_actions;
 pub mod ownership;
 pub mod people;
 pub mod reports;

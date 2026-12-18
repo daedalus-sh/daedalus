@@ -575,7 +575,32 @@ fn fake_node(socket: &Path) -> tokio::task::JoinHandle<Vec<Option<String>>> {
 /// says (a Pocket ID session keeps working there), without our cookie.
 #[tokio::test]
 async fn operations_follow_the_role_now() {
-    let f = fixture("roles", HOST, ORIGIN, true);
+    let mut f = fixture("roles", HOST, ORIGIN, true);
+    // The same open page asks again after the owner reduces its reader's role.
+    let live = Arc::get_mut(&mut f.web).unwrap();
+    let export = f.dir.join("export");
+    std::fs::create_dir(&export).unwrap();
+    std::fs::copy(
+        live.handlers.export.as_ref().unwrap().join("zone.tab"),
+        export.join("zone.tab"),
+    )
+    .unwrap();
+    std::fs::write(
+        export.join("faces.json"),
+        json!({"domain":"faces","schemaVersion":1,"data":{"modules":{
+            "demo":{"kind":"app","enabled":true,"pages":{"tools":{
+                "category":"home","view":"generic","order":1,"subject":{"name":"Demo"}
+            }}}
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    live.handlers.export = Some(export);
+    live.dispatch = dispatch::State::start(
+        r#"{"settings.timezones":"rust","modules.tabs":"rust","modules.page":"rust"}"#,
+        "",
+    )
+    .unwrap();
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, ana) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -618,11 +643,30 @@ async fn operations_follow_the_role_now() {
     .await;
     assert_eq!(res.status(), 502);
 
+    let page = || {
+        let mut request = operation("modules.page", Some(&ben_cookie), &[]);
+        *request.body_mut() = full(
+            json!({
+                "id":"modules.page","version":1,"revision":"one","requestId":REQUEST_ID,
+                "input":{"category":"home","page":"tools"}
+            })
+            .to_string(),
+        );
+        request
+    };
+    let rail = || operation("modules.tabs", Some(&ben_cookie), &[]);
+    assert_eq!(send(web.clone(), rail()).await.status(), 200);
+    let open = send(web.clone(), page()).await;
+    assert_eq!(open.status(), 200);
+    assert_eq!(body(open).await["value"]["module"], "demo");
+
     // Role reduction reaches ben's open session at once.
     f.people
         .set_role(&ana, "ben", Role::Member, now())
         .unwrap()
         .unwrap();
+    assert_eq!(send(web.clone(), rail()).await.status(), 403);
+    assert_eq!(send(web.clone(), page()).await.status(), 403);
     let res = send(
         web.clone(),
         operation("settings.timezones", Some(&ben_cookie), &[]),

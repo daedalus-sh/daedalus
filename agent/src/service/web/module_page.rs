@@ -10,20 +10,27 @@
 //! An action a module declares (`actions.<name>`) resolves to one fixed root
 //! verb the same module contributes, and that takes no parameter: the host's
 //! evaluation refuses anything else. `modules.action_preview` says what the
-//! click would do and returns its binding, a digest of the target and the
-//! policy as the host states them now. `modules.action_run` takes the
-//! binding back and recomputes it from the export it reads at that moment: a
+//! click would do and returns a random ID bound to the owner, the target
+//! and the current policy for 30 seconds. `modules.action_run` checks
+//! that ID against the fresh export before claiming a durable run. A
 //! module switched off, an action renamed, a verb pointed at another unit or
 //! a changed confirmation is refused, never run. The check is here, on the
 //! controller, so a direct request without the page meets it as well; the
 //! verb is the root helper's own, and nothing in the request names it.
+use super::machine_writes::GRANT;
 use super::machines::call;
-use super::operations::{input, output, Context, Reply};
+use super::operations::{input, output, Context, OpError, Reply};
 use super::tabs::{parse, read_faces, Action, Data};
 use crate::api::wire::{ApiRequest, RootRun};
+use daedalus_store::{module_actions::Claim, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
 use std::{future::Future, pin::Pin};
 
 type Entry<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
@@ -100,8 +107,48 @@ struct Preview {
 }
 
 pub(super) fn preview_entry(ctx: &Context, v: Value) -> Entry<'_> {
-    Box::pin(async move { output(&preview(&parse(&read_faces(ctx).await?)?, input(v)?)) })
+    Box::pin(async move {
+        let actor = GRANT
+            .try_with(|g| g.actor.clone())
+            .ok()
+            .flatten()
+            .ok_or(OpError::Failed)?;
+        output(&issue(&parse(&read_faces(ctx).await?)?, input(v)?, actor)?)
+    })
 }
+
+fn issue(data: &Data, q: ActionIn, actor: String) -> Result<Option<Preview>, OpError> {
+    let Some(mut p) = preview(data, q) else {
+        return Ok(None);
+    };
+    let mut id = [0u8; 32];
+    rand_core::RngCore::try_fill_bytes(&mut rand_core::OsRng, &mut id)
+        .map_err(|_| OpError::Failed)?;
+    let mut plans = PLANS.lock().map_err(|_| OpError::Failed)?;
+    plans.retain(|_, p| p.expires > Instant::now());
+    if plans.len() >= 1024 {
+        return Err(OpError::Failed);
+    }
+    let intent = std::mem::replace(&mut p.binding, hex::encode(id));
+    plans.insert(
+        p.binding.clone(),
+        Plan {
+            actor,
+            intent,
+            expires: Instant::now() + Duration::from_secs(30),
+        },
+    );
+    Ok(Some(p))
+}
+
+// A declaration digest is predictable. Only an owner who received a
+// live preview may exchange its opaque ID for that exact intent.
+struct Plan {
+    actor: String,
+    intent: String,
+    expires: Instant,
+}
+static PLANS: LazyLock<Mutex<HashMap<String, Plan>>> = LazyLock::new(Default::default);
 
 fn preview(data: &Data, q: ActionIn) -> Option<Preview> {
     let a = declared(data, &q.module, &q.action)?;
@@ -167,33 +214,102 @@ pub(super) fn run_entry(ctx: &Context, v: Value) -> Entry<'_> {
 }
 async fn run(ctx: &Context, v: Value) -> Reply {
     let q: RunIn = input(v)?;
+    if q.binding.len() != 64 || !q.binding.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return refused(CHANGED);
+    }
     let data = parse(&read_faces(ctx).await?)?;
-    let Some(verb) = admitted(&data, &q) else {
-        return output(&Answer {
-            outcome: "refused",
-            detail: CHANGED.into(),
-        });
+    execute(
+        &data,
+        q,
+        std::env::var_os("DAEDALUS_CONTROLLER_STORE").map(std::path::PathBuf::from),
+    )
+    .await
+}
+
+async fn execute(data: &Data, q: RunIn, store_path: Option<std::path::PathBuf>) -> Reply {
+    let Some(action) = declared(data, &q.module, &q.action) else {
+        return refused(CHANGED);
     };
-    let answer = call(ApiRequest::RootRun(RootRun {
+    let intent = binding(&q.module, &q.action, action);
+    let current = preview_owner(&q.binding, &intent)?;
+    // Node's adapter refuses all named actions. Record a different decision
+    // when Rust has a valid plan. Never reserve a run or contact root here.
+    if super::deploy::comparing() {
+        return refused(if current.is_some() {
+            "A current preview would permit the named action."
+        } else {
+            CHANGED
+        });
+    }
+    let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
+    let actor = grant.actor.ok_or(OpError::Failed)?;
+    let valid = current.as_ref() == Some(&actor);
+    let unit = action.unit.clone();
+    let digest: [u8; 32] = Sha256::digest(format!("{intent}:{}", q.binding)).into();
+    let path = store_path.filter(|p| p.is_file()).ok_or(OpError::Failed)?;
+    let (store, claim) = tokio::task::spawn_blocking(move || {
+        let mut store = Store::open(&path)?;
+        let claim = store.claim_module_action(&actor, &grant.request, &unit, &digest, valid)?;
+        anyhow::Ok((store, claim))
+    })
+    .await
+    .map_err(|_| OpError::Failed)?
+    .map_err(|_| OpError::Failed)?;
+    let id = match claim {
+        Claim::Refused => {
+            return refused(
+                "Preview expired, changed or already used, or another run needs reconciliation.",
+            )
+        }
+        Claim::Previous(id, outcome) => {
+            return output(
+                &serde_json::json!({"run":id.to_string(),"outcome":outcome.as_deref().unwrap_or("refused"),"detail":"Existing run. Check its status before trying again."}),
+            )
+        }
+        Claim::Start(id) => id,
+    };
+    let verb = action.verb.clone();
+    // Keep recording progress if the browser goes away. A lost answer leaves
+    // the target blocked until its actual state can be reconciled.
+    tokio::spawn(perform(store, id, verb))
+        .await
+        .map_err(|_| OpError::Failed)?
+}
+
+async fn perform(mut store: Store, id: i64, verb: String) -> Reply {
+    let raw = call(ApiRequest::RootRun(RootRun {
         verb,
         selectors: Default::default(),
         payload: None,
         detach: None,
     }))
-    .await?;
-    output(&match answer {
-        Ok(raw) => from_root(&raw),
-        Err(e) => Answer {
-            outcome: "failed",
-            detail: e.msg,
-        },
+    .await?
+    .map_err(|_| OpError::Failed)?;
+    let answer = from_root(&raw);
+    let outcome = answer.outcome;
+    tokio::task::spawn_blocking(move || store.finish_module_action(id, outcome))
+        .await
+        .map_err(|_| OpError::Failed)?
+        .map_err(|_| OpError::Failed)?;
+    output(&serde_json::json!({
+        "run":id.to_string(), "outcome":outcome, "detail":answer.detail
+    }))
+}
+
+fn refused(detail: &str) -> Reply {
+    output(&Answer {
+        outcome: "refused",
+        detail: detail.into(),
     })
 }
 
-/// The verb to start, when the binding still matches the declaration.
-fn admitted(data: &Data, q: &RunIn) -> Option<String> {
-    let a = declared(data, &q.module, &q.action)?;
-    (binding(&q.module, &q.action, a) == q.binding).then(|| a.verb.clone())
+fn preview_owner(id: &str, intent: &str) -> Result<Option<String>, OpError> {
+    Ok(PLANS
+        .lock()
+        .map_err(|_| OpError::Failed)?
+        .get(id)
+        .filter(|p| p.expires > Instant::now() && p.intent == intent)
+        .map(|p| p.actor.clone()))
 }
 
 /// `runRoot`: the helper's outcome, `failed` where it gave none.
@@ -248,6 +364,12 @@ mod tests {
             action: action.into(),
         }
     }
+    fn admitted(data: &Data, q: &RunIn) -> Option<String> {
+        let action = declared(data, &q.module, &q.action)?;
+        let intent = binding(&q.module, &q.action, action);
+        (preview_owner(&q.binding, &intent).unwrap().as_deref() == Some("ana"))
+            .then(|| action.verb.clone())
+    }
     fn click(p: &Preview) -> RunIn {
         RunIn {
             module: p.module.clone(),
@@ -287,9 +409,17 @@ mod tests {
     #[test]
     fn the_click_runs_only_what_was_shown() {
         let d = data(true, "Ends it.", "t3code-restart.service");
-        let p = preview(&d, ask("t3code", "restart")).unwrap();
+        let p = issue(&d, ask("t3code", "restart"), "ana".into())
+            .unwrap()
+            .unwrap();
         assert_eq!(p.label, "Restart");
         assert_eq!(admitted(&d, &click(&p)).as_deref(), Some("t3code-restart"));
+        let other = issue(&d, ask("t3code", "restart"), "ben".into())
+            .unwrap()
+            .unwrap();
+        assert!(admitted(&d, &click(&other)).is_none());
+        PLANS.lock().unwrap().get_mut(&p.binding).unwrap().expires = Instant::now();
+        assert!(admitted(&d, &click(&p)).is_none());
         // Another action or module, or none.
         assert!(preview(&d, ask("t3code", "stop")).is_none());
         assert!(preview(&d, ask("other", "restart")).is_none());
@@ -298,7 +428,9 @@ mod tests {
     #[test]
     fn a_changed_target_or_policy_is_refused_even_on_a_direct_request() {
         let d = data(true, "Ends it.", "t3code-restart.service");
-        let p = preview(&d, ask("t3code", "restart")).unwrap();
+        let p = issue(&d, ask("t3code", "restart"), "ana".into())
+            .unwrap()
+            .unwrap();
         // The policy changed: what the confirmation says.
         let policy = data(true, "Ends every thread.", "t3code-restart.service");
         assert_eq!(admitted(&policy, &click(&p)), None);
@@ -315,6 +447,79 @@ mod tests {
         forged = click(&p);
         forged.action = "stop".into();
         assert_eq!(admitted(&d, &forged), None);
+    }
+
+    #[tokio::test]
+    async fn comparing_a_valid_preview_never_needs_the_store_or_root() {
+        let d = data(true, "Ends it.", "t3code-restart.service");
+        let p = issue(&d, ask("t3code", "restart"), "ana".into())
+            .unwrap()
+            .unwrap();
+        let answer = super::super::COMPARING
+            .scope(std::cell::Cell::new(false), execute(&d, click(&p), None))
+            .await
+            .unwrap();
+        assert!(answer.get().contains("would permit"));
+    }
+
+    #[tokio::test]
+    async fn only_the_declared_verb_reaches_the_helper() {
+        use super::super::machines::{Fake, FAKE};
+        let path = std::env::temp_dir().join(format!("action-{}", crate::util::mint_id()));
+        let mut store = Store::open(&path).unwrap();
+        let Claim::Start(id) = store
+            .claim_module_action("ana", "req", "unit", &[1; 32], true)
+            .unwrap()
+        else {
+            panic!()
+        };
+        let fake = Fake {
+            store: path.clone(),
+            vendor: Box::new(|_| panic!()),
+            answer: Box::new(|request| {
+                let ApiRequest::RootRun(run) = request else {
+                    panic!()
+                };
+                assert_eq!(run.verb, "t3code-restart");
+                assert!(run.selectors.is_empty() && run.payload.is_none() && run.detach.is_none());
+                Ok(
+                    serde_json::value::to_raw_value(&json!({"outcome":"done","detail":""}))
+                        .unwrap(),
+                )
+            }),
+        };
+        let reply = FAKE
+            .scope(fake, perform(store, id, "t3code-restart".into()))
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(reply.get()).unwrap()["outcome"],
+            "done"
+        );
+        assert_eq!(
+            Store::open(&path)
+                .unwrap()
+                .claim_module_action("ana", "req", "unit", &[1; 32], false)
+                .unwrap(),
+            Claim::Previous(id, Some("done".into()))
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn named_operations_are_bound_to_owner_only_handlers() {
+        use daedalus_controller_core::operations::{Access, Catalog, Endpoint};
+        let catalog = Catalog::load().unwrap();
+        for id in [
+            "modules.tabs",
+            "modules.page",
+            "modules.action_preview",
+            "modules.action_run",
+        ] {
+            assert!(catalog.lookup(&Endpoint::Browser, id).is_some());
+            assert!(super::super::operations::handler(id).is_some());
+            assert_eq!(catalog.access(id), Some(Access::Owner));
+        }
     }
 
     #[test]
