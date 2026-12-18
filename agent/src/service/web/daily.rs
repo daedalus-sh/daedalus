@@ -728,6 +728,30 @@ pub fn check_daily(args: &[String]) -> Result<()> {
     })
 }
 
+/// The deploy platform's reads whose metrics the controller fills
+/// (`direct`'s roster, app and webhook targets). At `both` and `rust` they
+/// are selected too, so both sides answer `pending` and the comparison never
+/// races two metric reads; every other operation selects at `legacy` alone.
+pub(super) const DEPLOY_COMPOSED: [&str; 4] = [
+    "apps.list",
+    "apps.get",
+    "registry.app_tab",
+    "builds.builder_tab",
+];
+
+/// Would this read be selected, so its reply leaves the metrics pending?
+/// What a handler asks to answer as Node does under the same challenge.
+pub(super) fn selected(id: &str, input: &Value) -> bool {
+    let msg = Envelope {
+        id: id.to_owned(),
+        version: 1,
+        revision: String::new(),
+        request_id: String::new(),
+        input: input.clone(),
+    };
+    direct::Target::select(&Inputs::configured(), &msg).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1009,28 +1033,4 @@ mod tests {
         assert_eq!(error.to_string(), "metrics unavailable");
         job.await.unwrap();
     }
-}
-
-/// The deploy platform's reads whose metrics the controller fills
-/// (`direct`'s roster, app and webhook targets). At `both` and `rust` they
-/// are selected too, so both sides answer `pending` and the comparison never
-/// races two metric reads; every other operation selects at `legacy` alone.
-pub(super) const DEPLOY_COMPOSED: [&str; 4] = [
-    "apps.list",
-    "apps.get",
-    "registry.app_tab",
-    "builds.builder_tab",
-];
-
-/// Would this read be selected, so its reply leaves the metrics pending?
-/// What a handler asks to answer as Node does under the same challenge.
-pub(super) fn selected(id: &str, input: &Value) -> bool {
-    let msg = Envelope {
-        id: id.to_owned(),
-        version: 1,
-        revision: String::new(),
-        request_id: String::new(),
-        input: input.clone(),
-    };
-    direct::Target::select(&Inputs::configured(), &msg).is_some()
 }

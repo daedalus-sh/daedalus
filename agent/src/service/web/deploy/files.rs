@@ -87,7 +87,7 @@ pub(super) enum F {
     /// `optional(str, d)`
     OS(&'static str),
     /// `optional(nullable(str), null)`
-    ONS,
+    Ons,
     /// `optional(bool, d)`
     OB(bool),
     /// `optional(literal(...), d)`
@@ -113,7 +113,7 @@ pub(super) fn field(f: F, v: Option<&OJson>) -> Option<OJson> {
             None => Some(OJson::str(d)),
             v => s(v),
         },
-        F::ONS => match v {
+        F::Ons => match v {
             None => Some(OJson::Null),
             v => null(v).or_else(|| s(v)),
         },
@@ -142,7 +142,7 @@ pub(super) fn obj(v: &OJson, shape: &[(&str, F)]) -> Option<OJson> {
     Some(OJson::Object(out))
 }
 
-pub(super) fn str_of<'a>(v: Option<&'a OJson>) -> Option<&'a str> {
+pub(super) fn str_of(v: Option<&OJson>) -> Option<&str> {
     match v {
         Some(OJson::String(s)) => Some(s),
         _ => None,
@@ -155,22 +155,22 @@ const STATES: &[&str] = &["idle", "running", "done", "failed"];
 
 /// `APPLY_STATUS` (host/apply.ts).
 pub(super) const APPLY: &[(&str, F)] = &[
-    ("id", F::ONS),
+    ("id", F::Ons),
     ("state", F::OL(STATES, "idle")),
     ("phase", F::OS("")),
     ("error", F::OS("")),
-    ("startedAt", F::ONS),
-    ("finishedAt", F::ONS),
-    ("commit", F::ONS),
+    ("startedAt", F::Ons),
+    ("finishedAt", F::Ons),
+    ("commit", F::Ons),
 ];
 
 /// `REGISTER_STATUS` (host/register.ts).
 pub(super) const REGISTER: &[(&str, F)] = &[
-    ("id", F::ONS),
+    ("id", F::Ons),
     ("state", F::OL(STATES, "idle")),
     ("phase", F::OS("")),
     ("error", F::OS("")),
-    ("commit", F::ONS),
+    ("commit", F::Ons),
 ];
 
 /// `readFileStatus`: `<verb>-status.json` decoded, idle when missing or
@@ -325,10 +325,10 @@ pub(super) fn publishing() -> (Vec<String>, OJson) {
 /// cannot be read.
 pub(super) fn deploy_shot(name: &str) -> OJson {
     const SHAPE: &[(&str, F)] = &[
-        ("runId", F::ONS),
-        ("digest", F::ONS),
+        ("runId", F::Ons),
+        ("digest", F::Ons),
         ("ok", F::OB(false)),
-        ("at", F::ONS),
+        ("at", F::Ons),
     ];
     let Some(dir) = path("DAEDALUS_DEPLOY_SHOTTER") else {
         return OJson::Null;
