@@ -37,8 +37,14 @@ export type TabViews<M extends ModuleManifest, D extends TabDataMap<M>> = {
   [K in TabId<M>]: (props: { data: { tab: K } & D[K] }) => ReactNode
 }
 
-/** The loader a module exports as `load` — what the registry calls. */
-export type ModuleLoader = (tab: string, ctx: Ctx) => Promise<{ tab: string }>
+/**
+ * The loader a module exports as `load` — what the registry calls. `covers`
+ * says whether it still feeds a tab: one whose every part a module page
+ * feeds (lib/modules/pages.ts) is not, and is never asked.
+ */
+export type ModuleLoader = ((tab: string, ctx: Ctx) => Promise<{ tab: string }>) & {
+  covers?: (tab: string) => boolean
+}
 
 /**
  * A module's loader, from its manifest and one loader per tab.
@@ -46,19 +52,31 @@ export type ModuleLoader = (tab: string, ctx: Ctx) => Promise<{ tab: string }>
  * Resolves an unknown tab to the first one rather than failing: the URL is
  * where the tab lives, and a bookmark from before a rename must still open
  * the module.
+ *
+ * `pages` names the tabs whose every part module pages feed
+ * (lib/modules/pages.ts, D19): those are left out of the record, and the
+ * registry never asks for them (`covers`). A tab a page feeds only in part
+ * keeps its loader, which answers what no page does yet.
  */
-export function defineLoader<const M extends ModuleManifest, D extends TabDataMap<M>>(
+export function defineLoader<
+  const M extends ModuleManifest,
+  D extends TabDataMap<M>,
+  const P extends TabId<M> = never,
+>(
   manifest: M,
-  loaders: TabLoaders<M, D>,
-): (tab: string, ctx: Ctx) => Promise<TabPayload<M, D>> {
-  return async (tab, ctx) => {
-    const id = (
-      manifest.tabs.some((t) => t.id === tab) ? tab : (manifest.tabs[0]?.id ?? '')
-    ) as TabId<M>
-    const load = loaders[id]
-    if (load === undefined) throw new Error(`module ${manifest.id} has no loader for tab ${id}`)
-    return { tab: id, ...(await load(ctx)) } as TabPayload<M, D>
+  loaders: Omit<TabLoaders<M, D>, P>,
+  _pages: readonly P[] = [],
+): ((tab: string, ctx: Ctx) => Promise<TabPayload<M, D>>) & { covers: (tab: string) => boolean } {
+  const records: Partial<Record<string, (ctx: Ctx) => Promise<object>>> = loaders
+  const resolve = (tab: string) =>
+    manifest.tabs.some((t) => t.id === tab) ? tab : (manifest.tabs[0]?.id ?? '')
+  const load = async (tab: string, ctx: Ctx) => {
+    const id = resolve(tab)
+    const one = records[id]
+    if (one === undefined) throw new Error(`module ${manifest.id} has no loader for tab ${id}`)
+    return { tab: id, ...(await one(ctx)) } as TabPayload<M, D>
   }
+  return Object.assign(load, { covers: (tab: string) => records[resolve(tab)] !== undefined })
 }
 
 /**

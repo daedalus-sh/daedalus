@@ -1,12 +1,24 @@
 import { controllerInput } from '../core/bridge'
 import type { Ctx } from '../core/ctx'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../lib/dashboard/github'
-import { curatedReleaseSource } from '../lib/dashboard/image-repos'
+import { EMPTY_GAP, type GapOptions, versionGap } from '../lib/dashboard/github'
+import { curatedReleaseSource, type ReleaseSource } from '../lib/dashboard/image-repos'
+import { imageFreshness, imageTag } from '../lib/dashboard/images'
+import serviceFeeds from '../lib/feeds.json'
 import { moduleCall } from '../lib/modules/call'
 import { nixModulesOf } from '../lib/modules/manifest'
-import { type ModuleCall, type PageData, pageKey, pagesByTab } from '../lib/modules/pages'
+import {
+  inTabOrder,
+  type ModuleCall,
+  mergeSlices,
+  type PageData,
+  type PageMeta,
+  pageKey,
+  pagesByTab,
+} from '../lib/modules/pages'
 import { moduleById } from '../lib/modules/registry'
 import type { ModuleLoader } from '../lib/modules/tabs'
+import { releaseSources } from '../lib/release-sources'
+import type { ConfigName } from './env'
 
 // The server half of the module registry: one lazy import per module's
 // `data/index.ts`, keyed by the directory the glob found it in.
@@ -18,9 +30,9 @@ import type { ModuleLoader } from '../lib/modules/tabs'
 
 const LOADERS = import.meta.glob<ModuleLoader>('../modules/*/data/index.ts', { import: 'load' })
 
-// The tabs a module page feeds from its module's declared calls
-// (lib/modules/pages.ts): found by file name, so the engine names no module,
-// and loaded alone, so a tab here never loads its category's data tree.
+// The slices module pages feed (lib/modules/pages.ts): found by file name, so
+// the engine names no module, and loaded alone, so a tab whose every part a
+// page feeds never loads its category's data tree.
 const PAGE_DATA = pagesByTab(import.meta.glob<PageData>('../module-pages/*/*.data.ts'), 'data')
 
 const pathOf = (id: string) => `../modules/${id}/data/index.ts`
@@ -35,45 +47,71 @@ export type ModulePayload = { kind: string; data: { tab: string }; off?: true }
 
 /** One module, one tab, loaded with the capability set and nothing else. */
 export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<ModulePayload> {
-  const page = PAGE_DATA.get(pageKey(id, tab))
+  const pages = PAGE_DATA.get(pageKey(id, tab)) ?? []
   const thunk = LOADERS[pathOf(id)]
-  if (page === undefined && thunk === undefined) throw new Error(`no data module for ${id}`)
+  if (pages.length === 0 && thunk === undefined) throw new Error(`no data module for ${id}`)
   const spec = moduleById(id)?.tabs.find((t) => t.id === tab)
   const nix = spec === undefined ? [] : nixModulesOf(spec)
   if (nix.length > 0 && !nix.some((n) => ctx.modules.state(n) === 'on')) {
     return { kind: id, data: { tab }, off: true }
   }
-  if (page !== undefined) {
-    return { kind: id, data: await loadPage(page.module, await page.load(), ctx, tab) }
-  }
-  if (thunk === undefined) throw new Error(`no data module for ${id}`)
-  const load = await thunk()
-  return { kind: id, data: await load(tab, ctx) }
+  const load = thunk === undefined ? undefined : await thunk()
+  if (pages.length === 0 && load !== undefined) return { kind: id, data: await load(tab, ctx) }
+
+  // Composed: what the category still feeds, then each page's slice.
+  const { tab: _, ...rest } =
+    load !== undefined && (load.covers?.(tab) ?? true) ? await load(tab, ctx) : { tab }
+  const slices = await Promise.all(
+    inTabOrder(pages, nix).map(async (p) => ({
+      from: p.module,
+      fields: await loadSlice(p.module, await p.load(), ctx),
+    })),
+  )
+  return { kind: id, data: { ...mergeSlices([{ from: id, fields: rest }, ...slices]), tab } }
 }
 
 /**
- * A module page's data: its `load` over the module's declared calls, and the
- * release gap of the `version` it answers, read from the module's release
- * feed as every loader before the move did. When the controller fills the
- * page's input (`input`, core/bridge.ts), nothing is dialled: every call
- * answers null and the gap is empty, for the controller to fill both.
+ * One module's slice: its `load` over the module's declared calls and the
+ * facts the server hands it. When the controller fills the slice's `input`
+ * (core/bridge.ts), nothing is dialled: every call answers null and
+ * `meta.owned` says so, for the data file to leave what the controller fills.
  */
-export async function loadPage(module: string, data: PageData, ctx: Ctx, tab: string) {
+export async function loadSlice(module: string, data: PageData, ctx: Ctx): Promise<object> {
   const owned = data.input !== undefined && controllerInput(data.input)
   const call: ModuleCall = owned
     ? async () => null
     : (name, inputs) => moduleCall(ctx, module, name, inputs)
-  const fields: Record<string, unknown> = { ...(await data.load(call)) }
-  if ('version' in fields) {
-    const version = typeof fields.version === 'string' ? fields.version : null
-    fields.gap = owned ? EMPTY_GAP : await releaseGap(module, version)
-  }
-  return { ...fields, tab }
+  return data.load(call, pageMeta(ctx, owned))
 }
 
-/** The gap between `version` and the module's release feed, or none when it has no feed. */
-async function releaseGap(module: string, version: string | null): Promise<VersionGap> {
-  const source = curatedReleaseSource(module)
-  if (source === null) return { ...EMPTY_GAP, installed: version }
-  return versionGap(source.repo, version, source.opts)
+/** `*_VERSION` alone: anything a page reads lands in a payload the browser holds. */
+const VERSION_VAR = /^[A-Z][A-Z0-9_]*_VERSION$/
+
+const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
+
+function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
+  return {
+    owned,
+    base: (app) => ctx.hosts.base(app),
+    imageTag,
+    freshness: imageFreshness,
+    env: (name) => {
+      if (!VERSION_VAR.test(name)) throw new Error(`a page reads only *_VERSION, not ${name}`)
+      return ctx.env(name as ConfigName) || null
+    },
+    gap: async (source, version, opts) => {
+      const feed = source.includes('/') ? { repo: source } : feedSource(source)
+      const options: GapOptions = { ...feed.opts }
+      if (opts?.tag !== undefined) options.tag = new RegExp(opts.tag)
+      return versionGap(feed.repo, version, options)
+    },
+    emptyGap: EMPTY_GAP,
+  }
+}
+
+/** A release feed by id: a module's own, then the services' table. Unknown is a page's mistake. */
+function feedSource(id: string): ReleaseSource {
+  const feed = curatedReleaseSource(id) ?? SERVICE_SOURCES[id]
+  if (feed === undefined || feed === null) throw new Error(`no release feed ${id}`)
+  return feed
 }

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { nixModulesOf } from './manifest'
-import { pageFile, pagesByTab } from './pages'
+import { inTabOrder, mergeSlices, pageFile, pagesByTab } from './pages'
 import { moduleById } from './registry'
 
 const app = new URL('../../..', import.meta.url).pathname
@@ -20,14 +20,29 @@ describe('a module page', () => {
     expect(pageFile('../../module-pages/grocy/lib/health.pantry.page.tsx')).toBeNull()
   })
 
-  it('draws a tab alone: two modules drawing one tab is refused', () => {
-    expect(() =>
-      pagesByTab({
-        '../../module-pages/a/health.pantry.page.tsx': 1,
-        '../../module-pages/b/health.pantry.page.tsx': 2,
-      }),
-    ).toThrow(/two module pages: a and b/)
+  it('lists every module that draws a tab, in the order the tab lists its nix modules', () => {
+    const pages = pagesByTab({
+      '../../module-pages/b/media.wanted.page.tsx': 2,
+      '../../module-pages/a/media.wanted.page.tsx': 1,
+      '../../module-pages/c/media.wanted.page.tsx': 3,
+    }).get('media/wanted')
+    expect(inTabOrder(pages ?? [], ['c', 'a']).map((p) => p.module)).toEqual(['c', 'a', 'b'])
     expect(pagesByTab({}).size).toBe(0)
+  })
+
+  it('merges the slices of a tab, refusing a key two of them answer', () => {
+    expect(
+      mergeSlices([
+        { from: 'media', fields: { vpn: 1 } },
+        { from: 'a', fields: { qbt: 2 } },
+      ]),
+    ).toEqual({ vpn: 1, qbt: 2 })
+    expect(() =>
+      mergeSlices([
+        { from: 'a', fields: { version: 1 } },
+        { from: 'b', fields: { version: 2 } },
+      ]),
+    ).toThrow(/b and a both answer `version`/)
   })
 
   // Every page this build gathered (scripts/module-pages.mjs) draws a tab its
@@ -50,15 +65,6 @@ describe('a module page', () => {
     })
     expect(pageFile('../module-pages/grocy/health.pantry.page.tsx', 'data')).toBeNull()
     expect(pageFile('../module-pages/grocy/health.pantry.data.ts')).toBeNull()
-    expect(() =>
-      pagesByTab(
-        {
-          '../module-pages/a/health.pantry.data.ts': 1,
-          '../module-pages/b/health.pantry.data.ts': 2,
-        },
-        'data',
-      ),
-    ).toThrow(/two module pages: a and b/)
   })
 
   // A data file runs on the server with the module's calls handed to it

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../core/ctx'
 import { EMPTY_GAP } from '../lib/dashboard/github'
+import type { ModuleManifest } from '../lib/modules/manifest'
+import type { PageMeta } from '../lib/modules/pages'
+import { defineLoader } from '../lib/modules/tabs'
 
 const owned = new Set<string>()
 const calls: unknown[] = []
+const gaps: unknown[] = []
 
 vi.mock('../core/bridge', () => ({ controllerInput: (id: string) => owned.has(id) }))
 vi.mock('../lib/modules/call', () => ({
@@ -13,59 +17,114 @@ vi.mock('../lib/modules/call', () => ({
   },
 }))
 vi.mock('../lib/dashboard/image-repos', () => ({
-  curatedReleaseSource: (module: string) => (module === 'fed' ? { repo: 'o/fed' } : null),
+  curatedReleaseSource: (id: string) =>
+    id === 'fed' ? { repo: 'o/fed', opts: { sameMajor: true } } : null,
 }))
 vi.mock('../lib/dashboard/github', async (actual) => ({
   ...(await actual<typeof import('../lib/dashboard/github')>()),
-  versionGap: async (repo: string, running: string | null) => ({
-    ...EMPTY_GAP,
-    installed: running,
-    note: repo,
-  }),
+  versionGap: async (repo: string, running: string | null, opts: unknown) => {
+    gaps.push([repo, running, opts])
+    return { ...EMPTY_GAP, installed: running }
+  },
 }))
 
-const { loadPage } = await import('./modules')
-const ctx = {} as Ctx
+const { loadSlice } = await import('./modules')
+const ctx = {
+  env: (name: string) => (name === 'X_VERSION' ? '9.9.9' : undefined),
+  hosts: { base: (app: string) => `http://${app}:80` },
+} as unknown as Ctx
 
 beforeEach(() => {
   owned.clear()
   calls.length = 0
+  gaps.length = 0
 })
 
-describe('a module page’s data', () => {
-  it('runs `load` over the module’s own calls, and answers the tab beside its fields', async () => {
-    const data = await loadPage(
+describe('a module page’s slice', () => {
+  it('runs `load` over the module’s own calls', async () => {
+    const fields = await loadSlice(
       'fed',
       { load: async (call) => ({ info: await call('info', { day: 'x' }) }) },
       ctx,
-      'photos',
     )
     expect(calls).toEqual([['fed', 'info', { day: 'x' }]])
-    expect(data).toEqual({ info: { answered: 'info' }, tab: 'photos' })
+    expect(fields).toEqual({ info: { answered: 'info' } })
   })
 
-  it('adds the release gap of the version it answers, from the module’s feed', async () => {
-    const data = await loadPage('fed', { load: async () => ({ version: '1.2.3' }) }, ctx, 't')
-    expect(data).toMatchObject({ version: '1.2.3', gap: { installed: '1.2.3', note: 'o/fed' } })
-  })
-
-  it('answers an empty gap for a module with no release feed', async () => {
-    const data = await loadPage('bare', { load: async () => ({ version: null }) }, ctx, 't')
-    expect(data).toMatchObject({ gap: { ...EMPTY_GAP, installed: null } })
-  })
-
-  it('dials nothing while the controller fills its input', async () => {
+  it('dials nothing while the controller fills its input, and says so', async () => {
     owned.add('home.photos.fed')
-    const data = await loadPage(
+    const fields = await loadSlice(
       'fed',
       {
         input: 'home.photos.fed',
-        load: async (call) => ({ version: await call('version'), pending: 'pending' }),
+        load: async (call, meta) => ({ version: await call('version'), owned: meta.owned }),
       },
       ctx,
-      't',
     )
     expect(calls).toEqual([])
-    expect(data).toEqual({ version: null, pending: 'pending', gap: EMPTY_GAP, tab: 't' })
+    expect(fields).toEqual({ version: null, owned: true })
+  })
+
+  it('hands the facts no call gives: base URL, *_VERSION and the empty gap', async () => {
+    let meta: PageMeta | undefined
+    await loadSlice(
+      'fed',
+      {
+        load: async (_call, m) => {
+          meta = m
+          return {}
+        },
+      },
+      ctx,
+    )
+    expect(meta?.base('open')).toBe('http://open:80')
+    expect(meta?.env('X_VERSION')).toBe('9.9.9')
+    expect(meta?.env('Y_VERSION')).toBeNull()
+    expect(() => meta?.env('API_KEY')).toThrow(/only \*_VERSION/)
+    expect(meta?.emptyGap).toEqual(EMPTY_GAP)
+  })
+
+  it('reads a gap from a repo, or from a release feed by id with its options', async () => {
+    let meta: PageMeta | undefined
+    await loadSlice(
+      'fed',
+      {
+        load: async (_call, m) => {
+          meta = m
+          return {}
+        },
+      },
+      ctx,
+    )
+    await meta?.gap('owner/repo', '1.0.0', { tag: '^v(\\d+)$' })
+    await meta?.gap('fed', '2.0.0')
+    expect(gaps).toEqual([
+      ['owner/repo', '1.0.0', { tag: /^v(\d+)$/ }],
+      ['o/fed', '2.0.0', { sameMajor: true }],
+    ])
+    await expect(meta?.gap('nowhere', null)).rejects.toThrow(/no release feed nowhere/)
+  })
+})
+
+describe('a category loader beside module pages', () => {
+  const manifest = {
+    id: 'demo',
+    tabs: [
+      { id: 'one', label: 'One' },
+      { id: 'two', label: 'Two' },
+    ],
+  } as unknown as ModuleManifest & {
+    tabs: readonly [{ id: 'one'; label: string }, { id: 'two'; label: string }]
+  }
+
+  it('still feeds the tabs it keeps, and says it does not feed the ones pages feed', async () => {
+    const load = defineLoader<typeof manifest, { one: { a: number }; two: object }, 'two'>(
+      manifest,
+      { one: async () => ({ a: 1 }) },
+      ['two'],
+    )
+    expect(load.covers('one')).toBe(true)
+    expect(load.covers('two')).toBe(false)
+    expect(await load('one', ctx)).toEqual({ tab: 'one', a: 1 })
   })
 })

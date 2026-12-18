@@ -1,7 +1,7 @@
 import { type ComponentType, type LazyExoticComponent, lazy, type ReactNode, Suspense } from 'react'
 import { cn } from '../../lib/cn'
 import { nixModulesOf } from '../../lib/modules/manifest'
-import { pageKey, pagesByTab } from '../../lib/modules/pages'
+import { inTabOrder, type PageFile, pageKey, pagesByTab } from '../../lib/modules/pages'
 import { moduleById } from '../../lib/modules/registry'
 import { ServiceSettingsButton } from '../service-settings'
 import { MONO } from '../tokens'
@@ -33,31 +33,22 @@ const LOADERS = import.meta.glob<ViewsRecord>('../../modules/*/view/index.tsx', 
 
 type TabProps = { tab: string; data: { tab: string } }
 
-// The tabs a module draws with its own page (lib/modules/pages.ts), one lazy
-// chunk per tab. Found by file name, so a tab here never loads its category's
-// views, and a build whose modules bring no page finds none.
+// The tabs module pages draw (lib/modules/pages.ts), each module's section
+// its own lazy chunk. Found by file name, so a build whose modules bring no
+// page finds none. A tab several modules draw shows the category's remaining
+// view, then each section in the order the tab lists its nix modules.
 const PAGES = pagesByTab(
   import.meta.glob<ComponentType<{ data: unknown }>>('../../module-pages/*/*.page.tsx', {
     import: 'default',
   }),
 )
 
-/** One lazy component per module, and per module page, made once: a fresh one per render would remount it. */
+/** One lazy component per module, and per paged tab, made once: a fresh one per render would remount it. */
 const LAZY = new Map<string, LazyExoticComponent<ComponentType<TabProps>>>()
 
 function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentType<TabProps>> {
-  const page = PAGES.get(pageKey(kind, tab))
-  if (page !== undefined) {
-    const key = `page:${pageKey(kind, tab)}`
-    const made = LAZY.get(key)
-    if (made !== undefined) return made
-    const view = lazy(async () => {
-      const View = await page.load()
-      return { default: ({ data }: TabProps) => <View data={data} /> }
-    })
-    LAZY.set(key, view)
-    return view
-  }
+  const pages = PAGES.get(pageKey(kind, tab))
+  if (pages !== undefined) return pagedView(kind, tab, pages)
   const made = LAZY.get(kind)
   if (made !== undefined) return made
   const load = LOADERS[`../../modules/${kind}/view/index.tsx`]
@@ -77,6 +68,45 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
     }
   })
   LAZY.set(kind, view)
+  return view
+}
+
+/**
+ * A tab module pages draw: the category's view of what no page draws yet, if
+ * it still has one, then each module's section, all from the one payload.
+ * Fragments, like a view's own boards, so the page lays them out as one.
+ */
+function pagedView(
+  kind: string,
+  tab: string,
+  pages: readonly (PageFile & { load: () => Promise<ComponentType<{ data: unknown }>> })[],
+): LazyExoticComponent<ComponentType<TabProps>> {
+  const key = `page:${pageKey(kind, tab)}`
+  const made = LAZY.get(key)
+  if (made !== undefined) return made
+  const spec = moduleById(kind)?.tabs.find((t) => t.id === tab)
+  const ordered = inTabOrder(pages, spec === undefined ? [] : nixModulesOf(spec))
+  const category = LOADERS[`../../modules/${kind}/view/index.tsx`]
+  const view = lazy(async () => {
+    const [views, sections] = await Promise.all([
+      category === undefined ? undefined : category(),
+      Promise.all(ordered.map(async (p) => ({ module: p.module, View: await p.load() }))),
+    ])
+    const Rest = views?.[tab] as ComponentType<{ data: unknown }> | undefined
+    return {
+      default: function PagedTab({ data }: TabProps) {
+        return (
+          <>
+            {Rest !== undefined && <Rest data={data} />}
+            {sections.map(({ module, View }) => (
+              <View key={module} data={data} />
+            ))}
+          </>
+        )
+      },
+    }
+  })
+  LAZY.set(key, view)
   return view
 }
 
