@@ -1,8 +1,8 @@
 import { controllerInput } from '../core/bridge'
 import type { Ctx } from '../core/ctx'
-import { EMPTY_GAP, type GapOptions, versionGap } from '../lib/dashboard/github'
+import { commitsSince, EMPTY_GAP, type GapOptions, versionGap } from '../lib/dashboard/github'
 import { curatedReleaseSource, type ReleaseSource } from '../lib/dashboard/image-repos'
-import { imageFreshness, imageTag } from '../lib/dashboard/images'
+import { imageFreshness, imageTag, imageVersion } from '../lib/dashboard/images'
 import serviceFeeds from '../lib/feeds.json'
 import { moduleCall } from '../lib/modules/call'
 import { nixModulesOf } from '../lib/modules/manifest'
@@ -72,38 +72,62 @@ export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<Mod
 
 /**
  * One module's slice: its `load` over the module's declared calls and the
- * facts the server hands it. When the controller fills the slice's `input`
- * (core/bridge.ts), nothing is dialled: every call answers null and
- * `meta.owned` says so, for the data file to leave what the controller fills.
+ * facts the server hands it. While the controller fills an input the slice
+ * names (core/bridge.ts), the calls that input covers dial nothing and answer
+ * null — every call for a single `input`, the call's own entry for a map — and
+ * `meta.owns` / `meta.owned` say so, for the data file to leave what the
+ * controller fills.
  */
 export async function loadSlice(module: string, data: PageData, ctx: Ctx): Promise<object> {
-  const owned = data.input !== undefined && controllerInput(data.input)
-  const call: ModuleCall = owned
-    ? async () => null
-    : (name, inputs) => moduleCall(ctx, module, name, inputs)
+  const inputs =
+    data.input === undefined
+      ? []
+      : typeof data.input === 'string'
+        ? [data.input]
+        : Object.values(data.input)
+  const owned = inputs.length > 0 && inputs.every((i) => controllerInput(i))
+  const held = (name: string) =>
+    typeof data.input === 'string'
+      ? owned
+      : data.input?.[name] !== undefined && controllerInput(data.input[name])
+  const call: ModuleCall = (name, args) =>
+    held(name) ? Promise.resolve(null) : moduleCall(ctx, module, name, args)
   return data.load(call, pageMeta(ctx, owned))
 }
 
-/** `*_VERSION` alone: anything a page reads lands in a payload the browser holds. */
-const VERSION_VAR = /^[A-Z][A-Z0-9_]*_VERSION$/
+/**
+ * A version or a pinned commit, and nothing else: anything a page reads lands
+ * in a payload the browser holds.
+ */
+const PUBLIC_VAR = /^[A-Z][A-Z0-9_]*_(?:VERSION|REV)$/
 
 const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
 
 function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
   return {
     owned,
+    owns: (input) => controllerInput(input),
+    enabled: (module) => ctx.modules.state(module) === 'on',
     base: (app) => ctx.hosts.base(app),
     imageTag,
+    imageVersion,
     freshness: imageFreshness,
     env: (name) => {
-      if (!VERSION_VAR.test(name)) throw new Error(`a page reads only *_VERSION, not ${name}`)
+      if (!PUBLIC_VAR.test(name))
+        throw new Error(`a page reads only *_VERSION and *_REV, not ${name}`)
       return ctx.env(name as ConfigName) || null
     },
     gap: async (source, version, opts) => {
       const feed = source.includes('/') ? { repo: source } : feedSource(source)
       const options: GapOptions = { ...feed.opts }
       if (opts?.tag !== undefined) options.tag = new RegExp(opts.tag)
+      if (opts?.sameMajor !== undefined) options.sameMajor = opts.sameMajor
+      if (opts?.notesWhenUnknown !== undefined) options.notesWhenUnknown = opts.notesWhenUnknown
       return versionGap(feed.repo, version, options)
+    },
+    commits: async (source, rev, branch) => {
+      const feed: ReleaseSource = source.includes('/') ? { repo: source } : feedSource(source)
+      return commitsSince(feed.repo, rev, branch ?? feed.branch)
     },
     emptyGap: EMPTY_GAP,
   }

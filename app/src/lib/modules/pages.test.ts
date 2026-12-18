@@ -45,6 +45,24 @@ describe('a module page', () => {
     ).toThrow(/b and a both answer `version`/)
   })
 
+  it('merges a shared table by its disjoint keys, and joins shared rows in order', () => {
+    const tv = { available: { qbt: 1, nzb: 2 }, rows: ['a'] }
+    expect(
+      mergeSlices([
+        { from: 'tv', fields: tv },
+        { from: 'shelf', fields: { available: { shelfmark: 3 }, rows: ['b'] } },
+      ]),
+    ).toEqual({ available: { qbt: 1, nzb: 2, shelfmark: 3 }, rows: ['a', 'b'] })
+    // A slice is never written through: the merge holds copies.
+    expect(tv).toEqual({ available: { qbt: 1, nzb: 2 }, rows: ['a'] })
+    expect(() =>
+      mergeSlices([
+        { from: 'a', fields: { available: { qbt: 1 } } },
+        { from: 'b', fields: { available: { qbt: 2 } } },
+      ]),
+    ).toThrow(/b and a both answer `available\.qbt`/)
+  })
+
   // Every page this build gathered (scripts/module-pages.mjs) draws a tab its
   // category declares, and lives with a module that fronts that tab.
   const files = existsSync(gathered)

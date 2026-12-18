@@ -1,5 +1,5 @@
-import type { VersionGap } from '../dashboard/github'
-import type { ImageFreshness } from '../dashboard/images'
+import type { CommitGap, VersionGap } from '../dashboard/github'
+import type { ImageFreshness, RunningVersion } from '../dashboard/images'
 
 // A module's own page (D19, wave 6.6.3): its part of a tab, written beside
 // its module in `<module>/page/` and gathered into `src/module-pages/<id>/`
@@ -34,21 +34,42 @@ export type PageKind = 'page' | 'data'
 /** One of the module's declared calls, the module already bound: null when the service did not answer. */
 export type ModuleCall = (call: string, inputs?: Record<string, string>) => Promise<unknown>
 
+/** How a slice reads a version gap beyond the source: the feed's own options ride along. */
+export type PageGapOptions = {
+  /** A regex source: tag → version. */
+  tag?: string
+  /** Keep only releases on the running major. */
+  sameMajor?: boolean
+  /** Show the newest releases even when what is running cannot be named. */
+  notesWhenUnknown?: boolean
+}
+
 /** What a data file is handed beside its calls: the facts no service call gives. */
 export type PageMeta = {
-  /** The controller fills this tab's `input`: every call answers null without dialling. */
+  /** The controller fills every input this slice names: every call answers null without dialling. */
   owned: boolean
+  /** Whether the controller fills one input this slice names (core/bridge.ts). */
+  owns(input: string): boolean
+  /** Whether a nix module is switched on on this box. */
+  enabled(module: string): boolean
   /** The service's base URL on this box, as the loaders before the move had it (`ctx.hosts.base`). */
   base(app: string): string
   /** The tag the container's pin names. */
   imageTag(container: string): Promise<string | null>
+  /** What the container's image says it runs (its OCI labels). */
+  imageVersion(container: string): Promise<RunningVersion>
   /** How far the container's running image is behind its pin's repository. */
   freshness(container: string): Promise<ImageFreshness | null>
-  /** A version the box exports (`*_VERSION` alone: a page's payload reaches the browser). */
+  /**
+   * A version or pinned commit the box exports: `*_VERSION` and `*_REV` alone,
+   * because a page's payload reaches the browser.
+   */
   env(name: string): string | null
-  /** The gap from `version` to a forge repo (`owner/name`) or a release feed id; `tag` is a regex source. */
-  gap(source: string, version: string | null, opts?: { tag?: string }): Promise<VersionGap>
-  /** The gap that says nothing, for a tab whose controller fills it. */
+  /** The gap from `version` to a forge repo (`owner/name`) or a release feed id, with the feed's own options. */
+  gap(source: string, version: string | null, opts?: PageGapOptions): Promise<VersionGap>
+  /** The commits from `rev` to the head of a feed's branch, or of `owner/name` (`branch`, default master). */
+  commits(source: string, rev: string | null, branch?: string): Promise<CommitGap>
+  /** The gap that says nothing, for a slice whose controller fills it. */
   emptyGap: VersionGap
 }
 
@@ -57,10 +78,11 @@ export type PageLoad = (call: ModuleCall, meta: PageMeta) => Promise<object>
 
 /**
  * What a data file exports. `input` names the controller input the slice is
- * (core/bridge.ts): while the controller fills it, `load` gets calls that
- * dial nothing and `meta.owned`.
+ * (core/bridge.ts), or, for a slice that holds several, each call's input by
+ * call name. While the controller fills an input, the calls it covers answer
+ * null without dialling; `meta.owns` and `meta.owned` say which.
  */
-export type PageData = { load: PageLoad; input?: string }
+export type PageData = { load: PageLoad; input?: string | Readonly<Record<string, string>> }
 
 const FILE: Record<PageKind, RegExp> = {
   page: /^(?:.*\/)?module-pages\/([a-z0-9-]+)\/([a-z0-9-]+)\.([a-z0-9-]+)\.page\.tsx$/,
@@ -105,19 +127,52 @@ export function inTabOrder<P extends PageFile>(
   return [...pages].sort((a, b) => at(a.module) - at(b.module) || a.module.localeCompare(b.module))
 }
 
-/** The slices of one tab as one payload: a key two slices answer is a mistake, never an overwrite. */
+/**
+ * The slices of one tab as one payload, in the tab's module order. Two plain
+ * objects under one key merge when their keys are disjoint (each slice adds
+ * its own services to a shared table), two arrays join in order (each adds
+ * its rows); anything else two slices answer is a mistake, never an overwrite.
+ */
 export function mergeSlices(
   slices: readonly { from: string; fields: object }[],
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   const owner = new Map<string, string>()
-  for (const { from, fields } of slices) {
-    for (const [key, value] of Object.entries(fields)) {
-      const other = owner.get(key)
-      if (other !== undefined) throw new Error(`${from} and ${other} both answer \`${key}\``)
-      owner.set(key, from)
-      out[key] = value
+  for (const { from, fields } of slices) merge(out, fields, from, owner, '')
+  return out
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function merge(
+  into: Record<string, unknown>,
+  fields: object,
+  from: string,
+  owner: Map<string, string>,
+  at: string,
+) {
+  for (const [key, value] of Object.entries(fields)) {
+    const path = at === '' ? key : `${at}.${key}`
+    const held = into[key]
+    if (!Object.hasOwn(into, key)) {
+      owner.set(path, from)
+      into[key] = isPlain(value) || Array.isArray(value) ? structuredClone(value) : value
+    } else if (isPlain(held) && isPlain(value)) {
+      merge(held, value, from, owner, path)
+    } else if (Array.isArray(held) && Array.isArray(value)) {
+      into[key] = [...held, ...value]
+    } else {
+      throw new Error(`${from} and ${ownerOf(owner, path)} both answer \`${path}\``)
     }
   }
-  return out
+}
+
+/** Who wrote a key: itself, or the nearest table it arrived in. */
+function ownerOf(owner: Map<string, string>, path: string): string {
+  for (let p = path; p !== ''; p = p.includes('.') ? p.slice(0, p.lastIndexOf('.')) : '') {
+    const who = owner.get(p)
+    if (who !== undefined) return who
+  }
+  return '?'
 }
