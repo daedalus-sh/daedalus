@@ -42,10 +42,17 @@ pub const ICON_BODY: usize = 256 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "kebab-case")]
 pub enum Ask {
-    /// A GitHub read with the reader's grant.
+    /// A GitHub read with the reader's grant for one installation: the
+    /// owner's when `installation` is None, else that installation's (the
+    /// card's one grant per installation).
     Github {
         path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        installation: Option<i64>,
     },
+    /// The App's installations as the host's minter last saw them, with no
+    /// token: the owner's file, the others, and the accounts refused a grant.
+    Installations,
     /// A GitHub read sent with no credential at all.
     GithubAnonymous {
         path: String,
@@ -69,7 +76,10 @@ impl Ask {
     /// Whether the reader may send this read at all.
     pub fn allowed(&self) -> bool {
         match self {
-            Ask::Github { path } => github_path(path),
+            Ask::Github { path, installation } => {
+                github_path(path) && installation.is_none_or(|i| i > 0)
+            }
+            Ask::Installations => true,
             Ask::GithubAnonymous { path } => anonymous_path(path),
             Ask::Vercel { path } => vercel_path(path),
             Ask::Registry { path } => registry_path(path),
@@ -470,6 +480,7 @@ mod tests {
         };
         assert_eq!(Ask::decode(&both.frame()), None);
         let wide = Ask::Github {
+            installation: None,
             path: "/repos/o/n/hooks".into(),
         };
         assert_eq!(Ask::decode(&wide.frame()), None);

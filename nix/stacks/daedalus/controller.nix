@@ -292,6 +292,15 @@ let
   runnersDir = "/run/daedalus-runners-ipc";
   runnersBinding = "/run/daedalus-runners-binding";
   runnersUser = adapter "runners";
+  # The deploy reader (agent/edge/src/deploy.rs), for the controller's deploy
+  # pages (wave 6.8.2): GitHub with read-only grants of its own, one per
+  # installation, Vercel with the box's token, the registry anonymously and
+  # the apps' icon paths. Its switch and credentials are deploy-reader.nix's;
+  # its own container, nothing else of the box mounted.
+  deployReader = config.fleet.daedalus.deployReader.enable;
+  deployDir = "/run/daedalus-deploy-ipc";
+  deployBinding = "/run/daedalus-deploy-binding";
+  deployUser = adapter "deploy";
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -405,7 +414,8 @@ let
   ++ lib.optional indexerComparison "daedalus-indexer"
   ++ lib.optional servicesReader "daedalus-services"
   ++ lib.optional cloudflareReader "daedalus-cloudflare"
-  ++ lib.optional runnersReader "daedalus-runners";
+  ++ lib.optional runnersReader "daedalus-runners"
+  ++ lib.optional deployReader "daedalus-deploy-reader";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -658,6 +668,7 @@ in
         "services"
         "cloudflare"
         "runners"
+        "deploy"
       ]
       (
         name:
@@ -672,6 +683,7 @@ in
               services = 64005;
               cloudflare = 64006;
               runners = 64008;
+              deploy = 64009;
             }
             .${name};
           description = ''
@@ -827,6 +839,7 @@ in
     ++ lib.optional cloudflareReader (serverDir cloudflareUser cloudflareDir)
     ++ lib.optional runnersReader (serverDir runnersUser runnersDir)
     ++ lib.optional runnersReader "d ${runnersBinding} 0711 root root -"
+    ++ lib.optional deployReader (serverDir deployUser deployDir)
     # Root's alone to write; the reader traverses it to its one file.
     ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
@@ -959,6 +972,9 @@ in
       (lib.mkIf cloudflareReader { daedalus-cloudflare = { }; })
       # Its one route out, to api.github.com.
       (lib.mkIf runnersReader { daedalus-runners = { }; })
+      # traefik-net, as the app is: the apps' icons at app-<name>:3000 and
+      # the registry through traefik. Nothing listens on it.
+      (lib.mkIf deployReader { daedalus-deploy-reader.attachments = [ "traefik" ]; })
       (lib.mkIf (promReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
@@ -1076,6 +1092,26 @@ in
             "${runnersBinding}:/run/binding:ro"
           ];
           extraOptions = edgeOptions "--check-runners";
+        };
+      })
+      (lib.mkIf deployReader {
+        daedalus-deploy-reader = mkRootlessContainer {
+          inherit (deployUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--deploy-reader" ];
+          environment = {
+            # The controller, as this container's user namespace sees it.
+            DAEDALUS_DEPLOY_PEER_UID = "0";
+          }
+          // lib.optionalAttrs (config.fleet.webApps ? registry) {
+            DAEDALUS_REGISTRY_URL = "https://${config.fleet.webApps.registry.hostname}";
+          };
+          volumes = [
+            "${deployDir}:/run/queries:rw"
+            "${deployBinding}:/run/binding:ro"
+          ];
+          extraOptions = edgeOptions "--check-deploy";
         };
       })
       (lib.mkIf metricsReader {
@@ -1446,6 +1482,10 @@ in
           "DAEDALUS_RUNNERS_UID=${toString runnersUser.host}"
           # Where the runner-github verb publishes a registration's config.
           "DAEDALUS_RUNNER_JIT_DIR=${runnerJitDir}"
+        ]
+        ++ lib.optionals deployReader [
+          "DAEDALUS_DEPLOY_READER=${deployDir}/deploy.sock"
+          "DAEDALUS_DEPLOY_READER_UID=${toString deployUser.host}"
         ]
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))

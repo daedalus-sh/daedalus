@@ -7,13 +7,16 @@
 //! - GET only, no proxy, no redirect, a bounded time and body, HTTPS to the
 //!   two APIs. The hosts are fixed here; the registry's base and the peer uid
 //!   come from nix.
-//! - GitHub with the read-only installation grant the host mints for this
-//!   container (`host/deploy-grant.sh` → `/run/binding/github.json`), never
-//!   the primary token. A grant naming any permission past `metadata`,
-//!   `contents` and `pages`, or any value but `read`, is no grant; so is one
-//!   expired, or one GitHub answered 401 for (revoked) until a new one is
-//!   published. A spent quota pauses GitHub reads until its reset, answering
-//!   them from the last refusal without dialing.
+//! - GitHub with the read-only grants the host mints for this container
+//!   (`host/deploy-grant.sh` → `/run/binding/github.json`), one per
+//!   installation the box trusts, never the primary token: a read names its
+//!   installation, the owner's by default. A grant naming any permission
+//!   past `metadata`, `contents`, `pages` and `deployments`, or any value but
+//!   `read`, is no grant; so is one expired, or one GitHub answered 401 for
+//!   (revoked) until a new one is published. A spent quota pauses that
+//!   installation's reads until its reset, answering them from the last
+//!   refusal without dialing. The same file's installation facts (no token
+//!   in them) answer `Ask::Installations`.
 //! - Vercel with the box's token, rendered into `/run/binding/vercel-token`
 //!   from its one encrypted home and read once at start (a rotation restarts
 //!   the container).
@@ -23,6 +26,7 @@
 use daedalus_queries::deploy::{Answer, Ask, BODY, FRAME, GITHUB, ICON_BODY, REPLY, VERCEL};
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     io::{self, Read as _},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -38,10 +42,10 @@ const BINDING: &str = "/run/binding";
 /// One read's time, all of it.
 const TIME: Duration = Duration::from_secs(4);
 /// The grant names these, each `read`, or it is no grant.
-const ALLOWED: [&str; 3] = ["contents", "metadata", "pages"];
+const ALLOWED: [&str; 4] = ["contents", "deployments", "metadata", "pages"];
 /// A grant this close to its expiry is not used.
 const MARGIN: u64 = 60;
-const MAX_GRANT_FILE: u64 = 8192;
+const MAX_GRANT_FILE: u64 = 64 * 1024;
 /// The request headers sent, and no other (see the test).
 #[cfg(test)]
 const SENT: [&str; 6] = [
@@ -82,16 +86,18 @@ impl Bases {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Grant {
     generation: u64,
+    installation: i64,
     token: String,
     expires_at: u64,
 }
 
 #[derive(Default)]
 struct State {
-    /// A generation GitHub refused (401): not used again.
-    revoked: Option<u64>,
-    /// GitHub's quota is spent until this (epoch ms), and its answer then.
-    paused: Option<(i64, Answer)>,
+    /// Grants GitHub refused (401), by generation and installation: not
+    /// used again.
+    revoked: Vec<(u64, i64)>,
+    /// Each installation's spent quota: until when (epoch ms), and its answer.
+    paused: HashMap<i64, (i64, Answer)>,
 }
 
 struct Reader {
@@ -116,13 +122,24 @@ fn token_ok(t: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
-/// The published grant, if it is one this reader may use now.
-fn grant(bytes: &[u8], now: u64) -> Option<Grant> {
+/// The published file, if it is one this reader reads.
+fn published(bytes: &[u8]) -> Option<Value> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
-    if v["version"] != 1 || v["state"] != "ok" {
-        return None;
-    }
-    let perms = v["permissions"].as_object()?;
+    (v["version"] == 2 && v["grants"].is_array()).then_some(v)
+}
+
+/// The grant for `installation` (the owner's when None), if the file holds
+/// one this reader may use now.
+fn grant(file: &Value, installation: Option<i64>, now: u64) -> Option<Grant> {
+    let generation = file["generation"].as_u64()?;
+    let g = file["grants"]
+        .as_array()?
+        .iter()
+        .find(|g| match installation {
+            None => g["owner"] == true,
+            Some(id) => g["installation"].as_i64() == Some(id),
+        })?;
+    let perms = g["permissions"].as_object()?;
     if perms.is_empty()
         || !perms
             .iter()
@@ -130,16 +147,17 @@ fn grant(bytes: &[u8], now: u64) -> Option<Grant> {
     {
         return None;
     }
-    let token = v["token"].as_str().filter(|t| token_ok(t))?.to_owned();
-    let expires_at = v["expiresAt"].as_u64()?;
+    let token = g["token"].as_str().filter(|t| token_ok(t))?.to_owned();
+    let expires_at = g["expiresAt"].as_u64()?;
     (expires_at > now + MARGIN).then_some(Grant {
-        generation: v["generation"].as_u64()?,
+        generation,
+        installation: g["installation"].as_i64()?,
         token,
         expires_at,
     })
 }
 
-fn read_grant(dir: &Path, now: u64) -> Option<Grant> {
+fn read_published(dir: &Path) -> Option<Value> {
     let mut bytes = Vec::new();
     std::fs::File::open(dir.join("github.json"))
         .ok()?
@@ -149,7 +167,32 @@ fn read_grant(dir: &Path, now: u64) -> Option<Grant> {
     if bytes.len() as u64 > MAX_GRANT_FILE {
         return None;
     }
-    grant(&bytes, now)
+    published(&bytes)
+}
+
+/// The installation facts the file carries, every `token` key dropped
+/// wherever it sits: the host's script removes them already, and nothing
+/// that crosses the socket may carry one.
+fn facts(file: &Value) -> Value {
+    fn strip(v: &Value) -> Value {
+        match v {
+            Value::Object(o) => Value::Object(
+                o.iter()
+                    .filter(|(k, _)| k.as_str() != "token")
+                    .map(|(k, v)| (k.clone(), strip(v)))
+                    .collect(),
+            ),
+            Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
+            v => v.clone(),
+        }
+    }
+    let mut out = serde_json::Map::new();
+    for k in ["owner", "others", "refused", "lastError", "mintedAt"] {
+        if let Some(v) = file.get(k) {
+            out.insert(k.into(), strip(v));
+        }
+    }
+    Value::Object(out)
 }
 
 /// The Vercel token file: one line of token characters.
@@ -350,7 +393,8 @@ impl Reader {
     fn answer(&self, ask: &Ask) -> Answer {
         let b = &self.bases;
         match ask {
-            Ask::Github { path } => self.github(path),
+            Ask::Github { path, installation } => self.github(path, *installation),
+            Ask::Installations => self.installations(),
             Ask::GithubAnonymous { path } => json_answer(get(
                 &format!("{}{path}", b.github),
                 "application/vnd.github+json",
@@ -413,28 +457,34 @@ impl Reader {
         }
     }
 
-    fn github(&self, path: &str) -> Answer {
+    fn github(&self, path: &str, installation: Option<i64>) -> Answer {
         let now = now_s();
+        let file = read_published(&self.dir);
+        let grant = file
+            .as_ref()
+            .and_then(|f| grant(f, installation, now))
+            .filter(|g| {
+                let st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+                !st.revoked.contains(&(g.generation, g.installation))
+            });
+        let Some(grant) = grant else {
+            return Answer::failed("no-token");
+        };
         {
             let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            match &st.paused {
+            match st.paused.get(&grant.installation) {
                 Some((until, answer)) if *until > now_ms() => {
                     return Answer {
                         retry_after_ms: Some(until - now_ms()),
                         ..answer.clone()
                     };
                 }
-                Some(_) => st.paused = None,
+                Some(_) => {
+                    st.paused.remove(&grant.installation);
+                }
                 None => {}
             }
         }
-        let grant = read_grant(&self.dir, now).filter(|g| {
-            let st = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            st.revoked != Some(g.generation)
-        });
-        let Some(grant) = grant else {
-            return Answer::failed("no-token");
-        };
         let got = get(
             &format!("{}{path}", self.bases.github),
             "application/vnd.github+json",
@@ -455,14 +505,15 @@ impl Reader {
         let answer = json_answer(got);
         let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
         if status == 401 {
-            // Revoked or expired early: this generation is done.
-            st.revoked = Some(grant.generation);
+            // Revoked or expired early: this grant is done.
+            st.revoked.push((grant.generation, grant.installation));
             return Answer::failed("no-token");
         }
         if matches!(status, 403 | 429) && remaining == Some(0) {
             if let Some(reset) = reset {
                 let until = reset * 1000;
-                st.paused = Some((until, answer.clone()));
+                st.paused
+                    .insert(grant.installation, (until, answer.clone()));
                 return Answer {
                     retry_after_ms: Some((until - now_ms()).max(0)),
                     ..answer
@@ -470,6 +521,21 @@ impl Reader {
             }
         }
         answer
+    }
+
+    /// `Ask::Installations`: the facts, or `no-token` with no file.
+    fn installations(&self) -> Answer {
+        match read_published(&self.dir) {
+            None => Answer::failed("no-token"),
+            Some(f) => Answer {
+                status: Some(200),
+                error: None,
+                retry_after_ms: None,
+                digest: None,
+                json: Some(facts(&f)),
+                bytes: None,
+            },
+        }
     }
 }
 
@@ -533,11 +599,19 @@ mod tests {
         d
     }
 
+    /// A published file: the owner's grant (installation 7) and another
+    /// account's (installation 8), both with `perms`.
     fn grant_file(d: &Path, generation: u64, perms: &str, expires: u64) {
         std::fs::write(
             d.join("github.json"),
             format!(
-                r#"{{"version":1,"state":"ok","reason":null,"generation":{generation},"installation":7,"permissions":{perms},"token":"ghs_grant{generation}","expiresAt":{expires},"mintedAt":"x"}}"#
+                r#"{{"version":2,"generation":{generation},"mintedAt":"x",
+                "owner":{{"state":"ok","installationId":7,"hasToken":true,"token":"ghs_primary"}},
+                "others":[{{"state":"ok","installationId":8,"hasToken":true}}],
+                "refused":[],
+                "grants":[
+                  {{"account":"Example","accountId":12,"installation":7,"owner":true,"permissions":{perms},"token":"ghs_grant{generation}","expiresAt":{expires}}},
+                  {{"account":"Other","accountId":13,"installation":8,"owner":false,"permissions":{perms},"token":"ghs_other{generation}","expiresAt":{expires}}}]}}"#
             ),
         )
         .unwrap();
@@ -560,7 +634,8 @@ mod tests {
         }
     }
 
-    const READ: &str = r#"{"metadata":"read","contents":"read","pages":"read"}"#;
+    const READ: &str =
+        r#"{"metadata":"read","contents":"read","pages":"read","deployments":"read"}"#;
 
     async fn exchange(r: Reader, frame: Vec<u8>) -> Vec<u8> {
         let (mut core, server) = UnixStream::pair().unwrap();
@@ -591,6 +666,7 @@ mod tests {
             reader(d.clone(), &base),
             ask(Ask::Github {
                 path: "/rate_limit".into(),
+                installation: None,
             }),
         )
         .await;
@@ -640,29 +716,73 @@ mod tests {
     #[test]
     fn a_grant_past_read_or_near_expiry_is_no_grant() {
         let now = 1_000_000;
-        let file = |perms: &str, exp: u64, state: &str| {
-            format!(
-                r#"{{"version":1,"state":"{state}","generation":3,"permissions":{perms},"token":"ghs_x","expiresAt":{exp}}}"#
+        let file = |perms: &str, exp: u64, version: u8| {
+            published(
+                format!(
+                    r#"{{"version":{version},"generation":3,"grants":[{{"installation":7,"owner":true,"permissions":{perms},"token":"ghs_x","expiresAt":{exp}}}]}}"#
+                )
+                .as_bytes(),
             )
         };
-        assert!(grant(file(READ, now + 3600, "ok").as_bytes(), now).is_some());
-        for (perms, exp, state) in [
-            (r#"{"contents":"write"}"#, now + 3600, "ok"),
-            (r#"{"metadata":"read","checks":"read"}"#, now + 3600, "ok"),
-            (
-                r#"{"metadata":"read","administration":"read"}"#,
-                now + 3600,
-                "ok",
-            ),
-            ("{}", now + 3600, "ok"),
-            (READ, now + 30, "ok"),
-            (READ, now + 3600, "refused"),
+        let ok = file(READ, now + 3600, 2).unwrap();
+        assert!(grant(&ok, None, now).is_some());
+        assert!(grant(&ok, Some(7), now).is_some());
+        assert!(grant(&ok, Some(8), now).is_none(), "another installation's");
+        assert!(file(READ, now + 3600, 1).is_none(), "the old single grant");
+        for (perms, exp) in [
+            (r#"{"contents":"write"}"#, now + 3600),
+            (r#"{"metadata":"read","checks":"read"}"#, now + 3600),
+            (r#"{"metadata":"read","administration":"read"}"#, now + 3600),
+            (r#"{"deployments":"write"}"#, now + 3600),
+            ("{}", now + 3600),
+            (READ, now + 30),
         ] {
             assert!(
-                grant(file(perms, exp, state).as_bytes(), now).is_none(),
-                "{perms} {exp} {state}"
+                grant(&file(perms, exp, 2).unwrap(), None, now).is_none(),
+                "{perms} {exp}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn each_installation_reads_with_its_own_grant_and_the_facts_carry_no_token() {
+        let d = dir("each");
+        grant_file(&d, 5, READ, now_s() + 3600);
+        let (base, heads) = upstream(2, 200, "", r#"{"ok":true}"#);
+        let r = reader(d.clone(), &base);
+        let path = "/repos/other/site/pages".to_owned();
+        r.answer(&Ask::Github {
+            path: path.clone(),
+            installation: Some(8),
+        });
+        let head = heads.recv().unwrap();
+        assert!(head.contains("Bearer ghs_other5\r\n"), "{head}");
+        r.answer(&Ask::Github {
+            path,
+            installation: None,
+        });
+        assert!(heads.recv().unwrap().contains("Bearer ghs_grant5\r\n"));
+        // An installation with no grant sends nothing.
+        assert_eq!(
+            r.answer(&Ask::Github {
+                path: "/rate_limit".into(),
+                installation: Some(9),
+            })
+            .error
+            .as_deref(),
+            Some("no-token")
+        );
+
+        let facts = exchange(reader(d.clone(), &base), Ask::Installations.frame()).await;
+        let text = String::from_utf8(facts).unwrap();
+        assert!(!text.contains("ghs_"), "{text}");
+        assert!(!text.contains("\\\"token\\\""), "{text}");
+        let a: Answer = serde_json::from_str(&text).unwrap();
+        let json = a.json.unwrap();
+        assert_eq!(json["owner"]["installationId"], 7);
+        assert_eq!(json["others"][0]["installationId"], 8);
+        assert!(json.get("grants").is_none());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[tokio::test]
@@ -672,6 +792,7 @@ mod tests {
         let a = |r: Vec<u8>| serde_json::from_slice::<Answer>(&r).unwrap();
         let frame = Ask::Github {
             path: "/rate_limit".into(),
+            installation: None,
         }
         .frame();
         assert_eq!(
@@ -694,6 +815,7 @@ mod tests {
         let r = Arc::new(reader(d.clone(), &base));
         let ask = Ask::Github {
             path: "/rate_limit".into(),
+            installation: None,
         };
         assert_eq!(r.answer(&ask).error.as_deref(), Some("no-token"));
         heads.recv().unwrap();
@@ -717,6 +839,7 @@ mod tests {
         let r = reader(d.clone(), &base);
         let ask = Ask::Github {
             path: "/rate_limit".into(),
+            installation: None,
         };
         let first = r.answer(&ask);
         assert_eq!(first.status, Some(403));
@@ -793,7 +916,8 @@ mod tests {
         assert!(exchange(
             other,
             Ask::Github {
-                path: "/rate_limit".into()
+                path: "/rate_limit".into(),
+                installation: None
             }
             .frame()
         )

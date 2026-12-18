@@ -846,6 +846,108 @@ fg_case throttled "$THROTTLED"
 check "feeds-grant asks GitHub at most once a minute" \
   '[ -z "$(fg_trace throttled)" ] && fg_file throttled ".token==\"old-secret\"" && [ "$(cat "$T/fg-throttled/rc")" = 0 ]'
 
+# The deploy reader's grants (host/deploy-grant.sh), the real script with
+# stubbed signing and HTTP: one read-only grant per installation, the
+# installation facts without their tokens, and what it refuses and revokes.
+echo "# deploy-grant"
+dg_case() (
+  local scenario="$1"
+  local run="$T/dg-$scenario"
+  rm -rf -- "$run"
+  mkdir -p "$run/tmp" "$run/out" "$run/tokens"
+  : >"$run/trace"
+  : >"$run/pem"
+  jq -n '{version:1,state:"ok",installationId:99,account:{login:"Example",id:12},repositorySelection:"all",
+          token:"primary-secret",expiresAt:"2030-01-01T00:00:00Z",mintedAt:"2029-12-31T23:00:00Z"}' >"$run/tokens/installation.json"
+  jq -n '{version:1,installations:[{state:"ok",installationId:77,account:{login:"Other",id:13},repositorySelection:"selected",
+          token:"other-primary-secret",expiresAt:"2030-01-01T00:00:00Z",mintedAt:"2029-12-31T23:00:00Z"}]}' >"$run/tokens/installations.json"
+  if [ -n "${2-}" ]; then
+    printf '%s' "$2" >"$run/out/github.json"
+    chmod 0400 "$run/out/github.json"
+  fi
+  cat >"$run/stubs.sh" <<EOF
+RUN='$run'
+SCENARIO='$scenario'
+EOF
+  cat >>"$run/stubs.sh" <<'EOF'
+gh_jwt() { printf 'mock.jwt.signature'; }
+gh_api() {
+  local who=app
+  grep -q 'Bearer grant99-secret' "$3" && who=g99
+  grep -q 'Bearer grant77-secret' "$3" && who=g77
+  grep -q 'Bearer old-secret' "$3" && who=old
+  printf '%s:%s:%s\n' "$1" "$2" "$who" >>"$RUN/trace"
+  GH_STATUS=200
+  case "$1 $2 $who" in
+  'GET /app/installations?per_page=100 app')
+    jq -n '[{id:99, account:{login:"Example",id:12}, repository_selection:"all",
+             permissions:{metadata:"read",contents:"write",pages:"write",deployments:"write",checks:"write"}},
+            {id:77, account:{login:"Other",id:13}, repository_selection:"selected",
+             permissions:{metadata:"read",contents:"read"}}]' >"$GH_TMP/body"
+    ;;
+  'POST /app/installations/99/access_tokens app')
+    GH_STATUS=201
+    jq -e '. == {permissions:{metadata:"read",contents:"read",pages:"read",deployments:"read"}}' "$4" >/dev/null || return 1
+    jq --arg s "$SCENARIO" '{token:"grant99-secret",expires_at:(now+3600|todateiso8601),permissions,repository_selection:"all"}
+      | if $s=="write" then .permissions.checks="write"
+        elif $s=="selection" then .repository_selection="selected" else . end' "$4" >"$GH_TMP/body"
+    ;;
+  'POST /app/installations/77/access_tokens app')
+    GH_STATUS=201
+    jq -e '. == {permissions:{metadata:"read",contents:"read"}}' "$4" >/dev/null || return 1
+    jq '{token:"grant77-secret",expires_at:(now+3600|todateiso8601),permissions,repository_selection:"selected"}' "$4" >"$GH_TMP/body"
+    ;;
+  'DELETE /installation/token '*) GH_STATUS=204 ;;
+  *) return 1 ;;
+  esac
+}
+EOF
+  agent "$run/dg.sh" "$(printf 'PEM=%q\nCLIENT_ID=c\nOWNER=Example\nOWNER_ID=12\nTOKEN_DIR=%q\nOUT_DIR=%q\nREADER_UID=%q' \
+    "$run/pem" "$run/tokens" "$run/out" "$(id -u)")" github-lib.sh
+  cat "$run/stubs.sh" "$HOST/deploy-grant.sh" >>"$run/dg.sh"
+  local rc=0
+  TMPDIR="$run/tmp" bash "$run/dg.sh" >"$run/log" 2>&1 || rc=$?
+  echo "$rc" >"$run/rc"
+)
+dg_trace() { tr '\n' ' ' <"$T/dg-$1/trace" | sed 's/ $//'; }
+dg_file() { jq -e "$2" "$T/dg-$1/out/github.json" >/dev/null 2>&1; }
+# Nothing secret in a log, no primary token in the file, nothing left in the
+# temp dir, no stray file.
+dg_clean() {
+  ! grep -Eq 'secret|mock.jwt' "$T/dg-$1/log" && ! grep -q 'primary-secret' "$T/dg-$1/out/github.json" &&
+    [ -z "$(ls -A "$T/dg-$1/tmp")" ] && [ "$(ls -A "$T/dg-$1/out")" = github.json ] &&
+    [ "$(stat -c %a "$T/dg-$1/out/github.json")" = 400 ]
+}
+DG_MINT='GET:/app/installations?per_page=100:app POST:/app/installations/99/access_tokens:app GET:/app/installations?per_page=100:app POST:/app/installations/77/access_tokens:app'
+
+dg_case ok
+check "deploy-grant publishes one read-only grant per installation and the facts without tokens" \
+  '[ "$(dg_trace ok)" = "$DG_MINT" ] && dg_clean ok && [ "$(cat "$T/dg-ok/rc")" = 0 ] &&
+   dg_file ok ".version==2 and .generation>0 and (.grants|length)==2
+     and (.grants[0]|.installation==99 and .owner==true and .token==\"grant99-secret\" and .expiresAt>now
+          and .permissions=={metadata:\"read\",contents:\"read\",pages:\"read\",deployments:\"read\"})
+     and (.grants[1]|.installation==77 and .owner==false and .token==\"grant77-secret\"
+          and .permissions=={metadata:\"read\",contents:\"read\"})
+     and .owner.hasToken==true and (.owner|has(\"token\")|not) and .owner.installationId==99
+     and .others[0].hasToken==true and (.others[0]|has(\"token\")|not) and .refused==[]"'
+
+for scenario in write selection; do
+  dg_case "$scenario"
+  check "deploy-grant revokes and refuses a $scenario grant, keeping the other installation's" \
+    '[ "$(dg_trace "$scenario")" = "GET:/app/installations?per_page=100:app POST:/app/installations/99/access_tokens:app DELETE:/installation/token:g99 GET:/app/installations?per_page=100:app POST:/app/installations/77/access_tokens:app" ] &&
+     dg_clean "$scenario" && dg_file "$scenario" "(.grants|map(.installation))==[77] and .refused[0].account==\"Example\""'
+done
+
+DG_OLD="$(jq -nc '{version:2,generation:1,mintedAt:((now-1200)|todateiso8601),grants:[{account:"Example",installation:99,owner:true,token:"old-secret",expiresAt:(now+3000|floor),permissions:{metadata:"read"}}]}')"
+dg_case ok "$DG_OLD"
+mv "$T/dg-ok" "$T/dg-rotate"
+check "deploy-grant revokes the previous grants once the next are published" \
+  '[ "$(dg_trace rotate)" = "$DG_MINT DELETE:/installation/token:old" ] && dg_clean rotate && dg_file rotate ".grants[0].token==\"grant99-secret\""'
+DG_RECENT="$(jq -nc '{version:2,generation:1,mintedAt:(now|todateiso8601),grants:[{account:"Example",installation:99,owner:true,token:"old-secret",expiresAt:(now+3000|floor),permissions:{metadata:"read"}}]}')"
+dg_case throttled "$DG_RECENT"
+check "deploy-grant asks GitHub at most once a minute" \
+  '[ -z "$(dg_trace throttled)" ] && dg_file throttled ".grants[0].token==\"old-secret\"" && [ "$(cat "$T/dg-throttled/rc")" = 0 ]'
+
 # ── 16. the controller's Apply: its base, its operation, its reconcile ─────
 # Wave 6.5.4 (agent controller/api/apply.rs): an Apply the controller planned
 # carries an operation and the base it read. A base that moved is refused
