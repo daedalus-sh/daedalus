@@ -22,6 +22,8 @@ pub(super) enum Endpoint<'a> {
     Vpn(&'a daedalus_queries::vpn::Bound),
     Apps(&'a daedalus_queries::app_status::Batch, bool),
     Relay(daedalus_queries::loki::relay::Query),
+    /// Grafana's notifications per rule (`daedalus_queries::loki::notifier`).
+    Notifier(daedalus_queries::loki::notifier::Query),
     Access(
         &'a daedalus_queries::loki::access::Bound,
         daedalus_queries::loki::access::Read,
@@ -76,6 +78,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
             | Endpoint::Ddns(..)
             | Endpoint::Gaming(..)
             | Endpoint::Media(..)
+            | Endpoint::Notifier(_)
     ) {
         daedalus_queries::loki::BODY
     } else if matches!(endpoint, Endpoint::Routers | Endpoint::TcpRouters) {
@@ -99,6 +102,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Search(q) => ("loki:3100", q.path()),
         Endpoint::ErrorCounts(q, i) => ("loki:3100", q.paths().nth(i)?),
         Endpoint::Relay(q) => ("loki:3100", q.path()),
+        Endpoint::Notifier(q) => ("loki:3100", q.path()),
         Endpoint::Access(q, r) => ("loki:3100", q.path(r)),
         Endpoint::AppLog(q) => ("loki:3100", q.path()),
         Endpoint::Platform(q) => ("loki:3100", q.path()),

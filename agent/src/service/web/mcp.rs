@@ -26,6 +26,7 @@ use hyper::{body::Bytes, header, HeaderMap, Method, Response, StatusCode};
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, sync::LazyLock};
 
+mod ops;
 mod tools;
 
 /// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
@@ -519,17 +520,106 @@ pub(super) async fn compare(
         run(&ctx, &catalog.catalog, &name, args, "read"),
     )
     .await;
+    let mut at = Vec::new();
     let verdict = match ours {
         Ok(Ok(outcome)) if outcome.result() == theirs.get() => "match",
-        Ok(Ok(_)) => "mismatch",
+        Ok(Ok(outcome)) => match same(&name, &outcome, theirs.get(), &mut at) {
+            true => "match",
+            false => "mismatch",
+        },
         Ok(Err(operations::OpError::Invalid)) => "rust-refused-input",
         Ok(Err(operations::OpError::Failed)) | Err(_) => "rust-failed",
     };
     crate::service::comparisons::record(&id, verdict);
     if verdict == "match" {
         tracing::info!(operation = %id, verdict, "dispatch comparison");
-    } else {
+    } else if at.is_empty() {
         tracing::warn!(operation = %id, verdict, "dispatch comparison");
+    } else {
+        // Where the two differ, never what either said.
+        tracing::warn!(operation = %id, verdict, at = %at.join(","), "dispatch comparison");
+    }
+}
+
+/// Members that are ages at the moment of the call, by tool: the app reads
+/// them first and the controller after it, so at `both` a number within
+/// this many seconds of the app's is the same.
+const MOVES: &[(&str, &[&str], f64)] = &[
+    ("alerts.recent", &["agoSeconds"], 60.0),
+    (
+        "jobs.status",
+        &["lastPingAgo", "lastRunAgo", "nextIn"],
+        60.0,
+    ),
+];
+
+/// Whether `ours` is the app's `theirs` but for the tool's `MOVES`: one text
+/// block each, the same error flag, and the two values alike member by
+/// member, in the same order. `at` collects the JSON pointers that differ.
+fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool {
+    let Some(&(_, keys, by)) = MOVES.iter().find(|(t, _, _)| *t == tool) else {
+        return false;
+    };
+    #[derive(serde::Deserialize)]
+    struct Block {
+        text: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        content: Vec<Block>,
+        #[serde(default, rename = "isError")]
+        error: bool,
+    }
+    let (Ok(theirs), [Content::Text(text)]) = (
+        serde_json::from_str::<Reply>(theirs),
+        ours.content.as_slice(),
+    ) else {
+        return false;
+    };
+    let (Some(a), [b], true) = (
+        reports::parse(text),
+        theirs.content.as_slice(),
+        theirs.error == ours.error,
+    ) else {
+        return false;
+    };
+    let Some(b) = reports::parse(&b.text) else {
+        return false;
+    };
+    alike(&a, &b, "", None, keys, by, at);
+    at.is_empty()
+}
+fn alike(
+    a: &J,
+    b: &J,
+    path: &str,
+    key: Option<&str>,
+    keys: &[&str],
+    by: f64,
+    at: &mut Vec<String>,
+) {
+    match (a, b) {
+        (J::Num(x), J::Num(y)) if key.is_some_and(|k| keys.contains(&k)) => {
+            if (x - y).abs() > by {
+                at.push(path.to_owned());
+            }
+        }
+        (J::Arr(x), J::Arr(y)) if x.len() == y.len() => {
+            for (i, (x, y)) in x.iter().zip(y).enumerate() {
+                alike(x, y, &format!("{path}/{i}"), None, keys, by, at);
+            }
+        }
+        (J::Obj(x), J::Obj(y))
+            if x.len() == y.len() && x.iter().zip(y).all(|((k, _), (l, _))| k == l) =>
+        {
+            for ((k, x), (_, y)) in x.iter().zip(y) {
+                let k = String::from_utf16_lossy(k);
+                let p = format!("{path}/{}", k.replace('~', "~0").replace('/', "~1"));
+                alike(x, y, &p, Some(&k), keys, by, at);
+            }
+        }
+        _ if a != b => at.push(path.to_owned()),
+        _ => {}
     }
 }
 

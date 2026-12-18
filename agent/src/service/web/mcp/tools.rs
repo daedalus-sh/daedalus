@@ -14,9 +14,13 @@ pub(super) type Run<'a> = Pin<Box<dyn Future<Output = Result<Outcome, OpError>> 
 /// Every tool with a handler. `catalog/rust-mcp-tools.json` lists the same
 /// names as `mcp.<name>` (a test holds them equal).
 pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
+    ("alerts.recent", super::ops::alerts),
     ("aoe.history", aoe_history),
     ("aoe.match", aoe_match),
     ("aoe.now", aoe_now),
+    ("health", super::ops::health),
+    ("health.storage", super::ops::storage),
+    ("jobs.status", super::ops::jobs),
     ("updates.changelog", changelog),
 ];
 

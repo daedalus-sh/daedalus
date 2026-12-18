@@ -1345,6 +1345,9 @@ in
           input: "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${inputSocket input}"
         ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
+        # The metrics reader itself, for what the controller asks it outside
+        # a tab input: the MCP monitoring tools (agent/src/service/web/mcp/ops.rs).
+        ++ lib.optional metricsReader "DAEDALUS_METRICS_SOCKET=${metricsDir}/metrics.sock"
         ++ lib.optionals servicesReader [
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"

@@ -26,7 +26,7 @@
 //! is read as Node reads it the first time (as `feeds.rs`).
 mod box_providers;
 pub(in crate::service) mod gateway;
-mod head;
+pub(super) mod head;
 mod models;
 mod system;
 

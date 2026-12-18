@@ -192,3 +192,46 @@ fn the_catalog_names_every_tool_handler() {
     .unwrap();
     assert_eq!(listed, handled());
 }
+
+/// At `both`, an age read a moment later is the same answer; anything else
+/// that differs, a reordered member or a count, is not, and says where.
+#[test]
+fn ages_move_and_nothing_else_does() {
+    let ours = Outcome::value(
+        &reports::parse(r#"{"mail":{"lastSend":{"agoSeconds":100.5,"unit":"u"}},"firing":0}"#)
+            .unwrap(),
+    );
+    let theirs = |body: &str| {
+        format!(
+            "{{\"content\":[{{\"type\":\"text\",\"text\":{}}}]}}",
+            quote(&pretty(&reports::parse(body).unwrap()))
+        )
+    };
+    let mut at = Vec::new();
+    assert!(same(
+        "alerts.recent",
+        &ours,
+        &theirs(r#"{"mail":{"lastSend":{"agoSeconds":99.25,"unit":"u"}},"firing":0}"#),
+        &mut at
+    ));
+    assert!(!same(
+        "alerts.recent",
+        &ours,
+        &theirs(r#"{"mail":{"lastSend":{"agoSeconds":9,"unit":"u"}},"firing":1}"#),
+        &mut at
+    ));
+    assert_eq!(at, ["/mail/lastSend/agoSeconds", "/firing"]);
+    at.clear();
+    assert!(!same(
+        "alerts.recent",
+        &ours,
+        &theirs(r#"{"firing":0,"mail":{"lastSend":{"agoSeconds":100.5,"unit":"u"}}}"#),
+        &mut at
+    ));
+    assert!(!same(
+        "health",
+        &ours,
+        &theirs(r#"{"mail":{"lastSend":{"agoSeconds":100,"unit":"u"}},"firing":0}"#),
+        &mut at
+    ));
+}

@@ -5,7 +5,7 @@ use daedalus_queries::loki::relay::{Delivery, Report, Source, LIMIT as MAIL_LIMI
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
 use tokio::sync::Mutex;
 #[derive(Clone, Copy)]
-pub(super) enum Page {
+pub(in crate::service::web) enum Page {
     Alerts,
     Relay,
 }
@@ -147,7 +147,7 @@ fn details(data: &mut Value, rows: &[Delivery], now: u64) -> Result<()> {
     data["callers"] = Value::Array(callers);
     Ok(())
 }
-pub(super) async fn populate(
+pub(in crate::service::web) async fn populate(
     page: Page,
     data: &mut Value,
     path: PathBuf,

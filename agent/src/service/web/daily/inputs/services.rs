@@ -19,7 +19,7 @@ use tokio::{
 
 /// One read, from the reader serving `socket`, which runs as the services
 /// adapter's uid (`DAEDALUS_SERVICES_UID`).
-pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
+pub(in crate::service::web) async fn read(socket: &Path, read: Read) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing services socket");
     let mut reader = UnixStream::connect(socket).await?;
     let peer = crate::service::edge::adapter_uid("SERVICES");
@@ -94,7 +94,7 @@ fn str_or<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
 /// (`rankChecks`), and each registry job's `status` and `lastPingAgo`
 /// (`joinJobs`), with `orphaned` from them. The jobs, their order and their
 /// timer columns are the app's.
-pub(super) async fn jobs(data: &mut Value, socket: &Path) -> Result<()> {
+pub(in crate::service::web) async fn jobs(data: &mut Value, socket: &Path) -> Result<()> {
     let reply = read(socket, Read::Checks).await?;
     fill_jobs(data, &reply, now_ms());
     Ok(())

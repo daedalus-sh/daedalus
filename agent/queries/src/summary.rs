@@ -55,6 +55,7 @@ enum Group {
     Host,
     Memory,
     Disks,
+    Health,
 }
 pub(super) const CPU: &str = r#"100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))"#;
 const MEMORY: &[u8; 8] = b"MEMORY1\n";
@@ -173,6 +174,7 @@ const GROUPS: &[Group] = &[
     Group::Storage(super::StorageRoot::Tv),
     Group::Build,
     Group::Host,
+    Group::Health,
 ];
 impl Group {
     fn tag(self) -> &'static [u8; 8] {
@@ -208,6 +210,7 @@ impl Group {
             Group::Storage(super::StorageRoot::Tv) => b"TVSTORE\n",
             Group::Build => b"HWBUILD\n",
             Group::Host => b"HOST001\n",
+            Group::Health => b"GATUSUP\n",
         }
     }
 
@@ -262,6 +265,7 @@ impl Group {
                 ("cpuPct",CPU),
                 ("cpuMHz","avg(node_cpu_scaling_frequency_hertz) / 1e6"),
             ],
+            Group::Health => &[("gatus", r#"max_over_time(gatus_results_endpoint_success{group!="machines"}[3m])"#)],
             Group::Host => &[
                 ("cpuPct",CPU),
                 ("m1","node_load1"),
@@ -444,6 +448,11 @@ impl Summary {
     pub fn memory(time: super::Daily) -> Self {
         Self(time.0, Group::Memory)
     }
+    /// Every gatus probe outside the `machines` group, as the MCP `health`
+    /// tool reads it (`lib/dashboard/health.ts`).
+    pub fn health(time: super::Daily) -> Self {
+        Self(time.0, Group::Health)
+    }
     pub fn disks(time: super::Daily) -> Self {
         Self(time.0, Group::Disks)
     }
@@ -532,7 +541,9 @@ impl Summary {
                             "storage" | "pulls" => "repo",
                             "cluster" => "datname",
                             "reported" => "server_version",
-                            "probe" | "failing" | "slowest" | "worst" | "expiry" => "name",
+                            "probe" | "gatus" | "failing" | "slowest" | "worst" | "expiry" => {
+                                "name"
+                            }
                             "pipeline" | "scrapes" | "vpn" | "uptime" => "job",
                             "live" | "incoming" | "outgoing" | "rx" | "tx" | "handshake" => "name",
                             "hopUp" | "hopRtt" => "hop",
@@ -770,7 +781,7 @@ fn valid(rows: &[Row], group: Group) -> bool {
                 && (row.field=="cn")==row.sans.is_some()
                 && row.sans.as_ref().is_none_or(|s|s.len()<=4096 && !s.chars().any(char::is_control) && s.split(',').count()<=128)
                 // Two certs for the same names may coexist during renewal.
-                && (matches!(row.field.as_str(),"cn"|"scrapes"|"slowest"|"failing"|"worst") || seen.insert((&row.field,&row.chip,&row.label)))
+                && (matches!(row.field.as_str(),"cn"|"scrapes"|"slowest"|"failing"|"worst"|"gatus") || seen.insert((&row.field,&row.chip,&row.label)))
         })
 }
 #[derive(Default)]
@@ -792,6 +803,17 @@ impl Projection {
             .iter()
             .find(|row| row.field == name && row.label.is_none())?
             .value
+    }
+    /// A labelled field's rows in the order Prometheus gave them, each label
+    /// with its value (`None`: not a number).
+    pub fn labelled<'a>(
+        &'a self,
+        field: &'a str,
+    ) -> impl Iterator<Item = (&'a str, Option<f64>)> + 'a {
+        self.0
+            .iter()
+            .filter(move |r| r.field == field)
+            .filter_map(|r| Some((r.label.as_deref()?, r.value)))
     }
     pub fn peers(&self) -> impl Iterator<Item = (&str, Option<std::net::Ipv4Addr>, bool, f64)> {
         self.0.iter().filter_map(|r| {
@@ -853,6 +875,30 @@ mod tests {
             &json!({"status":"success","data":{"resultType":"vector","result":rows}}),
         )
         .unwrap()
+    }
+    #[test]
+    fn health_keeps_every_probe_and_a_name_twice() {
+        let now = super::super::Daily::now(1800000000).unwrap();
+        let q = Summary::health(now);
+        assert!(q
+            .path(|_| None)
+            .unwrap()
+            .contains("group%21%3D%22machines%22"));
+        let row = |name: &str, v: &str| json!({"metric":{"projection":"gatus","name":name},"value":[1800000000,v]});
+        let raw = q
+            .project(&body(json!([row("b", "1"), row("a", "0"), row("a", "1")])))
+            .unwrap();
+        let p = q.reply(&raw).unwrap();
+        assert_eq!(
+            p.labelled("gatus").collect::<Vec<_>>(),
+            [("b", Some(1.0)), ("a", Some(0.0)), ("a", Some(1.0))]
+        );
+        // Another group's field is refused.
+        assert!(q
+            .project(&body(
+                json!([{"metric":{"projection":"probe","name":"a"},"value":[1800000000,"1"]}])
+            ))
+            .is_none());
     }
     #[test]
     fn games_keep_the_reported_version_and_reject_other_inputs() {

@@ -6,6 +6,7 @@ pub mod ddns;
 pub mod diagnostics;
 pub mod gaming;
 pub mod media;
+pub mod notifier;
 pub mod platform;
 pub mod relay;
 mod stream;

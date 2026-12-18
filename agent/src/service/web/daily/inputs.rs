@@ -21,7 +21,7 @@ mod host;
 mod intercept;
 pub(super) mod modules;
 mod routes;
-mod services;
+pub(in crate::service::web) mod services;
 mod vendors;
 
 pub(super) const HEADER: &str = "x-controller-inputs";

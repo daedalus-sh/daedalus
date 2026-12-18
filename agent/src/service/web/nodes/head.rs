@@ -183,7 +183,7 @@ const HOST_FACTS: S = S::Obj(&[
 ]);
 
 /// The snapshot's payload, decoded; `None` is Node's `NO_FACTS`.
-fn facts_of(v: Option<&Value>) -> Option<J> {
+pub(in crate::service::web) fn facts_of(v: Option<&Value>) -> Option<J> {
     let j = parse(&serde_json::to_string(v?).ok()?)?;
     decode(&HOST_FACTS, Some(&j), "").ok()
 }

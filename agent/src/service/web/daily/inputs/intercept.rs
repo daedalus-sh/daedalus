@@ -9,13 +9,32 @@ use serde_json::{json, Map};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn intercept(data: &mut Value, socket: &Path) -> Result<()> {
-    let state = read(socket, Read::InterceptState).await?;
+    let mut state = read(socket, Read::InterceptState).await?;
+    js_numbers(&mut state);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs_f64() * 1000.0)
         .unwrap_or(0.0);
     fill(data, &state, now);
     Ok(())
+}
+
+/// The numbers as the app holds them after `JSON.parse`: JavaScript has no
+/// float/integer split, so a whole float the addon writes (Python's
+/// `timestamp()`, `1797000000.0`) is the integer `1797000000` on the app's
+/// wire, and must be here too.
+fn js_numbers(v: &mut Value) {
+    const SAFE: f64 = 9_007_199_254_740_991.0;
+    match v {
+        Value::Number(n) if !(n.is_i64() || n.is_u64()) => {
+            if let Some(x) = n.as_f64().filter(|x| x.fract() == 0.0 && x.abs() <= SAFE) {
+                *v = json!(x as i64);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(js_numbers),
+        Value::Object(map) => map.values_mut().for_each(js_numbers),
+        _ => {}
+    }
 }
 
 /// `x ?? fallback` on the state's field.
@@ -142,5 +161,22 @@ mod tests {
         assert_eq!(data["ca"], Value::Null);
         assert_eq!(data["caExpires"], Value::Null);
         assert_eq!(data["rules"], json!([]));
+    }
+
+    #[test]
+    fn whole_floats_are_the_apps_integers() {
+        let mut state: Value = serde_json::from_str(
+            r#"{"startedAt": 1.5, "ca": {"notBefore": 1765000000.0, "notAfter": -0.0},
+                "hosts": [{"host": "a", "flows": 2.0}], "big": 1e300}"#,
+        )
+        .unwrap();
+        js_numbers(&mut state);
+        // As `JSON.stringify(JSON.parse(..))` writes them.
+        assert_eq!(
+            state,
+            json!({"big": 1e300, "ca": {"notAfter": 0, "notBefore": 1_765_000_000_i64},
+                   "hosts": [{"flows": 2, "host": "a"}], "startedAt": 1.5})
+        );
+        assert!(state["ca"]["notBefore"].is_i64());
     }
 }
