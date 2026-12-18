@@ -7,10 +7,6 @@
 //! memory, as core/league/screen.ts does): decoded once, kept decoded while
 //! it is the newest, and cut from there. The JPEG sent back is this crate's
 //! encoder's at the app's quality and sampling; its bytes are not jpeg-js's.
-#![expect(
-    dead_code,
-    reason = "6.9.2: league.screen, aoe.screen and the picture argument call it next (stream K)"
-)]
 use super::super::mcp::{Content, Outcome};
 use super::super::operations::OpError;
 use super::super::reports::{date_parse, number, stringify, J};

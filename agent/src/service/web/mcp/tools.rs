@@ -3,6 +3,7 @@
 //! operation the browser already reads here: the same value, projected as
 //! the tool projects it, in the same key order.
 use super::super::frames::aoe_mcp;
+use super::super::frames::picture;
 use super::super::machines::s16;
 use super::super::operations::{self, Context, OpError};
 use super::super::reports::{self, J};
@@ -19,6 +20,7 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("aoe.match", aoe_match),
     ("aoe.name", aoe_name),
     ("aoe.now", aoe_now),
+    ("aoe.screen", super::pictures::aoe_screen),
     ("dns.records", super::ops::dns),
     ("health", super::ops::health),
     ("health.storage", super::ops::storage),
@@ -26,6 +28,7 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("league.history", super::league::history),
     ("league.match", super::league::game),
     ("league.now", super::league::now),
+    ("league.screen", super::pictures::league_screen),
     ("provider.always_on", provider_always_on),
     ("provider.install", provider_install),
     ("provider.power", provider_power),
@@ -377,8 +380,8 @@ fn history_of(read: &J, limit: f64) -> Result<J, OpError> {
 
 /// `aoe.now` (`assist.ts` `now`): the reader and the game the `aoe.now`
 /// operation reads; in a game the brief (frames/aoe/mcp.rs), between games
-/// the reader and the last three games. A `picture` stays with the app
-/// (`takes`).
+/// the reader and the last three games. With `picture`, the
+/// newest picture of the game after the text (pictures.rs).
 fn aoe_now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
     Box::pin(async move {
         let since = match get(&args, "since") {
@@ -390,19 +393,20 @@ fn aoe_now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
             _ => 60.0,
         };
         let live = value(ctx, "aoe.now", serde_json::Value::Null).await?;
-        let machines = match get(&live, "machines") {
-            Some(J::Arr(m)) => m.as_slice(),
-            _ => return Err(OpError::Failed),
+        let m = super::pictures::aoe_machine(&live)?;
+        // assist.ts takes the picture first, and a failed cut fails the call.
+        let shot = match (
+            super::text(get(&args, "picture")),
+            m.and_then(super::pictures::aoe_id),
+        ) {
+            (Some(view), Some(id)) => super::pictures::aoe_shot(&id, &view, None).await?,
+            _ => None,
         };
-        let m = machines
-            .iter()
-            .find(|x| !matches!(get(x, "playing"), Some(J::Null)))
-            .or_else(|| machines.first());
         let Some(m) = m else {
-            return Ok(compact(&obj(vec![(
+            return Ok(picture::reply(&obj(vec![(
                 "state",
                 s("No machine has reported Age of Empires. The agent (0.35 or later) on the Mac or Windows PC finds the game by itself."),
-            )])));
+            )]), shot.as_ref()));
         };
         let game = get(&live, "game").filter(|g| **g != J::Null);
         let data = match game {
@@ -440,7 +444,7 @@ fn aoe_now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
                 ])
             }
         };
-        Ok(compact(&data))
+        Ok(picture::reply(&data, shot.as_ref()))
     })
 }
 
@@ -534,12 +538,6 @@ fn provider_always_on<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
     })
 }
 
-/// Whether the controller answers this call as it stands: a picture is the
-/// app's until the controller cuts pictures.
-pub(super) fn takes(tool: &str, args: &J) -> bool {
-    !(matches!(tool, "aoe.now" | "league.now") && get(args, "picture").is_some())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -562,13 +560,6 @@ mod tests {
                 "limit {limit}"
             );
         }
-    }
-    #[test]
-    fn a_picture_stays_with_the_app() {
-        let args = |t: &str| reports::parse(t).unwrap();
-        assert!(!takes("aoe.now", &args(r#"{"picture":"full"}"#)));
-        assert!(takes("aoe.now", &args(r#"{"since":5}"#)));
-        assert!(takes("aoe.match", &args(r#"{"picture":"full"}"#)));
     }
     #[test]
     fn changelog_projects_as_the_app_does() {

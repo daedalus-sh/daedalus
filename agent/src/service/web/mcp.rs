@@ -28,6 +28,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 mod league;
 mod ops;
+mod pictures;
 mod tools;
 
 /// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
@@ -145,7 +146,7 @@ pub(super) fn plan(
             let Some(schema) = server.schemas.get(name) else {
                 return Plan::Legacy;
             };
-            if !valid(schema, args) || !tools::takes(name, args) {
+            if !valid(schema, args) {
                 return Plan::Legacy;
             }
             match owner(name) {
@@ -375,13 +376,6 @@ pub(super) enum Content {
     Text(String),
     /// An image block (`{"type":"image","data","mimeType"}`): a game tool's
     /// picture, its bytes as base64.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "6.9.2: the screen tools and the picture argument send it next (stream K)"
-        )
-    )]
     Image {
         data: String,
         mime_type: String,

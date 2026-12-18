@@ -943,12 +943,19 @@ pub(super) fn now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
             } else {
                 own.as_ref()
             };
-            return Ok(
-                match playing(&m, cat, english.as_ref(), num("since"), num("window"), &ask) {
-                    Ok(data) => compact(&data),
-                    Err(message) => Outcome::refuse(message),
-                },
-            );
+            let data = match playing(&m, cat, english.as_ref(), num("since"), num("window"), &ask) {
+                Ok(data) => data,
+                Err(message) => return Ok(Outcome::refuse(message)),
+            };
+            // assist.ts: a picture that cannot be cut is left out (`.catch(() => null)`).
+            let shot = match super::text(get(&args, "picture")) {
+                Some(view) => super::pictures::league_shot(&m, &view, None)
+                    .await
+                    .ok()
+                    .flatten(),
+                None => None,
+            };
+            return Ok(super::super::frames::picture::reply(&data, shot.as_ref()));
         }
         let raw = super::super::machines::league_games_up_to(200).await?;
         let read = reports::parse(raw.get()).ok_or(OpError::Failed)?;
