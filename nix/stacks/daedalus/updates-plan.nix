@@ -28,19 +28,26 @@ let
     ;
 
   traceDir = "${verbsDir}/updates-trace";
+  # The comparisons, counted by kind and verdict (host/updates-compare.sh),
+  # exported by the controller's metrics page (controller/updates_plan.rs).
+  countsFile = "${verbsDir}/updates-compare-counts.json";
 
   compareScript = mkAgent {
     name = "daedalus-updates-compare";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.jq
+      pkgs.util-linux
     ];
     vars = {
       VERBS_DIR = verbsDir;
       TRACE_DIR = traceDir;
       RESULTS = "${verbsDir}/updates-compare.jsonl";
+      COUNTS = countsFile;
     };
     files = [ ./host/updates-compare.sh ];
+    # SC2016: the counter is a jq program ($k, $v are jq's variables).
+    excludeShellChecks = [ "SC2016" ];
   };
 
   # Each unit a traced verb runs in. The compare runs after the unit's own
@@ -100,6 +107,8 @@ in
       systemd.services."daedalus-image-update@" = traced;
       systemd.services."daedalus-version-update@" = traced;
       systemd.services."daedalus-engine-update@" = traced;
+      # The counts, for the controller's metrics page.
+      systemd.services.daedalus-controller.environment.DAEDALUS_UPDATES_PLAN_COUNTS = countsFile;
       # A trace holds the request, the pins and the error tails a status
       # already shows: root's, and gone after a month.
       systemd.tmpfiles.rules = [ "d ${traceDir} 0700 root root 30d" ];

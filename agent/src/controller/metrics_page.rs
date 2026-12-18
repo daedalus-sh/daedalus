@@ -88,10 +88,11 @@ pub fn serve_metrics(addr: SocketAddr, shared: Arc<Shared>) -> Result<Arc<Server
                         Some(r) => (
                             200,
                             crate::telemetry::typed(&format!(
-                                "{}{}{}",
+                                "{}{}{}{}",
                                 own_claude_metrics(&shared),
                                 r.metrics(),
-                                crate::service::comparisons::text()
+                                crate::service::comparisons::text(),
+                                crate::controller::updates_plan::text()
                             )),
                             "text/plain; version=0.0.4",
                         ),

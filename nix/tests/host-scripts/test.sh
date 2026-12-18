@@ -927,6 +927,32 @@ check "the app's own Apply carries no operation and no trailer" \
   '[ "$rc" -eq 0 ] && jq -e ".operation == \"\"" "$T/op-plain/apply-status.json" >/dev/null && ! git -C "$O" log -1 --format=%B | grep -q Daedalus-Operation'
 
 
+# ── 17. the 6.7.2 comparisons are counted by kind and verdict ─────────────
+# host/updates-compare.sh keeps each verdict line and counts it in $COUNTS,
+# which the controller exports (agent src/controller/updates_plan.rs). The
+# comparison itself is the agent's (its own tests); the stub prints a verdict.
+echo "# updates-compare: the counter"
+stub daedalus-agent <<'EOF2'
+[ "$1" = updates-compare ] || exit 2
+case "$(head -c 5 "$2")" in
+  match) echo '{"verdict":"match","steps":3,"run":"r","kind":"image"}' ;;
+  *) exit 1 ;;
+esac
+EOF2
+U="$T/uc"
+mkdir -p "$U/trace"
+echo match >"$U/trace/a.jsonl"
+echo match >"$U/trace/b.jsonl"
+echo broken >"$U/trace/c.jsonl"
+for r in a b c; do
+  TRACE_DIR="$U/trace" VERBS_DIR="$U" RESULTS="$U/results.jsonl" COUNTS="$U/counts.json" \
+    bash "$HOST/updates-compare.sh" "$r" >/dev/null 2>&1
+done
+check "two matches and an unreadable comparison are counted" \
+  '[ "$(jq -c . "$U/counts.json")" = "{\"image\":{\"match\":2},\"unknown\":{\"invalid\":1}}" ]'
+check "every verdict is kept as a line" '[ "$(wc -l <"$U/results.jsonl")" -eq 3 ]'
+check "the counter is readable by the controller" '[ "$(stat -c %a "$U/counts.json")" = 644 ]'
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/register.out" 2>/dev/null || true
   cat "$T/nf.out" "$T/apply-core.out" "$T/apply-op.out" "$T/reconcile.out" 2>/dev/null || true

@@ -12,6 +12,15 @@
 //! answer that never came leaves the run uncertain. The queue runs through
 //! `updates.queue.run`, which claims the batch the store holds.
 //!
+//! An explained difference from Node: Node empties the queue when the host
+//! takes the run (the MCP door) or when it ends `done` (the panel), and so
+//! loses the batch with a run that never reports. The store keeps the batch
+//! claimed by its run and removes exactly those items only when the run
+//! lands (`done`, phase `complete` or `no-change`); a run that does not land
+//! releases them, and a lost run is reconciled from its status file, so the
+//! queue never forgets what was asked. Items added while the run is under
+//! way stay queued.
+//!
 //! Like `site.draft.*`, the store file is `DAEDALUS_CONTROLLER_STORE`,
 //! opened for each call; nothing here logs a queue or a list.
 use super::*;
