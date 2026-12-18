@@ -58,6 +58,18 @@ import type { SiteDraftWritten } from './SiteDraftWritten'
 import type { Subscribed } from './Subscribed'
 import type { SystemInfo } from './SystemInfo'
 import type { TelemetryGet } from './TelemetryGet'
+import type { UpdatesHandedOff } from './UpdatesHandedOff'
+import type { UpdatesHandoffParams } from './UpdatesHandoffParams'
+import type { UpdatesList } from './UpdatesList'
+import type { UpdatesListParams } from './UpdatesListParams'
+import type { UpdatesListWriteParams } from './UpdatesListWriteParams'
+import type { UpdatesListWritten } from './UpdatesListWritten'
+import type { UpdatesQueue } from './UpdatesQueue'
+import type { UpdatesQueueRunParams } from './UpdatesQueueRunParams'
+import type { UpdatesQueueWriteParams } from './UpdatesQueueWriteParams'
+import type { UpdatesQueueWritten } from './UpdatesQueueWritten'
+import type { UpdatesRunList } from './UpdatesRunList'
+import type { UpdatesRunsParams } from './UpdatesRunsParams'
 
 /** Each method of the controller's API: its parameters (null: it takes none) and its answer. */
 export type Methods = {
@@ -93,6 +105,13 @@ export type Methods = {
   'apply.preview': [null, ApplyPreviewed]
   'apply.site': [null, ApplySiteDocument]
   'apply.run': [ApplyRunParams, ApplyRan]
+  'updates.queue.read': [null, UpdatesQueue]
+  'updates.queue.write': [UpdatesQueueWriteParams, UpdatesQueueWritten]
+  'updates.queue.run': [UpdatesQueueRunParams, RootRunOk]
+  'updates.handoff': [UpdatesHandoffParams, UpdatesHandedOff]
+  'updates.runs': [UpdatesRunsParams, UpdatesRunList]
+  'updates.list.read': [UpdatesListParams, UpdatesList]
+  'updates.list.write': [UpdatesListWriteParams, UpdatesListWritten]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'root.runs': [RootRunsParams, RootRunsOk]

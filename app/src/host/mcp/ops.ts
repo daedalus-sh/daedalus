@@ -10,7 +10,7 @@ import {
 } from '../../lib/dashboard/log-noise'
 import { redactSecrets } from '../../lib/redact'
 import type { QueueItem } from '../../lib/update-queue'
-import { coveredBy } from '../../lib/update-queue'
+import { coveredBy, isQueue } from '../../lib/update-queue'
 import { readCommittedSite } from '../contract/domains/site-doc'
 import { diagnosticClaim } from '../diagnostics'
 
@@ -117,13 +117,18 @@ export async function updateStatus(ctx: Ctx) {
   const { readEngineUpdateStatus } = await import('../engine-update')
   const { readClaudeCodeUpdateStatus } = await import('../claude-code-update')
   const { readVersionUpdateStatus } = await import('../version-update')
-  const [images, engine, claudeCode, versions] = await Promise.all([
+  const { storeRuns } = await import('../../core/update-queue')
+  const [images, engine, claudeCode, versions, runs] = await Promise.all([
     readImageUpdateStatus(ctx),
     readEngineUpdateStatus(ctx),
     readClaudeCodeUpdateStatus(ctx),
     readVersionUpdateStatus(ctx),
+    // With the family in the store (wave 6.7.3): its runs, each pending,
+    // running (a worker this controller handed it to), uncertain (nobody can
+    // vouch for it), applied or cancelled.
+    storeRuns(ctx),
   ])
-  return { images, engine, claudeCode, versions }
+  return { images, engine, claudeCode, versions, ...(runs === null ? {} : { runs }) }
 }
 
 /** Queue a pin as the Updates tab would, or the sentence why not. */
@@ -152,9 +157,48 @@ export async function enqueue(
   })
 }
 
-/** Run the queue as one update. It empties only once the host has taken it. */
+/**
+ * Run the queue as one update. It empties only once the host has taken it.
+ *
+ * With the queue in the controller's store (wave 6.7.3) the run is the
+ * store's: `updates.queue.run` claims the batch read here (by its digest,
+ * so a queue changed in between is refused), and the batch leaves the queue
+ * when the run lands. The ceremonies are checked against today's pins
+ * first, as for any update.
+ */
 export async function runQueue(ctx: Ctx, actor: string) {
   const { runImageUpdate } = await import('../update-flow')
+  const { queueStore } = await import('../../core/update-queue')
+  if ((await queueStore(ctx, actor)).where === 'store') {
+    const held = await ctx.controller.call('updates.queue.read')
+    const parsed: unknown = held.queue === null ? [] : JSON.parse(held.queue)
+    const queue = isQueue(parsed) ? parsed : []
+    if (queue.length === 0 || held.sha256 === null) throw new Error('The queue is empty.')
+    const sha256 = held.sha256
+    return runImageUpdate({
+      ctx,
+      targets: queue.map((q) => ({
+        container: q.container,
+        ...(q.toTag === null ? {} : { toTag: q.toTag }),
+      })),
+      confirm: queue.map((q) => q.typed).filter((t) => t !== ''),
+      actor,
+      start: async () => {
+        try {
+          const r = await ctx.controller.call('updates.queue.run', { actor, sha256 })
+          if (r.outcome === null) return { ok: true, id: r.run }
+          const reason = r.detail === '' ? `the image-update was ${r.outcome}` : r.detail
+          return { ok: false, code: r.outcome === 'refused' ? 'busy' : 'unavailable', reason }
+        } catch (e) {
+          return {
+            ok: false,
+            code: 'unavailable',
+            reason: e instanceof Error ? e.message : String(e),
+          }
+        }
+      },
+    })
+  }
   const queue = await readQueue(ctx)
   if (queue.length === 0) throw new Error('The queue is empty.')
   const outcome = await runImageUpdate({

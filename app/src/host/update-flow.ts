@@ -8,6 +8,7 @@ import {
   readImageUpdateStatus,
   startImageUpdate,
 } from './image-update'
+import type { RootStart } from './root-verb'
 
 // The one image-update implementation.
 //
@@ -48,6 +49,13 @@ type UpdateInput = {
   /** The names the caller typed out. A target whose move owes a ceremony must be among them. */
   confirm: readonly string[]
   actor: string
+  /**
+   * How the run is started, when not as a plain `image-update` of these
+   * targets: the queue held in the controller's store (wave 6.7.3), whose
+   * run claims the batch there. The gate and the ceremony are this flow's
+   * either way.
+   */
+  start?: () => Promise<RootStart>
 }
 
 /**
@@ -112,10 +120,10 @@ export const runImageUpdate: (input: UpdateInput) => Promise<UpdateOutcome> = de
         targets: input.targets.map((t) => ({ container: t.container, toTag: t.toTag ?? null })),
       },
       publish: async () => {
-        const started = await startImageUpdate(input.ctx, {
-          targets: input.targets,
-          actor: input.actor,
-        })
+        const started =
+          input.start === undefined
+            ? await startImageUpdate(input.ctx, { targets: input.targets, actor: input.actor })
+            : await input.start()
         return started.ok ? started.id : started
       },
     }

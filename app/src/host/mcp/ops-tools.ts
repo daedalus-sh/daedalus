@@ -76,7 +76,9 @@ export function registerOpsTools<R>({ read, write, ctx, ok, refuse }: Registrars
 
   read('updates.pending', {}, async () => {
     const { pendingUpdates } = await import('./ops')
-    return pendingUpdates(await ctx())
+    const { keepList } = await import('../../core/update-queue')
+    const c = await ctx()
+    return keepList(c, 'updates.pending', await pendingUpdates(c))
   })
 
   read('updates.changelog', pinArg, async (args) => {
@@ -136,7 +138,9 @@ export function registerOpsTools<R>({ read, write, ctx, ok, refuse }: Registrars
 
   read('versions.pending', {}, async () => {
     const { gameVersions } = await import('./versions')
-    return gameVersions(await ctx())
+    const { keepList } = await import('../../core/update-queue')
+    const c = await ctx()
+    return keepList(c, 'versions.pending', await gameVersions(c))
   })
 
   write(

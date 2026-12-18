@@ -100,6 +100,21 @@ api_methods! {
     "apply.site" => ApplySite: ApplySiteDocument,
     /// Plan, approve and start an Apply as `actor`, through the root helper.
     "apply.run" => ApplyRun(ApplyRun): ApplyRan,
+    /// The update queue as the store holds it, and who owns it (wave 6.7.3).
+    "updates.queue.read" => UpdatesQueueRead: UpdatesQueue,
+    /// Replace the queue at the revision the caller read.
+    "updates.queue.write" => UpdatesQueueWrite(UpdatesQueueWrite): UpdatesQueueWritten,
+    /// Run the queue as one image update, its batch claimed by that run.
+    "updates.queue.run" => UpdatesQueueRun(UpdatesQueueRun): RootRunOk,
+    /// One step of moving the queue between the app's setting and the store.
+    "updates.handoff" => UpdatesHandoff(UpdatesHandoff): UpdatesHandedOff,
+    /// The update runs the store holds, and what each is now.
+    "updates.runs" => UpdatesRuns(UpdatesRunsQuery): UpdatesRunList,
+    /// A list as last computed: `updates.pending`, `versions.pending`,
+    /// `images.freshness`.
+    "updates.list.read" => UpdatesListRead(UpdatesListName): UpdatesList,
+    /// Keep a list as just computed.
+    "updates.list.write" => UpdatesListWrite(UpdatesListWrite): UpdatesListWritten,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "root.runs" => RootRuns(RootRuns): RootRunsOk,
@@ -1011,6 +1026,208 @@ pub struct SiteDraftHandedOff {
     pub revision: i64,
 }
 
+/// Who owns the update family (store crate `ownership::updates`): nobody
+/// yet (`none`: the app's setting, never handed over), the app, or the
+/// controller.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpdatesOwner {
+    None,
+    Legacy,
+    Rust,
+}
+
+/// `updates.queue.read`: the owner, and the queue once the store holds a
+/// copy. `queue` is its JSON text (lib/update-queue.ts `QueueItem[]`),
+/// `sha256` the digest a handoff compares.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesQueue {
+    pub owner: UpdatesOwner,
+    /// A handoff is running: nothing is written until it ends.
+    pub paused: bool,
+    pub generation: i64,
+    pub revision: Option<i64>,
+    pub queue: Option<String>,
+    pub sha256: Option<String>,
+}
+
+/// `updates.queue.write`: the whole queue, if the store still holds
+/// revision `expected`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesQueueWriteParams"))]
+pub struct UpdatesQueueWrite {
+    pub expected: i64,
+    pub queue: String,
+    pub actor: String,
+}
+
+/// How a `updates.queue.write` ended. `not_owner`: the controller does not
+/// hold the queue now (a handoff is running or it is the app's).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdatesQueueOutcome {
+    Written,
+    Conflict,
+    NotOwner,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesQueueWritten {
+    pub outcome: UpdatesQueueOutcome,
+    /// The revision now: the new one when written, the current one else.
+    pub revision: Option<i64>,
+}
+
+/// `updates.queue.run`'s parameters: who runs it, and the digest of the
+/// queue the caller read and checked (`UpdatesQueue.sha256`). The run claims
+/// that queue or nothing: a queue changed in between is refused.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesQueueRunParams"))]
+pub struct UpdatesQueueRun {
+    pub actor: String,
+    pub sha256: String,
+}
+
+/// The steps of the update family's handoff (handoff.md, "Before writing
+/// state"), each repeatable after a crash.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdatesStep {
+    /// Pause the app's owner (enrolled on first use).
+    BeginStore,
+    /// Land the app's queue under the paused app owner.
+    Import,
+    /// Compare the store's copy with the app's, read again, and make the
+    /// controller the owner.
+    Transfer,
+    /// Pause the controller's owner for the way back.
+    BeginLegacy,
+    /// The queue the app must hold before `release`, once nothing runs.
+    Handback,
+    /// Compare the app's copy with the store's and hand the family back.
+    Release,
+}
+
+/// `updates.handoff`: one step. `generation` is the paused owner's;
+/// `queue` the app's JSON text, for `import`, `transfer` and `release`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesHandoffParams"))]
+pub struct UpdatesHandoff {
+    pub step: UpdatesStep,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub generation: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub queue: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub actor: Option<String>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesHandedOff {
+    pub owner: UpdatesOwner,
+    pub paused: bool,
+    pub generation: i64,
+    /// `handback`'s queue, as JSON text, and the digest of the store's copy.
+    pub queue: Option<String>,
+    pub sha256: Option<String>,
+}
+
+/// `updates.runs`'s parameters: the runs after this one.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesRunsParams"))]
+pub struct UpdatesRunsQuery {
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub after: Option<i64>,
+}
+
+/// What an update run is now: `running` while a worker this controller
+/// handed it to holds it, `uncertain` once nobody can vouch for it.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpdatesRunState {
+    Pending,
+    Running,
+    Uncertain,
+    Applied,
+    Cancelled,
+}
+
+/// One update run. `request`, `claim` and `outcome` are JSON text.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesRun {
+    pub id: i64,
+    pub generation: i64,
+    pub kind: String,
+    pub operation: String,
+    pub principal: String,
+    pub state: UpdatesRunState,
+    pub phase: String,
+    pub request: String,
+    pub claim: Option<String>,
+    pub outcome: Option<String>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesRunList {
+    pub runs: Vec<UpdatesRun>,
+}
+
+/// `updates.list.read`'s parameters: one list.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesListParams"))]
+pub struct UpdatesListName {
+    pub name: String,
+}
+
+/// A list as last kept: its JSON text and when it was computed (unix
+/// seconds); both null before the first.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesList {
+    pub body: Option<String>,
+    pub checked_at: Option<i64>,
+}
+
+/// `updates.list.write`: a list as just computed.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "UpdatesListWriteParams"))]
+pub struct UpdatesListWrite {
+    pub name: String,
+    pub body: String,
+    pub checked_at: i64,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdatesListWritten {
+    pub kept: bool,
+}
+
 /// One entry of what an Apply carries: an app and its fields, `site` and
 /// the bar's words for its fields, or `nodes` and the machines' words.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1689,6 +1906,69 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 reason: String::new(),
             }),
         ),
+        (
+            "updates.queue.read",
+            v(&UpdatesQueue {
+                owner: UpdatesOwner::Rust,
+                paused: false,
+                generation: 2,
+                revision: Some(3),
+                queue: Some("[]".into()),
+                sha256: Some("ab".repeat(32)),
+            }),
+        ),
+        (
+            "updates.queue.write",
+            v(&UpdatesQueueWritten {
+                outcome: UpdatesQueueOutcome::Conflict,
+                revision: Some(4),
+            }),
+        ),
+        (
+            "updates.queue.run",
+            v(&RootRunOk {
+                run: "00112233445566ff".into(),
+                verb: "image-update".into(),
+                outcome: None,
+                detail: String::new(),
+                verbs: None,
+            }),
+        ),
+        (
+            "updates.handoff",
+            v(&UpdatesHandedOff {
+                owner: UpdatesOwner::Legacy,
+                paused: true,
+                generation: 1,
+                queue: None,
+                sha256: Some("ab".repeat(32)),
+            }),
+        ),
+        (
+            "updates.runs",
+            v(&UpdatesRunList {
+                runs: vec![UpdatesRun {
+                    id: 7,
+                    generation: 2,
+                    kind: "image".into(),
+                    operation: "image-update".into(),
+                    principal: "op".into(),
+                    state: UpdatesRunState::Uncertain,
+                    phase: "building".into(),
+                    request: "{\"targets\":[{\"container\":\"grafana\"}]}".into(),
+                    claim: None,
+                    outcome: None,
+                }],
+            }),
+        ),
+        (
+            "updates.list.read",
+            v(&UpdatesList {
+                body: Some("{\"behind\":0}".into()),
+                checked_at: Some(1_700_000_000),
+            }),
+        ),
+        ("updates.list.write", v(&UpdatesListWritten { kept: true })),
         (
             "root.run",
             v(&RootRunOk {

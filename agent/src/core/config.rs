@@ -240,6 +240,19 @@ pub struct ControllerConfig {
     /// root helper's `apply` verb. Off unless nix says so: the app runs it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub apply_runner: bool,
+    /// Keep the update queue, the update runs and the update lists in the
+    /// controller's store (`updates.*`, wave 6.7.3). Absent unless nix says
+    /// so: the app's setting holds the queue then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updates: Option<UpdatesConfig>,
+}
+
+/// `[controller.updates]`: where the update verbs write their status files
+/// (verbs-lib.nix `verbsDir`), read to tell how a run ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatesConfig {
+    pub verbs_dir: AbsPath,
 }
 
 /// `[controller.session_host]`: nix's, from session-host.nix, so the two

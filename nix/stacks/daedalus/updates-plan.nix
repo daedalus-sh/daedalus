@@ -9,6 +9,11 @@
 # machine in agent/updates and keeps the verdict in
 # `<verbs>/updates-compare.jsonl`. The verbs still act; nothing here changes
 # what a run does, and `off` writes nothing at all.
+#
+# With `fleet.daedalus.updatesQueue` (wave 6.7.3) the update queue, its runs
+# and the computed lists move to the controller's store (agent store crate
+# `ownership::updates`); the app hands the queue over on its next read
+# (app/src/core/update-queue.ts) and takes it back when asked for `settings`.
 {
   config,
   lib,
@@ -66,14 +71,38 @@ in
     '';
   };
 
-  config =
-    lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.updatesPlan == "compare")
-      {
-        systemd.services."daedalus-image-update@" = traced;
-        systemd.services."daedalus-version-update@" = traced;
-        systemd.services."daedalus-engine-update@" = traced;
-        # A trace holds the request, the pins and the error tails a status
-        # already shows: root's, and gone after a month.
-        systemd.tmpfiles.rules = [ "d ${traceDir} 0700 root root 30d" ];
-      };
+  options.fleet.daedalus.updatesQueue = lib.mkOption {
+    type = lib.types.enum [
+      "off"
+      "settings"
+      "store"
+    ];
+    default = "off";
+    description = ''
+      Where the update queue, its runs and the computed update lists live
+      (Daedalus 1.0 wave 6.7.3). `off`: the app's `updates.queue` setting,
+      as before, and the controller offers no `updates.*`. `store`: the
+      controller's store holds the queue and admits every update verb's run
+      (one scheduler for every door); the app moves its queue there on its
+      next read. `settings`: the app's setting again, with the controller's
+      `updates.*` still offered so the app can take the queue back; go from
+      `store` to `settings`, never straight to `off`, and to `off` only once
+      the app has read the queue back. Switch with no update running.
+    '';
+  };
+
+  config = lib.mkMerge [
+    (lib.mkIf config.fleet.modules.daedalus.enable {
+      fleet.export.domains.updates.data.queue =
+        if config.fleet.daedalus.updatesQueue == "store" then "store" else "settings";
+    })
+    (lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.updatesPlan == "compare") {
+      systemd.services."daedalus-image-update@" = traced;
+      systemd.services."daedalus-version-update@" = traced;
+      systemd.services."daedalus-engine-update@" = traced;
+      # A trace holds the request, the pins and the error tails a status
+      # already shows: root's, and gone after a month.
+      systemd.tmpfiles.rules = [ "d ${traceDir} 0700 root root 30d" ];
+    })
+  ];
 }

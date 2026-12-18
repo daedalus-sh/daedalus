@@ -121,6 +121,8 @@ pub struct Run {
     pub principal: String,
     pub state: State,
     pub phase: String,
+    /// The worker it was handed to (the root run's id), once begun.
+    pub unit: Option<String>,
     pub request: Value,
     /// The batch a queue run claimed.
     pub claim: Option<Vec<Item>>,
@@ -380,7 +382,89 @@ fn settle(
     Ok(())
 }
 
+/// Who owns the family now, as the shared `owners` row says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    pub executor: Executor,
+    pub generation: i64,
+    pub paused: bool,
+    /// The outside recovery epoch the row was enrolled with.
+    pub epoch: String,
+}
+impl Owner {
+    /// The fence this owner acts under.
+    pub fn fence(&self) -> Fence<'_> {
+        Fence {
+            family: FAMILY,
+            epoch: &self.epoch,
+            executor: self.executor,
+            generation: self.generation,
+        }
+    }
+}
+
 impl Store {
+    /// The family's owner; none before it was enrolled. Installs nothing.
+    pub fn updates_owner(&self) -> Result<Option<Owner>> {
+        let enrolled: Option<i64> = self.0.query_row(
+            "SELECT max(version) FROM migrations WHERE area='ownership'",
+            [],
+            |r| r.get(0),
+        )?;
+        if enrolled.is_none() {
+            return Ok(None);
+        }
+        let row: Option<(String, i64, bool, String)> = self
+            .0
+            .query_row(
+                "SELECT executor,generation,paused,epoch FROM owners WHERE family=?",
+                [FAMILY],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        row.map(|(executor, generation, paused, epoch)| {
+            Ok(Owner {
+                executor: match executor.as_str() {
+                    "legacy" => Executor::Legacy,
+                    "rust" => Executor::Rust,
+                    _ => anyhow::bail!("invalid executor"),
+                },
+                generation,
+                paused,
+                epoch,
+            })
+        })
+        .transpose()
+    }
+
+    /// Whether the queue's tables exist: the family was imported once.
+    pub fn updates_installed(&self) -> Result<bool> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT max(version) FROM migrations WHERE area='updates'",
+                [],
+                |r| r.get::<_, Option<i64>>(0),
+            )?
+            .is_some())
+    }
+
+    /// One run's generation and kind, for its worker's fence.
+    pub fn update_run_of(&self, id: i64) -> Result<Option<(i64, Kind)>> {
+        if !self.updates_installed()? {
+            return Ok(None);
+        }
+        let row: Option<(i64, String)> = self
+            .0
+            .query_row(
+                "SELECT generation,kind FROM runs JOIN update_runs ON run=id WHERE id=? AND family=?",
+                params![id, FAMILY],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        row.map(|(g, k)| Ok((g, Kind::parse(&k)?))).transpose()
+    }
+
     /// The handoff's first half, under the paused legacy owner: the queue
     /// becomes this copy of the app's, the lists are dropped, and the
     /// queue's digest is what the transfer compares. Refused while any
@@ -690,7 +774,7 @@ impl Store {
         let tx = self.0.unchecked_transaction()?;
         installed(&tx)?;
         let mut stmt = tx.prepare(
-            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome
+            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit
              FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?",
         )?;
         let rows = stmt.query_map(params![FAMILY, after, limit], |r| {
@@ -711,12 +795,14 @@ impl Store {
                     r.get::<_, Option<String>>(10)?,
                     r.get::<_, Option<String>>(11)?,
                 ),
+                r.get::<_, Option<String>>(12)?,
             ))
         })?;
         rows.map(|row| {
             let (
                 (id, generation, kind, operation, principal, state),
                 (owner, lost, phase, request, claim, outcome),
+                unit,
             ) = row?;
             let state = match state.as_str() {
                 "pending" => State::Pending,
@@ -734,6 +820,7 @@ impl Store {
                 principal,
                 state,
                 phase,
+                unit,
                 request: serde_json::from_str(&request)?,
                 claim: claim.map(|c| serde_json::from_str(&c)).transpose()?,
                 outcome: outcome.map(|o| serde_json::from_str(&o)).transpose()?,

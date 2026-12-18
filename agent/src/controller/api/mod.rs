@@ -85,6 +85,12 @@
 //! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): the app's `applyPreview` `{changed, site, blocked}` | `site.draft` |
 //! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
 //! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy` or `unavailable` | `apply.runner` |
+//! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
+//! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
+//! | `updates.queue.run` | `RootRunOk`: the queue as one detached `image-update` run `{actor, sha256}`, its batch claimed in the store if it is the queue the caller read | `updates.store` |
+//! | `updates.handoff` | `UpdatesHandedOff`: one step of moving the update family between the app and the store `{step, generation?, queue?, actor?}` | `updates.store` |
+//! | `updates.runs` | `UpdatesRunList`: the update runs after `{after?}`: pending, running, uncertain, applied or cancelled | `updates.store` |
+//! | `updates.list.read` / `.write` | `UpdatesList` / `UpdatesListWritten`: a list as last computed `{name}` / kept `{name, body, checked_at}` | `updates.store` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
 //! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
@@ -144,6 +150,7 @@
 mod apply;
 pub mod conn;
 mod draft;
+mod updates;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -250,6 +257,9 @@ pub struct Api {
     /// The site directory whose nodes.json `nodes.write_file` reads first
     /// (`DAEDALUS_CONTROLLER_SITE`, the configuration checkout's site/).
     site: Option<std::path::PathBuf>,
+    /// Where the update verbs write their status files, once the update
+    /// family lives in the store (wave 6.7.3).
+    updates_verbs: Option<std::path::PathBuf>,
     /// `MAX_IN_FLIGHT`, except in the tests of the `busy` answer.
     max_in_flight: usize,
 }
@@ -275,6 +285,11 @@ impl Api {
             root_socket: cfg.controller.root_socket.clone(),
             runs: Arc::default(),
             site: std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(Into::into),
+            updates_verbs: cfg
+                .controller
+                .updates
+                .as_ref()
+                .map(|u| u.verbs_dir.to_path_buf()),
             max_in_flight: MAX_IN_FLIGHT,
         }
     }
@@ -497,6 +512,37 @@ impl Api {
                 self.has(Capability::ApplyRunner)?;
                 to_value(&self.apply_run(p)?)
             }
+            R::UpdatesQueueRead => {
+                self.has(Capability::UpdatesStore)?;
+                to_value(&updates::read()?)
+            }
+            R::UpdatesQueueWrite(p) => {
+                self.has(Capability::UpdatesStore)?;
+                to_value(&updates::write(p)?)
+            }
+            R::UpdatesQueueRun(p) => {
+                self.has(Capability::UpdatesStore)?;
+                self.has(Capability::Root)?;
+                to_value(&self.updates_queue_run(p)?)
+            }
+            R::UpdatesHandoff(p) => {
+                self.has(Capability::UpdatesStore)?;
+                self.updates_reconcile();
+                to_value(&updates::handoff(p)?)
+            }
+            R::UpdatesRuns(p) => {
+                self.has(Capability::UpdatesStore)?;
+                self.updates_reconcile();
+                to_value(&updates::runs(p)?)
+            }
+            R::UpdatesListRead(p) => {
+                self.has(Capability::UpdatesStore)?;
+                to_value(&updates::list_read(p)?)
+            }
+            R::UpdatesListWrite(p) => {
+                self.has(Capability::UpdatesStore)?;
+                to_value(&updates::list_write(p)?)
+            }
             R::RootRun(p) => {
                 self.has(Capability::Root)?;
                 // The file's one writer is `nodes.write_file`, which renders
@@ -625,7 +671,86 @@ impl Api {
     /// started, the rest the store's (`root.follow`). The helper is the
     /// authority on what exists; the words are checked here only so nonsense
     /// costs no root process.
+    ///
+    /// With the update family in the store (wave 6.7.3), an update verb's
+    /// run is admitted there first: one scheduler for every door, refused
+    /// while its kind is held or the family is moving.
     fn root_run(&self, p: wire::RootRun) -> Result<wire::RootRunOk, ApiError> {
+        let admitted = match updates::kind_of(&p.verb) {
+            Some(_) if self.has(Capability::UpdatesStore).is_ok() => {
+                self.updates_reconcile();
+                updates::admit(
+                    &p.verb,
+                    &crate::util::mint_id(),
+                    p.payload.as_deref(),
+                    false,
+                )?
+                .map(|a| a.id)
+            }
+            _ => None,
+        };
+        self.root_run_as(p, admitted)
+    }
+
+    /// Settle the update runs this controller lost (wave 6.7.3) from the
+    /// status files their verbs left, before anything is admitted or moved.
+    fn updates_reconcile(&self) {
+        if let Some(dir) = &self.updates_verbs {
+            updates::reconcile(dir);
+        }
+    }
+
+    /// `updates.queue.run` (wave 6.7.3): the batch the store holds, claimed
+    /// by one detached `image-update` run. A member whose ceremony was not
+    /// typed when it was queued releases the claim before anything runs.
+    fn updates_queue_run(&self, p: wire::UpdatesQueueRun) -> Result<wire::RootRunOk, ApiError> {
+        self.updates_reconcile();
+        let request = serde_json::json!({ "actor": p.actor }).to_string();
+        let admitted = updates::admit(
+            "image-update",
+            &crate::util::mint_id(),
+            Some(&request),
+            true,
+        )?
+        .ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::Unavailable,
+                "the app holds the update queue: it runs the queue itself",
+            )
+        })?;
+        let claim = admitted.claim.clone().unwrap_or_default();
+        // The batch the caller checked (its ceremonies against today's pins),
+        // or nothing: a queue that changed since that read is not run.
+        if updates::sha256_of(&claim) != p.sha256 {
+            updates::cancel(admitted.id);
+            return Err(ApiError::new(
+                ErrorCode::BadRequest,
+                "the queue changed since it was read; read it again",
+            ));
+        }
+        let payload = match updates::batch_payload(&claim, &p.actor) {
+            Ok(payload) => payload,
+            Err(why) => {
+                updates::cancel(admitted.id);
+                return Err(ApiError::new(ErrorCode::BadRequest, why));
+            }
+        };
+        self.root_run_as(
+            wire::RootRun {
+                verb: "image-update".into(),
+                selectors: Default::default(),
+                payload: Some(payload),
+                detach: Some(true),
+            },
+            Some(admitted.id),
+        )
+    }
+
+    fn root_run_as(
+        &self,
+        p: wire::RootRun,
+        admitted: Option<i64>,
+    ) -> Result<wire::RootRunOk, ApiError> {
         use crate::controller::root::{self, relay::RelayError, relay::Relayed};
         let socket = self
             .root_socket
@@ -659,6 +784,13 @@ impl Api {
             ));
         }
         let run = crate::util::mint_id();
+        // The effect boundary: from here the store holds the run as begun.
+        if let Some(id) = admitted {
+            if let Err(e) = updates::begin(id, &run) {
+                updates::cancel(id);
+                return Err(e);
+            }
+        }
         let verb = p.verb.clone();
         let request = root::Request {
             verb: p.verb,
@@ -705,9 +837,22 @@ impl Api {
         let record = {
             let runs = Arc::clone(&self.runs);
             let run = run.clone();
-            move |r: &Result<wire::RootRunOk, ApiError>| match r {
-                Ok(ok) => runs.finish(&run, ok.outcome.unwrap_or(wire::Outcome::Done), &ok.detail),
-                Err(e) => runs.finish(&run, wire::Outcome::Failed, &e.msg),
+            let verb = verb.clone();
+            let verbs_dir = self.updates_verbs.clone();
+            move |r: &Result<wire::RootRunOk, ApiError>| {
+                match r {
+                    Ok(ok) => {
+                        runs.finish(&run, ok.outcome.unwrap_or(wire::Outcome::Done), &ok.detail)
+                    }
+                    Err(e) => runs.finish(&run, wire::Outcome::Failed, &e.msg),
+                }
+                if let (Some(id), Some(dir)) = (admitted, verbs_dir.as_deref()) {
+                    let answer = r
+                        .as_ref()
+                        .ok()
+                        .map(|ok| ok.outcome.unwrap_or(wire::Outcome::Done));
+                    updates::settle(id, &run, &verb, dir, answer);
+                }
             }
         };
         if p.detach != Some(true) {

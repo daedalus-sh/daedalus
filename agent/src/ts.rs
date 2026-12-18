@@ -65,6 +65,12 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SiteDraft::export_all(cfg)?;
     SiteDraftWritten::export_all(cfg)?;
     SiteDraftHandedOff::export_all(cfg)?;
+    UpdatesQueue::export_all(cfg)?;
+    UpdatesQueueWritten::export_all(cfg)?;
+    UpdatesHandedOff::export_all(cfg)?;
+    UpdatesRunList::export_all(cfg)?;
+    UpdatesList::export_all(cfg)?;
+    UpdatesListWritten::export_all(cfg)?;
     ApplyPreviewed::export_all(cfg)?;
     ApplySiteDocument::export_all(cfg)?;
     ApplyRan::export_all(cfg)?;
@@ -90,6 +96,12 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     NodesWriteFile::export_all(cfg)?;
     SiteDraftWrite::export_all(cfg)?;
     SiteDraftHandoff::export_all(cfg)?;
+    UpdatesQueueWrite::export_all(cfg)?;
+    UpdatesQueueRun::export_all(cfg)?;
+    UpdatesHandoff::export_all(cfg)?;
+    UpdatesRunsQuery::export_all(cfg)?;
+    UpdatesListName::export_all(cfg)?;
+    UpdatesListWrite::export_all(cfg)?;
     ApplyRun::export_all(cfg)?;
     // The events.
     ApiEvent::export_all(cfg)?;

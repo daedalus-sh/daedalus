@@ -83,6 +83,11 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if role.api_socket && cfg.controller.apply_runner {
         c.push(Capability::ApplyRunner);
     }
+    // The update queue, runs and lists live in the store (wave 6.7.3), only
+    // where nix moved them.
+    if role.api_socket && cfg.controller.updates.is_some() {
+        c.push(Capability::UpdatesStore);
+    }
     c
 }
 

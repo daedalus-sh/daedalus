@@ -161,6 +161,7 @@ const capability = oneOf<Capability>({
   'nodes.file': true,
   'site.draft': true,
   'apply.runner': true,
+  'updates.store': true,
   unknown: true,
 })
 const outcome = nullable(oneOf({ done: true, refused: true, failed: true }))
@@ -171,6 +172,24 @@ const draftOwner = oneOf({
   'moving-out': true,
 })
 const applyChange = obj({ name: str, fields: arrayOf(str) })
+const updatesOwner = oneOf({ none: true, legacy: true, rust: true })
+const verbState = obj({
+  verb: str,
+  unit: str,
+  description: str,
+  selectors: recordOf(arrayOf(str)),
+  patterns: recordOf(str),
+  payload_max: nint,
+  active_state: nstr,
+  result: nstr,
+})
+const rootRunOk = obj({
+  run: str,
+  verb: str,
+  outcome,
+  detail: str,
+  verbs: absent(arrayOf(verbState)),
+})
 const ids = arrayOf(str)
 
 const controllerInfo = reads<ControllerInfo>()(
@@ -484,28 +503,52 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
       summary: true,
     }),
   ),
-  'root.run': reads<Methods['root.run'][1]>()(
+  'updates.queue.read': reads<Methods['updates.queue.read'][1]>()(
     obj({
-      run: str,
-      verb: str,
-      outcome,
-      detail: str,
-      verbs: absent(
-        arrayOf(
-          obj({
-            verb: str,
-            unit: str,
-            description: str,
-            selectors: recordOf(arrayOf(str)),
-            patterns: recordOf(str),
-            payload_max: nint,
-            active_state: nstr,
-            result: nstr,
+      owner: updatesOwner,
+      paused: bool,
+      generation: int,
+      revision: nint,
+      queue: nstr,
+      sha256: nstr,
+    }),
+  ),
+  'updates.queue.write': reads<Methods['updates.queue.write'][1]>()(
+    obj({ outcome: oneOf({ written: true, conflict: true, not_owner: true }), revision: nint }),
+  ),
+  'updates.queue.run': reads<Methods['updates.queue.run'][1]>()(rootRunOk),
+  'updates.handoff': reads<Methods['updates.handoff'][1]>()(
+    obj({ owner: updatesOwner, paused: bool, generation: int, queue: nstr, sha256: nstr }),
+  ),
+  'updates.runs': reads<Methods['updates.runs'][1]>()(
+    obj({
+      runs: arrayOf(
+        obj({
+          id: int,
+          generation: int,
+          kind: str,
+          operation: str,
+          principal: str,
+          state: oneOf({
+            pending: true,
+            running: true,
+            uncertain: true,
+            applied: true,
+            cancelled: true,
           }),
-        ),
+          phase: str,
+          request: str,
+          claim: nstr,
+          outcome: nstr,
+        }),
       ),
     }),
   ),
+  'updates.list.read': reads<Methods['updates.list.read'][1]>()(
+    obj({ body: nstr, checked_at: nint }),
+  ),
+  'updates.list.write': reads<Methods['updates.list.write'][1]>()(obj({ kept: bool })),
+  'root.run': reads<Methods['root.run'][1]>()(rootRunOk),
   'root.follow': reads<Methods['root.follow'][1]>()(
     obj({
       run: rootRunSummary,

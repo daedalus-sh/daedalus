@@ -32,6 +32,7 @@ let
     mkAgent
     haveGithubApp
     githubAppField
+    verbsDir
     ;
 
   # The adapter cannot inherit any controller or root code. Keep its
@@ -522,6 +523,11 @@ let
     // lib.optionalAttrs (config.fleet.daedalus.siteDraft == "store") {
       # Where the site draft lives (daedalus-site.nix): `site.draft.*`.
       site_draft = true;
+    }
+    // lib.optionalAttrs (config.fleet.daedalus.updatesQueue != "off") {
+      # The update family in the store (updates-plan.nix): `updates.*`, and
+      # the update verbs admitted there; their status files are read here.
+      updates.verbs_dir = verbsDir;
     }
     // lib.optionalAttrs (config.fleet.daedalus.applyOwner == "rust") {
       # Who plans and starts an Apply (daedalus-site.nix): `apply.*`.

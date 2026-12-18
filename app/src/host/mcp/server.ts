@@ -289,11 +289,15 @@ export function buildMcpServer(identity: McpIdentity): McpServer {
       if (args.container !== undefined && wanted.length === 0) {
         throw new Error(`${String(args.container)} has no digest pin — nothing to compare.`)
       }
-      return Object.fromEntries(
+      const list = Object.fromEntries(
         await Promise.all(
           wanted.map(async (c) => [c, { pin: pins[c], freshness: await imageFreshness(c) }]),
         ),
       )
+      if (args.container !== undefined) return list
+      // The whole list, as the store keeps it (wave 6.7.3).
+      const { keepList } = await import('../../core/update-queue')
+      return keepList(await ctx(), 'images.freshness', list)
     },
   )
 

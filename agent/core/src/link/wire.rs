@@ -244,6 +244,10 @@ pub enum Capability {
     /// owner, beside the draft in its store and the app's legacy socket.
     #[serde(rename = "apply.runner")]
     ApplyRunner,
+    /// The controller keeps the update queue, runs and lists (`updates.*`,
+    /// wave 6.7.3): nix moved them to its store.
+    #[serde(rename = "updates.store")]
+    UpdatesStore,
     #[serde(rename = "unknown", other)]
     Unknown,
 }
