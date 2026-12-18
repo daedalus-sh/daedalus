@@ -45,6 +45,10 @@ fn main() {
         // The host's half of the first-owner ceremony (wave 6.4.2).
         #[cfg(feature = "controller")]
         "access" => access_cmd(rest),
+        // The repositories the Actions tabs watch, for the host's Actions
+        // grant minter (host/feeds-actions-grant.sh), never a person.
+        #[cfg(feature = "controller")]
+        "actions-watched" => daedalus_agent::controller::actions_watched::run(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

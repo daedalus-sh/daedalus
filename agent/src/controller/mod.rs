@@ -5,6 +5,7 @@
 //! (session_host.rs), the relay to the root helper and the helper itself
 //! (root/), and the metrics page Prometheus scrapes (metrics_page.rs).
 
+pub mod actions_watched;
 pub mod api;
 pub mod decisions;
 pub mod link;

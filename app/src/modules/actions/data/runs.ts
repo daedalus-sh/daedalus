@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { collect, type RepoActions, WINDOW_DAYS } from './collect'
 import { type Access, type AnonBudget, anonBudget, type RepoKind } from './github'
@@ -193,5 +194,8 @@ function assembleRuns(repos: RepoActions[], now: number): RunsData {
 
 export async function loadRuns(ctx: Ctx): Promise<RunsData> {
   const now = Date.now()
-  return assembleRuns(await collect(ctx, now), now)
+  // The controller reads the runs (`actions.runs.github`): leave the tab as
+  // an empty collection gives it.
+  const own = controllerInput('actions.runs.github')
+  return assembleRuns(own ? [] : await collect(ctx, now), now)
 }

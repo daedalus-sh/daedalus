@@ -1,0 +1,35 @@
+{"repos":[
+{"fullName":"org/app","kind":"app","access":{"runs":"app","workflows":"app"},
+ "runs":{"total_count":7,"workflow_runs":[
+  {"id":101,"repo":"org/app","workflow":"CI","workflowId":11,"branch":"main","event":"push","status":"completed","conclusion":"success","attempt":1,"actor":"alice","sha":"0123456789abcdef","createdAt":"2026-12-17T10:00:00Z","startedAt":"2026-12-17T10:00:30Z","updatedAt":"2026-12-17T10:05:00Z","url":"https://github.com/org/app/actions/runs/101"},
+  {"id":102,"repo":"org/app","workflow":"CI","workflowId":11,"branch":"fix","event":"pull_request","status":"completed","conclusion":"failure","attempt":2,"actor":null,"sha":"fedcba9876543210","createdAt":"2026-12-16T09:00:00Z","startedAt":null,"updatedAt":"2026-12-16T09:10:00.500Z","url":"https://github.com/org/app/actions/runs/102"},
+  {"id":103,"repo":"org/app","workflow":"Deploy","workflowId":12,"branch":"main","event":"workflow_dispatch","status":"in_progress","conclusion":null,"attempt":1,"actor":"bob","sha":"aaaaaaaaaaaaaaaa","createdAt":"2026-12-17T11:00:00Z","startedAt":"2026-12-17T11:00:10Z","updatedAt":"2026-12-17T11:00:10Z","url":"https://github.com/org/app/actions/runs/103"},
+  {"id":104,"repo":"org/app","workflow":"CI","workflowId":11,"branch":"main","event":"push","status":"queued","conclusion":null,"attempt":1,"actor":"alice","sha":"bbbbbbbbbbbbbbbb","createdAt":"2026-11-01T08:00:00Z","startedAt":null,"updatedAt":"2026-11-01T08:00:00Z","url":"https://github.com/org/app/actions/runs/104"},
+  {"id":105,"repo":"org/app","workflow":"Nightly","workflowId":13,"branch":"main","event":"schedule","status":"completed","conclusion":"timed_out","attempt":1,"actor":"alice","sha":"cccccccccccccccc","createdAt":"2026-12-10T03:00:00Z","startedAt":"2026-12-10T03:00:05Z","updatedAt":"2026-12-10T04:00:05Z","url":"https://github.com/org/app/actions/runs/105"},
+  {"id":106,"repo":"org/app","workflow":"CI","workflowId":11,"branch":"main","event":"push","status":"waiting","conclusion":null,"attempt":1,"actor":"alice","sha":"dddddddddddddddd","createdAt":"2026-12-12T03:00:00Z","startedAt":null,"updatedAt":"2026-12-12T03:00:00Z","url":"https://github.com/org/app/actions/runs/106"},
+  {"id":107,"repo":"org/app","workflow":"Renamed","workflowId":11,"branch":"main","event":"push","status":"completed","conclusion":"success","attempt":1,"actor":"alice","sha":"eeeeeeeeeeeeeeee","createdAt":"2026-12-01T01:00:00Z","startedAt":"2026-12-01T01:00:00Z","updatedAt":"2026-12-01T01:01:00Z","url":"https://github.com/org/app/actions/runs/107"}]},
+ "workflows":{"total_count":4,"workflows":[
+  {"id":11,"name":"CI","path":".github/workflows/ci.yml","state":"active","url":"https://github.com/org/app/blob/main/.github/workflows/ci.yml"},
+  {"id":12,"name":"Deploy","path":".github/workflows/deploy.yml","state":"active","url":"https://github.com/org/app/blob/main/.github/workflows/deploy.yml"},
+  {"id":13,"name":"Nightly","path":".github/workflows/nightly.yml","state":"active","url":"https://github.com/org/app/blob/main/.github/workflows/nightly.yml"},
+  {"id":14,"name":"Old","path":".github/workflows/old.yml","state":"disabled_manually","url":"https://github.com/org/app/blob/main/.github/workflows/old.yml"}]},
+ "jobs":[
+  {"run":101,"attempt":1,"page":{"total_count":1,"jobs":[{"id":1001,"runId":101,"name":"Build","status":"completed","conclusion":"success","startedAt":"2026-12-17T10:00:40Z","completedAt":"2026-12-17T10:04:41Z","labels":["ubuntu-latest"],"runnerName":"GitHub Actions 1","runnerGroup":"GitHub Actions","url":"https://github.com/org/app/actions/runs/101/job/1001","failedStep":null}]}},
+  {"run":102,"attempt":2,"page":{"total_count":3,"jobs":[
+   {"id":1002,"runId":102,"name":"Test (windows)","status":"completed","conclusion":"failure","startedAt":"2026-11-30T23:59:00Z","completedAt":"2026-12-16T09:09:00Z","labels":["windows-latest"],"runnerName":null,"runnerGroup":null,"url":"https://github.com/org/app/actions/runs/102/job/1002","failedStep":"Test"},
+   {"id":1003,"runId":102,"name":"Mac","status":"completed","conclusion":"success","startedAt":"2026-12-16T09:00:00Z","completedAt":"2026-12-16T09:02:01Z","labels":["self-hosted","macOS","ARM64"],"runnerName":"mini","runnerGroup":"Default","url":"https://github.com/org/app/actions/runs/102/job/1003","failedStep":null},
+   {"id":1004,"runId":102,"name":"Lint","status":"completed","conclusion":"timed_out","startedAt":"2026-12-16T09:00:00Z","completedAt":"2026-12-16T09:03:00Z","labels":["macos-14"],"runnerName":null,"runnerGroup":null,"url":"https://github.com/org/app/actions/runs/102/job/1004","failedStep":null}]}},
+  {"run":103,"attempt":1,"page":{"total_count":1,"jobs":[{"id":1005,"runId":103,"name":"Ship","status":"in_progress","conclusion":null,"startedAt":"2026-12-17T11:00:20Z","completedAt":null,"labels":["self-hosted"],"runnerName":"box","runnerGroup":"Default","url":"https://github.com/org/app/actions/runs/103/job/1005","failedStep":null}]}},
+  {"run":105,"attempt":7,"page":{"total_count":0,"jobs":[]}}
+ ]},
+{"fullName":"org2/site","kind":"project","access":{"runs":"app","workflows":"app"},
+ "runs":{"total_count":1,"workflow_runs":[
+  {"id":201,"repo":"org2/site","workflow":"Pages","workflowId":21,"branch":"main","event":"push","status":"completed","conclusion":"cancelled","attempt":1,"actor":"carol","sha":"1111111","createdAt":"2026-12-17T10:00:00Z","startedAt":"2026-12-17T10:00:00Z","updatedAt":"2026-12-17T10:00:03Z","url":"https://github.com/org2/site/actions/runs/201"}]},
+ "workflows":{"total_count":0,"workflows":[]},"jobs":[]},
+{"fullName":"org/private","kind":"app","access":{"runs":"needs-actions","workflows":"needs-actions"},"runs":null,"workflows":null,"jobs":[]},
+{"fullName":"daedalus-sh/daedalus","kind":"engine","access":{"runs":"app","workflows":"denied"},
+ "runs":{"total_count":250,"workflow_runs":[
+  {"id":301,"repo":"daedalus-sh/daedalus","workflow":"Agent","workflowId":31,"branch":"main","event":"push","status":"completed","conclusion":"success","attempt":1,"actor":"dev","sha":"2222222","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:30:00Z","url":"https://github.com/daedalus-sh/daedalus/actions/runs/301"},
+  {"id":302,"repo":"daedalus-sh/daedalus","workflow":"Check","workflowId":32,"branch":"main","event":"push","status":"completed","conclusion":"failure","attempt":1,"actor":"dev","sha":"3333333","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:07:30Z","url":"https://github.com/daedalus-sh/daedalus/actions/runs/302"}]},
+ "workflows":null,"jobs":[]}
+]}

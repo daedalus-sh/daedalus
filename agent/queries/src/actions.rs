@@ -2,6 +2,7 @@
 //! before fetching and again before returning a page. No anonymous retry,
 //! arbitrary URL, raw job logs, credentials or workflow file contents here.
 pub mod minutes;
+pub mod tabs;
 mod workflow;
 use serde::Deserialize;
 use serde_json::{json, Value};

@@ -24,6 +24,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod actions;
 mod gap;
 mod grant;
 mod nixos;
@@ -184,6 +185,17 @@ pub(super) trait Net: Send + Sync {
         let _ = (url, timeout, token);
         Err(grant::Refusal::Failed(Failure::Invalid))
     }
+    /// A GET to `api.github.com` with an Actions grant's token, its status as
+    /// GitHub sent it (`actions.rs`).
+    fn actions(
+        &self,
+        url: &str,
+        timeout: Duration,
+        token: &str,
+    ) -> Result<actions::Answered, Failure> {
+        let _ = (url, timeout, token);
+        Err(Failure::Invalid)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Method {
@@ -271,6 +283,14 @@ impl Net for Https {
     ) -> Result<Fetched, grant::Refusal> {
         grant::get(url, timeout, token)
     }
+    fn actions(
+        &self,
+        url: &str,
+        timeout: Duration,
+        token: &str,
+    ) -> Result<actions::Answered, Failure> {
+        actions::get(url, timeout, token)
+    }
 }
 
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
@@ -291,6 +311,7 @@ pub(super) struct Live {
     manuals: Swr<(Vec<Section>, bool)>,
     vendors: vendors::Caches,
     grant: grant::Grants,
+    actions: actions::State,
 }
 
 fn epoch() -> u64 {
@@ -316,6 +337,7 @@ impl Live {
             manuals: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
             vendors: vendors::Caches::new(),
             grant: grant::Grants::disk(),
+            actions: actions::State::disk(),
         })
     }
 
@@ -399,6 +421,7 @@ impl Live {
             Request::Vendor(query) => serde_json::to_vec(&self.vendor(&query).ok()?),
             Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
             Request::Installer(query) => serde_json::to_vec(&self.installer(&query).ok()?),
+            Request::Actions => serde_json::to_vec(&self.actions().ok()?),
         }
         .ok()?;
         (reply.len() <= MAX_REPLY).then_some(reply)

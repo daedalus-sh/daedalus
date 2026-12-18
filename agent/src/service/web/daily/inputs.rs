@@ -14,6 +14,7 @@
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
+mod actions;
 mod cloudflare;
 mod exits;
 mod host;
@@ -54,6 +55,39 @@ pub(super) struct Spec {
     fill: Fill,
 }
 pub(super) const SPECS: &[Spec] = &[
+    // The Actions tabs, read by the feed reader with the host's read-only
+    // Actions grant (`inputs/actions.rs`).
+    Spec {
+        id: "actions.runs.github",
+        module: "actions",
+        tab: "runs",
+        tag: "ACTIONS_RUNS",
+        fields: actions::RUNS,
+        source: "feed",
+        // A live run's age is the reader's clock against the app's.
+        moves: &[("/running", 60.0), ("/recent", 60.0)],
+        fill: |data, path| Box::pin(actions::runs(data, path)),
+    },
+    Spec {
+        id: "actions.workflows.github",
+        module: "actions",
+        tab: "workflows",
+        tag: "ACTIONS_WORKFLOWS",
+        fields: actions::WORKFLOWS,
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(actions::workflows(data, path)),
+    },
+    Spec {
+        id: "actions.minutes.github",
+        module: "actions",
+        tab: "minutes",
+        tag: "ACTIONS_MINUTES",
+        fields: actions::MINUTES,
+        source: "feed",
+        moves: &[],
+        fill: |data, path| Box::pin(actions::minutes(data, path)),
+    },
     Spec {
         id: "gaming.minecraft.feeds",
         module: "gaming",

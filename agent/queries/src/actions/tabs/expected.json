@@ -1,0 +1,965 @@
+{
+ "runs": {
+  "windowDays": 30,
+  "totals": {
+   "runs": 10,
+   "ok": 3,
+   "failed": 3,
+   "cancelled": 1,
+   "running": 1,
+   "queued": 2,
+   "p50": 450,
+   "p95": 3600,
+   "readable": 3,
+   "watched": 4
+  },
+  "running": [
+   {
+    "id": 103,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "Deploy",
+    "branch": "main",
+    "event": "workflow_dispatch",
+    "status": "in_progress",
+    "conclusion": null,
+    "actor": "bob",
+    "sha7": "aaaaaaa",
+    "seconds": 3590,
+    "createdAt": "2026-12-17T11:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/103",
+    "ranOn": [
+     "self-hosted"
+    ],
+    "failed": null
+   },
+   {
+    "id": 106,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "main",
+    "event": "push",
+    "status": "waiting",
+    "conclusion": null,
+    "actor": "alice",
+    "sha7": "ddddddd",
+    "seconds": 464400,
+    "createdAt": "2026-12-12T03:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/106",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 104,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "main",
+    "event": "push",
+    "status": "queued",
+    "conclusion": null,
+    "actor": "alice",
+    "sha7": "bbbbbbb",
+    "seconds": 3988800,
+    "createdAt": "2026-11-01T08:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/104",
+    "ranOn": [],
+    "failed": null
+   }
+  ],
+  "recent": [
+   {
+    "id": 103,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "Deploy",
+    "branch": "main",
+    "event": "workflow_dispatch",
+    "status": "in_progress",
+    "conclusion": null,
+    "actor": "bob",
+    "sha7": "aaaaaaa",
+    "seconds": 3590,
+    "createdAt": "2026-12-17T11:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/103",
+    "ranOn": [
+     "self-hosted"
+    ],
+    "failed": null
+   },
+   {
+    "id": 101,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "actor": "alice",
+    "sha7": "0123456",
+    "seconds": 270,
+    "createdAt": "2026-12-17T10:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/101",
+    "ranOn": [
+     "ubuntu-latest"
+    ],
+    "failed": null
+   },
+   {
+    "id": 201,
+    "repo": "site",
+    "repoKind": "project",
+    "workflow": "Pages",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "actor": "carol",
+    "sha7": "1111111",
+    "seconds": 3,
+    "createdAt": "2026-12-17T10:00:00Z",
+    "url": "https://github.com/org2/site/actions/runs/201",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 102,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "fix",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "failure",
+    "actor": null,
+    "sha7": "fedcba9",
+    "seconds": 600.5,
+    "createdAt": "2026-12-16T09:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/102",
+    "ranOn": [
+     "windows-latest",
+     "self-hosted macos",
+     "macos-14"
+    ],
+    "failed": {
+     "job": "Test (windows)",
+     "step": "Test",
+     "url": "https://github.com/org/app/actions/runs/102/job/1002"
+    }
+   },
+   {
+    "id": 301,
+    "repo": "daedalus",
+    "repoKind": "engine",
+    "workflow": "Agent",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "actor": "dev",
+    "sha7": "2222222",
+    "seconds": 1800,
+    "createdAt": "2026-12-15T12:00:00Z",
+    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/301",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 302,
+    "repo": "daedalus",
+    "repoKind": "engine",
+    "workflow": "Check",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "failure",
+    "actor": "dev",
+    "sha7": "3333333",
+    "seconds": 450,
+    "createdAt": "2026-12-15T12:00:00Z",
+    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/302",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 106,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "main",
+    "event": "push",
+    "status": "waiting",
+    "conclusion": null,
+    "actor": "alice",
+    "sha7": "ddddddd",
+    "seconds": 464400,
+    "createdAt": "2026-12-12T03:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/106",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 105,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "Nightly",
+    "branch": "main",
+    "event": "schedule",
+    "status": "completed",
+    "conclusion": "timed_out",
+    "actor": "alice",
+    "sha7": "ccccccc",
+    "seconds": 3600,
+    "createdAt": "2026-12-10T03:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/105",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 107,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "Renamed",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "actor": "alice",
+    "sha7": "eeeeeee",
+    "seconds": 60,
+    "createdAt": "2026-12-01T01:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/107",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 104,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "main",
+    "event": "push",
+    "status": "queued",
+    "conclusion": null,
+    "actor": "alice",
+    "sha7": "bbbbbbb",
+    "seconds": 3988800,
+    "createdAt": "2026-11-01T08:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/104",
+    "ranOn": [],
+    "failed": null
+   }
+  ],
+  "failures": [
+   {
+    "id": 102,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "CI",
+    "branch": "fix",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "failure",
+    "actor": null,
+    "sha7": "fedcba9",
+    "seconds": 600.5,
+    "createdAt": "2026-12-16T09:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/102",
+    "ranOn": [
+     "windows-latest",
+     "self-hosted macos",
+     "macos-14"
+    ],
+    "failed": {
+     "job": "Test (windows)",
+     "step": "Test",
+     "url": "https://github.com/org/app/actions/runs/102/job/1002"
+    }
+   },
+   {
+    "id": 302,
+    "repo": "daedalus",
+    "repoKind": "engine",
+    "workflow": "Check",
+    "branch": "main",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "failure",
+    "actor": "dev",
+    "sha7": "3333333",
+    "seconds": 450,
+    "createdAt": "2026-12-15T12:00:00Z",
+    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/302",
+    "ranOn": [],
+    "failed": null
+   },
+   {
+    "id": 105,
+    "repo": "app",
+    "repoKind": "app",
+    "workflow": "Nightly",
+    "branch": "main",
+    "event": "schedule",
+    "status": "completed",
+    "conclusion": "timed_out",
+    "actor": "alice",
+    "sha7": "ccccccc",
+    "seconds": 3600,
+    "createdAt": "2026-12-10T03:00:00Z",
+    "url": "https://github.com/org/app/actions/runs/105",
+    "ranOn": [],
+    "failed": null
+   }
+  ],
+  "days": [
+   {
+    "label": "11/18",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/19",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/20",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/21",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/22",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/23",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/24",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/25",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/26",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/27",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/28",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/29",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/30",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/1",
+    "value": 1,
+    "failed": 0
+   },
+   {
+    "label": "12/2",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/3",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/4",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/5",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/6",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/7",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/8",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/9",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/10",
+    "value": 1,
+    "failed": 1
+   },
+   {
+    "label": "12/11",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/12",
+    "value": 1,
+    "failed": 0
+   },
+   {
+    "label": "12/13",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/14",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/15",
+    "value": 2,
+    "failed": 1
+   },
+   {
+    "label": "12/16",
+    "value": 1,
+    "failed": 1
+   },
+   {
+    "label": "12/17",
+    "value": 3,
+    "failed": 0
+   }
+  ],
+  "byRepo": [
+   {
+    "repo": "app",
+    "kind": "app",
+    "url": "https://github.com/org/app",
+    "access": "app",
+    "runs": 7,
+    "failed": 2,
+    "total": 7,
+    "p50": 270
+   },
+   {
+    "repo": "daedalus",
+    "kind": "engine",
+    "url": "https://github.com/daedalus-sh/daedalus",
+    "access": "app",
+    "runs": 2,
+    "failed": 1,
+    "total": 250,
+    "p50": 450
+   },
+   {
+    "repo": "site",
+    "kind": "project",
+    "url": "https://github.com/org2/site",
+    "access": "app",
+    "runs": 1,
+    "failed": 0,
+    "total": 1,
+    "p50": 3
+   },
+   {
+    "repo": "private",
+    "kind": "app",
+    "url": "https://github.com/org/private",
+    "access": "needs-actions",
+    "runs": 0,
+    "failed": 0,
+    "total": 0,
+    "p50": null
+   }
+  ],
+  "byWorkflow": [
+   {
+    "label": "app · CI",
+    "runs": 4,
+    "failed": 1,
+    "p50": 270
+   },
+   {
+    "label": "app · Deploy",
+    "runs": 1,
+    "failed": 0,
+    "p50": null
+   },
+   {
+    "label": "site · Pages",
+    "runs": 1,
+    "failed": 0,
+    "p50": 3
+   },
+   {
+    "label": "daedalus · Agent",
+    "runs": 1,
+    "failed": 0,
+    "p50": 1800
+   },
+   {
+    "label": "daedalus · Check",
+    "runs": 1,
+    "failed": 1,
+    "p50": 450
+   },
+   {
+    "label": "app · Nightly",
+    "runs": 1,
+    "failed": 1,
+    "p50": 3600
+   },
+   {
+    "label": "app · Renamed",
+    "runs": 1,
+    "failed": 0,
+    "p50": 60
+   }
+  ],
+  "byEvent": [
+   {
+    "label": "push",
+    "value": 7
+   },
+   {
+    "label": "workflow_dispatch",
+    "value": 1
+   },
+   {
+    "label": "pull_request",
+    "value": 1
+   },
+   {
+    "label": "schedule",
+    "value": 1
+   }
+  ],
+  "unreadable": [
+   {
+    "repo": "private",
+    "url": "https://github.com/org/private",
+    "access": "needs-actions"
+   }
+  ],
+  "publicRepos": 0
+ },
+ "workflows": {
+  "repos": [
+   {
+    "repo": "app",
+    "kind": "app",
+    "url": "https://github.com/org/app",
+    "workflows": [
+     {
+      "id": "11",
+      "name": "CI",
+      "path": ".github/workflows/ci.yml",
+      "url": "https://github.com/org/app/blob/main/.github/workflows/ci.yml",
+      "state": "active",
+      "triggers": [],
+      "schedules": [],
+      "runsOn": [],
+      "uses": [],
+      "jobs": 0,
+      "runs": 5,
+      "failed": 1,
+      "p50": 270,
+      "lastRun": {
+       "at": "2026-12-17T10:00:00Z",
+       "conclusion": "success",
+       "status": "completed",
+       "url": "https://github.com/org/app/actions/runs/101"
+      }
+     },
+     {
+      "id": "12",
+      "name": "Deploy",
+      "path": ".github/workflows/deploy.yml",
+      "url": "https://github.com/org/app/blob/main/.github/workflows/deploy.yml",
+      "state": "active",
+      "triggers": [],
+      "schedules": [],
+      "runsOn": [],
+      "uses": [],
+      "jobs": 0,
+      "runs": 1,
+      "failed": 0,
+      "p50": null,
+      "lastRun": {
+       "at": "2026-12-17T11:00:00Z",
+       "conclusion": null,
+       "status": "in_progress",
+       "url": "https://github.com/org/app/actions/runs/103"
+      }
+     },
+     {
+      "id": "13",
+      "name": "Nightly",
+      "path": ".github/workflows/nightly.yml",
+      "url": "https://github.com/org/app/blob/main/.github/workflows/nightly.yml",
+      "state": "active",
+      "triggers": [],
+      "schedules": [],
+      "runsOn": [],
+      "uses": [],
+      "jobs": 0,
+      "runs": 1,
+      "failed": 1,
+      "p50": 3600,
+      "lastRun": {
+       "at": "2026-12-10T03:00:00Z",
+       "conclusion": "timed_out",
+       "status": "completed",
+       "url": "https://github.com/org/app/actions/runs/105"
+      }
+     },
+     {
+      "id": "14",
+      "name": "Old",
+      "path": ".github/workflows/old.yml",
+      "url": "https://github.com/org/app/blob/main/.github/workflows/old.yml",
+      "state": "disabled_manually",
+      "triggers": [],
+      "schedules": [],
+      "runsOn": [],
+      "uses": [],
+      "jobs": 0,
+      "runs": 0,
+      "failed": 0,
+      "p50": null,
+      "lastRun": null
+     }
+    ]
+   },
+   {
+    "repo": "site",
+    "kind": "project",
+    "url": "https://github.com/org2/site",
+    "workflows": []
+   },
+   {
+    "repo": "private",
+    "kind": "app",
+    "url": "https://github.com/org/private",
+    "workflows": []
+   },
+   {
+    "repo": "daedalus",
+    "kind": "engine",
+    "url": "https://github.com/daedalus-sh/daedalus",
+    "workflows": []
+   }
+  ],
+  "totals": {
+   "workflows": 4,
+   "scheduled": 0,
+   "dispatchable": 0,
+   "onPush": 0,
+   "onPullRequest": 0,
+   "images": {
+    "linux": 0,
+    "windows": 0,
+    "macos": 0,
+    "unknown": 0
+   },
+   "selfHosted": 0,
+   "actions": []
+  }
+ },
+ "minutes": {
+  "windowDays": 30,
+  "month": {
+   "label": "December 2026",
+   "from": "2026-12-01"
+  },
+  "allowance": 2000,
+  "totals": {
+   "billed": 44335,
+   "billedThisMonth": 35,
+   "raw": {
+    "linux": 5,
+    "windows": 22150,
+    "macos": 3,
+    "unknown": 0
+   },
+   "billedByOs": {
+    "linux": 5,
+    "windows": 44300,
+    "macos": 30,
+    "unknown": 0
+   },
+   "selfHosted": 63,
+   "jobs": 5,
+   "unread": 7,
+   "readableRepos": 3
+  },
+  "byRepo": [
+   {
+    "repo": "app",
+    "kind": "app",
+    "url": "https://github.com/org/app",
+    "raw": {
+     "linux": 5,
+     "windows": 22150,
+     "macos": 3,
+     "unknown": 0
+    },
+    "billed": 44335,
+    "selfHosted": 63,
+    "jobs": 5,
+    "unread": 4
+   },
+   {
+    "repo": "site",
+    "kind": "project",
+    "url": "https://github.com/org2/site",
+    "raw": {
+     "linux": 0,
+     "windows": 0,
+     "macos": 0,
+     "unknown": 0
+    },
+    "billed": 0,
+    "selfHosted": 0,
+    "jobs": 0,
+    "unread": 1
+   },
+   {
+    "repo": "daedalus",
+    "kind": "engine",
+    "url": "https://github.com/daedalus-sh/daedalus",
+    "raw": {
+     "linux": 0,
+     "windows": 0,
+     "macos": 0,
+     "unknown": 0
+    },
+    "billed": 0,
+    "selfHosted": 0,
+    "jobs": 0,
+    "unread": 2
+   }
+  ],
+  "byWorkflow": [
+   {
+    "label": "app · CI",
+    "billed": 44335,
+    "topJob": "Test (windows)",
+    "topJobBilled": 44300
+   }
+  ],
+  "days": [
+   {
+    "label": "11/18",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/19",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/20",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/21",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/22",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/23",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/24",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/25",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/26",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/27",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/28",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/29",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "11/30",
+    "value": 44300,
+    "failed": 0
+   },
+   {
+    "label": "12/1",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/2",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/3",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/4",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/5",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/6",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/7",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/8",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/9",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/10",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/11",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/12",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/13",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/14",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/15",
+    "value": 0,
+    "failed": 0
+   },
+   {
+    "label": "12/16",
+    "value": 30,
+    "failed": 0
+   },
+   {
+    "label": "12/17",
+    "value": 5,
+    "failed": 0
+   }
+  ],
+  "saving": [
+   {
+    "os": "linux",
+    "billed": 5,
+    "raw": 5,
+    "jobs": 1
+   },
+   {
+    "os": "windows",
+    "billed": 44300,
+    "raw": 22150,
+    "jobs": 1
+   },
+   {
+    "os": "macos",
+    "billed": 30,
+    "raw": 3,
+    "jobs": 1
+   }
+  ],
+  "multipliers": {
+   "linux": 1,
+   "windows": 2,
+   "macos": 10,
+   "unknown": 1
+  }
+ }
+}

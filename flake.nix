@@ -93,6 +93,7 @@
 
       daedalusModules = [
         "access.nix"
+        "actions-grant.nix"
         "build-agent.nix"
         "builder.nix"
         "claude-logs.nix"

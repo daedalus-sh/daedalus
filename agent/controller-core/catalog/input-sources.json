@@ -1,4 +1,7 @@
 {
+  "actions.minutes.github": "feed",
+  "actions.runs.github": "feed",
+  "actions.workflows.github": "feed",
   "ai.consumers.n8n": "modules",
   "ai.consumers.open-webui": "modules+feed",
   "communications.relay.grafana": "services",

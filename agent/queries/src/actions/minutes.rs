@@ -11,7 +11,7 @@ pub const WINDOW_DAYS: u64 = 30;
 const OS: [&str; 4] = ["linux", "windows", "macos", "unknown"];
 const MULTIPLIERS: [u64; 4] = [1, 2, 10, 1];
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     App,

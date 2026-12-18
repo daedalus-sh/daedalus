@@ -169,6 +169,9 @@ export const controllerMetric = () => metricInputs.getStore()
 // id in site/dispatch.json: the controller names those it fills in
 // `x-controller-inputs`, beside a challenge. Each id belongs to one tab.
 export const tabInputs: Record<string, readonly [string, string]> = {
+  'actions.minutes.github': ['actions', 'minutes'],
+  'actions.runs.github': ['actions', 'runs'],
+  'actions.workflows.github': ['actions', 'workflows'],
   'ai.consumers.n8n': ['ai', 'consumers'],
   'ai.consumers.open-webui': ['ai', 'consumers'],
   'communications.relay.grafana': ['communications', 'relay'],

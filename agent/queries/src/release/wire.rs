@@ -27,6 +27,11 @@ pub enum Request {
     Vendor(VendorQuery),
     Gap(GapQuery),
     Installer(InstallerQuery),
+    /// The Actions tabs' collection (`actions::tabs::Collection`): every
+    /// repository the host watches, read with the host's read-only `actions`
+    /// grant (`edge/src/feed/live/actions.rs`). No parameter: the host names
+    /// the repositories beside the grant, never the controller.
+    Actions,
 }
 
 /// The installer a machine would be pinned to: `resolveRunnerRelease(os, arch)`

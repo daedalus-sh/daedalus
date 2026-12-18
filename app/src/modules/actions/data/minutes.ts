@@ -1,3 +1,4 @@
+import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { collect, type RepoActions, WINDOW_DAYS } from './collect'
 import type { RepoKind } from './github'
@@ -173,5 +174,8 @@ function assembleMinutes(repos: RepoActions[], now: number): MinutesData {
 
 export async function loadMinutes(ctx: Ctx): Promise<MinutesData> {
   const now = Date.now()
-  return assembleMinutes(await collect(ctx, now), now)
+  // The controller reads the jobs (`actions.minutes.github`): leave the tab
+  // as an empty collection gives it.
+  const own = controllerInput('actions.minutes.github')
+  return assembleMinutes(own ? [] : await collect(ctx, now), now)
 }

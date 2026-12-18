@@ -1,4 +1,7 @@
 {
+  "actions.minutes.github": "ACTIONS_MINUTES",
+  "actions.runs.github": "ACTIONS_RUNS",
+  "actions.workflows.github": "ACTIONS_WORKFLOWS",
   "ai.consumers.n8n": "CONSUMERS_N8N",
   "ai.consumers.open-webui": "CONSUMERS_OPEN_WEBUI",
   "ai.gateway.metrics": "GATEWAY_METRICS",
