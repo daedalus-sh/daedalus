@@ -1104,8 +1104,11 @@ fn differs(
     let key = |k: &str| format!("{path}/{}", k.replace('~', "~0").replace('/', "~1"));
     match (a, b) {
         (Some(Value::Number(x)), Some(Value::Number(y))) => {
+            // By value: a read that holds a count as f64 answers `3.0` where the
+            // app answers `3`, and the browser reads both as the same number.
             let within = match (allowance(moves, path), x.as_f64(), y.as_f64()) {
                 (Some(by), Some(x), Some(y)) => (x - y).abs() <= by,
+                (None, Some(x), Some(y)) => x == y,
                 _ => x == y,
             };
             if !within {
@@ -1299,6 +1302,15 @@ mod tests {
             ),
             ["/db/size"]
         );
+    }
+    #[test]
+    fn a_number_is_compared_by_value() {
+        // Seerr's counts are read as f64 (`3.0`); the app answers `3`.
+        let node = json!({"declined": 3, "behind": 0, "people": [{"requests": 12}]});
+        let rust = json!({"declined": 3.0, "behind": 0.0, "people": [{"requests": 12.0}]});
+        assert!(at(&rust, &node, &[]).is_empty());
+        let other = json!({"declined": 4.0, "behind": 0.0, "people": [{"requests": 12.0}]});
+        assert_eq!(at(&other, &node, &[]), ["/declined"]);
     }
     #[test]
     fn every_move_lies_inside_a_field() {

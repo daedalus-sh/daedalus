@@ -524,29 +524,42 @@ async fn post_login(
         .ok()?;
     let read = async {
         let response = sender.send_request(request).await.ok()?;
-        if response.status() != StatusCode::OK {
+        // qBittorrent 5 answers a login with 204 and no body; 4 answered 200 "Ok.".
+        if !response.status().is_success() {
             return None;
         }
-        let cookie = response
-            .headers()
-            .get_all("set-cookie")
-            .iter()
-            .filter_map(|v| v.to_str().ok())
-            .map(|v| v.split(';').next().unwrap_or_default().trim())
-            .find(|c| c.split_once('=').is_some_and(|(n, _)| n == name))?;
-        let value = &cookie[name.len() + 1..];
-        (!value.is_empty()
-            && cookie.len() <= 256
-            && value
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"+/=_-.".contains(&b)))
-        .then(|| cookie.to_owned())
+        session_cookie(
+            response
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .filter_map(|v| v.to_str().ok()),
+            name,
+        )
     };
     tokio::pin!(read);
     tokio::select! {
         result = &mut read => result,
         result = connection => { result.ok()?; read.await }
     }
+}
+
+/// The session cookie a login handed back, as `name=value`: the one named
+/// `name`, or one whose name carries it as an `_`-separated part (qBittorrent 5
+/// names its `SID` `QBT_SID_<port>`). Its value stays in the cookie alphabet.
+fn session_cookie<'a>(set_cookies: impl Iterator<Item = &'a str>, name: &str) -> Option<String> {
+    set_cookies
+        .map(|v| v.split(';').next().unwrap_or_default().trim())
+        .find_map(|cookie| {
+            let (n, value) = cookie.split_once('=')?;
+            ((n == name || n.split('_').any(|part| part == name))
+                && !value.is_empty()
+                && cookie.len() <= 256
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"+/=_-.".contains(&b)))
+            .then(|| cookie.to_owned())
+        })
 }
 
 /// The connection to a bound service, on the growing ladder.
@@ -698,15 +711,21 @@ mod tests {
                 socket.read_exact(&mut body).await.unwrap();
                 let post = head.starts_with("POST ");
                 let _ = requests.send(head + &String::from_utf8(body).unwrap());
-                let (cookie, answer): (&str, &[u8]) = match (post, accept) {
-                    (true, true) => ("set-cookie: SID=abc123; HttpOnly; path=/\r\n", b"Ok."),
-                    (true, false) => ("", b"Fails."),
-                    (false, _) => ("", b"{}"),
+                // As qBittorrent 5 answers: a login is 204 with an empty body and
+                // the session cookie named `QBT_SID_<port>`; a refused one is 200 "Fails.".
+                let (status, cookie, answer): (&str, &str, &[u8]) = match (post, accept) {
+                    (true, true) => (
+                        "204 No Content",
+                        "set-cookie: QBT_SID_8090=abc123; HttpOnly; SameSite=Lax; path=/\r\n",
+                        b"",
+                    ),
+                    (true, false) => ("200 OK", "", b"Fails."),
+                    (false, _) => ("200 OK", "", b"{}"),
                 };
                 let _ = socket
                     .write_all(
                         format!(
-                            "HTTP/1.1 200 OK\r\n{cookie}content-length: {}\r\nconnection: close\r\n\r\n",
+                            "HTTP/1.1 {status}\r\n{cookie}content-length: {}\r\nconnection: close\r\n\r\n",
                             answer.len()
                         )
                         .as_bytes(),
@@ -745,7 +764,7 @@ mod tests {
                 for _ in 0..4 {
                     let get = rx.recv().await.unwrap();
                     assert!(get.starts_with("GET /api/v2/"), "{get}");
-                    assert!(get.contains("cookie: SID=abc123\r\n"), "{get}");
+                    assert!(get.contains("cookie: QBT_SID_8090=abc123\r\n"), "{get}");
                     assert!(!get.contains("authorization"));
                 }
                 assert_eq!(reply["data"]["reachable"], true);
@@ -759,6 +778,29 @@ mod tests {
         assert_eq!(unbase64("YQ==").unwrap(), b"a");
         for bad in ["", "YQ=", "Y===", "YQ==YQ==", "Y!==", "YWJj\n"] {
             assert_eq!(unbase64(bad), None, "{bad:?}");
+        }
+    }
+
+    /// The cookie by its declared name, plain (qBittorrent 4) or as a part of
+    /// the name (qBittorrent 5's `QBT_SID_<port>`); never another cookie, an
+    /// empty one, or one outside the cookie alphabet.
+    #[test]
+    fn a_session_cookie_is_found_by_its_name_or_a_part_of_it() {
+        let find = |headers: &[&str]| session_cookie(headers.iter().copied(), "SID");
+        assert_eq!(find(&["SID=abc; HttpOnly; path=/"]).as_deref(), Some("SID=abc"));
+        assert_eq!(
+            find(&["lang=en", "QBT_SID_8090=n4b+g/F=; HttpOnly"]).as_deref(),
+            Some("QBT_SID_8090=n4b+g/F=")
+        );
+        for none in [
+            &["SIDE=abc"][..],
+            &["QBT_SIDX_8090=abc"],
+            &["SID="],
+            &["SID=a b"],
+            &["lang=en"],
+            &[],
+        ] {
+            assert_eq!(find(none), None, "{none:?}");
         }
     }
 
@@ -895,7 +937,7 @@ mod tests {
             assert!(login.ends_with("\r\n\r\nusername=admin&password=p%26ss+w"));
             if accept {
                 let get = rx.recv().await.unwrap();
-                assert!(get.contains("cookie: SID=abc123\r\n"), "{get}");
+                assert!(get.contains("cookie: QBT_SID_8090=abc123\r\n"), "{get}");
                 assert_eq!(reply, serde_json::json!({}));
             } else {
                 assert_eq!(reply, serde_json::Value::Null);
