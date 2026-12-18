@@ -1303,9 +1303,31 @@ pub(super) fn box_head_entry(ctx: &super::operations::Context, v: Value) -> Entr
 /// a GROUP BY with no ORDER BY, so its rows come in the order PostgreSQL's
 /// hash aggregate leaves them, which no page relies on; Rust lists them by
 /// kind and key. Both lists are put in that order before they are compared.
+///
+/// And two that follow Node's memory, not the data (2026-12-18). Node answers
+/// a reader or a game it saw arrive from what it holds in memory, and one it
+/// did not see (it arrived before Node started) from Postgres; Rust answers
+/// the copy of Postgres until its own memory has the frame. So after either
+/// side restarts, the two can tell the same row two ways:
+///
+/// - `aoe.now` `machines[].at`: the agent sends it to the second
+///   (`…:12Z`); Node's memory keeps that text, a read of the row gives it as
+///   `toISOString` (`…:12.000Z`). Equal when both name the same instant.
+/// - `aoe.match` `lobby` and `map`: Node's memory keeps the agent's key
+///   order, the row has jsonb's. Each object's keys are put in one order
+///   before the two are compared.
 pub(super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
     if id == "league.match" {
         return match (keys_in_order(rust), keys_in_order(legacy)) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+    }
+    if id == "aoe.now" {
+        return same_instants(rust, legacy);
+    }
+    if id == "aoe.match" {
+        return match (lobby_in_order(rust), lobby_in_order(legacy)) {
             (Some(a), Some(b)) => a == b,
             _ => false,
         };
@@ -1333,6 +1355,81 @@ fn keys_in_order(body: &[u8]) -> Option<String> {
                     .cmp(&of(b, "kind"))
                     .then_with(|| of(a, "key").cmp(&of(b, "key")))
             });
+        }
+    }
+    Some(stringify(Some(&v)))
+}
+
+/// `value` of a reply, mutably, when the reply is an object holding one.
+fn value_of(v: &mut J) -> Option<&mut J> {
+    let J::Obj(f) = v else { return None };
+    f.iter_mut()
+        .find(|(k, _)| *k == s16("value"))
+        .map(|(_, v)| v)
+}
+
+/// Two `aoe.now` replies, alike but for `machines[].at` texts that name the
+/// same instant: Rust's is given Node's spelling, and the two compared whole.
+fn same_instants(rust: &[u8], legacy: &[u8]) -> bool {
+    let read = |b: &[u8]| parse(std::str::from_utf8(b).ok()?);
+    let (Some(mut r), Some(mut l)) = (read(rust), read(legacy)) else {
+        return false;
+    };
+    fn machines(v: &mut J) -> Option<&mut Vec<J>> {
+        let J::Obj(f) = value_of(v)? else { return None };
+        match f.iter_mut().find(|(k, _)| *k == s16("machines")) {
+            Some((_, J::Arr(m))) => Some(m),
+            _ => None,
+        }
+    }
+    let at = |m: &J| match prop(Some(m), "at") {
+        Some(J::Str(s)) => String::from_utf16(s).ok(),
+        _ => None,
+    };
+    let Some(theirs) = machines(&mut l).map(|m| m.iter().map(at).collect::<Vec<_>>()) else {
+        return false;
+    };
+    let Some(ours) = machines(&mut r) else {
+        return false;
+    };
+    if ours.len() != theirs.len() {
+        return false;
+    }
+    for (a, y) in ours.iter_mut().zip(theirs) {
+        let (Some(x), Some(y)) = (at(a), y) else {
+            continue;
+        };
+        if x != y && micros(&x).is_some() && micros(&x) == micros(&y) {
+            if let J::Obj(f) = a {
+                if let Some((_, v)) = f.iter_mut().find(|(k, _)| *k == s16("at")) {
+                    *v = J::Str(y.encode_utf16().collect());
+                }
+            }
+        }
+    }
+    stringify(Some(&r)) == stringify(Some(&l))
+}
+
+/// Every object's keys under it in one order, depth first.
+fn keys_sorted(v: &mut J) {
+    match v {
+        J::Obj(f) => {
+            f.sort_by(|a, b| a.0.cmp(&b.0));
+            f.iter_mut().for_each(|(_, v)| keys_sorted(v));
+        }
+        J::Arr(a) => a.iter_mut().for_each(keys_sorted),
+        _ => {}
+    }
+}
+
+/// An `aoe.match` reply with `value.lobby` and `value.map` in one key order.
+fn lobby_in_order(body: &[u8]) -> Option<String> {
+    let mut v = parse(std::str::from_utf8(body).ok()?)?;
+    if let Some(J::Obj(f)) = value_of(&mut v) {
+        for (k, v) in f.iter_mut() {
+            if *k == s16("lobby") || *k == s16("map") {
+                keys_sorted(v);
+            }
         }
     }
     Some(stringify(Some(&v)))
@@ -1774,5 +1871,38 @@ mod tests {
             rust.as_bytes(),
             node.as_bytes()
         ));
+    }
+
+    #[test]
+    fn aoe_now_compares_reader_times_as_instants() {
+        let body = |at: &str, found: bool| {
+            format!(
+                r#"{{"version":1,"requestId":"r","value":{{"machines":[{{"id":"a","at":"{at}","found":{found}}}]}}}}"#
+            )
+        };
+        let node = body("2026-12-18T00:05:12Z", true);
+        let rust = body("2026-12-18T00:05:12.000Z", true);
+        assert!(own_fields("aoe.now", rust.as_bytes(), node.as_bytes()));
+        let later = body("2026-12-18T00:05:13.000Z", true);
+        assert!(!own_fields("aoe.now", later.as_bytes(), node.as_bytes()));
+        let other = body("2026-12-18T00:05:12.000Z", false);
+        assert!(!own_fields("aoe.now", other.as_bytes(), node.as_bytes()));
+    }
+
+    #[test]
+    fn aoe_match_compares_the_lobby_in_one_key_order() {
+        let body = |lobby: &str, keys: &str| {
+            format!(
+                r#"{{"version":1,"requestId":"r","value":{{"lobby":{lobby},"map":{{"w":1,"h":2}},"keys":{keys}}}}}"#
+            )
+        };
+        let node = body(r#"{"speed":1.5,"players":[{"name":"x","civ":2}]}"#, "[1,2]");
+        let rust = body(r#"{"players":[{"civ":2,"name":"x"}],"speed":1.5}"#, "[1,2]");
+        assert!(own_fields("aoe.match", rust.as_bytes(), node.as_bytes()));
+        let other = body(r#"{"players":[{"civ":3,"name":"x"}],"speed":1.5}"#, "[1,2]");
+        assert!(!own_fields("aoe.match", other.as_bytes(), node.as_bytes()));
+        // Outside the lobby and the map, order still counts.
+        let moved = body(r#"{"players":[{"civ":2,"name":"x"}],"speed":1.5}"#, "[2,1]");
+        assert!(!own_fields("aoe.match", moved.as_bytes(), node.as_bytes()));
     }
 }
