@@ -835,7 +835,36 @@ fn unknown_status() -> OJson {
     ])
 }
 
+pub struct ListAssets {
+    pub sites: Vec<OJson>,
+    pub status: OJson,
+    pub icons: Vec<bool>,
+    pub site_icons: Vec<bool>,
+}
+
 pub trait ListHost {
+    /// Live readers can overlap independent probes. Replay hosts consume
+    /// their recorded answers in declaration order.
+    fn assets(&mut self, records: &[App], site: &Site) -> ListAssets {
+        let (sites, status) = self.offbox();
+        let icons = records
+            .iter()
+            .map(|r| {
+                let h = effective_hostname(site, &r.name, r.hostname.as_deref());
+                self.app_icon(&r.name, &h, reachable(r))
+            })
+            .collect();
+        let site_icons = sites
+            .iter()
+            .map(|e| self.site_icon(text(e.get("id")), text(e.get("host"))))
+            .collect();
+        ListAssets {
+            sites,
+            status,
+            icons,
+            site_icons,
+        }
+    }
     fn site(&mut self) -> Site;
     fn list_apps(&mut self) -> Vec<App>;
     fn manifest(&mut self) -> Vec<ManifestEntry>;
@@ -886,7 +915,6 @@ pub fn list(host: &mut dyn ListHost) -> OJson {
         .iter()
         .map(|r| as_declared(r, manifest.get(r.name.as_str()).copied()))
         .collect();
-    let (sites, offbox_status) = host.offbox();
     let selected = host.metrics_selected();
     let names: Vec<String> = if selected {
         Vec::new()
@@ -895,17 +923,12 @@ pub fn list(host: &mut dyn ListHost) -> OJson {
     };
     let statuses = host.statuses(&names);
     let apply_status = host.apply_status();
-    let icons: Vec<bool> = records
-        .iter()
-        .map(|r| {
-            let h = effective_hostname(&site, &r.name, r.hostname.as_deref());
-            host.app_icon(&r.name, &h, reachable(r))
-        })
-        .collect();
-    let site_icons: Vec<bool> = sites
-        .iter()
-        .map(|e| host.site_icon(text(e.get("id")), text(e.get("host"))))
-        .collect();
+    let ListAssets {
+        sites,
+        status: offbox_status,
+        icons,
+        site_icons,
+    } = host.assets(&records, &site);
     let (_, workspaces) = host.workspaces();
     let deploys: Vec<OJson> = records
         .iter()

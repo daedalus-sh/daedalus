@@ -343,6 +343,29 @@ static ICONS: std::sync::LazyLock<std::sync::Mutex<IconCache>> =
 /// How many icon asks run at once: under the reader's eight connections.
 const ICON_WIDTH: usize = 4;
 
+// A list may resolve several icons at once. Bound the combined socket
+// traffic across all lists and detail pages, leaving two slots for APIs.
+fn icon_fetch(url: &str) -> Option<Fetched> {
+    use std::sync::{Condvar, Mutex};
+    static FREE: Mutex<usize> = Mutex::new(6);
+    static READY: Condvar = Condvar::new();
+    struct Permit;
+    impl Drop for Permit {
+        fn drop(&mut self) {
+            *FREE.lock().unwrap_or_else(|p| p.into_inner()) += 1;
+            READY.notify_one();
+        }
+    }
+    let slots = FREE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut slots = READY
+        .wait_while(slots, |n| *n == 0)
+        .unwrap_or_else(|p| p.into_inner());
+    *slots -= 1;
+    drop(slots);
+    let _permit = Permit;
+    fetched(icon_ask(url).and_then(|a| ask(&a)))
+}
+
 /// The ask one probe URL is: an app's container or a public origin.
 fn icon_ask(url: &str) -> Option<Ask> {
     let path = |rest: &str| {
@@ -386,7 +409,7 @@ impl IconHost for Reader {
             std::thread::scope(|s| {
                 let asks: Vec<_> = chunk
                     .iter()
-                    .map(|u| s.spawn(move || fetched(icon_ask(u).and_then(|a| ask(&a)))))
+                    .map(|u| s.spawn(move || icon_fetch(u)))
                     .collect();
                 out.extend(asks.into_iter().map(|h| h.join().ok().flatten()));
             });

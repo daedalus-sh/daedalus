@@ -383,7 +383,39 @@ impl SetupHost for Host<'_> {
     }
 }
 
+// Probe in small batches and collect in input order. The socket budget is
+// enforced by the reader across batches and concurrent requests.
+fn parallel_icons<T: Sync>(rows: &[T], probe: impl Fn(&T) -> bool + Sync) -> Vec<bool> {
+    let mut results = Vec::with_capacity(rows.len());
+    for chunk in rows.chunks(4) {
+        std::thread::scope(|scope| {
+            let work: Vec<_> = chunk.iter().map(|r| scope.spawn(|| probe(r))).collect();
+            results.extend(work.into_iter().map(|task| task.join().unwrap_or(false)));
+        });
+    }
+    results
+}
+
 impl ListHost for Host<'_> {
+    fn assets(&mut self, records: &[App], site: &Site) -> apps::ListAssets {
+        let (loaded, icons) = std::thread::scope(|scope| {
+            let platforms = scope.spawn(super::sites::cached);
+            let icons = parallel_icons(records, |r| {
+                let h = apps::effective_hostname(site, &r.name, r.hostname.as_deref());
+                super::reader::app_has_icon(&r.name, &h, apps::reachable(r))
+            });
+            (platforms.join().expect("platform reader"), icons)
+        });
+        let site_icons = parallel_icons(&loaded.sites, |s| {
+            super::reader::site_has_icon(&s.id, &s.host)
+        });
+        apps::ListAssets {
+            sites: loaded.sites.iter().map(ordered).collect(),
+            status: ordered(&loaded.status),
+            icons,
+            site_icons,
+        }
+    }
     fn site(&mut self) -> Site {
         self.facts.site.clone()
     }
@@ -493,6 +525,20 @@ pub(in super::super) fn apps_get_entry(_: &Context, input: Value) -> Boxed<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_batches_keep_their_row_order() {
+        let rows = [true, false, true, false, false, true, true];
+        let first = std::sync::Barrier::new(4);
+        let probes = std::sync::atomic::AtomicUsize::new(0);
+        let result = parallel_icons(&rows, |row| {
+            if probes.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 4 {
+                first.wait();
+            }
+            *row
+        });
+        assert_eq!(result, rows);
+    }
 
     #[tokio::test]
     async fn an_app_name_is_checked_before_anything_is_read() {
