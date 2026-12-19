@@ -213,7 +213,7 @@ fn converge_enrolls_finishes_a_crashed_handoff_and_comes_back() -> Result<()> {
     let mut pg = Table::default();
     pg.rows.insert(A.into(), image(A, "pc"));
     // Node keeps it: nothing is enrolled, nothing read.
-    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg, true)?, 0);
     assert!(store.machines_owner()?.is_none());
     // A crash between the transfer and the resume of the first handoff.
     store.enroll_family(Fence {
@@ -227,7 +227,7 @@ fn converge_enrolls_finishes_a_crashed_handoff_and_comes_back() -> Result<()> {
     let o = store.machines_owner()?.unwrap();
     assert!(o.paused && o.executor == Executor::Rust);
     // The next tick resumes it at the handed checkpoint.
-    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 0);
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, true)?, 0);
     let rust = store.machines_owner()?.unwrap();
     assert!(!rust.paused && rust.generation == 2);
     write(
@@ -236,21 +236,21 @@ fn converge_enrolls_finishes_a_crashed_handoff_and_comes_back() -> Result<()> {
         "k1",
         &[(B.into(), Some(image(B, "mac")))],
     );
-    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 1);
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, true)?, 1);
     assert_eq!(pg.rows[B], image(B, "mac"));
     // A way back paused before its transfer, then switched to Rust again:
     // the paused owner is handed to itself at its own digest.
     store.pause(rust.fence())?;
-    assert_eq!(converge(&mut store, Executor::Rust, &mut pg)?, 0);
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, true)?, 0);
     let again = store.machines_owner()?.unwrap();
     assert!(!again.paused && again.executor == Executor::Rust && again.generation == 3);
     // The way back, then Node keeps it.
     write(&mut store, again.fence(), "k2", &[(A.into(), None)]);
-    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg, true)?, 0);
     let back = store.machines_owner()?.unwrap();
     assert!(!back.paused && back.executor == Executor::Legacy && back.generation == 4);
     assert!(!pg.rows.contains_key(A));
-    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
+    assert_eq!(converge(&mut store, Executor::Legacy, &mut pg, true)?, 0);
     Ok(())
 }
 
@@ -301,11 +301,60 @@ fn the_way_back_after_replication_stopped_is_the_snapshot_plus_every_change() ->
     assert!(to_node(&mut store, rust, &mut pg).is_err());
     let (acked, _) = store.mirror_position()?;
     assert_eq!(acked, 1);
-    converge(&mut store, Executor::Legacy, &mut pg)?;
+    converge(&mut store, Executor::Legacy, &mut pg, true)?;
     let owner = store.machines_owner()?.unwrap();
     assert_eq!(owner.executor, Executor::Legacy);
     assert!(!owner.paused);
     assert_eq!(store.mirror_position()?, (302, 302));
     assert_eq!(pg.rows, last);
+    Ok(())
+}
+
+#[test]
+fn only_an_explicit_off_stops_the_copy() {
+    use std::ffi::OsStr;
+    assert!(passive_from(None));
+    assert!(passive_from(Some(OsStr::new(""))));
+    assert!(passive_from(Some(OsStr::new("on"))));
+    assert!(passive_from(Some(OsStr::new("OFF"))));
+    assert!(!passive_from(Some(OsStr::new("off"))));
+}
+
+/// 6.3.5: with replication stopped the owner's tick sends nothing and the
+/// journal waits; turning it back on sends every change since, in order,
+/// and a handoff back to Node sends it all even while stopped.
+#[test]
+fn a_stopped_copy_waits_and_the_way_back_sends_everything() -> Result<()> {
+    let (_dir, mut store) = store("passive-off");
+    let mut pg = Table::default();
+    for i in [image(A, "pc"), image(B, "mac")] {
+        pg.rows.insert(i["id"].as_str().unwrap().into(), i);
+    }
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, false)?, 0);
+    let handed = store.machines_owner()?.unwrap();
+    let rust = handed.fence();
+    assert_eq!(rust.executor, Executor::Rust);
+    let snapshot = pg.rows.clone();
+    let mut a = image(A, "pc");
+    a.insert("policy".into(), json!({"awakeHold": true}));
+    write(&mut store, rust, "k0", &[(A.into(), Some(a.clone()))]);
+    for _ in 0..3 {
+        assert_eq!(converge(&mut store, Executor::Rust, &mut pg, false)?, 0);
+    }
+    assert_eq!(pg.rows, snapshot);
+    assert_eq!(store.mirror_position()?, (0, 1));
+    // Back on: the journal goes, and the copy is the registry again.
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, true)?, 1);
+    assert_eq!(pg.rows[A], a);
+    // Stopped again, then handed back while stopped: everything goes.
+    write(&mut store, rust, "k1", &[(B.into(), None)]);
+    assert_eq!(converge(&mut store, Executor::Rust, &mut pg, false)?, 0);
+    assert!(pg.rows.contains_key(B));
+    converge(&mut store, Executor::Legacy, &mut pg, false)?;
+    let owner = store.machines_owner()?.unwrap();
+    assert_eq!(owner.executor, Executor::Legacy);
+    assert!(!owner.paused);
+    assert!(!pg.rows.contains_key(B));
+    assert_eq!(store.mirror_position()?, (2, 2));
     Ok(())
 }

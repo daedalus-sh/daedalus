@@ -6,6 +6,7 @@ import { db } from '../../host/db'
 import { householdMacs } from '../../host/dhcp-hosts'
 import { fingerprintOf } from '../../host/enroll'
 import { machinesAtController, machinesWrite, observedColumns } from '../../host/machines-door'
+import { controllerRows } from '../../host/machines-rows'
 import { type NodePolicy, type NodeState, nodes } from '../../host/schema'
 import { type DeviceFacts, isLightOs, keptDeviceFacts } from '../agent/light'
 import type { NodeForFile } from '../nodes-file'
@@ -24,6 +25,18 @@ import { DEFAULT_PORT, NODE_PROVIDER_KINDS, type ProviderKind } from '../provide
 // This file is the rows: what a decision, a policy save or a sighting WRITES.
 // What follows each — the desired-state sync, the gateway, the DHCP lines, a
 // tunnel released — is core/nodes.ts.
+
+/**
+ * Every row of `nodes`: the controller's registry once it owns the
+ * machines (host/machines-rows.ts, wave 6.3.5), whose copy here may stand
+ * still; the table otherwise.
+ */
+async function everyNode(): Promise<(typeof nodes.$inferSelect)[]> {
+  return machinesAtController() ? controllerRows('nodes', nodes) : db.select().from(nodes)
+}
+
+const byJoined = (a: typeof nodes.$inferSelect, b: typeof nodes.$inferSelect): number =>
+  a.firstSeenAt.getTime() - b.firstSeenAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 export type NodeRow = {
   id: string
@@ -139,7 +152,9 @@ export async function listNodes(
   // whose pills swap places between two loads because one machine spoke a
   // second later reads as a race, not as a list.
   const [all, household, byId] = await Promise.all([
-    db.select().from(nodes).orderBy(asc(nodes.firstSeenAt), asc(nodes.id)),
+    machinesAtController()
+      ? everyNode().then((all) => all.sort(byJoined))
+      : db.select().from(nodes).orderBy(asc(nodes.firstSeenAt), asc(nodes.id)),
     householdMacs(),
     seen === undefined ? seenById(ctx) : seen === null ? null : new Map(seen.map((s) => [s.id, s])),
   ])
@@ -162,16 +177,28 @@ export async function getNode(id: string, read: NodeRead): Promise<NodeRow | nul
 export type NodeRecord = typeof nodes.$inferSelect
 
 export async function nodeById(id: string): Promise<NodeRecord | undefined> {
+  if (machinesAtController()) return (await everyNode()).find((n) => n.id === id)
   const [n] = await db.select().from(nodes).where(eq(nodes.id, id)).limit(1)
   return n
 }
 
 export async function allNodeRows(): Promise<NodeRecord[]> {
-  return db.select().from(nodes)
+  return everyNode()
 }
 
 /** What the controller's desired set is built from (host/controller/nodes.ts `desiredSet`). */
 export async function decidedRows(): Promise<DecidedRow[]> {
+  if (machinesAtController()) {
+    return (await everyNode()).map((n) => ({
+      id: n.id,
+      publicKey: n.publicKey,
+      state: n.state,
+      policy: n.policy,
+      hostname: n.hostname,
+      lanIp: n.lanIp,
+      os: n.os,
+    }))
+  }
   return db
     .select({
       id: nodes.id,
@@ -191,16 +218,20 @@ export async function decidedRows(): Promise<DecidedRow[]> {
  * so go by their hostname's slug, are read.
  */
 export async function netNameTakenBy(name: string, exceptId: string): Promise<string | null> {
-  const candidates = await db
-    .select()
-    .from(nodes)
-    .where(
-      and(
-        ne(nodes.id, exceptId),
-        eq(nodes.state, 'approved'),
-        or(sql`${nodes.policy}->>'name' = ${name}`, sql`${nodes.policy}->>'name' IS NULL`),
-      ),
-    )
+  // The controller's rows are filtered here: the same candidates, and the
+  // name on the network decides below either way.
+  const candidates = machinesAtController()
+    ? (await everyNode()).filter((n) => n.id !== exceptId && n.state === 'approved')
+    : await db
+        .select()
+        .from(nodes)
+        .where(
+          and(
+            ne(nodes.id, exceptId),
+            eq(nodes.state, 'approved'),
+            or(sql`${nodes.policy}->>'name' = ${name}`, sql`${nodes.policy}->>'name' IS NULL`),
+          ),
+        )
   // A phone has no name on the network: nothing gives it a lease line.
   return candidates.find((n) => !isLightOs(n.os) && netNameOf(n) === name)?.hostname ?? null
 }
@@ -349,7 +380,9 @@ export async function writeObserved(
 
 /** What an Apply writes to site/nodes.json: the approved nodes, resolved (lib/nodes-file.ts). */
 export async function nodesForFile(): Promise<NodeForFile[]> {
-  const all = await db.select().from(nodes).where(eq(nodes.state, 'approved'))
+  const all = machinesAtController()
+    ? (await everyNode()).filter((n) => n.state === 'approved')
+    : await db.select().from(nodes).where(eq(nodes.state, 'approved'))
   // Nothing nix builds reads a phone: no name on the network, no provider.
   return all
     .filter((n) => !isLightOs(n.os))
@@ -367,6 +400,15 @@ export async function nodesForFile(): Promise<NodeForFile[]> {
  * nothing else. The controller resolves them exactly as `nodesForFile` does.
  */
 export async function fileRows() {
+  if (machinesAtController()) {
+    return (await everyNode()).map((n) => ({
+      id: n.id,
+      state: n.state,
+      os: n.os,
+      hostname: n.hostname,
+      policy: n.policy,
+    }))
+  }
   return db
     .select({
       id: nodes.id,

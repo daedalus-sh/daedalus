@@ -9,6 +9,7 @@ import {
 } from '../../host/machines-door'
 import { enrollCodes, nodes, nodeTunnels } from '../../host/schema'
 import { legacy } from './enrollment-handoff'
+import { nodeById } from './nodes'
 
 // The database under a Mac's log-in (host/enroll.ts): the node's standing,
 // which wg-easy client is whose, and the single-use codes.
@@ -26,7 +27,10 @@ const standingOf = (n: {
 })
 
 async function standing(id: string): Promise<NodeStanding | null> {
-  const [n] = await db.select().from(nodes).where(eq(nodes.id, id)).limit(1)
+  // The controller's registry once it owns the machines (wave 6.3.5).
+  const [n] = machinesAtController()
+    ? [await nodeById(id)]
+    : await db.select().from(nodes).where(eq(nodes.id, id)).limit(1)
   return n === undefined ? null : standingOf(n)
 }
 

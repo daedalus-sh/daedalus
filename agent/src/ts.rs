@@ -67,6 +67,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     EnrollmentPhone::export_all(cfg)?;
     PhoneDecision::export_all(cfg)?;
     MachinesWritten::export_all(cfg)?;
+    MachineRows::export_all(cfg)?;
     ModuleCalled::export_all(cfg)?;
     MachinesUnknownRuns::export_all(cfg)?;
     GatewaySyncAsk::export_all(cfg)?;
@@ -105,6 +106,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     RootRuns::export_all(cfg)?;
     NodesWriteFile::export_all(cfg)?;
     MachinesWrite::export_all(cfg)?;
+    MachinesRowsAsk::export_all(cfg)?;
     ModulesCall::export_all(cfg)?;
     SiteDraftWrite::export_all(cfg)?;
     SiteDraftHandoff::export_all(cfg)?;

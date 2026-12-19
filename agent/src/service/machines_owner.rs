@@ -2,9 +2,12 @@
 //! the switch says (`fleet.daedalus.machinesOwner`, decisions/exec/mirror.rs
 //! `converge`). `rust`: the first tick hands the family over from a snapshot
 //! of Postgres's `nodes`, and every tick after sends the registry's journal
-//! on to that table, now the passive copy. `node`: the way back, at the
-//! latest checkpoint, once; after it nothing is done. Unset: nothing at all,
-//! not even a read (the default, before the first handoff).
+//! on to that table, now the passive copy, unless replication was stopped
+//! (`DAEDALUS_MACHINES_PASSIVE=off`, wave 6.3.5: the journal then waits in
+//! the store, and Node reads the registry through `machines.rows`).
+//! `node`: the way back, at the latest checkpoint, once; after it nothing
+//! is done. Unset: nothing at all, not even a read (the default, before the
+//! first handoff).
 //!
 //! A handoff that fails half way leaves the family paused, neither side
 //! writing, and the next tick finishes it; the failure is logged once per
@@ -23,6 +26,8 @@ struct Config {
     want: Executor,
     store: PathBuf,
     psql: Psql,
+    /// Whether the Rust owner feeds the copy (`mirror::passive`, 6.3.5).
+    passive: bool,
 }
 
 impl Config {
@@ -43,6 +48,7 @@ impl Config {
             want,
             store: var("DAEDALUS_CONTROLLER_STORE")?.into(),
             psql: Psql::from_env()?,
+            passive: mirror::passive(),
         })
     }
 }
@@ -77,7 +83,11 @@ impl Drop for Held {
 }
 
 fn run(mut config: Config, stop: &AtomicBool) {
-    tracing::info!(want = ?config.want, "machines owner converging");
+    tracing::info!(
+        want = ?config.want,
+        passive = config.passive,
+        "machines owner converging"
+    );
     let mut last: Option<String> = None;
     let mut store: Option<Store> = None;
     let mut doubt: Option<String> = None;
@@ -106,10 +116,16 @@ fn run(mut config: Config, stop: &AtomicBool) {
                 store = Some(Store::open(&config.store)?);
             }
             let s = store.as_mut().expect("opened above");
-            let sent = mirror::converge(s, config.want, &mut config.psql)?;
+            let sent = mirror::converge(s, config.want, &mut config.psql, config.passive)?;
             #[cfg(target_os = "linux")]
             if config.want == Executor::Rust && s.has_enrollment_witness()? {
-                let mirrored = s.mirrored_join(refreshed)?;
+                // Stopped (6.3.5), Node reads the registry, not the copy:
+                // the journal's head says a join landed.
+                let mirrored = if config.passive {
+                    s.mirrored_join(refreshed)?
+                } else {
+                    s.journalled_join(refreshed)?
+                };
                 refresh(
                     &mut refreshed,
                     mirrored,

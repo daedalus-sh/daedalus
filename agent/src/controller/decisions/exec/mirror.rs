@@ -165,14 +165,38 @@ pub fn to_node<'a>(store: &mut Store, rust: Fence<'a>, sql: &mut dyn Sql) -> Res
     Ok(legacy)
 }
 
+/// Whether the Rust owner feeds the passive copy (wave 6.3.5). Only an
+/// explicit `DAEDALUS_MACHINES_PASSIVE=off` stops it (nix sets it with
+/// `fleet.daedalus.machinesPassive = false`, legal only at `rust`): the
+/// owner's tick, `machines.write` and a decision's flush then push
+/// nothing, the journal stays whole in the store, and Node reads the
+/// registry through `machines.rows`. A handoff back to Node pushes
+/// everything regardless, so the way back is the copy as it stood at the
+/// stop plus every change since, in order.
+pub fn passive() -> bool {
+    passive_from(std::env::var_os("DAEDALUS_MACHINES_PASSIVE").as_deref())
+}
+
+/// `passive`, from the variable's value: anything but `off` keeps it.
+pub fn passive_from(value: Option<&std::ffi::OsStr>) -> bool {
+    value != Some(std::ffi::OsStr::new("off"))
+}
+
 /// The recovery epoch the family is enrolled with on its first handoff.
 pub const EPOCH: &str = "machines-1";
 
 /// One tick of the owner the switch names: enroll the family, finish a
 /// handoff toward `want` from wherever a crash left one (a paused owner,
 /// with or without its checkpoint), or, once Rust owns it, send the
-/// journal on. Answers how many entries went to Postgres.
-pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<usize> {
+/// journal on unless `passive` is false (replication stopped, 6.3.5; a
+/// handoff still sends all of it). Answers how many entries went to
+/// Postgres.
+pub fn converge(
+    store: &mut Store,
+    want: Executor,
+    sql: &mut dyn Sql,
+    passive: bool,
+) -> Result<usize> {
     let Some(owner) = store.machines_owner()? else {
         if want == Executor::Legacy {
             return Ok(0);
@@ -183,7 +207,7 @@ pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<
             executor: Executor::Legacy,
             generation: 1,
         })?;
-        return converge(store, want, sql);
+        return converge(store, want, sql, passive);
     };
     let f = owner.fence();
     // A crash between a transfer and its resume: the checkpoint is handed.
@@ -195,6 +219,7 @@ pub fn converge(store: &mut Store, want: Executor, sql: &mut dyn Sql) -> Result<
     }
     if !owner.paused && owner.executor == want {
         return match want {
+            Executor::Rust if !passive => Ok(0),
             Executor::Rust => Ok(push(store, sql, 256)? + games::push(store, sql, 256)?),
             Executor::Legacy => Ok(0),
         };

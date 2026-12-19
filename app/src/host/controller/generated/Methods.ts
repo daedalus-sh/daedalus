@@ -24,6 +24,8 @@ import type { GatewaySyncAsk } from './GatewaySyncAsk'
 import type { GatewaySynced } from './GatewaySynced'
 import type { HelloOk } from './HelloOk'
 import type { HelloParams } from './HelloParams'
+import type { MachineRows } from './MachineRows'
+import type { MachinesRowsAsk } from './MachinesRowsAsk'
 import type { MachinesUnknownRuns } from './MachinesUnknownRuns'
 import type { MachinesWriteParams } from './MachinesWriteParams'
 import type { MachinesWritten } from './MachinesWritten'
@@ -115,6 +117,7 @@ export type Methods = {
   'enrollment.phone': [EnrollmentPhoneParams, PhoneDecision]
   'machines.write': [MachinesWriteParams, MachinesWritten]
   'machines.unknown': [null, MachinesUnknownRuns]
+  'machines.rows': [MachinesRowsAsk, MachineRows]
   'gateway.sync': [GatewaySyncAsk, GatewaySynced]
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]

@@ -83,6 +83,7 @@
 //! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
+//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`) the registry holds, each the image its passive copy is fed, so the app reads them here while Rust owns the machines (wave 6.3.5); `unavailable` otherwise | `controller` |
 //! | `gateway.sync` | `GatewaySynced`: the gateway sync while Rust owns the machines (wave 6.3.4, decisions/exec/gateway.rs) `{mode}`: `last` (the last run's summary), `request` (a run soon), `now` (the next run's summary, waiting up to five minutes); `unavailable` otherwise | `controller` |
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
@@ -252,7 +253,11 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
         door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?
     };
     // Node reads the copy straight after; the owner's loop catches up on
-    // what this could not push.
+    // what this could not push. With replication stopped (6.3.5) Node
+    // reads `machines.rows` instead, and the journal waits for the way back.
+    if !mirror::passive() {
+        return Ok(wire::MachinesWritten { value });
+    }
     match mirror::Psql::from_env() {
         Some(mut sql) => loop {
             match mirror::push(&mut store, &mut sql, 256) {
@@ -267,6 +272,52 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
         None => tracing::warn!("no psql for the machines: the nodes copy is behind a write"),
     }
     Ok(wire::MachinesWritten { value })
+}
+
+/// `machines.rows` (wave 6.3.5): one table's rows as the registry holds
+/// them, the images the passive copy is fed, so the app's reads come here
+/// instead of the copy once replication stops. Answered while Rust owns the
+/// machines, paused or not (nothing writes them in a pause); `unavailable`
+/// otherwise, and Node, whose switch says the controller owns them, then
+/// reads nothing rather than a copy of unknown age.
+fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError> {
+    use daedalus_store::{history::Table, ownership::Executor, Store};
+    use wire::MachineRowsTable as T;
+    let unavailable = |m: &str| ApiError::new(ErrorCode::Unavailable, m.to_owned());
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+        .ok_or_else(|| unavailable("the controller keeps no store"))?;
+    let failed =
+        |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`machines.rows`: {e:#}"));
+    let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
+    if !store
+        .machines_owner()
+        .map_err(failed)?
+        .is_some_and(|o| o.executor == Executor::Rust)
+    {
+        return Err(unavailable("Rust does not own the machines now"));
+    }
+    let rows = match p.table {
+        T::Nodes => store
+            .machines()
+            .map_err(failed)?
+            .into_iter()
+            .map(serde_json::Value::Object)
+            .collect(),
+        T::Runners | T::RunnerJobs => {
+            let table = if p.table == T::Runners {
+                Table::Runners
+            } else {
+                Table::RunnerJobs
+            };
+            store
+                .game_images(table)
+                .map_err(failed)?
+                .iter()
+                .map(|text| serde_json::from_str(text).map_err(|e| failed(e.into())))
+                .collect::<Result<_, _>>()?
+        }
+    };
+    Ok(wire::MachineRows { rows })
 }
 
 /// `gateway.sync` (wave 6.3.4): the app's gateway sync, forwarded here
@@ -677,6 +728,10 @@ impl Api {
             R::MachinesUnknown => {
                 self.has(Capability::Controller)?;
                 to_value(&machines_unknown()?)
+            }
+            R::MachinesRows(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&machines_rows(p)?)
             }
             R::GatewaySync(p) => {
                 self.has(Capability::Controller)?;

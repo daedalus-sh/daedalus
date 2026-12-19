@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { db } from '../../host/db'
+import { machinesAtController } from '../../host/machines-door'
+import { controllerRows } from '../../host/machines-rows'
 import { type RunnerJobStatus, runnerJobs, runners } from '../../host/schema'
 
 // The runners tables' rows (host/schema.ts says what each keeps;
@@ -7,6 +9,14 @@ import { type RunnerJobStatus, runnerJobs, runners } from '../../host/schema'
 
 export type RunnerJobRow = typeof runnerJobs.$inferSelect
 export type RunnerRow = typeof runners.$inferSelect
+
+// Once the controller owns the machines, the reads below come from its
+// registry (host/machines-rows.ts, wave 6.3.5): the tables here are its
+// copy, which may stand still. They are filtered and ordered as the SQL was.
+const atController = machinesAtController
+const jobsThere = (): Promise<RunnerJobRow[]> => controllerRows('runner_jobs', runnerJobs)
+const runnersThere = (): Promise<RunnerRow[]> => controllerRows('runners', runners)
+const time = (d: Date): number => d.getTime()
 
 /** How far a job has come: a delivery that arrives late never moves one back. */
 const RANK: Record<RunnerJobStatus, number> = { queued: 0, in_progress: 1, completed: 2 }
@@ -63,6 +73,11 @@ export async function setTrust(
 
 /** The queue, oldest first. */
 export async function queuedJobs(): Promise<RunnerJobRow[]> {
+  if (atController()) {
+    return (await jobsThere())
+      .filter((j) => j.status === 'queued')
+      .sort((a, b) => time(a.queuedAt) - time(b.queuedAt) || a.id - b.id)
+  }
   return db
     .select()
     .from(runnerJobs)
@@ -80,10 +95,14 @@ export async function dropStaleQueued(before: Date): Promise<number> {
 }
 
 export async function recentJobs(limit: number): Promise<RunnerJobRow[]> {
+  if (atController()) {
+    return (await jobsThere()).sort((a, b) => time(b.queuedAt) - time(a.queuedAt)).slice(0, limit)
+  }
   return db.select().from(runnerJobs).orderBy(desc(runnerJobs.queuedAt)).limit(limit)
 }
 
 export async function jobsSince(since: Date): Promise<RunnerJobRow[]> {
+  if (atController()) return (await jobsThere()).filter((j) => time(j.queuedAt) >= time(since))
   return db.select().from(runnerJobs).where(gte(runnerJobs.queuedAt, since))
 }
 
@@ -101,6 +120,11 @@ export async function insertRunner(
 
 /** The runners not yet ended, oldest first. */
 export async function liveRunners(): Promise<RunnerRow[]> {
+  if (atController()) {
+    return (await runnersThere())
+      .filter((r) => r.state === 'starting' || r.state === 'up')
+      .sort((a, b) => time(a.createdAt) - time(b.createdAt))
+  }
   return db
     .select()
     .from(runners)
@@ -109,6 +133,11 @@ export async function liveRunners(): Promise<RunnerRow[]> {
 }
 
 export async function recentRunners(limit: number): Promise<RunnerRow[]> {
+  if (atController()) {
+    return (await runnersThere())
+      .sort((a, b) => time(b.createdAt) - time(a.createdAt))
+      .slice(0, limit)
+  }
   return db.select().from(runners).orderBy(desc(runners.createdAt)).limit(limit)
 }
 

@@ -5,6 +5,7 @@ import type { PairStore, TicketRow } from '../../host/pair'
 import { nodePairTickets, nodes, nodeTunnels } from '../../host/schema'
 import { enrollStore } from './enroll'
 import { legacy } from './enrollment-handoff'
+import { nodeById } from './nodes'
 
 // The database under a phone's pairing (host/pair.ts): the tickets, and the
 // node, tunnel and token rows a redeem writes.
@@ -27,7 +28,10 @@ export const pairStore: PairStore = {
   deleteTunnel: enrollStore.deleteTunnel,
 
   osOf: async (id) => {
-    const [n] = await db.select({ os: nodes.os }).from(nodes).where(eq(nodes.id, id)).limit(1)
+    // The controller's registry once it owns the machines (wave 6.3.5).
+    const [n] = machinesAtController()
+      ? [await nodeById(id)]
+      : await db.select({ os: nodes.os }).from(nodes).where(eq(nodes.id, id)).limit(1)
     return n?.os ?? null
   },
 

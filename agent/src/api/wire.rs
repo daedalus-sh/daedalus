@@ -95,6 +95,9 @@ api_methods! {
     "machines.write" => MachinesWrite(MachinesWrite): MachinesWritten,
     /// The machines' runs that may or may not have run (wave 6.3.4).
     "machines.unknown" => MachinesUnknown: MachinesUnknownRuns,
+    /// The registry's rows of one machines table, as the copy in
+    /// Postgres holds them (wave 6.3.5).
+    "machines.rows" => MachinesRows(MachinesRowsAsk): MachineRows,
     /// The gateway sync, run here once Rust owns the machines (wave 6.3.4).
     "gateway.sync" => GatewaySync(GatewaySyncAsk): GatewaySynced,
     /// The site draft and who owns it (wave 6.5.3).
@@ -969,6 +972,37 @@ pub struct MachinesWrite {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MachinesUnknownRuns {
     pub runs: Vec<MachineUnknownRun>,
+}
+
+/// The tables `machines.rows` reads: the registry (`nodes`) and the
+/// runner pass's two (wave 6.3.5).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MachineRowsTable {
+    Nodes,
+    Runners,
+    RunnerJobs,
+}
+
+/// `machines.rows`: one table's rows.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesRowsAsk {
+    pub table: MachineRowsTable,
+}
+
+/// Every row of the table the controller's store holds, each the image
+/// the passive copy was fed (`to_jsonb(row)`: Postgres column names,
+/// timestamps as text), in no particular order. Refused unless Rust owns
+/// the machines; paused in a handoff it still answers, since nothing then
+/// writes them.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MachineRows {
+    #[cfg_attr(test, ts(type = "Array<Record<string, unknown>>"))]
+    pub rows: Vec<serde_json::Value>,
 }
 
 /// One run that may or may not have run: who asked, for what, on which
@@ -2076,6 +2110,14 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                     step: Some(r#"{"method":"nodes.command","step":"forward"}"#.into()),
                     since: "2026-12-18T10:00:00.000000+00:00".into(),
                 }],
+            }),
+        ),
+        (
+            "machines.rows",
+            v(&MachineRows {
+                rows: vec![
+                    serde_json::json!({"name": "box-1", "node_id": "0123456789abcdef", "state": "up", "created_at": "2026-12-18T10:00:00.000000+00:00"}),
+                ],
             }),
         ),
         ("enrollment.device", v(&DeviceDecision { id: None })),

@@ -10,7 +10,9 @@
 //! decisions/exec.rs. Its effects: the controller's own API for a forwarded
 //! verb and a pending key; everything else is handed back to Node
 //! (`/api/controller/machine-step`, host/machine-steps.ts), after the
-//! registry's journal reached the `nodes` copy, since those steps read it.
+//! registry's journal reached the `nodes` copy, since those steps read it;
+//! with replication stopped (6.3.5) they read the registry through
+//! `machines.rows` instead, and nothing is flushed.
 //!
 //! While the family is Node's, or paused in a handoff, every one of these
 //! fails as the empty 500, as a request to an operation nobody serves.
@@ -681,8 +683,12 @@ struct Live {
 }
 
 impl Live {
-    /// The journal into `nodes` before Node reads it.
+    /// The journal into `nodes` before Node reads it; nothing once
+    /// replication stopped (6.3.5), when Node reads the registry itself.
     fn flush(&mut self) -> Result<()> {
+        if !mirror::passive() {
+            return Ok(());
+        }
         let mut store = Store::open(&self.store)?;
         while mirror::push(&mut store, &mut self.sql, 256)? > 0 {}
         Ok(())

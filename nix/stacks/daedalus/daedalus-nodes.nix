@@ -148,6 +148,9 @@ let
   machinesOwner = config.fleet.daedalus.machinesOwner;
   machinesRust = machinesOwner == "rust";
   machinesHanded = machinesOwner != null;
+  # Whether the controller still feeds `nodes` and the game tables (wave
+  # 6.3.5, the option below).
+  machinesPassive = config.fleet.daedalus.machinesPassive;
   machinesRole = "daedalus_machines";
   machinesDir = "${config.fleet.machineState}/controller-machines";
   machinesPassFile = "${machinesDir}/pgpass";
@@ -203,6 +206,25 @@ in
       it did. Needs `nodesWriter = "core"` at `rust`. Run the wave's
       preflight (runner queue empty, no install running) before either
       move. `node_tokens` and `node_tunnels` stay the app's until 6.4.3.
+    '';
+  };
+
+  options.fleet.daedalus.machinesPassive = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Whether the controller keeps feeding the passive copy while it owns
+      the machines (Daedalus 1.0 wave 6.3.5). `true` (the default): its
+      journal goes on into `nodes`, the game tables and the runner tables, as
+      since 6.3.4. `false`: replication stops. The journal stays whole in the
+      controller's store and the app reads the machines' rows from the
+      controller (`machines.rows`), never from the frozen copy. Legal only at
+      `machinesOwner = "rust"`. The way back is `true` first: the copy
+      catches up on every change since the stop, in order, and only then may
+      the owner go back to `node`. The writer role stays either way, since
+      the controller reads the app's `node_tunnels` with it and the way back
+      needs it; the history capture stays too, since it carries the app's
+      `providers.box` setting to the controller.
     '';
   };
 
@@ -262,6 +284,10 @@ in
             message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.nodesWriter = \"core\": an Apply must not render nodes.json from the passive copy.";
           }
           {
+            assertion = !machinesPassive -> machinesRust;
+            message = "fleet.daedalus.machinesPassive = false needs fleet.daedalus.machinesOwner = \"rust\": only the controller's copy can stop, and the way back to node needs it on.";
+          }
+          {
             assertion = machinesRust -> mirror;
             message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.historyMirror.enable: the controller hands the game tables over from its copy of them.";
           }
@@ -311,6 +337,7 @@ in
           after = [ "daedalus-machines-writer.service" ];
           environment = {
             DAEDALUS_MACHINES_OWNER = machinesOwner;
+            DAEDALUS_MACHINES_PASSIVE = lib.mkIf (!machinesPassive) "off";
             DAEDALUS_GATEWAY_URL = lib.mkIf (
               config.fleet.daedalus.gatewayUrl != null
             ) config.fleet.daedalus.gatewayUrl;
