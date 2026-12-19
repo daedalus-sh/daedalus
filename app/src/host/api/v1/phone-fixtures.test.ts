@@ -1,0 +1,314 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runOnControllerSocket } from '../../../core/bridge'
+import type { Ctx } from '../../../core/ctx'
+import type { NodeIdentity } from '../../node-tokens'
+import { type ApiDeps, handleApiV1, matchRoute, ROUTES, TARGETS, targetOf } from './handle'
+
+// The phone routes the controller answers (wave 6.9.6, agent
+// src/service/web/phone.rs) against this handler: each case in the shared
+// fixtures runs here with the same values its shared operations answer, and
+// its status and bytes must be the fixture's, which the Rust adapter's test
+// holds too. The door's own refusals (a revoked token, a bad query, a header
+// anywhere but the controller's socket) are this side's alone: the
+// controller passes them through as sent.
+
+type Case = {
+  name: string
+  method: 'GET' | 'POST'
+  path: string
+  query: string
+  body?: unknown
+  sources: {
+    tools?: Record<string, unknown>
+    ops?: Record<string, unknown>
+    pending?: unknown
+    queue?: unknown
+    moving?: string
+    hostname?: string
+    engineRev?: string | null
+  }
+  writes?: number
+  expect: { status: number; body: unknown }
+}
+type Fixtures = {
+  node: { id: string; name: string; os: string }
+  machines: { node: { id: string; name: string; os: string; state: string } }[]
+  cases: Case[]
+}
+
+function enginePath(path: string): string {
+  const found = [
+    fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)),
+    `/engine/${path}`,
+  ].find((p) => existsSync(p))
+  if (found === undefined) throw new Error(`missing ${path}`)
+  return found
+}
+const FX = JSON.parse(
+  readFileSync(enginePath('agent/src/service/web/phone/fixtures.json'), 'utf8'),
+) as Fixtures
+const PHONE = JSON.parse(
+  readFileSync(enginePath('agent/controller-core/catalog/phone.json'), 'utf8'),
+) as [string, string, string, string][]
+
+const h = vi.hoisted(() => ({
+  sources: {} as Case['sources'],
+  machines: [] as Fixtures['machines'],
+  writes: 0,
+  touched: 0,
+}))
+
+/** A source value, or the reader's failure the fixture names. */
+function value(kind: 'tools' | 'ops', name: string): unknown {
+  h.touched++
+  const table = h.sources[kind] ?? {}
+  if (!Object.hasOwn(table, name)) throw new Error(`the case has no ${kind} ${name}`)
+  const v = table[name] as { $throw?: string } | null
+  if (v !== null && typeof v === 'object' && typeof v.$throw === 'string') throw new Error(v.$throw)
+  return v
+}
+
+vi.mock('../../mcp/ops', () => ({
+  recentAlerts: async () => value('tools', 'alerts.recent'),
+  updateStatus: async () => value('tools', 'updates.status'),
+  changelog: async () => value('tools', 'updates.changelog'),
+  pendingUpdates: async () => {
+    h.touched++
+    return h.sources.pending
+  },
+}))
+vi.mock('../../../core/update-queue', () => ({
+  readQueue: async () => {
+    h.touched++
+    if (h.sources.moving !== undefined) throw new Error(h.sources.moving)
+    return h.sources.queue
+  },
+}))
+vi.mock('../../../lib/apps/list', () => ({
+  loadAppList: async () => value('tools', 'apps.list'),
+}))
+vi.mock('../../contract/domains/site', () => ({
+  siteIdentity: async () => {
+    h.touched++
+    return { available: true, stale: false, data: { hostname: h.sources.hostname ?? '' } }
+  },
+}))
+vi.mock('../../contract/domains/repo', () => ({
+  repoFacts: async () => {
+    h.touched++
+    const rev = h.sources.engineRev ?? null
+    return rev === null
+      ? { available: false, stale: false, data: null }
+      : { available: true, stale: false, data: { engine: { rev } } }
+  },
+}))
+vi.mock('../../../lib/repo/nodes', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  nodeById: async (id: string) => {
+    h.touched++
+    return h.machines.find((m) => m.node.id === id)?.node
+  },
+}))
+vi.mock('../../apply-flow', () => ({
+  discardChanges: async () => {
+    h.writes++
+    return value('ops', 'apply.discard')
+  },
+}))
+
+/** The controller the routes call, answering from the case's operations. */
+const ctx = {
+  controller: {
+    call: async (method: string) => {
+      const op: Record<string, string> = {
+        'actions.get': 'claude.action',
+        'nodes.command': 'machine.command',
+        'claude.restart': 'claude.restart',
+        'claude.session': 'claude.session',
+        'nodes.claude_session': 'claude.session',
+      }
+      const name = op[method]
+      if (name === undefined) throw new Error(`the test's controller was called: ${method}`)
+      if (method !== 'actions.get') h.writes++
+      return value('ops', name)
+    },
+  },
+} as unknown as Ctx
+
+const NODE: NodeIdentity = { ...FX.node, state: 'approved' }
+const TOKEN = `dnode_${'t'.repeat(43)}`
+const NONCE = '0123456789abcdef0123456789abcdef'
+
+function deps(identity: NodeIdentity | null = NODE): ApiDeps {
+  return {
+    identify: async (t) => (t === TOKEN ? identity : null),
+    stamp: () => undefined,
+    ctx: async () => ctx,
+  }
+}
+
+function req(c: Case, headers: Record<string, string> = {}, token: string = TOKEN): Request {
+  return new Request(
+    `https://daedalus-app.example.org${c.path}${c.query === '' ? '' : `?${c.query}`}`,
+    {
+      method: c.method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(c.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
+      ...(c.body === undefined ? {} : { body: JSON.stringify(c.body) }),
+    },
+  )
+}
+
+/** The operation the controller would plan for this case. */
+function planned(c: Case): string {
+  const m = matchRoute(c.method, c.path.slice('/api/v1'.length))
+  if (m === null) throw new Error(`${c.name}: no route`)
+  const op = targetOf(m.route, c.body ?? {})
+  if (op === undefined) throw new Error(`${c.name}: no operation`)
+  return op
+}
+
+const nodeHeader = encodeURIComponent(JSON.stringify(FX.node))
+
+beforeEach(() => {
+  h.writes = 0
+  h.touched = 0
+  h.machines = FX.machines
+  vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+describe.each(FX.cases)('$name', (c) => {
+  beforeEach(() => {
+    h.sources = c.sources
+  })
+
+  it('answers as the fixture says', async () => {
+    const r = await handleApiV1(req(c), deps())
+    expect(r.status).toBe(c.expect.status)
+    expect(await r.text()).toBe(JSON.stringify(c.expect.body))
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    expect(r.headers.get('x-controller-phone-node')).toBeNull()
+    expect(h.writes).toBe(c.writes ?? 0)
+  })
+
+  it('at both, names the node beside the same reply', async () => {
+    const r = await runOnControllerSocket(() =>
+      handleApiV1(req(c, { 'x-controller-phone-operation': planned(c) }), deps()),
+    )
+    expect(r.status).toBe(c.expect.status)
+    expect(await r.text()).toBe(JSON.stringify(c.expect.body))
+    if (r.status === 200) expect(r.headers.get('x-controller-phone-node')).toBe(nodeHeader)
+  })
+
+  it('at rust, grants without running anything', async () => {
+    const r = await runOnControllerSocket(() =>
+      handleApiV1(
+        req(c, {
+          'x-controller-phone-operation': planned(c),
+          'x-controller-authorize-only': NONCE,
+        }),
+        deps(),
+      ),
+    )
+    expect(r.status).toBe(204)
+    expect(await r.text()).toBe('')
+    expect(r.headers.get('x-controller-authorize-only')).toBe(NONCE)
+    expect(r.headers.get('x-controller-phone-node')).toBe(nodeHeader)
+    const actor = r.headers.get('x-controller-actor')
+    expect(actor !== null).toBe(c.method === 'POST')
+    expect(h.touched + h.writes).toBe(0)
+  })
+
+  it('refuses a revoked token before any grant', async () => {
+    const r = await runOnControllerSocket(() =>
+      handleApiV1(
+        req(c, {
+          'x-controller-phone-operation': planned(c),
+          'x-controller-authorize-only': NONCE,
+        }),
+        deps(null),
+      ),
+    )
+    expect(r.status).toBe(401)
+    expect(r.headers.get('www-authenticate')).toBe('Bearer realm="daedalus"')
+    expect(await r.text()).toBe(
+      JSON.stringify({ error: { code: 'unauthorized', message: 'bad or missing node token' } }),
+    )
+    expect(r.headers.get('x-controller-authorize-only')).toBeNull()
+    expect(h.touched + h.writes).toBe(0)
+  })
+})
+
+describe('the controller’s headers', () => {
+  const me = FX.cases.find((c) => c.path === '/api/v1/me') as Case
+  const discard = FX.cases.find((c) => c.path === '/api/v1/apply/discard') as Case
+
+  it('are refused off the controller’s socket', async () => {
+    const variants: Record<string, string>[] = [
+      { 'x-controller-phone-operation': 'identity.me' },
+      { 'x-controller-phone-operation': 'identity.me', 'x-controller-authorize-only': NONCE },
+      { 'x-controller-authorize-only': NONCE },
+    ]
+    for (const headers of variants) {
+      h.sources = me.sources
+      const r = await handleApiV1(req(me, headers), deps())
+      expect(r.status).toBe(400)
+      expect(r.headers.get('x-controller-phone-node')).toBeNull()
+    }
+    expect(h.touched).toBe(0)
+  })
+
+  it('must name the operation this request selects, and a nonce of the right shape', async () => {
+    for (const [c, headers] of [
+      [me, { 'x-controller-phone-operation': 'apps.list' }],
+      [me, { 'x-controller-authorize-only': NONCE }],
+      [me, { 'x-controller-phone-operation': 'identity.me', 'x-controller-authorize-only': 'x' }],
+      [discard, { 'x-controller-phone-operation': 'apply', 'x-controller-authorize-only': NONCE }],
+    ] as const) {
+      h.sources = c.sources
+      const r = await runOnControllerSocket(() => handleApiV1(req(c, headers), deps()))
+      expect(r.status).toBe(400)
+      expect(await r.text()).toBe(
+        JSON.stringify({ error: { code: 'bad_request', message: 'bad request' } }),
+      )
+    }
+    expect(h.touched + h.writes).toBe(0)
+  })
+
+  it('never outrun the door’s own checks', async () => {
+    const alerts = FX.cases.find((c) => c.path === '/api/v1/alerts') as Case
+    const r = await runOnControllerSocket(() =>
+      handleApiV1(
+        req(
+          { ...alerts, query: 'hours=500' },
+          { 'x-controller-phone-operation': 'alerts.recent', 'x-controller-authorize-only': NONCE },
+        ),
+        deps(),
+      ),
+    )
+    expect(r.status).toBe(400)
+    expect(r.headers.get('x-controller-authorize-only')).toBeNull()
+  })
+})
+
+it('names each route’s catalog operation', () => {
+  expect(PHONE.length).toBe(ROUTES.length)
+  for (const [method, path, ops] of PHONE) {
+    const r = ROUTES.find((x) => x.method === method && `/api/v1${x.path}` === path)
+    expect(r, path).toBeDefined()
+    if (r === undefined) continue
+    if (ops.includes(' / ')) {
+      expect(r.operation, path).toBeDefined()
+      expect(TARGETS[`${method} ${r.path}`]).toBeUndefined()
+    } else {
+      expect(TARGETS[`${method} ${r.path}`], path).toBe(ops)
+    }
+  }
+  expect(Object.keys(TARGETS).length).toBe(PHONE.filter(([, , o]) => !o.includes(' / ')).length)
+})

@@ -43,6 +43,10 @@ pub const COMPARED_INPUTS: &str = include_str!("../catalog/compared-inputs.json"
 /// and performs nothing (`src/service/web/deploy/writes.rs` `WRITES`, which a
 /// test holds equal to this file). Every other write is refused at `both`.
 pub const PLANNED_WRITES: &str = include_str!("../catalog/planned-writes.json");
+/// The phone routes' operations the controller can serve, as their dispatch
+/// rows `phone.<operation>` (`src/service/web/phone.rs` `HANDLED`, which a
+/// test holds equal to this file); the evaluation checks the table against it.
+pub const RUST_PHONE: &str = include_str!("../catalog/rust-phone.json");
 /// Whether `id` is a write that only plans beside the app's, so may run at
 /// `both`.
 pub fn planned_write(id: &str) -> bool {
@@ -311,7 +315,31 @@ impl Catalog {
             .ok_or("no browser operations")?;
         let mut owners = Vec::new();
         let mut tools = Vec::new();
+        let mut phones = Vec::new();
         for (id, dispatch) in table {
+            if let Some(operation) = id.strip_prefix("phone.") {
+                let endpoints = self.phone_routes(operation);
+                if endpoints.is_empty() {
+                    return Err(format!("unknown phone operation {operation}"));
+                }
+                let owner = match dispatch {
+                    Dispatch::Node => continue,
+                    Dispatch::Rust => Owner::Rust,
+                    Dispatch::Both => Owner::Compare,
+                };
+                if !has_handler(id) {
+                    return Err(format!("no Rust handler for {id}"));
+                }
+                if owner == Owner::Compare
+                    && endpoints
+                        .iter()
+                        .any(|e| self.rows[e][operation].mode != Mode::Read)
+                {
+                    return Err(format!("write {id} cannot run beside the app"));
+                }
+                phones.extend(endpoints.into_iter().map(|e| (e, operation, owner)));
+                continue;
+            }
             if let Some(tool) = id.strip_prefix("mcp.") {
                 let (endpoint, adapter) = self
                     .mcp_tool(tool)
@@ -361,7 +389,35 @@ impl Catalog {
                 adapter.owner = owner;
             }
         }
+        for (endpoint, operation, owner) in phones {
+            self.rows
+                .get_mut(&endpoint)
+                .unwrap()
+                .get_mut(operation)
+                .unwrap()
+                .owner = owner;
+        }
         Ok(())
+    }
+    /// The phone routes that run `operation` (one per operation today; its
+    /// dispatch row is `phone.<operation>`, apart from the browser operation
+    /// and the MCP tool of the same name, because each door answers in its
+    /// own shape and moves on its own).
+    pub fn phone_routes(&self, operation: &str) -> Vec<Endpoint> {
+        self.rows
+            .iter()
+            .filter(|(e, rows)| matches!(e, Endpoint::Phone { .. }) && rows.contains_key(operation))
+            .map(|(e, _)| e.clone())
+            .collect()
+    }
+    /// Who serves `operation` on the phone route `method route`; None when
+    /// the route does not run it.
+    pub fn phone_owner(&self, method: &str, route: &str, operation: &str) -> Option<Owner> {
+        let endpoint = Endpoint::Phone {
+            method: method.into(),
+            route: route.into(),
+        };
+        self.lookup(&endpoint, operation).map(|a| a.owner)
     }
     /// The endpoint and adapter of the MCP tool `tool` (tool names are unique
     /// across the three endpoints). Its dispatch row is `mcp.<tool>`, apart
@@ -517,6 +573,75 @@ mod tests {
                 .owner,
             Owner::Legacy
         );
+    }
+    #[test]
+    fn a_phone_route_moves_by_its_operation_s_row() {
+        let handled = |id: &str| matches!(id, "phone.alerts.recent" | "phone.machine.command");
+        let table = |raw: &str| parse_dispatch(raw).unwrap();
+        for (raw, error) in [
+            (
+                r#"{"phone.overview":"rust"}"#,
+                "no Rust handler for phone.overview",
+            ),
+            (
+                r#"{"phone.machine.command":"both"}"#,
+                "write phone.machine.command cannot run beside the app",
+            ),
+            (
+                r#"{"phone.no.such":"rust"}"#,
+                "unknown phone operation no.such",
+            ),
+        ] {
+            let mut catalog = Catalog::load().unwrap();
+            assert_eq!(catalog.assign(&table(raw), handled).unwrap_err(), error);
+        }
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(
+                &table(r#"{"phone.alerts.recent":"both","phone.machine.command":"rust"}"#),
+                handled,
+            )
+            .unwrap();
+        assert_eq!(
+            catalog.phone_owner("GET", "/api/v1/alerts", "alerts.recent"),
+            Some(Owner::Compare)
+        );
+        assert_eq!(
+            catalog.phone_owner("POST", "/api/v1/machines/:id/command", "machine.command"),
+            Some(Owner::Rust)
+        );
+        assert_eq!(
+            catalog.phone_owner("GET", "/api/v1/alerts", "apps.list"),
+            None
+        );
+        // The browser operation and the MCP tool of the same name keep theirs:
+        // a phone row grants nothing on another door.
+        assert_eq!(
+            catalog
+                .lookup(&Endpoint::Browser, "machine.command")
+                .unwrap()
+                .owner,
+            Owner::Legacy
+        );
+        assert_eq!(
+            catalog.mcp_tool("alerts.recent").unwrap().1.owner,
+            Owner::Legacy
+        );
+        // A multiplexed route moves one body variant at a time.
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(&table(r#"{"phone.updates.queue_clear":"rust"}"#), |_| true)
+            .unwrap();
+        let queue = |op| catalog.phone_owner("POST", "/api/v1/updates/queue", op);
+        assert_eq!(queue("updates.queue_clear"), Some(Owner::Rust));
+        assert_eq!(queue("updates.queue_add"), Some(Owner::Legacy));
+        // Every phone row the engine can serve names a phone operation.
+        let rows: Vec<String> = serde_json::from_str(RUST_PHONE).unwrap();
+        let loaded = Catalog::load().unwrap();
+        for id in &rows {
+            let op = id.strip_prefix("phone.").unwrap();
+            assert_eq!(loaded.phone_routes(op).len(), 1, "{id}");
+        }
     }
     /// A write that only plans (catalog/planned-writes.json) runs beside the
     /// app; the evaluation and this parse agree.

@@ -32,6 +32,8 @@ mod digest;
 mod league;
 mod ops;
 mod pending;
+/// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
+pub(super) use pending::for_phone;
 mod pictures;
 mod status;
 mod tools;

@@ -1,0 +1,13 @@
+[
+  "phone.alerts.recent",
+  "phone.apply.discard",
+  "phone.apps.list",
+  "phone.claude.action",
+  "phone.claude.restart",
+  "phone.claude.session",
+  "phone.identity.me",
+  "phone.machine.command",
+  "phone.updates.changelog",
+  "phone.updates.pending",
+  "phone.updates.status"
+]

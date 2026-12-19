@@ -96,6 +96,30 @@ async fn system(ctx: &Context) -> OJson {
     nixos(None)
 }
 
+/// The phone's `/api/v1/updates` (wave 6.9.6, `web/phone.rs`): this
+/// projection and the queue it was made from, read once, with no
+/// observation kept (only the dedicated tool keeps one). Err(sentence) while
+/// the queue moves between owners, the tool's refusal in its own words.
+pub(in crate::service::web) async fn for_phone(
+    ctx: &Context,
+) -> Result<Result<(J, J), String>, OpError> {
+    let queue = match updates::entries(ctx).await? {
+        Ok(queue) => queue,
+        Err(why) => {
+            let refusal = updates::moving(why);
+            return Ok(Err(refusal
+                .content
+                .into_iter()
+                .find_map(|c| match c {
+                    super::Content::Text(t) => Some(t),
+                    _ => None,
+                })
+                .unwrap_or_default()));
+        }
+    };
+    Ok(Ok((projection(ctx, queue.clone()).await?, queue)))
+}
+
 pub(super) async fn pending(ctx: &Context) -> Result<J, OpError> {
     let queue = updates::entries(ctx).await?.map_err(|_| OpError::Failed)?;
     projection(ctx, queue).await

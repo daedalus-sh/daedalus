@@ -1,0 +1,964 @@
+//! The native app's API, `/api/v1/*` (wave 6.9.6): the phone adapter over
+//! the shared operations, in the app's own words (`app/src/host/api/v1/
+//! handle.ts` and `views.ts`; the contract is `ios/docs/api.md`).
+//!
+//! The paths, the payloads, the status codes and the token's scope stay as
+//! they are: the app still checks the node token (or a paired device's
+//! credential, which only Rust authorizes), still validates the query and
+//! the body strictly, still writes the `[audit]` line of a write, and the
+//! controller then answers in the same shape. Each route's operation moves
+//! by its own row `phone.<operation>` in `site/dispatch.json`, apart from
+//! the browser operation and the MCP tool of the same name: a phone row
+//! grants nothing on another door, and no browser or MCP grant follows from
+//! a phone token.
+//!
+//! - `rust`: the request goes to the app authorize-only (the header names
+//!   the operation this side planned). Only a 204 echoing the nonce once,
+//!   naming the node (and, on a write, the actor), lets the controller run
+//!   the operation; any refusal is the app's, passed through as sent.
+//! - `both` (reads only): the app answers as it always does and names the
+//!   node in its reply; the controller computes its own reply off the
+//!   request's path and logs one verdict, never a value.
+//!
+//! The in-app tunnel and the machine reports never cross this adapter: the
+//! phone's WireGuard peer and its `machine.report` are the node link's.
+use super::reports::{self, J};
+use super::*;
+use serde_json::{json, Value};
+use std::{future::Future, pin::Pin};
+
+/// The operation the controller planned, sent to the app with the request.
+pub(super) const OPERATION: &str = "x-controller-phone-operation";
+/// The node the app let in: `encodeURIComponent(JSON.stringify({id,name,os}))`.
+pub(super) const NODE: &str = "x-controller-phone-node";
+const PREFIX: &str = "/api/v1";
+/// handle.ts `MAX_BODY_BYTES`: a larger body is the app's 413, never read here.
+const MAX_BODY: usize = 16 * 1024;
+
+/// `catalog/phone.json`, as handle.ts matches it: method, route under the
+/// prefix, the operations its body selects among (a test holds them equal).
+const ROUTES: &[(&str, &str, &[&str])] = &[
+    ("GET", "/me", &["identity.me"]),
+    ("GET", "/overview", &["overview"]),
+    ("GET", "/alerts", &["alerts.recent"]),
+    ("GET", "/errors", &["errors.summary"]),
+    ("GET", "/logs", &["logs.search"]),
+    ("GET", "/updates", &["updates.pending"]),
+    ("GET", "/updates/status", &["updates.status"]),
+    ("GET", "/updates/changelog", &["updates.changelog"]),
+    (
+        "POST",
+        "/updates/queue",
+        &[
+            "updates.queue_add",
+            "updates.queue_remove",
+            "updates.queue_clear",
+        ],
+    ),
+    (
+        "POST",
+        "/updates/run",
+        &["updates.queue_run", "image.update"],
+    ),
+    ("POST", "/updates/engine", &["engine.update"]),
+    ("POST", "/updates/claude-code", &["claude_code.update"]),
+    ("GET", "/apply", &["apply.preview"]),
+    ("POST", "/apply", &["apply"]),
+    ("POST", "/apply/discard", &["apply.discard"]),
+    ("GET", "/machines", &["machine.list"]),
+    ("GET", "/machines/:id", &["machine.detail"]),
+    ("POST", "/machines/:id/command", &["machine.command"]),
+    ("GET", "/claude", &["claude.state"]),
+    ("POST", "/claude/restart", &["claude.restart"]),
+    ("POST", "/claude/session", &["claude.session"]),
+    ("GET", "/claude/action", &["claude.action"]),
+    ("GET", "/apps", &["apps.list"]),
+];
+
+/// The operations this side answers (`catalog/rust-phone.json`, a test holds
+/// them equal). The others keep the app's route until their shared operation
+/// has a Rust owner: an Apply, the update runs and the queue's writes, and
+/// the composed views (overview, machines, a machine, Claude, Apply preview).
+/// `/logs` and `/errors` already read through the controller's private
+/// reader (`daily/diagnostics.rs`) on every owner.
+pub(super) const HANDLED: &[&str] = &[
+    "alerts.recent",
+    "apply.discard",
+    "apps.list",
+    "claude.action",
+    "claude.restart",
+    "claude.session",
+    "identity.me",
+    "machine.command",
+    "updates.changelog",
+    "updates.pending",
+    "updates.status",
+];
+
+/// Whether `phone.<operation>` has a handler here.
+pub(super) fn handler(operation: &str) -> bool {
+    HANDLED.contains(&operation)
+}
+
+/// A request the controller answers or compares.
+pub(super) struct Call {
+    pub(super) op: &'static str,
+    params: Vec<(String, String)>,
+    query: Vec<(String, String)>,
+    body: Value,
+}
+
+pub(super) enum Plan {
+    Legacy,
+    Rust(Call),
+    Compare(Call),
+}
+
+/// The route a method and path name, with its `:name` segments.
+fn matched(method: &str, path: &str) -> Option<(usize, Vec<(String, String)>)> {
+    let rest = path.strip_prefix(PREFIX).filter(|r| r.starts_with('/'))?;
+    let got: Vec<&str> = rest.split('/').collect();
+    ROUTES.iter().enumerate().find_map(|(i, (m, route, _))| {
+        if *m != method {
+            return None;
+        }
+        let want: Vec<&str> = route.split('/').collect();
+        if want.len() != got.len() {
+            return None;
+        }
+        let mut params = Vec::new();
+        for (w, g) in want.iter().zip(&got) {
+            match w.strip_prefix(':') {
+                Some(name) if !g.is_empty() => params.push((name.to_owned(), (*g).to_owned())),
+                Some(_) => return None,
+                None if w != g => return None,
+                None => {}
+            }
+        }
+        Some((i, params))
+    })
+}
+
+/// The operation a body selects on a multiplexed route, as handle.ts's
+/// `operation` does; None when the body is not one the app would accept.
+fn selected(ops: &'static [&'static str], body: &Value) -> Option<&'static str> {
+    match ops {
+        [one] => Some(one),
+        ["updates.queue_add", remove, clear] => {
+            let o = body.as_object()?;
+            Some(if o.contains_key("add") {
+                "updates.queue_add"
+            } else if o.contains_key("remove") {
+                remove
+            } else {
+                clear
+            })
+        }
+        ["updates.queue_run", image] => {
+            let o = body.as_object()?;
+            Some(if o.contains_key("targets") {
+                image
+            } else {
+                "updates.queue_run"
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether the request is the phone API's.
+pub(super) fn endpoint(method: &hyper::Method, path: &str) -> bool {
+    matches!(*method, hyper::Method::GET | hyper::Method::POST) && path.starts_with("/api/v1/")
+}
+
+/// Who serves this request. Anything this side cannot read the way the app
+/// does (an unknown route, a body the app will refuse) stays the app's.
+pub(super) fn plan(
+    catalog: &Catalog,
+    method: &hyper::Method,
+    path: &str,
+    query: Option<&str>,
+    body: &[u8],
+) -> Plan {
+    let Some((i, params)) = matched(method.as_str(), path) else {
+        return Plan::Legacy;
+    };
+    let (m, route, ops) = ROUTES[i];
+    let body = if m == "POST" {
+        if body.len() > MAX_BODY {
+            return Plan::Legacy;
+        }
+        if body.is_empty() {
+            json!({})
+        } else {
+            match std::str::from_utf8(body)
+                .ok()
+                .and_then(|t| serde_json::from_str(t).ok())
+            {
+                Some(v) => v,
+                None => return Plan::Legacy,
+            }
+        }
+    } else {
+        json!({})
+    };
+    let Some(op) = selected(ops, &body) else {
+        return Plan::Legacy;
+    };
+    let whole = format!("{PREFIX}{route}");
+    let owner = catalog.phone_owner(m, &whole, op);
+    let Some(query) = query_of(query.unwrap_or_default()) else {
+        return Plan::Legacy;
+    };
+    let call = Call {
+        op,
+        params,
+        query,
+        body,
+    };
+    match owner {
+        Some(Owner::Rust) if handler(op) => Plan::Rust(call),
+        Some(Owner::Compare) if handler(op) && m == "GET" => Plan::Compare(call),
+        _ => Plan::Legacy,
+    }
+}
+
+/// `URLSearchParams`: `+` is a space, `%XX` an octet; a malformed escape
+/// stays as written. None when a name repeats (the app's `bad_request`).
+fn query_of(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for pair in raw.split('&').filter(|p| !p.is_empty()) {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let (k, v) = (form_decoded(k), form_decoded(v));
+        if out.iter().any(|(n, _)| *n == k) {
+            return None;
+        }
+        out.push((k, v));
+    }
+    Some(out)
+}
+fn form_decoded(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < b.len() && hex(b[i + 1]).is_some() && hex(b[i + 2]).is_some() => {
+                out.push(hex(b[i + 1]).unwrap() * 16 + hex(b[i + 2]).unwrap());
+                i += 3;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+fn hex(c: u8) -> Option<u8> {
+    (c as char).to_digit(16).map(|d| d as u8)
+}
+/// `decodeURIComponent`, exactly; None if malformed.
+fn uri_decoded(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let (h, l) = (hex(*b.get(i + 1)?)?, hex(*b.get(i + 2)?)?);
+            out.push(h * 16 + l);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The node the app let in, as its route sees it (`NodeIdentity`).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Who {
+    id: String,
+    name: String,
+    os: String,
+}
+fn who(headers: &hyper::HeaderMap) -> Option<Who> {
+    if headers.get_all(NODE).iter().count() != 1 {
+        return None;
+    }
+    let raw = uri_decoded(headers.get(NODE)?.to_str().ok()?)?;
+    serde_json::from_str(&raw).ok()
+}
+
+// ── the envelope ────────────────────────────────────────────────────────────
+
+/// A refusal in the app's envelope (`ApiFail`).
+#[derive(Debug, PartialEq)]
+pub(super) struct Fail {
+    code: &'static str,
+    message: String,
+}
+impl Fail {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+    fn status(&self) -> StatusCode {
+        match self.code {
+            "unauthorized" => StatusCode::UNAUTHORIZED,
+            "not_found" => StatusCode::NOT_FOUND,
+            "bad_request" => StatusCode::BAD_REQUEST,
+            "refused" => StatusCode::CONFLICT,
+            "unavailable" => StatusCode::SERVICE_UNAVAILABLE,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+    /// A shared operation that could not produce its value. The app answers
+    /// a thrown error as `internal` with its message; the controller's
+    /// handlers keep theirs to the log, so the sentence is this one.
+    fn failed() -> Self {
+        Self::new("internal", "the controller could not answer this request")
+    }
+    /// A controller operation that failed. The app answers the controller's
+    /// own failures as `unavailable` (503, which the phone retries), or
+    /// `refused` for the codes that are an answer; the handlers keep their
+    /// code to the log, so this side answers `unavailable` with this sentence.
+    fn unanswered() -> Self {
+        Self::new(
+            "unavailable",
+            "the controller could not answer this request",
+        )
+    }
+}
+fn s(text: &str) -> J {
+    J::Str(text.encode_utf16().collect())
+}
+fn obj(fields: Vec<(&str, J)>) -> J {
+    J::Obj(
+        fields
+            .into_iter()
+            .map(|(k, v)| (k.encode_utf16().collect(), v))
+            .collect(),
+    )
+}
+fn get<'a>(v: &'a J, key: &str) -> Option<&'a J> {
+    let J::Obj(fields) = v else { return None };
+    let key: Vec<u16> = key.encode_utf16().collect();
+    fields.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+}
+fn text(v: Option<&J>) -> Option<String> {
+    match v {
+        Some(J::Str(u)) => String::from_utf16(u).ok(),
+        _ => None,
+    }
+}
+/// `{ a: v.a, … }` in this order; a member `v` lacks is `undefined`, which
+/// `JSON.stringify` leaves out.
+fn pick(v: &J, keys: &[(&str, &str)]) -> Vec<(String, J)> {
+    keys.iter()
+        .filter_map(|(to, from)| get(v, from).map(|x| ((*to).to_owned(), x.clone())))
+        .collect()
+}
+fn object(fields: Vec<(String, J)>) -> J {
+    J::Obj(
+        fields
+            .into_iter()
+            .map(|(k, v)| (k.encode_utf16().collect(), v))
+            .collect(),
+    )
+}
+
+/// The app's `HEADERS`.
+fn respond(status: StatusCode, body: String) -> Response<Body> {
+    let mut b = Response::builder()
+        .status(status)
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::CONTENT_LENGTH, body.len());
+    if status == StatusCode::UNAUTHORIZED {
+        b = b.header(header::WWW_AUTHENTICATE, "Bearer realm=\"daedalus\"");
+    }
+    b.body(full(body))
+        .unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR))
+}
+/// The body the app sends for this outcome: `JSON.stringify(value)`, or
+/// `{"error":{"code","message"}}`.
+fn body_of(outcome: &Result<J, Fail>) -> (StatusCode, String) {
+    match outcome {
+        Ok(v) => (StatusCode::OK, reports::stringify(Some(v))),
+        Err(f) => (
+            f.status(),
+            reports::stringify(Some(&obj(vec![(
+                "error",
+                obj(vec![("code", s(f.code)), ("message", s(&f.message))]),
+            )]))),
+        ),
+    }
+}
+
+// ── serving and comparing ───────────────────────────────────────────────────
+
+/// After an authorize-only request: the app's refusal passes through as
+/// sent; only a 204 echoing this nonce once and naming the node runs the
+/// operation, under the actor the app named for a write.
+pub(super) async fn serve<S: Source>(
+    src: &S,
+    nonce: &str,
+    call: Call,
+    mut response: Response<Body>,
+) -> Result<Response<Body>> {
+    let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1;
+    let echo = response.headers_mut().remove(AUTHORIZE_ONLY);
+    let node = who(response.headers());
+    response.headers_mut().remove(NODE);
+    let status = response.status();
+    if !status.is_success() && !status.is_informational() {
+        return Ok(response);
+    }
+    let (Some(node), true, true) = (
+        node,
+        status == StatusCode::NO_CONTENT && unique,
+        echo.is_some_and(|v| v == nonce),
+    ) else {
+        tracing::warn!(operation = call.op, %status, "phone authorize-only answer without its grant");
+        return Ok(refuse(StatusCode::BAD_GATEWAY));
+    };
+    let grant = machine_writes::Grant::of(response.headers(), nonce);
+    drop(response);
+    let outcome = machine_writes::GRANT
+        .scope(grant, answer(src, &call, &node))
+        .await;
+    let (status, body) = body_of(&outcome);
+    Ok(respond(status, body))
+}
+
+/// At `both`: the app's 200 goes to the phone unchanged (less the node it
+/// named for this side); the controller's own reply is computed after and
+/// compared byte for byte, one verdict logged.
+pub(super) async fn compare(
+    ctx: operations::Context,
+    call: Call,
+    mut response: Response<Body>,
+) -> Result<Response<Body>> {
+    let node = who(response.headers());
+    response.headers_mut().remove(NODE);
+    if response.status() != StatusCode::OK
+        || response.headers().contains_key(header::CONTENT_ENCODING)
+    {
+        return Ok(response);
+    }
+    let Some(node) = node else {
+        return Ok(response);
+    };
+    let (parts, body) = response.into_parts();
+    let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
+        return Ok(refuse(StatusCode::BAD_GATEWAY));
+    };
+    tokio::spawn(judge(ctx, call, node, legacy.clone()));
+    Ok(Response::from_parts(parts, full(legacy)))
+}
+/// The comparison itself, off the request, on the reply the app sent.
+fn judge(
+    ctx: operations::Context,
+    call: Call,
+    node: Who,
+    legacy: Bytes,
+) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    Box::pin(async move {
+        let id = format!("phone.{}", call.op);
+        let live = Live(&ctx);
+        let rust = timeout(Duration::from_secs(10), answer(&live, &call, &node)).await;
+        let verdict = match &rust {
+            Ok(outcome) => verdict(outcome, &legacy),
+            Err(_) => "rust-failed",
+        };
+        crate::service::comparisons::record(&id, verdict);
+        match (verdict, &rust) {
+            ("match", _) => tracing::info!(operation = %id, verdict, "dispatch comparison"),
+            ("mismatch", Ok(outcome)) => {
+                let (_, body) = body_of(outcome);
+                let at = operations::differences(body.as_bytes(), &legacy);
+                tracing::warn!(operation = %id, verdict, at = %at, "dispatch comparison");
+            }
+            _ => tracing::warn!(operation = %id, verdict, "dispatch comparison"),
+        }
+    })
+}
+/// A comparison's verdict: the controller's reply against the app's 200.
+fn verdict(outcome: &Result<J, Fail>, legacy: &[u8]) -> &'static str {
+    let (status, body) = body_of(outcome);
+    if status == StatusCode::OK && body.as_bytes() == legacy {
+        "match"
+    } else {
+        "mismatch"
+    }
+}
+
+// ── the sources ─────────────────────────────────────────────────────────────
+
+type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+/// `pendingUpdates` and the queue, or the sentence a moving queue answers.
+type Pending = Result<Result<(J, J), String>, Fail>;
+
+/// What a route reads: the shared operations, as the browser handler and
+/// the MCP tool of the same name answer them. The fixture tests feed the
+/// same values to the app's handler and to this one.
+pub(super) trait Source: Sync {
+    /// An MCP tool's value (the same reader the tool answers from). A tool's
+    /// refusal is the app's thrown error: `internal`, in its words.
+    fn tool<'a>(&'a self, name: &'a str, args: J) -> Fut<'a, Result<J, Fail>>;
+    /// A browser operation's value (its Rust handler, as the page reads it).
+    fn op<'a>(&'a self, id: &'a str, input: Value) -> Fut<'a, Result<J, Fail>>;
+    /// `pendingUpdates` and the queue, keeping no observation; `Err` is the
+    /// sentence a moving queue answers with.
+    fn pending(&self) -> Fut<'_, Pending>;
+    /// `export/site.json`'s hostname, empty without one.
+    fn hostname(&self) -> Fut<'_, String>;
+    /// `repoFacts()`'s engine rev.
+    fn engine_rev(&self) -> Option<String>;
+}
+
+/// The controller's own readers.
+pub(super) struct Live<'a>(pub(super) &'a operations::Context);
+
+impl Source for Live<'_> {
+    fn tool<'a>(&'a self, name: &'a str, args: J) -> Fut<'a, Result<J, Fail>> {
+        Box::pin(async move {
+            let run = super::mcp::handler(name).ok_or_else(Fail::failed)?;
+            let out = run(self.0, args, false).await.map_err(|_| Fail::failed())?;
+            let text = out
+                .content
+                .iter()
+                .find_map(|c| match c {
+                    super::mcp::Content::Text(t) => Some(t.clone()),
+                    _ => None,
+                })
+                .ok_or_else(Fail::failed)?;
+            if out.error {
+                return Err(Fail::new("internal", text));
+            }
+            reports::parse(&text).ok_or_else(Fail::failed)
+        })
+    }
+    fn op<'a>(&'a self, id: &'a str, input: Value) -> Fut<'a, Result<J, Fail>> {
+        Box::pin(async move {
+            let handler = operations::handler(id).ok_or_else(Fail::failed)?;
+            let raw = handler(self.0, input)
+                .await
+                .map_err(|_| Fail::unanswered())?;
+            reports::parse(raw.get()).ok_or_else(Fail::failed)
+        })
+    }
+    fn pending(&self) -> Fut<'_, Pending> {
+        Box::pin(async move {
+            super::mcp::for_phone(self.0)
+                .await
+                .map_err(|_| Fail::failed())
+        })
+    }
+    fn hostname(&self) -> Fut<'_, String> {
+        Box::pin(async move {
+            match &self.0.export {
+                Some(dir) => super::feeds::snapshot(&dir.join("site.json"), Some(&[1.0]), |v| {
+                    Some(v?.get("hostname")?.as_str()?.to_owned())
+                })
+                .await
+                .unwrap_or_default(),
+                None => String::new(),
+            }
+        })
+    }
+    fn engine_rev(&self) -> Option<String> {
+        std::env::var_os("DAEDALUS_DEPLOY_REPO_FACTS")
+            .and_then(|p| engine_rev(std::path::Path::new(&p), chrono::Utc::now()))
+    }
+}
+
+// ── the routes ──────────────────────────────────────────────────────────────
+
+/// The reply the app's route gives for this request, from the operation the
+/// page and the MCP tool share.
+pub(super) fn answer<'a>(
+    src: &'a dyn Source,
+    call: &'a Call,
+    node: &'a Who,
+) -> Fut<'a, Result<J, Fail>> {
+    Box::pin(async move { routed(src, call, node).await })
+}
+async fn routed(src: &dyn Source, call: &Call, node: &Who) -> Result<J, Fail> {
+    match call.op {
+        "identity.me" => Ok(me(src, node).await),
+        "alerts.recent" => alerts(src, call).await,
+        "updates.status" => Ok(status_of(&src.tool("updates.status", obj(vec![])).await?)),
+        "updates.pending" => updates(src).await,
+        "updates.changelog" => {
+            let container = query(call, "container").ok_or_else(Fail::failed)?;
+            src.tool("updates.changelog", obj(vec![("container", s(&container))]))
+                .await
+        }
+        "apps.list" => Ok(apps_of(&src.tool("apps.list", obj(vec![])).await?)),
+        "claude.action" => {
+            let machine = query(call, "machine").unwrap_or_else(|| "box".into());
+            let request = query(call, "request").ok_or_else(Fail::failed)?;
+            let node = if machine == "box" {
+                Value::Null
+            } else {
+                json!(machine)
+            };
+            let outcome = src
+                .op("claude.action", json!({"node": node, "request": request}))
+                .await?;
+            Ok(obj(vec![("outcome", outcome)]))
+        }
+        "apply.discard" => discard_of(src.op("apply.discard", Value::Null).await?),
+        "machine.command" => command(src, call).await,
+        "claude.restart" => restart(src, call).await,
+        "claude.session" => session(src, call).await,
+        _ => Err(Fail::failed()),
+    }
+}
+
+fn query(call: &Call, name: &str) -> Option<String> {
+    call.query
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.clone())
+}
+fn param(call: &Call, name: &str) -> Option<String> {
+    call.params
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.clone())
+}
+
+/// `GET /me`: who the app let in, the box's name and its engine.
+async fn me(src: &dyn Source, node: &Who) -> J {
+    let hostname = src.hostname().await;
+    let rev = src.engine_rev();
+    obj(vec![
+        (
+            "node",
+            obj(vec![
+                ("id", s(&node.id)),
+                ("name", s(&node.name)),
+                ("os", s(&node.os)),
+            ]),
+        ),
+        (
+            "box",
+            obj(vec![
+                ("hostname", s(&hostname)),
+                ("engineRev", rev.as_deref().map_or(J::Null, s)),
+            ]),
+        ),
+        ("api", J::Num(1.0)),
+    ])
+}
+/// `repoFacts()`'s engine rev when the facts are available and not stale
+/// (`maxAgeMs` 15 minutes; schema 7 or 8; the envelope's `generatedAt`, the
+/// file's mtime without one).
+fn engine_rev(path: &std::path::Path, now: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() > 8 << 20 {
+        return None;
+    }
+    let doc: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let (data, at) = if doc.get("daedalusExport").is_some() {
+        let v = doc.get("schemaVersion")?.as_f64()?;
+        if v != 7.0 && v != 8.0 {
+            return None;
+        }
+        let at = match doc.get("generatedAt") {
+            Some(Value::String(g)) => chrono::DateTime::parse_from_rfc3339(g)
+                .ok()?
+                .with_timezone(&chrono::Utc),
+            None => meta.modified().ok()?.into(),
+            Some(_) => return None,
+        };
+        (doc.get("data")?.clone(), at)
+    } else {
+        (doc, meta.modified().ok()?.into())
+    };
+    if (now - at).num_milliseconds() > 15 * 60_000 {
+        return None;
+    }
+    data.get("engine")?.get("rev")?.as_str().map(str::to_owned)
+}
+
+/// `GET /alerts`: `recentAlerts` less the relay's mail.
+async fn alerts(src: &dyn Source, call: &Call) -> Result<J, Fail> {
+    let hours = hours(call)?;
+    let a = src
+        .tool("alerts.recent", obj(vec![("hours", J::Num(hours))]))
+        .await?;
+    let mut fields = vec![("hours".to_owned(), J::Num(hours))];
+    fields.extend(pick(
+        &a,
+        &[
+            ("firing", "firing"),
+            ("pending", "pending"),
+            ("active", "active"),
+            ("firedRecently", "firedRecently"),
+        ],
+    ));
+    Ok(object(fields))
+}
+/// handle.ts `hours`: an integer 1–168, 24 by default (the app checked it).
+fn hours(call: &Call) -> Result<f64, Fail> {
+    match query(call, "hours") {
+        None => Ok(24.0),
+        Some(h) => number(&h)
+            .filter(|n| n.fract() == 0.0 && (1.0..=168.0).contains(n))
+            .ok_or_else(Fail::failed),
+    }
+}
+/// `Number(text)` for the forms a query can carry: decimal, or `0x`/`0o`/`0b`.
+fn number(text: &str) -> Option<f64> {
+    let t = text.trim();
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0o", 8),
+        ("0O", 8),
+        ("0b", 2),
+        ("0B", 2),
+    ] {
+        if let Some(digits) = t.strip_prefix(prefix) {
+            return u64::from_str_radix(digits, radix).ok().map(|n| n as f64);
+        }
+    }
+    if t.is_empty() || t.contains(|c: char| c.is_ascii_alphabetic() && c != 'e' && c != 'E') {
+        return None;
+    }
+    t.parse::<f64>().ok()
+}
+
+/// `updatesStatus`: the update status less the versions and the runs.
+fn status_of(v: &J) -> J {
+    object(pick(
+        v,
+        &[
+            ("images", "images"),
+            ("engine", "engine"),
+            ("claudeCode", "claudeCode"),
+        ],
+    ))
+}
+
+/// `GET /updates`: what is behind, the queue and how the runs stand.
+async fn updates(src: &dyn Source) -> Result<J, Fail> {
+    let (pending, status) = tokio::join!(src.pending(), src.tool("updates.status", obj(vec![])));
+    let (p, queue) = pending?.map_err(|why| Fail::new("internal", why))?;
+    let mut fields = pick(
+        &p,
+        &[
+            ("checkedAt", "checkedAt"),
+            ("probeMissing", "probeMissing"),
+            ("behind", "behind"),
+            ("images", "images"),
+            ("engine", "engine"),
+            ("claudeCode", "claudeCode"),
+        ],
+    );
+    fields.push(("queue".into(), queue));
+    fields.push(("status".into(), status_of(&status?)));
+    Ok(object(fields))
+}
+
+/// views.ts `apps`: each app as the phone's list shows it.
+fn apps_of(list: &J) -> J {
+    let rows = match get(list, "apps") {
+        Some(J::Arr(rows)) => rows.clone(),
+        _ => vec![],
+    };
+    let none = J::Null;
+    let rows = rows
+        .iter()
+        .map(|a| {
+            let status = get(a, "status").unwrap_or(&none);
+            let mut f = pick(
+                a,
+                &[
+                    ("name", "name"),
+                    ("stage", "stage"),
+                    ("hostname", "hostname"),
+                ],
+            );
+            f.push((
+                "description".into(),
+                get(a, "description").cloned().unwrap_or(J::Null),
+            ));
+            f.extend(pick(
+                status,
+                &[
+                    ("state", "state"),
+                    ("containerUp", "containerUp"),
+                    ("healthy", "healthy"),
+                ],
+            ));
+            f.extend(pick(
+                a,
+                &[
+                    ("isNew", "isNew"),
+                    ("drift", "drift"),
+                    ("lastDeploy", "deployed"),
+                ],
+            ));
+            object(f)
+        })
+        .collect();
+    obj(vec![("apps", J::Arr(rows))])
+}
+
+/// `discardChanges`'s outcome: its value, or its sentence as `refused`.
+fn discard_of(o: J) -> Result<J, Fail> {
+    match get(&o, "ok") {
+        Some(J::Bool(true)) => get(&o, "value").cloned().ok_or_else(Fail::failed),
+        Some(J::Bool(false)) => Err(Fail::new(
+            "refused",
+            text(get(&o, "reason")).unwrap_or_default(),
+        )),
+        _ => Err(Fail::failed()),
+    }
+}
+
+/// `nodeById`: the machine row an id names, in any state.
+async fn machine(src: &dyn Source, id: &str) -> Result<Option<J>, Fail> {
+    let list = src.op("machine.list", Value::Null).await?;
+    let Some(J::Arr(rows)) = get(&list, "machines") else {
+        return Err(Fail::failed());
+    };
+    Ok(rows.iter().find_map(|m| {
+        let node = get(m, "node")?;
+        (text(get(node, "id")).as_deref() == Some(id)).then(|| node.clone())
+    }))
+}
+fn light(os: &str) -> bool {
+    os == "ios" || os == "ipados"
+}
+fn kind(os: &str) -> &'static str {
+    if os == "ipados" {
+        "iPad"
+    } else {
+        "iPhone"
+    }
+}
+fn accessory(id: &str) -> bool {
+    id.strip_suffix(".watch")
+        .is_some_and(|p| p.len() == 16 && p.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+/// `sendNodeCommand`: no such machine, a phone, or the controller's answer.
+async fn send(src: &dyn Source, id: &str, command: &str) -> Result<J, Fail> {
+    let Some(row) = machine(src, id).await? else {
+        return Err(Fail::new("not_found", "No such machine."));
+    };
+    let os = text(get(&row, "os")).unwrap_or_default();
+    if light(&os) {
+        return Err(Fail::new(
+            "refused",
+            format!("An {} takes no commands from the box.", kind(&os)),
+        ));
+    }
+    src.op("machine.command", json!({"id": id, "command": command}))
+        .await
+}
+
+/// `POST /machines/:id/command`.
+async fn command(src: &dyn Source, call: &Call) -> Result<J, Fail> {
+    let id = param(call, "id").unwrap_or_default();
+    if id == "box" {
+        return Err(Fail::new(
+            "refused",
+            "The box takes no machine commands: its updates are under /updates.",
+        ));
+    }
+    if accessory(&id) {
+        return Err(Fail::new(
+            "refused",
+            "A watch takes no commands from the box: its iPhone reports it.",
+        ));
+    }
+    let command = call.body["command"].as_str().ok_or_else(Fail::failed)?;
+    send(src, &id, command).await
+}
+
+/// handle.ts `actionable`: an approved machine that is not a phone.
+async fn actionable(src: &dyn Source, id: &str) -> Result<(), Fail> {
+    let Some(row) = machine(src, id).await? else {
+        return Err(Fail::new("not_found", "No such machine."));
+    };
+    if text(get(&row, "state")).as_deref() != Some("approved") {
+        return Err(Fail::new("refused", "This machine is not approved."));
+    }
+    if light(&text(get(&row, "os")).unwrap_or_default()) {
+        return Err(Fail::new("refused", "A phone or tablet runs no Claude."));
+    }
+    Ok(())
+}
+/// The body's `machine`: None for the box (`null` or `box`).
+fn target(call: &Call) -> Option<String> {
+    call.body["machine"]
+        .as_str()
+        .filter(|m| *m != "box")
+        .map(str::to_owned)
+}
+
+/// `POST /claude/restart`.
+async fn restart(src: &dyn Source, call: &Call) -> Result<J, Fail> {
+    match target(call) {
+        None => {
+            let q = src.op("claude.restart", Value::Null).await?;
+            Ok(obj(vec![
+                (
+                    "queued",
+                    get(&q, "queued").cloned().ok_or_else(Fail::failed)?,
+                ),
+                ("delivered", J::Bool(false)),
+            ]))
+        }
+        Some(id) => {
+            actionable(src, &id).await?;
+            // The app answers every refusal of the send itself as `refused`.
+            send(src, &id, "claude_restart")
+                .await
+                .map_err(|f| match f.code {
+                    "not_found" => Fail::new("refused", f.message),
+                    _ => f,
+                })
+        }
+    }
+}
+
+/// `POST /claude/session`.
+async fn session(src: &dyn Source, call: &Call) -> Result<J, Fail> {
+    let node = target(call);
+    if let Some(id) = &node {
+        actionable(src, id).await?;
+    }
+    let q = src
+        .op(
+            "claude.session",
+            json!({
+                "node": node,
+                "action": call.body["action"],
+                "session": call.body["session"],
+            }),
+        )
+        .await?;
+    Ok(obj(vec![(
+        "request",
+        get(&q, "request").cloned().ok_or_else(Fail::failed)?,
+    )]))
+}
+
+#[cfg(test)]
+mod tests;

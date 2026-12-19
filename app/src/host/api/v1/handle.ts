@@ -465,6 +465,52 @@ export const ROUTES: readonly Route[] = [
   route('GET', '/apps', {}, async ({ ctx }) => (await views()).apps(ctx)),
 ]
 
+/**
+ * Each route's catalog operation (agent/controller-core/catalog/phone.json,
+ * which a test holds equal), for the routes that name one alone; the two
+ * multiplexed routes select theirs from the body (`operation`).
+ */
+export const TARGETS: Readonly<Record<string, string>> = {
+  'GET /me': 'identity.me',
+  'GET /overview': 'overview',
+  'GET /alerts': 'alerts.recent',
+  'GET /errors': 'errors.summary',
+  'GET /logs': 'logs.search',
+  'GET /updates': 'updates.pending',
+  'GET /updates/status': 'updates.status',
+  'GET /updates/changelog': 'updates.changelog',
+  'POST /updates/engine': 'engine.update',
+  'POST /updates/claude-code': 'claude_code.update',
+  'GET /apply': 'apply.preview',
+  'POST /apply': 'apply',
+  'POST /apply/discard': 'apply.discard',
+  'GET /machines': 'machine.list',
+  'GET /machines/:id': 'machine.detail',
+  'POST /machines/:id/command': 'machine.command',
+  'GET /claude': 'claude.state',
+  'POST /claude/restart': 'claude.restart',
+  'POST /claude/session': 'claude.session',
+  'GET /claude/action': 'claude.action',
+  'GET /apps': 'apps.list',
+}
+
+/** The operation a validated request runs: its body's, or the route's. */
+export const targetOf = (r: Route, body: unknown): string | undefined =>
+  r.operation?.(body) ?? TARGETS[`${r.method} ${r.path}`]
+
+// The controller serves or compares a route whose `phone.<operation>` row in
+// site/dispatch.json is `rust` or `both` (wave 6.9.6, agent
+// src/service/web/phone.rs). It names the operation it planned; every check
+// below runs as it always does, and the operation must be the one this
+// request selects. At `rust` it also asks authorize-only: a request let in
+// is answered 204, echoing the nonce, naming the node and, on a write, the
+// actor the audit line names, and no route runs. At `both` the route runs
+// and its reply names the node. Only the controller sets these headers, and
+// only on its private socket; anywhere else they are refused.
+const PHONE_OPERATION = 'x-controller-phone-operation'
+const PHONE_NODE = 'x-controller-phone-node'
+const AUTHORIZE_ONLY = 'x-controller-authorize-only'
+
 /* ── the handler ──────────────────────────────────────────────────────── */
 
 type Match = { route: Route; params: Record<string, string> }
@@ -617,6 +663,33 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
       console.info(`[audit] ${actor} (${node.id}) ${r.method} ${PREFIX}${r.path}`)
     }
 
+    const planned = request.headers.get(PHONE_OPERATION)
+    const authorizeOnly = request.headers.get(AUTHORIZE_ONLY)
+    let phoneNode: string | null = null
+    if (planned !== null || authorizeOnly !== null) {
+      const { onControllerSocket } = await import('../../../core/bridge')
+      if (
+        !onControllerSocket() ||
+        planned === null ||
+        planned !== targetOf(r, body) ||
+        (authorizeOnly !== null && !/^[0-9a-f]{32}$/.test(authorizeOnly))
+      ) {
+        return errorResponse('bad_request', 'bad request')
+      }
+      phoneNode = encodeURIComponent(JSON.stringify({ id: node.id, name: node.name, os: node.os }))
+      if (authorizeOnly !== null) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            'cache-control': 'no-store',
+            [AUTHORIZE_ONLY]: authorizeOnly,
+            [PHONE_NODE]: phoneNode,
+            ...(r.write ? { 'x-controller-actor': encodeURIComponent(actor) } : {}),
+          },
+        })
+      }
+    }
+
     const run = async () => {
       const value = await r.run({
         ctx: deviceCtx ?? (await deps.ctx()),
@@ -626,7 +699,10 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
         query,
         body,
       })
-      return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
+      return new Response(JSON.stringify(value), {
+        status: 200,
+        headers: phoneNode === null ? HEADERS : { ...HEADERS, [PHONE_NODE]: phoneNode },
+      })
     }
     return await (diagnostics
       ? diagnosticResponse(request, identity, run)

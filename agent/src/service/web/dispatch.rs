@@ -122,7 +122,10 @@ impl State {
             let browser = catalog.lookup(&Endpoint::Browser, id).is_some()
                 || id
                     .strip_prefix("mcp.")
-                    .is_some_and(|tool| catalog.mcp_tool(tool).is_some());
+                    .is_some_and(|tool| catalog.mcp_tool(tool).is_some())
+                || id
+                    .strip_prefix("phone.")
+                    .is_some_and(|op| !catalog.phone_routes(op).is_empty());
             let live =
                 if !self.inactive.contains(id) && browser && (asked == Dispatch::Node || ready(id))
                 {

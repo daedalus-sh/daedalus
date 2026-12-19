@@ -22,6 +22,15 @@
 #           endpoint's own methods move once all its tools are `rust`.
 #     both  the app answers it; the controller runs the tool after and logs
 #           whether the two results match. Only a read tool.
+#   a phone route's operation, as `phone.<operation>`
+#   (agent/controller-core/catalog/phone.json)
+#     node  the app answers the route
+#     rust  the controller answers it in the app's words, the app still
+#           checking the node token and auditing a write
+#           (agent/src/service/web/phone.rs); needs a phone handler
+#           (agent/controller-core/catalog/rust-phone.json)
+#     both  the app answers it; the controller computes its own reply
+#           after and logs whether the two match. Only a read route.
 #   a tab input (a key of fleet.daedalus.metricInputs, or
 #   actions.runners.host)
 #     node  the app computes it
@@ -97,9 +106,29 @@ let
   mcpHandled = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-mcp-tools.json
   );
+  # A phone route's operation, by its row `phone.<operation>` (wave 6.9.6):
+  # [method, route, operations, mode] from agent/controller-core/catalog/phone.json,
+  # one row per operation a route's body selects.
+  phoneOps = lib.listToAttrs (
+    lib.concatMap (
+      row: map (op: lib.nameValuePair "phone.${op}" row) (lib.splitString " / " (builtins.elemAt row 2))
+    ) (builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/phone.json))
+  );
+  phoneHandled = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-phone.json
+  );
   refusal =
     id: value:
-    if mcpTools ? ${id} then
+    if phoneOps ? ${id} then
+      if value == "node" then
+        null
+      else if !(builtins.elem id phoneHandled) then
+        "has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)"
+      else if value == "both" && builtins.elemAt phoneOps.${id} 3 != "R" then
+        "only a read route can run beside the app: a write would run twice"
+      else
+        null
+    else if mcpTools ? ${id} then
       if value == "node" then
         null
       else if !(builtins.elem id mcpHandled) then
@@ -129,7 +158,7 @@ let
       else
         null
     else
-      "unknown operation: neither a browser operation, an MCP tool (mcp.<tool>) nor an input in agent/controller-core/catalog/inputs.json";
+      "unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json";
   refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
   moved = lib.filterAttrs (_: value: value != "node") table;
 

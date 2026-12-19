@@ -17,6 +17,7 @@ mod mcp;
 mod module_page;
 pub(super) mod nodes;
 mod operations;
+mod phone;
 mod reports;
 mod routes;
 pub(crate) mod runners;
@@ -225,8 +226,12 @@ fn assign_dispatch(catalog: &mut Catalog, raw: &str) -> Result<DispatchTable> {
         .map_err(|e| anyhow::anyhow!("DAEDALUS_DISPATCH: {e}"))
 }
 /// Whether the controller can serve a dispatch id: a browser operation by its
-/// handler, an MCP tool (`mcp.<tool>`) by its tool handler.
+/// handler, an MCP tool (`mcp.<tool>`) by its tool handler, a phone route's
+/// operation (`phone.<operation>`) by the phone adapter.
 fn has_handler(id: &str) -> bool {
+    if let Some(operation) = id.strip_prefix("phone.") {
+        return phone::handler(operation);
+    }
     match id.strip_prefix("mcp.") {
         Some(tool) => mcp::handler(tool).is_some(),
         None => operations::handler(id).is_some(),
@@ -364,6 +369,9 @@ impl Web {
         let mut compared = (Vec::new(), String::new());
         // An MCP call the controller answers (after Node grants the token) or compares.
         let mut mcp_call = None;
+        // A phone route the controller answers (after Node grants the token,
+        // with a nonce) or compares (without one): phone.rs.
+        let mut phone_call: Option<(Option<String>, phone::Call)> = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
         // A native-app view whose inputs the controller fills or compares
@@ -404,6 +412,28 @@ impl Web {
                     mcp::Plan::Legacy => None,
                     mcp::Plan::Rust(call) => Some(McpCall::Rust(nonce(), call, live)),
                     mcp::Plan::Compare(call) => Some(McpCall::Compare(call, live)),
+                };
+                Request::new(full(bytes))
+            }
+            Route::Resource if phone::endpoint(&parts.method, path) => {
+                let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
+                    .collect()
+                    .await
+                    .map(|b| b.to_bytes())
+                else {
+                    return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
+                };
+                let live = self.dispatch.live();
+                phone_call = match phone::plan(
+                    &live.catalog,
+                    &parts.method,
+                    path,
+                    parts.uri.query(),
+                    &bytes,
+                ) {
+                    phone::Plan::Legacy => None,
+                    phone::Plan::Rust(call) => Some((Some(nonce()), call)),
+                    phone::Plan::Compare(call) => Some((None, call)),
                 };
                 Request::new(full(bytes))
             }
@@ -610,6 +640,14 @@ impl Web {
         if let Some(McpCall::Rust(nonce, ..)) = &mcp_call {
             request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
         }
+        if let Some((nonce, call)) = &phone_call {
+            request
+                .headers_mut()
+                .insert(phone::OPERATION, header::HeaderValue::from_static(call.op));
+            if let Some(nonce) = nonce {
+                request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
+            }
+        }
         let pending = if resource && !headers.contains_key("x-reader-token") {
             daily::diagnostics::attach(
                 &mut request,
@@ -669,6 +707,15 @@ impl Web {
             }
             Some(McpCall::Compare(call, live)) => {
                 return self.mcp_compare(call, live, response, pending).await
+            }
+            None => {}
+        }
+        match phone_call {
+            Some((Some(nonce), call)) => {
+                return phone::serve(&phone::Live(&self.handlers), &nonce, call, response).await
+            }
+            Some((None, call)) => {
+                return phone::compare(self.handlers.clone(), call, response).await
             }
             None => {}
         }

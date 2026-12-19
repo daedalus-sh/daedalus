@@ -1,0 +1,202 @@
+{
+  "node": { "id": "0123456789abcdef", "name": "Test phone", "os": "ios" },
+  "machines": [
+    { "node": { "id": "1111111111111111", "name": "Desk Mac", "os": "macos", "state": "approved" } },
+    { "node": { "id": "2222222222222222", "name": "Old laptop", "os": "linux", "state": "pending" } },
+    { "node": { "id": "3333333333333333", "name": "Tablet", "os": "ipados", "state": "approved" } },
+    { "node": { "id": "0123456789abcdef", "name": "Test phone", "os": "ios", "state": "approved" } }
+  ],
+  "cases": [
+    {
+      "name": "me, with the engine's rev",
+      "method": "GET", "path": "/api/v1/me", "query": "",
+      "sources": { "hostname": "box-a", "engineRev": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" },
+      "expect": { "status": 200, "body": { "node": { "id": "0123456789abcdef", "name": "Test phone", "os": "ios" }, "box": { "hostname": "box-a", "engineRev": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" }, "api": 1 } }
+    },
+    {
+      "name": "me, without repo facts",
+      "method": "GET", "path": "/api/v1/me", "query": "",
+      "sources": { "hostname": "box-a", "engineRev": null },
+      "expect": { "status": 200, "body": { "node": { "id": "0123456789abcdef", "name": "Test phone", "os": "ios" }, "box": { "hostname": "box-a", "engineRev": null }, "api": 1 } }
+    },
+    {
+      "name": "alerts, the default window",
+      "method": "GET", "path": "/api/v1/alerts", "query": "",
+      "sources": { "tools": { "alerts.recent": { "firing": [{ "name": "Disk filling", "severity": "warning", "since": "2026-12-19T08:00:00Z" }], "pending": [], "active": 1, "firedRecently": [{ "name": "Unit failed", "at": "2026-12-19T07:00:00Z" }], "mail": { "sent": 3 } } } },
+      "expect": { "status": 200, "body": { "hours": 24, "firing": [{ "name": "Disk filling", "severity": "warning", "since": "2026-12-19T08:00:00Z" }], "pending": [], "active": 1, "firedRecently": [{ "name": "Unit failed", "at": "2026-12-19T07:00:00Z" }] } }
+    },
+    {
+      "name": "alerts, six hours, nothing firing",
+      "method": "GET", "path": "/api/v1/alerts", "query": "hours=6",
+      "sources": { "tools": { "alerts.recent": { "firing": [], "pending": [{ "name": "Cert expiry", "since": "2026-12-19T09:30:00Z" }], "active": 0, "firedRecently": [] } } },
+      "expect": { "status": 200, "body": { "hours": 6, "firing": [], "pending": [{ "name": "Cert expiry", "since": "2026-12-19T09:30:00Z" }], "active": 0, "firedRecently": [] } }
+    },
+    {
+      "name": "alerts, the reader fails",
+      "method": "GET", "path": "/api/v1/alerts", "query": "hours=1",
+      "sources": { "tools": { "alerts.recent": { "$throw": "Prometheus did not answer." } } },
+      "expect": { "status": 500, "body": { "error": { "code": "internal", "message": "Prometheus did not answer." } } }
+    },
+    {
+      "name": "update status, less the versions",
+      "method": "GET", "path": "/api/v1/updates/status", "query": "",
+      "sources": { "tools": { "updates.status": { "images": { "running": false, "last": { "id": "u-1", "result": "ok" } }, "engine": null, "claudeCode": { "running": true }, "versions": { "x": 1 } } } },
+      "expect": { "status": 200, "body": { "images": { "running": false, "last": { "id": "u-1", "result": "ok" } }, "engine": null, "claudeCode": { "running": true } } }
+    },
+    {
+      "name": "updates, what is behind and the queue",
+      "method": "GET", "path": "/api/v1/updates", "query": "",
+      "sources": {
+        "pending": { "checkedAt": "2026-12-19T06:00:00Z", "probeMissing": [], "behind": 2, "images": [{ "container": "gatus", "from": "5.1", "to": "5.2" }], "engine": { "behind": 1 }, "claudeCode": null, "summary": "two behind" },
+        "queue": [{ "container": "gatus", "toTag": "5.2" }],
+        "tools": { "updates.status": { "images": null, "engine": null, "claudeCode": null, "runs": [] } }
+      },
+      "expect": { "status": 200, "body": { "checkedAt": "2026-12-19T06:00:00Z", "probeMissing": [], "behind": 2, "images": [{ "container": "gatus", "from": "5.1", "to": "5.2" }], "engine": { "behind": 1 }, "claudeCode": null, "queue": [{ "container": "gatus", "toTag": "5.2" }], "status": { "images": null, "engine": null, "claudeCode": null } } }
+    },
+    {
+      "name": "updates, the queue is moving",
+      "method": "GET", "path": "/api/v1/updates", "query": "",
+      "sources": {
+        "pending": { "checkedAt": null, "probeMissing": [], "behind": 0, "images": [], "engine": null, "claudeCode": null },
+        "moving": "The update queue is moving between the app and the controller (the controller's copy is newer); try again in a moment.",
+        "tools": { "updates.status": { "images": null, "engine": null, "claudeCode": null } }
+      },
+      "expect": { "status": 500, "body": { "error": { "code": "internal", "message": "The update queue is moving between the app and the controller (the controller's copy is newer); try again in a moment." } } }
+    },
+    {
+      "name": "a changelog, verbatim",
+      "method": "GET", "path": "/api/v1/updates/changelog", "query": "container=gatus",
+      "sources": { "tools": { "updates.changelog": { "container": "gatus", "releases": [{ "tag": "v5.2.0", "notes": "Fixes \"quotes\" and \u00e9t\u00e9 \ud83d\ude80" }], "source": "github" } } },
+      "expect": { "status": 200, "body": { "container": "gatus", "releases": [{ "tag": "v5.2.0", "notes": "Fixes \"quotes\" and \u00e9t\u00e9 \ud83d\ude80" }], "source": "github" } }
+    },
+    {
+      "name": "apps, as the list shows them",
+      "method": "GET", "path": "/api/v1/apps", "query": "",
+      "sources": { "tools": { "apps.list": { "apps": [
+        { "name": "iris", "stage": "live", "hostname": "iris.example.org", "description": "QR codes", "status": { "state": "running", "containerUp": true, "healthy": true, "image": "x" }, "isNew": false, "drift": null, "deployed": { "at": "2026-12-18T10:00:00Z", "sha": "abc" }, "repo": "r" },
+        { "name": "argus", "stage": "lab", "hostname": "argus.example.org", "status": { "state": "stopped", "containerUp": false, "healthy": null }, "isNew": true, "drift": { "image": true }, "deployed": null }
+      ], "total": 2 } } },
+      "expect": { "status": 200, "body": { "apps": [
+        { "name": "iris", "stage": "live", "hostname": "iris.example.org", "description": "QR codes", "state": "running", "containerUp": true, "healthy": true, "isNew": false, "drift": null, "lastDeploy": { "at": "2026-12-18T10:00:00Z", "sha": "abc" } },
+        { "name": "argus", "stage": "lab", "hostname": "argus.example.org", "description": null, "state": "stopped", "containerUp": false, "healthy": null, "isNew": true, "drift": { "image": true }, "lastDeploy": null }
+      ] } }
+    },
+    {
+      "name": "a Claude action on the box",
+      "method": "GET", "path": "/api/v1/claude/action", "query": "request=r-42",
+      "sources": { "ops": { "claude.action": { "state": "done", "ok": true, "detail": "resumed" } } },
+      "expect": { "status": 200, "body": { "outcome": { "state": "done", "ok": true, "detail": "resumed" } } }
+    },
+    {
+      "name": "a Claude action on a machine",
+      "method": "GET", "path": "/api/v1/claude/action", "query": "machine=1111111111111111&request=r-43",
+      "sources": { "ops": { "claude.action": null } },
+      "expect": { "status": 200, "body": { "outcome": null } }
+    },
+    {
+      "name": "discard, done",
+      "method": "POST", "path": "/api/v1/apply/discard", "query": "", "body": {},
+      "sources": { "ops": { "apply.discard": { "ok": true, "value": { "discarded": ["site/site.json"], "head": "abc123" } } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "discarded": ["site/site.json"], "head": "abc123" } }
+    },
+    {
+      "name": "discard, refused",
+      "method": "POST", "path": "/api/v1/apply/discard", "query": "", "body": {},
+      "sources": { "ops": { "apply.discard": { "ok": false, "reason": "An Apply is running; discard after it ends." } } },
+      "writes": 1,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "An Apply is running; discard after it ends." } } }
+    },
+    {
+      "name": "a command to the box",
+      "method": "POST", "path": "/api/v1/machines/box/command", "query": "", "body": { "command": "check_update" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "The box takes no machine commands: its updates are under /updates." } } }
+    },
+    {
+      "name": "a command to a watch",
+      "method": "POST", "path": "/api/v1/machines/0123456789abcdef.watch/command", "query": "", "body": { "command": "check_update" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "A watch takes no commands from the box: its iPhone reports it." } } }
+    },
+    {
+      "name": "a command to no machine",
+      "method": "POST", "path": "/api/v1/machines/9999999999999999/command", "query": "", "body": { "command": "check_update" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 404, "body": { "error": { "code": "not_found", "message": "No such machine." } } }
+    },
+    {
+      "name": "a command to a tablet",
+      "method": "POST", "path": "/api/v1/machines/3333333333333333/command", "query": "", "body": { "command": "check_update" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "An iPad takes no commands from the box." } } }
+    },
+    {
+      "name": "a command to a Mac",
+      "method": "POST", "path": "/api/v1/machines/1111111111111111/command", "query": "", "body": { "command": "check_update" },
+      "sources": { "ops": { "machine.command": { "request": "c-7", "delivered": true } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "request": "c-7", "delivered": true } }
+    },
+    {
+      "name": "restart the box's Claude",
+      "method": "POST", "path": "/api/v1/claude/restart", "query": "", "body": { "machine": null },
+      "sources": { "ops": { "claude.restart": { "queued": true, "request": "q-1" } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "queued": true, "delivered": false } }
+    },
+    {
+      "name": "restart Claude on a Mac",
+      "method": "POST", "path": "/api/v1/claude/restart", "query": "", "body": { "machine": "1111111111111111" },
+      "sources": { "ops": { "machine.command": { "request": "c-8", "delivered": false } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "request": "c-8", "delivered": false } }
+    },
+    {
+      "name": "restart Claude on a machine not approved",
+      "method": "POST", "path": "/api/v1/claude/restart", "query": "", "body": { "machine": "2222222222222222" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "This machine is not approved." } } }
+    },
+    {
+      "name": "restart Claude on a tablet",
+      "method": "POST", "path": "/api/v1/claude/restart", "query": "", "body": { "machine": "3333333333333333" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "A phone or tablet runs no Claude." } } }
+    },
+    {
+      "name": "restart Claude on no machine",
+      "method": "POST", "path": "/api/v1/claude/restart", "query": "", "body": { "machine": "9999999999999999" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 404, "body": { "error": { "code": "not_found", "message": "No such machine." } } }
+    },
+    {
+      "name": "a session verb on the box",
+      "method": "POST", "path": "/api/v1/claude/session", "query": "", "body": { "machine": "box", "action": "stop", "session": "0a1b2c3d-4e5f" },
+      "sources": { "ops": { "claude.session": { "request": "s-1", "queued": true } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "request": "s-1" } }
+    },
+    {
+      "name": "a session verb on a Mac",
+      "method": "POST", "path": "/api/v1/claude/session", "query": "", "body": { "machine": "1111111111111111", "action": "resume", "session": "0a1b2c3d" },
+      "sources": { "ops": { "claude.session": { "request": "s-2" } } },
+      "writes": 1,
+      "expect": { "status": 200, "body": { "request": "s-2" } }
+    },
+    {
+      "name": "a session verb on a machine not approved",
+      "method": "POST", "path": "/api/v1/claude/session", "query": "", "body": { "machine": "2222222222222222", "action": "remove", "session": "0a1b2c3d" },
+      "sources": {},
+      "writes": 0,
+      "expect": { "status": 409, "body": { "error": { "code": "refused", "message": "This machine is not approved." } } }
+    }
+  ]
+}
