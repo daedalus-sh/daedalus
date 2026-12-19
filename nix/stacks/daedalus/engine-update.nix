@@ -36,6 +36,8 @@
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     verbsDir
+    controllerDir
+    siteLock
     workspacesDir
     mkUpdateReaper
     mkAgent
@@ -44,6 +46,8 @@ let
     commitVars
     grafanaVars
     ;
+
+  rustEngine = config.fleet.daedalus.engineUpdater == "rust";
 
   # The first half of the `claude-code-update` verb (host/claude-code-update.sh,
   # which opens with what "latest" means, why the signature is checked and
@@ -120,11 +124,25 @@ let
       config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
       pkgs.openssh # git fetch and push over ssh, as the operator
       pkgs.gnused # host/grafana-lib.sh
+    ]
+    ++ lib.optionals rustEngine [
+      pkgs.gnutar
+      pkgs.diffutils
+      config.systemd.package
     ];
     vars =
       operatorHomeVars
       // commitVars
       // grafanaVars
+      // lib.optionalAttrs rustEngine {
+        UPDATE_KIND = "engine";
+        MAINTENANCE_MODE = "update";
+        DAEDALUS_ENGINE_READY = "${controllerDir}/engine-ready";
+        SITE_LOCK = siteLock;
+        REBUILD_BIN = "${config.system.build.nixos-rebuild}/bin/nixos-rebuild";
+        PROBE_DELAY = "5";
+        SWITCH_DELAY = "20";
+      }
       // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
@@ -143,8 +161,16 @@ let
       ./host/lib.sh
       ./host/grafana-lib.sh
       ./host/update-trace.sh
-      ./host/engine-update.sh
-    ];
+    ]
+    ++ (
+      if rustEngine then
+        [
+          ./host/maintenance-run.sh
+          ./host/engine-run.sh
+        ]
+      else
+        [ ./host/engine-update.sh ]
+    );
   };
 
   # The status file's undertaker (host/update-reaper.sh), shared by every

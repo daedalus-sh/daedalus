@@ -230,10 +230,16 @@ fn object_at<'m>(
 
 /// The managed form: the header line, then `jq -S` of the body.
 pub(crate) fn render(body: &Map<String, Value>) -> String {
+    render_version(body, 1)
+}
+
+/// Same canonical encoding for a staged engine migration. Selecting the
+/// version is the migration planner's job, never a change to Apply's writer.
+pub fn render_version(body: &Map<String, Value>, version: u32) -> String {
     let mut pretty = String::new();
     jq_sorted(&Value::Object(body.clone()), 0, &mut pretty);
     let rest = pretty.split_once('\n').map_or("", |(_, r)| r);
-    format!("{{\"managedBy\":\"daedalus\",\"version\":1,\n{rest}\n")
+    format!("{{\"managedBy\":\"daedalus\",\"version\":{version},\n{rest}\n")
 }
 
 /// `jq -S .`: two-space indent, keys sorted at every level, `[]`/`{}` empty.

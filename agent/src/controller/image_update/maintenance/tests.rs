@@ -140,6 +140,7 @@ fn execute(dir: &Path, header: Value, change: bool, fail: bool) -> Fake {
         journal: File::create(dir.join("journal")).unwrap(),
         workspaces: dir.into(),
         workspace_lock: None,
+        site_lock: None,
         check_only: false,
     };
     let machine = version::VersionUpdate::new(request, &pins, site, String::new(), anchored);

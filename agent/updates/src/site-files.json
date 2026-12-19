@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "files": {
+    "site.json": {
+      "min": 1, "max": 1, "legacy": [1], "steps": [],
+      "required": {"identity": "object"},
+      "optional": {"network": "object", "mail": "object", "accounts": "object", "display": "object"}
+    },
+    "infrastructure.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"roles": "object", "accounts": "object"}, "optional": {}
+    },
+    "modules.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"modules": "object"}, "optional": {}
+    },
+    "network.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"exits": "object", "overrides": "object", "allocations": "object"}, "optional": {}
+    },
+    "nodes.json": {
+      "min": 1, "max": 1, "legacy": [1], "steps": [],
+      "required": {"nodes": "object", "bindings": "object"}, "optional": {}
+    },
+    "storage.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"roots": "object", "datasets": "object", "replications": "object", "arcMaxBytes": "integer"}, "optional": {}
+    },
+    "images.lock.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"images": "object"}, "optional": {}
+    },
+    "apps.json": {
+      "min": 1, "max": 1, "legacy": [2], "steps": [],
+      "required": {"apps": "object", "schemaVersion": "integer"}, "optional": {}
+    },
+    "dispatch.json": {
+      "min": 1, "max": 1, "legacy": [], "steps": [],
+      "required": {"operations": "object"}, "optional": {}
+    }
+  }
+}

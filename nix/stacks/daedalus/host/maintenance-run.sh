@@ -52,6 +52,9 @@ maintenance_main() {
     STARTED_AT="$(date -Is)"
     WORK="$(mktemp -d)"
     trap 'rm -rf -- "$WORK"' EXIT
+    if [ "$UPDATE_KIND" = engine ]; then
+      trap 'as_operator rm -rf -- "$STAGE"; rm -rf -- "$WORK"' EXIT
+    fi
     export REQ_ID STARTED_AT WORK
     local header
     header="$(update_header)"

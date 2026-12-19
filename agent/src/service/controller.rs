@@ -194,6 +194,24 @@ impl ControllerDoors {
                 None
             }
         };
+        // A healthy legacy page alone cannot acknowledge a new controller.
+        // Invocation identity prevents reusing an earlier process's receipt.
+        if ready && web.is_some() && api.is_some() {
+            if let Some(path) = std::env::var_os("DAEDALUS_ENGINE_READY") {
+                let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+                let invocation = std::env::var("INVOCATION_ID")?;
+                anyhow::ensure!(
+                    invocation.len() == 32 && invocation.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid service invocation"
+                );
+                let receipt = format!("{} {} {}\n", boot.trim(), invocation, std::process::id());
+                crate::util::write_atomic(
+                    std::path::Path::new(&path),
+                    receipt.as_bytes(),
+                    crate::util::Access::Private,
+                )?;
+            }
+        }
         Ok(Self {
             _listener: listener,
             _api: api,

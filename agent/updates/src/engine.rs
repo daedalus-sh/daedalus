@@ -121,6 +121,7 @@ enum Stage {
     Build,
     Commit,
     Reboot,
+    CancelCommit,
     Watch,
     Push(Outcome),
     Restore(Outcome),
@@ -250,6 +251,9 @@ impl Machine for EngineUpdate {
                 message: self.message(),
             },
             Stage::Reboot => Effect::RebootCheck,
+            Stage::CancelCommit => Effect::Revert {
+                commit: self.commit.clone().unwrap_or_default(),
+            },
             Stage::Watch => Effect::Watchdog(Watch {
                 url: self.url.clone(),
                 commit: self.commit.clone().unwrap_or_default(),
@@ -350,7 +354,18 @@ impl Machine for EngineUpdate {
                     "Nothing was activated; the lock commit is built and pushed.",
                 ),
             }),
-            (Stage::Reboot, _) => Stage::Watch,
+            (Stage::Reboot, Reply::Reboot(None)) => Stage::Watch,
+            (Stage::Reboot, _) => Stage::CancelCommit,
+            (Stage::CancelCommit, r) if r.is_ok() => {
+                self.commit = None;
+                Stage::End(Outcome::failed(
+                    Phase::Building,
+                    "the committed build or switch guard failed, restored the previous configuration",
+                ))
+            }
+            (Stage::CancelCommit, _) => Stage::End(Outcome::Died {
+                phase: Phase::Committing,
+            }),
             (Stage::Watch, Reply::Watch(Report::Healthy)) => {
                 Stage::Push(Outcome::done(Done::Complete))
             }
@@ -400,7 +415,7 @@ impl Machine for EngineUpdate {
             | Stage::Release => Phase::Fetching,
             Stage::Update => Phase::Resolving,
             Stage::Build => Phase::Building,
-            Stage::Commit | Stage::Reboot => Phase::Committing,
+            Stage::Commit | Stage::Reboot | Stage::CancelCommit => Phase::Committing,
             Stage::Watch => Phase::Switching,
             Stage::Push(_) => Phase::Pushing,
             Stage::Restore(then) => match then {

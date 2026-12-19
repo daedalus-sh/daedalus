@@ -1063,6 +1063,30 @@ fn engine_update_matrix() {
 }
 
 #[test]
+fn engine_failed_committed_build_never_activates() {
+    let mut f = Fake::new(engine_script());
+    f.fail = vec![("reboot-check".into(), 1, Reply::Err("build".into()))];
+    let (outcome, _) = resume_until_done(&engine_make, &mut f);
+    assert!(matches!(
+        outcome,
+        Outcome::Failed {
+            phase: Phase::Building,
+            ..
+        }
+    ));
+    assert_eq!(
+        f.log.last(),
+        Some(&Effect::Revert {
+            commit: "1234567".into()
+        })
+    );
+    assert!(!f
+        .log
+        .iter()
+        .any(|e| matches!(e, Effect::Watchdog(_) | Effect::Push { .. })));
+}
+
+#[test]
 fn engine_core_replaced_mid_switch() {
     // The switch restarts core: the watchdog's reply never reaches the old
     // process. The new one finds the step started, waits while root's unit

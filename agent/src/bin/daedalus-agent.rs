@@ -60,6 +60,10 @@ fn main() {
             Err(e) => Err(e),
         },
         #[cfg(feature = "controller")]
+        "engine-migrate" => {
+            daedalus_agent::controller::image_update::maintenance::site_migration::run(rest)
+        }
+        #[cfg(feature = "controller")]
         "maintenance-update" => daedalus_agent::controller::image_update::maintenance::run(rest),
         #[cfg(feature = "controller")]
         "planned-restart" => daedalus_agent::controller::image_update::restart::run(rest),

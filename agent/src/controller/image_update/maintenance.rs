@@ -9,6 +9,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 mod candidate;
+mod engine;
+pub mod site_migration;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +20,7 @@ struct Run<S> {
     journal: File,
     workspaces: PathBuf,
     workspace_lock: Option<File>,
+    site_lock: Option<File>,
     check_only: bool,
 }
 
@@ -112,8 +115,10 @@ impl<S: Steps> Run<S> {
                 None => {}
                 Some(Progress::Finished(o)) => break o,
                 Some(_) => {
+                    let mut uncertain = status(driver.machine());
+                    uncertain["uncertain"] = json!(true);
                     self.publish(
-                        status(driver.machine()),
+                        uncertain,
                         "failed",
                         phase.as_str(),
                         "Update interrupted or recovery incomplete. Inspect the run journal, Git and running state before retrying.")?;
@@ -133,6 +138,29 @@ impl<S: Steps> Run<S> {
 
 impl<S: Steps> Host for Run<S> {
     fn perform(&mut self, effect: &Effect) -> Result<Reply, Lost> {
+        if let Effect::Watchdog(watch) = effect {
+            return engine::watchdog(&mut self.host, &mut self.journal, watch);
+        }
+        if matches!(effect, Effect::ReleaseWorkspaceLock) {
+            self.workspace_lock.take();
+            return Ok(Reply::Ok);
+        }
+        if matches!(effect, Effect::FlakeUpdate { .. }) && self.site_lock.is_none() {
+            let path = std::env::var_os("SITE_LOCK").ok_or(Lost)?;
+            let file = File::options()
+                .read(true)
+                .write(true)
+                .truncate(false)
+                .create(true)
+                .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(path)
+                .map_err(|_| Lost)?;
+            if !file.metadata().map_err(|_| Lost)?.is_file() || file.try_lock().is_err() {
+                return Ok(Reply::Err("the site is being edited".into()));
+            }
+            self.site_lock = Some(file);
+        }
         // Re-check immediately before publishing. A timer may have replaced
         // the resolver file while waiting for the lock or preparing bindings.
         if matches!(effect, Effect::Commit { .. })
@@ -189,7 +217,8 @@ pub fn run(args: &[String]) -> Result<()> {
         bail!("expected update request")
     };
     let site = match (&header, kind.as_str()) {
-        (Header::Version { site, .. }, "version")
+        (Header::Engine { site, .. }, "engine")
+        | (Header::Version { site, .. }, "version")
         | (Header::ClaudeCode { site, .. }, "claude-code") => site,
         _ => bail!("wrong request kind"),
     };
@@ -197,12 +226,24 @@ pub fn run(args: &[String]) -> Result<()> {
     let trace = std::env::var_os("UPDATES_TRACE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from);
+    let journal_dir = Path::new(dir);
+    let engine_dir = journal_dir.join("engine");
+    let journal_dir = if kind == "engine" {
+        // A Claude pin starts the engine unit with the same request ID.
+        // Keep both journals, including the first acknowledgement.
+        std::fs::create_dir_all(&engine_dir)?;
+        File::open(journal_dir)?.sync_all()?;
+        &engine_dir
+    } else {
+        journal_dir
+    };
     let mut run = Run {
         candidate: candidate::Guard::from_header(&header),
         host: StepHost::new(Script(script.into()), site.lockfile.clone().into(), trace),
-        journal: create_journal(Path::new(dir), &header, &stamp)?,
+        journal: create_journal(journal_dir, &header, &stamp)?,
         workspaces: site.workspaces.clone().into(),
         workspace_lock: None,
+        site_lock: None,
         check_only: match (kind.as_str(), mode.as_str()) {
             ("claude-code", "check") => true,
             (_, "update") => false,
@@ -210,6 +251,10 @@ pub fn run(args: &[String]) -> Result<()> {
         },
     };
     match header {
+        Header::Engine { id, request, site, url } => run.execute(
+            daedalus_updates::engine::EngineUpdate::new(request, site, url),
+            |m| json!({"id":id,"from":m.from(),"to":m.to(),"commit":m.commit().unwrap_or_default()}),
+        ),
         Header::Version {
             id,
             request,

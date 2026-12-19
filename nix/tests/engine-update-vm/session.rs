@@ -1,0 +1,48 @@
+//! VM only. Exercise real controller-store APIs against synthetic sessions.
+//! The control session must survive too: an empty replacement is not recovery.
+use daedalus_store::{people::Timing, Store};
+use std::path::Path;
+
+fn main() -> anyhow::Result<()> {
+    let mut db = Store::open(Path::new("/var/lib/engine-vm/core.sqlite"))?;
+    let timing = Timing {
+        max: 86400,
+        idle: 3600,
+        touch: 10,
+    };
+    let control = [42; 32];
+    let case: u8 = std::env::args()
+        .nth(2)
+        .unwrap_or_default()
+        .parse()
+        .unwrap_or(0);
+    let test = [case; 32];
+    match std::env::args().nth(1).as_deref() {
+        Some("seed") => {
+            db.people_enable()?;
+            assert!(db.setup_code_mint(&[4; 32], 100, 60)?);
+            db.setup_first_owner(
+                &[4; 32],
+                "fixture",
+                "$argon2id$disabled",
+                &control,
+                101,
+                timing,
+            )?;
+        }
+        Some("open") => {
+            let owner = db.session_check(&control, 102, timing)?.unwrap().person;
+            assert!(db.session_open(owner.id, &test, 103, timing)?);
+            assert!(db.session_check(&test, 104, timing)?.is_some());
+        }
+        Some("revoke") => assert!(db.session_revoke(&test, 105, "fixture")?),
+        Some("check") => {
+            assert!(db.session_check(&control, 106, timing)?.is_some());
+            for n in 1..=case {
+                assert!(db.session_check(&[n; 32], 106, timing)?.is_none());
+            }
+        }
+        _ => anyhow::bail!("expected seed, open, revoke or check"),
+    }
+    Ok(())
+}

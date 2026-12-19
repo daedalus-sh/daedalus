@@ -24,6 +24,7 @@
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     verbsDir
+    controllerDir
     mkAgent
     ;
 
@@ -88,6 +89,15 @@ in
     '';
   };
 
+  options.fleet.daedalus.engineUpdater = lib.mkOption {
+    type = lib.types.enum [
+      "bash"
+      "rust"
+    ];
+    default = "bash";
+    description = "Select the engine update driver only between runs. The root watcher waits for store readiness and checks the activated generation.";
+  };
+
   options.fleet.daedalus.maintenanceUpdater = lib.mkOption {
     type = lib.types.enum [
       "bash"
@@ -147,6 +157,19 @@ in
         systemd.tmpfiles.rules = [ "d ${verbsDir}/maintenance 0700 root root 30d" ];
       }
     )
+    (lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.engineUpdater == "rust") {
+      assertions = [
+        {
+          assertion =
+            config.fleet.daedalus.maintenanceUpdater == "rust"
+            && config.fleet.daedalus.updatesQueue == "store"
+            && config.fleet.daedalus.privateWeb;
+          message = "The Rust engine updater requires the Rust maintenance drivers, private controller and update store.";
+        }
+      ];
+      systemd.services.daedalus-controller.environment.DAEDALUS_ENGINE_READY =
+        "${controllerDir}/engine-ready";
+    })
     (lib.mkIf config.fleet.daedalus.claudeCheckOnly {
       assertions = [
         {
