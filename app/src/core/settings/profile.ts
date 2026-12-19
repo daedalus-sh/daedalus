@@ -74,10 +74,10 @@ type Call = Result<{ bytes: ArrayBuffer; contentType: string }, CallFailure>
 const refusal = (f: CallFailure): Error => new Error(f.message, { cause: f })
 
 // A new connection to a port published out of the rootless netns can stall on
-// its SYN, so a THROWN attempt is retried on a rising budget; a 4xx/5xx is
-// Pocket ID answering and is returned as it is. Every request here is safe to
-// repeat — GETs, and a PUT or DELETE that replaces the whole thing.
+// its SYN, so reads retry on a rising budget. A write gets one long
+// attempt. Replaying the same PUT can undo a concurrent change.
 const LADDER = [1_000, 2_500, 10_000]
+const WRITE_ONCE = [10_000]
 
 // The rail shows the signed-in person on every page and Pocket ID is a network
 // hop away, so accounts and pictures are held briefly. Every write through this
@@ -118,7 +118,15 @@ async function pocket(ctx: Ctx, path: string, init: RequestInit = {}): Promise<C
       },
     }
   }
-  for (const ms of LADDER) {
+  const reading = (init.method ?? 'GET') === 'GET'
+  const uncertain = (status: number | null): Call => ({
+    ok: false,
+    reason: {
+      status,
+      message: 'Could not confirm the change. Check your Pocket ID profile before retrying.',
+    },
+  })
+  for (const ms of reading ? LADDER : WRITE_ONCE) {
     try {
       const res = await fetch(`https://${host}${path}`, {
         ...init,
@@ -126,8 +134,8 @@ async function pocket(ctx: Ctx, path: string, init: RequestInit = {}): Promise<C
         signal: AbortSignal.timeout(ms),
         headers: { ...(init.headers as Record<string, string> | undefined), 'X-API-KEY': apiKey },
       })
-      // Read inside the attempt, so a body cut off by the timeout is retried
-      // like a stalled connection rather than thrown at the caller.
+      if (!reading && (res.status === 408 || res.status >= 500)) return uncertain(res.status)
+      // A cut-off body has the same retry policy as a stalled connection.
       const bytes = await res.arrayBuffer()
       if (res.ok) {
         return { ok: true, value: { bytes, contentType: res.headers.get('content-type') ?? '' } }
@@ -137,6 +145,7 @@ async function pocket(ctx: Ctx, path: string, init: RequestInit = {}): Promise<C
       // the next, longer attempt; the last one reports no answer
     }
   }
+  if (!reading) return uncertain(null)
   return { ok: false, reason: { status: null, message: 'Pocket ID did not answer.' } }
 }
 
@@ -293,8 +302,9 @@ export async function updateProfile(ctx: Ctx, who: Who, patch: ProfilePatch): Pr
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!r.ok) throw refusal(r.reason)
+  // Invalidate even on a lost acknowledgement so inspection reads fresh data.
   accounts.clear()
+  if (!r.ok) throw refusal(r.reason)
   return readProfile(ctx, { sub: u.id })
 }
 
@@ -327,8 +337,8 @@ export async function uploadPicture(
       body: form,
     },
   )
-  if (!r.ok) throw refusal(r.reason)
   pictureChanged(found.value.id)
+  if (!r.ok) throw refusal(r.reason)
 }
 
 /** Back to Pocket ID's generated initials. */
@@ -342,8 +352,8 @@ export async function resetPicture(ctx: Ctx, who: Who): Promise<void> {
       method: 'DELETE',
     },
   )
-  if (!r.ok) throw refusal(r.reason)
   pictureChanged(found.value.id)
+  if (!r.ok) throw refusal(r.reason)
 }
 
 /** The picture's bytes, or null when there is no account to show one for. */

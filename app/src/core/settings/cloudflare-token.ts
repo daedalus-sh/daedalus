@@ -3,7 +3,7 @@ import {
   CLOUDFLARE_TOKEN_SECRET,
   tokenShapeError,
 } from '../../lib/cloudflare-token'
-import { getJsonResult } from '../../lib/http'
+import { getJsonResult, PATIENT_MS } from '../../lib/http'
 import type { Result } from '../../lib/result'
 import type { Ctx } from '../ctx'
 import { sealForVault } from '../vault'
@@ -77,35 +77,46 @@ async function check(ctx: Ctx, token: string): Promise<Checked> {
     // Edit cannot be proven by reading, and a renewal fails months later if it
     // is missing. So write and remove a TXT record: the renewal's own calls.
     const json = { ...headers, 'Content-Type': 'application/json' }
-    const created = await getJsonResult<{ result?: { id?: string } }>(
+    const name = `_daedalus-token-check.${zone.name}`
+    const uncertain = (action: string): Checked => ({
+      ok: false,
+      reason: `Could not confirm ${action}. Check ${name} in Cloudflare and remove any leftover check record before retrying.`,
+    })
+    // A lost response can follow a committed DNS change. Only reads may
+    // use the retry ladder. Never guess the record ID or retry a write.
+    type Receipt = { success?: boolean; result?: { id?: string } }
+    const created = await getJsonResult<Receipt>(
       `${CF}/zones/${zoneId}/dns_records`,
       {
         method: 'POST',
         headers: json,
         body: JSON.stringify({
           type: 'TXT',
-          name: `_daedalus-token-check.${zone.name}`,
+          name,
           content: '"daedalus token check, removed at once"',
           ttl: 60,
         }),
       },
+      PATIENT_MS,
     )
-    const recordId = created.ok ? created.value.result?.id : undefined
-    if (recordId === undefined) {
+    if (!created.ok && (created.reason.status === 401 || created.reason.status === 403)) {
       return {
         ok: false,
         reason: 'The token cannot write DNS records: it needs Zone › DNS › Edit.',
       }
     }
-    const removed = await getJsonResult(`${CF}/zones/${zoneId}/dns_records/${recordId}`, {
-      method: 'DELETE',
-      headers,
-    })
-    if (!removed.ok) {
-      return {
-        ok: false,
-        reason: `The token wrote a check record but could not remove it. Delete _daedalus-token-check.${zone.name} by hand.`,
-      }
+    const recordId =
+      created.ok && created.value?.success !== false ? created.value?.result?.id : undefined
+    if (typeof recordId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(recordId)) {
+      return uncertain('creation of the DNS check record')
+    }
+    const removed = await getJsonResult<Receipt>(
+      `${CF}/zones/${zoneId}/dns_records/${recordId}`,
+      { method: 'DELETE', headers },
+      PATIENT_MS,
+    )
+    if (!removed.ok || removed.value?.success === false || removed.value?.result?.id !== recordId) {
+      return uncertain('removal of the DNS check record')
     }
   }
 
