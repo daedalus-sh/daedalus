@@ -382,3 +382,72 @@ fn logging_in_redeems_once_with_the_verifier_and_logging_out_forgets_it() {
     assert!(broken.link.tunnel_status().unwrap().error.is_some());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn invitation_confirmations_are_root_only_one_use_and_separate_from_browser_codes() {
+    use crate::ipc::local::{InvitationParams, LocalRequest};
+    use daedalus_core::{
+        identity::Identity,
+        invitation::{Invitation, Purpose, Scope},
+    };
+    let dir = scratch("local-invitation");
+    let f = files(&dir);
+    let s = node();
+    let me = crate::identity::load_or_create_at(&f.identity).unwrap();
+    let input = Invitation::new(
+        &Identity::generate(),
+        Scope {
+            site: "fixture".into(),
+            epoch: "current".into(),
+            generation: 2,
+            person: 1,
+            role: "owner".into(),
+            purpose: Purpose::Machine,
+            key: me.public_key().to_bytes(),
+            remote: true,
+            expires: i64::MAX,
+        },
+    );
+    let params = || InvitationParams {
+        app_url: APP.into(),
+        invitation: input.encode().unwrap().to_string(),
+    };
+    let req = LocalRequest::EnrollStage(params());
+    assert!(!format!("{req:?}").contains("fixture"));
+    let root = Some(&Peer::Uid(0));
+    let handle = invited::stage(&s, &f, params()).unwrap();
+    assert!(handle.starts_with(invited::HANDLE) && !code_ok(&handle));
+    assert!(invited::take(&s, None, &handle).is_err());
+    let (app, invite) = invited::take(&s, root, &handle).unwrap();
+    assert!(app == APP && invite.locator() == input.locator());
+    assert!(invited::take(&s, root, &handle).is_err());
+    let old = invited::stage(&s, &f, params()).unwrap();
+    let _replacement = invited::stage(&s, &f, params()).unwrap();
+    assert!(invited::take(&s, root, &old).is_err());
+    let _ = invited::stage(&s, &f, params()).unwrap();
+    assert!(finish(
+        &s,
+        &f,
+        FinishParams {
+            code: "legacy-legacy-legacy".into()
+        },
+        |_, _| panic!()
+    )
+    .is_err());
+    let _ = begin(
+        &s,
+        &f,
+        BeginParams {
+            app_url: APP.into(),
+        },
+    )
+    .unwrap();
+    assert!(invited::take(&s, root, &handle).is_err());
+    let mut invalid = params();
+    invalid.app_url = "http://example.invalid".into();
+    assert!(invited::stage(&s, &f, invalid).is_err());
+    std::fs::write(&f.tunnel, "existing profile").unwrap();
+    assert!(invited::stage(&s, &f, params()).is_err());
+    assert!(std::fs::read_to_string(&f.tunnel).unwrap() == "existing profile");
+    std::fs::remove_dir_all(dir).unwrap();
+}

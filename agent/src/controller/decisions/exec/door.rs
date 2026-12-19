@@ -83,7 +83,7 @@ pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Resu
     let written = if rows.is_empty() {
         Ok(())
     } else {
-        store.write_machines(c.fence, run, &rows)
+        crate::controller::link::write_machines(store, c.fence, run, &rows)
     };
     let outcome = if written.is_ok() && !rows.is_empty() {
         daedalus_store::ownership::machines::Settled::Applied

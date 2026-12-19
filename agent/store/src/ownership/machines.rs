@@ -14,12 +14,22 @@ use super::*;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+#[cfg(target_os = "linux")]
+pub mod join;
 pub const FAMILY: &str = "machines";
 /// One `nodes` row, by Postgres column name.
 pub type Image = Map<String, Value>;
 /// One journalled write: its sequence, the machine, its new image (None:
 /// deleted).
 pub type Entry = (i64, String, Option<Image>);
+
+fn enrollment_witness(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='enrollment_witness')",
+        [],
+        |r| r.get(0),
+    )?)
+}
 
 fn schema(tx: &Connection) -> Result<()> {
     let v: Option<i64> = tx.query_row(
@@ -231,6 +241,10 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, true)?;
+        ensure!(
+            !enrollment_witness(&tx)?,
+            "hand back enrollment before machine import"
+        );
         schema(&tx)?;
         let (acked, last): (i64, i64) = tx.query_row(
             "SELECT acked,(SELECT coalesce(max(seq),0) FROM machine_journal) FROM machine_mirror",
@@ -277,6 +291,28 @@ impl Store {
         run: i64,
         writes: &[(String, Option<Image>)],
     ) -> Result<()> {
+        self.write_checked(f, run, writes, false)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn write_enrolled_machines(
+        &mut self,
+        path: &Path,
+        enrollment: Fence,
+        f: Fence,
+        run: i64,
+        writes: &[(String, Option<Image>)],
+    ) -> Result<()> {
+        self.witnessed_enrollment(path, enrollment, |s| s.write_checked(f, run, writes, true))
+    }
+
+    fn write_checked(
+        &mut self,
+        f: Fence,
+        run: i64,
+        writes: &[(String, Option<Image>)],
+        guarded: bool,
+    ) -> Result<()> {
         ensure!(
             f.family == FAMILY && f.executor == Executor::Rust,
             "only the Rust owner writes the registry"
@@ -285,6 +321,10 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, false)?;
+        ensure!(
+            enrollment_witness(&tx)? == guarded,
+            "machine writes require the current enrollment witness"
+        );
         installed(&tx)?;
         ensure!(
             tx.query_row(

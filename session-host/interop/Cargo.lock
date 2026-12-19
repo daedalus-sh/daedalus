@@ -57,6 +57,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "argon2"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures 0.2.17",
+ "password-hash",
+]
+
+[[package]]
 name = "array-init"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -452,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-agent"
-version = "0.39.1"
+version = "0.39.2"
 dependencies = [
  "anyhow",
  "aoe2rec",
@@ -462,16 +474,20 @@ dependencies = [
  "core-graphics",
  "daedalus-controller-core",
  "daedalus-core",
+ "daedalus-deploy",
  "daedalus-edge-protocol",
+ "daedalus-people",
  "daedalus-queries",
  "daedalus-redact",
  "daedalus-store",
+ "daedalus-updates",
  "ed25519-dalek",
  "form_urlencoded",
  "hex",
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jpeg-decoder",
  "jpeg-encoder",
  "libc",
  "native-tls",
@@ -535,8 +551,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "daedalus-deploy"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "daedalus-controller-core",
+ "daedalus-redact",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "daedalus-edge-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "daedalus-people"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "base64 0.22.1",
+ "daedalus-controller-core",
+ "daedalus-store",
+ "rand_core 0.6.4",
+ "sha2",
+]
 
 [[package]]
 name = "daedalus-queries"
@@ -547,6 +590,7 @@ dependencies = [
  "daedalus-redact",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -578,6 +622,16 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "daedalus-updates"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1219,6 +1273,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+
+[[package]]
 name = "jpeg-encoder"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1538,6 +1598,17 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "password-hash"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166"
+dependencies = [
+ "base64ct",
+ "rand_core 0.6.4",
+ "subtle",
 ]
 
 [[package]]

@@ -698,6 +698,12 @@ impl Live {
     }
 }
 
+/// Refresh the complete desired set from the acknowledged passive copy.
+#[cfg(target_os = "linux")]
+pub(in crate::service) fn refresh_desired() -> Result<()> {
+    post(&json!({"step":"sync-now"})).map(drop)
+}
+
 /// One body to Node's step door; its `value`.
 pub(in crate::service::web) fn post(step: &Value) -> Result<Value> {
     let body = serde_json::to_vec(step)?;

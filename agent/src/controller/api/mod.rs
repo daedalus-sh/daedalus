@@ -79,6 +79,8 @@
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
+//! | `enrollment.device` | `DeviceDecision`: current grant for one authenticated phone operation | `controller` |
+//! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
 //! | `gateway.sync` | `GatewaySynced`: the gateway sync while Rust owns the machines (wave 6.3.4, decisions/exec/gateway.rs) `{mode}`: `last` (the last run's summary), `request` (a run soon), `now` (the next run's summary, waiting up to five minutes); `unavailable` otherwise | `controller` |
@@ -155,6 +157,7 @@ mod apply;
 mod calls;
 pub mod conn;
 mod draft;
+mod phone;
 mod updates;
 
 use std::sync::Arc;
@@ -649,6 +652,18 @@ impl Api {
             R::NodesWriteFile(p) => {
                 self.has(Capability::NodesFile)?;
                 to_value(&self.nodes_write_file(p)?)
+            }
+            R::EnrollmentDevice(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&wire::DeviceDecision {
+                    id: phone::device(&p).ok(),
+                })
+            }
+            R::EnrollmentPhone(p) => {
+                self.has(Capability::Controller)?;
+                to_value(&wire::PhoneDecision {
+                    allowed: phone::allowed(&p).unwrap_or(false),
+                })
             }
             R::MachinesWrite(p) => {
                 self.has(Capability::Controller)?;

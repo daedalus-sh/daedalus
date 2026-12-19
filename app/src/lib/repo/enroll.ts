@@ -8,6 +8,7 @@ import {
   standingColumns,
 } from '../../host/machines-door'
 import { enrollCodes, nodes, nodeTunnels } from '../../host/schema'
+import { legacy } from './enrollment-handoff'
 
 // The database under a Mac's log-in (host/enroll.ts): the node's standing,
 // which wg-easy client is whose, and the single-use codes.
@@ -30,6 +31,7 @@ async function standing(id: string): Promise<NodeStanding | null> {
 }
 
 export const enrollStore: EnrollStore = {
+  legacy,
   standing,
 
   // Once the controller owns the machines, the node's row is its write;
@@ -126,9 +128,11 @@ export const enrollStore: EnrollStore = {
 
 /** Retention: delete the codes past their expiry nobody redeemed. Returns how many went. */
 export async function pruneExpiredEnrollCodes(now: Date): Promise<number> {
-  const rows = await db
-    .delete(enrollCodes)
-    .where(lt(enrollCodes.expiresAt, now))
-    .returning({ hash: enrollCodes.codeHash })
-  return rows.length
+  return legacy<number>('prune', 0, async () => {
+    const rows = await db
+      .delete(enrollCodes)
+      .where(lt(enrollCodes.expiresAt, now))
+      .returning({ hash: enrollCodes.codeHash })
+    return rows.length
+  })
 }

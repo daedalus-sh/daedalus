@@ -434,6 +434,19 @@ pub fn join() {
 }
 
 fn log_in() -> Result<Option<String>, String> {
+    let Some(choice) = osascript(
+        "button returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
+         buttons {\"Cancel\", \"Browser\", \"Invitation\"} default button \"Invitation\" cancel button \"Cancel\")",
+        &["Use a one-time invitation from the owner. Choose Browser for a controller that still uses browser login.", TITLE],
+    ) else {
+        return Ok(None);
+    };
+    if choice == "Invitation" {
+        return invitation_login();
+    }
+    if choice != "Browser" {
+        return Ok(None);
+    }
     let last = crate::core::config::load_for_user()
         .ok()
         .and_then(|c| c.app_url)
@@ -467,6 +480,48 @@ fn log_in() -> Result<Option<String>, String> {
         Ok(Outcome::Denied) => return Err("Not logged in: declined on the app's page.".into()),
         Err(e) => return Err(format!("Not logged in: {e}")),
     };
+    confirm_login(code)
+}
+
+fn invitation_login() -> Result<Option<String>, String> {
+    use crate::ipc::local::{call, BeginParams, InvitationParams};
+    *NOTE.lock_ok() = Some("Looking for the controller…".into());
+    let suggested = crate::node::enroll::discovery::suggest().unwrap_or_default();
+    let Some(app_url) = osascript(
+        "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
+         default answer (item 3 of argv) buttons {\"Cancel\", \"Continue\"} \
+         default button \"Continue\" cancel button \"Cancel\")",
+        &[
+            "Confirm the HTTPS address of your Daedalus app, or enter it manually.",
+            TITLE,
+            &suggested,
+        ],
+    ) else {
+        return Ok(None);
+    };
+    let begin: Begin = call(&LocalRequest::EnrollBegin(BeginParams { app_url }))
+        .map_err(|_| "Unable to start an invitation on this Mac.".to_owned())?;
+    *NOTE.lock_ok() = Some("Waiting for an invitation…".into());
+    let prompt=format!("Ask the owner to verify this Mac’s full public key.\n\n{}\n\nPaste the one-time invitation for this key.",begin.public_key);
+    let Some(invitation) = osascript(
+        "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
+         default answer \"\" with hidden answer buttons {\"Cancel\", \"Join\"} \
+         default button \"Join\" cancel button \"Cancel\")",
+        &[&prompt, TITLE],
+    ) else {
+        return Ok(None);
+    };
+    let code: String = call(&LocalRequest::EnrollStage(InvitationParams {
+        app_url: begin.app_url,
+        invitation,
+    }))
+    .map_err(|_| {
+        "Unable to accept this invitation. Check the address and invitation.".to_owned()
+    })?;
+    confirm_login(code)
+}
+
+fn confirm_login(code: String) -> Result<Option<String>, String> {
     *NOTE.lock_ok() = Some("Logging in — confirm with this Mac's password".into());
     let exe = crate::tray::elevate::agent_exe()?;
     match elevated(

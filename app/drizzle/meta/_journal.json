@@ -253,6 +253,13 @@
       "when": 1796756418609,
       "tag": "0035_runner_trust",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797636672258,
+      "tag": "0036_enrollment_handoff",
+      "breakpoints": true
     }
   ]
 }

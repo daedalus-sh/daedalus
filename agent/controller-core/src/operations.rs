@@ -375,6 +375,14 @@ impl Catalog {
             _ => None,
         })
     }
+    /// Only phone routes have device scopes. Keep the operation id with its
+    /// method and route when the owner reviews the assignment.
+    pub fn phone_operations(&self) -> impl Iterator<Item = (&Endpoint, &str)> {
+        self.rows
+            .iter()
+            .filter(|(endpoint, _)| matches!(endpoint, Endpoint::Phone { .. }))
+            .flat_map(|(endpoint, rows)| rows.keys().map(move |id| (endpoint, id.as_str())))
+    }
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
     }

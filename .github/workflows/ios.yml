@@ -133,7 +133,13 @@ jobs:
   testflight:
     name: TestFlight (archive, upload)
     needs: [core, app]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.IOS_DEPLOY_ENABLED == 'true'
+    # A shared-core commit can run both checks without shipping an app.
+    # Only the pushed tip opts out. A deliberate manual run still works.
+    if: >-
+      github.ref == 'refs/heads/main' && vars.IOS_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.event.head_commit.message &&
+        !contains(github.event.head_commit.message, '[skip testflight]')))
     runs-on: xcode-27
     timeout-minutes: 60
     # The App Store Connect key lives in this environment, restricted to

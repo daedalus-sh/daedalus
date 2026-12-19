@@ -115,7 +115,9 @@ pub(super) fn handle(
             shared.screen.post(*p).map_err(bad)?;
             Ok(Value::Null)
         }
-        R::EnrollBegin(_) | R::EnrollFinish(_) | R::EnrollLeave => enroll(shared, peer, req),
+        R::EnrollBegin(_) | R::EnrollStage(_) | R::EnrollFinish(_) | R::EnrollLeave => {
+            enroll(shared, peer, req)
+        }
     }
 }
 
@@ -229,11 +231,16 @@ pub(super) fn settings_set(
     value(&answer)
 }
 
-/// A log-in's three methods (enroll.rs): `begin` and `leave` for the
+/// A log-in’s methods (enroll.rs): `begin`, `stage` and `leave` for the
 /// operator, `finish` for root alone — the tray runs it behind the
 /// administrator prompt.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn enroll(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Value, ApiError> {
+    // Never race an invitation installation with browser login or logout.
+    static LOGIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOGIN
+        .try_lock()
+        .map_err(|_| ApiError::new(ErrorCode::Unavailable, "another login change is running"))?;
     let who = || {
         peer.map(ToString::to_string)
             .unwrap_or_else(|| "a peer whose credentials could not be read".into())
@@ -250,6 +257,10 @@ fn enroll(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Val
                 ),
             ));
         }
+        if p.code.starts_with(crate::node::enroll::invited::HANDLE) {
+            return crate::node::enroll::invited::confirm(shared, &files, peer, &p.code)
+                .map(Value::from);
+        }
         return crate::node::enroll::finish(shared, &files, p, crate::node::enroll::redeem_https)
             .map(Value::from);
     }
@@ -265,6 +276,9 @@ fn enroll(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Val
     }
     match req {
         LocalRequest::EnrollBegin(p) => value(&crate::node::enroll::begin(shared, &files, p)?),
+        LocalRequest::EnrollStage(p) => {
+            crate::node::enroll::invited::stage(shared, &files, p).map(Value::from)
+        }
         _ => crate::node::enroll::leave(shared, &files).map(Value::from),
     }
 }

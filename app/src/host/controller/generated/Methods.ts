@@ -16,6 +16,9 @@ import type { ClaudeStatus } from './ClaudeStatus'
 import type { CommandOk } from './CommandOk'
 import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
+import type { DeviceDecision } from './DeviceDecision'
+import type { EnrollmentDeviceParams } from './EnrollmentDeviceParams'
+import type { EnrollmentPhoneParams } from './EnrollmentPhoneParams'
 import type { GatewaySyncAsk } from './GatewaySyncAsk'
 import type { GatewaySynced } from './GatewaySynced'
 import type { HelloOk } from './HelloOk'
@@ -42,6 +45,7 @@ import type { NodeRunnersOk } from './NodeRunnersOk'
 import type { NodesFileWritten } from './NodesFileWritten'
 import type { NodesList } from './NodesList'
 import type { NodesWriteFileParams } from './NodesWriteFileParams'
+import type { PhoneDecision } from './PhoneDecision'
 import type { ProviderInstallSent } from './ProviderInstallSent'
 import type { ProviderModelSent } from './ProviderModelSent'
 import type { ProviderPowerSent } from './ProviderPowerSent'
@@ -106,6 +110,8 @@ export type Methods = {
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
   'apply.compare': [ApplyCompare, ApplyComparison]
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
+  'enrollment.device': [EnrollmentDeviceParams, DeviceDecision]
+  'enrollment.phone': [EnrollmentPhoneParams, PhoneDecision]
   'machines.write': [MachinesWriteParams, MachinesWritten]
   'machines.unknown': [null, MachinesUnknownRuns]
   'gateway.sync': [GatewaySyncAsk, GatewaySynced]

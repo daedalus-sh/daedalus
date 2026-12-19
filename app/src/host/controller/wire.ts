@@ -464,6 +464,8 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   ),
   // What the repository function answers (exec/door.rs): any JSON, read by
   // the function that asked for it (host/machines-door.ts).
+  'enrollment.device': reads<Methods['enrollment.device'][1]>()(obj({ id: nstr })),
+  'enrollment.phone': reads<Methods['enrollment.phone'][1]>()(obj({ allowed: bool })),
   'machines.write': reads<Methods['machines.write'][1]>()(obj({ value: anyValue })),
   // A call a module declares (D19), cut to its declared fields: any JSON,
   // read by the module's own page (lib/modules/call.ts).

@@ -1,0 +1,357 @@
+//! One enrollment per TLS connection. Check the proved full key under the
+//! independent authority at admission, for every message and while idle.
+//! A legacy machine may keep exactly the right frozen at transfer. No error
+//! in the signed path can select the legacy path.
+use crate::identity::Identity;
+use anyhow::Result;
+use daedalus_store::{
+    ownership::{machines::Image, Fence},
+    Store,
+};
+#[cfg(target_os = "linux")]
+use {
+    crate::{
+        controller::{authority::Authority, enrollment::host::Host},
+        identity::node_id_of,
+    },
+    anyhow::{ensure, Context},
+    daedalus_core::invitation::Purpose,
+    daedalus_store::ownership::Executor,
+    std::{env::var_os, path::PathBuf},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Binding {
+    Unmigrated,
+    #[cfg(target_os = "linux")]
+    Preserved,
+    #[cfg(target_os = "linux")]
+    Enrolled([u8; 32]),
+    #[cfg(target_os = "linux")]
+    Device {
+        key: [u8; 32],
+        exchange: [u8; 32],
+    },
+}
+
+impl Binding {
+    pub(super) fn device(self) -> bool {
+        #[cfg(target_os = "linux")]
+        if matches!(self, Self::Device { .. }) {
+            return true;
+        }
+        false
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Guard {
+    #[cfg(target_os = "linux")]
+    pub(super) host: Option<HostConfig>,
+}
+
+#[cfg(target_os = "linux")]
+pub(super) struct HostConfig {
+    pub(super) authority: PathBuf,
+    pub(super) witness: PathBuf,
+    pub(super) file: PathBuf,
+    pub(super) generation: i64,
+    pub(super) identity: Identity,
+}
+
+#[cfg(target_os = "linux")]
+impl HostConfig {
+    fn configured(identity: Identity) -> Result<Self> {
+        let path = |name: &str| {
+            var_os(name)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .context("missing enrollment path")
+        };
+        let generation = std::env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse::<i64>()?;
+        ensure!(generation > 0, "invalid generation");
+        Ok(Self {
+            identity,
+            generation,
+            authority: path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
+            witness: path("DAEDALUS_ENROLLMENT_WITNESS")?,
+            file: path("DAEDALUS_CONTROLLER_STORE")?,
+        })
+    }
+    fn session<'a>(&'a self, store: &'a mut Store) -> Host<'a> {
+        Host {
+            authority: &self.authority,
+            witness: &self.witness,
+            generation: self.generation,
+            identity: &self.identity,
+            store,
+        }
+    }
+    fn binding(&self, key: &[u8; 32], opening: Option<Purpose>) -> Result<(Binding, bool)> {
+        let mut store = Store::enrollment_reader(&self.file)?;
+        self.session(&mut store).inspect(|c, now| {
+            if c.store.preserved_link(c.fence, &node_id_of(key), key)? {
+                if let Some(purpose) = opening {
+                    let row = c
+                        .store
+                        .machine(&node_id_of(key))?
+                        .context("missing preserved machine")?;
+                    let os = row
+                        .get("os")
+                        .and_then(|v| v.as_str())
+                        .context("missing preserved OS")?;
+                    ensure!(
+                        (purpose == Purpose::Device) == matches!(os, "ios" | "ipados"),
+                        "wrong preserved purpose"
+                    );
+                }
+                return Ok((Binding::Preserved, false));
+            }
+            if opening == Some(Purpose::Device) {
+                let link = c.open_link(*key, Purpose::Device, now)?;
+                return Ok((
+                    Binding::Device {
+                        key: *key,
+                        exchange: link.exchange(),
+                    },
+                    false,
+                ));
+            }
+            let link = c.open_link(*key, Purpose::Machine, now)?;
+            let row = c.store.machine(&node_id_of(key))?;
+            if let Some(row) = &row {
+                ensure!(
+                    row.get("state").and_then(|v| v.as_str()) == Some("approved")
+                        && row
+                            .get("public_key")
+                            .and_then(|v| v.as_str())
+                            .is_some_and(|s| s.eq_ignore_ascii_case(&hex::encode(key))),
+                    "machine approval unavailable"
+                );
+            } else {
+                ensure!(opening.is_some(), "waiting for first machine hello");
+            }
+            Ok((Binding::Enrolled(link.exchange()), row.is_none()))
+        })
+    }
+    pub(super) fn write(
+        &self,
+        store: &mut Store,
+        f: Fence,
+        run: i64,
+        rows: &[(String, Option<Image>)],
+    ) -> Result<()> {
+        let a = Authority::load(&self.authority, &self.identity)?;
+        store.write_enrolled_machines(
+            &self.witness,
+            a.fence(Executor::Rust, self.generation),
+            f,
+            run,
+            rows,
+        )
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn configured() -> bool {
+    [
+        "DAEDALUS_ENROLLMENT_AUTHORITY",
+        "DAEDALUS_ENROLLMENT_WITNESS",
+        "DAEDALUS_ENROLLMENT_GENERATION",
+    ]
+    .iter()
+    .any(|n| var_os(n).is_some())
+}
+
+impl Guard {
+    pub(super) fn new(_identity: Identity) -> Result<Self> {
+        #[cfg(target_os = "linux")]
+        {
+            if configured() {
+                let host = HostConfig::configured(_identity)?;
+                let a = Authority::load(&host.authority, &host.identity)?;
+                Store::enrollment_reader(&host.file)?.with_current_sessions(
+                    &host.witness,
+                    a.fence(Executor::Rust, host.generation),
+                    |_| Ok(()),
+                )?;
+                return Ok(Self { host: Some(host) });
+            }
+            if let Some(file) = var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from) {
+                if file.try_exists()? {
+                    ensure!(
+                        !Store::enrollment_reader(&file)?.has_enrollment_witness()?,
+                        "missing machine authority"
+                    );
+                }
+            }
+        }
+        Ok(Self::default())
+    }
+    pub(super) fn enabled(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.host.is_some() {
+            return true;
+        }
+        false
+    }
+    pub(super) fn serves(&self, _fingerprint: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(h) = &self.host {
+            return h.identity.fingerprint() == _fingerprint;
+        }
+        true
+    }
+    pub(super) fn binding(&self, _key: &[u8; 32]) -> Result<Binding> {
+        #[cfg(target_os = "linux")]
+        if let Some(h) = &self.host {
+            return h.binding(_key, None).map(|v| v.0);
+        }
+        Ok(Binding::Unmigrated)
+    }
+
+    // The greeting comes from the TLS client that proved this exact key.
+    // Ordinary grant checks, including queued commands, cannot create a row.
+    pub(super) fn opening(
+        &self,
+        _key: &[u8; 32],
+        _hello: &crate::link::wire::Hello,
+    ) -> Result<(Binding, bool)> {
+        #[cfg(target_os = "linux")]
+        if let Some(h) = &self.host {
+            use crate::link::wire::NodeKind;
+            use daedalus_store::ownership::{
+                enrollment::grants::Authority as Scope, machines::join::Hello,
+            };
+            let light = _hello.kind == Some(NodeKind::Light);
+            ensure!(
+                _hello.node_id == node_id_of(_key)
+                    && light == matches!(_hello.os.as_str(), "ios" | "ipados"),
+                "wrong link greeting"
+            );
+            let (binding, missing) = h.binding(
+                _key,
+                Some(if light {
+                    Purpose::Device
+                } else {
+                    Purpose::Machine
+                }),
+            )?;
+            if let Binding::Enrolled(exchange) = binding {
+                ensure!(
+                    _hello.node_id == node_id_of(_key)
+                        && matches!(_hello.kind, None | Some(NodeKind::Agent))
+                        && matches!(_hello.os.as_str(), "macos" | "windows" | "linux"),
+                    "wrong machine hello"
+                );
+                if missing {
+                    let a = Authority::load(&h.authority, &h.identity)?;
+                    let scope = Scope {
+                        fence: a.fence(Executor::Rust, h.generation),
+                        site: &a.site,
+                        controller: h.identity.public_key().to_bytes(),
+                    };
+                    ensure!(
+                        h.file.symlink_metadata()?.is_file(),
+                        "missing machine store"
+                    );
+                    Store::open(&h.file)?.join_machine(
+                        &h.witness,
+                        &scope,
+                        Hello {
+                            exchange,
+                            key: *_key,
+                            id: &_hello.node_id,
+                            hostname: &_hello.hostname,
+                            os: &_hello.os,
+                            arch: &_hello.arch,
+                            version: &_hello.agent_version,
+                            mac: _hello.mac.as_deref(),
+                            lan_ip: _hello.lan_ip.as_deref(),
+                        },
+                    )?;
+                }
+            }
+            return Ok((binding, missing));
+        }
+        Ok((Binding::Unmigrated, false))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn device_report<T>(
+        &self,
+        key: &[u8; 32],
+        exchange: &[u8; 32],
+        record: impl FnOnce() -> T,
+    ) -> Result<T> {
+        let h = self.host.as_ref().context("no device authority")?;
+        let mut db = Store::enrollment_reader(&h.file)?;
+        h.session(&mut db).inspect(|c, now| {
+            let link = c.open_link(*key, Purpose::Device, now)?;
+            ensure!(link.exchange() == *exchange, "obsolete device enrollment");
+            Ok(record())
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn leave_device(&self, key: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
+        let h = self.host.as_ref().context("no device authority")?;
+        ensure!(h.file.symlink_metadata()?.is_file(), "missing device store");
+        let mut db = Store::open(&h.file)?;
+        h.session(&mut db).leave_device(key, exchange)
+    }
+
+    pub(super) fn current(&self, key: &[u8; 32], binding: Binding) -> bool {
+        if binding == Binding::Unmigrated {
+            return true;
+        }
+        // A provisioning writer may be in its bounded provider call. Never
+        // send or process a message on a cached decision while it holds the
+        // lock. Re-check the original exchange before resuming.
+        let start = std::time::Instant::now();
+        loop {
+            let checked = match binding {
+                #[cfg(target_os = "linux")]
+                Binding::Device {
+                    key: peer,
+                    exchange,
+                } => {
+                    if *key != peer {
+                        return false;
+                    }
+                    self.device_report(key, &exchange, || binding)
+                }
+                _ => self.binding(key),
+            };
+            match checked {
+                Ok(b) => return b == binding,
+                Err(e)
+                    if matches!(
+                        e.downcast_ref::<std::fs::TryLockError>(),
+                        Some(std::fs::TryLockError::WouldBlock)
+                    ) && start.elapsed() < std::time::Duration::from_secs(8) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(_) => return false,
+            }
+        }
+    }
+}
+
+/// Both the decision executor (browser and MCP) and the local Node adapter
+/// write here. The store also rejects an unguarded write after transfer.
+pub(crate) fn write_machines(
+    store: &mut Store,
+    f: Fence,
+    run: i64,
+    rows: &[(String, Option<Image>)],
+) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if configured() {
+        let id =
+            crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
+        return HostConfig::configured(id)?.write(store, f, run, rows);
+    }
+    store.write_machines(f, run, rows)
+}

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use serde_json::Value;
 
+use super::grants::{Binding, Guard};
 use crate::api::wire::{
     ActionOutcome, ApiEvent, Capability, ClaudeSessionSent, CommandOk, DesiredState, NodeClaude,
     NodeClaudeRoster, NodeDetail, NodeLeft, NodePolicyRequest, NodeProviders, NodeRunners,
@@ -103,6 +104,7 @@ pub(super) enum Out {
 
 /// One open connection, as the registry reaches it.
 struct Conn {
+    grant: Binding,
     id: u64,
     tx: Sender<Out>,
     since: String,
@@ -220,7 +222,7 @@ pub struct DesiredEntry {
 pub(super) struct Reg {
     nodes: HashMap<String, Entry>,
     desired: HashMap<String, Desired>,
-    queued: HashMap<String, Vec<Command>>,
+    queued: HashMap<String, Vec<(Binding, Command)>>,
     /// Where the session host is and its key, from its status file
     /// (session_host.rs): handed to every machine whose policy turns santree
     /// on (`effective`).
@@ -232,6 +234,15 @@ pub(super) struct Reg {
 }
 
 impl Reg {
+    fn take_queued(&mut self, id: &str, grant: Binding) -> Vec<Command> {
+        self.queued
+            .remove(id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(b, c)| (b == grant).then_some(c))
+            .collect()
+    }
+
     /// The policy a machine is sent: the app's, with the session host filled
     /// in while santree is on (and never otherwise).
     fn effective(&self, d: &Desired) -> Policy {
@@ -268,6 +279,16 @@ impl Reg {
     }
 
     fn state_of(&self, id: &str) -> NodeState {
+        // Signed light links have no machine assignment. Their approval
+        // lasts only for the connection authenticated by the device grant.
+        if self
+            .nodes
+            .get(id)
+            .and_then(|e| e.conn.as_ref())
+            .is_some_and(|c| c.grant.device())
+        {
+            return NodeState::Approved;
+        }
         match self.decided(id).map(|d| d.state) {
             Some(DesiredState::Approved) => NodeState::Approved,
             Some(DesiredState::Revoked) => NodeState::Revoked,
@@ -429,6 +450,7 @@ impl DesiredEntry {
 
 /// What the controller knows about the machines (module doc).
 pub struct Registry {
+    pub(super) grants: Guard,
     me: ControllerId,
     pub(super) limits: Limits,
     inner: Mutex<Reg>,
@@ -444,7 +466,7 @@ pub struct Registry {
     /// One `set_desired` at a time: the allow-list is written and the set
     /// applied in the order the sets came, so the file never ends on an
     /// older set than the registry.
-    apply: Mutex<()>,
+    apply: Mutex<Vec<(Binding, DesiredEntry)>>,
 }
 
 impl Registry {
@@ -452,6 +474,7 @@ impl Registry {
         Self {
             // The fingerprint is the key each connection was served
             // (accept.rs), set as its welcome is sent.
+            grants: Guard::default(),
             me: ControllerId {
                 version: crate::VERSION.into(),
                 hostname: crate::core::facts::hostname(),
@@ -465,13 +488,24 @@ impl Registry {
             preauth_open: AtomicUsize::new(0),
             preauth: Mutex::new(HashMap::new()),
             allow: None,
-            apply: Mutex::new(()),
+            apply: Mutex::new(Vec::new()),
         }
+    }
+
+    pub(crate) fn with_enrollment_guard(
+        mut self,
+        identity: crate::identity::Identity,
+    ) -> Result<Self> {
+        self.grants = Guard::new(identity)?;
+        Ok(self)
     }
 
     /// Keep the session host's allow-list at `path` (session_host.rs).
     pub fn with_allow_list(mut self, path: std::path::PathBuf) -> Self {
         self.allow = Some(crate::controller::session_host::AllowList::new(path));
+        if self.grants.enabled() {
+            self.retry_allow_list();
+        }
         self
     }
 
@@ -480,11 +514,25 @@ impl Registry {
         self.allow.as_ref().and_then(|a| a.error())
     }
 
-    /// Write the allow-list again if its last write failed
-    /// (session_host.rs).
+    /// Recheck the exact grants behind the last set on every session host
+    /// poll. A rejoined machine needs a fresh policy before gaining access.
     pub fn retry_allow_list(&self) {
         if let Some(allow) = &self.allow {
-            allow.retry();
+            if self.grants.enabled() {
+                let applied = self.apply.lock_ok();
+                let current: Vec<_> = applied
+                    .iter()
+                    .filter(|(grant, d)| {
+                        self.grants
+                            .binding(&d.public_key)
+                            .is_ok_and(|b| b == *grant)
+                    })
+                    .map(|(_, d)| d.clone())
+                    .collect();
+                allow.write(&current);
+            } else {
+                allow.retry();
+            }
         }
     }
 
@@ -584,7 +632,52 @@ impl Registry {
         true
     }
 
-    pub(super) fn admit(&self, key: [u8; 32], hello: Hello, bucket: IpAddr) -> Admission {
+    /// Serialize the first approved entry with full desired-set updates.
+    /// A forgotten key starts with a blank policy. No stale command or
+    /// session-host grant is carried forward from its previous enrollment.
+    pub(super) fn opening(&self, key: &[u8; 32], hello: &Hello) -> Result<Binding> {
+        if !self.grants.enabled() {
+            return Ok(Binding::Unmigrated);
+        }
+        let mut applied = self.apply.lock_ok();
+        let (binding, created) = self.grants.opening(key, hello)?;
+        if created {
+            let id = node_id_of(key);
+            applied.retain(|(_, d)| d.id != id);
+            if let Some(allow) = &self.allow {
+                allow.write(
+                    &applied
+                        .iter()
+                        .filter(|(b, d)| self.grants.binding(&d.public_key).is_ok_and(|g| g == *b))
+                        .map(|(_, d)| d.clone())
+                        .collect::<Vec<_>>(),
+                );
+            }
+            let mut reg = self.lock();
+            reg.queued.remove(&id);
+            reg.desired.insert(
+                id,
+                Desired {
+                    public_key: *key,
+                    state: DesiredState::Approved,
+                    policy: Policy::default(),
+                    kind: NodeKind::Agent,
+                    name: None,
+                    offer_lemonade: false,
+                    alert_link: true,
+                },
+            );
+        }
+        Ok(binding)
+    }
+
+    pub(super) fn admit(
+        &self,
+        key: [u8; 32],
+        hello: Hello,
+        bucket: IpAddr,
+        grant: Binding,
+    ) -> Admission {
         let id = node_id_of(&key);
         if hello.node_id != id {
             return Admission::Refuse(ApiError::new(
@@ -596,6 +689,17 @@ impl Registry {
             ));
         }
         let mut reg = self.lock();
+        // A device has no desired machine row to protect it against a
+        // different public key with the same short node id.
+        if reg.nodes.get(&id).is_some_and(|e| {
+            e.public_key != key
+                && (grant.device() || e.conn.as_ref().is_some_and(|c| c.grant.device()))
+        }) {
+            return Admission::Refuse(ApiError::new(
+                ErrorCode::Forbidden,
+                "conflicting link identity",
+            ));
+        }
         let mut evict: Option<String> = None;
         let already = reg.nodes.get(&id).is_some_and(|e| e.conn.is_some());
         let full = !already && reg.connected() >= self.limits.max_connections;
@@ -624,6 +728,12 @@ impl Registry {
                             )))
                         }
                     }
+                }
+                NodeState::Approved
+            }
+            None if grant.device() => {
+                if full {
+                    return Admission::Refuse(busy("connection limit reached"));
                 }
                 NodeState::Approved
             }
@@ -671,7 +781,7 @@ impl Registry {
             .filter(|d| d.state == DesiredState::Approved && !light)
             .map(|d| reg.effective(d));
         let queued = if state == NodeState::Approved {
-            let queued = reg.queued.remove(&id).unwrap_or_default();
+            let queued = reg.take_queued(&id, grant);
             if light {
                 Vec::new()
             } else {
@@ -686,15 +796,21 @@ impl Registry {
             .nodes
             .entry(id.clone())
             .or_insert_with(|| Entry::new(key));
+        let replaced_device = entry.conn.as_ref().is_some_and(|c| c.grant.device());
         if let Some(old) = entry.conn.take() {
             // The same machine again (a network blip, a restart): the new
             // connection wins.
             let _ = old.tx.send(Out::Close);
         }
+        if grant.device() || replaced_device {
+            // Never transfer documents from an earlier exchange.
+            *entry = Entry::new(key);
+        }
         entry.public_key = key;
         entry.hostname = Some(hello.hostname.clone());
         entry.hello = Some(hello);
         entry.conn = Some(Conn {
+            grant,
             id: conn_id,
             tx,
             since: now_rfc3339(),
@@ -954,6 +1070,10 @@ impl Registry {
             // Replaced by a newer connection, which stays.
             return;
         }
+        if entry.conn.as_ref().is_some_and(|c| c.grant.device()) {
+            reg.nodes.remove(id);
+            return;
+        }
         entry.conn = None;
         entry.touch();
         let state = reg.state_of(id);
@@ -975,9 +1095,23 @@ impl Registry {
         }
         // One set at a time, the session host's allow-list before the
         // registry and its policy events (session_host.rs).
-        let _one = self.apply.lock_ok();
+        let mut applied = self.apply.lock_ok();
         if let Some(allow) = &self.allow {
-            allow.write(&set);
+            if self.grants.enabled() {
+                *applied = set
+                    .iter()
+                    .filter(|d| d.policy.santree && d.state == DesiredState::Approved)
+                    .filter_map(|d| {
+                        self.grants
+                            .binding(&d.public_key)
+                            .ok()
+                            .map(|b| (b, d.clone()))
+                    })
+                    .collect();
+                allow.write(&applied.iter().map(|(_, d)| d.clone()).collect::<Vec<_>>());
+            } else {
+                allow.write(&set);
+            }
         }
         let mut reg = self.lock();
         let before: HashMap<String, NodeState> = reg
@@ -1045,7 +1179,8 @@ impl Registry {
             }
             if connected {
                 let queued = if now == NodeState::Approved && was != NodeState::Approved {
-                    reg.queued.remove(&id).unwrap_or_default()
+                    let grant = reg.nodes[&id].conn.as_ref().expect("connected").grant;
+                    reg.take_queued(&id, grant)
                 } else {
                     Vec::new()
                 };
@@ -1104,6 +1239,21 @@ impl Registry {
         self.lock().queued.values().map(Vec::len).sum()
     }
 
+    fn command_grant(&self, reg: &Reg, id: &str) -> Result<Binding, ApiError> {
+        let refused = || ApiError::new(ErrorCode::Unavailable, "current enrollment required");
+        let key = reg.decided(id).ok_or_else(refused)?.public_key;
+        let grant = self.grants.binding(&key).map_err(|_| refused())?;
+        if reg
+            .nodes
+            .get(id)
+            .and_then(|e| e.conn.as_ref())
+            .is_some_and(|c| c.grant != grant)
+        {
+            return Err(refused());
+        }
+        Ok(grant)
+    }
+
     /// Deliver `command` to machine `id` (module doc).
     pub fn command(&self, id: &str, command: Command) -> Result<CommandOk, ApiError> {
         let mut reg = self.lock();
@@ -1125,6 +1275,7 @@ impl Registry {
         if reg.light(id) {
             return Err(light_takes_none(id));
         }
+        let grant = self.command_grant(&reg, id)?;
         let req = self.next_request.fetch_add(1, Ordering::Relaxed);
         let waiting = match reg.nodes.get_mut(id).and_then(|e| e.conn.as_mut()) {
             Some(conn) => {
@@ -1138,8 +1289,9 @@ impl Registry {
         };
         let Some(rx) = waiting else {
             let q = reg.queued.entry(id.to_string()).or_default();
-            if !q.contains(&command) {
-                q.push(command);
+            q.retain(|(b, _)| *b == grant);
+            if !q.contains(&(grant, command)) {
+                q.push((grant, command));
             }
             return Ok(CommandOk {
                 delivered: false,
@@ -1459,6 +1611,7 @@ impl Registry {
         if reg.light(id) {
             return Err(light_takes_none(id));
         }
+        self.command_grant(&reg, id)?;
         let offers = reg
             .nodes
             .get(id)

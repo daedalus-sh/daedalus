@@ -97,6 +97,11 @@ fn check(key: &[u8; 32], domain: &[u8], value: &impl Serialize, sig: &[u8]) -> R
     Ok(())
 }
 impl Invitation {
+    /// Site supplied by the owner via the confidential invitation channel.
+    /// Discovery supplies only an address.
+    pub fn site(&self) -> &str {
+        &self.scope.site
+    }
     pub fn new(controller: &Identity, scope: Scope) -> Self {
         let mut secret = [0; 16];
         OsRng.fill_bytes(&mut secret);
@@ -158,6 +163,18 @@ pub struct Pending {
     expires: i64,
 }
 impl Attempt {
+    /// For a phone, the digest of a fresh random capability is also the
+    /// client nonce. The signed challenge and possession proof cover it.
+    /// Bind before transmitting hello. The bearer never enters the exchange.
+    pub fn bind_device_token(&mut self, token_digest: [u8; 32]) -> Result<()> {
+        ensure!(
+            self.hello.scope.purpose == Purpose::Device && token_digest != [0; 32],
+            "invalid device token binding"
+        );
+        self.hello.client_nonce = token_digest;
+        Ok(())
+    }
+
     pub fn hello(&self) -> Hello {
         self.hello.clone()
     }
@@ -187,6 +204,13 @@ impl Attempt {
     }
 }
 impl Hello {
+    /// Only a verified device exchange can bind its digest to a grant.
+    /// A machine nonce never authorizes a phone request.
+    pub fn device_token_digest(&self) -> Option<[u8; 32]> {
+        (self.scope.purpose == Purpose::Device && self.client_nonce != [0; 32])
+            .then_some(self.client_nonce)
+    }
+
     pub fn binding(&self, controller: &Identity) -> Result<[u8; 32]> {
         hash(
             b"invitation",
@@ -250,5 +274,45 @@ impl Pending {
             &receipt.signature,
         )?;
         Ok((crate::identity::fingerprint(&self.controller), receipt.body))
+    }
+}
+
+#[cfg(test)]
+mod device_bindings {
+    use super::*;
+
+    #[test]
+    fn only_a_device_can_bind_an_authenticated_digest() {
+        let controller = Identity::generate();
+        let client = Identity::generate();
+        for purpose in [Purpose::Machine, Purpose::Device] {
+            let scope = Scope {
+                site: "site".into(),
+                epoch: "epoch".into(),
+                generation: 1,
+                person: 1,
+                role: "member".into(),
+                purpose,
+                key: client.public_key().to_bytes(),
+                remote: false,
+                expires: 20,
+            };
+            let mut attempt = Invitation::new(&controller, scope)
+                .begin(&client, purpose, "site", None, None, 1)
+                .unwrap();
+            assert!(attempt.bind_device_token([0; 32]).is_err());
+            if purpose == Purpose::Machine {
+                assert!(attempt.bind_device_token([1; 32]).is_err());
+                assert!(attempt.hello().device_token_digest().is_none());
+                continue;
+            }
+            attempt.bind_device_token([1; 32]).unwrap();
+            let challenge = attempt.hello().challenge(&controller).unwrap();
+            let (mut proof, _) = attempt.prove(&client, challenge, 2).unwrap();
+            proof.verify(&controller, 3).unwrap();
+            assert!(proof.challenge.hello.device_token_digest() == Some([1; 32]));
+            proof.challenge.hello.client_nonce = [2; 32];
+            assert!(proof.verify(&controller, 3).is_err());
+        }
     }
 }

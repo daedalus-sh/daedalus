@@ -236,7 +236,23 @@ fn serve_connection(
             busy("too many unknown keys from this address; try again in a minute"),
         );
     }
-    let admission = registry.admit(key, hello, bucket);
+    let Ok(grant) = (|| -> Result<_> {
+        anyhow::ensure!(
+            registry.grants.serves(&served.fingerprint),
+            "wrong enrollment authority"
+        );
+        registry.opening(&key, &hello)
+    })() else {
+        // A temporary loss of authority is not a revocation notice. The
+        // agent must not erase a valid installed profile on this refusal.
+        return refuse(
+            &mut tls,
+            Some(req_id),
+            busy("current machine enrollment unavailable"),
+        );
+    };
+    let current = || registry.grants.current(&key, grant);
+    let admission = registry.admit(key, hello, bucket, grant);
     drop(slot);
     let (id, conn_id, rx, queued) = match admission {
         Admission::Refuse(e) => {
@@ -252,9 +268,12 @@ fn serve_connection(
         } => {
             tracing::info!(%peer, node = %id, state = welcome.state.as_str(), "link: machine connected");
             welcome.controller.fingerprint = served.fingerprint.clone();
-            if tls
-                .send(&serde_json::to_string(&Response::ok(req_id, &welcome)).unwrap_or_default())
-                .is_err()
+            if !current()
+                || tls
+                    .send(
+                        &serde_json::to_string(&Response::ok(req_id, &welcome)).unwrap_or_default(),
+                    )
+                    .is_err()
             {
                 registry.detach(&id, conn_id);
                 return;
@@ -267,7 +286,7 @@ fn serve_connection(
     let _counted = keys.connection(&served);
 
     let why = converse(
-        &mut tls, registry, &id, conn_id, &rx, queued, keys, &served, stop,
+        &mut tls, registry, &id, conn_id, &rx, queued, keys, &served, stop, current, grant,
     );
     // Cut by the controller (a revocation, a key decided for another): the
     // machine must read why before the connection goes (`close_gracefully`).
@@ -294,8 +313,14 @@ fn converse(
     keys: &Keys,
     served: &Served,
     stop: &AtomicBool,
+    current: impl Fn() -> bool,
+    _grant: super::grants::Binding,
 ) -> &'static str {
+    const EXPIRED: &str = "machine enrollment no longer current";
     for c in queued {
+        if !current() {
+            return EXPIRED;
+        }
         let rid = registry.next_request.fetch_add(1, Ordering::Relaxed);
         if tls
             .send(&wire::request(
@@ -317,9 +342,15 @@ fn converse(
         if stop.load(Ordering::Relaxed) {
             return "the controller is stopping";
         }
+        if !current() {
+            return EXPIRED;
+        }
         loop {
             match rx.try_recv() {
                 Ok(Out::Line(l)) => {
+                    if !current() {
+                        return EXPIRED;
+                    }
                     if tls.send(&l).is_err() {
                         return "a write failed";
                     }
@@ -346,6 +377,9 @@ fn converse(
                 .or_else(|| keys.statement_for(&served.fingerprint)),
         ) {
             let rid = registry.next_request.fetch_add(1, Ordering::Relaxed);
+            if !current() {
+                return EXPIRED;
+            }
             if tls.send(&wire::request(rid, name::ROTATE, &st)).is_err() {
                 return "a write failed";
             }
@@ -361,8 +395,49 @@ fn converse(
         }
         match tls.recv() {
             Ok(Recv::Line(line)) => {
+                if !current() {
+                    return EXPIRED;
+                }
                 heard = Instant::now();
-                match Incoming::parse(&line) {
+                let incoming = Incoming::parse(&line);
+                #[cfg(target_os = "linux")]
+                if let super::grants::Binding::Device { key, exchange } = _grant {
+                    // The iOS light client reports its own documents and can
+                    // leave. Never forward device traffic to machine handlers.
+                    match incoming {
+                        Ok(Incoming::Event { e, p })
+                            if matches!(e.as_str(), name::STATUS | name::TELEMETRY | name::HB) =>
+                        {
+                            if registry
+                                .grants
+                                .device_report(&key, &exchange, || {
+                                    registry.record(id, conn_id, &e, p)
+                                })
+                                .is_err()
+                            {
+                                return EXPIRED;
+                            }
+                        }
+                        Ok(Incoming::Request(Request { id: rid, m, .. })) if m == name::LEAVE => {
+                            if registry.grants.leave_device(&key, &exchange).is_err() {
+                                return EXPIRED;
+                            }
+                            let reply = Response::ok(rid, &serde_json::json!({}));
+                            if tls
+                                .send(&serde_json::to_string(&reply).unwrap_or_default())
+                                .is_err()
+                            {
+                                return "a write failed";
+                            }
+                            return CLOSED_BY_CONTROLLER;
+                        }
+                        Ok(Incoming::Answer { id: Some(req), .. })
+                            if rotation_sent == Some(req) => {}
+                        _ => return "not a light link message",
+                    }
+                    continue;
+                }
+                match incoming {
                     Ok(Incoming::Event { e, p }) => registry.record(id, conn_id, &e, p),
                     Ok(Incoming::Answer {
                         id: Some(req),

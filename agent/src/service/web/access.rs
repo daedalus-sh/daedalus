@@ -89,6 +89,8 @@ pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str
 }
 
 pub(super) struct Gate {
+    #[cfg(target_os = "linux")]
+    enrollment: Option<Arc<enrollment::Enrollment>>,
     /// None: switched on, but the store would not open. Every endpoint then
     /// answers 503 and no session is honoured.
     people: Option<Arc<People>>,
@@ -166,7 +168,16 @@ impl Gate {
                         None
                     }
                 };
-                Ok(Some(Arc::new(Self::new(people, origin))))
+                let gate = Self::new(people, origin);
+                #[cfg(target_os = "linux")]
+                let gate = Self {
+                    enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
+                        tracing::error!("enrollment unavailable");
+                        None
+                    }),
+                    ..gate
+                };
+                Ok(Some(Arc::new(gate)))
             }
             Some(other) => anyhow::bail!("DAEDALUS_WEB_SIGNIN: unknown value {other}"),
         }
@@ -174,6 +185,8 @@ impl Gate {
     pub(super) fn new(people: Option<Arc<People>>, origin: &str) -> Self {
         Self {
             people,
+            #[cfg(target_os = "linux")]
+            enrollment: None,
             secure: origin.starts_with("https://"),
             origin: origin.into(),
             hashing: Semaphore::new(2),
@@ -231,6 +244,16 @@ impl Gate {
     }
 
     pub(super) async fn handle(&self, parts: Parts, body: Incoming) -> Result<Response<Body>> {
+        #[cfg(target_os = "linux")]
+        if enrollment::owns(parts.uri.path()) {
+            let Some(enrollment) = self.enrollment.as_ref() else {
+                return Ok(super::refuse(StatusCode::NOT_FOUND));
+            };
+            if !self.secure || self.people.is_none() {
+                return Ok(unavailable());
+            }
+            return Ok(enrollment.handle(parts, body).await);
+        }
         let Some(people) = self.people.clone() else {
             return Ok(unavailable());
         };
@@ -529,6 +552,10 @@ pub(super) fn without_ours(value: &HeaderValue) -> Option<HeaderValue> {
 /// Whether the path is this door's, once it is switched on. The pages
 /// beside it (`/access`, `/access/sign-in`, …) are the app's.
 pub(super) fn owns(path: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    if enrollment::owns(path) {
+        return true;
+    }
     path.starts_with(PREFIX)
 }
 
@@ -539,5 +566,7 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
     form.get(name).cloned().unwrap_or_default()
 }
 
+#[cfg(target_os = "linux")]
+mod enrollment;
 #[cfg(test)]
 mod tests;

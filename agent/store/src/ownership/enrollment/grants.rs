@@ -1,6 +1,8 @@
 //! Durable machine and device grants. The controller verifies possession before
 //! prepare and supplies the actual peer key on each subsequent call. There is
 //! no lookup by node id, network address, browser identity or tunnel key.
+mod device;
+pub mod manager;
 use super::{invitations::ready, *};
 use crate::people::{Role, Timing};
 
@@ -13,6 +15,7 @@ pub struct Claim<'a> {
     pub exchange: [u8; 32],
     pub binding: [u8; 32],
     pub key: [u8; 32],
+    pub device_digest: Option<[u8; 32]>,
     pub purpose: &'static str,
     pub peer: Option<&'a str>,
 }
@@ -77,8 +80,37 @@ impl Store {
             "INSERT INTO enrollment_grants(exchange,subject,purpose,site,controller,epoch,generation,peer,state,started)
              VALUES(?,?,?,?,?,?,?,?,'preparing',?)",
             params![c.exchange,c.key,c.purpose,a.site,a.controller,a.fence.epoch,a.fence.generation,c.peer,now])?;
+        match (c.purpose, c.device_digest) {
+            ("machine", None) => (),
+            ("device", Some(digest)) if digest != [0; 32] => {
+                ensure!(
+                    tx.execute(
+                        "INSERT INTO enrollment_device_tokens(exchange,digest)
+                        SELECT ?1,?2 WHERE NOT EXISTS(SELECT 1 FROM enrollment_tokens
+                         WHERE lower(token_hash)=lower(hex(?2)))",
+                        params![c.exchange, digest]
+                    )? == 1,
+                    "device credential conflict"
+                );
+            }
+            _ => anyhow::bail!("invalid credential binding"),
+        }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Resolve a proof-bound digest under the witness. The caller still
+    /// checks this exact exchange, the person and the operation on every use.
+    pub fn device_subject(&self, f: Fence, digest: &[u8; 32]) -> Result<([u8; 32], [u8; 32])> {
+        let tx = self.0.unchecked_transaction()?;
+        ready(&tx, f)?;
+        Ok(tx.query_row(
+            "SELECT g.subject,g.exchange FROM enrollment_device_tokens t
+            JOIN enrollment_grants g ON g.exchange=t.exchange
+            WHERE t.digest=? AND g.state='active' AND g.purpose='device'",
+            [digest],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
     }
 
     /// Called only after verified readback. Consent must still hold now.

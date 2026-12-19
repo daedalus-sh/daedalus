@@ -42,6 +42,7 @@ const FOLD: Record<string, string> = {
 
 /** How a group is titled when its id is not how people say it. */
 const LABELS: Record<string, string> = {
+  avahi: 'Avahi',
   tv: 'TV & *arrs',
   'app-db': 'Postgres',
   'argus-vpn': 'Argus VPN',
@@ -82,6 +83,7 @@ const LABELS: Record<string, string> = {
  * every entry is a file that exists.
  */
 export const ICON_FILES: Record<string, string> = {
+  avahi: '/icon-avahi.svg',
   bazarr: '/icon-bazarr.svg',
   'calibre-web': '/icon-calibre-web.svg',
   cleanuparr: '/icon-cleanuparr.png',

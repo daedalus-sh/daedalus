@@ -1,3 +1,8 @@
+//! Signed invitations (invited.rs) use the same local administrator step.
+//! The service keeps the invitation, generates a fresh WireGuard key and
+//! verifies the challenge before sending proof. The following browser flow
+//! remains available for legacy controllers during migration.
+//!
 //! Logging in: how a machine joins the box with a WireGuard tunnel of its
 //! own (tunnel/). On macOS it is the only way in — the menu bar's "Log in…"
 //! replaces pairing — and it works the same on Linux (the tests and the
@@ -47,6 +52,7 @@
 //! that nobody heard it, so the log-in stays for another try. A machine the box revokes
 //! forgets its log-in the same way (node/link.rs).
 
+pub mod discovery;
 pub mod invited;
 
 use std::path::PathBuf;
@@ -110,11 +116,18 @@ impl Files {
 }
 
 /// A log-in the service began and has not finished: the app it goes to
-/// and the PKCE verifier, held only here.
+/// and its verifier or invitation, held only here.
 pub struct Started {
     app: String,
-    verifier: Zeroizing<String>,
+    flow: Flow,
     at: Instant,
+}
+enum Flow {
+    Browser(Zeroizing<String>),
+    Invitation {
+        handle: String,
+        invite: Box<daedalus_core::invitation::Invitation>,
+    },
 }
 
 /// `enroll.begin`'s answer: what the app's page shows and binds.
@@ -225,7 +238,7 @@ pub fn begin(shared: &Shared, files: &Files, p: BeginParams) -> Result<Begin, Ap
     let code_challenge = challenge_of(&verifier);
     shared.link.set_log_in(Some(Started {
         app: app.clone(),
-        verifier,
+        flow: Flow::Browser(verifier),
         at: Instant::now(),
     }));
     let facts = &shared.facts;
@@ -288,11 +301,14 @@ pub fn finish(
         .take_log_in()
         .filter(|s| s.at.elapsed() < LOG_IN_TIMEOUT)
         .ok_or_else(|| unavailable("no log-in waits for this code: start it again"))?;
+    let Flow::Browser(verifier) = started.flow else {
+        return Err(unavailable("expected an invitation confirmation"));
+    };
     let answer = redeem(
         &started.app,
         &EnrollRedeem {
             code: p.code,
-            code_verifier: started.verifier.to_string(),
+            code_verifier: verifier.to_string(),
         },
     )
     .map_err(unavailable)?;

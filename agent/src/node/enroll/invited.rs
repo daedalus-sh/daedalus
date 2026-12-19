@@ -109,3 +109,127 @@ pub fn finish(
     }
     super::install(shared, files, &app, answer)
 }
+
+// A colon cannot occur in a legacy browser callback. A staged invitation
+// must never be sent to a legacy controller as a PKCE code or vice versa.
+pub(crate) const HANDLE: &str = "invite:";
+const LIMIT: u64 = 16 * 1024;
+pub(super) const CHALLENGE: &str = "/api/agent/enroll/challenge";
+const REDEEM: &str = "/api/agent/enroll/redeem";
+
+pub(crate) fn stage(
+    shared: &Shared,
+    files: &Files,
+    p: crate::ipc::local::InvitationParams,
+) -> Result<String, ApiError> {
+    if !shared.role.link
+        || files.tunnel.try_exists().map_err(internal)?
+        || p.invitation.len() > 4096
+    {
+        return Err(unavailable("this machine cannot stage an invitation"));
+    }
+    let app = app_url(&p.app_url).map_err(|_| unavailable("invalid enrollment address"))?;
+    let invite = serde_json::from_str::<Box<Invitation>>(&p.invitation)
+        .map_err(|_| unavailable("invalid invitation"))?;
+    let handle = format!("{HANDLE}{}", random_token());
+    shared.link.set_log_in(Some(Started {
+        app,
+        flow: Flow::Invitation {
+            handle: handle.clone(),
+            invite,
+        },
+        at: Instant::now(),
+    }));
+    Ok(handle)
+}
+
+pub(super) fn client() -> ureq::Agent {
+    crate::os::tls(ureq::AgentBuilder::new())
+        .user_agent(crate::http::USER_AGENT)
+        .https_only(true)
+        .redirects(0)
+        .build()
+}
+
+fn post<T: Serialize, U: serde::de::DeserializeOwned>(
+    agent: &ureq::Agent,
+    url: &str,
+    body: T,
+    deadline: Instant,
+) -> Result<U> {
+    use std::io::Read;
+    let left = deadline.saturating_duration_since(Instant::now());
+    ensure!(!left.is_zero(), "enrollment deadline");
+    let bytes = Zeroizing::new(serde_json::to_vec(&body)?);
+    let response = agent
+        .post(url)
+        .set("Content-Type", "application/json")
+        .timeout(left)
+        .send_bytes(&bytes)
+        .map_err(|_| anyhow::anyhow!("enrollment unavailable"))?;
+    ensure!(
+        response.status() == 200 && response.content_type() == "application/json",
+        "invalid enrollment response"
+    );
+    let mut data = Zeroizing::new(Vec::new());
+    response
+        .into_reader()
+        .take(LIMIT + 1)
+        .read_to_end(&mut data)?;
+    ensure!(data.len() as u64 <= LIMIT, "enrollment response too large");
+    serde_json::from_slice(&data).map_err(|_| anyhow::anyhow!("invalid enrollment response"))
+}
+
+pub(super) fn take(
+    shared: &Shared,
+    peer: Option<&Peer>,
+    code: &str,
+) -> Result<(String, Invitation), ApiError> {
+    let refused = || unavailable("no matching invitation");
+    if !may_finish(peer) {
+        return Err(refused());
+    }
+    let started = shared
+        .link
+        .take_log_in()
+        .filter(|s| s.at.elapsed() < LOG_IN_TIMEOUT)
+        .ok_or_else(refused)?;
+    let Flow::Invitation { handle, invite } = started.flow else {
+        return Err(refused());
+    };
+    if !bool::from(handle.as_bytes().ct_eq(code.as_bytes())) {
+        return Err(refused());
+    }
+    Ok((started.app, *invite))
+}
+
+pub(crate) fn confirm(
+    shared: &Shared,
+    files: &Files,
+    caller: Option<&Peer>,
+    code: &str,
+) -> Result<String, ApiError> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let (app, invite) = take(shared, caller, code)?;
+    let site = invite.site().to_owned();
+    let agent = client();
+    let end = Instant::now() + REDEEM_TIMEOUT;
+    finish(
+        shared,
+        files,
+        Login {
+            caller,
+            site: &site,
+            app: &app,
+            invite,
+        },
+        || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(i64::MAX)
+        },
+        |hello| post(&agent, &format!("{app}{CHALLENGE}"), hello, end),
+        |proof| post(&agent, &format!("{app}{REDEEM}"), proof, end),
+    )
+}

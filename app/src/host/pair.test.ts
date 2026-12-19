@@ -50,6 +50,7 @@ function memoryStore(failAt?: 'setTunnel' | 'approve') {
     revokedAt: n.revokedAt,
   })
   const store: PairStore = {
+    legacy: (_operation, _paused, work) => work(),
     standing: async (id) => {
       const n = nodes.get(id)
       return n === undefined ? null : standingOf(n)

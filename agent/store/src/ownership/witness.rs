@@ -2,6 +2,7 @@
 //! store. An interrupted operation leaves enrollment quarantined. Only an
 //! explicit reconciliation may recover it. Never reseed on startup.
 use super::*;
+mod handoff;
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
@@ -16,7 +17,7 @@ struct Locked<'a> {
 }
 
 impl<'a> Locked<'a> {
-    fn open(path: &'a Path) -> Result<Self> {
+    fn open(path: &'a Path, shared: bool) -> Result<Self> {
         let directory = OpenOptions::new()
             .read(true)
             .custom_flags(0o400000 | 0o200000)
@@ -28,7 +29,24 @@ impl<'a> Locked<'a> {
                 && m.uid() == fs::metadata("/proc/self")?.uid(),
             "untrusted witness directory"
         );
-        directory.try_lock()?;
+        if shared {
+            directory.try_lock_shared()?;
+        } else {
+            // Idle links briefly hold shared locks. Let those reads drain
+            // without waiting indefinitely for another writer or recovery.
+            let start = std::time::Instant::now();
+            loop {
+                match directory.try_lock() {
+                    Ok(()) => break,
+                    Err(std::fs::TryLockError::WouldBlock)
+                        if start.elapsed() < std::time::Duration::from_millis(150) =>
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
         Ok(Self { directory, path })
     }
     fn current(&self) -> Result<[u8; 32]> {
@@ -86,7 +104,7 @@ impl Store {
     /// Run once with the verified host epoch and the transferred Rust owner,
     /// before accepting any request. Neither side can be silently recreated.
     pub fn initialize_enrollment_witness(&mut self, path: &Path, f: Fence) -> Result<()> {
-        let lock = Locked::open(path)?;
+        let lock = Locked::open(path, false)?;
         ensure!(path.read_dir()?.next().is_none(), "existing witness");
         let tx = self
             .0
@@ -97,14 +115,20 @@ impl Store {
             id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL CHECK(length(stamp)=32)
         ) STRICT;",
         )?;
+        enrollment::links::freeze(&tx)?;
         let stamp = lock.begin()?;
         tx.execute("INSERT INTO enrollment_witness VALUES(1,?)", [stamp])?;
         tx.commit()?;
         lock.publish()
     }
 
-    fn lock_enrollment<'a>(&self, path: &'a Path, f: Fence) -> Result<(Locked<'a>, [u8; 32])> {
-        let lock = Locked::open(path)?;
+    fn lock_enrollment<'a>(
+        &self,
+        path: &'a Path,
+        f: Fence,
+        shared: bool,
+    ) -> Result<(Locked<'a>, [u8; 32])> {
+        let lock = Locked::open(path, shared)?;
         let old = lock.current()?;
         check(&self.0, f)?;
         ensure!(
@@ -134,7 +158,7 @@ impl Store {
         f: Fence,
         action: impl FnOnce(&mut Store) -> Result<T>,
     ) -> Result<T> {
-        let (_lock, _) = self.lock_enrollment(path, f)?;
+        let (_lock, _) = self.lock_enrollment(path, f, true)?;
         action(self)
     }
 
@@ -148,7 +172,7 @@ impl Store {
         f: Fence,
         action: impl FnOnce(&mut Store) -> Result<T>,
     ) -> Result<T> {
-        let (lock, old) = self.lock_enrollment(path, f)?;
+        let (lock, old) = self.lock_enrollment(path, f, false)?;
         let next = lock.begin()?;
         let result = action(self);
         let tx = self

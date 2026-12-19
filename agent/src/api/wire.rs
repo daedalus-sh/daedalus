@@ -90,6 +90,8 @@ api_methods! {
     "nodes.write_file" => NodesWriteFile(NodesWriteFile): NodesFileWritten,
     /// A write Node makes to a machine's row by itself, done on the
     /// controller's registry once Rust owns the machines (wave 6.3.4).
+    "enrollment.device" => EnrollmentDevice(EnrollmentDevice): DeviceDecision,
+    "enrollment.phone" => EnrollmentPhone(EnrollmentPhone): PhoneDecision,
     "machines.write" => MachinesWrite(MachinesWrite): MachinesWritten,
     /// The machines' runs that may or may not have run (wave 6.3.4).
     "machines.unknown" => MachinesUnknown: MachinesUnknownRuns,
@@ -900,6 +902,47 @@ pub struct NodesFileWritten {
     pub detail: String,
     /// The root helper's run (`root.follow`), when one was started.
     pub run: Option<String>,
+}
+
+/// The device bearer stays in the HTTP adapter. This request cannot
+/// identify a legacy phone, browser session or machine.
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "EnrollmentDeviceParams"))]
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnrollmentDevice {
+    pub digest: String,
+    pub method: String,
+    pub route: String,
+    pub operation: Option<String>,
+}
+impl std::fmt::Debug for EnrollmentDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("EnrollmentDevice(..)")
+    }
+}
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DeviceDecision {
+    pub id: Option<String>,
+}
+
+/// Authenticated local API only. The phone bearer never leaves the app.
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "EnrollmentPhoneParams"))]
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnrollmentPhone {
+    pub id: String,
+    pub digest: String,
+}
+impl std::fmt::Debug for EnrollmentPhone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("EnrollmentPhone(..)")
+    }
+}
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PhoneDecision {
+    pub allowed: bool,
 }
 
 /// `machines.write`: one of Node's own writes to a machine's row
@@ -2024,6 +2067,8 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 }],
             }),
         ),
+        ("enrollment.device", v(&DeviceDecision { id: None })),
+        ("enrollment.phone", v(&PhoneDecision { allowed: false })),
         (
             "machines.write",
             v(&MachinesWritten {

@@ -16,9 +16,15 @@ use daedalus_store::{
     Store,
 };
 
+#[cfg(target_os = "linux")]
+pub mod cleanup;
 pub mod grants;
 #[cfg(target_os = "linux")]
 pub mod host;
+#[cfg(target_os = "linux")]
+pub mod issuance;
+#[cfg(target_os = "linux")]
+pub mod transfer;
 
 pub struct Controller<'a> {
     pub store: &'a mut Store,

@@ -137,6 +137,7 @@ export type CodeRow = {
 
 /** The database, as the flow uses it (lib/repo/enroll.ts is the real one). */
 export type EnrollStore = {
+  legacy: import('./legacy-enrollment').Legacy
   standing: (id: string) => Promise<NodeStanding | null>
   /** Approve the node for this log-in: a new row from the page's facts, or the old one trusted again. The standing before. */
   approve: (row: {
@@ -249,6 +250,17 @@ export async function ensureFirewall(wg: WgEasy): Promise<boolean> {
  * The browser's next stop, or why not with everything undone.
  */
 export async function confirmEnroll(
+  deps: EnrollDeps,
+  input: { token: string; actor: string },
+): Promise<Outcome<{ callback: string; nodeId: string }>> {
+  return deps.store.legacy<Outcome<{ callback: string; nodeId: string }>>(
+    'confirm',
+    { ok: false, reason: 'Enrollment is paused' },
+    () => confirmEnrollAdmitted(deps, input),
+  )
+}
+
+async function confirmEnrollAdmitted(
   deps: EnrollDeps,
   input: { token: string; actor: string },
 ): Promise<Outcome<{ callback: string; nodeId: string }>> {
@@ -423,6 +435,17 @@ export async function redeemEnroll(
   deps: Pick<EnrollDeps, 'store' | 'wg' | 'now' | 'log'>,
   body: unknown,
 ): Promise<Answer> {
+  return deps.store.legacy<Answer>(
+    'redeem',
+    { status: 503, body: { error: 'Enrollment is paused' } },
+    () => redeemEnrollAdmitted(deps, body),
+  )
+}
+
+async function redeemEnrollAdmitted(
+  deps: Pick<EnrollDeps, 'store' | 'wg' | 'now' | 'log'>,
+  body: unknown,
+): Promise<Answer> {
   const now = deps.now ?? Date.now
   const log = deps.log ?? ((l: string) => console.info(l))
   const refuse = (status: number, error: string): Answer => ({ status, body: { error } })
@@ -469,7 +492,15 @@ export async function redeemEnroll(
  * revoke, forget or log-in deletes it. Without wg-easy configured, nothing.
  */
 export async function releaseTunnel(
-  deps: { store: Pick<EnrollStore, 'tunnelOf' | 'deleteTunnel'>; wg: WgEasy | null },
+  deps: { store: Pick<EnrollStore, 'legacy' | 'tunnelOf' | 'deleteTunnel'>; wg: WgEasy | null },
+  id: string,
+  log: (line: string) => void = (l) => console.warn(l),
+): Promise<boolean> {
+  return deps.store.legacy<boolean>('release', false, () => releaseTunnelAdmitted(deps, id, log))
+}
+
+async function releaseTunnelAdmitted(
+  deps: { store: Pick<EnrollStore, 'legacy' | 'tunnelOf' | 'deleteTunnel'>; wg: WgEasy | null },
   id: string,
   log: (line: string) => void = (l) => console.warn(l),
 ): Promise<boolean> {

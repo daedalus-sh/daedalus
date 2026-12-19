@@ -68,6 +68,7 @@ function memoryStore() {
   const tunnels = new Map<string, Tunnel>()
   const codes = new Map<string, CodeRow>()
   const store: EnrollStore = {
+    legacy: (_operation, _paused, work) => work(),
     standing: async (id) => {
       const n = nodes.get(id)
       return n === undefined

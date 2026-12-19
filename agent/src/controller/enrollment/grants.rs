@@ -46,7 +46,7 @@ fn phone_access(catalog: &Catalog, endpoint: &Endpoint, op: &str) -> Result<Acce
 }
 
 impl<'a> Controller<'a> {
-    fn authority(&self) -> Authority<'a> {
+    pub(super) fn authority(&self) -> Authority<'a> {
         Authority {
             fence: self.fence,
             site: self.site,
@@ -70,6 +70,7 @@ impl<'a> Controller<'a> {
             binding: ch.hello.binding(self.identity)?,
             key: subject.key,
             purpose: purpose_name(subject.purpose),
+            device_digest: ch.hello.device_token_digest(),
             peer: p.tunnel_peer(),
         };
         self.store
@@ -173,6 +174,26 @@ impl<'a> Controller<'a> {
         phone_access(catalog, endpoint, op)?;
         self.store
             .manage_enrollment(&self.authority(), session, exchange, Some(op), now, TIMING)
+    }
+
+    pub fn device_operation(
+        &mut self,
+        digest: &[u8; 32],
+        catalog: &Catalog,
+        endpoint: &Endpoint,
+        op: &str,
+        now: i64,
+    ) -> Result<([u8; 32], i64)> {
+        let (key, exchange) = self.store.device_subject(self.fence, digest)?;
+        let link = Link {
+            key,
+            exchange,
+            purpose: Purpose::Device,
+        };
+        Ok((
+            key,
+            self.phone_operation(&link, catalog, endpoint, op, now)?,
+        ))
     }
 
     /// Return only the subject id, never a browser session. Own-profile

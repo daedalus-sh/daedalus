@@ -187,8 +187,12 @@ mod tests {
 
     #[test]
     fn failed_reads_do_not_move_or_reseed_the_cursor() -> Result<()> {
-        let path =
-            std::env::temp_dir().join(format!("daedalus-follow-{}.sqlite", std::process::id()));
+        // macOS may name the system temp directory through /var. Resolve
+        // only that parent, keeping SQLite's no-follow check on the file.
+        let temp = std::env::temp_dir();
+        #[cfg(unix)]
+        let temp = temp.canonicalize()?;
+        let path = temp.join(format!("daedalus-follow-{}.sqlite", std::process::id()));
         let open = || Store::open(&path);
         assert_eq!(
             open()?.follow_history(&mut Stub(None, Some(page(A))))?,

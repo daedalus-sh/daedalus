@@ -19,6 +19,7 @@ mod runners;
 mod service;
 mod services;
 mod viewer;
+mod vpn;
 mod wanted;
 mod webhook;
 use std::{io, os::unix::net::UnixStream, time::Duration};
@@ -31,6 +32,15 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
+    if role.as_deref() == Some("--check-vpn") {
+        return UnixStream::connect(vpn::SOCKET).map(drop);
+    }
+    if role.as_deref() == Some("--vpn-broker") {
+        if std::env::var_os("DAEDALUS_INGRESS").is_some() {
+            return Err(io::Error::other("conflicting edge roles"));
+        }
+        return vpn::run();
+    }
     if matches!(
         role.as_deref(),
         Some("--check-feed" | "--check-observed" | "--check-actions" | "--check-registration")

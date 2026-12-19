@@ -42,6 +42,7 @@
 //! | `update.check`   | —                | a sentence; the updater looks now              |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
 //! | `enroll.begin`   | `{app_url}`      | a log-in begun: key, fingerprint, challenge    |
+//! | `enroll.stage`   | `{app_url,invitation}` | a local confirmation handle, no grant |
 //! | `enroll.finish`  | `{code}`         | a sentence; redeemed, tunnel up (root alone)   |
 //! | `enroll.leave`   | —                | a sentence; logged out                         |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
@@ -106,6 +107,7 @@ methods! {
         "update.check" => UpdateCheck,
         "link.reload" => LinkReload,
         "enroll.begin" => EnrollBegin(BeginParams),
+        "enroll.stage" => EnrollStage(InvitationParams),
         "enroll.finish" => EnrollFinish(FinishParams),
         "enroll.leave" => EnrollLeave,
         "settings.get" => SettingsGet,
@@ -155,3 +157,22 @@ pub struct SetAnswer {
 
 #[cfg(test)]
 mod tests;
+
+/// Only the operator can stage a pending invitation. Its secret is never
+/// included in a diagnostic or the administrator command line.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InvitationParams {
+    pub app_url: String,
+    pub invitation: String,
+}
+impl std::fmt::Debug for InvitationParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InvitationParams([redacted])")
+    }
+}
+impl Drop for InvitationParams {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.invitation);
+    }
+}

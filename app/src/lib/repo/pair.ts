@@ -4,6 +4,7 @@ import { machinesAtController, machinesWrite } from '../../host/machines-door'
 import type { PairStore, TicketRow } from '../../host/pair'
 import { nodePairTickets, nodes, nodeTunnels } from '../../host/schema'
 import { enrollStore } from './enroll'
+import { legacy } from './enrollment-handoff'
 
 // The database under a phone's pairing (host/pair.ts): the tickets, and the
 // node, tunnel and token rows a redeem writes.
@@ -17,6 +18,7 @@ const ticket = (r: typeof nodePairTickets.$inferSelect): TicketRow => ({
 })
 
 export const pairStore: PairStore = {
+  legacy,
   standing: enrollStore.standing,
   approve: enrollStore.approve,
   restore: enrollStore.restore,

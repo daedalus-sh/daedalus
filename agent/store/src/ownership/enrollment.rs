@@ -7,7 +7,9 @@ use sha2::{Digest, Sha256};
 
 pub const FAMILY: &str = "enrollment";
 pub mod grants;
+pub mod handoff;
 pub mod invitations;
+pub(super) mod links;
 
 // Deliberately no Debug. The rows include credential digests and PKCE data.
 // All timestamps are UTC epoch microseconds, including nullable fields.

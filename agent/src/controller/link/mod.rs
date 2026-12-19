@@ -81,6 +81,8 @@
 //! desired set before its policy events go out, one set at a time.
 
 mod accept;
+mod grants;
+pub(crate) use grants::write_machines;
 mod registry;
 
 pub use accept::*;

@@ -436,6 +436,7 @@ fn phone_operations_require_a_separate_grant_and_current_person() -> Result<()> 
     request.person = 2;
     let invitation = c.issue(&OWNER, request, 13)?;
     let p = prove(&mut c, &id, invitation, Purpose::Device, None, 14)?;
+    let digest = p.proof.challenge.hello.device_token_digest().unwrap();
     c.enroll_local(p, || 14)?;
     let phone = c.open_link(key, Purpose::Device, 15)?;
     assert!(c
@@ -463,7 +464,17 @@ fn phone_operations_require_a_separate_grant_and_current_person() -> Result<()> 
             15
         )
         .is_err());
+    assert!(c
+        .device_operation(&digest, &catalog, &endpoint, op, 15)
+        .is_err());
     c.allow_phone(&OWNER, &phone.exchange(), &catalog, &endpoint, op, 15)?;
+    assert!(c
+        .device_operation(&[0; 32], &catalog, &endpoint, op, 15)
+        .is_err());
+    assert_eq!(
+        c.device_operation(&digest, &catalog, &endpoint, op, 15)?,
+        (key, 2)
+    );
     assert_eq!(c.phone_operation(&phone, &catalog, &endpoint, op, 15)?, 2);
     assert!(c
         .phone_operation(&phone, &catalog, &Endpoint::Browser, op, 15)
@@ -490,6 +501,7 @@ fn phone_operations_require_a_separate_grant_and_current_person() -> Result<()> 
         .phone_operation(&phone, &catalog, &endpoint, op, 20)
         .is_err());
     assert!(c.open_link(key, Purpose::Device, 20).is_err());
+    assert!(c.store.device_subject(c.fence, &digest).is_err());
     Ok(())
 }
 
@@ -681,5 +693,58 @@ fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()>
         .machine_message(&link, &key, grants::MachineMessage::Report)
         .is_err());
     assert!(stale.open_link(key, Purpose::Machine).is_err());
+    Ok(())
+}
+
+#[test]
+fn signed_device_leave_holds_tunnel_until_exact_cleanup_is_confirmed() -> Result<()> {
+    use daedalus_core::tunnel::enrollment::LocalKey;
+    let db = Db::new()?;
+    let (phone, server) = (Identity::generate(), Identity::generate());
+    let key = phone.public_key().to_bytes();
+    let mut store = db.open()?;
+    let mut c = ctrl(&mut store, &server);
+    let invite = c.issue(&OWNER, approval(&phone, Purpose::Device, true), 12)?;
+    let peer = LocalKey::generate().public_key();
+    let proof = prove(
+        &mut c,
+        &phone,
+        invite,
+        Purpose::Device,
+        Some(peer.clone()),
+        13,
+    )?;
+    c.enroll_remote(
+        proof,
+        || 14,
+        |_, requested| {
+            Ok(Remote {
+                address: std::net::SocketAddrV4::new(BOX, 7788),
+                peer: PeerConfig {
+                    client_public_key: requested.into(),
+                    address: MACHINE.into(),
+                    server_public_key: LocalKey::generate().public_key(),
+                    preshared_key: None,
+                    endpoint: "127.0.0.1:12345".into(),
+                    allowed_ips: vec![format!("{BOX}/32")],
+                },
+            })
+        },
+    )?;
+    let exchange = c.open_link(key, Purpose::Device, 15)?.exchange();
+    c.store.leave_device(&c.authority(), &key, &exchange, 16)?;
+    assert!(c.open_link(key, Purpose::Device, 16).is_err());
+    assert!(c.open_link(key, Purpose::Machine, 16).is_err());
+    assert!(c
+        .reconcile_enrollments(|_, _| anyhow::bail!("absence not confirmed"))
+        .is_err());
+    assert_eq!(
+        c.reconcile_enrollments(|id, expected| {
+            ensure!(id == &exchange && expected == peer);
+            Ok(())
+        })?,
+        1
+    );
+    assert_eq!(c.reconcile_enrollments(|_, _| panic!())?, 0);
     Ok(())
 }

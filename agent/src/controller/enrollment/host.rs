@@ -32,11 +32,36 @@ fn now() -> i64 {
 }
 
 impl Host<'_> {
-    fn run<T>(&mut self, action: impl FnOnce(&mut Controller, i64) -> Result<T>) -> Result<T> {
+    pub(super) fn run<T>(
+        &mut self,
+        action: impl FnOnce(&mut Controller, i64) -> Result<T>,
+    ) -> Result<T> {
         let a = Authority::load(self.authority, self.identity)?;
         let fence = a.fence(Executor::Rust, self.generation);
         self.store
             .witnessed_enrollment(self.witness, fence, |store| {
+                let at = now();
+                ensure!(at >= 0, "invalid enrollment clock");
+                action(
+                    &mut Controller {
+                        store,
+                        identity: self.identity,
+                        fence,
+                        site: &a.site,
+                    },
+                    at,
+                )
+            })
+    }
+
+    pub(in crate::controller) fn inspect<T>(
+        &mut self,
+        action: impl FnOnce(&mut Controller, i64) -> Result<T>,
+    ) -> Result<T> {
+        let a = Authority::load(self.authority, self.identity)?;
+        let fence = a.fence(Executor::Rust, self.generation);
+        self.store
+            .with_current_sessions(self.witness, fence, |store| {
                 let at = now();
                 ensure!(at >= 0, "invalid enrollment clock");
                 action(
@@ -83,7 +108,7 @@ impl Host<'_> {
         })
     }
     pub fn open_link(&mut self, verified_key: [u8; 32], purpose: Purpose) -> Result<Link> {
-        self.run(|c, at| c.open_link(verified_key, purpose, at))
+        self.inspect(|c, at| c.open_link(verified_key, purpose, at))
     }
     pub fn machine_message(
         &mut self,
@@ -91,7 +116,7 @@ impl Host<'_> {
         subject: &[u8; 32],
         message: MachineMessage,
     ) -> Result<()> {
-        self.run(|c, at| c.machine_message(link, subject, message, at))
+        self.inspect(|c, at| c.machine_message(link, subject, message, at))
     }
     pub fn allow_phone(
         &mut self,
@@ -110,7 +135,7 @@ impl Host<'_> {
         endpoint: &Endpoint,
         op: &str,
     ) -> Result<i64> {
-        self.run(|c, at| c.phone_operation(link, catalog, endpoint, op, at))
+        self.inspect(|c, at| c.phone_operation(link, catalog, endpoint, op, at))
     }
     pub fn revoke(&mut self, session: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
         self.run(|c, at| c.revoke_enrollment(session, exchange, at))
@@ -122,5 +147,17 @@ impl Host<'_> {
         remove_and_confirm: impl FnMut(&[u8; 32], &str) -> Result<()>,
     ) -> Result<usize> {
         self.run(|c, _| c.reconcile_enrollments(remove_and_confirm))
+    }
+}
+
+impl Host<'_> {
+    /// Only the TLS peer's proved key and the exchange captured at admission.
+    /// The worker confirms any pending VPN cleanup independently.
+    pub(in crate::controller) fn leave_device(
+        &mut self,
+        key: &[u8; 32],
+        exchange: &[u8; 32],
+    ) -> Result<()> {
+        self.run(|c, at| c.store.leave_device(&c.authority(), key, exchange, at))
     }
 }

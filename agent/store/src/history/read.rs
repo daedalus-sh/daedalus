@@ -150,7 +150,12 @@ mod tests {
 
     #[test]
     fn reads_one_checkpoint_and_refuses_to_write() -> Result<()> {
-        let dir = std::env::temp_dir().join(format!("history-read-{}", std::process::id()));
+        // macOS may name the system temp directory through /var. Resolve
+        // only that parent, keeping SQLite's no-follow check on the file.
+        let temp = std::env::temp_dir();
+        #[cfg(unix)]
+        let temp = temp.canonicalize()?;
+        let dir = temp.join(format!("history-read-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let file = store(&dir)?;
         // Before the first seed there is nothing to read, and no error.

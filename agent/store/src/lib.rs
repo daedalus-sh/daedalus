@@ -159,7 +159,12 @@ mod tests {
     /// at the store's own path is still someone else's and still refused.
     #[test]
     fn interrupted_creation_never_leaves_an_empty_store() -> Result<()> {
-        let dir = std::env::temp_dir().join(format!("store-new-{}", std::process::id()));
+        // macOS may name the system temp directory through /var. Resolve
+        // only that parent, keeping SQLite's no-follow check on the file.
+        let temp = std::env::temp_dir();
+        #[cfg(unix)]
+        let temp = temp.canonicalize()?;
+        let dir = temp.join(format!("store-new-{}", std::process::id()));
         std::fs::create_dir(&dir)?;
         let file = dir.join("core.sqlite");
         let stray = dir.join(".core.sqlite.1-0.new");

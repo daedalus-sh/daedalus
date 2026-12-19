@@ -83,6 +83,12 @@ export const SCHEMA = {
     source: 'stacks/app-db, the per-app env file fleet.appDatabases renders',
   },
 
+  DAEDALUS_ENROLLMENT_OWNER: {
+    kind: 'string',
+    about: 'Enrollment writer. Missing on a legacy host. Unknown settings pause enrollment.',
+    source: 'fleet.daedalus enrollment handoff',
+  },
+
   // ── the LLM gateway — optional as a pair ─────────────────────────────────
   LITELLM_BASE_URL: {
     kind: 'url',

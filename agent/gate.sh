@@ -61,7 +61,10 @@ if [ -z "${AGENT_TARGET_DIR:-}" ]; then
     git ls-files -o --exclude-standard -z -- agent nix session-host app/src | xargs -0r sha256sum
   } | sha256sum | cut -c1-16)
   AGENT_TARGET_DIR=/tmp/agent-targets/$key
-  ls -1dt /tmp/agent-targets/*/ 2>/dev/null | tail -n +4 | while read -r old; do
+  # Only prune this gate's hexadecimal cache directories. Do not follow links.
+  find /tmp/agent-targets -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
+    -regex '/tmp/agent-targets/[0-9a-f]{16}' -printf '%T@ %p\n' 2>/dev/null |
+    sort -nr | tail -n +4 | cut -d' ' -f2 | while read -r old; do
     if [ -n "$(find "$old" -maxdepth 0 -mmin +180)" ]; then rm -rf "$old"; fi
   done
 fi

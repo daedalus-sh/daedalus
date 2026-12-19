@@ -185,4 +185,11 @@ describe('the gateway’s token', () => {
     await stampMcpTokenUse('gateway')
     expect(warn).not.toHaveBeenCalled()
   })
+
+  it('cannot use a device credential even if misconfigured as the gateway token', async () => {
+    const credential = `ddevice_${'a'.repeat(43)}`
+    vi.stubEnv('MCP_GATEWAY_TOKEN', credential)
+    const { identifyMcpToken } = await import('./tokens')
+    expect(await identifyMcpToken(credential)).toBeNull()
+  })
 })

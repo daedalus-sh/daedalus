@@ -62,6 +62,10 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SantreeStatus::export_all(cfg)?;
     ActionOutcome::export_all(cfg)?;
     NodesFileWritten::export_all(cfg)?;
+    EnrollmentDevice::export_all(cfg)?;
+    DeviceDecision::export_all(cfg)?;
+    EnrollmentPhone::export_all(cfg)?;
+    PhoneDecision::export_all(cfg)?;
     MachinesWritten::export_all(cfg)?;
     ModuleCalled::export_all(cfg)?;
     MachinesUnknownRuns::export_all(cfg)?;

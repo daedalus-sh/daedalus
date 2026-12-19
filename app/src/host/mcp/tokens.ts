@@ -138,7 +138,8 @@ export async function revokeMcpToken(id: string): Promise<boolean> {
  */
 export async function identifyMcpToken(presented: string | null): Promise<McpIdentity | null> {
   const token = presented?.trim() ?? ''
-  if (token === '') return null
+  // A device bearer can only authorize a catalogued phone operation.
+  if (token === '' || token.startsWith('ddevice_')) return null
 
   const digest = hash(token)
   const gateway = gatewayIdentity(digest)

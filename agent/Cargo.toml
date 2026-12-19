@@ -1,6 +1,6 @@
 [package]
 name = "daedalus-agent"
-version = "0.39.1"
+version = "0.39.2"
 edition = "2021"
 # The rustc of the nixpkgs the box builds it with (26.05); rust-toolchain.toml
 # pins the same release for every other build.
@@ -10,6 +10,9 @@ repository = "https://github.com/daedalus-sh/daedalus"
 license = "MIT"
 publish = false
 build = "build.rs"
+
+[package.metadata.release]
+draft = true
 
 # The shared crate (core/): what a node needs to be a node, built by this
 # crate and by the iOS app's library (ios/core). A member, so one lock and

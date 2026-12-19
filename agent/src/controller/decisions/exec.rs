@@ -210,6 +210,14 @@ pub fn run(
     // Whether anything of the run has landed so far.
     let mut landed = false;
     for (i, step) in steps.iter().enumerate() {
+        // Rust removes tokens in the registry transaction. The witnessed
+        // cleanup worker owns the provider retry, including after a crash.
+        #[cfg(target_os = "linux")]
+        if matches!(step, Step::DropToken { .. } | Step::ReleaseTunnel { .. })
+            && store.has_enrollment_witness()?
+        {
+            continue;
+        }
         // Written ahead: a lost answer, or a crash, leaves the run naming
         // the step `reconcile` must find evidence for.
         let ahead = in_flight(step, t.by).or_else(|| forwarded(step));
@@ -243,6 +251,14 @@ pub fn run(
         }
     }
     store.settle(t.fence, run, Settled::Applied)?;
+    #[cfg(target_os = "linux")]
+    if steps
+        .iter()
+        .any(|step| matches!(step, Step::DeleteNode { .. } | Step::SetRevoked { .. }))
+        && store.has_enrollment_witness()?
+    {
+        crate::controller::enrollment::cleanup::after_withdrawal()?;
+    }
     let writes = steps
         .iter()
         .enumerate()
@@ -285,7 +301,12 @@ fn one_step(
             let current = all.iter().find(|r| text(r, "id").as_deref() == Some(id));
             match image_of(step, current, &all, t, effects)? {
                 Some(image) => {
-                    store.write_machines(t.fence, run, &[(id.to_owned(), image)])?;
+                    crate::controller::link::write_machines(
+                        store,
+                        t.fence,
+                        run,
+                        &[(id.to_owned(), image)],
+                    )?;
                     (true, Value::Null)
                 }
                 None => (false, Value::Null),

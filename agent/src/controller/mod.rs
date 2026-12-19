@@ -21,3 +21,5 @@ pub mod roster;
 pub mod rotation;
 pub mod session_host;
 pub mod updates_plan;
+#[cfg(target_os = "linux")]
+pub mod vpn;

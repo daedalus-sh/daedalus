@@ -13,6 +13,15 @@ const stacks = {
 }
 
 describe('serviceGroups', () => {
+  it('gives the native Avahi release its own icon and update row', () => {
+    const rows = serviceGroups({}, [
+      { kind: 'manual', container: 'avahi', containers: [], engine: false },
+    ])
+    expect(rows).toEqual([
+      { id: 'avahi', label: 'Avahi', icon: '/icon-avahi.svg', members: ['m:avahi'] },
+    ])
+  })
+
   it('folds a stack into one group and leaves a lone container its own', () => {
     const g = serviceGroups(stacks, [
       { kind: 'container', container: 'immich' },

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Ctx } from '../../../core/ctx'
 import { isAccessoryId } from '../../../lib/agent/accessory'
@@ -10,6 +11,7 @@ import { readCapped } from '../../../lib/read-capped'
 import { errorText } from '../../../lib/redact'
 import { ControllerError } from '../../controller/wire'
 import { confirmation, diagnosticResponse, principal } from '../../diagnostics'
+import { enrollmentOwner } from '../../legacy-enrollment'
 import type { NodeIdentity } from '../../node-tokens'
 import { viewResponse } from '../../view-inputs'
 import { BOX } from './views'
@@ -23,7 +25,9 @@ import { BOX } from './views'
 // writes straight into the flows), so the app can do nothing a button cannot
 // and a ceremony refuses here in the flow's own words.
 //
-// Every request is authenticated before any work: `Authorization: Bearer
+// A paired device presents a ddevice_ bearer. Only Rust can authorize it,
+// for one catalog operation per request. No machine row or legacy stamp.
+// Installed phones keep their existing credential: `Authorization: Bearer
 // dnode_…`, matched against its stored digest (host/node-tokens.ts), its node
 // `approved`. A write is then authorised by core/authz.ts
 // `assertMachineActor`'s node-token door and recorded as `node:<name>`, with
@@ -142,6 +146,8 @@ export type Route = {
   params: z.ZodType
   query: z.ZodType
   body: z.ZodType
+  /** Multiplexed routes select their operation from the validated body. */
+  operation?: (body: unknown) => string
   // biome-ignore lint/suspicious/noExplicitAny: each route's schemas type its own Call; the table erases them.
   run: (call: Call<any, any>) => Promise<unknown>
 }
@@ -149,7 +155,13 @@ export type Route = {
 function route<Q extends z.ZodType, B extends z.ZodType>(
   method: Route['method'],
   path: string,
-  opts: { write?: boolean; params?: z.ZodType; query?: Q; body?: B },
+  opts: {
+    write?: boolean
+    params?: z.ZodType
+    query?: Q
+    body?: B
+    operation?: (body: z.output<B>) => string
+  },
   run: (call: Call<z.output<Q>, z.output<B>>) => Promise<unknown>,
 ): Route {
   return {
@@ -159,6 +171,7 @@ function route<Q extends z.ZodType, B extends z.ZodType>(
     params: opts.params ?? none,
     query: opts.query ?? none,
     body: opts.body ?? none,
+    operation: opts.operation as Route['operation'],
     run,
   }
 }
@@ -265,6 +278,12 @@ export const ROUTES: readonly Route[] = [
         .refine((b) => [b.add, b.remove, b.clear].filter((x) => x !== undefined).length === 1, {
           message: 'exactly one of add, remove and clear',
         }),
+      operation: (body) =>
+        body.add !== undefined
+          ? 'updates.queue_add'
+          : body.remove !== undefined
+            ? 'updates.queue_remove'
+            : 'updates.queue_clear',
     },
     async ({ ctx, body }) => {
       const { unqueueItem, clearQueue } = await import('../../../core/update-queue')
@@ -289,16 +308,18 @@ export const ROUTES: readonly Route[] = [
     'POST',
     '/updates/run',
     {
-      body: z.strictObject({
-        targets: z.array(target).min(1).max(64).optional(),
-        confirm: z.array(z.string().max(128)).max(64).optional(),
-      }),
+      body: z
+        .strictObject({
+          targets: z.array(target).min(1).max(64).optional(),
+          confirm: z.array(z.string().max(128)).max(64).optional(),
+        })
+        .refine((body) => body.targets !== undefined || body.confirm === undefined, {
+          message: 'confirm goes with targets; a queued pin carries its own',
+        }),
+      operation: (body) => (body.targets === undefined ? 'updates.queue_run' : 'image.update'),
     },
     async ({ ctx, body, actor }) => {
       if (body.targets === undefined) {
-        if (body.confirm !== undefined) {
-          fail('bad_request', 'confirm goes with targets; a queued pin carries its own')
-        }
         const o = started(await orRefuse(async () => (await ops()).runQueue(ctx, actor)))
         return { id: o.id, targets: o.targets }
       }
@@ -525,32 +546,61 @@ function queryOf(url: URL): Record<string, string> {
 /** Answer one request under /api/v1. Never throws. */
 export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): Promise<Response> {
   try {
-    // The token before anything else: an unauthenticated caller learns
-    // nothing about which paths exist.
+    const denied = () => errorResponse('unauthorized', 'bad or missing node token')
     const presented = BEARER.exec(request.headers.get('authorization') ?? '')?.[1] ?? null
-    const node = await deps.identify(presented)
-    if (node === null || node.state !== 'approved') {
-      return errorResponse('unauthorized', 'bad or missing node token')
+    const url = new URL(request.url)
+    const match = url.pathname.startsWith(`${PREFIX}/`)
+      ? matchRoute(request.method, url.pathname.slice(PREFIX.length))
+      : null
+    let deviceCtx: Ctx | undefined
+    let node: NodeIdentity | null
+    let body: unknown
+    let scope: string
+    if (presented?.startsWith('ddevice_')) {
+      // Refuse malformed and unmatched requests uniformly. Do not consult
+      // the node-token store even if the controller is unavailable.
+      if (!match || !/^ddevice_[A-Za-z0-9_-]{43}$/.test(presented) || enrollmentOwner() !== 'rust')
+        return denied()
+      try {
+        const r = match.route
+        if (r.operation) body = parse(r.body, await readBody(request), 'body')
+        const digest = createHash('sha256').update(presented, 'ascii').digest('hex')
+        deviceCtx = await deps.ctx()
+        const { id } = await deviceCtx.controller.call('enrollment.device', {
+          digest,
+          method: request.method,
+          route: PREFIX + r.path,
+          operation: r.operation?.(body) ?? null,
+        })
+        if (typeof id !== 'string' || !nodeId.safeParse(id).success) return denied()
+        // This credential has no approved machine row. Do not read
+        // potentially stale display metadata by short id.
+        node = { id, name: id, os: 'unknown', state: 'approved' }
+        // Bind the diagnostics recheck to this credential even after re-pairing.
+        scope = `device:${digest}`
+      } catch {
+        return denied()
+      }
+    } else {
+      node = await deps.identify(presented)
+      if (node === null || node.state !== 'approved') return denied()
+      scope = node.state
     }
-    const identity = principal('phone', node.id, node.state)
+    const identity = principal('phone', node.id, scope)
     const diagnostics =
-      request.method === 'GET' &&
-      ['/api/v1/logs', '/api/v1/errors'].includes(new URL(request.url).pathname)
+      request.method === 'GET' && ['/api/v1/logs', '/api/v1/errors'].includes(url.pathname)
     if (diagnostics) {
       const check = confirmation(request, identity)
       if (check) return check
     }
-    deps.stamp(node.id)
-
-    const url = new URL(request.url)
-    if (!url.pathname.startsWith(`${PREFIX}/`)) return errorResponse('not_found', 'No such route.')
-    const match = matchRoute(request.method, url.pathname.slice(PREFIX.length))
+    if (!deviceCtx) deps.stamp(node.id)
     if (match === null) return errorResponse('not_found', 'No such route.')
     const { route: r, params } = match
-
     parse(r.params, params, 'path')
     const query = parse(r.query, queryOf(url), 'query')
-    const body = r.method === 'POST' ? parse(r.body, await readBody(request), 'body') : {}
+    // Reuse exactly what selected the operation. Never re-read a body.
+    if (!deviceCtx || !r.operation)
+      body = r.method === 'POST' ? parse(r.body, await readBody(request), 'body') : {}
 
     let actor = ''
     if (r.write) {
@@ -568,7 +618,14 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
     }
 
     const run = async () => {
-      const value = await r.run({ ctx: await deps.ctx(), node, actor, params, query, body })
+      const value = await r.run({
+        ctx: deviceCtx ?? (await deps.ctx()),
+        node,
+        actor,
+        params,
+        query,
+        body,
+      })
       return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
     }
     return await (diagnostics

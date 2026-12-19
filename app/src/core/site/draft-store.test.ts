@@ -27,8 +27,10 @@ function fakeController() {
         case 'site.draft.read':
           return { ...s, sha256: digestOf(s.document) }
         case 'site.draft.write': {
-          if (s.owner !== 'store') return { outcome: 'not_owner', revision: s.revision, owner: s.owner }
-          if (p?.expected !== s.revision) return { outcome: 'conflict', revision: s.revision, owner: s.owner }
+          if (s.owner !== 'store')
+            return { outcome: 'not_owner', revision: s.revision, owner: s.owner }
+          if (p?.expected !== s.revision)
+            return { outcome: 'conflict', revision: s.revision, owner: s.owner }
           s.revision += 1
           s.document = (p?.document as string | null) ?? null
           return { outcome: 'written', revision: s.revision, owner: s.owner }
@@ -47,7 +49,8 @@ function fakeController() {
             s.generation += 1
             s.revision += 1
           } else if (step === 'import') {
-            if (s.owner !== 'moving-in' || p?.generation !== s.generation) throw new Error('stale handoff')
+            if (s.owner !== 'moving-in' || p?.generation !== s.generation)
+              throw new Error('stale handoff')
             const doc = (p?.document as string | undefined) ?? null
             if (digestOf(doc) !== p?.sha256) throw new Error('the draft is not its digest')
             s.owner = 'store'
@@ -55,7 +58,8 @@ function fakeController() {
             s.document = doc
             s.imported = p.sha256 as string
           } else if (step === 'release') {
-            if (s.owner !== 'moving-out' || p?.generation !== s.generation) throw new Error('stale way back')
+            if (s.owner !== 'moving-out' || p?.generation !== s.generation)
+              throw new Error('stale way back')
             if (digestOf(s.document) !== p?.sha256) throw new Error('not the latest draft')
             s.owner = 'legacy'
             s.generation += 1

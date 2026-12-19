@@ -81,6 +81,8 @@ fn run(mut config: Config, stop: &AtomicBool) {
     let mut last: Option<String> = None;
     let mut store: Option<Store> = None;
     let mut doubt: Option<String> = None;
+    #[cfg(target_os = "linux")]
+    let mut refreshed = 0;
     while !stop.load(Ordering::Relaxed) {
         // Runs in doubt first: a handoff back waits on them, and only
         // evidence settles one.
@@ -104,7 +106,17 @@ fn run(mut config: Config, stop: &AtomicBool) {
                 store = Some(Store::open(&config.store)?);
             }
             let s = store.as_mut().expect("opened above");
-            mirror::converge(s, config.want, &mut config.psql)
+            let sent = mirror::converge(s, config.want, &mut config.psql)?;
+            #[cfg(target_os = "linux")]
+            if config.want == Executor::Rust && s.has_enrollment_witness()? {
+                let mirrored = s.mirrored_join(refreshed)?;
+                refresh(
+                    &mut refreshed,
+                    mirrored,
+                    super::web::machine_writes::refresh_desired,
+                )?;
+            }
+            Ok(sent)
         })();
         match turn {
             Ok(sent) => {
@@ -127,4 +139,36 @@ fn run(mut config: Config, stop: &AtomicBool) {
         }
         std::thread::park_timeout(TICK);
     }
+}
+
+/// Re-read the passive copy only after the join reached it. A controller
+/// restart repeats this idempotent sync; it never repeats a machine write.
+#[cfg(target_os = "linux")]
+fn refresh(
+    last: &mut i64,
+    (acknowledged, joined): (i64, bool),
+    sync: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    if joined && acknowledged > *last {
+        sync()?;
+    }
+    *last = acknowledged;
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn desired_refresh_waits_for_mirror_and_retries_only_the_read() -> anyhow::Result<()> {
+    let mut last = 0;
+    refresh(&mut last, (0, false), || panic!("unmirrored join"))?;
+    assert!(refresh(&mut last, (3, true), || anyhow::bail!("offline")).is_err());
+    assert_eq!(last, 0);
+    refresh(&mut last, (3, true), || Ok(()))?;
+    assert_eq!(last, 3);
+    refresh(&mut last, (3, true), || panic!("duplicate sync"))?;
+    refresh(&mut last, (7, true), || Ok(()))?;
+    assert_eq!(last, 7);
+    refresh(&mut last, (10, false), || panic!("ordinary row"))?;
+    assert_eq!(last, 10);
+    Ok(())
 }

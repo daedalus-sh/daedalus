@@ -91,7 +91,7 @@ export type TicketRow = {
 /** The database, as the flow uses it (lib/repo/pair.ts is the real one). */
 export type PairStore = Pick<
   EnrollStore,
-  'standing' | 'approve' | 'restore' | 'tunnelOf' | 'setTunnel' | 'deleteTunnel'
+  'legacy' | 'standing' | 'approve' | 'restore' | 'tunnelOf' | 'setTunnel' | 'deleteTunnel'
 > & {
   /** The OS a node's row states, or null when the key has no row. */
   osOf: (id: string) => Promise<string | null>
@@ -179,14 +179,16 @@ async function controllerOf(
  * stays for the next sweep. Never throws.
  */
 type SweepDeps = {
-  store: Pick<PairStore, 'ticketsBefore' | 'clientBound' | 'deleteTicket'>
+  store: Pick<PairStore, 'legacy' | 'ticketsBefore' | 'clientBound' | 'deleteTicket'>
   wg: WgEasy | null
 } & Pick<PairDeps, 'now' | 'log'>
 const sweeps = new WeakMap<SweepDeps['store'], Promise<number>>()
 export function sweepTickets(deps: SweepDeps): Promise<number> {
   const running = sweeps.get(deps.store)
   if (running) return running
-  const work = sweep(deps).finally(() => sweeps.delete(deps.store))
+  const work = deps.store
+    .legacy('sweep', 0, () => sweep(deps))
+    .finally(() => sweeps.delete(deps.store))
   sweeps.set(deps.store, work)
   return work
 }
@@ -222,6 +224,17 @@ export type PairOffer = { link: string; svg: string; expiresAt: string }
  * the pair link. On a failure the client is deleted again and nothing is kept.
  */
 export async function addPhone(
+  deps: PairDeps,
+  input: { actor: string },
+): Promise<Outcome<PairOffer>> {
+  return deps.store.legacy<Outcome<PairOffer>>(
+    'offer',
+    { ok: false, reason: 'Enrollment is paused' },
+    () => addPhoneAdmitted(deps, input),
+  )
+}
+
+async function addPhoneAdmitted(
   deps: PairDeps,
   input: { actor: string },
 ): Promise<Outcome<PairOffer>> {
@@ -272,7 +285,10 @@ export async function addPhone(
     log(
       `pair: a ticket made by ${input.actor}; wg-easy client ${String(made.clientId)} at ${made.config.address}`,
     )
-    return { ok: true, value: { link, svg: pairQrSvg(link), expiresAt: expiresAt.toISOString() } }
+    return {
+      ok: true,
+      value: { link, svg: pairQrSvg(link), expiresAt: expiresAt.toISOString() },
+    }
   } catch (e) {
     const reason = `The code could not be made: ${why(e)}.`
     if (clientId === null) return { ok: false, reason: `${reason} Nothing was changed.` }
@@ -372,6 +388,14 @@ export function pairBody(v: unknown): Outcome<PairBody> {
  * deletes the ticket's client, and one after the approval undoes that too.
  */
 export async function redeemPair(deps: PairDeps, body: unknown): Promise<PairAnswer> {
+  return deps.store.legacy<PairAnswer>(
+    'pair',
+    { status: 503, body: { error: 'Enrollment is paused' } },
+    () => redeemPairAdmitted(deps, body),
+  )
+}
+
+async function redeemPairAdmitted(deps: PairDeps, body: unknown): Promise<PairAnswer> {
   const now = deps.now ?? Date.now
   const log = deps.log ?? ((l: string) => console.info(l))
   const refuse = (status: number, error: string): PairAnswer => ({ status, body: { error } })

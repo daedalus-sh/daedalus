@@ -71,6 +71,7 @@ impl Store {
         )? {
             tx.execute_batch(include_str!("grants.sql"))?;
         }
+        tx.execute_batch(include_str!("device_tokens.sql"))?;
         ready(&tx, f)?;
         tx.commit()?;
         Ok(())
