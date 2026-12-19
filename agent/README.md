@@ -296,7 +296,11 @@ flow and who may run each step.
 "Log out" tells the controller (the app deletes the wg-easy client) and
 forgets the log-in: pin and address out of config.toml, the tunnel down,
 `tunnel.toml` and the kept policy deleted. A Mac the box revokes forgets
-it the same way.
+it the same way. On a Mac, Remote Control stays off after logout and
+before the first policy. At startup the tray asks the service for the
+effective policy, including local restrictions. If the service is unavailable,
+the tray waits with Remote Control off. It reports any existing unmanaged
+Claude job without stopping it.
 
 **The tunnel** (`core/src/tunnel/`) runs in the service: boringtun and
 smoltcp on one thread — no utun device, no route — reaching one address,

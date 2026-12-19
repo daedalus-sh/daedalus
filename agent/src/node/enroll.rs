@@ -447,7 +447,7 @@ pub fn forget_log_in(shared: &Shared, files: &Files, why: &str) -> anyhow::Resul
     }
     shared
         .settings
-        .set_policy(crate::link::wire::Policy::default());
+        .set_policy(crate::core::paths::node_policy(false, None));
     crate::node::pair::reload(shared, &files.keys())?;
     tracing::info!(why, "logged out: no tunnel, no controller trusted");
     Ok(())

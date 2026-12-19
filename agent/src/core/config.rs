@@ -134,8 +134,7 @@ pub const DEFAULT_REPO: &str = "daedalus-sh/daedalus";
 
 /// What the box decides — holding the machine awake, Claude remote control
 /// and its directory, provider ports — is not here: it is the box's policy
-/// (link/wire.rs `Policy`), with `Policy::default()` standing until the
-/// controller has approved this machine.
+/// (link/wire.rs `Policy`), with Remote Control off on an unpaired Mac.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -451,12 +450,14 @@ impl Config {
     /// The policy that stands at start. A node's is the last one the
     /// controller sent (`last_policy`, kept across restarts so a restart
     /// never briefly reverts Claude's directory or switch), else
-    /// `Policy::default()` until the controller approves it; the controller's
+    /// the node defaults (Remote Control off on an unpaired Mac). The controller's
     /// is `[controller]`'s
     /// for good — no awake hold, and Claude only when nix asked for it.
     pub fn initial_policy(&self) -> crate::link::wire::Policy {
         match self.mode {
-            Mode::Node => last_policy().unwrap_or_default(),
+            Mode::Node => {
+                crate::core::paths::node_policy(self.controller_pin.is_some(), last_policy())
+            }
             Mode::Controller => crate::link::wire::Policy {
                 awake_hold: false,
                 claude_remote_control: self.controller.claude_remote_control,
@@ -947,7 +948,10 @@ mod tests {
                 .unwrap();
         assert!(toml::from_str::<Config>("[controller]\napi_socket = \"rel\"\n").is_err());
         assert!(node.validate().is_ok());
-        assert_eq!(node.initial_policy(), crate::link::wire::Policy::default());
+        assert_eq!(
+            node.initial_policy(),
+            crate::core::paths::node_policy(false, None)
+        );
         assert_eq!(node.claude_unit(), claude_unit_name());
     }
 

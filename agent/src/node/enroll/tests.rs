@@ -327,6 +327,10 @@ fn logging_in_redeems_once_with_the_verifier_and_logging_out_forgets_it() {
     // Log out: the file gone, the keys cleared, the app kept for the prompt.
     std::fs::write(&f.policy, "{}").unwrap();
     leave(&s, &f).unwrap();
+    assert_eq!(
+        s.settings.policy(),
+        crate::core::paths::node_policy(false, None)
+    );
     for p in [&f.tunnel, &f.policy] {
         assert!(!p.exists(), "{}", p.display());
     }

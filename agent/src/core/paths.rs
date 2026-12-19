@@ -101,11 +101,45 @@ pub fn policy_path() -> PathBuf {
     data_dir().join("policy.json")
 }
 
+/// A Mac with no trusted box policy must wait for explicit permission
+/// before starting Remote Control. Preserve other platforms' wire defaults.
+pub fn node_policy(
+    paired: bool,
+    saved: Option<crate::link::wire::Policy>,
+) -> crate::link::wire::Policy {
+    if cfg!(target_os = "macos") {
+        mac_policy(paired, saved)
+    } else {
+        saved.unwrap_or_default()
+    }
+}
+
+pub(crate) fn mac_policy(
+    paired: bool,
+    saved: Option<crate::link::wire::Policy>,
+) -> crate::link::wire::Policy {
+    saved
+        .filter(|_| paired)
+        .unwrap_or_else(|| crate::link::wire::Policy {
+            claude_remote_control: false,
+            ..Default::default()
+        })
+}
+
+#[test]
+fn mac_remote_control_requires_a_paired_policy() {
+    let on = crate::link::wire::Policy::default();
+    assert!(on.claude_remote_control);
+    assert!(!mac_policy(false, Some(on.clone())).claude_remote_control);
+    assert!(!mac_policy(false, None).claude_remote_control);
+    assert!(!mac_policy(true, None).claude_remote_control);
+    assert_eq!(mac_policy(true, Some(on.clone())), on);
+}
+
 /// The last policy the controller sent this machine, as the service kept
 /// it; None before the first, or when the file is unreadable. The service
-/// starts from it, and so does the session (session.rs), so Claude comes up
-/// where and as the box last said, not once with the defaults and again
-/// when the link answers.
+/// can restore it while paired. The Mac tray reads the service’s effective
+/// policy, which also respects this machine’s local permissions.
 pub fn last_policy() -> Option<crate::link::wire::Policy> {
     let path = policy_path();
     let text = std::fs::read_to_string(&path).ok()?;

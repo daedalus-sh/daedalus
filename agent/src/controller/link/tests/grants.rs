@@ -379,10 +379,11 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
             && saved["hostname"] == "fixture-mac"
             && saved["os"] == "macos"
             && saved["arch"] == "aarch64"
-            && saved["policy"] == serde_json::json!({
-                "claudeRemoteControl": false,
-                "alertLinkDown": false
-            })
+            && saved["policy"]
+                == serde_json::json!({
+                    "claudeRemoteControl": false,
+                    "alertLinkDown": false
+                })
     );
     assert!(!fs::read_to_string(&allow)?.contains(&old.node_id()));
     assert!(fs::read_to_string(&allow)?.contains(&other.node_id()));

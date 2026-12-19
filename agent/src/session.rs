@@ -94,6 +94,12 @@ fn read_page() -> Option<StatusDocument> {
     crate::ipc::local::call(&LocalRequest::Status).ok()
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn mac_session_policy(page: Option<StatusDocument>) -> Policy {
+    page.map(|page| page.policy)
+        .unwrap_or_else(|| paths::mac_policy(false, None))
+}
+
 fn request_check() {
     let _ = crate::ipc::local::call::<String>(&LocalRequest::UpdateCheck);
 }
@@ -238,19 +244,20 @@ impl Places {
 
 impl Session {
     /// The Claude server, in this session with this user's login, reporting
-    /// to the service through its local socket. It starts from the last policy the service
-    /// kept (the defaults on a fresh install) until the service relays the
-    /// box's, and in the most recent trusted project until one is named.
+    /// to the service through its local socket. A Mac starts with the service's
+    /// effective policy or waits for the service with Remote Control off.
     /// Nothing starts before the first `tick` (a
     /// job left running by a previous session is taken over, not
     /// restarted). Err when another session of this user holds the lock.
     pub fn new(places: Places) -> anyhow::Result<Self> {
         let lock = claim_lock(&places.claude_log)?;
         let sessions = start_sessions(&places);
-        // The last policy the service kept (config.rs `last_policy`): Claude
-        // starts where and as the box last said, rather than once with the
-        // defaults and again when the service relays the link's answer.
-        // None on a fresh install, which starts with the defaults.
+        // On macOS the first tick can start Claude before the first report.
+        // Use the service's effective policy, including local refusals. A
+        // stale file from a previous pairing must never start the job.
+        #[cfg(target_os = "macos")]
+        let policy = mac_session_policy(read_page());
+        #[cfg(not(target_os = "macos"))]
         let policy = paths::last_policy().unwrap_or_default();
         let sup = Supervisor::new(
             policy.claude_workdir,
@@ -733,6 +740,21 @@ mod tests {
         assert!(!newer_than_this(VERSION));
         assert!(!newer_than_this("0.0.1"));
         assert!(!newer_than_this("not a version"));
+    }
+
+    #[test]
+    fn mac_tray_waits_for_effective_remote_control_permission() {
+        assert!(!mac_session_policy(None).claude_remote_control);
+        for wanted in [false, true] {
+            let page = StatusDocument {
+                policy: Policy {
+                    claude_remote_control: wanted,
+                    ..Policy::default()
+                },
+                ..Default::default()
+            };
+            assert_eq!(mac_session_policy(Some(page)).claude_remote_control, wanted);
+        }
     }
 
     #[test]
