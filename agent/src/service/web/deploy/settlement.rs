@@ -349,7 +349,7 @@ pub(super) fn build_now(
         actor,
         key,
         now,
-        &mut crate::util::mint_id,
+        &mut build_id,
     )
     .map_err(|_| UNAVAILABLE)??;
     if !queued.existing {
@@ -358,9 +358,76 @@ pub(super) fn build_now(
     Ok(queued)
 }
 
+/// A build row's id: a UUID, as PostgreSQL's `builds.id` and every reader
+/// (getBuild, build.cancel, the reverse transfer) require. `util::mint_id`
+/// is a request id and once minted 16-hex rows here (6.8.4).
+fn build_id() -> String {
+    crate::util::mint_uuid()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct Gh;
+    impl actions::Github for Gh {
+        fn link(&mut self, _: &ActionApp) -> Result<i64, String> {
+            Ok(1)
+        }
+        fn repo_by_id(&mut self, _: i64) -> Result<(String, String), String> {
+            Ok(("owner/demo".into(), "main".into()))
+        }
+        fn tip(&mut self, _: &str, _: &str) -> Result<Option<String>, String> {
+            Ok(Some("a".repeat(40)))
+        }
+    }
+    /// The id build.now commits is one getBuild, build.cancel, the
+    /// delivery-id check and the log reader all take (6.8.4: a 16-hex id
+    /// answered "No such build." and could not be cancelled).
+    #[test]
+    fn a_build_now_id_is_one_every_build_reader_accepts() {
+        let mut ledger = Ledger::in_memory().unwrap();
+        let app = ActionApp {
+            id: "app1".into(),
+            name: "demo".into(),
+            managed_in_nix: false,
+            source_mode: "registry".into(),
+            build_on_box: true,
+            build_publish: "live".into(),
+            build_strategy: "auto".into(),
+        };
+        let queued = actions::build_now(
+            &mut ledger,
+            &mut Gh,
+            Some(&app),
+            "demo",
+            "owner",
+            None,
+            1_800_000_000_000,
+            &mut build_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(!queued.existing);
+        let id = queued.id;
+        assert!(
+            daedalus_deploy::projection::Copy::valid_build_id(&id),
+            "{id}"
+        );
+        assert!(daedalus_deploy::push::is_delivery_id(&id), "{id}");
+        assert!(daedalus_deploy::builds::build_log_path(&id, None).is_some());
+        assert_eq!(ledger.queued_builds().unwrap()[0].id, id);
+        let dir = std::env::temp_dir().join(format!("build-now-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join(format!("{id}.log")), "cloned\n").unwrap();
+        let tail = super::super::log_tail_bytes(Some(&dir), &id, 64).compact();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(tail.contains(r#""available":true"#), "{tail}");
+        // The shape the old minter made is refused by the same readers.
+        let old = crate::util::mint_id();
+        assert!(!daedalus_deploy::projection::Copy::valid_build_id(&old));
+        assert!(!daedalus_deploy::push::is_delivery_id(&old));
+    }
     #[test]
     fn an_unreported_run_stays_busy_without_evidence_it_ended() {
         let status = RunStatus {

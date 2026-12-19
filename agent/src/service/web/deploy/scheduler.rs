@@ -315,14 +315,20 @@ impl SweepHost for Host<'_> {
         tracing::info!("deploy scheduler sweep activity")
     }
     fn mint_id(&mut self) -> String {
-        webhook::build_id()
+        crate::util::mint_uuid()
     }
 }
 
 fn tick(state: &mut SchedulerState, notices: &mut Notices, at: i64) -> Result<bool> {
     let mut ledger = open()?;
     let mut host = Host::new(&ledger, notices)?;
-    let active = scheduler::run_tick(&mut host, &mut ledger, state, at, &mut webhook::build_id)?;
+    let active = scheduler::run_tick(
+        &mut host,
+        &mut ledger,
+        state,
+        at,
+        &mut crate::util::mint_uuid,
+    )?;
     reporting::report_tick();
     Ok(active)
 }
@@ -436,7 +442,7 @@ mod tests {
     use serde_json::json;
     #[test]
     fn host_status_age_and_corruption_are_distinct() {
-        let path = env::temp_dir().join(format!("scheduler-{}", webhook::build_id()));
+        let path = env::temp_dir().join(format!("scheduler-{}", crate::util::mint_uuid()));
         let load = || read(Some(path.clone()));
         assert_eq!(
             load(),

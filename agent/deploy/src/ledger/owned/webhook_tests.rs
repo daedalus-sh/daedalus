@@ -382,3 +382,61 @@ fn discard_restores_manifest_and_draft_atomically_and_checks_ownership() -> Resu
     assert!(ledger.discard_owned(&after, &[], &policy, None, 1).is_err());
     Ok(())
 }
+
+/// build.now's row, read back the way getBuild, builds.get and the build
+/// page read it: found by a UUID id, "No such build." for a 16-hex one (the
+/// shape build.now minted until 6.8.4).
+#[test]
+fn a_build_now_row_is_found_by_get_build_only_under_a_uuid_id() -> Result<()> {
+    use crate::actions::{build_now, ActionApp, Github};
+    use crate::ojson::OJson;
+    struct Gh;
+    impl Github for Gh {
+        fn link(&mut self, _: &ActionApp) -> std::result::Result<i64, String> {
+            Ok(4242)
+        }
+        fn repo_by_id(&mut self, _: i64) -> std::result::Result<(String, String), String> {
+            Ok(("owner/widget".into(), "main".into()))
+        }
+        fn tip(&mut self, _: &str, _: &str) -> std::result::Result<Option<String>, String> {
+            Ok(Some("c".repeat(40)))
+        }
+    }
+    let app = ActionApp {
+        id: "a1".into(),
+        name: "widget".into(),
+        managed_in_nix: false,
+        source_mode: "registry".into(),
+        build_on_box: true,
+        build_publish: "live".into(),
+        build_strategy: "auto".into(),
+    };
+    for (name, minted, found) in [
+        ("now-uuid", "b0000000-0000-4000-8000-0000000000aa", true),
+        ("now-hex", "d6eb7a0e598bed84", false),
+    ] {
+        let (_dir, path, _store) = setup(name)?;
+        let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+        ledger.pin_repository("a1", 4242)?;
+        let queued = build_now(
+            &mut ledger,
+            &mut Gh,
+            Some(&app),
+            "widget",
+            "owner",
+            None,
+            1_800_000_000_000,
+            &mut || minted.into(),
+        )?
+        .map_err(anyhow::Error::msg)?;
+        ensure!(queued.id == minted && !queued.existing, "not queued");
+        let copy = Ledger::owned_snapshot(&path, rust("deploy"))?;
+        let record = copy.build_record(&queued.id)?;
+        ensure!(
+            (record != OJson::Null) == found,
+            "{name}: getBuild found={}",
+            record != OJson::Null
+        );
+    }
+    Ok(())
+}

@@ -6,7 +6,7 @@ use daedalus_edge_protocol::webhook::{HELLO, MAX_FRAME, MAX_REPLY, READY};
 mod server;
 use serde_json::json;
 pub use server::wait_scheduler;
-pub(super) use server::{build_id, start, wake_scheduler, Server};
+pub(super) use server::{start, wake_scheduler, Server};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},

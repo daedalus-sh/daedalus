@@ -226,14 +226,18 @@ pub(super) fn build_now<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
         result(value(ctx, "build.now", json!({"app":app})).await?, None)
     })
 }
+/// build.cancel names a build the way getBuild finds one: an app name and a
+/// UUID build id (the only shape a build row is minted in).
+fn cancel_target(app: &str, id: &str) -> bool {
+    daedalus_deploy::builds::is_app_name(app)
+        && daedalus_deploy::projection::Copy::valid_build_id(id)
+}
 pub(super) fn build_cancel<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let app = required(&args, "app")?;
         let id = required(&args, "id")?;
         super::tools::approved_write("build.cancel", write)?;
-        if !daedalus_deploy::builds::is_app_name(&app)
-            || !daedalus_deploy::projection::Copy::valid_build_id(&id)
-        {
+        if !cancel_target(&app, &id) {
             return Ok(Outcome::refuse("No such build."));
         }
         result(
@@ -291,6 +295,15 @@ mod tests {
             Outcome::value(&js(r#"{"cancelled":"ABC"}"#)).result()
         );
         assert!(result(js(r#"{"ok":true}"#), None).is_err());
+    }
+    #[test]
+    fn build_cancel_takes_a_minted_build_id_and_refuses_a_request_id() {
+        let id = crate::util::mint_uuid();
+        assert!(cancel_target("demo", &id));
+        assert!(cancel_target("demo", &id.to_ascii_uppercase()));
+        assert!(!cancel_target("demo", "d6eb7a0e598bed84"));
+        assert!(!cancel_target("demo", &crate::util::mint_id()));
+        assert!(!cancel_target("Not An App", &id));
     }
     #[test]
     fn record_schema_accepts_only_objects_and_known_bounds() {

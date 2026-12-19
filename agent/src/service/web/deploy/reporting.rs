@@ -286,19 +286,7 @@ impl DeploymentsHost for Journal {
         reader::image_info(app, digest).info
     }
     fn mint_id(&mut self) -> String {
-        let mut b = [0; 16];
-        rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut b);
-        b[6] = (b[6] & 15) | 64;
-        b[8] = (b[8] & 63) | 128;
-        let h = hex::encode(b);
-        format!(
-            "{}-{}-{}-{}-{}",
-            &h[..8],
-            &h[8..12],
-            &h[12..16],
-            &h[16..20],
-            &h[20..]
-        )
+        crate::util::mint_uuid()
     }
 }
 

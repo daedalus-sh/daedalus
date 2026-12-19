@@ -546,3 +546,41 @@ fn handoff_pg() -> Result<()> {
 
     Ok(())
 }
+
+/// Answers nothing: a refusal must come before the first command is sent.
+struct Unreachable;
+impl Session for Unreachable {
+    fn send(&mut self, _: &str) -> Result<()> {
+        anyhow::bail!("sent to PostgreSQL")
+    }
+    fn line(&mut self) -> Result<String> {
+        anyhow::bail!("read from PostgreSQL")
+    }
+}
+
+#[test]
+fn a_non_uuid_build_id_is_refused_before_staging() {
+    let mut rows = Rows::default();
+    let build = |id: &str| json!({"id":id,"app_id":"a1","state":"succeeded"}).to_string();
+    rows[Table::Builds as usize] = vec![
+        build("b0000000-0000-4000-8000-000000000001"),
+        build("d6eb7a0e598bed84"),
+    ];
+    let err = postgres::canonical(&mut Unreachable, &rows)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        err,
+        "1 ledger build id(s) are not UUIDs; PostgreSQL's builds.id cannot take them"
+    );
+    assert!(!err.contains("d6eb7a0e598bed84"), "no row content: {err}");
+    rows[Table::Builds as usize].pop();
+    postgres::uuid_builds(&rows).unwrap();
+    // A UUID-only ledger goes on to the session, which this one refuses.
+    assert_eq!(
+        postgres::canonical(&mut Unreachable, &rows)
+            .unwrap_err()
+            .to_string(),
+        "sent to PostgreSQL"
+    );
+}

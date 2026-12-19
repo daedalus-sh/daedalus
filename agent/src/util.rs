@@ -181,6 +181,25 @@ pub fn mint_id() -> String {
     hex::encode(b)
 }
 
+/// A record id — a build's, a deployment's: a UUID v4 from the OS's
+/// randomness, lowercase 8-4-4-4-12, the shape PostgreSQL's `uuid` column
+/// and every build reader require. Never `mint_id` for a stored record.
+pub fn mint_uuid() -> String {
+    let mut b = [0u8; 16];
+    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = hex::encode(b);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +223,27 @@ mod tests {
         assert_eq!(short_fingerprint("abc"), "abc");
         // Characters, never bytes: no panic on a multi-byte one.
         assert_eq!(short(&"é".repeat(40)).chars().count(), 27);
+    }
+
+    #[test]
+    fn a_record_id_is_a_lowercase_uuid_v4_and_a_request_id_is_not() {
+        let id = mint_uuid();
+        assert_eq!(id.len(), 36);
+        assert_eq!(id.as_bytes()[14], b'4', "version nibble: {id}");
+        assert!(
+            matches!(id.as_bytes()[19], b'8' | b'9' | b'a' | b'b'),
+            "variant: {id}"
+        );
+        assert!(id
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                matches!(b, b'0'..=b'9' | b'a'..=b'f')
+            }));
+        assert_ne!(id, mint_uuid());
+        assert_eq!(mint_id().len(), 16);
     }
 
     #[test]

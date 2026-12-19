@@ -75,7 +75,7 @@ impl Writer {
             self.fence(),
             &e,
             &mut crate::service::web::WebhookInputs::new(),
-            &mut build_id,
+            &mut crate::util::mint_uuid,
             chrono::Utc::now().timestamp_millis(),
         );
         let id = &e.delivery.id;
@@ -96,23 +96,6 @@ impl Writer {
             generation: self.generation,
         }
     }
-}
-
-pub(in crate::service) fn build_id() -> String {
-    use rand_core::{OsRng, RngCore};
-    let mut bytes = [0; 16];
-    OsRng.fill_bytes(&mut bytes);
-    bytes[6] = (bytes[6] & 15) | 64;
-    bytes[8] = (bytes[8] & 63) | 128;
-    let v = format!("{:032x}", u128::from_be_bytes(bytes));
-    format!(
-        "{}-{}-{}-{}-{}",
-        &v[..8],
-        &v[8..12],
-        &v[12..16],
-        &v[16..20],
-        &v[20..]
-    )
 }
 
 fn bind(path: &Path, uid: u32) -> Result<UnixListener> {
@@ -227,6 +210,8 @@ mod tests {
         signal.set();
         assert!(signal.wait(Duration::ZERO));
         assert!(!signal.wait(Duration::ZERO));
-        assert!(daedalus_deploy::push::is_delivery_id(&build_id()));
+        assert!(daedalus_deploy::push::is_delivery_id(
+            &crate::util::mint_uuid()
+        ));
     }
 }

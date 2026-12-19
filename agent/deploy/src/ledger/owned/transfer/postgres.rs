@@ -73,9 +73,29 @@ pub(super) fn read(pg: &mut impl Session) -> Result<(Checkpoint, Rows)> {
     Ok((at, rows))
 }
 
+/// `public.builds.id` is a uuid: a ledger row with any other id (build.now
+/// minted 16-hex ids until 6.8.4) would fail the cast inside the staging
+/// session. Refuse before anything is sent, in words with no row content.
+pub(super) fn uuid_builds(images: &Rows) -> Result<()> {
+    let mut bad = 0usize;
+    for raw in &images[Table::Builds as usize] {
+        let image: Value = serde_json::from_str(raw)?;
+        let id = image.get("id").and_then(Value::as_str).unwrap_or("");
+        if !projection::Copy::valid_build_id(id) {
+            bad += 1;
+        }
+    }
+    ensure!(
+        bad == 0,
+        "{bad} ledger build id(s) are not UUIDs; PostgreSQL's builds.id cannot take them"
+    );
+    Ok(())
+}
+
 /// Only static table names enter SQL. PostgreSQL COPY consumes the JSON
 /// on stdin. Escape backslashes so even a line-break escape is literal.
 pub(super) fn canonical(pg: &mut impl Session, images: &Rows) -> Result<Rows> {
+    uuid_builds(images)?;
     let mut result = Rows::default();
     for ((t, input), out) in Table::ALL.into_iter().zip(images).zip(&mut result) {
         let n = t.name();
