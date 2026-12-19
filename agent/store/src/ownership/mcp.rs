@@ -1,8 +1,11 @@
-//! Passive MCP token comparison. The caller holds the legacy writer barrier
-//! across both reads, comparison and resume (including asynchronous use
-//! stamps). A SQLite pause alone cannot stop a Postgres writer. Only Node
-//! authenticates, issues, revokes or stamps. Its separate gateway principal
-//! is never in these rows. Reconcile again before changing authority.
+//! MCP token ownership. While Node owns the family (`Executor::Legacy`) the
+//! store only compares: the caller holds the legacy writer barrier across
+//! both reads, comparison and resume (the Postgres gate of
+//! `app/drizzle/0037_mcp_token_handoff.sql`, which also stops use stamps). A
+//! SQLite pause alone cannot stop a Postgres writer. After the transfer
+//! (wave 6.9.4, `controller/mcp_handoff.rs`) the store alone authenticates,
+//! issues, revokes and stamps, and the witness beside it keeps revocations
+//! across a restored store. The gateway principal is never in these rows.
 use super::*;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +28,7 @@ pub struct Token {
 }
 
 pub struct Owner {
+    pub executor: Executor,
     pub generation: i64,
     pub paused: bool,
     pub handed: bool,
@@ -176,10 +180,14 @@ impl Store {
         ensure!(version == Some(3), "incompatible ownership schema");
         let owner = tx
             .query_row(
-                "SELECT generation,paused,checkpoint IS NOT NULL FROM owners WHERE family=?",
+                "SELECT generation,paused,checkpoint IS NOT NULL,executor FROM owners WHERE family=?",
                 [FAMILY],
                 |r| {
                     Ok(Owner {
+                        executor: match r.get::<_, String>(3)?.as_str() {
+                            "rust" => Executor::Rust,
+                            _ => Executor::Legacy,
+                        },
                         generation: r.get(0)?,
                         paused: r.get(1)?,
                         handed: r.get(2)?,
@@ -195,7 +203,7 @@ impl Store {
                 Fence {
                     family: FAMILY,
                     epoch,
-                    executor: Executor::Legacy,
+                    executor: o.executor,
                     generation: o.generation,
                 },
                 o.paused,
@@ -255,6 +263,185 @@ impl Store {
         Ok(sum)
     }
 }
+
+// ── active authority (wave 6.9.4) ───────────────────────────────────────────
+// Once transferred, Rust alone authenticates, issues, revokes and stamps.
+// Every call names the reviewed fence; a paused or stale owner refuses.
+// The gateway's principal is never a row here either.
+
+/// What a presented token proved. Neither Debug nor Serialize.
+pub struct Identity {
+    pub id: String,
+    pub label: String,
+    pub scope: String,
+}
+
+/// Who authenticates MCP tokens under one recovery epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Authority {
+    /// Never enrolled, or enrolled and held by Node: the app authenticates.
+    Legacy,
+    /// A handoff is under way: nobody authenticates.
+    Paused,
+    /// The store authenticates, at this generation.
+    Rust(i64),
+}
+
+fn fenced(db: &Connection, f: Fence, paused: bool) -> Result<()> {
+    ensure!(
+        f.family == FAMILY && f.executor == Executor::Rust,
+        "expected Rust MCP owner"
+    );
+    require(db, f, paused)?;
+    schema(db, false)
+}
+
+fn rows(db: &Connection, order: &str) -> Result<Vec<Token>> {
+    let mut stmt = db.prepare(&format!(
+        "SELECT id,label,scope,token_hash,created_at,last_used_at,revoked_at FROM mcp_tokens {order}"
+    ))?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(Token {
+                id: r.get(0)?,
+                label: r.get(1)?,
+                scope: r.get(2)?,
+                token_hash: r.get(3)?,
+                created_at: r.get(4)?,
+                last_used_at: r.get(5)?,
+                revoked_at: r.get(6)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+impl Store {
+    /// The owner under `epoch`, as the door decides by it. A different
+    /// epoch, or a replica without its owner, is an error: fail closed.
+    pub fn mcp_authority(&self, epoch: &str) -> Result<Authority> {
+        Ok(match self.mcp_owner(epoch)? {
+            None => Authority::Legacy,
+            Some(o) if o.paused => Authority::Paused,
+            Some(o) if o.executor == Executor::Rust => Authority::Rust(o.generation),
+            Some(_) => Authority::Legacy,
+        })
+    }
+
+    /// The live row behind `digest` (lowercase SHA-256 hex), or None for an
+    /// unknown or revoked one. Reads only.
+    pub fn mcp_identify(&self, f: Fence, digest: &str) -> Result<Option<Identity>> {
+        let tx = self.0.unchecked_transaction()?;
+        fenced(&tx, f, false)?;
+        if digest.len() != 64 || !digest.bytes().all(hex) {
+            return Ok(None);
+        }
+        Ok(tx
+            .query_row(
+                "SELECT id,label,scope FROM mcp_tokens WHERE token_hash=? AND revoked_at IS NULL",
+                [digest],
+                |r| {
+                    Ok(Identity {
+                        id: r.get(0)?,
+                        label: r.get(1)?,
+                        scope: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Record a use. Only a live row under the current owner is stamped.
+    pub fn mcp_stamp(&mut self, f: Fence, id: &str, now: i64) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        fenced(&tx, f, false)?;
+        tx.execute(
+            "UPDATE mcp_tokens SET last_used_at=? WHERE id=? AND revoked_at IS NULL",
+            params![now, id],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every row, newest first, revoked ones included.
+    pub fn mcp_list(&self, f: Fence) -> Result<Vec<Token>> {
+        let tx = self.0.unchecked_transaction()?;
+        fenced(&tx, f, false)?;
+        rows(&tx, "ORDER BY created_at DESC, id DESC")
+    }
+
+    /// Store a freshly minted token: its digest only.
+    pub fn mcp_mint(&mut self, f: Fence, row: &Token) -> Result<()> {
+        validate(row)?;
+        ensure!(
+            row.last_used_at.is_none() && row.revoked_at.is_none(),
+            "a new token is unused and live"
+        );
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        fenced(&tx, f, false)?;
+        tx.execute(
+            "INSERT INTO mcp_tokens(id,label,scope,token_hash,created_at) VALUES(?,?,?,?,?)",
+            params![row.id, row.label, row.scope, row.token_hash, row.created_at],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Revoke: true when the id named a row. A second call re-stamps the
+    /// time, as Node's does; the token stays refused either way.
+    pub fn mcp_revoke(&mut self, f: Fence, id: &str, now: i64) -> Result<bool> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        fenced(&tx, f, false)?;
+        let n = tx.execute(
+            "UPDATE mcp_tokens SET revoked_at=? WHERE id=?",
+            params![now, id],
+        )?;
+        tx.commit()?;
+        Ok(n == 1)
+    }
+
+    /// The rows a paused Rust owner hands back, with their checkpoint.
+    pub fn mcp_export(&self, f: Fence) -> Result<(Vec<Token>, [u8; 32])> {
+        let tx = self.0.unchecked_transaction()?;
+        fenced(&tx, f, true)?;
+        ensure!(
+            !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM runs WHERE family=? AND state IN ('pending','uncertain'))",
+                [FAMILY],
+                |r| r.get::<_, bool>(0)
+            )?,
+            "drain MCP token work first"
+        );
+        let all = rows(&tx, "")?;
+        let sum = checkpoint(&all)?;
+        Ok((all, sum))
+    }
+
+    /// The checkpoint of the rows as they stand, for any owner.
+    pub fn mcp_checkpoint(&self) -> Result<[u8; 32]> {
+        let tx = self.0.unchecked_transaction()?;
+        schema(&tx, false)?;
+        checkpoint(&rows(&tx, "")?)
+    }
+
+    /// The ids of every revoked row: what a fresh witness is sealed from.
+    pub fn mcp_revoked(&self) -> Result<Vec<String>> {
+        let tx = self.0.unchecked_transaction()?;
+        schema(&tx, false)?;
+        Ok(rows(&tx, "WHERE revoked_at IS NOT NULL")?
+            .into_iter()
+            .map(|r| r.id)
+            .collect())
+    }
+}
+
+pub mod witness;
 
 /// Exercise the handoff in memory only, without installing a live replica.
 pub fn trial(first: &[Token], second: &[Token]) -> Result<()> {

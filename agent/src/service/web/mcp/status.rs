@@ -17,10 +17,10 @@ use daedalus_queries::release::wire::{Request, VendorQuery};
 use serde_json::Value;
 use std::{env, path::PathBuf};
 
-const IMAGE: &str = "image-update";
-const ENGINE: &str = "engine-update";
-const CLAUDE: &str = "claude-code-update";
-const VERSION: &str = "version-update";
+pub(super) const IMAGE: &str = "image-update";
+pub(super) const ENGINE: &str = "engine-update";
+pub(super) const CLAUDE: &str = "claude-code-update";
+pub(super) const VERSION: &str = "version-update";
 
 fn strings(row: &J, keys: &[&str]) -> Option<J> {
     let mut out = Vec::new();
@@ -159,7 +159,7 @@ fn ended(verb: &str, status: &mut J, detail: &str) {
     }
 }
 
-async fn read(dir: &std::path::Path, verb: &str) -> J {
+pub(super) async fn read(dir: &std::path::Path, verb: &str) -> J {
     let mut status = read_bounded(&dir.join(format!("{verb}-status.json")), 8 << 20)
         .await
         .and_then(|bytes| reports::parse(&String::from_utf8_lossy(&bytes)))
@@ -175,7 +175,7 @@ async fn read(dir: &std::path::Path, verb: &str) -> J {
     status
 }
 
-fn dir() -> Result<PathBuf, OpError> {
+pub(super) fn dir() -> Result<PathBuf, OpError> {
     env::var_os("DAEDALUS_MCP_VERBS")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -353,7 +353,7 @@ async fn vendor(ctx: &Context, query: Option<VendorQuery>) -> Value {
         .unwrap_or_default()
 }
 
-async fn games(ctx: &Context) -> Result<J, OpError> {
+pub(super) async fn games(ctx: &Context) -> Result<J, OpError> {
     let modules = ctx
         .export
         .as_ref()

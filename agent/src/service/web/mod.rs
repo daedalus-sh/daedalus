@@ -369,6 +369,9 @@ impl Web {
         let mut compared = (Vec::new(), String::new());
         // An MCP call the controller answers (after Node grants the token) or compares.
         let mut mcp_call = None;
+        // A token the store proved (mcp/gate.rs): Node is handed the identity,
+        // never the bearer.
+        let mut delegate = None;
         // A phone route the controller answers (after Node grants the token,
         // with a nonce) or compares (without one): phone.rs.
         let mut phone_call: Option<(Option<String>, phone::Call)> = None;
@@ -406,13 +409,23 @@ impl Web {
                     return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
                 };
                 let live = self.dispatch.live();
+                let proved = match mcp::gate::authenticate(&parts.method, headers).await {
+                    mcp::gate::Gate::Refused(answer) => return Ok(answer),
+                    mcp::gate::Gate::Legacy => None,
+                    mcp::gate::Gate::Proved(who) => Some(who),
+                };
                 mcp_call = match mcp::plan(path, headers, &bytes, |tool| {
                     mcp::owner(&live.catalog, path, tool)
                 }) {
                     mcp::Plan::Legacy => None,
+                    mcp::Plan::Rust(call) if proved.is_some() => {
+                        let who = proved.expect("proved");
+                        return Ok(self.mcp_own(call, &live, who).await);
+                    }
                     mcp::Plan::Rust(call) => Some(McpCall::Rust(nonce(), call, live)),
                     mcp::Plan::Compare(call) => Some(McpCall::Compare(call, live)),
                 };
+                delegate = proved.map(|who| who.delegate());
                 Request::new(full(bytes))
             }
             Route::Resource if phone::endpoint(&parts.method, path) => {
@@ -600,6 +613,10 @@ impl Web {
                     | "range"
                     | "if-modified-since"
             ) {
+                // Nor the bearer of a token the store already proved.
+                if name == header::AUTHORIZATION && delegate.is_some() {
+                    continue;
+                }
                 // Node never holds a credential of the controller's sign-in.
                 if name == header::COOKIE {
                     if let Some(kept) = access::without_ours(value) {
@@ -620,6 +637,11 @@ impl Web {
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
+        if let Some(who) = &delegate {
+            request
+                .headers_mut()
+                .insert(mcp::gate::DELEGATE, who.parse()?);
+        }
         // A Rust-owned read keeps its selection to itself: Node only
         // authorizes it, so it is never challenged.
         let own = if rust.is_some() {
@@ -843,6 +865,34 @@ impl Web {
                 mcp::answer(&self.handlers, &live.catalog, call, &scope),
             )
             .await)
+    }
+    /// An MCP call the store authenticated (mcp/gate.rs), answered here alone:
+    /// Node is not asked. A write token's grant names its actor, the nonce is
+    /// the run's key, and diagnostics confirm the token through the store.
+    async fn mcp_own(
+        &self,
+        call: mcp::Call,
+        live: &dispatch::Live,
+        who: mcp::gate::Who,
+    ) -> Response<Body> {
+        let nonce = nonce();
+        let grant = machine_writes::Grant::own(who.actor(), &nonce);
+        let pending = daily::diagnostics::own(
+            who.recheck(),
+            self.metrics.search.clone(),
+            self.metrics.errors.clone(),
+        )
+        .ok()
+        .flatten();
+        daily::diagnostics::MCP
+            .scope(
+                pending.map(|p| (p, self.legacy.clone())),
+                machine_writes::GRANT.scope(
+                    grant,
+                    mcp::answer(&self.handlers, &live.catalog, call, who.scope),
+                ),
+            )
+            .await
     }
     /// At `both`, finish the legacy reply exactly as at `node` before
     /// returning it or comparing. Task locals do not cross a spawn.

@@ -417,6 +417,62 @@ describe('the controller answering a tool itself (waves 6.9.2–6.9.3)', () => {
   })
 })
 
+describe('a token the controller proved (wave 6.9.4)', () => {
+  const delegate = (doc: unknown) => Buffer.from(JSON.stringify(doc)).toString('base64url')
+  const sent = (value: string, extra: Record<string, string> = {}) =>
+    import('./http').then(({ handleMcpRequest }) =>
+      handleMcpRequest(
+        new Request('http://app-daedalus:3000/mcp', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'x-controller-mcp-delegate': value,
+            ...extra,
+          },
+          body: JSON.stringify(callTool('build.now', { app: 'iris' })),
+        }),
+      ),
+    )
+  const WRITE = delegate({
+    id: '00000000-0000-4000-8000-000000000001',
+    label: 'claude',
+    scope: 'write',
+  })
+
+  it('runs the tool as the proved token, never reading or stamping the table', async () => {
+    const res = await runOnControllerSocket(() => sent(WRITE))
+    expect(res.status).toBe(200)
+    expect(toolText(await res.json()).isError).toBe(false)
+    expect(h.builds).toEqual([{ app: 'iris', actor: 'mcp:claude' }])
+    expect(h.stamps).toEqual([])
+  })
+
+  it('keeps a proved read token read-only', async () => {
+    const read = delegate({ id: 'gateway', label: 'gateway', scope: 'read' })
+    const res = await runOnControllerSocket(() => sent(read))
+    expect(toolText(await res.json()).isError).toBe(true)
+    expect(h.builds).toEqual([])
+  })
+
+  it('refuses the header off the socket, beside a bearer, malformed, or with authorize-only', async () => {
+    expect((await sent(WRITE)).status).toBe(400)
+    for (const [value, extra] of [
+      [WRITE, { authorization: `Bearer ${WRITE_TOKEN}` }],
+      ['not base64 json', {}],
+      [delegate({ id: 'tok', label: 'x', scope: 'write' }), {}],
+      [delegate({ id: 'gateway', label: ' ', scope: 'write' }), {}],
+      [delegate({ id: 'gateway', label: 'x', scope: 'admin' }), {}],
+      [WRITE, { 'x-controller-authorize-only': 'a'.repeat(32) }],
+    ] as const) {
+      const res = await runOnControllerSocket(() => sent(value, extra))
+      expect(res.status).toBe(400)
+    }
+    expect(h.builds).toEqual([])
+    expect(h.stamps).toEqual([])
+  })
+})
+
 describe('aoe.name, the one write on /mcp/aoe', () => {
   const name = async (token: string) => {
     const { handleMcpRequest } = await import('./http')

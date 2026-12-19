@@ -14,6 +14,8 @@ pub mod enrollment;
 pub mod image_update;
 pub mod link;
 pub mod machines;
+#[cfg(target_os = "linux")]
+pub mod mcp_handoff;
 pub mod metrics_page;
 pub mod providers;
 pub mod root;

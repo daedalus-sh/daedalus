@@ -39,8 +39,45 @@ import { identifyMcpToken, type McpIdentity, stampMcpTokenUse } from './tokens'
 
 const BEARER = /^Bearer\s+(.+)$/i
 
-/** What the caller proved, or the response to send instead. */
-type Gate = { ok: true; identity: McpIdentity } | { ok: false; response: Response }
+/** What the caller proved, or the response to send instead. `delegated`: the
+ * controller proved it (wave 6.9.4), and Node never stamps it. */
+type Gate =
+  | { ok: true; identity: McpIdentity; delegated: boolean }
+  | { ok: false; response: Response }
+
+// Once the controller's store holds the tokens (wave 6.9.4) it authenticates
+// every /mcp call itself and, for a tool still served here, sends the identity
+// it proved instead of the bearer: base64url JSON `{id,label,scope}`. Only on
+// the controller's private socket; anywhere else, or beside a bearer, it is
+// refused. Node then neither reads nor writes the token table.
+const DELEGATE = 'x-controller-mcp-delegate'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+async function delegated(request: Request, value: string): Promise<Gate> {
+  const bad = { ok: false as const, response: jsonRpcError(400, -32600, 'bad request') }
+  const { onControllerSocket } = await import('../../core/bridge')
+  if (!onControllerSocket() || request.headers.has('authorization') || value.length > 1024) {
+    return bad
+  }
+  let doc: unknown
+  try {
+    doc = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
+  } catch {
+    return bad
+  }
+  if (typeof doc !== 'object' || doc === null) return bad
+  const { id, label, scope } = doc as Record<string, unknown>
+  if (
+    typeof id !== 'string' ||
+    !(id === 'gateway' || UUID.test(id)) ||
+    typeof label !== 'string' ||
+    label.trim() === '' ||
+    (scope !== 'read' && scope !== 'write')
+  ) {
+    return bad
+  }
+  return { ok: true, identity: { id, label, scope }, delegated: true }
+}
 
 const jsonRpcError = (status: number, code: number, message: string): Response =>
   new Response(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code, message } }), {
@@ -60,6 +97,8 @@ const jsonRpcError = (status: number, code: number, message: string): Response =
  * to get wrong.
  */
 async function authenticate(request: Request): Promise<Gate> {
+  const delegate = request.headers.get(DELEGATE)
+  if (delegate !== null) return delegated(request, delegate)
   const header = request.headers.get('authorization') ?? ''
   const token = BEARER.exec(header)?.[1] ?? null
 
@@ -69,7 +108,7 @@ async function authenticate(request: Request): Promise<Gate> {
     // tells a caller whether a guessed token exists.
     return { ok: false, response: jsonRpcError(401, -32001, 'bad or missing MCP token') }
   }
-  return { ok: true, identity }
+  return { ok: true, identity, delegated: false }
 }
 
 /** Builds the server one request talks to, for the caller the gate let in. */
@@ -113,7 +152,7 @@ export async function handleMcpRequest(
   const authorizeOnly = request.headers.get('x-controller-authorize-only')
   if (authorizeOnly !== null) {
     const { onControllerSocket } = await import('../../core/bridge')
-    if (!onControllerSocket() || !/^[0-9a-f]{32}$/.test(authorizeOnly)) {
+    if (gate.delegated || !onControllerSocket() || !/^[0-9a-f]{32}$/.test(authorizeOnly)) {
       return jsonRpcError(400, -32600, 'bad request')
     }
     void stampMcpTokenUse(gate.identity.id)
@@ -135,8 +174,9 @@ export async function handleMcpRequest(
   // After the gate, never before: a stamp is a write, and an unauthenticated
   // caller must not be able to make this endpoint write anything at all. Not
   // awaited — the timestamp is an audit convenience and must not add a round
-  // trip to every tool call, nor fail one.
-  void stampMcpTokenUse(gate.identity.id)
+  // trip to every tool call, nor fail one. A delegated call was stamped where
+  // it was proved.
+  if (!gate.delegated) void stampMcpTokenUse(gate.identity.id)
 
   const server = await (build ?? (await import('./server')).buildMcpServer)(gate.identity)
   const transport = new WebStandardStreamableHTTPServerTransport({

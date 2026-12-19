@@ -189,6 +189,13 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("registry.save_app", super::deploy::writes::save_app_entry),
     ("settings.timezones", timezones_entry),
+    // The MCP tokens once the store holds them (wave 6.9.4).
+    ("settings.mcp_tokens", super::mcp::settings::list_entry),
+    ("settings.mint_mcp_token", super::mcp::settings::mint_entry),
+    (
+        "settings.revoke_mcp_token",
+        super::mcp::settings::revoke_entry,
+    ),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
     ("communications.bridge_report", bridge_report_entry),

@@ -111,6 +111,7 @@
         "deploy-reader.nix"
         "dispatch.nix"
         "engine-update.nix"
+        "mcp-tokens.nix"
         "modules-reader.nix"
         "network-view.nix"
         "railpack.nix"
@@ -303,8 +304,8 @@
                       # Known to the catalog, its module off here: inactive.
                       "gaming.factorio.metrics" = "rust";
                       "identity.login" = "rust";
-                      # A tool with no handler yet: engine.update still uses the legacy adapter.
-                      "mcp.engine.update" = "rust";
+                      # Every tool has a Rust handler (6.9.4): a write tool beside the app.
+                      "mcp.engine.update" = "both";
                       "nope.nope" = "node";
                       # A phone route with no handler yet, and a phone write beside the app.
                       "phone.overview" = "rust";
@@ -378,7 +379,7 @@
             map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
               "site/dispatch.json operations.apply: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
-              "site/dispatch.json operations.mcp.engine.update: has no Rust tool handler (agent/controller-core/catalog/rust-mcp-tools.json)."
+              "site/dispatch.json operations.mcp.engine.update: only a read tool can run beside the app: a write would run twice."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
               "site/dispatch.json operations.phone.overview: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."

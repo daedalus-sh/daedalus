@@ -27,6 +27,12 @@ in
     daedalus.deployReader.enable = true;
     # The controller's own browser sign-in beside Pocket ID (access.nix).
     daedalus.browserSignIn = "alongside";
+    # The MCP token handoff, armed: the controller checks /mcp tokens against
+    # its store (mcp-tokens.nix).
+    daedalus.mcpTokens = {
+      epoch = "all-modules-1";
+      gatewayTokenFile = "/run/daedalus-mcp-gateway.env";
+    };
     # A module's declared calls (D19): a keyed service read beside the
     # table's own read of it (one pair bridge), and a keyless one.
     daedalus.calls = {

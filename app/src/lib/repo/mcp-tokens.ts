@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../../host/db'
 import { mcpTokens } from '../../host/schema'
 import type { McpScope } from '../mcp'
@@ -23,8 +23,17 @@ export async function listMcpTokenRows(): Promise<McpTokenRecord[]> {
   return db.select().from(mcpTokens).orderBy(desc(mcpTokens.createdAt))
 }
 
+/**
+ * The live row behind a digest, only while Node still holds the tokens: once
+ * the handoff pauses (0037_mcp_token_handoff.sql) the gate is the
+ * controller's, and a table token found here would be a second door.
+ */
 export async function findMcpTokenByHash(tokenHash: string): Promise<McpTokenRecord | undefined> {
-  const [row] = await db.select().from(mcpTokens).where(eq(mcpTokens.tokenHash, tokenHash)).limit(1)
+  const [row] = await db
+    .select()
+    .from(mcpTokens)
+    .where(and(eq(mcpTokens.tokenHash, tokenHash), sql`mcp_token_handoff.node_holds()`))
+    .limit(1)
   return row
 }
 

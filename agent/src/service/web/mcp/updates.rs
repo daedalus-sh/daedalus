@@ -19,7 +19,7 @@ pub(super) async fn store_selected(ctx: &Context) -> bool {
         == Some(true)
 }
 
-fn items(snapshot: &Value) -> Result<J, &'static str> {
+pub(super) fn items(snapshot: &Value) -> Result<J, &'static str> {
     if snapshot["owner"] != "rust" || snapshot["paused"] != false {
         return Err(match snapshot["owner"].as_str() {
             Some("legacy") => "the store is legacy",

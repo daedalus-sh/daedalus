@@ -260,6 +260,13 @@
       "when": 1797636672258,
       "tag": "0036_enrollment_handoff",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797722000000,
+      "tag": "0037_mcp_token_handoff",
+      "breakpoints": true
     }
   ]
 }

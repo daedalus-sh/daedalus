@@ -158,6 +158,9 @@ enum Comparison {
 #[derive(Clone)]
 pub(in crate::service::web) struct Pending {
     comparison: Option<Comparison>,
+    /// The store-proved token's own confirmation (mcp/gate.rs), in place
+    /// of asking Node, once the store holds the tokens (wave 6.9.4).
+    own: Option<Recheck>,
     nonce: String,
     confirm: Request<Full<Bytes>>,
     start: std::time::Instant,
@@ -213,6 +216,7 @@ pub(in crate::service::web) fn attach(
         .insert(CHALLENGE, format!("{flags}-{nonce}").parse()?);
     Ok(Some(Pending {
         comparison: None,
+        own: None,
         nonce,
         confirm,
         start: std::time::Instant::now(),
@@ -220,6 +224,39 @@ pub(in crate::service::web) fn attach(
         errors,
     }))
 }
+/// A store-proved token's principal now: None once it no longer holds.
+pub(in crate::service::web) type Recheck = std::sync::Arc<
+    dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// The pending reads of an /mcp call the controller authenticated itself:
+/// no request to Node, and `recheck` asked on both sides of each read, as
+/// `principal` asks Node.
+pub(in crate::service::web) fn own(
+    recheck: Recheck,
+    search: Option<PathBuf>,
+    errors: Option<PathBuf>,
+) -> Result<Option<Pending>> {
+    if search.is_none() && errors.is_none() {
+        return Ok(None);
+    }
+    let confirm = Request::builder()
+        .method(hyper::Method::POST)
+        .uri("/mcp")
+        .body(Full::new(Bytes::new()))?;
+    Ok(Some(Pending {
+        comparison: None,
+        own: Some(recheck),
+        nonce: fresh(),
+        confirm,
+        start: std::time::Instant::now(),
+        search,
+        errors,
+    }))
+}
+
 impl Pending {
     /// Unlike direct tools, the legacy report reads its own summary. It
     /// never delegates a search or grants an actor. Require a fresh token
@@ -300,6 +337,18 @@ async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) ->
     Ok(())
 }
 
+/// The principal now: the store-proved token's own, or Node's answer.
+async fn confirmed(
+    own: Option<&Recheck>,
+    path: PathBuf,
+    request: Request<Full<Bytes>>,
+) -> Result<String> {
+    match own {
+        Some(recheck) => recheck().await.context("diagnostic authorization changed"),
+        None => principal(path, request).await,
+    }
+}
+
 async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<String> {
     let nonce = fresh();
     request.headers_mut().insert(CONFIRM, nonce.parse()?);
@@ -354,7 +403,11 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
     }
     let actor = timeout(
         Duration::from_secs(3),
-        principal(legacy.clone(), pending.confirm.clone()),
+        confirmed(
+            pending.own.as_ref(),
+            legacy.clone(),
+            pending.confirm.clone(),
+        ),
     )
     .await
     .ok()
@@ -370,10 +423,14 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
         _ => {}
     }
     let value = pending.read(input).await;
-    timeout(
-        Duration::from_secs(3),
-        recheck(legacy, pending.confirm, actor),
-    )
+    let own = pending.own.clone();
+    timeout(Duration::from_secs(3), async move {
+        ensure!(
+            confirmed(own.as_ref(), legacy, pending.confirm).await? == actor,
+            "diagnostic authorization changed"
+        );
+        Ok::<(), anyhow::Error>(())
+    })
     .await
     .ok()
     .and_then(Result::ok)

@@ -183,3 +183,147 @@ fn legacy_checkpoint_survives_reopen_and_fences_stale_workers() -> Result<()> {
     std::fs::remove_dir(dir)?;
     Ok(())
 }
+
+/// Legacy → Rust exactly as the handoff verb drives it: pause, import the
+/// Postgres snapshot, verify a second one, transfer, resume on the store's
+/// own checkpoint.
+fn handed_to_rust(store: &mut Store, source: &[Token]) -> Result<Fence<'static>> {
+    let replica = store.import_mcp_tokens(LEGACY, source)?;
+    store.verify_mcp_tokens(LEGACY, source)?;
+    let next = store.transfer(LEGACY, Executor::Rust, &checkpoint(source)?, &replica)?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Paused);
+    let own = store.mcp_checkpoint()?;
+    store.resume(next, &own)?;
+    Ok(next)
+}
+
+#[test]
+fn rust_authority_identifies_mints_revokes_and_stamps() -> Result<()> {
+    let mut store = memory()?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Paused);
+    let f = handed_to_rust(&mut store, &rows())?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Rust(2));
+    assert!(
+        store.mcp_authority("other").is_err(),
+        "a foreign epoch fails closed"
+    );
+    // The legacy fence is stale now, for every active call.
+    assert!(store.mcp_identify(LEGACY, &row(1).token_hash).is_err());
+    assert!(store.mcp_list(LEGACY).is_err());
+
+    let who = store
+        .mcp_identify(f, &row(1).token_hash)?
+        .expect("live write row");
+    assert_eq!(
+        (who.id.as_str(), who.scope.as_str()),
+        (row(1).id.as_str(), "write")
+    );
+    // Revoked in Postgres, refused here.
+    assert!(store.mcp_identify(f, &row(2).token_hash)?.is_none());
+    assert!(store.mcp_identify(f, &"f".repeat(64))?.is_none());
+    assert!(store.mcp_identify(f, "not hex")?.is_none());
+
+    let mut minted = row(9);
+    minted.created_at += 100;
+    store.mcp_mint(f, &minted)?;
+    assert!(
+        store.mcp_mint(f, &minted).is_err(),
+        "an id or digest is minted once"
+    );
+    let mut used = row(10);
+    used.last_used_at = Some(1);
+    assert!(store.mcp_mint(f, &used).is_err());
+    let listed: Vec<String> = store.mcp_list(f)?.into_iter().map(|t| t.id).collect();
+    assert_eq!(listed[0], minted.id, "newest first");
+    assert_eq!(listed.len(), 4);
+
+    store.mcp_stamp(f, &minted.id, 7)?;
+    assert!(store.mcp_revoke(f, &minted.id, 8)?);
+    assert!(!store.mcp_revoke(f, &row(11).id, 8)?);
+    assert!(store.mcp_identify(f, &minted.token_hash)?.is_none());
+    store.mcp_stamp(f, &minted.id, 9)?;
+    let back = store
+        .mcp_list(f)?
+        .into_iter()
+        .find(|t| t.id == minted.id)
+        .unwrap();
+    assert_eq!((back.last_used_at, back.revoked_at), (Some(7), Some(8)));
+    let mut revoked = store.mcp_revoked()?;
+    revoked.sort();
+    assert_eq!(revoked, vec![row(2).id, row(3).id, minted.id.clone()]);
+
+    // A paused owner answers nothing but the handoff.
+    store.pause(f)?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Paused);
+    assert!(store.mcp_identify(f, &row(1).token_hash).is_err());
+    assert!(store.mcp_mint(f, &row(12)).is_err());
+    assert!(store.mcp_revoke(f, &row(1).id, 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn round_trip_returns_every_row_and_keeps_revocations() -> Result<()> {
+    let mut store = memory()?;
+    let f = handed_to_rust(&mut store, &rows())?;
+    store.mcp_mint(f, &row(9))?;
+    store.mcp_revoke(f, &row(1).id, 42)?;
+    // Export refuses until paused.
+    assert!(store.mcp_export(f).is_err());
+    store.pause(f)?;
+    let (exported, sum) = store.mcp_export(f)?;
+    assert_eq!(exported.len(), 4);
+    assert_eq!(checkpoint(&exported)?, sum);
+    let back = store.transfer(f, Executor::Legacy, &sum, &sum)?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Paused);
+    // Postgres after reconcile holds the same rows: verify, then resume.
+    let mut reconciled = exported;
+    reconciled.reverse();
+    let verified = store.verify_mcp_tokens(back, &reconciled)?;
+    // A Postgres that lost the revocation does not verify.
+    assert!(
+        store.mcp_export(f).is_err(),
+        "the Rust fence is stale after return"
+    );
+    let mut unrevoked = reconciled;
+    for t in unrevoked.iter_mut().filter(|t| t.id == row(1).id) {
+        t.revoked_at = None;
+    }
+    assert!(store.verify_mcp_tokens(back, &unrevoked).is_err());
+    store.resume(back, &verified)?;
+    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Legacy);
+    assert!(store.mcp_identify(back, &row(9).token_hash).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_restored_store_cannot_bring_a_revoked_token_back() -> Result<()> {
+    let mut bytes = [0u8; 8];
+    std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;
+    let dir = std::env::temp_dir().join(format!("mcp-restore-{:016x}", u64::from_le_bytes(bytes)));
+    std::fs::create_dir(&dir)?;
+    let witness_file = dir.join("revoked");
+    let mut store = memory()?;
+    let f = handed_to_rust(&mut store, &rows())?;
+    witness::seal(&witness_file, store.mcp_revoked()?)?;
+    // A snapshot taken now still holds row 1 live.
+    let snapshot = dir.join("snapshot.sqlite");
+    store
+        .0
+        .execute("VACUUM INTO ?", [snapshot.to_str().unwrap()])?;
+    witness::add(&witness_file, &row(1).id)?;
+    assert!(store.mcp_revoke(f, &row(1).id, 50)?);
+    // Restore the snapshot: the store says live, the witness says revoked.
+    let restored = Store(Connection::open(&snapshot)?);
+    let who = restored
+        .mcp_identify(f, &row(1).token_hash)?
+        .expect("live in the snapshot");
+    assert!(
+        witness::read(&witness_file)?.contains(&who.id),
+        "the door refuses it"
+    );
+    // Resealing from the restored store keeps the revocation.
+    witness::seal(&witness_file, restored.mcp_revoked()?)?;
+    assert!(witness::read(&witness_file)?.contains(&row(1).id));
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}

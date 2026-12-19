@@ -29,15 +29,18 @@ mod batch;
 mod deployment;
 mod diagnostics;
 mod digest;
+pub(super) mod gate;
 mod league;
 mod ops;
 mod pending;
 /// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
 pub(super) use pending::for_phone;
 mod pictures;
+pub(super) mod settings;
 mod status;
 mod tools;
 mod updates;
+mod writes;
 
 /// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
 /// check holds equal to Node's.
@@ -364,6 +367,11 @@ fn valid(schema: &J, args: &J) -> bool {
 /// One property's value against its rule.
 fn fits(rule: &J, value: &J) -> bool {
     let J::Obj(words) = rule else { return false };
+    // An object item (image.update's `targets`): its own shape, as zod
+    // checks it.
+    if get(rule, "properties").is_some() {
+        return valid(rule, value);
+    }
     let units = |s: &Vec<u16>| s.len() as f64;
     for (key, bound) in words {
         let bound_n = match bound {
