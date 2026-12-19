@@ -18,6 +18,7 @@ const LEGACY: Fence = Fence {
 #[derive(Default)]
 struct Fake {
     log: Vec<String>,
+    on_refresh: Option<Box<dyn FnMut()>>,
     asleep: bool,
     lost: bool,
     pending: Option<Image>,
@@ -42,6 +43,9 @@ impl Effects for Fake {
     }
     fn refresh_runner_pins(&mut self) {
         self.log.push("pins".into());
+        if let Some(refresh) = &mut self.on_refresh {
+            refresh();
+        }
     }
     fn forward(&mut self, method: &str, _: &Value) -> Result<Value> {
         self.log.push(format!("forward {method}"));
@@ -439,5 +443,49 @@ fn a_crash_between_steps_settles_unknown_never_by_guess() -> Result<()> {
         (run, Value::Null)
     );
     assert_eq!(unknown[0].operation, "nodes.revoke_node");
+    Ok(())
+}
+
+#[test]
+fn enabling_runners_releases_the_target_before_the_pin_writer() -> Result<()> {
+    let mut mac = image(A, "approved");
+    mac.insert("os".into(), json!("macos"));
+    mac.insert("arch".into(), json!("aarch64"));
+    let (dir, mut store, rust) = owned("runner-policy", &[mac]);
+    let mut second = Store::open(&dir.0.join("core.sqlite"))?;
+    let mut fx = Fake {
+        on_refresh: Some(Box::new(move || {
+            let input = json!({"id": A, "pin": {
+                "version": "v2.338.2",
+                "url": "https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz",
+                "size": 45000000, "sha256": "a".repeat(64)
+            }});
+            let caller = door::Call {
+                fence: rust,
+                principal: "node",
+                key: "release",
+                now: "2026-12-18T10:00:01Z",
+            };
+            assert_eq!(
+                door::write(&mut second, &caller, "runner_pin", &input).unwrap(),
+                json!(true)
+            );
+        })),
+        ..Fake::default()
+    };
+    let work = decided(
+        &store,
+        "machine.policy",
+        json!({"id": A, "set": {"runners":true}}),
+        A,
+    );
+    let t = turn(rust, "machine.policy", A, "policy");
+    assert_eq!(run(&mut store, &t, work, &mut fx)?, json!({"ok":true}));
+    assert_eq!(fx.log, ["pins", "after"]);
+    let row = store.machine(A)?.unwrap();
+    assert_eq!(row["policy"]["runners"], true);
+    assert_eq!(row["policy"]["runnersPin"]["version"], "v2.338.2");
+    assert_eq!(store.machine_journal(0, 8)?.len(), 2);
+    assert!(store.uncertain(rust, 0)?.is_empty());
     Ok(())
 }

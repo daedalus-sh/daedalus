@@ -199,6 +199,20 @@ pub fn run(
             stored,
         } => (effect.steps(machine, stored.as_ref()), None, None),
     };
+    // The release callback writes through the machine door on a second
+    // connection. Settle the policy first so that writer can claim the
+    // same target. Keep the desired-state notification after the pin.
+    let refresh = matches!(
+        steps.as_slice(),
+        [
+            Step::WritePolicy { .. },
+            Step::RefreshRunnerPins,
+            Step::AfterDecision
+        ]
+    );
+    if !refresh && steps.iter().any(|s| matches!(s, Step::RefreshRunnerPins)) {
+        bail!("unexpected runner release plan");
+    }
     let run = match store.admit(t.fence, t.request, true)? {
         Admission::New(run) => run,
         Admission::Existing(_) => bail!("this request ran already; it is reconciled, not repeated"),
@@ -209,7 +223,8 @@ pub fn run(
     let mut answers = vec![Value::Null; steps.len()];
     // Whether anything of the run has landed so far.
     let mut landed = false;
-    for (i, step) in steps.iter().enumerate() {
+    let pending = if refresh { &steps[..1] } else { &steps[..] };
+    for (i, step) in pending.iter().enumerate() {
         // Rust removes tokens in the registry transaction. The witnessed
         // cleanup worker owns the provider retry, including after a crash.
         #[cfg(target_os = "linux")]
@@ -251,6 +266,10 @@ pub fn run(
         }
     }
     store.settle(t.fence, run, Settled::Applied)?;
+    if refresh {
+        effects.refresh_runner_pins();
+        effects.after_decision();
+    }
     #[cfg(target_os = "linux")]
     if steps
         .iter()
@@ -326,10 +345,7 @@ fn one_step(
             effects.request_gateway_sync();
             (false, Value::Null)
         }
-        Step::RefreshRunnerPins => {
-            effects.refresh_runner_pins();
-            (false, Value::Null)
-        }
+        Step::RefreshRunnerPins => bail!("runner release before policy settlement"),
         Step::RestartSessionHost | Step::GatewaySync => (false, effects.answer(step)?),
         Step::Forward { method, params } => (false, effects.forward(method, params)?),
         Step::DropToken { .. }
