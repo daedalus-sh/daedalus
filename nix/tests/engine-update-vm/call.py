@@ -1,7 +1,20 @@
 """One controller request. Never resubmit a request after losing an answer."""
 import json
 import socket
+import sqlite3
 import sys
+
+# updates.runs itself reconciles. Observe the store first to prove that
+# replacement controllers recover without a client reading the result.
+if sys.argv[1] == "observe":
+    db = sqlite3.connect("file:/var/lib/engine-vm/core.sqlite?mode=ro", uri=True)
+    row, = db.execute(
+        "SELECT state FROM runs JOIN update_runs ON run=id "
+        "WHERE family='updates' AND operation='engine-update' AND unit=?",
+        (sys.argv[2],),
+    )
+    print(row[0])
+    sys.exit(0)
 
 sock = socket.socket(socket.AF_UNIX)
 sock.settimeout(45)

@@ -472,12 +472,15 @@ fn verdict(
         return None;
     }
     match field("state") {
-        "done" => Some((
+        "done" if matches!(field("phase"), "complete" | "no-change" | "reboot-required") => Some((
             Observation::Applied,
             matches!(field("phase"), "complete" | "no-change"),
             s.clone(),
         )),
-        "failed" if !field("error").starts_with("the host agent died") => {
+        "failed"
+            if !field("error").trim().is_empty()
+                && !field("error").starts_with("the host agent died") =>
+        {
             Some((Observation::NotApplied, false, s.clone()))
         }
         _ => None,
@@ -535,51 +538,84 @@ pub(super) fn settle(
 /// verb left when it names that run and says how it ended. Never by running
 /// anything again: a status that names another run, or none, leaves the run
 /// uncertain and its kind held.
-pub(super) fn reconcile(verbs_dir: &std::path::Path) {
-    let go = || -> anyhow::Result<()> {
-        let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
-        if !store.updates_installed()? {
-            return Ok(());
-        }
-        let Some(owner) = store
-            .updates_owner()?
-            .filter(|o| o.executor == Executor::Rust)
-        else {
-            return Ok(());
+fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
+    let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
+    if !store.updates_installed()? {
+        return Ok(false);
+    }
+    let Some(owner) = store
+        .updates_owner()?
+        .filter(|o| o.executor == Executor::Rust && o.epoch == EPOCH)
+    else {
+        return Ok(false);
+    };
+    // Inspect only outstanding attempts, including the paused owner's
+    // drain. Do not reread the entire update history on each retry.
+    let mut after = 0;
+    let mut waiting = false;
+    loop {
+        let page = store.uncertain(owner.fence(), after)?;
+        let Some(last) = page.last() else {
+            return Ok(waiting);
         };
-        let mut after = 0;
-        loop {
-            let page = store.update_runs(session(), after, 256)?;
-            let Some(last) = page.last() else {
-                return Ok(());
+        after = last.0;
+        for (id, operation, _) in page {
+            let Some(r) = store.update_runs(session(), id - 1, 1)?.pop() else {
+                continue;
             };
-            after = last.id;
-            for r in page {
-                if r.state != State::Uncertain || r.generation != owner.generation {
-                    continue;
+            // A relay in this process still owns its answer. Step-driven
+            // runs have their own journal and never use a verb status.
+            if r.id != id
+                || r.generation != owner.generation
+                || r.state != State::Uncertain
+                || r.driven
+                || r.operation != operation
+                || kind_of(&operation) != Some(r.kind)
+            {
+                continue;
+            }
+            let Some(unit) = r.unit.as_deref() else {
+                continue;
+            };
+            let Some((observed, landed, outcome)) =
+                verdict(unit, true, status(verbs_dir, &operation).as_ref())
+            else {
+                waiting = true;
+                continue;
+            };
+            store.reconcile_update(owner.fence(), id, observed, &outcome, landed, "controller")?;
+            tracing::info!(run=%unit,id,"updates: a lost run settled from its status");
+        }
+    }
+}
+
+pub(super) fn reconcile(verbs_dir: &std::path::Path) {
+    if let Err(e) = reconcile_once(verbs_dir) {
+        tracing::warn!(error=%e,"updates: the lost runs stay uncertain");
+    }
+}
+
+/// A replacement controller can start before the switching unit has
+/// finished. Retry observation only, without holding the store open
+/// between attempts. Stop when drained, ownership moves or service stops.
+pub(crate) fn recover(verbs_dir: &std::path::Path, mut stopped: impl FnMut(Duration) -> bool) {
+    let mut delay = Duration::from_secs(1);
+    let mut warned = false;
+    loop {
+        match reconcile_once(verbs_dir) {
+            Ok(false) => return,
+            Ok(true) => warned = false,
+            Err(_) => {
+                if !warned {
+                    tracing::warn!("updates: recovery unavailable, retrying");
                 }
-                let Some(unit) = r.unit.as_deref() else {
-                    continue;
-                };
-                let Some((observed, landed, outcome)) =
-                    verdict(unit, true, status(verbs_dir, &r.operation).as_ref())
-                else {
-                    continue;
-                };
-                store.reconcile_update(
-                    owner.fence(),
-                    r.id,
-                    observed,
-                    &outcome,
-                    landed,
-                    "controller",
-                )?;
-                tracing::info!(run = %unit, id = r.id, "updates: a lost run settled from its status");
+                warned = true;
             }
         }
-    };
-    if let Err(e) = go() {
-        tracing::warn!(error = %e, "updates: the lost runs stay uncertain");
+        if stopped(delay) {
+            return;
+        }
+        delay = (delay * 2).min(Duration::from_secs(15));
     }
 }
 
@@ -609,6 +645,9 @@ pub(super) fn batch_payload(claim: &[Item], actor: &str) -> Result<String, Strin
         .collect();
     Ok(serde_json::json!({ "targets": targets, "actor": actor }).to_string())
 }
+
+#[cfg(test)]
+mod recovery_tests;
 
 #[cfg(test)]
 mod tests {

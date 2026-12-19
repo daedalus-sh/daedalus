@@ -121,7 +121,12 @@ impl ControllerDoors {
     /// machines' listener on `listen`, and the metrics page Prometheus
     /// scrapes, which, like the local socket, is tried again in the
     /// background when it cannot be bound.
-    pub fn open(cfg: &Config, shared: &Arc<Shared>, listen: Option<SocketAddr>) -> Result<Self> {
+    pub fn open(
+        cfg: &Config,
+        shared: &Arc<Shared>,
+        listen: Option<SocketAddr>,
+        workers: &mut super::Workers,
+    ) -> Result<Self> {
         let role = shared.role;
         let api = if role.api_socket {
             Some(crate::controller::api::serve(cfg, Arc::clone(shared))?)
@@ -153,6 +158,19 @@ impl ControllerDoors {
         let opened = super::store::open();
         let ready = opened.is_some();
         let store = super::history::start(opened);
+        // One worker per controller lifetime, not per API instance.
+        // The root unit may need our readiness receipt before it can
+        // publish its terminal status. Never wait here for that unit.
+        if ready && api.is_some() {
+            if let Some(updates) = &cfg.controller.updates {
+                let dir = updates.verbs_dir.to_path_buf();
+                workers
+                    .spawn("update-recovery", move |_, stop| {
+                        crate::controller::api::recover_updates(&dir, |delay| stop.wait(delay));
+                    })
+                    .context("starting update recovery")?;
+            }
+        }
         // The deploy platform's passive copy, where nix configured one
         // (deploy.rs, wave 6.8.2): in the same store, after its validation.
         let deploy = super::deploy::start(ready);

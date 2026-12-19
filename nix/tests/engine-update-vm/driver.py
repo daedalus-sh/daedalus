@@ -98,6 +98,11 @@ for case, name in enumerate(cases, 1):
         machine.succeed(receipt + " | cmp - " + ready)
         machine.succeed(operator + f"engine-vm-session check {case}")
         state = "applied" if case == 7 else "cancelled"
+        # A status read can settle an uncertain run. It must not be needed.
+        machine.wait_until_succeeds(
+            operator + f"vm-call observe {run} | grep -Fx {state}",
+            timeout=45,
+        )
         machine.wait_until_succeeds(
             operator + f"vm-call runs | jq -e 'length == {case} and .[-1].state==\"{state}\"'",
             timeout=10,

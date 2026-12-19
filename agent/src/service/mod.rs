@@ -206,7 +206,7 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
 
     let doors = Doors {
         #[cfg(feature = "controller")]
-        _controller: ControllerDoors::open(&cfg, &shared, listen)?,
+        _controller: ControllerDoors::open(&cfg, &shared, listen, &mut workers)?,
         // A node's way to the box: the link and santree's door.
         _node: start_node(&cfg, &shared, identity, &facts, &mut workers)?,
         local: local_door,

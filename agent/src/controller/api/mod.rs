@@ -159,6 +159,7 @@ pub mod conn;
 mod draft;
 mod phone;
 mod updates;
+pub(crate) use updates::recover as recover_updates;
 
 use std::sync::Arc;
 use std::time::Duration;
