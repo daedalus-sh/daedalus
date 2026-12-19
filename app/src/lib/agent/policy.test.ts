@@ -124,3 +124,10 @@ describe('the origins a machine’s Lemonade takes writes from', () => {
     })
   })
 })
+
+describe('the release the box applies, as a machine hears it', () => {
+  it('is sent as agent_pin when set, and not at all otherwise', () => {
+    expect(wirePolicy({ agentPin: '0.40.0' }, NAMES).policy.agent_pin).toBe('0.40.0')
+    expect('agent_pin' in wirePolicy({}, NAMES).policy).toBe(false)
+  })
+})

@@ -628,6 +628,9 @@ fn view_of(store: &Store, op: &Decoded, sql: &mut dyn mirror::Sql, api: &Api) ->
                 .and_then(|d| d.get("accessories"))
                 .and_then(Value::as_array)
                 .is_some_and(|a| a.iter().any(|a| a.get("kind") == Some(&json!("watch")))),
+            // Its hello's release, without build metadata (`0.40.0+g1a2b`).
+            agent_version: text(i, "agent_version")
+                .map(|v| v.split('+').next().unwrap_or(v).to_owned()),
         }
     });
     let tunnel = match (op, id) {

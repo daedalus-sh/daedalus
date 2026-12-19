@@ -708,6 +708,106 @@
   },
   {
    "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.40.0\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "agentPin": "0.40.0"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\" 0.41.12 \"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "agentPin": "0.41.12"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.39.0\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {
+     "agentPin": "0.39.0"
+    },
+    "unset": []
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"\"}}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "agentPin"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.38.9\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.40\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.40.01\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"v0.40.0\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.40.0-rc.1\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":\"0.40.0+g1\"}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":40}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"agentPin\":null}}",
+   "ok": false
+  },
+  {
+   "op": "machine.policy",
+   "text": "{\"id\":\"0123456789abcdef\",\"unset\":[\"agentPin\"]}",
+   "ok": true,
+   "value": {
+    "id": "0123456789abcdef",
+    "set": {},
+    "unset": [
+     "agentPin"
+    ]
+   }
+  },
+  {
+   "op": "machine.policy",
    "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"awakeHold\":true,\"claudeRemoteControl\":false,\"alertLinkDown\":true,\"runners\":true}}",
    "ok": true,
    "value": {

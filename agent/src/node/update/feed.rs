@@ -28,8 +28,8 @@ pub const PRODUCT: &str = "daedalus-agent";
 const MAX_MANIFEST: u64 = 64 * 1024;
 
 /// The release the updater looks for: the newest one newer than this agent,
-/// or exactly the one the box pins (`Policy::agent_pin`, mod.rs `want_of`) —
-/// older, newer, never another.
+/// or exactly the newer one the box applies (`Policy::agent_pin`, mod.rs
+/// `apply_of`) — never another, never an older one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Want {
     Newest,
@@ -169,6 +169,10 @@ fn checked_version(
             bail!("{version} is not the release the box pins ({pin})")
         }
         Want::Pinned(_) if version == *running => bail!("{version} is this agent already"),
+        // The box's apply never downgrades (mod.rs `apply_of`); refused here too.
+        Want::Pinned(_) if version < *running => {
+            bail!("{version} is older than this agent ({running}): an apply never downgrades")
+        }
         _ => {}
     }
     if refused == Some(&version) {
@@ -237,9 +241,9 @@ pub(super) fn assets_of(
 ///
 /// The newest: GitHub's last releases, and the newest this machine can
 /// install is offered; a release whose manifest is missing, unsigned or
-/// wrong is skipped, and the next older one is looked at. A pin: that one
-/// tag and no other — older than this agent too, the box's way back — and
-/// when it cannot be installed nothing is, never a release in its place.
+/// wrong is skipped, and the next older one is looked at. The box's apply: that one
+/// tag and no other, newer than this agent (never an older one), and when
+/// it cannot be installed nothing is, never a release in its place.
 /// `refused` is a version this machine rolled back from
 /// (`State::rolled_back`), which is never offered again, pinned or not.
 pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
@@ -251,6 +255,9 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
     if let Want::Pinned(pin) = want {
         if *pin == running {
             return Ok(None);
+        }
+        if *pin < running {
+            bail!("the box applies {pin}, older than this agent ({running}): an apply never downgrades");
         }
         if refused.as_ref() == Some(pin) {
             bail!("the box pins {pin}, which this machine rolled back from");

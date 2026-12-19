@@ -26,7 +26,12 @@ os_uptime_secs: number | null,
 /**
  * When the machine booted, RFC 3339 UTC, derived from the OS uptime.
  */
-booted_at: string | null, awake_hold: boolean, hold_error: string | null, power_requests: string | null, update_available: string | null, restart_pending: boolean, 
+booted_at: string | null, awake_hold: boolean, hold_error: string | null, power_requests: string | null, update_available: string | null, 
+/**
+ * The newest release, downloaded, verified and staged, waiting for the
+ * box to apply it (node/update/, wave 6.3.8); null when none is kept.
+ */
+update_ready: string | null, restart_pending: boolean, 
 /**
  * What the box asked of this machine.
  */

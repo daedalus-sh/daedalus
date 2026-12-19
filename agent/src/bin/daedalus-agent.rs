@@ -115,7 +115,7 @@ fn print_help() {
          run                  service entry point; used by the Service Control Manager\n  \
          serve                run in the foreground, in this terminal\n  \
          status               print the running agent's status page\n  \
-         update [--apply]     check the release feed now; --apply installs a newer release\n  \
+         update [--apply]     check the release feed now; --apply installs the release the box applies\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
@@ -520,20 +520,46 @@ fn update_cmd(args: &[String]) -> Result<()> {
     };
     let store = daedalus_agent::core::state::StateStore::load();
     let refused = store.get().rolled_back.map(|r| r.version);
-    // The box's pin, as the service last kept the policy (node/update/).
-    let pin = daedalus_agent::core::paths::last_policy().and_then(|p| p.agent_pin);
-    let want = update::want_of(pin.as_deref())
-        .map_err(|why| anyhow::anyhow!("the box's pin is refused: {why}; nothing to install"))?;
+    // What the box applies, as the service last kept the policy
+    // (node/update/). A machine that never kept one has no box to ask, and
+    // takes the newest on its own hand.
+    let kept = daedalus_agent::core::paths::last_policy();
+    let running = semver::Version::parse(VERSION).map(|v| semver::Version {
+        build: semver::BuildMetadata::EMPTY,
+        ..v
+    })?;
+    let want = match &kept {
+        None => update::Want::Newest,
+        Some(p) => match update::apply_of(p.agent_pin.as_deref(), &running).map_err(|why| {
+            anyhow::anyhow!("the box's apply is refused: {why}; nothing to install")
+        })? {
+            update::Apply::Install(v) => update::Want::Pinned(v),
+            update::Apply::Hold(v) => {
+                println!("at {v}, the release the box applies");
+                return Ok(());
+            }
+            update::Apply::Waiting => {
+                match update::check(refused.as_deref(), &update::Want::Newest)? {
+                    Some(rel) => println!(
+                        "newer release: {} ({}); the box has not applied it, so nothing is installed",
+                        rel.version, rel.tag
+                    ),
+                    None => println!("no newer release than {VERSION}"),
+                }
+                return Ok(());
+            }
+        },
+    };
     match update::check(refused.as_deref(), &want)? {
         None => match &want {
             update::Want::Newest => println!("no newer release than {VERSION}"),
-            update::Want::Pinned(v) => println!("at {v}, the release the box pins"),
+            update::Want::Pinned(v) => println!("at {v}, the release the box applies"),
         },
         Some(rel) => {
             match &want {
                 update::Want::Newest => println!("newer release: {} ({})", rel.version, rel.tag),
                 update::Want::Pinned(_) => {
-                    println!("the release the box pins: {} ({})", rel.version, rel.tag)
+                    println!("the release the box applies: {} ({})", rel.version, rel.tag)
                 }
             }
             if apply {

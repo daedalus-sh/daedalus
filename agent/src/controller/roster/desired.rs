@@ -29,6 +29,8 @@ pub(super) struct Settings {
     runners_parallel: Option<i64>,
     runners_pin: Option<ProviderPin>,
     game_readers: Option<bool>,
+    // The release the box applies (wave 6.3.8), as the agent hears it.
+    agent_pin: Option<String>,
     // These stay on the controller.
     #[serde(rename = "hardware")]
     _hardware: Option<std::collections::BTreeMap<String, String>>,
@@ -166,6 +168,15 @@ fn node(n: Record, lan: &str, base: &str) -> Result<DesiredNode, &'static str> {
             },
             runners,
             game_readers: settings.game_readers.unwrap_or(true),
+            // The release the box applies: absent, the machine keeps the
+            // newest ready and installs nothing (node/update/). A phone
+            // updates from its store.
+            agent_pin: settings
+                .agent_pin
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !light && !s.is_empty())
+                .map(str::to_owned),
             ..Policy::default()
         },
     });
@@ -234,6 +245,22 @@ mod tests {
         let policy = &off.iter().find(|e| e.id == id).unwrap().policy;
         assert!(!policy.game_readers);
         assert_eq!(serde_json::to_value(policy).unwrap()["game_readers"], false);
+    }
+    #[test]
+    fn the_release_the_box_applies_is_said_only_when_set() {
+        let mut f = fixture();
+        let none = planned(&f).unwrap();
+        assert!(none.iter().all(|e| e.policy.agent_pin.is_none()));
+        assert!(serde_json::to_value(&none[0].policy)
+            .unwrap()
+            .get("agent_pin")
+            .is_none());
+        let id = f["records"][0]["id"].as_str().unwrap().to_owned();
+        f["records"][0]["policy"]["agentPin"] = serde_json::json!("0.40.0");
+        let set = planned(&f).unwrap();
+        let policy = &set.iter().find(|e| e.id == id).unwrap().policy;
+        assert_eq!(policy.agent_pin.as_deref(), Some("0.40.0"));
+        assert_eq!(serde_json::to_value(policy).unwrap()["agent_pin"], "0.40.0");
     }
     #[test]
     fn invalid_keys_origins_or_runner_pins_do_not_produce_a_partial_set() {

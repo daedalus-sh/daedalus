@@ -100,6 +100,10 @@ export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
         : {}),
       // Said only when off: absent is on (wave 6.3.7).
       ...(e.gameReaders ? {} : { game_readers: false }),
+      // The release the box applies (wave 6.3.8), said only when set.
+      ...(p.agentPin === undefined || p.agentPin.trim() === ''
+        ? {}
+        : { agent_pin: p.agentPin.trim() }),
     },
     offer_lemonade: p.providers?.lemonade?.offer === true,
     alert_link: p.alertLinkDown ?? POLICY_DEFAULTS.alertLinkDown,
@@ -118,6 +122,7 @@ export function lightPolicy(p: NodePolicy): NodePolicy {
     runners: _runners,
     runnersParallel: _parallel,
     runnersPin: _pin,
+    agentPin: _agentPin,
     ...rest
   } = p
   return {

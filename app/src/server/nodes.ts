@@ -119,6 +119,19 @@ export const saveNodePolicyFn = adminFn
   .validator(nodePolicyPatch)
   .handler(async ({ data, context }) => {
     const { setNodePolicy } = await import('../core/nodes')
+    // An apply never downgrades (wave 6.3.8): never older than the release
+    // the machine last said it runs (controller/decisions.rs `plan`).
+    if (data.set.agentPin !== undefined) {
+      const { nodeById } = await import('../lib/repo/nodes')
+      const { compareVersions, releaseVersion } = await import('../lib/agent/policy-patch')
+      const runs = releaseVersion((await nodeById(data.id))?.agentVersion.split('+')[0] ?? '')
+      const pin = releaseVersion(data.set.agentPin)
+      if (runs !== null && pin !== null && compareVersions(pin, runs) < 0) {
+        throw new Error(
+          `agentPin ${data.set.agentPin} is older than the release this machine runs: an apply never downgrades`,
+        )
+      }
+    }
     return {
       ok: await setNodePolicy(
         await context.ctx(),

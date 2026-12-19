@@ -70,6 +70,9 @@ pub struct StatusDocument {
     pub hold_error: Option<String>,
     pub power_requests: Option<String>,
     pub update_available: Option<String>,
+    /// The newest release, downloaded, verified and staged, waiting for the
+    /// box to apply it (node/update/, wave 6.3.8); null when none is kept.
+    pub update_ready: Option<String>,
     pub restart_pending: bool,
     /// What the box asked of this machine.
     pub policy: Policy,
@@ -118,6 +121,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         hold_error,
         power_requests: shared.power.requests(),
         update_available: shared.update.available(),
+        update_ready: shared.update.ready(),
         restart_pending: shared.update.restart_pending(),
         policy: shared.settings.policy(),
         tray: Tray {

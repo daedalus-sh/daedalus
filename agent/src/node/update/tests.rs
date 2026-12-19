@@ -635,16 +635,33 @@ fn an_install_records_its_probation_first_and_undoes_it_on_disk() {
     assert!(e.to_string().contains("nothing was replaced"), "{e}");
 }
 
-/// The card's proof for the box's pin: absent, equal, newer, older,
-/// unsigned — and what a pin may not name.
+/// The card's proof for the box's apply (wave 6.3.8): absent, equal, newer,
+/// older — and what an apply may not name.
 #[test]
-fn the_pin_absent_is_the_newest_and_a_pin_names_one_release() {
-    assert_eq!(want_of(None), Ok(Want::Newest));
+fn an_apply_installs_only_a_newer_release_and_never_downgrades() {
     let v = |s: &str| semver::Version::parse(s).unwrap();
-    assert_eq!(want_of(Some("0.40.1")), Ok(Want::Pinned(v("0.40.1"))));
-    assert_eq!(want_of(Some(" 0.39.0 ")), Ok(Want::Pinned(v("0.39.0"))));
-    // Below the first release that keeps a pin: it would swing back.
-    let below = want_of(Some("0.38.2")).unwrap_err();
+    let running = v("0.40.0");
+    // Absent: nothing installed; the newest is only kept ready.
+    assert_eq!(apply_of(None, &running), Ok(Apply::Waiting));
+    // This agent's version: held there, newer releases included.
+    assert_eq!(
+        apply_of(Some("0.40.0"), &running),
+        Ok(Apply::Hold(v("0.40.0")))
+    );
+    // Newer: exactly it.
+    assert_eq!(
+        apply_of(Some("0.40.1"), &running),
+        Ok(Apply::Install(v("0.40.1")))
+    );
+    assert_eq!(
+        apply_of(Some(" 0.41.0 "), &running),
+        Ok(Apply::Install(v("0.41.0")))
+    );
+    // Older: refused, never a downgrade.
+    let older = apply_of(Some("0.39.4"), &running).unwrap_err();
+    assert!(older.contains("never downgrades"), "{older}");
+    // Below the first release that reads the key: it would swing back.
+    let below = apply_of(Some("0.38.2"), &v("0.38.0")).unwrap_err();
     assert!(below.contains("0.39.0"), "{below}");
     // Not a release's version.
     for bad in [
@@ -653,17 +670,60 @@ fn the_pin_absent_is_the_newest_and_a_pin_names_one_release() {
         "0.40",
         "latest",
         "",
-        "0.40.0-rc.1",
-        "0.40.0+g1",
+        "0.40.1-rc.1",
+        "0.40.1+g1",
     ] {
-        assert!(want_of(Some(bad)).is_err(), "{bad}");
+        assert!(apply_of(Some(bad), &running).is_err(), "{bad}");
     }
     // The floor is never above the release that carries it.
     assert!(PIN_FLOOR <= running_version());
 }
 
+/// What is kept ready: the newest, once; dropped when nothing is newer, when
+/// the machine only reports, or while a version is on probation.
 #[test]
-fn a_pin_installs_exactly_its_release_older_or_newer() {
+fn the_newest_is_kept_once_and_dropped_when_it_may_not_be() {
+    let v = |s: &str| semver::Version::parse(s).unwrap();
+    let (a, b) = (v("0.40.1"), v("0.41.0"));
+    assert_eq!(keeping(None, None, true), Keeping::Stay);
+    assert_eq!(keeping(None, Some(&a), true), Keeping::Keep);
+    assert_eq!(keeping(Some(&a), Some(&a), true), Keeping::Stay);
+    assert_eq!(keeping(Some(&a), Some(&b), true), Keeping::Keep);
+    assert_eq!(keeping(Some(&a), None, true), Keeping::Drop);
+    // `updates = "report"`, or a version on probation: nothing fetched,
+    // and nothing held.
+    assert_eq!(keeping(None, Some(&a), false), Keeping::Stay);
+    assert_eq!(keeping(Some(&a), Some(&a), false), Keeping::Drop);
+    assert_eq!(keeping(Some(&a), Some(&b), false), Keeping::Drop);
+}
+
+/// The status line says what is ready and what the box makes of it.
+#[test]
+fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
+    let v = |s: &str| semver::Version::parse(s).unwrap();
+    let ready = v("0.41.0");
+    assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
+    assert_eq!(
+        apply_line(&Ok(Apply::Waiting), Some(&ready)),
+        "0.41.0 ready, waiting for the box to apply it"
+    );
+    assert_eq!(
+        apply_line(&Ok(Apply::Hold(v("0.40.0"))), Some(&ready)),
+        "at 0.40.0, the release the box applies; 0.41.0 ready, waiting for the box to apply it"
+    );
+    assert_eq!(
+        apply_line(&Ok(Apply::Install(v("0.41.0"))), Some(&ready)),
+        "0.41.0 applied by the box"
+    );
+    let refused = apply_line(&Err("0.39.4 is older".into()), None);
+    assert!(
+        refused.starts_with("the box's apply is refused: 0.39.4 is older"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn an_apply_installs_exactly_its_release_and_never_an_older_one() {
     let running = semver::Version::parse("0.40.0").unwrap();
     let pinned = |s: &str| Want::Pinned(semver::Version::parse(s).unwrap());
     let offer = |m: &Manifest, want: &Want| {
@@ -673,25 +733,26 @@ fn a_pin_installs_exactly_its_release_older_or_newer() {
     let newest = manifest("0.42.0", false, b"bin");
     let older = manifest("0.39.0", false, b"bin");
     let same = manifest("0.40.0", false, b"bin");
-    // Absent: the newest newer, never an older one.
+    // The newest kept ready: the newest newer, never an older one.
     assert_eq!(offer(&newest, &Want::Newest).unwrap(), "0.42.0");
     assert!(offer(&older, &Want::Newest).is_err());
-    // Newer: exactly it; one past it is refused.
+    // Applied: exactly it; one past it is refused.
     assert_eq!(offer(&newer, &pinned("0.41.0")).unwrap(), "0.41.0");
     assert!(offer(&newest, &pinned("0.41.0")).is_err());
-    // Older: the box's way back.
-    assert_eq!(offer(&older, &pinned("0.39.0")).unwrap(), "0.39.0");
+    // Older: refused even when the box names it.
+    let down = offer(&older, &pinned("0.39.0")).unwrap_err();
+    assert!(format!("{down:#}").contains("never downgrades"), "{down:#}");
     assert!(offer(&newer, &pinned("0.39.0")).is_err());
     // Equal: nothing, whatever is newer.
     assert!(offer(&same, &pinned("0.40.0")).is_err());
     assert!(offer(&newest, &pinned("0.40.0")).is_err());
-    // Rolled back from: refused, pinned or not.
-    let refused = semver::Version::parse("0.39.0").unwrap();
+    // Rolled back from: refused, applied or not.
+    let refused = semver::Version::parse("0.41.0").unwrap();
     assert!(assets_of(
-        &older,
-        &listed(&older),
+        &newer,
+        &listed(&newer),
         &running,
-        &pinned("0.39.0"),
+        &pinned("0.41.0"),
         Some(&refused),
         |_| false
     )
@@ -704,8 +765,8 @@ fn a_pinned_release_is_taken_only_signed_and_published() {
     let stranger = SigningKey::from_bytes(&[9; 32]);
     let keys = [key.verifying_key()];
     let running = semver::Version::parse("0.40.0").unwrap();
-    let want = Want::Pinned(semver::Version::parse("0.39.0").unwrap());
-    let m = manifest("0.39.0", false, b"bin");
+    let want = Want::Pinned(semver::Version::parse("0.41.0").unwrap());
+    let m = manifest("0.41.0", false, b"bin");
     let body = serde_json::to_vec(&serde_json::json!({
         "product": m.product,
         "version": m.version,
@@ -722,7 +783,7 @@ fn a_pinned_release_is_taken_only_signed_and_published() {
     // Signed with a listed key: taken.
     assert_eq!(
         take(&listed(&m), &signed(&key, &body)).unwrap().to_string(),
-        "0.39.0"
+        "0.41.0"
     );
     // Unsigned, signed by a key not compiled in, or over other bytes.
     assert!(take(&listed(&m), &[0u8; 64]).is_err());

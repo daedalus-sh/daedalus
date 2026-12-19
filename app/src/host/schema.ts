@@ -777,6 +777,13 @@ export type NodePolicy = {
    */
   gameReaders?: boolean
   /**
+   * The agent release the box applies on this machine, `<major>.<minor>.<patch>`
+   * (Daedalus 1.0 wave 6.3.8). The agent keeps the newest signed release ready
+   * and installs one only when this names it, never an older one; unset, it
+   * installs nothing (an agent before 0.40.0 installs the newest by itself).
+   */
+  agentPin?: string
+  /**
    * The parts nothing in the machine reports — case, cooler, power supply —
    * chosen from lib/hardware/catalog.ts by id. Only the pages read these;
    * the agent never hears them.

@@ -114,6 +114,10 @@ fn view(store: &Store, id: &str) -> View {
             santree: false,
             providers: None,
             watch: false,
+            agent_version: i
+                .get("agent_version")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
         }),
         tunnel: true,
         ..View::default()

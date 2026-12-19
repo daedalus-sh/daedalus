@@ -50,12 +50,16 @@ session_host?: SessionHost | null,
  */
 runners?: RunnersPolicy, 
 /**
- * The agent release the box wants this machine to run, `<semver>`
- * without the tag's `agent-v` (`0.39.0`). Absent means the newest signed
- * release, as before; present, the machine's updater installs that
- * release and no other, older or newer, and only one whose manifest is
- * signed with a release key it trusts (node/update/). The machine's own
- * `updates = "report"` still wins: then it is only reported.
+ * The agent release the box applies on this machine, `<semver>`
+ * without the tag's `agent-v` (`0.40.0`); wave 6.3.8. From 0.40.0 the
+ * machine keeps the newest signed release ready and installs one only
+ * when this names it: absent or this agent's version, nothing is
+ * installed; newer, exactly that release; older, nothing (an apply
+ * never downgrades, and the box refuses to store one). Only a release
+ * whose manifest is signed with a key it trusts (node/update/). An
+ * agent at 0.39.x reads it as a pin: absent, it installs
+ * the newest by itself; present, exactly that release. The machine's
+ * own `updates = "report"` still wins: then it is only reported.
  */
 agent_pin?: string | null, 
 /**

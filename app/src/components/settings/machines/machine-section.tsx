@@ -206,7 +206,9 @@ export function MachineRow({
             ) : s.restart_pending ? (
               <Chip tone="warn">installed, restarting</Chip>
             ) : s.update_available !== null ? (
-              <Chip tone="warn">{s.update_available} available</Chip>
+              <Chip tone="warn">
+                {s.update_available} {s.update_ready === s.update_available ? 'ready' : 'available'}
+              </Chip>
             ) : (
               <span className={ASIDE}>
                 {s.last_update_result ?? 'not checked yet'}
@@ -283,6 +285,7 @@ export function MachineRow({
               lanDomain={lanDomain}
               os={edition}
               agentVersion={agent}
+              ready={s?.update_ready ?? null}
               askSantree={askSantree}
             />
           )}

@@ -151,8 +151,9 @@ pub(super) const UNJOINED_HEADER: &str = "Logged out — choose Log in…";
 #[cfg(not(target_os = "macos"))]
 pub(super) const UNJOINED_HEADER: &str = "Not paired — choose Pair with the box…";
 
-/// The top-level Updates row (the updater applies an offered release by
-/// itself, update/: there is nothing to click but a check).
+/// The top-level Updates row (the updater keeps the newest release ready and
+/// installs it when the box applies it, update/: there is nothing to click
+/// here but a check).
 pub(super) fn update_line(p: &StatusDocument) -> String {
     if p.restart_pending {
         return "Update installed — restarting".to_string();
@@ -162,7 +163,10 @@ pub(super) fn update_line(p: &StatusDocument) -> String {
         &p.state.last_update_result,
         &p.state.last_update_check,
     ) {
-        (Some(v), _, _) => format!("Updating to {v}…"),
+        (Some(v), _, _) if p.update_ready.as_ref() == Some(v) => {
+            format!("Update {v} ready — the box applies it")
+        }
+        (Some(v), _, _) => format!("Update {v} available"),
         (None, Some(r), Some(t)) => format!("Updates: {} · {}", brief(r, 32), clock(t)),
         (None, Some(r), None) => format!("Updates: {}", brief(r, 32)),
         _ => "Updates: not checked yet".to_string(),

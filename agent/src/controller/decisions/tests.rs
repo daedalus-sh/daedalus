@@ -112,6 +112,7 @@ fn row() -> Row {
         santree: false,
         providers: None,
         watch: false,
+        agent_version: Some("0.40.0".into()),
     }
 }
 const ID: &str = "0123456789abcdef";
@@ -540,6 +541,7 @@ fn view_of(v: &Value) -> View {
             santree: r["santree"].as_bool().expect("santree"),
             providers: Some(r["providers"].clone()).filter(|p| !p.is_null()),
             watch: r["watch"].as_bool().expect("watch"),
+            agent_version: r["agent_version"].as_str().map(str::to_owned),
         }),
         tunnel: v["tunnel"].as_bool().expect("tunnel"),
         name_taken_by: v["name_taken_by"].as_str().map(str::to_owned),
@@ -641,4 +643,55 @@ fn write_turns_on_the_snapshot() {
         diffs.len()
     );
     assert!(diffs.is_empty());
+}
+
+/// The release the box applies (wave 6.3.8): a release's version, at least
+/// the first release that reads it, and never older than the machine runs.
+#[test]
+fn an_agent_apply_is_a_release_version_and_never_a_downgrade() {
+    let set = |pin: Value| {
+        decode(
+            "machine.policy",
+            &json!({"id": ID, "set": {"agentPin": pin}}),
+        )
+    };
+    let Ok(Decoded::Policy { set: s, unset, .. }) = set(json!(" 0.40.1 ")) else {
+        panic!("a version decodes");
+    };
+    assert_eq!(s.get("agentPin"), Some(&json!("0.40.1")));
+    assert!(unset.is_empty());
+    // Emptied: back to none applied.
+    let Ok(Decoded::Policy { set: s, unset, .. }) = set(json!("")) else {
+        panic!("an empty apply clears");
+    };
+    assert!(s.is_empty());
+    assert_eq!(unset, vec!["agentPin".to_owned()]);
+    for bad in [
+        json!("v0.40.1"),
+        json!("0.40"),
+        json!("0.40.01"),
+        json!("0.40.1-rc.1"),
+        json!("0.40.1+g1"),
+        json!("latest"),
+        json!(40),
+        json!("0.38.9"),
+    ] {
+        assert!(set(bad.clone()).is_err(), "{bad}");
+    }
+    // Never older than the release the machine runs; equal holds it there.
+    let view = |runs: Option<&str>| View {
+        row: Some(Row {
+            agent_version: runs.map(str::to_owned),
+            ..row()
+        }),
+        ..View::default()
+    };
+    let d = |pin: &str| set(json!(pin)).unwrap();
+    assert!(plan(d("0.39.4"), &view(Some("0.40.0"))).is_err());
+    assert!(plan(d("0.40.0"), &view(Some("0.40.0"))).is_ok());
+    assert!(plan(d("0.41.0"), &view(Some("0.40.0"))).is_ok());
+    // A machine that never said its release: the agent refuses a downgrade.
+    assert!(plan(d("0.39.4"), &view(None)).is_ok());
+    assert_eq!(release_version("0.40.0"), Some([0, 40, 0]));
+    assert_eq!(release_version("1.0"), None);
 }

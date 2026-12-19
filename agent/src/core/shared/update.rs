@@ -1,4 +1,5 @@
-//! What the updater says and is asked (update/): a newer release, a restart
+//! What the updater says and is asked (update/): a newer release, the one kept
+//! ready for the box to apply, a restart
 //! waiting for the service manager, and a check asked for now.
 
 use std::sync::Mutex;
@@ -14,6 +15,9 @@ pub struct UpdateState {
 #[derive(Default)]
 struct Flags {
     available: Option<String>,
+    /// The newest release, verified and staged, waiting for the box to
+    /// apply it (update/ `Kept`).
+    ready: Option<String>,
     restart_pending: bool,
     /// Raised by the local socket's `update.check` or by the controller's
     /// command; the updater clears it when it looks.
@@ -34,6 +38,14 @@ impl UpdateState {
 
     pub fn available(&self) -> Option<String> {
         self.flags.lock_ok().available.clone()
+    }
+
+    pub fn set_ready(&self, v: Option<String>) {
+        self.flags.lock_ok().ready = v;
+    }
+
+    pub fn ready(&self) -> Option<String> {
+        self.flags.lock_ok().ready.clone()
     }
 
     pub fn set_restart_pending(&self) {

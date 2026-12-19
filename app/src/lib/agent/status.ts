@@ -322,6 +322,7 @@ export const statusDocument = reads<StatusDocument>()(
     hold_error: nstr,
     power_requests: nstr,
     update_available: nstr,
+    update_ready: optional(nstr, null),
     restart_pending: bool,
     policy,
     claude: nullable(summary),

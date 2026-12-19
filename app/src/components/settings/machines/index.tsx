@@ -6,6 +6,7 @@ import { Ago } from '../../ago'
 import { BoxProvider, GatewaySync } from '../provider-models'
 import { ASIDE, Band, Mono, NOTE_SHOWN, SECTIONS, Section } from '../shared'
 import { AddPhone } from './add-phone'
+import { ApplyEverywhere } from './agent-release'
 import { Install } from './install'
 import { BACK } from './machine-cells'
 import { MachineRow, MachinesHead, PendingRow } from './machine-section'
@@ -33,7 +34,7 @@ import { WatchRow } from './watch'
 // once a machine is approved: the box sends no policy to a key it has not.
 //
 // This file is the tab: the machine table (./machine-section.tsx, its cells ./machine-cells.tsx); the trust buttons are
-// ./decision.tsx, the policy rows ./policy.tsx over ./use-policy-editor.ts,
+// ./decision.tsx, the policy rows ./policy.tsx over ./use-policy-editor.ts (the agent release row and "apply to every machine" ./agent-release.tsx),
 // the install lines ./install.tsx, a phone's code ./add-phone.tsx and its cells ./light.tsx, the controller's key rotation ./rotate.tsx, the
 // session host's line ./session-host.tsx.
 
@@ -78,28 +79,31 @@ export function Machines({ d }: { d: MachinesData }) {
               </p>
             </Band>
           ) : (
-            <ul className="m-0 list-none p-0">
-              <MachinesHead />
-              {rows.map(({ m, watch }) =>
-                m.node === null ? (
-                  <PendingRow
-                    key={m.pending?.id ?? ''}
-                    m={m}
-                    controllerFingerprint={c.reachable ? c.fingerprint : null}
-                  />
-                ) : (
-                  <Fragment key={m.node.id}>
-                    <MachineRow
+            <>
+              <ul className="m-0 list-none p-0">
+                <MachinesHead />
+                {rows.map(({ m, watch }) =>
+                  m.node === null ? (
+                    <PendingRow
+                      key={m.pending?.id ?? ''}
                       m={m}
-                      lanDomain={d.lanDomain}
-                      open={search.node === m.node.id || count === 1}
-                      askSantree={search.santree === 'on' && search.node === m.node.id}
+                      controllerFingerprint={c.reachable ? c.fingerprint : null}
                     />
-                    {watch !== null && <WatchRow w={watch} open={search.node === watch.id} />}
-                  </Fragment>
-                ),
-              )}
-            </ul>
+                  ) : (
+                    <Fragment key={m.node.id}>
+                      <MachineRow
+                        m={m}
+                        lanDomain={d.lanDomain}
+                        open={search.node === m.node.id || count === 1}
+                        askSantree={search.santree === 'on' && search.node === m.node.id}
+                      />
+                      {watch !== null && <WatchRow w={watch} open={search.node === watch.id} />}
+                    </Fragment>
+                  ),
+                )}
+              </ul>
+              <ApplyEverywhere machines={d.machines} />
+            </>
           )
         }
       />

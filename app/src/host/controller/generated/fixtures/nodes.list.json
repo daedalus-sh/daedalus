@@ -42,6 +42,7 @@
         "hold_error": null,
         "power_requests": null,
         "update_available": null,
+        "update_ready": null,
         "restart_pending": false,
         "policy": {
           "awake_hold": true,

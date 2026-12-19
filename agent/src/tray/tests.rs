@@ -50,7 +50,16 @@ fn the_updates_row_says_what_the_updater_is_doing() {
         update_available: Some("0.25.1".into()),
         ..StatusDocument::default()
     };
-    assert_eq!(update_line(&offered), "Updating to 0.25.1…");
+    assert_eq!(update_line(&offered), "Update 0.25.1 available");
+    let ready = StatusDocument {
+        update_available: Some("0.25.1".into()),
+        update_ready: Some("0.25.1".into()),
+        ..StatusDocument::default()
+    };
+    assert_eq!(
+        update_line(&ready),
+        "Update 0.25.1 ready — the box applies it"
+    );
     let restarting = StatusDocument {
         restart_pending: true,
         ..StatusDocument::default()

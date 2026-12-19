@@ -17,6 +17,7 @@ import { Input } from '../../ui/input'
 import { Switch } from '../../ui/switch'
 import { ProviderModels } from '../provider-models'
 import { ASIDE, Band, CONTROL_H, ERROR_NOTE, HINT, Mono, Rows, Stack } from '../shared'
+import { policyAgent } from './agent-release'
 import {
   blurOnEnter,
   policyAlert,
@@ -43,6 +44,7 @@ export function Policy({
   lanDomain,
   os,
   agentVersion,
+  ready = null,
   askSantree = false,
 }: {
   n: NodeRow
@@ -51,6 +53,8 @@ export function Policy({
   /** What the santree confirmation shows of the machine. */
   os: string
   agentVersion: string
+  /** The release the agent keeps, verified and ready to install (status `update_ready`). */
+  ready?: string | null
   /** Opened from the machine's own "santree on the box" (the page's link). */
   askSantree?: boolean
 }) {
@@ -81,6 +85,7 @@ export function Policy({
                 ...policyAlert(ed),
                 ...policyClaude(ed, n),
                 ...policyGames(ed),
+                ...policyAgent(ed, agentVersion, ready),
                 ...policySantree(ed, n, os, agentVersion),
                 ...policyRunners(ed, n),
                 ...policyHardware(ed, n, shape),

@@ -39,8 +39,8 @@ beside it where there is a desktop. It
   sessions with its three verbs, and brings back the sessions a restart of
   the server ended (see "Claude outside the agent");
 - **shows itself in the tray** (see "The menu");
-- **updates itself** to the newest signed `agent-v*` release — or to the
-  one the box pins — and goes back to the previous binaries when a new one
+- **keeps the newest signed `agent-v*` release** ready and installs the one
+  the box applies, never an older one, and goes back to the previous binaries when a new one
   does not prove itself (see "How an update happens").
 
 How the agent fits the rest of daedalus — the controller as the app's one
@@ -787,18 +787,25 @@ is. While a version is on probation nothing newer goes over it, and
 `update --apply` refuses while the service runs (its instance lock is
 held), holding the lock itself while it installs.
 
-**The box's pin.** The machine's policy may carry `agent_pin`, a version
-(`0.39.0`). Absent, the newest release is installed as above. Present, the
-updater asks GitHub for that one tag and installs it and nothing else: no
-newer release while the pin is the running version, exactly the pin when
-it is newer, and the pin when it is older — the box's way back. An older
-pin is installed only as any release is: signed, published, on probation.
-A pin that is unsigned, missing, rolled back from on this machine, not a
-version, or older than `PIN_FLOOR` (0.39.0, the first release that reads
-a pin: an older one would update itself straight back) installs nothing,
-and `last_update_result` says why. `updates = "report"` still wins: the
-machine's word is the last. A moved pin asks for a check at once, and
-`update` on the command line follows the pin the service last kept.
+**Kept, then applied from the box.** Every agent fetches, verifies and
+keeps the newest signed release (`update_ready` in the status document,
+"ready" on the Machines page), and installs a release only when the box
+applies it: the machine's policy carries `agent_pin`, a version
+(`0.40.0`), set from Settings › Machines, per machine or for all. Absent,
+nothing is installed. Equal to the running version, the agent holds there.
+Newer, it installs exactly that release (the kept one when it is the same,
+else that one tag from GitHub), signed, published and on probation like
+any. Older, it installs nothing: an apply never downgrades, and the box
+refuses to save one older than the release the machine last reported. A
+version that is unsigned, missing, rolled back from on this machine, not
+a version, or older than `PIN_FLOOR` (0.39.0) installs nothing, and
+`last_update_result` says why. `updates = "report"` still wins: the
+machine's word is the last. A moved apply asks for a check at once, and
+`update --apply` on the command line installs the release the box last
+applied (with no policy kept yet, the newest). Agents at 0.39.x read the
+key as a pin (they also install the newest when it is absent, and an
+older pin), so 0.40.0 is the last release installed that way; the way
+back is probation's rollback, not an older pin.
 
 ## Versions
 
