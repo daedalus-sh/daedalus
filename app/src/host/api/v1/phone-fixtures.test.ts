@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runOnControllerSocket } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
+import { ControllerError } from '../../controller/wire'
 import type { NodeIdentity } from '../../node-tokens'
 import { type ApiDeps, handleApiV1, matchRoute, ROUTES, TARGETS, targetOf } from './handle'
 
@@ -28,6 +29,17 @@ type Case = {
     moving?: string
     hostname?: string
     engineRev?: string | null
+    /** The controller's own calls: a value, or `{ $error: { code, message } }`. */
+    api?: Record<string, unknown>
+    /** System › Host and Memory as their loaders answer. */
+    host?: unknown
+    memory?: unknown
+    /** A node's processor history by id. */
+    cpu?: Record<string, number[]>
+    /** Claude Code's release gap by installed version (`null` for none). */
+    gaps?: Record<string, unknown>
+    /** `Date.now()` for the case. */
+    now?: number
   }
   writes?: number
   expect: { status: number; body: unknown }
@@ -58,6 +70,9 @@ const h = vi.hoisted(() => ({
   machines: [] as Fixtures['machines'],
   writes: 0,
   touched: 0,
+  // Opened by the first release-gap read of a case (see `loadNodeClaude`).
+  gapRead: Promise.resolve() as Promise<void>,
+  openGap: (): void => undefined,
 }))
 
 /** A source value, or the reader's failure the fixture names. */
@@ -70,13 +85,69 @@ function value(kind: 'tools' | 'ops', name: string): unknown {
   return v
 }
 
+/** One of the case's own sources (`host`, `memory`), or its failure. */
+function own(name: 'host' | 'memory'): unknown {
+  h.touched++
+  const v = h.sources[name] as { $throw?: string } | undefined
+  if (v === undefined) throw new Error(`the case has no ${name}`)
+  if (typeof v.$throw === 'string') throw new Error(v.$throw)
+  return v
+}
+
 vi.mock('../../mcp/ops', () => ({
   recentAlerts: async () => value('tools', 'alerts.recent'),
   updateStatus: async () => value('tools', 'updates.status'),
   changelog: async () => value('tools', 'updates.changelog'),
+  storageHealth: async () => value('tools', 'health.storage'),
   pendingUpdates: async () => {
     h.touched++
     return h.sources.pending
+  },
+}))
+vi.mock('../../../modules/system/data/host', () => ({ loadHost: async () => own('host') }))
+vi.mock('../../../modules/system/data/memory', () => ({ loadMemory: async () => own('memory') }))
+vi.mock('../../../lib/dashboard/box-head', () => ({
+  loadBoxHead: async () => value('ops', 'machines.box_head'),
+}))
+vi.mock('../../../lib/dashboard/machines', () => ({
+  loadMachines: async () => value('ops', 'machine.list'),
+}))
+vi.mock('../../../lib/dashboard/node-system', () => ({
+  // The controller's `machine.report` value, its processor history from the
+  // case's `cpu` (the page's reader on both sides).
+  loadNodeSystem: async (_ctx: unknown, id: string, opts: unknown) => {
+    if (JSON.stringify(opts) !== JSON.stringify({ ios: true, watch: true })) {
+      throw new Error('the phone page asks for the phone’s and the watch’s lists')
+    }
+    const v = value('ops', 'machine.report') as Record<string, unknown> | null
+    if (v === null) return null
+    const { metricsState: _, ...rest } = v
+    return { ...rest, cpuSpark: h.sources.cpu?.[id] ?? [] }
+  },
+}))
+vi.mock('../../../lib/dashboard/accessory-system', () => ({
+  loadAccessorySystem: async (_ctx: unknown, _id: string, opts: { releases?: boolean }) => {
+    if (opts.releases !== true) throw new Error('the phone page asks for the watch’s list')
+    return value('ops', 'machines.accessory_system')
+  },
+}))
+vi.mock('../../../lib/dashboard/node-claude', () => ({
+  // vitest hands the second of two concurrent `import()`s of a mocked module
+  // the original (views.ts reads the box's and a machine's release gap at
+  // once): a machine's Claude waits for the box's gap read, so each import
+  // of lib/dashboard/github runs alone and none reaches GitHub.
+  loadNodeClaude: async () => {
+    await Promise.race([h.gapRead, new Promise((r) => setTimeout(r, 1000))])
+    return value('ops', 'claude.node_claude')
+  },
+}))
+vi.mock('../../../lib/dashboard/github', () => ({
+  versionGap: async (_repo: string, installed: string | null) => {
+    h.touched++
+    h.openGap()
+    const g = h.sources.gaps?.[String(installed)]
+    if (g === undefined) throw new Error('no release gap')
+    return g
   },
 }))
 vi.mock('../../../core/update-queue', () => ({
@@ -110,6 +181,7 @@ vi.mock('../../../lib/repo/nodes', async (importOriginal) => ({
     h.touched++
     return h.machines.find((m) => m.node.id === id)?.node
   },
+  listNodes: async () => value('ops', 'machines.machine_nodes'),
 }))
 vi.mock('../../apply-flow', () => ({
   discardChanges: async () => {
@@ -122,6 +194,16 @@ vi.mock('../../apply-flow', () => ({
 const ctx = {
   controller: {
     call: async (method: string) => {
+      if (method === 'system.info' || method === 'claude.status' || method === 'claude.roster') {
+        h.touched++
+        const v = h.sources.api?.[method] as { $error?: { code: string; message: string } }
+        // No answer at all: what the controller's side says for one.
+        if (v === undefined) throw new Error('the controller could not answer this request')
+        if (v.$error !== undefined) {
+          throw new ControllerError(v.$error.code as never, v.$error.message)
+        }
+        return v
+      }
       const op: Record<string, string> = {
         'actions.get': 'claude.action',
         'nodes.command': 'machine.command',
@@ -186,6 +268,16 @@ beforeEach(() => {
 describe.each(FX.cases)('$name', (c) => {
   beforeEach(() => {
     h.sources = c.sources
+    h.gapRead = new Promise<void>((open) => {
+      h.openGap = () => open()
+    })
+    if (c.sources.now !== undefined) {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(c.sources.now)
+    }
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('answers as the fixture says', async () => {

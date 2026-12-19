@@ -78,7 +78,8 @@ const ROUTES: &[(&str, &str, &[&str])] = &[
 /// The operations this side answers (`catalog/rust-phone.json`, a test holds
 /// them equal). The others keep the app's route until their shared operation
 /// has a Rust owner: an Apply, the update runs and the queue's writes, and
-/// the composed views (overview, machines, a machine, Claude, Apply preview).
+/// the composed views still read on the app alone (the overview, the Apply
+/// preview).
 /// `/logs` and `/errors` already read through the controller's private
 /// reader (`daily/diagnostics.rs`) on every owner.
 pub(super) const HANDLED: &[&str] = &[
@@ -88,8 +89,11 @@ pub(super) const HANDLED: &[&str] = &[
     "claude.action",
     "claude.restart",
     "claude.session",
+    "claude.state",
     "identity.me",
     "machine.command",
+    "machine.detail",
+    "machine.list",
     "updates.changelog",
     "updates.pending",
     "updates.status",
@@ -477,7 +481,7 @@ fn judge(
         let live = Live(&ctx);
         let rust = timeout(Duration::from_secs(10), answer(&live, &call, &node)).await;
         let verdict = match &rust {
-            Ok(outcome) => verdict(outcome, &legacy),
+            Ok(outcome) => verdict(call.op, outcome, &legacy),
             Err(_) => "rust-failed",
         };
         crate::service::comparisons::record(&id, verdict);
@@ -493,12 +497,72 @@ fn judge(
     })
 }
 /// A comparison's verdict: the controller's reply against the app's 200.
-fn verdict(outcome: &Result<J, Fail>, legacy: &[u8]) -> &'static str {
+fn verdict(op: &str, outcome: &Result<J, Fail>, legacy: &[u8]) -> &'static str {
     let (status, body) = body_of(outcome);
-    if status == StatusCode::OK && body.as_bytes() == legacy {
+    let same = body.as_bytes() == legacy
+        || (!clocked(op).is_empty() && unclocked(op, body.as_bytes()) == unclocked(op, legacy));
+    if status == StatusCode::OK && same {
         "match"
     } else {
         "mismatch"
+    }
+}
+
+/// The fields of a composed view the two sides read moments apart: a
+/// clock (`Date.now()`, a release list's `checkedAt`, a watch's sample time)
+/// or a live metric the app reads from Prometheus and the controller from
+/// its own reader. Blanked on both before the bytes are compared, as
+/// `nodes.rs` `masked_fields` does for the pages' reads; `[]` is every item.
+fn clocked(op: &str) -> &'static [&'static [&'static str]] {
+    match op {
+        "machine.list" => &[
+            &["machines", "[]", "lastSeenAgo"],
+            &["machines", "[]", "lastSeenAt"],
+        ],
+        "machine.detail" => &[
+            &["machine", "lastSeenAgo"],
+            &["machine", "lastSeenAt"],
+            &["cpuSpark"],
+            &["host", "cpuPct"],
+            &["host", "cpuSpark"],
+            &["host", "load"],
+            &["host", "uptimeSeconds"],
+            &["host", "temps"],
+            &["host", "pressure"],
+            &["memory", "usedBytes"],
+            &["memory", "availableBytes"],
+            &["memory", "arcBytes"],
+            &["memory", "swapUsedBytes"],
+            &["osReleases", "checkedAt"],
+            &["device", "accessories", "[]", "at"],
+            &["device", "accessories", "[]", "osReleases", "checkedAt"],
+            &["accessory", "at"],
+            &["accessory", "osReleases", "checkedAt"],
+        ],
+        _ => &[],
+    }
+}
+fn unclocked(op: &str, body: &[u8]) -> Option<String> {
+    let mut v = reports::parse(std::str::from_utf8(body).ok()?)?;
+    for path in clocked(op) {
+        blank(&mut v, path);
+    }
+    Some(reports::stringify(Some(&v)))
+}
+fn blank(v: &mut J, path: &[&str]) {
+    let Some((head, rest)) = path.split_first() else {
+        *v = J::Null;
+        return;
+    };
+    match v {
+        J::Arr(items) if *head == "[]" => items.iter_mut().for_each(|x| blank(x, rest)),
+        J::Obj(fields) => {
+            let key: Vec<u16> = head.encode_utf16().collect();
+            if let Some((_, x)) = fields.iter_mut().find(|(k, _)| *k == key) {
+                blank(x, rest);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -524,6 +588,32 @@ pub(super) trait Source: Sync {
     fn hostname(&self) -> Fut<'_, String>;
     /// `repoFacts()`'s engine rev.
     fn engine_rev(&self) -> Option<String>;
+    /// The controller's own API (`ctx.controller.call`): its value, or the
+    /// code and sentence it refused with.
+    fn api<'a>(&'a self, method: &'a str) -> Fut<'a, Result<J, Refusal>>;
+    /// The box's vitals, as System › Host and Memory fill them.
+    fn vitals(&self, which: Vitals) -> Fut<'_, Result<J, Fail>>;
+    /// An approved node's processor over six hours (`machine.cpu.history`).
+    fn node_cpu<'a>(&'a self, id: &'a str) -> Fut<'a, J>;
+    /// Claude Code's gap at this version (`claudeGap`), `null` without one.
+    fn claude_gap(&self, installed: Option<String>) -> Fut<'_, J>;
+    /// `Date.now()`.
+    fn now_ms(&self) -> f64;
+}
+
+/// How a controller call failed: its code (snake_case) and sentence, or no
+/// answer at all.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Refusal {
+    Code(String, String),
+    Failed,
+}
+
+/// Which of the box's vitals a page reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Vitals {
+    Host,
+    Memory,
 }
 
 /// The controller's own readers.
@@ -580,6 +670,95 @@ impl Source for Live<'_> {
         std::env::var_os("DAEDALUS_DEPLOY_REPO_FACTS")
             .and_then(|p| engine_rev(std::path::Path::new(&p), chrono::Utc::now()))
     }
+    fn api<'a>(&'a self, method: &'a str) -> Fut<'a, Result<J, Refusal>> {
+        Box::pin(async move {
+            use crate::api::wire::ApiRequest;
+            let request = match method {
+                "system.info" => ApiRequest::SystemInfo,
+                "claude.status" => ApiRequest::ClaudeStatus,
+                "claude.roster" => ApiRequest::ClaudeRoster,
+                _ => return Err(Refusal::Failed),
+            };
+            match super::machines::call(request).await {
+                Ok(Ok(raw)) => reports::parse(raw.get()).ok_or(Refusal::Failed),
+                Ok(Err(e)) => {
+                    let code = serde_json::to_value(e.code)
+                        .ok()
+                        .and_then(|c| c.as_str().map(str::to_owned))
+                        .ok_or(Refusal::Failed)?;
+                    Err(Refusal::Code(code, e.msg))
+                }
+                Err(_) => Err(Refusal::Failed),
+            }
+        })
+    }
+    fn vitals(&self, which: Vitals) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move {
+            let time = daedalus_queries::Daily::now(chrono::Utc::now().timestamp() as u64)
+                .ok_or_else(Fail::failed)?;
+            let data = match which {
+                Vitals::Host => super::daily::host_vitals(time).await,
+                Vitals::Memory => super::daily::memory_vitals(time).await,
+            }
+            .map_err(|_| Fail::failed())?;
+            let data = reports::parse(&data.to_string()).ok_or_else(Fail::failed)?;
+            Ok(match which {
+                Vitals::Host => {
+                    let facts = self.failed_units().await;
+                    views::host_section(&data, facts)
+                }
+                Vitals::Memory => views::memory_section(&data),
+            })
+        })
+    }
+    fn node_cpu<'a>(&'a self, id: &'a str) -> Fut<'a, J> {
+        Box::pin(async move {
+            let Some(time) = daedalus_queries::Daily::now(chrono::Utc::now().timestamp() as u64)
+            else {
+                return J::Arr(vec![]);
+            };
+            let spark = super::daily::node_cpu(id, time).await;
+            reports::parse(&spark.to_string()).unwrap_or(J::Arr(vec![]))
+        })
+    }
+    fn claude_gap(&self, installed: Option<String>) -> Fut<'_, J> {
+        Box::pin(async move {
+            let Ok(gap) = super::daily::inputs::release_gap("claude-code", installed).await else {
+                return J::Null;
+            };
+            if gap["latest"].is_null() {
+                return J::Null;
+            }
+            let Some(behind) = gap["behind"].as_array() else {
+                return J::Null;
+            };
+            let view = json!({"installed": gap["installed"], "latest": gap["latest"], "behind": behind.len()});
+            reports::parse(&view.to_string()).unwrap_or(J::Null)
+        })
+    }
+    fn now_ms(&self) -> f64 {
+        chrono::Utc::now().timestamp_millis() as f64
+    }
+}
+
+impl Live<'_> {
+    /// The host snapshot's failed units (`hostFacts().failedUnits`), none
+    /// without a snapshot (`NO_FACTS`).
+    async fn failed_units(&self) -> J {
+        let Some(path) = std::env::var_os("DAEDALUS_CONTROLLER_HOST_FACTS") else {
+            return J::Arr(vec![]);
+        };
+        let facts = super::feeds::snapshot(
+            std::path::Path::new(&path),
+            None,
+            super::nodes::head::facts_of,
+        )
+        .await;
+        match facts.as_ref().and_then(|f| get(f, "failedUnits")) {
+            Some(units @ J::Arr(_)) => units.clone(),
+            _ => J::Arr(vec![]),
+        }
+    }
 }
 
 // ── the routes ──────────────────────────────────────────────────────────────
@@ -622,6 +801,12 @@ async fn routed(src: &dyn Source, call: &Call, node: &Who) -> Result<J, Fail> {
         "machine.command" => command(src, call).await,
         "claude.restart" => restart(src, call).await,
         "claude.session" => session(src, call).await,
+        "machine.list" => views::machines(src, node).await,
+        "machine.detail" => {
+            let id = param(call, "id").unwrap_or_default();
+            views::machine_detail(src, &id, node).await
+        }
+        "claude.state" => views::claude(src).await,
         _ => Err(Fail::failed()),
     }
 }
@@ -959,6 +1144,8 @@ async fn session(src: &dyn Source, call: &Call) -> Result<J, Fail> {
         get(&q, "request").cloned().ok_or_else(Fail::failed)?,
     )]))
 }
+
+mod views;
 
 #[cfg(test)]
 mod tests;

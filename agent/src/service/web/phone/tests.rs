@@ -73,7 +73,8 @@ impl Source for Fake {
                 .lock()
                 .unwrap()
                 .push((format!("op:{id}"), input.to_string()));
-            if id == "machine.list" {
+            if id == "machine.list" && get(&self.sources, "ops").and_then(|o| get(o, id)).is_none()
+            {
                 return Ok(obj(vec![("machines", self.machines.clone())]));
             }
             self.answer_of("ops", id)
@@ -94,6 +95,76 @@ impl Source for Fake {
     }
     fn engine_rev(&self) -> Option<String> {
         text(get(&self.sources, "engineRev"))
+    }
+    fn api<'a>(&'a self, method: &'a str) -> Fut<'a, Result<J, Refusal>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((format!("api:{method}"), String::new()));
+            let Some(v) = get(&self.sources, "api").and_then(|t| get(t, method)) else {
+                return Err(Refusal::Failed);
+            };
+            match get(v, "$error") {
+                Some(e) => Err(Refusal::Code(
+                    string(field(e, "code")),
+                    string(field(e, "message")),
+                )),
+                None => Ok(v.clone()),
+            }
+        })
+    }
+    fn vitals(&self, which: Vitals) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move {
+            let name = match which {
+                Vitals::Host => "host",
+                Vitals::Memory => "memory",
+            };
+            let v = get(&self.sources, name).ok_or_else(Fail::failed)?;
+            if let Some(t) = get(v, "$throw") {
+                return Err(Fail::new("internal", string(t)));
+            }
+            Ok(match which {
+                Vitals::Host => views::host_section(
+                    v,
+                    get(v, "failedUnitsList").cloned().unwrap_or(J::Arr(vec![])),
+                ),
+                Vitals::Memory => views::memory_section(v),
+            })
+        })
+    }
+    fn node_cpu<'a>(&'a self, id: &'a str) -> Fut<'a, J> {
+        Box::pin(async move {
+            get(&self.sources, "cpu")
+                .and_then(|c| get(c, id))
+                .cloned()
+                .unwrap_or(J::Arr(vec![]))
+        })
+    }
+    fn claude_gap(&self, installed: Option<String>) -> Fut<'_, J> {
+        Box::pin(async move {
+            // `versionGap` answers from the fixture's gaps by version; one
+            // it lacks is a failed read (`.catch(() => null)`).
+            let key = installed.unwrap_or_else(|| "null".into());
+            let Some(g) = get(&self.sources, "gaps").and_then(|t| get(t, &key)) else {
+                return J::Null;
+            };
+            match (get(g, "latest"), get(g, "behind")) {
+                (None | Some(J::Null), _) => J::Null,
+                (Some(latest), Some(J::Arr(behind))) => obj(vec![
+                    ("installed", get(g, "installed").cloned().unwrap_or(J::Null)),
+                    ("latest", latest.clone()),
+                    ("behind", J::Num(behind.len() as f64)),
+                ]),
+                _ => J::Null,
+            }
+        })
+    }
+    fn now_ms(&self) -> f64 {
+        match get(&self.sources, "now") {
+            Some(J::Num(n)) => *n,
+            _ => 0.0,
+        }
     }
 }
 
@@ -247,6 +318,30 @@ async fn the_writes_name_their_targets_to_the_shared_operation() {
         (
             "a changelog, verbatim",
             &[("tool:updates.changelog", r#"{"container":"gatus"}"#)],
+        ),
+        (
+            "a Mac's page",
+            &[(
+                "op:machine.report",
+                r#"{"id":"1111111111111111","ios":true,"watch":true}"#,
+            )],
+        ),
+        (
+            "a watch's page",
+            &[(
+                "op:machines.accessory_system",
+                r#"{"id":"0123456789abcdef.watch","releases":true}"#,
+            )],
+        ),
+        (
+            "Claude on the box and a Mac",
+            &[
+                ("op:machines.box_head", "null"),
+                ("api:claude.status", ""),
+                ("api:claude.roster", ""),
+                ("op:machines.machine_nodes", "null"),
+                ("op:claude.node_claude", r#"{"id":"1111111111111111"}"#),
+            ],
         ),
     ];
     for (name, calls) in want {
@@ -641,9 +736,34 @@ fn the_envelope_is_the_app_s() {
     ] {
         assert_eq!(Fail::new(code, "").status().as_u16(), want);
     }
-    assert_eq!(verdict(&Ok(J::Num(1.0)), b"1"), "match");
-    assert_eq!(verdict(&Ok(J::Num(1.0)), b"1.0"), "mismatch");
-    assert_eq!(verdict(&Err(Fail::failed()), b"1"), "mismatch");
+    assert_eq!(verdict("identity.me", &Ok(J::Num(1.0)), b"1"), "match");
+    assert_eq!(verdict("identity.me", &Ok(J::Num(1.0)), b"1.0"), "mismatch");
+    assert_eq!(
+        verdict("identity.me", &Err(Fail::failed()), b"1"),
+        "mismatch"
+    );
+    // A composed view's clocks and live metrics are read moments apart on
+    // each side: only those differ and it still matches; nothing else may.
+    let ours = reports::parse(
+        r#"{"machines":[{"id":"box","lastSeenAgo":0,"lastSeenAt":"2026-12-19T09:00:00.100Z","name":"box-a"}]}"#,
+    )
+    .unwrap();
+    let theirs = br#"{"machines":[{"id":"box","lastSeenAgo":1,"lastSeenAt":"2026-12-19T09:00:00.000Z","name":"box-a"}]}"#;
+    assert_eq!(verdict("machine.list", &Ok(ours.clone()), theirs), "match");
+    assert_eq!(
+        verdict("claude.state", &Ok(ours.clone()), theirs),
+        "mismatch"
+    );
+    let renamed = br#"{"machines":[{"id":"box","lastSeenAgo":1,"lastSeenAt":"2026-12-19T09:00:00.000Z","name":"box-b"}]}"#;
+    assert_eq!(verdict("machine.list", &Ok(ours), renamed), "mismatch");
+    let page = reports::parse(
+        r#"{"machine":{"lastSeenAgo":0},"kind":"box","host":{"cpuPct":7,"cores":16}}"#,
+    )
+    .unwrap();
+    let later = br#"{"machine":{"lastSeenAgo":2},"kind":"box","host":{"cpuPct":9,"cores":16}}"#;
+    assert_eq!(verdict("machine.detail", &Ok(page.clone()), later), "match");
+    let fewer = br#"{"machine":{"lastSeenAgo":2},"kind":"box","host":{"cpuPct":9,"cores":8}}"#;
+    assert_eq!(verdict("machine.detail", &Ok(page), fewer), "mismatch");
     // A failed controller operation is the app's `unavailable`, which the
     // phone retries; a failed reader its `internal`.
     assert_eq!(Fail::unanswered().status().as_u16(), 503);

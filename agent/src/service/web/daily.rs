@@ -351,6 +351,7 @@ mod routes;
 mod status;
 mod storage;
 mod system;
+pub(super) use system::{host_vitals, memory_vitals, node_cpu};
 mod targets;
 async fn optional<T: Default, F: std::future::Future<Output = Result<T>>>(
     socket: Option<PathBuf>,

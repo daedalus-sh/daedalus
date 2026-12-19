@@ -5,8 +5,11 @@
   "phone.claude.action",
   "phone.claude.restart",
   "phone.claude.session",
+  "phone.claude.state",
   "phone.identity.me",
   "phone.machine.command",
+  "phone.machine.detail",
+  "phone.machine.list",
   "phone.updates.changelog",
   "phone.updates.pending",
   "phone.updates.status"

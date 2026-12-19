@@ -79,6 +79,76 @@ pub(super) fn host(
     Ok(())
 }
 
+// ── the box's vitals, for a door that is not the tab ────────────────────────
+
+/// The metrics reader a tab's route names (`DAEDALUS_<NAME>_SOCKET`).
+fn reader(name: &str) -> Result<PathBuf> {
+    std::env::var_os(format!("DAEDALUS_{name}_SOCKET"))
+        .map(PathBuf::from)
+        .context("missing metrics reader")
+}
+
+/// System › Host's metrics, as its tab fills them from the controller's
+/// reader: the current values and the processor's six hours. The phone's
+/// overview and the box's page read these (views.ts `hostSection`); the
+/// host snapshot's part (failed units, generations) is the caller's.
+pub(in crate::service::web) async fn host_vitals(time: Daily) -> Result<Value> {
+    let mut data = json!({
+        "metricsState": "pending",
+        "cpuPct": null,
+        "cpuSpark": [],
+        "cores": null,
+        "load": {"m1": null, "m5": null, "m15": null},
+        "uptimeSeconds": null,
+        "temps": [],
+        "pressure": {"cpu": null, "io": null, "memory": null},
+        "containers": {"total": null, "down": []},
+        "failedUnits": null,
+        "controller": {},
+    });
+    paired::Tab::Host
+        .populate(&mut data, reader("HOST_METRICS")?, time)
+        .await?;
+    Ok(data)
+}
+
+/// System › Memory's metrics, as its tab fills them (views.ts
+/// `memorySection`).
+pub(in crate::service::web) async fn memory_vitals(time: Daily) -> Result<Value> {
+    let mut data = json!({
+        "metricsState": "pending",
+        "total": null,
+        "used": null,
+        "available": null,
+        "cached": null,
+        "dirty": null,
+        "arc": {"size": null, "max": null, "min": null, "hitRate": null},
+        "zram": {"used": null, "total": null},
+        "topMemory": [],
+        "capped": [],
+        "uncapped": null,
+        "oomKills": null,
+        "oomKilled": [],
+    });
+    instant::Tab::Memory
+        .populate(&mut data, reader("MEMORY")?, time)
+        .await?;
+    Ok(data)
+}
+
+/// An approved node's processor over six hours from the controller's node
+/// reader, as `machine.report`'s page fills it (`direct.rs`); none for an id
+/// the reader cannot scope or without the reader.
+pub(in crate::service::web) async fn node_cpu(id: &str, time: Daily) -> Value {
+    let (Ok(path), Some(name)) = (reader("NODE_CPU"), daedalus_queries::scope::Name::node(id))
+    else {
+        return json!([]);
+    };
+    let (_, mut lines) =
+        history::chart(&path, time, daedalus_queries::history::Chart::Node(name)).await;
+    json!(lines.remove("cpu").unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

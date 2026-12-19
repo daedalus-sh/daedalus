@@ -737,7 +737,11 @@ impl Web {
                 return phone::serve(&phone::Live(&self.handlers), &nonce, call, response).await
             }
             Some((None, call)) => {
-                return phone::compare(self.handlers.clone(), call, response).await
+                // The app's reply is the phone's, with any input the controller
+                // fills (`/api/v1/claude`'s release gaps) filled before it is
+                // compared: the controller computes those itself.
+                let response = daily::views::compose(view, response).await?;
+                return phone::compare(self.handlers.clone(), call, response).await;
             }
             None => {}
         }

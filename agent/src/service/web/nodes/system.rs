@@ -473,6 +473,9 @@ struct Flags {
     browsers: bool,
     macos: bool,
     ios: bool,
+    /// A phone's watches with Apple's watchOS list past each (the phone
+    /// API's page of the phone; `opts.watch`).
+    watch: bool,
 }
 /// `obj({id: nodeIdField, board: flagField, …})`: only `true` is on.
 fn report_input(value: &Value) -> Result<(String, Flags), OpError> {
@@ -487,6 +490,7 @@ fn report_input(value: &Value) -> Result<(String, Flags), OpError> {
             browsers: on("browsers"),
             macos: on("macos"),
             ios: on("ios"),
+            watch: on("watch"),
         },
     ))
 }
@@ -537,7 +541,16 @@ pub(in crate::service::web) async fn machine_report(env: &Env, value: Value) -> 
             Some(J::Arr(a)) => a.clone(),
             _ => vec![],
         });
-        list.iter().map(|a| with_releases(a, J::Null)).collect()
+        let mut out = Vec::with_capacity(list.len());
+        for a in &list {
+            let releases = if flags.watch {
+                watch_releases(env, a).await?
+            } else {
+                J::Null
+            };
+            out.push(with_releases(a, releases));
+        }
+        out
     } else {
         vec![]
     };
@@ -739,6 +752,17 @@ mod tests {
         assert_eq!(v("WATCHOS\u{a0}11"), jstr("11"));
         assert_eq!(v("watchOS26"), jstr("watchOS26"));
         assert_eq!(v("  "), J::Null);
+    }
+
+    #[test]
+    fn only_true_asks_for_a_list() {
+        let (_, f) = report_input(
+            &serde_json::json!({"id": "0123456789abcdef", "ios": true, "watch": true, "board": "yes"}),
+        )
+        .unwrap();
+        assert!(f.ios && f.watch && !f.board && !f.browsers && !f.macos);
+        let (_, f) = report_input(&serde_json::json!({"id": "0123456789abcdef"})).unwrap();
+        assert!(!f.watch);
     }
 
     #[test]
