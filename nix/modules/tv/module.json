@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "id": "tv",
+  "kind": "app",
+  "name": "TV and films",
+  "icon": "icon-jellyfin.svg",
+  "needs": {
+    "downloads": {
+      "module": "downloads",
+      "version": 1,
+      "missing": "block",
+      "reason": "TV and films uses Downloads."
+    }
+  },
+  "components": {
+    "bazarr": {"pin": "bazarr"},
+    "jellyfin": {"pin": "jellyfin"},
+    "nzbget": {"pin": "nzbget"},
+    "prowlarr": {"pin": "prowlarr"},
+    "qbittorrent": {"pin": "qbittorrent"},
+    "radarr": {"pin": "radarr"},
+    "sonarr": {"pin": "sonarr"},
+    "subgen": {"pin": "subgen"}
+  },
+  "runs": {
+    "bazarr": {
+      "component": "bazarr",
+      "mounts": ["bazarr-config", "bazarr-data-media"],
+      "environment": {"POSTGRES_ENABLED": "true", "POSTGRES_DATABASE": "bazarr"},
+      "dependsOn": ["gluetun"]
+    },
+    "jellyfin": {
+      "component": "jellyfin",
+      "mounts": ["jellyfin-config", "jellyfin-data"],
+      "environment": {"PUID": "0", "PGID": "0"}
+    },
+    "nzbget": {
+      "component": "nzbget",
+      "mounts": ["nzbget-config", "nzbget-data-usenet"],
+      "environment": {},
+      "dependsOn": ["gluetun"]
+    },
+    "prowlarr": {
+      "component": "prowlarr",
+      "mounts": ["prowlarr-config"],
+      "environment": {},
+      "dependsOn": ["gluetun"]
+    },
+    "qbittorrent": {
+      "component": "qbittorrent",
+      "mounts": ["qbittorrent-config", "qbittorrent-data-torrents", "qbittorrent-data-books"],
+      "environment": {},
+      "dependsOn": ["gluetun"]
+    },
+    "radarr": {
+      "component": "radarr",
+      "mounts": ["radarr-config", "radarr-data"],
+      "environment": {},
+      "dependsOn": ["gluetun"]
+    },
+    "sonarr": {
+      "component": "sonarr",
+      "mounts": ["sonarr-config", "sonarr-data"],
+      "environment": {},
+      "dependsOn": ["gluetun"]
+    },
+    "subgen": {
+      "component": "subgen",
+      "mounts": ["subgen-models"],
+      "environment": {
+        "TRANSCRIBE_DEVICE": "cpu",
+        "WHISPER_MODEL": "small",
+        "CONCURRENT_TRANSCRIPTIONS": "2",
+        "MODEL_PATH": "/models",
+        "MODEL_CLEANUP_DELAY": "86400",
+        "DEBUG": "False"
+      },
+      "dependsOn": ["gluetun"]
+    }
+  },
+  "resources": {
+    "bazarr-config": {"target": "/config", "state": "tv/bazarr"},
+    "bazarr-data-media": {"target": "/data/media", "data": "tv/media"},
+    "jellyfin-config": {"target": "/config", "state": "tv/jellyfin"},
+    "jellyfin-data": {"target": "/data", "data": "tv/media"},
+    "nzbget-config": {"target": "/config", "state": "tv/nzbget"},
+    "nzbget-data-usenet": {"target": "/data/usenet", "mode": "rw", "data": "tv/usenet"},
+    "prowlarr-config": {"target": "/config", "state": "tv/prowlarr"},
+    "qbittorrent-config": {"target": "/config", "state": "tv/qbittorrent"},
+    "qbittorrent-data-torrents": {"target": "/data/torrents", "mode": "rw", "data": "tv/torrents"},
+    "qbittorrent-data-books": {"target": "/data/books", "mode": "rw", "data": "books/torrents"},
+    "radarr-config": {"target": "/config", "state": "tv/radarr"},
+    "radarr-data": {"target": "/data", "data": "tv"},
+    "sonarr-config": {"target": "/config", "state": "tv/sonarr"},
+    "sonarr-data": {"target": "/data", "data": "tv"},
+    "subgen-models": {"target": "/models", "state": "tv/subgen"}
+  },
+  "native": {
+    "requires": {
+      "storage": "Shared media mounts and library permissions",
+      "database": "Bind the declared databases to the shared cluster",
+      "namespace": "Use the assigned VPN exit and its listener policy"
+    },
+    "state": [
+      "tv/bazarr",
+      "tv/jellyfin",
+      "tv/nzbget",
+      "tv/nzbget/logs",
+      "tv/prowlarr",
+      "tv/qbittorrent",
+      "tv/radarr",
+      "tv/sonarr",
+      "tv/subgen",
+      "data:tv/media",
+      "data:tv/torrents",
+      "data:tv/usenet"
+    ],
+    "databases": ["bazarr", "prowlarr", "radarr", "sonarr"],
+    "slots": [],
+    "registrations": ["bazarr", "nzbget", "prowlarr", "qbittorrent", "radarr", "sonarr"],
+    "units": ["qbittorrent-auth", "qbittorrent-auth-daily"],
+    "timers": ["qbittorrent-auth-daily"],
+    "routes": {
+      "jellyfin": {"run": "jellyfin", "probe": "default", "auth": "none", "port": 8096, "reach": "home"}
+    },
+    "listeners": {
+      "qbittorrent": {"exit": "gluetun", "probe": "/api/v2/app/version"},
+      "nzbget": {"exit": "gluetun", "probe": "/jsonrpc"},
+      "prowlarr": {"exit": "gluetun", "probe": "/ping"},
+      "radarr": {"exit": "gluetun", "probe": "/ping"},
+      "sonarr": {"exit": "gluetun", "probe": "/ping"},
+      "bazarr": {"exit": "gluetun", "probe": "/api/system/status"},
+      "subgen": {"exit": "gluetun", "probe": "default"}
+    }
+  },
+  "reads": {
+    "jellyfin-info": {"operation": "media.library.jellyfin.v1", "binding": "web:jellyfin", "slot": "JELLYFIN_API_KEY", "path": "/System/Info", "fields": ["version", "serverName", "pendingRestart"]},
+    "jellyfin-counts": {"operation": "media.library.jellyfin.v1", "binding": "web:jellyfin", "slot": "JELLYFIN_API_KEY", "path": "/Items/Counts", "fields": ["counts"]},
+    "jellyfin-sessions": {"operation": "media.library.jellyfin.v1", "binding": "web:jellyfin", "slot": "JELLYFIN_API_KEY", "path": "/Sessions", "fields": ["playing"]},
+    "jellyfin-users": {"operation": "media.library.jellyfin.v1", "binding": "web:jellyfin", "slot": "JELLYFIN_API_KEY", "path": "/Users", "fields": ["people"]},
+    "prowlarr-status": {"operation": "media.indexer.prowlarr.v1", "binding": "service:prowlarr", "slot": "PROWLARR_API_KEY", "path": "/api/v1/system/status", "fields": ["version"]},
+    "prowlarr-health": {"operation": "media.indexer.prowlarr.v1", "binding": "service:prowlarr", "slot": "PROWLARR_API_KEY", "path": "/api/v1/health", "fields": ["health"]},
+    "prowlarr-stats": {"operation": "media.indexer.prowlarr.v1", "binding": "service:prowlarr", "slot": "PROWLARR_API_KEY", "path": "/api/v1/indexerstats", "fields": ["indexers"]},
+    "prowlarr-indexers": {"operation": "media.indexer.prowlarr.v1", "binding": "service:prowlarr", "slot": "PROWLARR_API_KEY", "path": "/api/v1/indexer", "fields": ["counts", "indexers"]},
+    "sonarr-status": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/system/status", "fields": ["version"]},
+    "sonarr-health": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/health", "fields": ["health"]},
+    "sonarr-items": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/{items}", "inputs": ["items"], "fields": ["counts"]},
+    "sonarr-missing": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/wanted/missing?pageSize=1", "fields": ["counts"]},
+    "sonarr-queue": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true", "fields": ["counts", "queue"]},
+    "sonarr-calendar": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/calendar?start={start}&end={end}&includeSeries=true", "inputs": ["start", "end"], "fields": ["upcoming"]},
+    "sonarr-history": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/history?pageSize=12&sortKey=date&sortDirection=descending", "fields": ["history"]},
+    "sonarr-disk": {"operation": "media.wanted.arr.v1", "binding": "service:sonarr", "slot": "SONARR_API_KEY", "path": "/api/v3/diskspace", "fields": ["disk"]},
+    "radarr-status": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/system/status", "fields": ["version"]},
+    "radarr-health": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/health", "fields": ["health"]},
+    "radarr-items": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/{items}", "inputs": ["items"], "fields": ["counts"]},
+    "radarr-missing": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/wanted/missing?pageSize=1", "fields": ["counts"]},
+    "radarr-queue": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true", "fields": ["counts", "queue"]},
+    "radarr-calendar": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/calendar?start={start}&end={end}&includeSeries=true", "inputs": ["start", "end"], "fields": ["upcoming"]},
+    "radarr-history": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/history?pageSize=12&sortKey=date&sortDirection=descending", "fields": ["history"]},
+    "radarr-disk": {"operation": "media.wanted.arr.v1", "binding": "service:radarr", "slot": "RADARR_API_KEY", "path": "/api/v3/diskspace", "fields": ["disk"]},
+    "bazarr-status": {"operation": "media.subtitles.bazarr.v1", "binding": "service:bazarr", "slot": "BAZARR_API_KEY", "path": "/api/system/status", "fields": ["version", "linked"]},
+    "bazarr-episodes": {"operation": "media.subtitles.bazarr.v1", "binding": "service:bazarr", "slot": "BAZARR_API_KEY", "path": "/api/episodes/wanted", "fields": ["wanted"]},
+    "bazarr-movies": {"operation": "media.subtitles.bazarr.v1", "binding": "service:bazarr", "slot": "BAZARR_API_KEY", "path": "/api/movies/wanted", "fields": ["wanted"]},
+    "bazarr-providers": {"operation": "media.subtitles.bazarr.v1", "binding": "service:bazarr", "slot": "BAZARR_API_KEY", "path": "/api/providers", "fields": ["providers"]},
+    "subgen-status": {"operation": "media.subtitles.subgen.v1", "binding": "service:subgen", "path": "/status", "fields": ["subgen"]},
+    "nzbget-version": {"operation": "media.downloads.nzbget.v1", "binding": "service:nzbget", "path": "/jsonrpc/version", "fields": ["version"]},
+    "nzbget-status": {"operation": "media.downloads.nzbget.v1", "binding": "service:nzbget", "path": "/jsonrpc/status", "fields": ["rate", "remainingBytes", "downloadedBytes", "monthBytes", "dayBytes", "paused", "standby", "uptimeSeconds", "downloadSeconds", "freeBytes", "servers"]},
+    "nzbget-groups": {"operation": "media.downloads.nzbget.v1", "binding": "service:nzbget", "path": "/jsonrpc/listgroups", "fields": ["groups"]},
+    "qbittorrent-version": {"operation": "media.downloads.qbittorrent.v1", "binding": "service:qbittorrent", "slot": "QBT_USER:QBT_PASS", "adapter": "qbittorrent.session.v1", "path": "/api/v2/app/version", "fields": ["version"]},
+    "qbittorrent-torrents": {"operation": "media.downloads.qbittorrent.v1", "binding": "service:qbittorrent", "slot": "QBT_USER:QBT_PASS", "adapter": "qbittorrent.session.v1", "path": "/api/v2/torrents/info", "fields": ["transfers", "counts"]},
+    "qbittorrent-transfer": {"operation": "media.downloads.qbittorrent.v1", "binding": "service:qbittorrent", "slot": "QBT_USER:QBT_PASS", "adapter": "qbittorrent.session.v1", "path": "/api/v2/transfer/info", "fields": ["down", "up", "sessionDown", "sessionUp", "connection"]},
+    "qbittorrent-maindata": {"operation": "media.downloads.qbittorrent.v1", "binding": "service:qbittorrent", "slot": "QBT_USER:QBT_PASS", "adapter": "qbittorrent.session.v1", "path": "/api/v2/sync/maindata", "fields": ["freeBytes"]}
+  },
+  "faces": {"pages": {
+    "jellyfin": {"category": "media", "order": 10, "probes": ["jellyfin"]},
+    "wanted": {"category": "media", "order": 40, "probes": ["seerr", "sonarr", "radarr", "bazarr"]},
+    "indexer": {"category": "media", "order": 50, "probes": ["prowlarr"]},
+    "downloaders": {"category": "media", "join": true}
+  }}
+}

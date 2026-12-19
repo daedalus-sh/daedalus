@@ -72,19 +72,22 @@ describe('a module page', () => {
   })
 
   // Every page this build gathered (scripts/module-pages.mjs) draws a tab
-  // with a module that fronts it: one its category lists, or one with no
-  // category row whose module declares it, under its own name, in faces.
+  // with a module that fronts it: one its category lists or whose module joins
+  // it in faces (host/modules.ts `frontedBy`: a box module names its own join,
+  // the engine's row need not), or one with no category row whose module
+  // declares it, under its own name, in faces.
   const files = existsSync(gathered)
     ? readdirSync(gathered, { recursive: true, encoding: 'utf8' }).map((f) => `module-pages/${f}`)
     : []
   it.each(files.filter((f) => pageFile(f) !== null))('%s draws a tab its module fronts', (f) => {
     const { module, category, tab } = pageFile(f) ?? { module: '', category: '', tab: '' }
     const spec = moduleById(category)?.tabs.find((t) => t.id === tab)
+    const page = declaredPage(module, tab)
     if (spec !== undefined) {
-      expect(nixModulesOf(spec)).toContain(module)
+      if (page?.join === true) expect(page.category).toBe(category)
+      else expect(nixModulesOf(spec)).toContain(module)
       return
     }
-    const page = declaredPage(module, tab)
     expect(page, `${category}/${tab} is no tab`).toBeDefined()
     expect(page?.category).toBe(category)
     expect(typeof page?.label, `${module} names no ${category}/${tab}`).toBe('string')
@@ -174,6 +177,22 @@ describe('a switch tab', () => {
     expect(bar?.always.map((p) => p.module)).toEqual(['n'])
   })
 
+  it('draws a part beside only the options it names', () => {
+    // A service's MCP server, moved out to its own module: drawn under its
+    // service alone, never under every option of the tab.
+    const tab = {
+      module: 'tab',
+      View: 'rest',
+      yields: true,
+      options: [opt('a'), opt('b'), opt('c')],
+    }
+    const parts = [tab, { module: 'a-tools', View: 'tools', beside: ['a'] }]
+    expect(switchOf(parts, {}, 'a')?.always.map((p) => p.module)).toEqual(['a-tools'])
+    expect(switchOf(parts, {}, undefined)?.always.map((p) => p.module)).toEqual(['a-tools'])
+    expect(switchOf(parts, {}, 'b')?.always).toEqual([])
+    expect(switchOf(parts, {}, 'c')?.always).toEqual([])
+  })
+
   it('refuses two pages offering one option', () => {
     const page = (module: string) => ({ module, View: module, options: [opt('x')] })
     expect(() => switchOf([page('a'), page('b')], {}, undefined)).toThrow(/offered by a and b/)
@@ -206,13 +225,13 @@ describe('a page of a module switched off', () => {
 function declaredPage(
   module: string,
   tab: string,
-): { category?: string; label?: unknown } | undefined {
+): { category?: string; label?: unknown; join?: unknown } | undefined {
   const dirs = [join(app, '../nix/modules'), process.env.PRIVATE_MODULES ?? '']
   for (const dir of dirs) {
     const file = join(dir, module, 'module.json')
     if (dir === '' || !existsSync(file)) continue
     const def = JSON.parse(readFileSync(file, 'utf8')) as {
-      faces?: { pages?: Record<string, { category?: string; label?: unknown }> }
+      faces?: { pages?: Record<string, { category?: string; label?: unknown; join?: unknown }> }
     }
     return def.faces?.pages?.[tab]
   }

@@ -9,12 +9,12 @@ import { type ImageFreshness, reconcileFreshness } from './images'
 // the box has left — and keeps describing it for up to a day.
 //
 // Every case below is one that actually rendered wrong on this box: a
-// freshly-updated wealthfolio offering `3.6.3 → 3.6.3, newer tag`, and the
+// freshly-updated finance tracker offering `3.6.3 → 3.6.3, newer tag`, and the
 // same shape latent on the channel-pin path where a re-pulled searxng would
 // have read `tag moved` until the next nightly run.
 
 const probe = (over: Partial<ImageFreshness> = {}): ImageFreshness => ({
-  image: 'docker.io/afadil/wealthfolio:3.6.2',
+  image: 'docker.io/example/ledger:3.6.2',
   tag: '3.6.2',
   pinnedDigest: 'sha256:old',
   remoteDigest: 'sha256:old',

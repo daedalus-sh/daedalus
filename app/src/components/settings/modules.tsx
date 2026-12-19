@@ -1,5 +1,5 @@
 import { cn } from '../../lib/cn'
-import { type ModuleSwitch, STRUCTURAL_WHY } from '../../lib/module-switch'
+import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { useShown } from '../../lib/shown'
 import { setModuleEnabledFn } from '../../server/modules'
 import { ServiceSettingsButton } from '../service-settings'
@@ -24,8 +24,6 @@ const GRID =
 const STEP = '@max-[40rem]/table:hidden'
 /** What the stepped-away column holds, drawn under the name instead. */
 const SHOW_STEPPED = '@max-[40rem]/table:block'
-
-const why = (id: string): string => STRUCTURAL_WHY[id] ?? 'a running box cannot do without it'
 
 /** `jellyfin.example.com` → `jellyfin` in ink and the shared domain receding. */
 function Host({ name }: { name: string }) {
@@ -146,11 +144,11 @@ export function Modules({ rows }: { rows: ModuleSwitch[] }) {
             </li>
             {structural.map((m) => (
               <li key={m.id} className={cn(GRID, TABLE_ROW)}>
-                <span title={why(m.id)} className="min-w-0">
+                <span title={structuralWhy(m)} className="min-w-0">
                   <Mono className="block truncate text-foreground">{m.id}</Mono>
-                  <span className={cn(CELL_QUIET, 'hidden', SHOW_STEPPED)}>{why(m.id)}</span>
+                  <span className={cn(CELL_QUIET, 'hidden', SHOW_STEPPED)}>{structuralWhy(m)}</span>
                 </span>
-                <span className={cn(CELL_QUIET, STEP, 'truncate')}>{why(m.id)}</span>
+                <span className={cn(CELL_QUIET, STEP, 'truncate')}>{structuralWhy(m)}</span>
                 <ServiceSettingsButton ids={[m.id]} size="xs" />
                 <span />
               </li>

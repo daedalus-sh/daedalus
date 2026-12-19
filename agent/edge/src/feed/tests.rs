@@ -163,7 +163,8 @@ fn only_declared_components_can_select_a_destination() {
         "healthchecks",
         "mcp-grafana",
     ] {
-        let rule = source(id).unwrap().rule();
+        let s = source(id).unwrap();
+        let rule = s.rule();
         assert_eq!(rule.same_major, id == "grafana");
         assert_eq!(rule.optional_patch, id == "healthchecks");
     }
@@ -272,10 +273,12 @@ fn no_follow_up_after_short_page_full_window_or_last_allowed_request() {
 #[test]
 fn catalog_and_release_link_encoding() {
     let catalog = catalog::inventory().unwrap();
-    assert_eq!(catalog.len(), 92);
-    assert_eq!(catalog.values().filter(|s| s.branch.is_some()).count(), 9);
-    for (id, tag) in [("n8n", "n8n@2.4.0"), ("mcp-hevy", "hevy-mcp@1.0.0")] {
-        let s = source(id).unwrap();
+    assert_eq!(catalog.len(), 81);
+    assert_eq!(catalog.values().filter(|s| s.branch.is_some()).count(), 7);
+    // A box module's own prefix (`tagPrefix`) is read like the engine's formats.
+    let mut boxed = catalog::inventory_with(Some(catalog::BOXED)).unwrap();
+    for (id, tag) in [("n8n", "n8n@2.4.0"), ("mcp-tool", "tool@1.0.0")] {
+        let s = boxed.remove(id).unwrap();
         let text = ROW
             .replace("grafana/alloy", &s.repo)
             .replace("v1.23.0", tag);

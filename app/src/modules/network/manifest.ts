@@ -89,7 +89,7 @@ export const manifest = {
       label: 'Going out',
       health: 'vpn-egress',
       boardSpans: [8, 4, 12],
-      nix: ['downloads', 'argus-vpn'],
+      nix: 'downloads',
     },
     // The box's own man-in-the-middle: the containers attached to it send
     // their outbound HTTP(S) through mitmproxy, which can watch each request

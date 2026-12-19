@@ -1,5 +1,5 @@
 import { arrayOf, bool, nullable, obj, optional, recordOf, str } from '../../lib/contract/decode'
-import { type ModuleSwitch, STRUCTURAL_WHY, type WebOverride } from '../../lib/module-switch'
+import { type ModuleSwitch, structuralWhy, type WebOverride } from '../../lib/module-switch'
 import type { Ctx } from '../ctx'
 import { saveSiteEdit, siteEdit } from './index'
 import { movedFiles, movedWeb } from './keys-in-force'
@@ -29,6 +29,7 @@ export type { ModuleSwitch } from '../../lib/module-switch'
 
 const switchesDecoder = obj({
   structural: optional(arrayOf(str), []),
+  why: optional(recordOf(str), {}),
   stacks: optional(recordOf(arrayOf(str)), {}),
 })
 
@@ -89,7 +90,7 @@ export async function moduleSwitches(ctx: Ctx): Promise<ModuleSwitch[]> {
     ctx.snapshot({
       path: ctx.exportPath('switches.json'),
       decoder: switchesDecoder,
-      fallback: { structural: [], stacks: {} },
+      fallback: { structural: [], why: {}, stacks: {} },
     }),
     ctx.snapshot({
       path: ctx.exportPath('publishing.json'),
@@ -141,6 +142,7 @@ export async function moduleSwitches(ctx: Ctx): Promise<ModuleSwitch[]> {
         desired: enabled[id] ?? on,
         switched: id in enabled,
         structural: structural.has(id),
+        why: switches.data.why[id],
         containers,
         hostnames: web.flatMap((w) => [w.hostname, ...w.aliases]),
         web,
@@ -156,7 +158,7 @@ export async function logStacks(ctx: Ctx): Promise<Record<string, string[]>> {
   const switches = await ctx.snapshot({
     path: ctx.exportPath('switches.json'),
     decoder: switchesDecoder,
-    fallback: { structural: [], stacks: {} },
+    fallback: { structural: [], why: {}, stacks: {} },
   })
   return switches.data.stacks
 }
@@ -180,11 +182,7 @@ export async function setModuleEnabled(
   const m = all.find((x) => x.id === id)
   if (m === undefined) return { ok: false, reason: `this box declares no module named ${id}` }
   if (m.structural && !enabled) {
-    const why = STRUCTURAL_WHY[id]
-    return {
-      ok: false,
-      reason: `${id} stays on: ${why ?? 'a running box cannot do without it'}`,
-    }
+    return { ok: false, reason: `${id} stays on: ${structuralWhy(m)}` }
   }
   const edit = await siteEdit(ctx)
   const next = { ...edit.desired.modules.enabled }

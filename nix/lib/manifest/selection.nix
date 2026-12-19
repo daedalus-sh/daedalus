@@ -102,6 +102,14 @@ let
         lib.concatMap (n: lib.optional (d.value ? ${n} && live d.value.${n}) (user d.file)) names
       )
     ) (option.definitionsWithLocations or [ ]);
+  # Every module's release bindings (`updates.releases`), merged: an id names
+  # one binding on the whole box.
+  releaseIds = lib.concatMap (def: lib.attrNames (def.updates.releases or { })) (
+    lib.attrValues definitions
+  );
+  releases = lib.foldl' (acc: def: acc // (def.updates.releases or { })) { } (
+    lib.attrValues definitions
+  );
   infrastructure = import ./infrastructure.nix { inherit lib; } {
     inherit definitions;
     enabled = id: config.fleet.modules.${id}.enable or false;
@@ -137,6 +145,27 @@ in
     schemaVersion = 1;
     inherit (infrastructure) data;
   };
+  # How System › Updates groups and draws each module's pins: the module's
+  # name and mark unless its `updates` says otherwise, and the module whose
+  # updates are decided with its own (`with`). Every module defines its own
+  # entry, so the engine's grouping table names none of them.
+  config.fleet.export.domains.updates.data.groups = lib.mapAttrs (
+    _: def:
+    let
+      u = def.updates or { };
+    in
+    {
+      label = u.label or def.name;
+      icon = u.icon or def.icon;
+    }
+    // lib.optionalAttrs (u ? "with") { "with" = u."with"; }
+  ) definitions;
+  # Where each binding's release notes live, declared beside the module that
+  # runs it (`updates.releases`): System › Updates, a page's gap and the feed
+  # reader read the engine's own tables and these, so the engine names no
+  # stack outside its catalog. `container` marks a binding that is the
+  # notes of the pinned container of that name.
+  config.fleet.export.domains.updates.data.releases = releases;
   # The rail's pages, by the module that fronts each (faces.nix).
   config.fleet.export.domains.faces = {
     schemaVersion = 1;
@@ -146,6 +175,10 @@ in
     {
       assertion = faces.errors == [ ];
       message = "module.json faces: ${lib.concatStringsSep "; " faces.errors}";
+    }
+    {
+      assertion = lib.length releaseIds == lib.length (lib.unique releaseIds);
+      message = "module.json updates.releases: an id is declared by two modules";
     }
     {
       assertion = lib.length providers == lib.length (lib.attrNames roles);

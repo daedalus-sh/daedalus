@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "id": "shelfmark",
+  "kind": "app",
+  "name": "Shelfmark",
+  "icon": "icon-shelfmark.png",
+  "needs": {
+    "downloads": {
+      "module": "downloads",
+      "version": 1,
+      "missing": "block",
+      "reason": "Shelfmark uses Downloads."
+    },
+    "tv": {
+      "module": "tv",
+      "version": 1,
+      "missing": "degrade",
+      "reason": "Shelfmark uses TV and films."
+    }
+  },
+  "components": {
+    "shelfmark": {
+      "pin": "shelfmark"
+    }
+  },
+  "runs": {
+    "shelfmark": {
+      "component": "shelfmark",
+      "mounts": [
+        "config",
+        "cwa-book-ingest",
+        "data-books",
+        "calibre-library"
+      ],
+      "environment": {
+        "LIBRARY_CHECK_CALIBRE_ENABLED": "true",
+        "CALIBRE_LIBRARY_DB_PATH": "/calibre-library/metadata.db",
+        "AUTH_METHOD": "none",
+        "FLASK_PORT": "8084",
+        "INGEST_DIR": "/cwa-book-ingest",
+        "DIRECT_DOWNLOAD_ENABLED": "true",
+        "USE_CF_BYPASS": "true",
+        "USING_EXTERNAL_BYPASSER": "false",
+        "OPENLIBRARY_ENABLED": "true",
+        "METADATA_PROVIDER": "openlibrary"
+      },
+      "dependsOn": [
+        "gluetun"
+      ]
+    }
+  },
+  "resources": {
+    "config": {
+      "target": "/config",
+      "state": "books/shelfmark"
+    },
+    "cwa-book-ingest": {
+      "target": "/cwa-book-ingest",
+      "data": "books/ingest"
+    },
+    "data-books": {
+      "target": "/data/books",
+      "mode": "ro",
+      "data": "books/torrents"
+    },
+    "calibre-library": {
+      "target": "/calibre-library",
+      "mode": "ro",
+      "data": "books/library"
+    }
+  },
+  "native": {
+    "requires": {
+      "storage": "Share the import queue and book library",
+      "namespace": "Use the assigned VPN exit and its listener policy",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": [
+      "books/shelfmark",
+      "data:books/torrents"
+    ],
+    "databases": [],
+    "slots": [
+      "shelfmark-env"
+    ],
+    "registrations": [
+      "shelfmark"
+    ],
+    "units": [],
+    "timers": [],
+    "routes": {},
+    "listeners": {
+      "shelfmark": {
+        "exit": "gluetun",
+        "probe": "/api/health"
+      }
+    }
+  },
+  "reads": {
+    "status": {"operation": "books.downloads.shelfmark.v1", "binding": "service:shelfmark", "path": "/api/status", "fields": ["jobs", "counts"]},
+    "tunnel-ip": {"operation": "media.downloads.tunnel.v1", "binding": "tunnel:shelfmark", "path": "/v1/publicip/ip", "fields": ["country"]},
+    "tunnel-port": {"operation": "media.downloads.tunnel.v1", "binding": "tunnel:shelfmark", "path": "/v1/portforward", "fields": ["port"]}
+  },
+  "faces": {"pages": {
+    "downloaders": {"category": "media", "join": true}
+  }}
+}

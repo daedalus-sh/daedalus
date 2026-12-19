@@ -60,8 +60,5 @@
   "subgen": {
     "repo": "McCloudS/subgen",
     "notesWhenUnknown": true
-  },
-  "scraparr": {
-    "repo": "thecfu/scraparr"
   }
 }

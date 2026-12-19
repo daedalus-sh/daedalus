@@ -1,13 +1,12 @@
 // One machine in full: its head, its actions, its models and what it offers.
 
-import { LogBoard, type LogNeighbour } from '../../../../components/logs'
 import { HeadStrip, OS_MARK } from '../../../../components/machine-head'
 import { BOX_MARK } from '../../../../components/machine-picker'
-import { CAPTION, FOOT, MONO } from '../../../../components/tokens'
+import { CAPTION, MONO } from '../../../../components/tokens'
 import { Button } from '../../../../components/ui/button'
 import { BoardGrid } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
-import type { ProviderMachine, ProvidersData } from '../../data/providers'
+import type { ProviderMachine } from '../../data/providers'
 import { LifecycleBoard } from './lifecycle'
 import { ModelsBoard } from './models'
 
@@ -66,22 +65,9 @@ function DocLinks({ m }: { m: ProviderMachine }) {
   )
 }
 
-/**
- * The bridge is diagnostics for the model server's panel, not a service
- * anybody watches — so it gets the same treatment as every other
- * neighbour.
- */
-const LOG_NEIGHBOURS: readonly LogNeighbour[] = [
-  {
-    source: { container: 'lemonade-logs' },
-    label: 'Bridge logs',
-    role: 'the process shipping the above',
-    title: 'Log bridge',
-    note: 'Deliberately a separate stream: this is the bridge’s own reconnects and gap warnings, and mixing them into the model server’s log would make it look like it was reporting network trouble it knows nothing about. Look here when the panel above goes quiet.',
-  },
-]
-
-export function MachineView({ m, logs }: { m: ProviderMachine; logs: ProvidersData['logs'] }) {
+// The model server's log is not drawn here: a module that ships it brings that
+// panel as its own page on this tab (`ProvidersData['logs']`, `useActiveMachine`).
+export function MachineView({ m }: { m: ProviderMachine }) {
   return (
     <>
       <div className="flex items-start gap-4 max-[44rem]:flex-wrap">
@@ -108,22 +94,6 @@ export function MachineView({ m, logs }: { m: ProviderMachine; logs: ProvidersDa
         )}
 
         <ModelsBoard m={m} />
-
-        {/* One bridge, one target — see `logsFor` in ../../data/providers.ts. */}
-        {logs?.machine === m.machine && (
-          <LogBoard
-            source={{ stack: logs.stack }}
-            title={`${m.kindName} logs`}
-            foot={
-              <p className={FOOT}>
-                The model server’s own log, streamed off the machine over its{' '}
-                <code>/logs/stream</code> WebSocket and pushed to Loki by the bridge below.
-                Timestamps are the ones the server recorded, not the ones Loki received.
-              </p>
-            }
-            neighbours={LOG_NEIGHBOURS}
-          />
-        )}
       </BoardGrid>
     </>
   )

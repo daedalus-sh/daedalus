@@ -17,6 +17,9 @@ pub(super) fn curated(name: &str) -> bool {
 pub(in crate::service::web) struct Labels {
     rows: BTreeMap<String, feeds::Labels>,
     github: BTreeSet<String>,
+    /// The containers whose notes the box's own modules declare beside
+    /// themselves (`/export/updates.json` `releases` that say `container`).
+    declared: BTreeSet<String>,
 }
 
 pub(in crate::service::web) fn labels(v: Option<&Value>) -> Option<Labels> {
@@ -35,7 +38,27 @@ pub(in crate::service::web) fn labels(v: Option<&Value>) -> Option<Labels> {
         })
         .map(|(k, _)| k.clone())
         .collect();
-    Some(Labels { rows, github })
+    Some(Labels {
+        rows,
+        github,
+        declared: BTreeSet::new(),
+    })
+}
+
+/// The box's module-declared container bindings (selection.nix `releases`):
+/// the engine's reviewed list names no stack outside its catalog.
+fn declared() -> BTreeSet<String> {
+    let Some(doc) = files::snapshot(files::export("updates.json"), &[1.0]) else {
+        return BTreeSet::new();
+    };
+    let Some(OJson::Object(releases)) = doc.get("releases") else {
+        return BTreeSet::new();
+    };
+    releases
+        .iter()
+        .filter(|(_, b)| matches!(b.get("container"), Some(OJson::Bool(true))))
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 fn field(v: &OJson, k: &str) -> OJson {
@@ -101,7 +124,7 @@ fn behind(
         let running = feeds::image_version(versions, &labels.rows, id)
             .0
             .map_or(OJson::Null, OJson::str);
-        let notes = curated(id) || labels.github.contains(id);
+        let notes = curated(id) || labels.declared.contains(id) || labels.github.contains(id);
         rows.push((
             rank(verdict),
             id,
@@ -131,7 +154,8 @@ fn behind(
     (checked, images)
 }
 
-pub(in crate::service::web) fn read(labels: Labels) -> (Option<String>, Vec<OJson>, OJson) {
+pub(in crate::service::web) fn read(mut labels: Labels) -> (Option<String>, Vec<OJson>, OJson) {
+    labels.declared = declared();
     let (pins, manual, versions) = images();
     let (checked, images) = behind(&pins, &manual, &versions, &labels, freshness().as_deref());
     (checked, images, engine())
@@ -376,6 +400,11 @@ mod tests {
             behind(&pins, &manual, &versions, &labels, None),
             (None, vec![])
         );
+        // A container a box's module declares its notes for has a changelog.
+        let mut labels = labels;
+        labels.declared.insert("a".into());
+        let (_, rows) = behind(&pins, &manual, &versions, &labels, Some(&probe));
+        assert_eq!(rows[1].value()["hasChangelog"], true);
     }
     #[test]
     fn engine_distinguishes_the_clone_from_the_origin_and_unpublished_lock() {

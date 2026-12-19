@@ -33,6 +33,8 @@ export type ModuleSwitch = {
   /** The document names it — a switch the operator moved. */
   switched: boolean
   structural: boolean
+  /** Why a structural module stays on, as the module that made it so says (fleet.structuralWhy). */
+  why?: string | undefined
   containers: string[]
   /** Every hostname the module publishes, aliases included, as built. */
   hostnames: string[]
@@ -50,31 +52,9 @@ export function webPublicAfter(w: ModuleWeb): boolean {
   return w.desired.public ?? w.public
 }
 
-/**
- * Why a structural module stays on, in a sentence each, for the ones the
- * engine and the reference host name. An id not listed here is structural
- * without a story, which the page states as such.
- */
-export const STRUCTURAL_WHY: Record<string, string> = {
-  traefik: 'every published hostname rides it',
-  'pocket-id': 'it gates the control plane you are reading',
-  'app-db': 'the cluster every app and most stacks ride',
-  pihole: 'the box resolves through it, and so does the house',
-  registry: 'the apps pull from it and the builder pushes to it',
-  logging: 'the log pipeline the pages read',
-  monitoring: 'the metrics every page reads',
-  apps: 'daedalus is an app on it',
-  daedalus: 'this',
-  cloudflared: 'the tunnel the live hostnames answer through',
-  gatus: 'the probes every tab wears as a dot',
-  healthchecks: 'the dead-man pings the alerts rely on',
-  litellm: 'its MCP sidecars write into another stack’s bridge',
-  downloads: 'a netns owner — ten tenants ride it',
-  'argus-vpn': 'a netns owner with tenants',
-  verdaccio: 'the build agent installs through it',
-  'grocy-mcp': 'Open WebUI’s gateway key names its MCP server',
-  'yazio-mcp': 'Open WebUI’s gateway key names its MCP server',
-  wealthfolio: 'Open WebUI’s gateway key names its MCP server',
+/** Why a structural module stays on: its own sentence, or the one for a module with none. */
+export function structuralWhy(m: Pick<ModuleSwitch, 'why'>): string {
+  return m.why ?? 'a running box cannot do without it'
 }
 
 /** "n8n off", "metube on": the words the Apply bar shows for the field. */

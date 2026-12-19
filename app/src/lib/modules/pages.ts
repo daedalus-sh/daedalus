@@ -40,10 +40,17 @@ export type PageOption<D = never> = {
   shown?(data: D): boolean
 }
 
-/** What a page's view file exports: the view, and the options it offers if it shares a switch. */
+/**
+ * What a page's view file exports: the view, and the options it offers if it
+ * shares a switch. A page that offers none on a switch tab may name the options
+ * it belongs `beside`: another module's service it is a section of (its MCP
+ * server, its exporter), drawn only while one of those is selected. Without
+ * `beside` it is drawn under every option.
+ */
 export type PageView = {
   default: ComponentType<{ data: unknown; option?: string }>
   options?: readonly PageOption<unknown>[]
+  beside?: readonly string[]
 }
 
 /** Where a page file was found: the module it lives with, and the tab it serves. */
@@ -208,6 +215,8 @@ export type TabPart<V> = {
   module: string
   View: V
   options?: readonly PageOption<unknown>[]
+  /** Drawn only while one of these options is selected (`PageView.beside`). */
+  beside?: readonly string[]
   yields?: boolean
 }
 
@@ -241,8 +250,9 @@ export function partsOf<V>(
  * switch: a yielding part's first, in its order, then the rest in part order;
  * those `shown` hides are left out. The selected value picks its part (the
  * first option when the selection is gone, e.g. a module switched off). Parts
- * that offer no options are drawn beside it, always. Null when no part offers
- * an option: the tab is stacked sections, not a switch.
+ * that offer no options are drawn beside it: always, or, for one that names
+ * the options it is `beside`, while one of those is selected. Null when no part
+ * offers an option: the tab is stacked sections, not a switch.
  */
 export function switchOf<V>(
   parts: readonly TabPart<V>[],
@@ -279,6 +289,10 @@ export function switchOf<V>(
   return {
     options: offered.map(({ o }) => ({ value: o.value, label: o.label, dot: o.dot?.(data) })),
     current: pick === undefined ? null : { part: pick.part, option: pick.o.value },
-    always: parts.filter((p) => (p.options?.length ?? 0) === 0),
+    always: parts.filter(
+      (p) =>
+        (p.options?.length ?? 0) === 0 &&
+        (p.beside === undefined || (pick !== undefined && p.beside.includes(pick.o.value))),
+    ),
   }
 }

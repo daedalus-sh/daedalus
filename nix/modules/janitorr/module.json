@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "janitorr",
+  "kind": "app",
+  "name": "Janitorr",
+  "icon": "icon-janitorr.png",
+  "needs": {
+    "tv": {
+      "module": "tv",
+      "version": 1,
+      "missing": "block",
+      "reason": "Janitorr uses TV and films."
+    }
+  },
+  "components": {"janitorr": {"pin": "janitorr"}},
+  "runs": {
+    "janitorr": {
+      "component": "janitorr",
+      "mounts": ["config-application-yml", "logs", "data", "data-media-leaving-soon"],
+      "environment": {"JAVA_TOOL_OPTIONS": "-Xlog:class+path=off"}
+    }
+  },
+  "resources": {
+    "config-application-yml": {"target": "/config/application.yml", "mode": "ro", "native": "generated"},
+    "logs": {"target": "/logs", "state": "tv/janitorr/logs"},
+    "data": {"target": "/data", "mode": "ro", "data": "tv"},
+    "data-media-leaving-soon": {"target": "/data/media/leaving-soon", "state": "tv/janitorr/leaving-soon"}
+  },
+  "native": {
+    "requires": {
+      "storage": "Generate lifecycle policy and share media with the library",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": ["tv/janitorr", "tv/janitorr/leaving-soon", "tv/janitorr/logs"],
+    "databases": [],
+    "slots": ["janitorr-env"],
+    "registrations": [],
+    "units": ["podman-janitorr"],
+    "timers": [],
+    "routes": {},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "cleanup": {"category": "media", "join": true}
+  }}
+}

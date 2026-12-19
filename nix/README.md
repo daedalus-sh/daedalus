@@ -67,6 +67,21 @@ See the [template](../example-host/site/vault/modules/README.md) for platform fi
 | `metube` | yt-dlp web UI. | `downloadsDir` (required), `authGroups`, `fleet.images.metube` |
 | `myspeed` | Internet speed tracker. | `authGroups`, `fleet.images.myspeed` |
 | `stirling-pdf` | A PDF toolbox — the first leaf, and the template for one. | `authGroups`, `fleet.images.stirling-pdf` |
+| `calibre-web` | Calibre-Web-Automated: the ebook library, its ingest folder and OPDS for e-readers. | `authGroups`, `libraryUser`, `fleet.images.calibre-web`, `fleet.data.books` |
+| `home-assistant` | The home-automation hub, in the host network namespace for discovery, its recorder on the shared cluster, SSO through a vendored component. | `env.sops` (location and keys), `exposeRemotely`, `fleet.images.home-assistant-llm` |
+| `immich` | Photo backup with machine learning: server, ML, its own vector Postgres and redis. | `env.sops`, `exposeRemotely`, `fleet.images.{immich,immich-machine-learning,immich-postgres,immich-redis}`, `fleet.data.photos` |
+| `intercept` | A man-in-the-middle proxy for the box's own containers: each request seen, and answered by a rule or passed through. | `fleet.images.intercept` |
+| `nextcloud` | File sync: the app on a locally built image, redis, the cron timer, the database on the shared cluster. | `env.sops`, `exposeRemotely`, `fleet.nextcloud.externalRoots`, `fleet.images.{nextcloud-redis,nextcloud-ffmpeg}` (the second is the base its image is built on) |
+| `ryot` | A tracker for what you watch, play and read, signed in through the identity provider. | `env.sops` (optional), `authGroups`, `hardcoverTokenFile` (optional), `fleet.images.ryot` |
+| `shotter` | The headless-browser lab: the `shot` CLI, the run archive, a screenshot after every app deploy, and post-deploy checks. | `checks` (optional: a directory of `<app>.mjs` drivers), `fleet.images.shotter` |
+| `downloads` | The shared VPN exit (gluetun) and Cloudflare solver the content modules hang their download tenants off: one network namespace, a private link per reader. | `wg0.conf.sops`, `authConfig` (optional), `readerModules`, `priorityReaders`, `fleet.images.{gluetun,gluetun-exporter,flaresolverr}` |
+| `tv` | The media fleet: Jellyfin outside the exit; Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, NZBGet and subgen inside it. | `listenerReaders` (optional), `fleet.data.tv`, `fleet.images.{bazarr,jellyfin,nzbget,prowlarr,qbittorrent,radarr,sonarr,subgen}` |
+| `seerr` | Requests for films and shows, handed to Radarr and Sonarr. | `fleet.images.seerr` |
+| `recyclarr` | Keeps the *arrs' quality profiles in step with the TRaSH guides. | `env.sops`, `fleet.images.recyclarr` |
+| `cleanuparr` | Removes stalled and unwanted downloads. | `fleet.images.cleanuparr` |
+| `janitorr` | Proposes media to delete (dry run by default). | `env.sops`, `fleet.images.janitorr` |
+| `shelfmark` | A book downloader behind the exit, feeding the library's ingest folder. | `env.sops`, `authGroups`, `fleet.images.shelfmark` |
+| `minecraft` | A whitelist-only Paper server, its monitor and backups; the game port is forwarded by the router. | `env.sops` (RCON), `players` (the roster), `fleet.data.minecraft`, `fleet.images.{minecraft,minecraft-monitor}` |
 | `traefik` | The reverse proxy: every published hostname, the forward-auth middlewares, the wildcard certificate. | `env.sops`, `fleet.images.traefik` |
 | `verdaccio` | A private npm mirror; the box's app builds and the control plane's image install through it. | `fleet.images.{verdaccio-openid,verdaccio-openid-builder}` — the two bases its image is built on |
 | `wg-easy` | A WireGuard server and its admin UI; the tunnel port is forwarded by the router, and a peer reaches the forwarded ports and `tunnelHostPorts` at the LAN address. | `env.sops`, `fleet.images.wg-easy`; `tunnelHostPorts` (optional) |

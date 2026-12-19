@@ -56,7 +56,8 @@ type TabProps = { tab: string; data: { tab: string }; pages?: readonly string[] 
 // page finds none. A tab several modules draw shows the category's remaining
 // view, then each section in the order the tab lists its nix modules. A page
 // that exports `options` shares one switch with the others (lib/modules/pages.ts
-// `switchOf`) and is drawn only while one of its options is selected.
+// `switchOf`) and is drawn only while one of its options is selected; one that
+// names the options it is `beside` is drawn only while one of those is.
 const PAGES = pagesByTab(import.meta.glob<PageView>('../../module-pages/*/*.page.tsx'))
 
 /** A part's view: a switch tab's page also gets the option selected. */
@@ -115,7 +116,12 @@ function pagedView(
       Promise.all(
         ordered.map(async (p): Promise<TabPart<PartView>> => {
           const page = await p.load()
-          return { module: p.module, View: page.default, options: page.options }
+          return {
+            module: p.module,
+            View: page.default,
+            options: page.options,
+            beside: page.beside,
+          }
         }),
       ),
     ])

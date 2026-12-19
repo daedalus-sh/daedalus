@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "calibre-web",
+  "kind": "app",
+  "name": "Calibre Web",
+  "icon": "icon-calibre-web.svg",
+  "components": {"calibre-web": {"pin": "calibre-web"}},
+  "runs": {
+    "calibre-web": {
+      "component": "calibre-web",
+      "mounts": ["config", "calibre-library", "cwa-book-ingest"],
+      "environment": {"PUID": "0", "PGID": "0"}
+    }
+  },
+  "resources": {
+    "config": {"target": "/config", "state": "books/calibre-web"},
+    "calibre-library": {"target": "/calibre-library", "data": "books/library"},
+    "cwa-book-ingest": {"target": "/cwa-book-ingest", "data": "books/ingest"}
+  },
+  "native": {
+    "requires": {"storage": "Shared library and import directories"},
+    "state": ["books/calibre-web", "data:books/ingest", "data:books/library"],
+    "databases": [],
+    "slots": [],
+    "registrations": ["calibre-web"],
+    "units": [],
+    "timers": [],
+    "routes": {
+      "calibre-web": {"run": "calibre-web", "probe": "/opds", "auth": "oidc", "port": 8083, "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "stats": {"operation": "books.library.calibre.v1", "binding": "web:calibre-web", "path": "/opds/stats", "slot": "CALIBREWEB_USER:CALIBREWEB_PASS", "fields": ["books", "authors", "series", "categories"]}
+  },
+  "faces": {"pages": {
+    "calibre": {"category": "media", "order": 20, "probes": ["calibre-web"]}
+  }}
+}

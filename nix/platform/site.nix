@@ -221,6 +221,16 @@ in
       description = "Module ids the control plane must not switch off; site.json switching one off fails evaluation. The engine defines its spine; a host appends its own.";
     };
 
+    # Why each structural module stays on, in a sentence the control plane
+    # shows beside its switch and in the refusal. The engine says it for its
+    # spine; a host says it for what it appends. A structural id with no
+    # sentence is shown as structural without a story.
+    structuralWhy = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Module id → why it stays on, shown beside a structural switch and in the refusal to move it.";
+    };
+
     site = {
       path = lib.mkOption {
         type = lib.types.str;
@@ -494,6 +504,20 @@ in
         "registry"
         "traefik"
       ];
+      fleet.structuralWhy = {
+        traefik = "every published hostname rides it";
+        pocket-id = "it gates the control plane you are reading";
+        app-db = "the cluster every app and most stacks ride";
+        pihole = "the box resolves through it, and so does the house";
+        registry = "the apps pull from it and the builder pushes to it";
+        logging = "the log pipeline the pages read";
+        monitoring = "the metrics every page reads";
+        apps = "daedalus is an app on it";
+        daedalus = "this";
+        cloudflared = "the tunnel the live hostnames answer through";
+        gatus = "the probes every tab wears as a dot";
+        healthchecks = "the dead-man pings the alerts rely on";
+      };
     }
     {
       # The sourced constants. Plain definitions, not mkDefault: there must be

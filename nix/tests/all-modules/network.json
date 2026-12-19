@@ -1,0 +1,235 @@
+{
+  "version": 1,
+  "managedBy": "daedalus",
+  "allocations": {
+    "daedalus-metrics": {
+      "subnet": "10.89.37.0/24"
+    },
+    "daedalus-modules-calibre-web": {
+      "subnet": "10.89.244.0/24"
+    },
+    "daedalus-modules-grocy": {
+      "subnet": "10.89.246.0/24"
+    },
+    "daedalus-services-hc": {
+      "subnet": "10.89.249.0/24"
+    },
+    "gluetun-daedalus-indexer": {
+      "subnet": "10.89.238.0/24"
+    },
+    "gluetun-daedalus-indexer.reader": {
+      "address": "10.89.238.3",
+      "bridge": "gluetun-daedalus-indexer"
+    },
+    "gluetun-daedalus-indexer.exit": {
+      "address": "10.89.238.2",
+      "bridge": "gluetun-daedalus-indexer"
+    },
+    "gluetun-daedalus-modules": {
+      "subnet": "10.89.239.0/24"
+    },
+    "gluetun-daedalus-modules.reader": {
+      "address": "10.89.239.3",
+      "bridge": "gluetun-daedalus-modules"
+    },
+    "gluetun-daedalus-modules.exit": {
+      "address": "10.89.239.2",
+      "bridge": "gluetun-daedalus-modules"
+    },
+    "gluetun-janitorr": {
+      "subnet": "10.89.231.0/24"
+    },
+    "gluetun-janitorr.reader": {
+      "address": "10.89.231.3",
+      "bridge": "gluetun-janitorr"
+    },
+    "gluetun-janitorr.exit": {
+      "address": "10.89.231.2",
+      "bridge": "gluetun-janitorr"
+    },
+    "gluetun-recyclarr": {
+      "subnet": "10.89.234.0/24"
+    },
+    "gluetun-recyclarr.reader": {
+      "address": "10.89.234.3",
+      "bridge": "gluetun-recyclarr"
+    },
+    "gluetun-recyclarr.exit": {
+      "address": "10.89.234.2",
+      "bridge": "gluetun-recyclarr"
+    },
+    "gluetun-seerr": {
+      "subnet": "10.89.236.0/24"
+    },
+    "gluetun-seerr.reader": {
+      "address": "10.89.236.3",
+      "bridge": "gluetun-seerr"
+    },
+    "gluetun-seerr.exit": {
+      "address": "10.89.236.2",
+      "bridge": "gluetun-seerr"
+    },
+    "gluetun-cleanuparr": {
+      "subnet": "10.89.237.0/24"
+    },
+    "gluetun-cleanuparr.reader": {
+      "address": "10.89.237.3",
+      "bridge": "gluetun-cleanuparr"
+    },
+    "gluetun-cleanuparr.exit": {
+      "address": "10.89.237.2",
+      "bridge": "gluetun-cleanuparr"
+    },
+    "bazarr": {
+      "port": 6767
+    },
+    "factorio": {
+      "port": 34197,
+      "protocol": "udp"
+    },
+    "garage": {
+      "port": 3900,
+      "retired": true
+    },
+    "gluetun-proxy": {
+      "subnet": "10.89.223.0/24"
+    },
+    "gluetun-proxy.exit": {
+      "address": "10.89.223.2",
+      "bridge": "gluetun-proxy"
+    },
+    "gluetun-proxy.reader": {
+      "address": "10.89.223.4",
+      "bridge": "gluetun-proxy"
+    },
+    "gluetun-control": {
+      "subnet": "10.89.224.0/24"
+    },
+    "gluetun-control.controllerReader": {
+      "address": "10.89.224.5",
+      "bridge": "gluetun-control"
+    },
+    "gluetun-control.exit": {
+      "address": "10.89.224.2",
+      "bridge": "gluetun-control"
+    },
+    "gluetun-control.reader": {
+      "address": "10.89.224.4",
+      "bridge": "gluetun-control"
+    },
+    "gluetun-metrics": {
+      "subnet": "10.89.225.0/24"
+    },
+    "gluetun-metrics.exit": {
+      "address": "10.89.225.2",
+      "bridge": "gluetun-metrics"
+    },
+    "gluetun-metrics.reader": {
+      "address": "10.89.225.4",
+      "bridge": "gluetun-metrics"
+    },
+    "gluetun-pg": {
+      "subnet": "10.89.229.0/24"
+    },
+    "gluetun-pg.exit": {
+      "address": "10.89.229.2",
+      "bridge": "gluetun-pg"
+    },
+    "gluetun-pg.pg": {
+      "address": "10.89.229.3",
+      "bridge": "gluetun-pg"
+    },
+    "gluetun-uplink": {
+      "subnet": "10.89.227.0/24"
+    },
+    "gluetun-uplink.exit": {
+      "address": "10.89.227.2",
+      "bridge": "gluetun-uplink"
+    },
+    "gluetun.control": {
+      "port": 8000
+    },
+    "gluetun.exporter": {
+      "port": 8001
+    },
+    "iso-calibre-web": {
+      "subnet": "10.89.3.0/24"
+    },
+    "iso-cleanuparr": {
+      "subnet": "10.89.11.0/24"
+    },
+    "iso-daedalus": {
+      "subnet": "10.89.254.0/24"
+    },
+    "iso-daedalus-compare": {
+      "subnet": "10.89.251.0/24"
+    },
+    "iso-daedalus-webhook": {
+      "subnet": "10.89.248.0/24"
+    },
+    "iso-grocy": {
+      "subnet": "10.89.2.0/24"
+    },
+    "iso-healthchecks": {
+      "subnet": "10.89.6.0/24"
+    },
+    "iso-mitm": {
+      "subnet": "10.89.36.0/24"
+    },
+    "minecraft": {
+      "port": 25565
+    },
+    "nzbget": {
+      "port": 6789
+    },
+    "pg": {
+      "port": 5433,
+      "retired": true
+    },
+    "prowlarr": {
+      "port": 9696
+    },
+    "qbittorrent": {
+      "port": 8090
+    },
+    "radarr": {
+      "port": 7878
+    },
+    "shelfmark": {
+      "port": 8084
+    },
+    "sonarr": {
+      "port": 8989
+    },
+    "subgen": {
+      "port": 9000
+    },
+    "traefik": {
+      "subnet": "10.89.7.0/24"
+    },
+    "traefik.http": {
+      "port": 80
+    },
+    "traefik.https": {
+      "port": 443
+    },
+    "traefik.pg": {
+      "port": 5432
+    },
+    "wg-easy": {
+      "port": 51820,
+      "protocol": "udp"
+    }
+  },
+  "exits": {
+    "gluetun": {
+      "vault": "downloads",
+      "keyExpiry": "2027-04-03",
+      "reminderDates": [
+        "2027-03-04",
+        "2027-03-27"
+      ]
+    }
+  },
+  "overrides": {}
+}

@@ -966,7 +966,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -1129,7 +1132,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -1304,7 +1310,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -1467,7 +1476,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -1639,7 +1651,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -1798,7 +1813,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -1973,7 +1991,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -2132,7 +2153,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -2307,7 +2331,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -2466,7 +2493,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -2641,7 +2671,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -2800,7 +2833,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -2915,7 +2951,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -3017,7 +3056,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -3135,7 +3177,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -3241,7 +3286,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -3370,7 +3418,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -3483,7 +3534,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -3555,7 +3609,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -3611,7 +3668,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -3786,7 +3846,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -3949,7 +4012,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -4121,7 +4187,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -4284,7 +4353,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -4459,7 +4531,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -4622,7 +4697,10 @@
     "consumers": []
    },
    "defaultMachine": "box:subgen",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  },
  {
@@ -4751,7 +4829,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   },
   "expected": {
    "machines": [
@@ -4864,7 +4945,10 @@
     "consumers": []
    },
    "defaultMachine": "pc:lemonade",
-   "logs": null
+   "logs": {
+    "machine": "pc",
+    "stack": "lemonade"
+   }
   }
  }
 ]

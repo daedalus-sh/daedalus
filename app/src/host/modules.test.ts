@@ -17,6 +17,7 @@ vi.mock('../lib/modules/call', () => ({
   },
 }))
 vi.mock('../lib/dashboard/image-repos', () => ({
+  boxSources: () => ({ boxed: { repo: 'o/boxed' } }),
   curatedReleaseSource: (id: string) =>
     id === 'fed' ? { repo: 'o/fed', branch: 'main', opts: { sameMajor: true } } : null,
 }))
@@ -108,11 +109,14 @@ describe('a module page’s slice', () => {
     await meta?.gap('fed', '2.0.0', { notesWhenUnknown: true })
     await meta?.commits('fed', 'abc')
     await meta?.commits('owner/repo', 'def', 'dev')
+    // A binding the box's own module declares (module.json `updates.releases`).
+    await meta?.gap('boxed', '3.0.0')
     expect(gaps).toEqual([
       ['owner/repo', '1.0.0', { tag: /^v(\d+)$/ }],
       ['o/fed', '2.0.0', { sameMajor: true, notesWhenUnknown: true }],
       ['commits', 'o/fed', 'abc', 'main'],
       ['commits', 'owner/repo', 'def', 'dev'],
+      ['o/boxed', '3.0.0', {}],
     ])
     await expect(meta?.gap('nowhere', null)).rejects.toThrow(/no release feed nowhere/)
   })

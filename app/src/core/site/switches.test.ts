@@ -31,7 +31,11 @@ import { moduleSwitches, setModuleEnabled, setModuleWeb } from './switches'
 
 const exports: Record<string, unknown> = {
   'modules.json': { n8n: true, metube: true, traefik: true, tv: true, pihole: true },
-  'switches.json': { structural: ['traefik', 'pihole'], stacks: { tv: ['jellyfin', 'sonarr'] } },
+  'switches.json': {
+    structural: ['traefik', 'pihole'],
+    why: { traefik: 'every published hostname rides it' },
+    stacks: { tv: ['jellyfin', 'sonarr'] },
+  },
   'publishing.json': {
     webApps: {
       n8n: { hostname: 'n8n.example', serviceName: 'n8n', aliases: [], exposeRemotely: true },

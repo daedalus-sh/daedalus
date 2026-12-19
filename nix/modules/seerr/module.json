@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "seerr",
+  "kind": "app",
+  "name": "Seerr",
+  "icon": "icon-seerr.svg",
+  "needs": {
+    "tv": {"module": "tv", "version": 1, "missing": "block", "reason": "Seerr uses TV and films."}
+  },
+  "components": {"seerr": {"pin": "seerr"}},
+  "runs": {
+    "seerr": {
+      "component": "seerr",
+      "mounts": ["app-config", "opt-redact-stderr-cjs"],
+      "environment": {
+        "DB_TYPE": "postgres",
+        "DB_PORT": "5432",
+        "DB_NAME": "seerr",
+        "LOG_LEVEL": "info",
+        "NODE_OPTIONS": "--require /opt/redact-stderr.cjs"
+      }
+    }
+  },
+  "resources": {
+    "app-config": {"target": "/app/config", "state": "tv/seerr"},
+    "opt-redact-stderr-cjs": {"target": "/opt/redact-stderr.cjs", "mode": "ro", "native": "generated"}
+  },
+  "native": {
+    "requires": {
+      "identity": "Media authentication and log filtering",
+      "database": "Bind the declared databases to the shared cluster"
+    },
+    "state": ["tv/seerr"],
+    "databases": ["seerr"],
+    "slots": [],
+    "registrations": [],
+    "units": [],
+    "timers": [],
+    "routes": {
+      "seerr": {"run": "seerr", "probe": "default", "auth": "none", "port": 5055, "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "status": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/status", "slot": "SEERR_API_KEY", "fields": ["version", "selfBehind"]},
+    "counts": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/request/count", "slot": "SEERR_API_KEY", "fields": ["counts"]},
+    "requests": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/request?take=8&sort=added", "slot": "SEERR_API_KEY", "fields": ["requests"]},
+    "users": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/user?take=20&sort=requests", "slot": "SEERR_API_KEY", "fields": ["people"]},
+    "title": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/{kind}/{tmdbId}", "slot": "SEERR_API_KEY", "inputs": ["kind", "tmdbId"], "fields": ["requests"]}
+  },
+  "faces": {"pages": {
+    "wanted": {"category": "media", "join": true}
+  }}
+}

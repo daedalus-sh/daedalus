@@ -23,23 +23,8 @@
   "nextcloud": {
     "repo": "nextcloud/server"
   },
-  "mcp-calibre-web": {
-    "repo": "daedalus-sh/calibre-web-mcp"
-  },
-  "mcp-ryot": {
-    "repo": "daedalus-sh/ryot-mcp"
-  },
-  "mcp-seerr": {
-    "repo": "daedalus-sh/seerr-mcp"
-  },
-  "mcp-shelfmark": {
-    "repo": "daedalus-sh/shelfmark-mcp"
-  },
   "getbased-relay": {
     "repo": "elkimek/getbased-relay"
-  },
-  "mcp-yazio": {
-    "repo": "fliptheweb/yazio-mcp"
   },
   "supergateway": {
     "repo": "supercorp-ai/supergateway"
@@ -50,10 +35,6 @@
   },
   "getbased-agents": {
     "repo": "elkimek/getbased-agents",
-    "branch": "main"
-  },
-  "litellm-pgvector": {
-    "repo": "BerriAI/litellm-pgvector",
     "branch": "main"
   },
   "node-runtime": {
@@ -71,10 +52,6 @@
   },
   "matrix-mcp": {
     "repo": "daedalus-sh/matrix-bridge-mcp",
-    "branch": "main"
-  },
-  "proton-mcp": {
-    "repo": "daedalus-sh/proton-bridge-mcp",
     "branch": "main"
   },
   "daedalus-edge": {

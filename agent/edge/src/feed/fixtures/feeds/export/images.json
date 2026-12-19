@@ -55,15 +55,15 @@
         "pinnedIn": { "repo": "config", "path": "modules/x/x.nix" },
         "updatable": true
       },
-      "pgvector-src": {
+      "engine-src": {
         "image": null,
         "repo": null,
         "tag": null,
         "digest": null,
         "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
-        "upstream": "BerriAI/litellm-pgvector",
+        "upstream": "daedalus-sh/daedalus",
         "branch": "main",
-        "containers": ["litellm-pgvector"],
+        "containers": ["daedalus-edge"],
         "pinnedIn": { "repo": "config", "path": "modules/y/y.nix" }
       },
       "grafana-base": {

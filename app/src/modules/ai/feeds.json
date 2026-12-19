@@ -13,9 +13,5 @@
   "hermes-agent": {
     "repo": "NousResearch/hermes-agent",
     "format": "hermes"
-  },
-  "lemonade-logs": {
-    "repo": "python/cpython",
-    "kind": "python"
   }
 }

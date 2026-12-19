@@ -51,7 +51,7 @@ podman_() {
 # build and the weekly prune has removed that build — the tag goes with it,
 # and `image inspect <name>` then fails on a container that is perfectly
 # healthy. The ID survives as long as the container does. This exact case
-# failed every run for two days (litellm-pgvector, 2026-09-07) and emailed
+# failed every run for two days (a vector store's sidecar, 2026-09-07) and emailed
 # each one.
 list=$(podman_ ps --format '{{.Names}}|{{.Image}}|{{.ImageID}}' || true)
 

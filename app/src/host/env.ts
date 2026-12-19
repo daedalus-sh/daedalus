@@ -499,16 +499,6 @@ export const SCHEMA = {
     about: 'The Paper build number.',
     source: 'stacks/minecraft fleet.dashboard.minecraft.env',
   },
-  YAZIO_MCP_VERSION: {
-    kind: 'string',
-    about: 'yazio-mcp’s npm version.',
-    source: 'stacks/yazio-mcp fleet.dashboard.yazio-mcp.env',
-  },
-  SUPERGATEWAY_VERSION: {
-    kind: 'string',
-    about: 'The supergateway fronting yazio-mcp.',
-    source: 'stacks/yazio-mcp fleet.dashboard.yazio-mcp.env',
-  },
   INTERCEPT_VERSION: {
     kind: 'string',
     about: 'The intercept proxy’s mitmproxy version: the tag of the pinned image.',
@@ -531,23 +521,8 @@ export const SCHEMA = {
   },
   RYOT_MCP_VERSION: {
     kind: 'string',
-    about: 'ryot-mcp’s version (built on the box from its flake input).',
-    source: 'stacks/ryot-mcp fleet.dashboard.ryot-mcp.env',
-  },
-  SEERR_MCP_VERSION: {
-    kind: 'string',
-    about: 'seerr-mcp’s version (built on the box from its flake input).',
-    source: 'stacks/seerr-mcp fleet.dashboard.seerr-mcp.env',
-  },
-  CALIBRE_WEB_MCP_VERSION: {
-    kind: 'string',
-    about: 'calibre-web-mcp’s version (built on the box from its flake input).',
-    source: 'stacks/calibre-web-mcp fleet.dashboard.calibre-web-mcp.env',
-  },
-  SHELFMARK_MCP_VERSION: {
-    kind: 'string',
-    about: 'shelfmark-mcp’s version (built on the box from its flake input).',
-    source: 'stacks/shelfmark-mcp fleet.dashboard.shelfmark-mcp.env',
+    about: 'The version of Ryot’s MCP server (built on the box from its flake input).',
+    source: 'the MCP server’s own module, fleet.dashboard.<id>.env',
   },
   GETBASED_REV: {
     kind: 'string',
@@ -577,8 +552,8 @@ export const SCHEMA = {
   },
   PGVECTOR_REV: {
     kind: 'string',
-    about: 'The source commit litellm-pgvector is built from.',
-    source: 'stacks/litellm-pgvector fleet.dashboard.litellm-pgvector.env',
+    about: 'The source commit the gateway’s vector store is built from.',
+    source: 'the vector store’s own module, fleet.dashboard.<id>.env',
   },
   SHOTTER_PLAYWRIGHT_VERSION: {
     kind: 'string',
@@ -658,6 +633,13 @@ type Absent<N extends EnvName> =
 
 type EnvValue<N extends EnvName> = Parsed<N> | Absent<N>
 type EnvText<N extends EnvName> = string | Absent<N>
+
+/**
+ * A version or a pinned commit, and nothing else: what a module page may read
+ * (`PageMeta.env`), since anything a page reads lands in a payload the browser
+ * holds. Such a name needs no row (`makeEnv`).
+ */
+export const PUBLIC_VAR = /^[A-Z][A-Z0-9_]*_(?:VERSION|REV)$/
 
 /** The schema as rows, for a page or a document that lists it. */
 export const envSchema: readonly (Spec & { name: EnvName })[] = (
@@ -769,7 +751,15 @@ export function makeEnv(
   warned: Set<string> = new Set(),
 ): Env {
   function read(name: EnvName): { raw: string; value: KindValue[Kind] } | undefined {
-    const spec: Spec = SCHEMA[name]
+    const spec: Spec | undefined = Object.hasOwn(SCHEMA, name) ? SCHEMA[name] : undefined
+    if (spec === undefined) {
+      // A `*_VERSION` or `*_REV` a module exports for its own page
+      // (`fleet.dashboard.<id>.env`) has no row: a module names its own
+      // variables, so this table need not know every box's modules. Read as
+      // bound, empty as absent; any other unknown name reads nothing.
+      const raw = PUBLIC_VAR.test(name) ? source()[name] : undefined
+      return raw === undefined || raw === '' ? undefined : { raw, value: raw }
+    }
     const got = inspect(spec, source()[name])
     if (got.state === 'ok') return got
     if (spec.required) {

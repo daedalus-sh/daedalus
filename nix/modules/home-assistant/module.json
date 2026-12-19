@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "home-assistant",
+  "kind": "app",
+  "name": "Home Assistant",
+  "icon": "icon-home-assistant.png",
+  "components": {"home-assistant-llm": {"build": "home-assistant-llm"}},
+  "runs": {
+    "home-assistant": {
+      "component": "home-assistant-llm",
+      "mounts": [
+        "config",
+        "config-configuration-yaml",
+        "config-custom_components-auth_oidc",
+        "config-custom_components-local_openai",
+        "config-custom_components-ember_mug",
+        "run-ha-dbus"
+      ],
+      "environment": {"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/ha-dbus/bus"}
+    }
+  },
+  "resources": {
+    "config": {"target": "/config", "state": "home-assistant/config"},
+    "config-configuration-yaml": {"target": "/config/configuration.yaml", "mode": "ro", "native": "generated"},
+    "config-custom_components-auth_oidc": {"target": "/config/custom_components/auth_oidc", "mode": "ro", "native": "generated"},
+    "config-custom_components-local_openai": {"target": "/config/custom_components/local_openai", "mode": "ro", "native": "generated"},
+    "config-custom_components-ember_mug": {"target": "/config/custom_components/ember_mug", "mode": "ro", "native": "generated"},
+    "run-ha-dbus": {"target": "/run/ha-dbus", "native": "runtime"}
+  },
+  "native": {
+    "requires": {
+      "devices": "Local discovery and restricted Bluetooth relay access",
+      "database": "Bind the declared databases to the shared cluster",
+      "credentials": "Materialize the named encrypted slots at activation",
+      "hostNetwork": "Discovery requires host multicast",
+      "build": "Build local images from locked inputs"
+    },
+    "state": [
+      "home-assistant/config",
+      "home-assistant/config/automations.yaml",
+      "home-assistant/config/custom_components",
+      "home-assistant/config/custom_components/auth_oidc",
+      "home-assistant/config/custom_components/ember_mug",
+      "home-assistant/config/custom_components/local_openai",
+      "home-assistant/config/scenes.yaml",
+      "home-assistant/config/scripts.yaml"
+    ],
+    "databases": ["home_assistant"],
+    "slots": ["home-assistant-env"],
+    "registrations": ["home-assistant"],
+    "units": [
+      "home-assistant-db-env",
+      "home-assistant-image-build",
+      "home-assistant-prom-token",
+      "podman-home-assistant"
+    ],
+    "timers": [],
+    "routes": {
+      "home-assistant": {"run": "home-assistant", "probe": "/manifest.json", "auth": "none", "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "states": {"operation": "home.assistant.v1", "binding": "host:8123", "path": "/api/states", "slot": "HASS_API_KEY", "fields": ["people", "lightsOn", "lightsTotal", "switchesOn", "entities", "automations", "unavailable", "unavailableBy", "domains", "temperatures"]},
+    "config": {"operation": "home.assistant.v1", "binding": "host:8123", "path": "/api/config", "slot": "HASS_API_KEY", "fields": ["version", "reachable", "place", "integrations"]}
+  },
+  "faces": {"pages": {
+    "house": {"category": "home", "order": 10, "probes": ["home-assistant"]}
+  }}
+}

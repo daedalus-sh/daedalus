@@ -1,3 +1,4 @@
+import { boxReleases } from '../../host/contract/domains/updates'
 import serviceFeeds from '../feeds.json'
 import { releaseSources } from '../release-sources'
 import feeds from './feeds.json'
@@ -80,7 +81,22 @@ const RELEASE_SOURCES: Record<string, ReleaseSource> = releaseSources(feeds)
 // A manual build dependency can borrow a reviewed binding. An OCI label
 // identifies the image publisher's repository, not the versioned dependency.
 export function curatedReleaseSource(container: string): ReleaseSource | null {
-  return MODULE_SOURCES[container] ?? RELEASE_SOURCES[container] ?? null
+  return (
+    MODULE_SOURCES[container] ?? RELEASE_SOURCES[container] ?? boxSources(true)[container] ?? null
+  )
+}
+
+/**
+ * The bindings the box's own modules declare beside themselves (module.json
+ * `updates.releases`): with `containers`, only those that are a pinned
+ * container's notes; otherwise every one, services' too. The engine's tables
+ * name no stack outside its catalog, so a box's stack brings its own.
+ */
+export function boxSources(containers = false): Record<string, ReleaseSource> {
+  const declared = Object.entries(boxReleases()).filter(
+    ([, b]) => !containers || b.container === true,
+  )
+  return releaseSources(Object.fromEntries(declared))
 }
 
 const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
@@ -98,6 +114,7 @@ export function upstreamSource(repo: string, branch: string | null): ReleaseSour
     ...Object.values(MODULE_SOURCES),
     ...Object.values(RELEASE_SOURCES),
     ...Object.values(SERVICE_SOURCES),
+    ...Object.values(boxSources()),
   ].filter(
     (s) =>
       s.repo.toLowerCase() === repo.toLowerCase() &&

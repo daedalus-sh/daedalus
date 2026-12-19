@@ -6,7 +6,7 @@ import { hostnameError } from '../lib/hostname'
 import {
   type ModuleSwitch,
   type ModuleWeb,
-  STRUCTURAL_WHY,
+  structuralWhy,
   webLabelAfter,
   webPublicAfter,
 } from '../lib/module-switch'
@@ -207,10 +207,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
         {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
         <span className="ml-auto flex items-center gap-2">
           {m.structural ? (
-            <span
-              className="text-[0.75rem] text-muted-foreground"
-              title={STRUCTURAL_WHY[m.id] ?? 'a running box cannot do without it'}
-            >
+            <span className="text-[0.75rem] text-muted-foreground" title={structuralWhy(m)}>
               always on
             </span>
           ) : (
@@ -225,7 +222,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
       </div>
       <p className={cn(CAPTION, 'mt-1')}>
         {m.containers.length} {m.containers.length === 1 ? 'container' : 'containers'}
-        {m.structural && ` · ${STRUCTURAL_WHY[m.id] ?? 'a running box cannot do without it'}`}
+        {m.structural && ` · ${structuralWhy(m)}`}
       </p>
       {asking && (
         <div className="mt-3 rounded-lg border border-hairline bg-foreground/[0.03] p-3">

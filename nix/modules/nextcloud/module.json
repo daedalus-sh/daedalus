@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "nextcloud",
+  "kind": "app",
+  "name": "Nextcloud",
+  "icon": "icon-nextcloud.svg",
+  "components": {
+    "nextcloud-ffmpeg": {"build": "nextcloud-ffmpeg"},
+    "nextcloud-redis": {"pin": "nextcloud-redis"}
+  },
+  "runs": {
+    "nextcloud-app": {
+      "component": "nextcloud-ffmpeg",
+      "mounts": ["nextcloud-app-var-www-html"],
+      "environment": {},
+      "dependsOn": ["nextcloud-redis"],
+      "externalRoots": true
+    },
+    "nextcloud-redis": {
+      "component": "nextcloud-redis",
+      "mounts": ["nextcloud-redis-data", "nextcloud-redis-etc-redis"],
+      "environment": {}
+    }
+  },
+  "resources": {
+    "nextcloud-app-var-www-html": {"target": "/var/www/html", "state": "nextcloud/nc_config"},
+    "nextcloud-redis-data": {"target": "/data", "state": "nextcloud/nc_redis"},
+    "nextcloud-redis-etc-redis": {"target": "/etc/redis", "mode": "ro", "native": "runtime"}
+  },
+  "native": {
+    "requires": {
+      "storage": "Preserve external storage paths and build the media image",
+      "database": "Bind the declared databases to the shared cluster",
+      "jobs": "Run scheduled services under systemd",
+      "credentials": "Materialize the named encrypted slots at activation",
+      "build": "Build local images from locked inputs"
+    },
+    "state": ["nextcloud/nc_config", "nextcloud/nc_redis"],
+    "databases": ["nextcloud"],
+    "slots": ["nextcloud-env"],
+    "registrations": [],
+    "units": ["nextcloud-cron", "nextcloud-image-build", "nextcloud-redis-conf"],
+    "timers": ["nextcloud-cron"],
+    "routes": {
+      "nextcloud": {
+        "run": "nextcloud-app",
+        "probe": "default",
+        "auth": "none",
+        "port": 80,
+        "reach": "home"
+      }
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "info": {"operation": "home.files.nextcloud.v1", "binding": "web:nextcloud", "path": "/ocs/v2.php/apps/serverinfo/api/v1/info?format=json", "slot": "NEXTCLOUD_KEY", "fields": ["version", "freeBytes", "numFiles", "storages", "users", "shares", "active", "db", "php", "cache"]}
+  },
+  "faces": {"pages": {
+    "files": {"category": "home", "order": 30, "probes": ["nextcloud"]}
+  }}
+}

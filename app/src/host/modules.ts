@@ -1,10 +1,13 @@
+import { readFile } from 'node:fs/promises'
 import { controllerInput } from '../core/bridge'
 import type { Ctx } from '../core/ctx'
 import { commitsSince, EMPTY_GAP, type GapOptions, versionGap } from '../lib/dashboard/github'
-import { curatedReleaseSource, type ReleaseSource } from '../lib/dashboard/image-repos'
+import { boxSources, curatedReleaseSource, type ReleaseSource } from '../lib/dashboard/image-repos'
 import { imageFreshness, imageTag, imageVersion } from '../lib/dashboard/images'
 import serviceFeeds from '../lib/feeds.json'
 import { moduleCall } from '../lib/modules/call'
+import { drawnBy } from '../lib/modules/drawn'
+import { facesTabs } from '../lib/modules/faces'
 import { nixModulesOf } from '../lib/modules/manifest'
 import {
   inTabOrder,
@@ -19,7 +22,7 @@ import {
 import { moduleById } from '../lib/modules/registry'
 import type { ModuleLoader } from '../lib/modules/tabs'
 import { releaseSources } from '../lib/release-sources'
-import type { ConfigName } from './env'
+import { type ConfigName, PUBLIC_VAR } from './env'
 
 // The server half of the module registry: one lazy import per module's
 // `data/index.ts`, keyed by the directory the glob found it in.
@@ -59,14 +62,23 @@ export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<Mod
   if (paged.length === 0 && thunk === undefined) throw new Error(`no data module for ${id}`)
   const spec = moduleById(id)?.tabs.find((t) => t.id === tab)
   // A tab its module draws, with no row in the category, is fronted by the
-  // modules whose pages draw it.
+  // modules whose pages draw it. A category row is fronted by its own `nix`
+  // and by every module the host's faces export says owns or joins it, the
+  // rail's own answer: a box's modules declare their joins in their manifests,
+  // so the engine's rows need not name them.
   const nix =
-    spec === undefined ? [...new Set(paged.map((p) => p.module))].sort() : nixModulesOf(spec)
+    spec === undefined
+      ? [...new Set(paged.map((p) => p.module))].sort()
+      : [...new Set([...nixModulesOf(spec), ...(await frontedBy(ctx, id, tab))])]
   if (nix.length > 0 && !nix.some((n) => ctx.modules.state(n) === 'on')) {
     return { kind: id, data: { tab }, off: true }
   }
   const load = thunk === undefined ? undefined : await thunk()
-  if (paged.length === 0 && load !== undefined) return { kind: id, data: await load(tab, ctx) }
+  // A tab no page draws is the category's alone. One a page draws with no data
+  // file is composed all the same, so that page is drawn only while its module
+  // is on.
+  if (paged.length === 0 && load !== undefined && drawnBy(id, tab).length === 0)
+    return { kind: id, data: await load(tab, ctx) }
 
   // Composed: what the category still feeds, then the slice of each page
   // whose module is on. A page of a module switched off runs nothing: its
@@ -80,10 +92,31 @@ export async function loadModule(id: string, tab: string, ctx: Ctx): Promise<Mod
       fields: await loadSlice(p.module, await p.load(), ctx),
     })),
   )
+  // A page with a view and no data file feeds nothing, and is drawn all the
+  // same while its module is on: the browser draws only the parts named here.
+  const sliced = slices.map((s) => s.from)
+  const viewOnly = drawnBy(id, tab).filter(
+    (m) => !sliced.includes(m) && ctx.modules.state(m) === 'on',
+  )
   return {
     kind: id,
     data: { ...mergeSlices([{ from: id, fields: rest }, ...slices]), tab },
-    pages: slices.map((s) => s.from),
+    pages: [...sliced, ...viewOnly],
+  }
+}
+
+/**
+ * The modules the host's faces export says front one page (lib/modules/faces.ts
+ * `facesTabs`), sorted. None where the box exports no table (a dev server off
+ * the box) or one this build cannot read: the category's own row decides then.
+ */
+async function frontedBy(ctx: Ctx, category: string, tab: string): Promise<string[]> {
+  try {
+    const raw = await readFile(ctx.exportPath('faces.json'), 'utf8')
+    const page = facesTabs(JSON.parse(raw)).categories[category]?.find((t) => t.id === tab)
+    return page?.owners ?? []
+  } catch {
+    return []
   }
 }
 
@@ -112,12 +145,6 @@ export async function loadSlice(module: string, data: PageData, ctx: Ctx): Promi
   return data.load(call, pageMeta(ctx, owned))
 }
 
-/**
- * A version or a pinned commit, and nothing else: anything a page reads lands
- * in a payload the browser holds.
- */
-const PUBLIC_VAR = /^[A-Z][A-Z0-9_]*_(?:VERSION|REV)$/
-
 const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
 
 function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
@@ -132,6 +159,7 @@ function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
     env: (name) => {
       if (!PUBLIC_VAR.test(name))
         throw new Error(`a page reads only *_VERSION and *_REV, not ${name}`)
+      // A module's own variable needs no row (host/env.ts `makeEnv`).
       return ctx.env(name as ConfigName) || null
     },
     gap: async (source, version, opts) => {
@@ -150,9 +178,13 @@ function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
   }
 }
 
-/** A release feed by id: a module's own, then the services' table. Unknown is a page's mistake. */
+/**
+ * A release feed by id: a category module's own, then the services' table, then
+ * the bindings the box's modules declare beside themselves. Unknown is a page's
+ * mistake.
+ */
 function feedSource(id: string): ReleaseSource {
-  const feed = curatedReleaseSource(id) ?? SERVICE_SOURCES[id]
+  const feed = curatedReleaseSource(id) ?? SERVICE_SOURCES[id] ?? boxSources()[id]
   if (feed === undefined || feed === null) throw new Error(`no release feed ${id}`)
   return feed
 }

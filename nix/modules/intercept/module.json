@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "intercept",
+  "kind": "infrastructure",
+  "name": "Private proxy",
+  "icon": "icon-mitmproxy.png",
+  "faces": {"pages": {
+    "intercept": {"category": "network", "order": 70}
+  }}
+}

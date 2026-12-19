@@ -1,4 +1,7 @@
-//! Fixed feed destinations and version policies shared with Updates.
+//! Fixed feed destinations and version policies shared with Updates, and the
+//! bindings a box's own modules declare beside themselves (module.json
+//! `updates.releases`, mounted at `DAEDALUS_RELEASES` by controller.nix): the
+//! engine's tables name no stack outside its catalog.
 use super::{Release, MAX_PAGE};
 use daedalus_queries::release::Numeric;
 use serde::Deserialize;
@@ -11,7 +14,6 @@ enum Format {
     Short,
     Build,
     N8n,
-    Hevy,
     Torrent,
     Date,
     Hermes,
@@ -42,6 +44,13 @@ pub(super) struct Source {
     same_major: bool,
     #[serde(default)]
     format: Format,
+    /// What precedes the x.y.z version in each tag: a box module names its
+    /// own prefix (`tagPrefix`), never a format the engine would have to know.
+    tag_prefix: Option<String>,
+    /// The notes of the pinned container of this name (a box binding's
+    /// `container`); the engine's own say so by the table they are in.
+    #[serde(default)]
+    container: bool,
     pub(super) branch: Option<String>,
     #[serde(default)]
     pub(super) notes_when_unknown: bool,
@@ -77,11 +86,58 @@ const CONTAINERS: &[&str] = &[
 ];
 
 pub(super) fn inventory() -> io::Result<std::collections::BTreeMap<String, Source>> {
-    bindings(CONTAINERS.iter().copied().chain([SERVICES]))
+    inventory_with(declared()?)
 }
 
 pub(super) fn curated() -> io::Result<std::collections::BTreeMap<String, Source>> {
-    bindings(CONTAINERS.iter().copied())
+    curated_with(declared()?)
+}
+
+/// The engine's bindings and the box's (`boxed`, a module.json
+/// `updates.releases` map): an id the two both bind is refused.
+pub(super) fn inventory_with(
+    boxed: Option<&'static str>,
+) -> io::Result<std::collections::BTreeMap<String, Source>> {
+    bindings(CONTAINERS.iter().copied().chain([SERVICES]).chain(boxed))
+}
+
+/// The containers whose notes are curated: the engine's container tables,
+/// and the box's bindings that say `container`.
+fn curated_with(
+    boxed: Option<&'static str>,
+) -> io::Result<std::collections::BTreeMap<String, Source>> {
+    let mut all = bindings(CONTAINERS.iter().copied())?;
+    let mut declared = bindings(boxed.into_iter())?;
+    declared.retain(|_, s| s.container);
+    for (id, source) in declared {
+        if all.insert(id, source).is_some() {
+            return Err(io::Error::other("invalid or duplicate release binding"));
+        }
+    }
+    Ok(all)
+}
+
+/// The box's own bindings, read once from `DAEDALUS_RELEASES`: a store file
+/// of this generation, so it cannot change under the reader. None where the
+/// variable is unset (a test, a checkout).
+fn declared() -> io::Result<Option<&'static str>> {
+    static DOC: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    if let Some(doc) = DOC.get() {
+        return Ok(doc.as_deref());
+    }
+    let read = match std::env::var_os("DAEDALUS_RELEASES") {
+        None => None,
+        Some(path) => {
+            let meta = std::fs::metadata(&path)?;
+            if !meta.is_file() || meta.len() > 1 << 20 {
+                return Err(io::Error::other(
+                    "module release bindings are not a small file",
+                ));
+            }
+            Some(std::fs::read_to_string(path)?)
+        }
+    };
+    Ok(DOC.get_or_init(|| read).as_deref())
 }
 
 fn bindings(
@@ -94,6 +150,9 @@ fn bindings(
             if id.is_empty()
                 || !(valid_repo(&source.repo) || source.repo == GARAGE)
                 || !(1..=MAX_PAGE).contains(&source.page_size())
+                || source.tag_prefix.as_deref().is_some_and(|p| {
+                    p.is_empty() || p.len() > 64 || !p.bytes().all(|b| b.is_ascii_graphic())
+                })
                 || sources.insert(id, source).is_some()
             {
                 return Err(io::Error::other("invalid or duplicate release binding"));
@@ -116,6 +175,8 @@ pub(super) fn lemonade() -> Source {
         repo: "lemonade-sdk/lemonade".into(),
         same_major: false,
         format: Format::Calendar,
+        tag_prefix: None,
+        container: false,
         branch: None,
         notes_when_unknown: false,
         page_size: None,
@@ -148,12 +209,12 @@ impl Source {
             .unwrap_or(if self.repo == GARAGE { 50 } else { MAX_PAGE })
     }
 
-    pub(super) fn rule(&self) -> Numeric<'static> {
+    pub(super) fn rule(&self) -> Numeric<'_> {
         Numeric {
             prefix: match self.format {
+                _ if self.tag_prefix.is_some() => self.tag_prefix.as_deref(),
                 Format::N8n => Some("n8n@"),
                 Format::Torrent => Some("release-"),
-                Format::Hevy => Some("hevy-mcp@"),
                 Format::Date | Format::Hermes | Format::Calendar => Some(""),
                 _ => None,
             },
@@ -211,11 +272,13 @@ impl Source {
     pub(super) fn node_tag<'a>(&self, tag: &'a str) -> Option<&'a str> {
         let bare = |s: &'a str| s.strip_prefix('v').unwrap_or(s);
         let (rest, min, max) = match self.format {
+            _ if self.tag_prefix.is_some() => {
+                (tag.strip_prefix(self.tag_prefix.as_deref()?)?, 3, 3)
+            }
             Format::Standard => (bare(tag), 3, 3),
             Format::Short => (bare(tag), 2, 3),
             Format::Build => (bare(tag), 4, 4),
             Format::N8n => (tag.strip_prefix("n8n@")?, 3, 3),
-            Format::Hevy => (tag.strip_prefix("hevy-mcp@")?, 3, 3),
             Format::Torrent => (tag.strip_prefix("release-")?, 3, 3),
             Format::Date => {
                 let b = tag.as_bytes();
@@ -302,6 +365,7 @@ pub(super) fn manual_binding<'a>(
             && s.branch.as_deref() == branch
             && !s.same_major
             && s.format == Format::Standard
+            && s.tag_prefix.is_none()
             && !s.notes_when_unknown
     });
     // A project bound twice the same way (a service and the container that
@@ -323,13 +387,43 @@ pub(super) fn check_manual(args: &[String]) -> io::Result<()> {
     Ok(())
 }
 
+/// What a box's modules might declare (module.json `updates.releases`).
+#[cfg(test)]
+pub(super) const BOXED: &str = r#"{
+        "connector": {"repo": "Example/connector", "branch": "main"},
+        "bridge-mcp": {"repo": "example/bridge-mcp", "branch": "main"},
+        "log-bridge": {"repo": "python/cpython", "kind": "python", "container": true},
+        "mcp-tool": {"repo": "example/tool", "tagPrefix": "tool@", "container": true}
+    }"#;
+
 #[cfg(test)]
 mod manual_tests {
     use super::*;
 
     #[test]
+    fn box_bindings_join_and_cannot_rebind_the_engine_s() {
+        let all = inventory_with(Some(BOXED)).unwrap();
+        assert_eq!(all.len(), inventory_with(None).unwrap().len() + 4);
+        let curated = curated_with(Some(BOXED)).unwrap();
+        assert!(curated.contains_key("log-bridge") && curated.contains_key("mcp-tool"));
+        assert!(!curated.contains_key("connector"));
+        assert_eq!(all["mcp-tool"].node_tag("tool@1.2.3"), Some("1.2.3"));
+        assert_eq!(all["mcp-tool"].node_tag("v1.2.3"), None);
+        assert_eq!(all["mcp-tool"].rule().prefix, Some("tool@"));
+        for bad in [
+            r#"{"grafana": {"repo": "grafana/grafana"}}"#,
+            r#"{"x": {"repo": "a/b", "tagPrefix": ""}}"#,
+            r#"{"x": {"repo": "a/b", "format": "nope"}}"#,
+            r#"{"x": {"repo": "a/b/c"}}"#,
+        ] {
+            assert!(inventory_with(Some(bad)).is_err(), "{bad}");
+        }
+        assert!(curated_with(Some(r#"{"grafana": {"repo": "a/b", "container": true}}"#)).is_err());
+    }
+
+    #[test]
     fn manual_source_must_match_project_branch_and_policy() {
-        let mut all = inventory().unwrap();
+        let mut all = inventory_with(Some(BOXED)).unwrap();
         for (repo, id) in [
             ("nodejs/node", "node-runtime"),
             ("python/cpython", "cpython"),
@@ -339,12 +433,12 @@ mod manual_tests {
             assert_eq!(manual_binding(&all, repo, None).unwrap(), id);
         }
         assert_eq!(
-            manual_binding(&all, "berriai/litellm-pgvector", Some("main")).unwrap(),
-            "litellm-pgvector"
+            manual_binding(&all, "example/connector", Some("main")).unwrap(),
+            "connector"
         );
         // Our own repos with no releases, and the engine: commits on main.
         for (repo, id) in [
-            ("daedalus-sh/proton-bridge-mcp", "proton-mcp"),
+            ("example/bridge-mcp", "bridge-mcp"),
             ("daedalus-sh/matrix-bridge-mcp", "matrix-mcp"),
             ("daedalus-sh/daedalus", "daedalus-edge"),
         ] {
@@ -358,7 +452,8 @@ mod manual_tests {
         );
         for (repo, branch) in [
             ("nodejs/node", Some("main")),
-            ("BerriAI/litellm-pgvector", None),
+            ("Example/connector", None),
+            ("example/tool", None),
             ("https://github.com/nodejs/node", None),
             ("unknown/repo", None),
             ("nodejs/node/..", None),
@@ -370,7 +465,7 @@ mod manual_tests {
             manual_binding(&all, "python/cpython", None).unwrap(),
             "cpython"
         );
-        assert_eq!(all["lemonade-logs"].kind, Kind::Python);
+        assert_eq!(all["log-bridge"].kind, Kind::Python);
         for (repo, id, kind) in [
             ("postgres/postgres", "postgresql", Kind::Postgres),
             ("pgvector/pgvector", "pgvector", Kind::Tags),

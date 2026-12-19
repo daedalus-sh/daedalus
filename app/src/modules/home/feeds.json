@@ -5,9 +5,6 @@
   "immich-machine-learning": {
     "repo": "immich-app/immich"
   },
-  "wealthfolio": {
-    "repo": "wealthfolio/wealthfolio"
-  },
   "stirling-pdf": {
     "repo": "Stirling-Tools/Stirling-PDF"
   },

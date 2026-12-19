@@ -706,7 +706,8 @@ in
       };
 
       # What switching a module off would take with it, and which ones may
-      # not be switched at all. `structural` is fleet.structuralModules;
+      # not be switched at all. `structural` is fleet.structuralModules and
+      # `why` fleet.structuralWhy, the sentence beside each;
       # `stacks` is the log-stack registry (stack → containers), the one
       # place a multi-container stack names its members — a stack absent
       # from it is its one container of the same name. The page turns a
@@ -716,6 +717,7 @@ in
         schemaVersion = 1;
         data = {
           structural = cfg.structuralModules;
+          why = cfg.structuralWhy;
           stacks = cfg.logStacks;
         };
       };

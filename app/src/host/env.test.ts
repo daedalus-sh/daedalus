@@ -102,6 +102,23 @@ describe('a required variable', () => {
   })
 })
 
+describe('a module’s own version', () => {
+  it('needs no row: a *_VERSION or *_REV reads as bound, anything else unknown reads nothing', () => {
+    const { env, warnings } = envOf({
+      ...REQUIRED,
+      SOME_SIDECAR_VERSION: '1.2.3',
+      SOME_SIDECAR_REV: '',
+      SOME_SIDECAR_TOKEN: 'hunter2',
+    })
+    type Name = Parameters<typeof env.text>[0]
+    expect(env.text('SOME_SIDECAR_VERSION' as Name)).toBe('1.2.3')
+    expect(env.text('SOME_SIDECAR_REV' as Name)).toBeUndefined()
+    expect(env.text('SOME_SIDECAR_TOKEN' as Name)).toBeUndefined()
+    expect(env.text('toString' as Name)).toBeUndefined()
+    expect(warnings).toEqual([])
+  })
+})
+
 describe('an optional variable', () => {
   it('reads as absent when unset or empty, and says nothing', () => {
     const { env, warnings } = envOf(REQUIRED)

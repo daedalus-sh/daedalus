@@ -341,8 +341,19 @@
           assert reader.user == "64004:64004";
           assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_CONTROLLER_IMAGE_LABELS=") feedsEnv;
           assert reader.cmd == [ "--feed-reader" ];
-          assert reader.volumes == [ "/run/daedalus-feeds-ipc:/run/feeds:rw" ];
-          assert builtins.attrNames reader.environment == [ "TZ" ];
+          # The socket directory, and the release bindings the box's modules
+          # declare (a store file, read-only).
+          assert builtins.head reader.volumes == "/run/daedalus-feeds-ipc:/run/feeds:rw";
+          assert builtins.length reader.volumes == 2;
+          assert nixpkgs.lib.hasSuffix "-module-releases.json:/run/releases.json:ro" (
+            builtins.elemAt reader.volumes 1
+          );
+          assert reader.environment.DAEDALUS_RELEASES == "/run/releases.json";
+          assert
+            builtins.attrNames reader.environment == [
+              "DAEDALUS_RELEASES"
+              "TZ"
+            ];
           assert reader.environmentFiles == [ ];
           assert feeds.fleet.networkRuns.daedalus-feeds.attachments == [ ];
           assert builtins.elem "daedalus-feeds" feeds.fleet.logStacks.daedalus;

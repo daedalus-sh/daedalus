@@ -34,8 +34,7 @@ function normal(modules: readonly ModuleManifest[]) {
 const states: Record<string, (id: string) => ModuleState> = {
   'everything on': () => 'on',
   'a shared page half off': (id) => (id === 'seerr' ? 'off' : 'on'),
-  'pages off': (id) =>
-    ['tv', 'seerr', 'seerr-mcp', 'recyclarr', 'scraparr', 'pihole'].includes(id) ? 'off' : 'on',
+  'pages off': (id) => (['tv', 'seerr', 'recyclarr', 'pihole'].includes(id) ? 'off' : 'on'),
   'pages absent': (id) => (['immich', 'stirling-pdf', 'getbased'].includes(id) ? 'absent' : 'on'),
   'a category gone': (id) => (['app-db', 'garage'].includes(id) ? 'absent' : 'on'),
 }
@@ -283,7 +282,28 @@ describe('the modules’ manifests', () => {
       join(engine, 'nix/stacks'),
       priv as string,
     ])
-    expect(own(resolve(all, () => true))).toEqual(legacyTabs(MODULES, () => 'on'))
+    // The manifests name only the engine's own modules (6.6.3, "the engine
+    // names no stack outside its catalog"): every other owner of a page is a
+    // host module that declares it, and the rail takes owners from faces.
+    const host = definitions([priv as string])
+    const declares = (id: string, category: string, page: string) =>
+      host[id]?.pages[page]?.category === category
+    const got = own(resolve(all, () => true)).categories
+    const today = legacyTabs(MODULES, () => 'on').categories
+    const strip = (c: Record<string, ModuleTabs['categories'][string]>) =>
+      Object.fromEntries(
+        Object.entries(c).map(([k, ps]) => [k, ps.map(({ owners: _o, ...p }) => p)]),
+      )
+    expect(strip(got)).toEqual(strip(today))
+    for (const [category, pages] of Object.entries(got)) {
+      for (const p of pages) {
+        const was = today[category]?.find((t) => t.id === p.id)?.owners ?? []
+        expect(p.owners).toEqual(expect.arrayContaining(was))
+        for (const extra of p.owners.filter((o) => !was.includes(o))) {
+          expect(declares(extra, category, p.id), `${category}.${p.id}: ${extra}`).toBe(true)
+        }
+      }
+    }
   })
 
   // 6.6.3: a page with no category row is drawn by its module's own page,

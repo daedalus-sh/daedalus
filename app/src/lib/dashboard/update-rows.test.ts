@@ -197,7 +197,7 @@ describe('manualRows', () => {
 
   it('a commit pin shows the short commit and claims no registry verdict', async () => {
     h.manual = {
-      'litellm-pgvector': pin({
+      'vector-store': pin({
         image: null,
         repo: null,
         tag: null,
@@ -205,11 +205,11 @@ describe('manualRows', () => {
         version: COMMIT,
         upstream: 'example/connector',
         branch: 'main',
-        pinnedIn: { repo: 'config', path: 'stacks/litellm-pgvector/litellm-pgvector.nix' },
+        pinnedIn: { repo: 'config', path: 'stacks/vector-store/vector-store.nix' },
       }),
     }
     // Even a stray probe row under the same id is not this pin's to read.
-    h.freshness = { 'litellm-pgvector': probe({ newerTag: '25-slim' }) }
+    h.freshness = { 'vector-store': probe({ newerTag: '25-slim' }) }
     const [r] = await manualRows()
     expect(r?.running).toEqual({ version: 'b553f84', source: 'pin', revision: 'b553f84' })
     expect(r?.freshness).toBeNull()
@@ -275,9 +275,9 @@ describe('loadUpdateNotes for a manual pin', () => {
 
   it('a branch pin compares its FULL commit on that branch', async () => {
     h.manual = {
-      'litellm-pgvector': pin({ version: COMMIT, upstream: 'example/connector', branch: 'main' }),
+      'vector-store': pin({ version: COMMIT, upstream: 'example/connector', branch: 'main' }),
     }
-    const n = await loadUpdateNotes('litellm-pgvector')
+    const n = await loadUpdateNotes('vector-store')
     expect(h.asked).toEqual([
       { kind: 'commits', repo: 'example/connector', sha: COMMIT, branch: 'main' },
     ])

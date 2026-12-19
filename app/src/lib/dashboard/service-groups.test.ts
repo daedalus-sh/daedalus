@@ -1,15 +1,26 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ICON_FILES, serviceGroups } from './service-groups'
+import { type Facts, ICON_FILES, serviceGroups } from './service-groups'
 
 // The grouping System › Updates draws: a stack is one decision, a bundle stack
-// is not, and a pin that is not a container belongs to what it builds.
+// is not, and a pin that is not a container belongs to what it builds. The
+// ids below are a box's modules as a fixture: what they declare comes in
+// `facts`, as /export/updates.json carries it, never from the engine's tables.
 
 const stacks = {
-  immich: ['immich', 'immich-postgres', 'immich-redis', 'immich-machine-learning'],
-  tv: ['jellyfin', 'radarr', 'sonarr'],
+  album: ['album', 'album-postgres', 'album-redis', 'album-learning'],
+  screens: ['jellyfin', 'radarr', 'sonarr'],
   'app-db': ['pg', 'app-db-exporter'],
+}
+
+const facts: Facts = {
+  album: { label: 'Album', icon: 'icon-album.svg' },
+  tuner: { label: 'Tuner', icon: 'icon-tuner.svg', with: 'screens' },
+  asker: { label: 'Asker', icon: 'icon-asker.svg', with: 'screens' },
+  'pantry-mcp': { label: 'Pantry MCP', icon: 'icon-grocy.svg', with: 'grocy' },
+  'notes-mcp': { label: 'Notes MCP', icon: 'icon-grocy.svg' },
+  lab: { label: 'lab results', icon: 'icon-lab.svg' },
 }
 
 describe('serviceGroups', () => {
@@ -39,41 +50,73 @@ describe('serviceGroups', () => {
   })
 
   it('folds a stack into one group and leaves a lone container its own', () => {
-    const g = serviceGroups(stacks, [
-      { kind: 'container', container: 'immich' },
-      { kind: 'container', container: 'immich-redis' },
-      { kind: 'container', container: 'traefik' },
-    ])
+    const g = serviceGroups(
+      stacks,
+      [
+        { kind: 'container', container: 'album' },
+        { kind: 'container', container: 'album-redis' },
+        { kind: 'container', container: 'traefik' },
+      ],
+      facts,
+    )
     expect(g.map((x) => [x.id, x.members])).toEqual([
-      ['immich', ['c:immich', 'c:immich-redis']],
+      ['album', ['c:album', 'c:album-redis']],
       ['traefik', ['c:traefik']],
     ])
-    expect(g[0]?.icon).toBe('/icon-immich.svg')
+    expect(g[0]?.icon).toBe('/icon-album.svg')
+    expect(g[0]?.label).toBe('Album')
   })
 
-  it('keeps the TV stack whole and folds the *arr helpers into it', () => {
-    const g = serviceGroups(stacks, [
-      { kind: 'container', container: 'jellyfin' },
-      { kind: 'container', container: 'radarr' },
-      { kind: 'container', container: 'recyclarr' },
-      { kind: 'container', container: 'seerr' },
-      { kind: 'container', container: 'mcp-grocy' },
-      { kind: 'container', container: 'grocy' },
-    ])
+  it('keeps the TV stack whole and folds the modules that declare it into it', () => {
+    const g = serviceGroups(
+      stacks,
+      [
+        { kind: 'container', container: 'jellyfin' },
+        { kind: 'container', container: 'radarr' },
+        { kind: 'container', container: 'tuner' },
+        { kind: 'container', container: 'asker' },
+        { kind: 'container', container: 'mcp-grocy' },
+        { kind: 'container', container: 'grocy' },
+      ],
+      facts,
+    )
     expect(g.map((x) => [x.id, x.members])).toEqual([
-      ['tv', ['c:jellyfin', 'c:radarr', 'c:recyclarr', 'c:seerr']],
+      ['screens', ['c:jellyfin', 'c:radarr', 'c:tuner', 'c:asker']],
       ['mcp-grocy', ['c:mcp-grocy']],
       ['grocy', ['c:grocy']],
     ])
     expect(g[0]?.icon).toBe('/icon-jellyfin.svg')
   })
 
-  it('folds a sidecar stack into the service it serves', () => {
-    const g = serviceGroups({ 'grocy-mcp': ['mcp-grocy'] }, [
-      { kind: 'container', container: 'mcp-grocy' },
-      { kind: 'container', container: 'grocy' },
-    ])
+  it('folds a sidecar stack into the service its module names', () => {
+    const g = serviceGroups(
+      { 'pantry-mcp': ['mcp-grocy'] },
+      [
+        { kind: 'container', container: 'mcp-grocy' },
+        { kind: 'container', container: 'grocy' },
+      ],
+      facts,
+    )
     expect(g.map((x) => [x.id, x.members])).toEqual([['grocy', ['c:mcp-grocy', 'c:grocy']]])
+  })
+
+  it('titles and draws a module that folds nowhere by its own name and mark', () => {
+    const g = serviceGroups(
+      { 'notes-mcp': ['mcp-notes'] },
+      [{ kind: 'container', container: 'mcp-notes' }],
+      facts,
+    )
+    expect(g).toEqual([
+      { id: 'notes-mcp', label: 'Notes MCP', icon: '/icon-grocy.svg', members: ['c:mcp-notes'] },
+    ])
+  })
+
+  it('keeps the engine’s own title where it has one', () => {
+    const g = serviceGroups(stacks, [{ kind: 'container', container: 'pg' }], {
+      'app-db': { label: 'App database', icon: 'icon-x.svg' },
+    })
+    expect(g[0]?.label).toBe('Postgres')
+    expect(g[0]?.icon).toBe('/icon-postgres.svg')
   })
 
   it('files a manual pin under the service it builds, and the engine’s under daedalus', () => {
@@ -96,12 +139,17 @@ describe('serviceGroups', () => {
   })
 
   it('keeps a container and a manual pin of the same name apart', () => {
-    const g = serviceGroups({}, [
-      { kind: 'container', container: 'getbased' },
-      { kind: 'manual', container: 'getbased', containers: ['getbased'], engine: false },
-    ])
+    const g = serviceGroups(
+      {},
+      [
+        { kind: 'container', container: 'lab' },
+        { kind: 'manual', container: 'lab', containers: ['lab'], engine: false },
+      ],
+      facts,
+    )
     expect(g).toHaveLength(1)
-    expect(g[0]?.members).toEqual(['c:getbased', 'm:getbased'])
+    expect(g[0]?.members).toEqual(['c:lab', 'm:lab'])
+    expect(g[0]?.label).toBe('lab results')
   })
 
   it('draws a monogram (null) for a service with no icon', () => {

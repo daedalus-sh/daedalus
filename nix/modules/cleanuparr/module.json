@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "cleanuparr",
+  "kind": "app",
+  "name": "Cleanuparr",
+  "icon": "icon-cleanuparr.png",
+  "needs": {
+    "tv": {
+      "module": "tv",
+      "version": 1,
+      "missing": "block",
+      "reason": "Cleanuparr uses TV and films."
+    }
+  },
+  "components": {"cleanuparr": {"pin": "cleanuparr"}},
+  "runs": {
+    "cleanuparr": {
+      "component": "cleanuparr",
+      "mounts": ["config"],
+      "environment": {"PORT": "11011", "PUID": "1000", "PGID": "1000"}
+    }
+  },
+  "resources": {"config": {"target": "/config", "state": "tv/cleanuparr"}},
+  "native": {
+    "requires": {"identity": "Isolated bridge and application OIDC callbacks"},
+    "state": ["tv/cleanuparr"],
+    "databases": [],
+    "slots": [],
+    "registrations": ["cleanuparr-app"],
+    "units": [],
+    "timers": [],
+    "routes": {
+      "cleanuparr": {
+        "run": "cleanuparr",
+        "probe": "/health",
+        "auth": "none",
+        "port": 11011,
+        "reach": "home"
+      }
+    },
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "cleanup": {"category": "media", "order": 70, "probes": ["cleanuparr"]}
+  }}
+}

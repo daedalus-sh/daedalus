@@ -1,6 +1,5 @@
 import { hash as fingerprint } from 'node:crypto'
 import type { Ctx, Gateway } from '../../../core/ctx'
-import { feedCommits } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
   EMPTY_COMMITS,
@@ -9,7 +8,6 @@ import {
   versionGap,
 } from '../../../lib/dashboard/github'
 import { type ImageFreshness, imageFreshness } from '../../../lib/dashboard/images'
-import serviceFeeds from '../../../lib/feeds.json'
 import { localDay } from '../../../lib/format'
 import { getJson } from '../../../lib/http'
 import { DAYS } from './shared'
@@ -309,7 +307,7 @@ export async function loadLitellm(
     ]
       .map(([name, calls]) => ({ name, calls }))
       .sort((a, b) => b.calls - a.calls),
-    neighbours: await loadNeighbours(ctx),
+    neighbours: loadNeighbours(),
   }
 }
 
@@ -341,42 +339,24 @@ function notConfigured(url: string): LitellmData {
 }
 
 /**
- * The two containers the gateway dials that no other page fronts, and whether
- * each is behind.
+ * The container the gateway dials that no other page fronts, and whether it is
+ * behind. (The pgvector connector, when the box runs one, is its module's own
+ * section of this tab.)
  *
- * Neither has a tab of its own, and every image on this box is pinned (oci-
- * containers runs `--pull missing`), so without this they could drift a year
+ * It has no tab of its own, and every image on this box is pinned (oci-
+ * containers runs `--pull missing`), so without this it could drift a year
  * behind with nothing on the dashboard saying so. (The MCP servers the gateway
  * proxies for health and the pantry are on Health's tabs, not here.)
  *
- * Each reads its version from wherever that version actually exists, which is
- * a different place per project:
- *
- *   searxng            no releases, no tags, a rolling build — and it prints
- *                      `SearXNG 2026.7.30-afdfd8161` in its startup banner,
- *                      whose suffix is the commit. Read back out of Loki.
- *   litellm-pgvector   no published image at all — the flake pins a source
- *                      COMMIT and builds it, so commits-since is the only
- *                      question that has an answer.
+ * Its version is read from where it actually exists: SearXNG has no releases,
+ * no tags, a rolling build, and it prints `SearXNG 2026.7.30-afdfd8161` in its
+ * startup banner, whose suffix is the commit. Read back out of Loki.
  */
-// pgvector's commits since its build are the controller's feed reader's at
-// `rust` (`ai.gateway.feeds`, lib/dashboard/feed-gap.ts); SearXNG's banner and
-// the commits since it are its log and feed readers' (`ai.gateway.searxng.loki`).
-const FEEDS = 'ai.gateway.feeds'
-
-async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
-  const pgvectorRev = ctx.env('PGVECTOR_REV') || null
+function loadNeighbours(): Neighbour[] {
   // SearXNG's version is its startup banner, `SearXNG 2026.7.30-afdfd8161`,
   // read out of Loki by the controller, which also counts the commits since
   // the suffix (`ai.gateway.searxng.loki`): both stay as a failed read leaves
   // them until it fills them.
-  const pgvectorBuild = await feedCommits(
-    FEEDS,
-    serviceFeeds['litellm-pgvector'].repo,
-    pgvectorRev,
-    serviceFeeds['litellm-pgvector'].branch,
-  )
-
   return [
     {
       container: 'searxng',
@@ -387,16 +367,6 @@ async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
       version: null,
       gap: null,
       build: EMPTY_COMMITS,
-    },
-    {
-      container: 'litellm-pgvector',
-      label: 'pgvector connector',
-      role: 'the RAG store behind /vector_store',
-      note: 'Fronts pgvector in the shared pg cluster for LiteLLM’s vector-store API. Ingest failures land here rather than in the gateway’s log, which only sees the connector’s answer.',
-      repo: serviceFeeds['litellm-pgvector'].repo,
-      version: pgvectorRev,
-      gap: null,
-      build: pgvectorBuild,
     },
   ]
 }

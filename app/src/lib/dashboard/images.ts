@@ -322,7 +322,7 @@ const cachedFreshness = swrValue({ ttlMs: TTL_MS, retryMs: TTL_MS }, async () =>
  * the row keeps asserting it for up to a day.
  *
  * The symptom is not subtle and it is not theoretical: a freshly-updated
- * wealthfolio rendered as `3.6.3 → 3.6.3, newer tag`, offering to move a pin
+ * finance tracker rendered as `3.6.3 → 3.6.3, newer tag`, offering to move a pin
  * to the version it had just been moved to. Both halves were the same mistake
  * — a probe answer trusted past the event that spent it.
  *

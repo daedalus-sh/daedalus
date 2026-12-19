@@ -10,16 +10,17 @@
 // The same three things, in the same place: what version is running and what
 // is between it and current, what the service itself says is wrong, and its
 // log — with the logs of any container that has nowhere else to be read folded
-// underneath. flaresolverr, subgen and scraparr are on this page for exactly
-// that reason: each is a plausible answer to "it failed and its own log blamed
-// its upstream", none has an API this box can reach, and so none has a page.
+// underneath. flaresolverr and subgen are on this page for exactly that
+// reason: each is a plausible answer to "it failed and its own log blamed its
+// upstream", none has an API this box can reach, and so none has a page. (An
+// exporter brings its own section, beside the service it reads.)
 //
 // ── where a number comes from ─────────────────────────────────────────────
 //
 // The service's own API, wherever it will answer. Prometheus is used only for
 // what no API can say — the library disks, the VPN's state — and Loki only for
 // the services that publish no numbers at all (Recyclarr, Janitorr, and
-// Cleanuparr's counts). Not scraparr's prometheus copy of the *arrs, because
+// Cleanuparr's counts). Not an exporter's prometheus copy of the *arrs, because
 // these panels are read WHILE something is wrong: its queue depth is up to a
 // minute old, which is a minute of watching a stalled import that already
 // cleared.

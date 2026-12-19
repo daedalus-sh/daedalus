@@ -397,6 +397,9 @@ let
       "updates.nixos_release"
     ];
   feedsDir = "/run/daedalus-feeds-ipc";
+  moduleReleases = pkgs.writeText "module-releases.json" (
+    builtins.toJSON (config.fleet.export.domains.updates.data.releases or { })
+  );
   # The reader's GitHub grant (host/feeds-grant.sh): read-only, one public
   # repository, its own directory, mounted into daedalus-feeds alone. Only
   # where the App's key is on the box; elsewhere the reader is anonymous.
@@ -1301,8 +1304,13 @@ in
           cmd = [ "--feed-reader" ];
           inherit (feedsUser) user;
           networkVariant = "ordinary";
+          # The bindings the box's modules declare beside themselves (module.json
+          # `updates.releases`), read beside the engine's own compiled tables:
+          # a fact of this generation, so a store file.
+          environment.DAEDALUS_RELEASES = "/run/releases.json";
           volumes = [
             "${feedsDir}:/run/feeds:rw"
+            "${moduleReleases}:/run/releases.json:ro"
           ]
           ++ lib.optional feedGrant "${feedGrantDir}:/run/grant:ro";
           extraOptions = edgeOptions "--check-feeds";

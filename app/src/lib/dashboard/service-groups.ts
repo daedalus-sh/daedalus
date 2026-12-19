@@ -11,7 +11,11 @@
 // a new stack groups itself — and corrected where a set spans stacks:
 //
 //   - FOLD names a stack that rides another: the *arr helpers into the TV
-//     stack, an MCP sidecar or a vector store into the service it serves.
+//     stack. A module may name it itself instead (its manifest's
+//     `updates.with`: an MCP sidecar or a vector store into the service it
+//     serves), and its group is then titled and drawn by its own `name` and
+//     `icon` (`/export/updates.json`'s `groups`) where the tables below are
+//     silent.
 //   - a pin that is not a container (fleet.manualPins: a local build's base, a
 //     build tool) belongs to the service it builds, found through the
 //     containers it names; the engine's own pins name the control plane.
@@ -26,16 +30,7 @@ const FOLD: Record<string, string> = {
   recyclarr: 'tv',
   cleanuparr: 'tv',
   janitorr: 'tv',
-  scraparr: 'tv',
   // Sidecars of one service.
-  'grocy-mcp': 'grocy',
-  'grafana-mcp': 'monitoring',
-  'app-db-mcp': 'app-db',
-  'calibre-web-mcp': 'calibre-web',
-  'shelfmark-mcp': 'shelfmark',
-  'ryot-mcp': 'ryot',
-  'seerr-mcp': 'tv',
-  'litellm-pgvector': 'litellm',
   // The control plane's own container is the engine.
   'app-daedalus': 'daedalus',
 }
@@ -45,22 +40,17 @@ const LABELS: Record<string, string> = {
   avahi: 'Avahi',
   tv: 'TV & *arrs',
   'app-db': 'Postgres',
-  'argus-vpn': 'Argus VPN',
   'calibre-web': 'Calibre-Web',
   daedalus: 'Daedalus',
   'daedalus-enrollment': 'Enrollment helpers',
   garage: 'Garage',
   downloads: 'VPN & downloads',
   getbased: 'getbased',
-  'grocy-mcp': 'Grocy MCP',
   'hermes-agent': 'Hermes Agent',
-  'hevy-mcp': 'Hevy MCP',
   'home-assistant': 'Home Assistant',
   intercept: 'Intercept proxy',
   'intel-gpu-exporter': 'Intel GPU exporter',
-  'lemonade-logs': 'Lemonade logs',
   litellm: 'LiteLLM',
-  'litellm-pgvector': 'LiteLLM pgvector',
   logging: 'Logging',
   metube: 'MeTube',
   myspeed: 'MySpeed',
@@ -74,7 +64,6 @@ const LABELS: Record<string, string> = {
   'stirling-pdf': 'Stirling-PDF',
   t3code: 'T3 Code',
   'wg-easy': 'WireGuard',
-  'yazio-mcp': 'Yazio MCP',
 }
 
 /**
@@ -134,7 +123,6 @@ export const ICON_FILES: Record<string, string> = {
   t3code: '/icon-t3code.svg',
   traefik: '/icon-traefik.svg',
   verdaccio: '/icon-verdaccio.png',
-  wealthfolio: '/icon-wealthfolio.png',
   wireguard: '/icon-wireguard.svg',
   yazio: '/icon-yazio.png',
   zot: '/icon-zot.png',
@@ -144,19 +132,14 @@ export const ICON_FILES: Record<string, string> = {
 const ICON_ALIAS: Record<string, string> = {
   tv: 'jellyfin',
   'app-db': 'postgres',
-  'argus-vpn': 'gluetun',
   cloudflared: 'cloudflare',
   downloads: 'gluetun',
-  'grocy-mcp': 'grocy',
-  'hevy-mcp': 'hevy',
   intercept: 'mitmproxy',
-  'lemonade-logs': 'lemonade',
   logging: 'loki',
   monitoring: 'grafana',
   'proton-bridge': 'proton-mail',
   registry: 'zot',
   'wg-easy': 'wireguard',
-  'yazio-mcp': 'yazio',
 }
 
 export type ServiceGroup = {
@@ -184,16 +167,33 @@ function titleCase(id: string): string {
     .join(' ')
 }
 
-export function groupLabel(id: string): string {
-  return LABELS[id] ?? titleCase(id)
+/** What a module declares about its group (nix/lib/manifest/selection.nix). */
+export type GroupFacts = { label: string; icon: string; with?: string | undefined }
+
+/** Module id → its declared group facts (`/export/updates.json`'s `groups`). */
+export type Facts = Readonly<Record<string, GroupFacts>>
+
+export function groupLabel(id: string, facts: Facts = {}): string {
+  return LABELS[id] ?? facts[id]?.label ?? titleCase(id)
 }
 
-export function groupIcon(id: string, members: readonly string[] = []): string | null {
-  const own = ICON_FILES[ICON_ALIAS[id] ?? id]
+/** The engine's own icon first, then the module's declared mark (a file under public/). */
+function iconOf(name: string, facts: Facts): string | undefined {
+  const own = ICON_FILES[ICON_ALIAS[name] ?? name]
+  if (own !== undefined) return own
+  const declared = facts[name]?.icon
+  return declared === undefined ? undefined : `/${declared}`
+}
+
+export function groupIcon(
+  id: string,
+  members: readonly string[] = [],
+  facts: Facts = {},
+): string | null {
+  const own = iconOf(id, facts)
   if (own !== undefined) return own
   for (const m of members) {
-    const name = m.slice(2)
-    const hit = ICON_FILES[ICON_ALIAS[name] ?? name]
+    const hit = iconOf(m.slice(2), facts)
     if (hit !== undefined) return hit
   }
   return null
@@ -206,6 +206,7 @@ export function groupIcon(id: string, members: readonly string[] = []): string |
 export function serviceGroups(
   stacks: Record<string, readonly string[]>,
   rows: readonly GroupableRow[],
+  facts: Facts = {},
 ): ServiceGroup[] {
   const owner = new Map<string, string>()
   for (const [stack, members] of Object.entries(stacks)) {
@@ -213,7 +214,7 @@ export function serviceGroups(
   }
   const keyOf = (container: string): string => {
     const k = owner.get(container) ?? container
-    return FOLD[k] ?? k
+    return FOLD[k] ?? facts[k]?.with ?? k
   }
 
   const groups = new Map<string, string[]>()
@@ -232,8 +233,8 @@ export function serviceGroups(
 
   return [...groups].map(([id, members]) => ({
     id,
-    label: groupLabel(id),
-    icon: groupIcon(id, members),
+    label: groupLabel(id, facts),
+    icon: groupIcon(id, members, facts),
     members,
   }))
 }

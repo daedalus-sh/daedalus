@@ -40,7 +40,8 @@
     "native": "native",
     "scrape": "scrape",
     "reads": "map:read",
-    "actions": "map:action"
+    "actions": "map:action",
+    "updates": "updates"
   },
   "records": {
     "setting": {"type": "string", "scope": "string", "label": "string", "default": "value", "min": "integer", "max": "integer", "choices": "list", "target": "string"},
@@ -53,6 +54,8 @@
     "faces": {"pages": "map:page"},
     "page": {"category": "id", "order": "integer", "probes": "list", "join": "boolean", "view": "id", "label": "string", "divider": "boolean"},
     "action": {"label": "string", "verb": "id", "confirm": "string"},
+    "updates": {"with": "id", "label": "string", "icon": "string", "releases": "map:release"},
+    "release": {"repo": "string", "tagPrefix": "string", "container": "boolean", "sameMajor": "boolean", "notesWhenUnknown": "boolean", "branch": "string", "kind": "string", "pageSize": "integer"},
     "secret": {"source": "string", "required": "boolean", "readers": "list", "delivery": "string", "owner": "id"},
     "scrape": {"path": "string", "interval": "string"},
     "native": {"requires": "map:string", "state": "list", "databases": "list", "slots": "list", "registrations": "list", "units": "list", "timers": "list", "routes": "map:route", "listeners": "map:listener"},
@@ -76,7 +79,8 @@
     "scrape": ["path", "interval"],
     "read": ["operation", "binding", "path", "fields"],
     "page": ["category"],
-    "action": ["label", "verb", "confirm"]
+    "action": ["label", "verb", "confirm"],
+    "release": ["repo"]
   },
   "effects": ["build", "credentials", "database", "devices", "gateway", "hostNetwork", "jobs", "namespace", "session", "storage", "game", "identity"]
 }

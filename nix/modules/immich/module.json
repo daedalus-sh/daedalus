@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "immich",
+  "kind": "app",
+  "name": "Immich",
+  "icon": "icon-immich.svg",
+  "components": {
+    "immich": {"pin": "immich"},
+    "immich-machine-learning": {"pin": "immich-machine-learning"},
+    "immich-postgres": {"pin": "immich-postgres"},
+    "immich-redis": {"pin": "immich-redis"}
+  },
+  "runs": {
+    "immich": {
+      "component": "immich",
+      "mounts": ["immich-data", "immich-etc-localtime"],
+      "environment": {"DB_DATABASE_NAME": "immich", "IMMICH_TELEMETRY_INCLUDE": "all"},
+      "dependsOn": ["immich-postgres", "immich-redis", "immich-machine-learning"]
+    },
+    "immich-machine-learning": {
+      "component": "immich-machine-learning",
+      "mounts": ["immich-machine-learning-cache"],
+      "environment": {}
+    },
+    "immich-postgres": {
+      "component": "immich-postgres",
+      "mounts": ["immich-postgres-var-lib-postgresql-data"],
+      "environment": {"POSTGRES_DB": "immich", "POSTGRES_INITDB_ARGS": "--data-checksums"}
+    },
+    "immich-redis": {"component": "immich-redis", "mounts": [], "environment": {}}
+  },
+  "resources": {
+    "immich-data": {"target": "/data", "data": "photos"},
+    "immich-etc-localtime": {"target": "/etc/localtime", "mode": "ro", "native": "host"},
+    "immich-machine-learning-cache": {"target": "/cache", "state": "immich/model-cache"},
+    "immich-postgres-var-lib-postgresql-data": {"target": "/var/lib/postgresql/data", "state": "immich/postgres19"}
+  },
+  "native": {
+    "requires": {
+      "storage": "Dedicated vector database, media library and model cache",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": ["immich/model-cache", "immich/postgres19"],
+    "databases": [],
+    "slots": ["immich-env"],
+    "registrations": [],
+    "units": [],
+    "timers": [],
+    "routes": {
+      "immich": {"run": "immich", "probe": "default", "auth": "none", "port": 2283, "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "statistics": {"operation": "home.photos.immich.v1", "binding": "web:immich", "path": "/api/server/statistics", "slot": "IMMICH_API_KEY", "fields": ["photos", "videos", "usageBytes", "usagePhotos", "usageVideos", "users"]},
+    "version": {"operation": "home.photos.immich.v1", "binding": "web:immich", "path": "/api/server/version", "slot": "IMMICH_API_KEY", "fields": ["version"]}
+  },
+  "faces": {"pages": {
+    "photos": {"category": "home", "order": 20, "probes": ["immich"]}
+  }}
+}

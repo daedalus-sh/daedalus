@@ -4,11 +4,13 @@ import { ARR_TAG, CALENDAR_TAG, TWO_OR_THREE } from './release-tags'
 
 type Feed = {
   repo: string
-  format?: string
-  sameMajor?: boolean
-  notesWhenUnknown?: boolean
-  branch?: string
-  kind?: string
+  format?: string | undefined
+  /** What precedes the x.y.z version in each tag: a module's own feed names its prefix, not a format. */
+  tagPrefix?: string | undefined
+  sameMajor?: boolean | undefined
+  notesWhenUnknown?: boolean | undefined
+  branch?: string | undefined
+  kind?: string | undefined
 }
 
 function kindOf(kind: string | undefined): ReleaseKind | undefined {
@@ -26,8 +28,6 @@ function options(format: string | undefined): GapOptions {
       return { tag: ARR_TAG }
     case 'n8n':
       return { tag: /^n8n@(\d+\.\d+\.\d+)$/ }
-    case 'hevy':
-      return { tag: /^hevy-mcp@(\d+\.\d+\.\d+)$/ }
     case 'torrent':
       return { tag: /^release-(\d+\.\d+\.\d+)$/ }
     case 'date':
@@ -39,6 +39,12 @@ function options(format: string | undefined): GapOptions {
   }
 }
 
+/** A tag that is a prefix, then the version: `<prefix>x.y.z`. */
+function prefixed(prefix: string): GapOptions {
+  const literal = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return { tag: new RegExp(`^${literal}(\\d+\\.\\d+\\.\\d+)$`) }
+}
+
 // Only the existing reader's options cross this boundary. Request limits
 // for the Rust transport are independent of version parsing.
 export function releaseSources<T extends Record<string, Feed>>(
@@ -46,7 +52,7 @@ export function releaseSources<T extends Record<string, Feed>>(
 ): Record<keyof T, ReleaseSource> {
   return Object.fromEntries(
     Object.entries(feeds).map(([id, feed]) => {
-      const opts = options(feed.format)
+      const opts = feed.tagPrefix === undefined ? options(feed.format) : prefixed(feed.tagPrefix)
       if (feed.sameMajor) opts.sameMajor = true
       if (feed.notesWhenUnknown) opts.notesWhenUnknown = true
       const kind = kindOf(feed.kind)

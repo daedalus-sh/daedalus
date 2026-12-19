@@ -1,0 +1,10 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recorder-pool"
+version = "1.0.0"
+
+[project.entry-points."sqlalchemy.plugins"]
+recorder_pool = "recorder_pool:RecorderPool"

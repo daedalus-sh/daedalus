@@ -27,7 +27,6 @@ import {
   WRAP_PHONE,
 } from '../shared'
 import type { Wanted } from './shared'
-import { WANTED_NEIGHBOURS } from './shared'
 
 /* What is coming: a title with its episode under it, and a date on the right.
    The date is in full ink because it is the reading; one already on disk
@@ -115,11 +114,7 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
 
         <Changelog gap={d.gap} span={12} />
 
-        <LogBoard
-          source={{ container: d.app }}
-          title={`${copy.name} logs`}
-          neighbours={WANTED_NEIGHBOURS}
-        />
+        <LogBoard source={{ container: d.app }} title={`${copy.name} logs`} />
       </BoardGrid>
     </>
   )

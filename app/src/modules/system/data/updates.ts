@@ -4,6 +4,7 @@ import { readQueue } from '../../../core/update-queue'
 import { type EngineLock, repoFacts } from '../../../host/contract/domains/repo'
 import { type NixosFacts, siteIdentity } from '../../../host/contract/domains/site'
 import { readCommittedSite } from '../../../host/contract/domains/site-doc'
+import { updateGroups } from '../../../host/contract/domains/updates'
 import { type EngineUpdateStatus, readEngineUpdateStatus } from '../../../host/engine-update'
 import { type ImageUpdateStatus, readImageUpdateStatus } from '../../../host/image-update'
 import { readWorkspaces, type Workspace, workspaceFor } from '../../../host/workspaces'
@@ -29,7 +30,7 @@ export {
 // file a bump edits and, for a base the configuration pins, the button.
 //
 // Dozens of containers — the exporters, the redis and postgres sidecars — have
-// no tab and never will: nobody opens scraparr, and a Board about
+// no tab and never will: nobody opens a metrics exporter, and a Board about
 // node-exporter would say nothing a person wants. What they DO have is a pin
 // that ages exactly like Jellyfin's, and this is where that fact appears.
 //
@@ -144,7 +145,7 @@ async function loadEngine(ctx: Ctx): Promise<EngineFacts> {
 }
 
 export async function loadUpdates(ctx: Ctx): Promise<UpdatesData> {
-  const [rows, manual, status, engine, site, stacks, queue] = await Promise.all([
+  const [rows, manual, status, engine, site, stacks, queue, facts] = await Promise.all([
     updateRows(),
     manualRows(),
     readImageUpdateStatus(ctx),
@@ -152,6 +153,7 @@ export async function loadUpdates(ctx: Ctx): Promise<UpdatesData> {
     siteIdentity(),
     logStacks(ctx),
     readQueue(ctx),
+    updateGroups(),
   ])
 
   const checked = [...rows, ...manual]
@@ -161,15 +163,19 @@ export async function loadUpdates(ctx: Ctx): Promise<UpdatesData> {
   return {
     rows,
     manual,
-    groups: serviceGroups(stacks, [
-      ...rows.map((r) => ({ kind: 'container' as const, container: r.container })),
-      ...manual.map((r) => ({
-        kind: 'manual' as const,
-        container: r.container,
-        containers: r.containers,
-        engine: r.pinnedIn.repo === 'engine',
-      })),
-    ]),
+    groups: serviceGroups(
+      stacks,
+      [
+        ...rows.map((r) => ({ kind: 'container' as const, container: r.container })),
+        ...manual.map((r) => ({
+          kind: 'manual' as const,
+          container: r.container,
+          containers: r.containers,
+          engine: r.pinnedIn.repo === 'engine',
+        })),
+      ],
+      facts,
+    ),
     behind: rows.filter((r) => r.verdict === 'tag-moved' || r.verdict === 'newer-tag').length,
     checkedAt: checked.length === 0 ? null : (checked.sort().at(-1) ?? null),
     probeMissing: checked.length === 0,

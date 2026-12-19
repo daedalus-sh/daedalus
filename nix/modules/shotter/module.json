@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "shotter",
+  "kind": "app",
+  "name": "Shotter",
+  "icon": "icon-shotter.svg",
+  "native": {
+    "requires": {
+      "jobs": "Run scheduled services under systemd",
+      "build": "Build local images from locked inputs"
+    },
+    "state": ["shotter"],
+    "databases": [],
+    "slots": [],
+    "registrations": [],
+    "units": [
+      "shot-board-pages",
+      "shot-check@",
+      "shot-deploy@",
+      "shotter-image",
+      "shotter-prune",
+      "shotter-reader-token"
+    ],
+    "timers": ["shotter-prune", "shot-board-pages"],
+    "routes": {},
+    "listeners": {}
+  }
+}

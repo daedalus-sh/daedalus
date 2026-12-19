@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "ryot",
+  "kind": "app",
+  "name": "Ryot",
+  "icon": "icon-ryot.png",
+  "components": {"ryot": {"pin": "ryot"}},
+  "runs": {
+    "ryot": {
+      "component": "ryot",
+      "mounts": ["etc-intercept"],
+      "environment": {
+        "SERVER_OIDC_CLIENT_ID": "ryot-app",
+        "FRONTEND_OIDC_BUTTON_LABEL": "Sign in with Pocket ID",
+        "DISABLE_TELEMETRY": "true"
+      }
+    }
+  },
+  "resources": {"etc-intercept": {"target": "/etc/intercept", "mode": "ro", "native": "runtime"}},
+  "native": {
+    "requires": {
+      "gateway": "Preserve existing outbound integration and synchronization tasks",
+      "database": "Bind the declared databases to the shared cluster",
+      "jobs": "Run scheduled services under systemd",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": [],
+    "databases": ["ryot"],
+    "slots": ["ryot-env"],
+    "registrations": ["ryot", "ryot-app"],
+    "units": [
+      "ryot-admin-token",
+      "ryot-hardcover-token",
+      "ryot-smtp-env"
+    ],
+    "timers": [],
+    "routes": {
+      "ryot": {"run": "ryot", "probe": "/health", "auth": "oidc", "port": 8000, "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "ryot": {"category": "media", "order": 30, "probes": ["ryot"]}
+  }}
+}

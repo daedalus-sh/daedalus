@@ -53,14 +53,14 @@ export const manifest = {
       label: 'Calibre',
       probe: 'calibre-web',
       boardSpans: [12, 12, 12],
-      nix: ['calibre-web', 'calibre-web-mcp'],
+      nix: 'calibre-web',
     },
     {
       id: 'ryot',
       label: 'Ryot',
       probe: 'ryot',
       boardSpans: [12, 12, 12],
-      nix: ['ryot', 'ryot-mcp'],
+      nix: 'ryot',
     },
     // Past the rule: everything that fills the two libraries above.
     {
@@ -69,7 +69,7 @@ export const manifest = {
       probes: ['seerr', 'sonarr', 'radarr', 'bazarr'],
       boardSpans: [12, 6, 6, 12],
       dividerBefore: true,
-      nix: ['tv', 'seerr', 'seerr-mcp', 'recyclarr', 'scraparr'],
+      nix: ['tv', 'seerr', 'recyclarr'],
     },
     {
       id: 'indexer',
@@ -83,7 +83,7 @@ export const manifest = {
       label: 'Downloaders',
       probes: ['qbittorrent', 'nzbget', 'metube', 'shelfmark'],
       boardSpans: [8, 4, 12, 4, 8],
-      nix: ['tv', 'metube', 'shelfmark', 'shelfmark-mcp', 'downloads'],
+      nix: ['tv', 'metube', 'shelfmark', 'downloads'],
     },
     // Only Cleanuparr answers HTTP; Janitorr is a timer with nothing to
     // probe, and carries its health inside on the switch instead.

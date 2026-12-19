@@ -1,7 +1,10 @@
 //! The release feeds a module tab shows beside its services (wave 6.2.3):
 //! each service's `versionGap`, and for an image that follows a branch its
 //! `commitsSince`, asked of the feed reader (`DAEDALUS_FEED_SOCKET`) by the
-//! binding its module's `feeds.json` names.
+//! binding its module's `feeds.json` names. A tab drawn by a module outside
+//! the catalog names its own binding and upstream in its data (`Named`,
+//! `CommitsOf`), from its module.json `updates.releases`: the engine names no
+//! stack of the box.
 //!
 //! The app still reads what runs (an image pin, a reported version) and,
 //! while the controller names the input,
@@ -36,9 +39,14 @@ pub(super) enum Read {
     /// pointer names: a gap whose `installed` is the release's own name for
     /// it, not what runs (Hermes Agent's `byName`).
     GapOf(&'static str, &'static str),
-    /// `commitsSince(repo, sha, branch)`, at the commit the gap's `running`
+    /// `versionGap` of the binding the string at the pointer names (a box
+    /// module's own, from its module.json), at the version the gap's
+    /// `installed` names.
+    Named(&'static str),
+    /// `commitsSince(repo, sha, branch)` of the upstream and branch the
+    /// strings at the two pointers name, at the commit the gap's `running`
     /// names: a registered upstream that follows a branch.
-    Commits(&'static str, &'static str),
+    CommitsOf(&'static str, &'static str),
 }
 
 pub(super) struct Item {
@@ -89,7 +97,7 @@ input!(DNS, "network.dns.feeds", "network", "dns", "DNS_FEEDS", [
 ]);
 input!(RYOT, "media.ryot.feeds", "media", "ryot", "RYOT_FEEDS", [
     Gap("ryot") at "/gap",
-    Gap("mcp-ryot") at "/mcp/gap",
+    Named("/mcp/feed") at "/mcp/gap",
 ]);
 input!(INDEXER, "media.indexer.feeds", "media", "indexer", "INDEXER_FEEDS", [
     Gap("prowlarr") at "/gap",
@@ -107,23 +115,23 @@ input!(DOWNLOADERS, "media.downloaders.feeds", "media", "downloaders", "DOWNLOAD
     Gap("metube") at "/metube/gap",
 ]);
 input!(FINANCE, "home.finance.feeds", "home", "finance", "FINANCE_FEEDS", [
-    Gap("wealthfolio") at "/gap",
+    Named("/feed") at "/gap",
 ]);
 input!(SIGNIN, "home.signin.feeds", "home", "signin", "SIGNIN_FEEDS", [
     Gap("pocket-id") at "/gap",
 ]);
 input!(NUTRITION, "health.nutrition.feeds", "health", "nutrition", "NUTRITION_FEEDS", [
-    Gap("mcp-yazio") at "/gap",
+    Named("/feed") at "/gap",
     Gap("supergateway") at "/supergateway/gap",
 ]);
 input!(TRAINING, "health.training.feeds", "health", "training", "TRAINING_FEEDS", [
-    Gap("mcp-hevy") at "/gap",
+    Named("/feed") at "/gap",
 ]);
 input!(PANTRY, "health.pantry.feeds", "health", "pantry", "PANTRY_FEEDS", [
     Gap("mcp-grocy") at "/mcp/gap",
 ]);
 input!(GATEWAY, "ai.gateway.feeds", "ai", "gateway", "GATEWAY_FEEDS", [
-    Commits("BerriAI/litellm-pgvector", "main") at "/neighbours/1/build",
+    CommitsOf("/connector/repo", "/connector/branch") at "/connector/build",
 ]);
 input!(HERMES, "ai.hermes-agent.feeds", "ai", "hermes-agent", "HERMES_FEEDS", [
     GapOf("hermes-agent", "/running/version") at "/gap",
@@ -350,13 +358,28 @@ async fn fill(data: &mut Value, socket: &Path, items: &[Item]) -> Result<()> {
                 let running = data.pointer(running).and_then(Value::as_str);
                 super::gap(socket, binding, running.map(str::to_owned)).await?
             }
-            Read::Commits(repo, branch) => {
+            Read::Named(binding) => {
+                if is_empty_gap(left) {
+                    continue;
+                }
+                let running = left["installed"].as_str().map(str::to_owned);
+                let binding = data
+                    .pointer(binding)
+                    .and_then(Value::as_str)
+                    .context("a gap without its binding")?;
+                super::gap(socket, binding, running).await?
+            }
+            Read::CommitsOf(repo, branch) => {
                 if is_empty_commits(left) {
                     continue;
                 }
                 let sha = left["running"]
                     .as_str()
                     .context("a commit gap without its commit")?;
+                let text = |at: &str| data.pointer(at).and_then(Value::as_str);
+                let (Some(repo), Some(branch)) = (text(repo), text(branch)) else {
+                    anyhow::bail!("a commit gap without its upstream");
+                };
                 commits(socket, repo, branch, sha).await?
             }
         };
@@ -465,6 +488,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_box_page_names_its_own_binding_and_upstream() {
+        // An empty gap is not asked; a pending one is, by the binding the
+        // page names, and without a name it is not asked at all.
+        let empty =
+            json!({"installed": null, "latest": null, "behind": [], "releases": [], "note": null});
+        let mut data = json!({"tab": "finance", "feed": "x", "gap": empty});
+        let before = data.clone();
+        (FINANCE.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap();
+        assert_eq!(data, before);
+        let pending = json!({"installed": "1.2.0", "latest": null, "behind": [], "releases": [], "note": "pending"});
+        for data in [
+            json!({"tab": "finance", "feed": "x", "gap": pending}),
+            json!({"tab": "finance", "gap": pending}),
+        ] {
+            let mut data = data;
+            let err = (FINANCE.fill)(&mut data, Path::new("/nonexistent"))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                format!("{err}").contains("without its binding"),
+                data.get("feed").is_none()
+            );
+        }
+        let mut data =
+            json!({"tab": "gateway", "connector": {"repo": "o/r", "build": empty_commits()}});
+        let before = data.clone();
+        (GATEWAY.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap();
+        assert_eq!(data, before);
+        let build = json!({"running": "abc1234", "builtOn": null, "behind": [], "note": null});
+        let mut data = json!({"tab": "gateway", "connector": {"repo": "o/r", "build": build}});
+        let err = (GATEWAY.fill)(&mut data, Path::new("/nonexistent"))
+            .await
+            .unwrap_err();
+        assert!(format!("{err}").contains("without its upstream"));
+    }
+
+    #[tokio::test]
     async fn nothing_to_read_reads_nothing() {
         // Providers: only a Lemonade row the app left an update on is asked.
         let mut data = json!({"tab": "providers", "machines": [
@@ -541,7 +605,6 @@ mod tests {
             "intercept",
             "pihole-ftl",
             "ryot",
-            "mcp-ryot",
             "prowlarr",
             "cleanuparr",
             "janitorr",
@@ -549,11 +612,8 @@ mod tests {
             "radarr",
             "recyclarr",
             "metube",
-            "wealthfolio",
             "pocket-id",
-            "mcp-yazio",
             "supergateway",
-            "mcp-hevy",
             "mcp-grocy",
             "hermes-agent",
             "claude-code",
@@ -570,7 +630,6 @@ mod tests {
         for (repo, branch) in [
             ("passteque/gluetun", "master"),
             ("searxng/searxng", "master"),
-            ("BerriAI/litellm-pgvector", "main"),
         ] {
             assert!(
                 catalog

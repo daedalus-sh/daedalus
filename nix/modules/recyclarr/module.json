@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "recyclarr",
+  "kind": "app",
+  "name": "Recyclarr",
+  "icon": "icon-recyclarr.svg",
+  "needs": {
+    "tv": {
+      "module": "tv",
+      "version": 1,
+      "missing": "block",
+      "reason": "Recyclarr uses TV and films."
+    }
+  },
+  "components": {"recyclarr": {"pin": "recyclarr"}},
+  "runs": {
+    "recyclarr": {
+      "component": "recyclarr",
+      "mounts": ["config", "config-recyclarr-yml"],
+      "environment": {}
+    }
+  },
+  "resources": {
+    "config": {"target": "/config", "state": "tv/recyclarr"},
+    "config-recyclarr-yml": {"target": "/config/recyclarr.yml", "mode": "ro", "native": "generated"}
+  },
+  "native": {
+    "requires": {"credentials": "Materialize the named encrypted slots at activation"},
+    "state": ["tv/recyclarr"],
+    "databases": [],
+    "slots": ["recyclarr-env"],
+    "registrations": [],
+    "units": ["recyclarr-api-key"],
+    "timers": [],
+    "routes": {},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "wanted": {"category": "media", "join": true}
+  }}
+}

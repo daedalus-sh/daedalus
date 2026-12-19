@@ -30,7 +30,7 @@ export const manifest = {
       label: 'Pantry',
       probe: 'grocy',
       boardSpans: [8, 4, 12, 12],
-      nix: ['grocy', 'grocy-mcp'],
+      nix: 'grocy',
     },
   ],
 } as const satisfies ModuleManifest

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "minecraft",
+  "kind": "app",
+  "name": "Minecraft",
+  "icon": "icon-minecraft.svg",
+  "components": {"minecraft": {"pin": "minecraft"}, "minecraft-monitor": {"pin": "minecraft-monitor"}},
+  "runs": {
+    "minecraft": {
+      "component": "minecraft",
+      "mounts": ["minecraft-data"],
+      "environment": {
+        "EULA": "TRUE",
+        "TYPE": "PAPER",
+        "MEMORY": "6G",
+        "USE_AIKAR_FLAGS": "TRUE",
+        "ONLINE_MODE": "TRUE",
+        "ENABLE_WHITELIST": "TRUE",
+        "ENFORCE_WHITELIST": "TRUE",
+        "EXISTING_WHITELIST_FILE": "SKIP",
+        "EXISTING_OPS_FILE": "SKIP",
+        "PREVENT_PROXY_CONNECTIONS": "TRUE",
+        "ENABLE_QUERY": "FALSE",
+        "MODE": "survival",
+        "DIFFICULTY": "normal",
+        "MAX_PLAYERS": "20",
+        "SPAWN_PROTECTION": "0",
+        "VIEW_DISTANCE": "10",
+        "SIMULATION_DISTANCE": "8",
+        "SYNC_CHUNK_WRITES": "false",
+        "ENABLE_RCON": "TRUE",
+        "STOP_DURATION": "90",
+        "ENABLE_AUTOPAUSE": "FALSE"
+      },
+      "ports": ["25565/tcp"]
+    },
+    "minecraft-monitor": {"component": "minecraft-monitor", "mounts": [], "environment": {}}
+  },
+  "resources": {"minecraft-data": {"target": "/data", "state": "minecraft/data"}},
+  "native": {
+    "requires": {
+      "game": "Game ingress, roster and world backups",
+      "jobs": "Run scheduled services under systemd",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": ["minecraft", "minecraft/data", "data:minecraft", "data:minecraft/backups"],
+    "databases": [],
+    "slots": ["minecraft-env"],
+    "registrations": [],
+    "units": ["minecraft-backup", "minecraft-roster"],
+    "timers": ["minecraft-backup"],
+    "routes": {},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "minecraft": {"category": "gaming", "order": 20}
+  }}
+}

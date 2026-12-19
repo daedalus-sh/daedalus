@@ -264,22 +264,23 @@ export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
       consumers,
     },
     defaultMachine: pick?.id ?? null,
-    logs: logsFor(ctx, machines),
+    logs: logsFor(machines),
   }
 }
 
 /**
- * Which provider the log bridge is pointed at, if the box runs one.
+ * Which provider a log bridge would be pointed at. The bridge itself is a
+ * module outside the catalog, and the panel is its page on this tab, drawn
+ * only while it is on and only beside this machine.
  *
  * ONE bridge, one target, so the panel belongs to one machine — drawn under
  * every Lemonade, it would tell a second machine its logs were being shipped
  * when they are not. The rule mirrors the bridge's own (`lib.head
- * config.fleet.lemonadeNodes`, stacks/lemonade-logs): nodes.json is written sorted by
- * id and carries only offered providers, so the first offered Lemonade in
+ * config.fleet.lemonadeNodes`): nodes.json is written sorted by id
+ * and carries only offered providers, so the first offered Lemonade in
  * id order is the one the bridge reads.
  */
-function logsFor(ctx: Ctx, machines: ProviderMachine[]): ProvidersData['logs'] {
-  if (!ctx.modules.enabled('lemonade-logs')) return null
+function logsFor(machines: ProviderMachine[]): ProvidersData['logs'] {
   const target = machines
     .filter((m) => m.machine !== 'box' && m.kind === 'lemonade' && m.offered)
     .sort((a, b) => (a.machine < b.machine ? -1 : 1))[0]

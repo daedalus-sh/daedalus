@@ -134,13 +134,13 @@ const searxCompare = json({
     { commit: { author: {}, message: 'No sha\r\nsecond' } },
   ],
 })
-const pgCompare = json({
+const engineCompare = json({
   ahead_by: 1,
   base_commit: { commit: { author: { date: null } } },
   commits: [
     {
       sha: '3333333333333333333333333333333333333333',
-      html_url: 'https://github.com/BerriAI/litellm-pgvector/commit/3333333333333333333333333333333333333333',
+      html_url: 'https://github.com/daedalus-sh/daedalus/commit/3333333333333333333333333333333333333333',
       commit: { author: { date: '2026-11-12T00:00:00Z' }, message: 'Bump' },
     },
   ],
@@ -305,9 +305,9 @@ const CASES: Case[] = [
   notes('manual pin, explicit upstream', 'catatonit', {
     [gh('openSUSE/catatonit')]: releases(web('openSUSE/catatonit'), [{ tag: 'v0.2.2' }, { tag: 'v0.2.1' }]),
   }),
-  notes('manual pin, explicit branch', 'pgvector-src', {
-    'https://api.github.com/repos/BerriAI/litellm-pgvector/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main':
-      pgCompare,
+  notes('manual pin, explicit branch', 'engine-src', {
+    'https://api.github.com/repos/daedalus-sh/daedalus/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main':
+      engineCompare,
   }),
   notes('manual pin borrowing a release binding', 'grafana-base', { [gh('grafana/grafana')]: grafanaList }),
   notes('manual pin borrowing a branch binding', 'searxng-base', {

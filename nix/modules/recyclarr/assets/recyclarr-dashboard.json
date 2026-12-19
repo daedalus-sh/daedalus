@@ -1,0 +1,609 @@
+{
+  "uid": "recyclarr",
+  "title": "Recyclarr",
+  "description": "TRaSH Guides sync into Radarr and Sonarr: did the daily sync run, did it succeed, how long it took, and how the *arr APIs answered it.",
+  "tags": [
+    "media",
+    "recyclarr"
+  ],
+  "schemaVersion": 42,
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Server",
+      "description": "Whether Prometheus can scrape recyclarr's management port (7983).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(up{job=\"recyclarr\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "Down",
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Since last successful sync",
+      "description": "Time since a sync job last finished with status succeeded. The schedule is daily, so anything past 26 h means a sync was missed or failed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 4,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - max(max_over_time(timestamp((((recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"} unless recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"} offset 5m) > bool 0) or (increase(recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"}[5m]) > bool 0)) == 1)[8d:5m]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 93600
+              },
+              {
+                "color": "red",
+                "value": 180000
+              }
+            ]
+          },
+          "noValue": "none in 8 d",
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Succeeded",
+      "description": "Sync jobs that finished successfully in the selected range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 9,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sum_over_time((((recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"} unless recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"} offset 5m) > bool 0) or (increase(recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status=\"succeeded\"}[5m]) > bool 0))[$__range:5m]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Not succeeded",
+      "description": "Sync jobs that finished with any status other than succeeded (failed, cancelled…) in the selected range. The log panel below says why.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sum_over_time((((recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status!=\"succeeded\"} unless recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status!=\"succeeded\"} offset 5m) > bool 0) or (increase(recyclarr_sync_job_duration_seconds_count{recyclarr_sync_job_status!=\"succeeded\"}[5m]) > bool 0))[$__range:5m]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Average sync duration",
+      "description": "Mean wall time of a sync job in the selected range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 19,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sum_over_time(((recyclarr_sync_job_duration_seconds_sum unless recyclarr_sync_job_duration_seconds_sum offset 5m) or increase(recyclarr_sync_job_duration_seconds_sum[5m]))[$__range:5m])) / sum(sum_over_time(((recyclarr_sync_job_duration_seconds_count unless recyclarr_sync_job_duration_seconds_count offset 5m) or increase(recyclarr_sync_job_duration_seconds_count[5m]))[$__range:5m]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Sync jobs",
+      "description": "Sync jobs finished per hour, by status and by what started them (schedule = the daily cron, manual = `recyclarr sync` from the CLI or API).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (recyclarr_sync_job_status, recyclarr_sync_job_trigger) (sum_over_time((((recyclarr_sync_job_duration_seconds_count unless recyclarr_sync_job_duration_seconds_count offset 5m) > bool 0) or (increase(recyclarr_sync_job_duration_seconds_count[5m]) > bool 0))[1h:5m]))",
+          "legendFormat": "{{recyclarr_sync_job_status}} · {{recyclarr_sync_job_trigger}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^succeeded.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(failed|faulted|error).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Sync duration",
+      "description": "Mean duration of the sync jobs that finished in each hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (recyclarr_sync_job_trigger) (sum_over_time(((recyclarr_sync_job_duration_seconds_sum unless recyclarr_sync_job_duration_seconds_sum offset 5m) or increase(recyclarr_sync_job_duration_seconds_sum[5m]))[1h:5m])) / sum by (recyclarr_sync_job_trigger) (sum_over_time(((recyclarr_sync_job_duration_seconds_count unless recyclarr_sync_job_duration_seconds_count offset 5m) or increase(recyclarr_sync_job_duration_seconds_count[5m]))[1h:5m]))",
+          "legendFormat": "{{recyclarr_sync_job_trigger}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 8,
+            "showPoints": "always",
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "*arr API calls",
+      "description": "Requests recyclarr made per hour, by destination and HTTP status. Radarr and Sonarr are dialed through gluetun's published ports (7878, 8989); the guides come from GitHub.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (service, http_response_status_code) (label_replace(label_replace(label_replace(sum_over_time(((http_client_request_duration_seconds_count{job=\"recyclarr\"} unless http_client_request_duration_seconds_count{job=\"recyclarr\"} offset 5m) or increase(http_client_request_duration_seconds_count{job=\"recyclarr\"}[5m]))[1h:5m]), \"service\", \"$1\", \"server_address\", \"(.*)\"), \"service\", \"Radarr\", \"server_port\", \"7878\"), \"service\", \"Sonarr\", \"server_port\", \"8989\")))",
+          "legendFormat": "{{service}} · {{http_response_status_code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "*arr API latency (p95)",
+      "description": "95th percentile request time per destination, over the hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-default"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, service) (label_replace(label_replace(label_replace(sum_over_time(((http_client_request_duration_seconds_bucket{job=\"recyclarr\"} unless http_client_request_duration_seconds_bucket{job=\"recyclarr\"} offset 5m) or increase(http_client_request_duration_seconds_bucket{job=\"recyclarr\"}[5m]))[1h:5m]), \"service\", \"$1\", \"server_address\", \"(.*)\"), \"service\", \"Radarr\", \"server_port\", \"7878\"), \"service\", \"Sonarr\", \"server_port\", \"8989\")))",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 8,
+            "showPoints": "always",
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "logs",
+      "title": "Warnings and errors",
+      "description": "recyclarr's own warning, error and fatal lines: a failed sync, an unknown TRaSH id, a config the server refused.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki-default"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{stack=\"recyclarr\"} | json level=\"level\", message=\"message\" | level=~\"warning|error|fatal\" | line_format \"{{.level}}  {{.message}}\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      }
+    }
+  ]
+}

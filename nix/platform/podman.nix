@@ -281,22 +281,34 @@ in
   };
 
   options.fleet = {
-    allocations = lib.mkOption {
-      readOnly = true;
-      type = lib.types.raw;
-      description = "Validated network reservations. Hosts without network.json retain catalog defaults.";
+    networkLedger = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
       default =
         let
           file = "${cfg.site.source}/network.json";
         in
-        if builtins.pathExists file then
-          (import ./lib/allocations.nix { inherit lib; }).read (builtins.readFile file)
+        if builtins.pathExists file then file else null;
+      defaultText = lib.literalMD "the site's `network.json`, if it exists";
+      description = "The network reservation ledger the allocations read: the site's network.json. A test host names a fixture.";
+    };
+    allocations = lib.mkOption {
+      readOnly = true;
+      type = lib.types.raw;
+      description = "Validated network reservations. Hosts without a ledger retain catalog defaults; a VPN exit, its peers and its listeners exist only in a ledger.";
+      default =
+        if cfg.networkLedger != null then
+          (import ./lib/allocations.nix { inherit lib; }).read (builtins.readFile cfg.networkLedger)
         else
+          let
+            ledgerOnly = id: throw "allocations.${id}: this host has no site/network.json; reserve it there";
+          in
           {
             hostPort =
               _: _: fallback:
               fallback;
             subnet = _: fallback: fallback;
+            tcp = ledgerOnly;
+            peer = bridge: id: ledgerOnly "${bridge}.${id}";
           };
     };
     exitTenants = lib.mkOption {
@@ -378,7 +390,8 @@ in
         Interpolate this instead of restating the literal.
 
         Layout convention — grouped stacks nest one level:
-          <stateRoot>/ai/<service>     lemonade-logs, litellm, open-webui
+          <stateRoot>/ai/<service>     litellm, open-webui, the model
+                                       server's log shipper
           <stateRoot>/apps/<app>       the apps platform (data/, and
                                        app-adjacent state like argus's
                                        gluetun/ or daedalus's apply/)

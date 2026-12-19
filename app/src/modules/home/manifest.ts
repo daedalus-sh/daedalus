@@ -11,11 +11,11 @@ export const manifest = {
   // A tab per service, not a tile directory: a tile had no room for the
   // version, the verdict on it, or the log.
   //
-  // The rule (`dividerBefore`) divides WHOSE data it is. To its left, what the whole house
+  // The rule divides WHOSE data it is. To its left, what the whole house
   // shares: the automation, the photo library, the file sync, and the
-  // directory of who can open any of them. To its right, what one
-  // person keeps here. It is the only axis on which Wealthfolio and
-  // Nextcloud differ — every other reading of "home" puts them together.
+  // directory of who can open any of them. To its right, what one person
+  // keeps here: those pages come with their modules, which bring the rule
+  // before them.
   //
   // Sign-in sits last on the shared side rather than first: it is the
   // household's list of people, but it is the answer to a question you ask
@@ -43,15 +43,6 @@ export const manifest = {
       probe: 'pocket-id',
       boardSpans: [12, 4, 4, 4, 12],
       nix: 'pocket-id',
-    },
-    // Past the rule: one person's, not the household's.
-    {
-      id: 'finance',
-      label: 'Finance',
-      probe: 'wealthfolio',
-      boardSpans: [4, 8, 12],
-      dividerBefore: true,
-      nix: 'wealthfolio',
     },
     {
       id: 'tools',

@@ -49,11 +49,18 @@ function MachinePills({ machines, active }: { machines: ProviderMachine[]; activ
 
 /* ── the tab ──────────────────────────────────────────────────────────── */
 
-export function ProvidersView({ data }: { data: ProvidersData }) {
+/**
+ * The machine the tab shows: the one the URL names, else the default, else the
+ * first. A module page on this tab reads it too, to draw beside the same one.
+ */
+export function useActiveMachine(data: ProvidersData): ProviderMachine | undefined {
   const search = useSearch({ from: '/c/$category' })
   const wanted = search.machine ?? data.defaultMachine
-  const active =
-    data.machines.find((m) => m.id === wanted || m.machine === wanted) ?? data.machines[0]
+  return data.machines.find((m) => m.id === wanted || m.machine === wanted) ?? data.machines[0]
+}
+
+export function ProvidersView({ data }: { data: ProvidersData }) {
+  const active = useActiveMachine(data)
 
   return (
     <>
@@ -68,7 +75,7 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
           {/* Matched by row id, not machine: the machine is only half of a
               row's identity (`<machine>:<kind>`). */}
           <MachinePills machines={data.machines} active={active?.id ?? ''} />
-          {active !== undefined && <MachineView m={active} logs={data.logs} />}
+          {active !== undefined && <MachineView m={active} />}
         </>
       )}
     </>
