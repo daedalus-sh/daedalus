@@ -222,10 +222,10 @@ function EmptyState({
 /**
  * One log panel, with a picker, rather than one panel per task.
  *
- * Each panel is a cross-origin Grafana iframe that boots a whole app to draw
- * one log view, so a page with four tasks would pay for four of them before
- * anybody had asked to read any. The Loki selector is an exact `unit="…"`
- * match — there is no prefix form — so one panel means one chosen task.
+ * Each panel is a log viewer with its own stream, so a page with four tasks
+ * would hold four of them before anybody had asked to read any. The log
+ * source is one exact unit — there is no prefix form — so one panel means one
+ * chosen task.
  */
 function TaskLogs({ tasks }: { tasks: TaskRow[] }) {
   const first = tasks[0] as TaskRow

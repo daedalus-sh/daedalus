@@ -5,7 +5,6 @@ import { controlOrigin } from '../../../lib/contract/vpn-egress'
 import { feedGap } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
-  commitsSince,
   EMPTY_COMMITS,
   EMPTY_GAP,
   type VersionGap,
@@ -96,10 +95,8 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     }
   }
 
-  const [tunnels, gluetun, exporter] = await Promise.all([
+  const [tunnels, exporter] = await Promise.all([
     Promise.all(declared.map((d) => loadTunnel(ctx, d))),
-    // The first instance's banner speaks for all — see `OutboundData.gluetun`.
-    gluetunBuild(ctx, declared[0]?.container ?? ''),
     // No running version to compare against, deliberately unfaked: the image
     // is a digest-pinned `:latest` and the exporter prints no version in its
     // log, serves none on /metrics, and has no endpoint that would say. So
@@ -111,7 +108,11 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
 
   return {
     tunnels,
-    gluetun,
+    // The commit the first instance's startup banner states (`Running version
+    // … (commit b00279b)`), which speaks for all — see `OutboundData.gluetun` —
+    // and master since it: the controller reads both, from Loki and the feed
+    // (`network.outbound.gluetun.loki`).
+    gluetun: EMPTY_COMMITS,
     exporter,
     note: null,
     ...controllerFills({ metricsState: 'pending' }),
@@ -119,21 +120,8 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
 }
 
 // The exporter's release gap is the controller's feed reader's at `rust`
-// (`network.outbound.feeds`, lib/dashboard/feed-gap.ts); gluetun's banner and
-// the commits since it are its log and feed readers' (`network.outbound.gluetun.loki`).
+// (`network.outbound.feeds`, lib/dashboard/feed-gap.ts).
 const FEEDS = 'network.outbound.feeds'
-
-/** The commit gluetun states in its startup banner, and master since it. */
-async function gluetunBuild(ctx: Ctx, container: string): Promise<CommitGap> {
-  // At `rust` the controller reads the banner and the commits since it.
-  if (container === '' || controllerInput('network.outbound.gluetun.loki')) return EMPTY_COMMITS
-  const banner = await ctx.loki.latest(
-    `{container=${JSON.stringify(container)}} |= "Running version"`,
-  )
-  // `Running version latest built on 2026-07-29T…Z (commit b00279b) on Linux …`
-  const commit = /\(commit ([0-9a-f]{7,40})\)/.exec(banner ?? '')?.[1] ?? null
-  return commitsSince(releases.gluetun.repo, commit, releases.gluetun.branch)
-}
 
 // The controller fills each tunnel's state, uptime and daily history, and its
 // tenants' liveness (`network.outbound.metrics`), joined on `metricsJob`.

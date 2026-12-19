@@ -65,29 +65,22 @@ export type PackagesData = Observed & {
 }
 
 /** What these loaders use of the Ctx. */
-type Reads = Pick<Ctx, 'hosts' | 'http' | 'prom'>
+type Reads = Pick<Ctx, 'hosts' | 'http'>
 
 export async function loadImages(ctx: Reads): Promise<ImagesData> {
   const base = ctx.hosts.base
   // Storage, pulls, pushes and the request rates are the controller's to fill
-  // (`registry-images`). The catalog and the version are its too when it
-  // names them (`registry.images.catalog`, `registry.images.version`): then
-  // they read as a failed read gives, and it fills them.
-  const ownCatalog = controllerInput('registry.images.catalog')
-  const ownVersion = controllerInput('registry.images.version')
-  const [catalog, info] = await Promise.all([
-    // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
-    // what lets this work with no credential at all.
-    ownCatalog
-      ? Promise.resolve(null)
-      : ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`),
-    ownVersion ? Promise.resolve([]) : ctx.prom.vector('zot_info'),
-  ])
+  // (`registry-images`), and so are the version and its release gap
+  // (`registry.images.version`, from zot's `zot_info` gauge). The catalog is
+  // its too when it names it (`registry.images.catalog`): then it reads as a
+  // failed read gives, and it fills it.
+  const catalog = controllerInput('registry.images.catalog')
+    ? null
+    : // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
+      // what lets this work with no credential at all.
+      await ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`)
 
   const repos = catalog?.repositories ?? []
-  // zot reports its build as a label on a zero-valued info gauge; the `commit`
-  // label carries the real version, `version` is the metadata schema's.
-  const version = info[0]?.metric.commit?.split('-')[0] ?? null
 
   return {
     // `cache/<app>` is the pull-through copy of an upstream base image, not
@@ -102,8 +95,8 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
     pushes: null,
     requestsPerHour: null,
     errorsPerHour: null,
-    version,
-    gap: ownVersion ? EMPTY_GAP : await versionGap('project-zot/zot', version),
+    version: null,
+    gap: EMPTY_GAP,
     reachable: catalog !== null,
     url: base('registry'),
   }

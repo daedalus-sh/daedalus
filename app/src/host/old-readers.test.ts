@@ -20,26 +20,19 @@ import { describe, expect, it } from 'vitest'
 const SRC = 'src'
 
 const READERS = [
-  // errorSummary: the daily report (6.8.4) and the phone's counts (6.9.6).
+  // errorSummary and recentAlerts: the phone's counts and alerts (6.9.6) and
+  // MCP report_daily (6.8.4).
   'src/host/mcp/ops.ts',
-  // appStatuses: apps.list / apps.get on MCP, the phone, the list page (6.8.4).
+  // appStatuses: apps.get at `both` (6.8.4) and the phone's app list (6.9.6).
   'src/lib/apps/metrics.ts',
-  // zot's own version, from its info gauge (6.2.3).
-  'src/lib/apps/registries.ts',
-  // MCP health and the phone (6.1.3).
+  // loadHealth: the phone (6.9.6), report_daily (6.8.4) and the module pages'
+  // probe dots (`modules.probe_health`, at `node`).
   'src/lib/dashboard/health.ts',
-  // MCP alerts.recent and the phone, through loadAlerts (6.1.3).
+  // The relay's mail through loadAlerts: the phone (6.9.6) and report_daily.
   'src/lib/dashboard/mail-relay.ts',
-  // The phone's machine report (6.3.4).
+  // The phone's machine report (6.9.6); the browser's is `machine.cpu.history`.
   'src/lib/dashboard/node-system.ts',
-  // The SearXNG and pgvector version banners (6.2.3).
-  'src/modules/ai/data/litellm.ts',
-  // Versions at `both` (6.2.3): garage_build_info, pg_static.
-  'src/modules/database/data/garage.ts',
-  'src/modules/database/data/postgres.ts',
-  // The gluetun build banner (6.2.3).
-  'src/modules/network/data/outbound.ts',
-  // MCP health_storage and the phone's views (6.1.3, 6.9.6).
+  // The phone's views (6.9.6); the disks also feed report_daily's storage.
   'src/modules/system/data/disks.ts',
   'src/modules/system/data/host.ts',
   'src/modules/system/data/memory.ts',

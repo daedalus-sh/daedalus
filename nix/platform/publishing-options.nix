@@ -877,9 +877,9 @@ in
                   Extra traefik middleware refs appended to this app's
                   router(s), after the generated auth ones. For response
                   policy an app needs and the entrypoint default does
-                  not carry — currently only grafana's `frame-ancestors`
-                  CSP, which has to be per-route because grafana is the
-                  one service here that is allowed to be framed at all.
+                  not carry, which has to be per-route. No stack sets one
+                  today: grafana's `frame-ancestors` CSP went with its log
+                  frame (6.0.5), so no service here may be framed.
 
                   Applies to the websecure router AND the cfweb one when
                   `exposeRemotely` is set: a header policy that held on

@@ -1,5 +1,3 @@
-import { env } from '../host/env'
-
 // What every answer of this app tells the browser, set once around the whole
 // server (src/server.ts). Traefik adds HSTS, nosniff and the referrer policy on
 // its side; these are the ones only this app can write, because they name what
@@ -14,13 +12,12 @@ import { env } from '../host/env'
 //                    is that script doing much: it cannot load more code, and
 //                    `connect-src` and `form-action` close the plain ways out.
 //   img-src https:   release notes and a few pages show remote images.
-//   frame-src        Grafana, which two pages embed.
+//   frame-src        this origin only: no page frames another service (the
+//                    Grafana log frame went in 6.0.5; the log viewer reads logs).
 //   form-action      GitHub, where the App's manifest form posts.
 //   frame-ancestors  nobody may frame a page that can rebuild the box.
 
-export function contentSecurityPolicy(grafanaUrl: string | undefined): string {
-  const grafana =
-    grafanaUrl === undefined || grafanaUrl === '' ? '' : ` ${new URL(grafanaUrl).origin}`
+export function contentSecurityPolicy(): string {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
@@ -28,7 +25,7 @@ export function contentSecurityPolicy(grafanaUrl: string | undefined): string {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "connect-src 'self'",
-    `frame-src 'self'${grafana}`,
+    "frame-src 'self'",
     "frame-ancestors 'none'",
     "form-action 'self' https://github.com",
     "base-uri 'self'",
@@ -37,8 +34,8 @@ export function contentSecurityPolicy(grafanaUrl: string | undefined): string {
 }
 
 /** The headers, by name. */
-export const securityHeaders = (grafanaUrl: string | undefined): Record<string, string> => ({
-  'content-security-policy': contentSecurityPolicy(grafanaUrl),
+export const securityHeaders = (): Record<string, string> => ({
+  'content-security-policy': contentSecurityPolicy(),
   // For a browser that predates `frame-ancestors`.
   'x-frame-options': 'DENY',
   // A page this app opens cannot reach back into it through window.opener.
@@ -50,7 +47,7 @@ export const securityHeaders = (grafanaUrl: string | undefined): Record<string, 
 /** A response carrying them. A copy, because some Responses have immutable headers. */
 export function withSecurityHeaders(response: Response): Response {
   const headed = new Response(response.body, response)
-  for (const [name, value] of Object.entries(securityHeaders(env.get('GRAFANA_URL')))) {
+  for (const [name, value] of Object.entries(securityHeaders())) {
     headed.headers.set(name, value)
   }
   return headed

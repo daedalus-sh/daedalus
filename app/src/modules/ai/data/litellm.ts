@@ -1,10 +1,8 @@
 import { hash as fingerprint } from 'node:crypto'
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx, Gateway } from '../../../core/ctx'
 import { feedCommits } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
-  commitsSince,
   EMPTY_COMMITS,
   EMPTY_GAP,
   type VersionGap,
@@ -367,23 +365,17 @@ function notConfigured(url: string): LitellmData {
 const FEEDS = 'ai.gateway.feeds'
 
 async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
-  const searxOwned = controllerInput('ai.gateway.searxng.loki')
   const pgvectorRev = ctx.env('PGVECTOR_REV') || null
-
-  const [searxBanner, pgvectorBuild] = await Promise.all([
-    searxOwned ? null : ctx.loki.latest('{container="searxng"} |~ "^SearXNG [0-9]"'),
-    feedCommits(
-      FEEDS,
-      serviceFeeds['litellm-pgvector'].repo,
-      pgvectorRev,
-      serviceFeeds['litellm-pgvector'].branch,
-    ),
-  ])
-
-  // `SearXNG 2026.7.30-afdfd8161` — the date is the build, the suffix is the
-  // commit it was cut from, and only the second can be compared to anything.
-  const searx = /^SearXNG\s+(\S+)/.exec(searxBanner?.trim() ?? '')?.[1] ?? null
-  const searxCommit = searx?.split('-')[1] ?? null
+  // SearXNG's version is its startup banner, `SearXNG 2026.7.30-afdfd8161`,
+  // read out of Loki by the controller, which also counts the commits since
+  // the suffix (`ai.gateway.searxng.loki`): both stay as a failed read leaves
+  // them until it fills them.
+  const pgvectorBuild = await feedCommits(
+    FEEDS,
+    serviceFeeds['litellm-pgvector'].repo,
+    pgvectorRev,
+    serviceFeeds['litellm-pgvector'].branch,
+  )
 
   return [
     {
@@ -392,11 +384,9 @@ async function loadNeighbours(ctx: Ctx): Promise<Neighbour[]> {
       role: 'the web search the gateway offers',
       note: 'Registered as the `searxng` search tool, so a model asking to search the web is asking this. It answers on the shared websearch bridge and never talks to a caller directly.',
       repo: 'searxng/searxng',
-      version: searx,
+      version: null,
       gap: null,
-      build: searxOwned
-        ? EMPTY_COMMITS
-        : await commitsSince('searxng/searxng', searxCommit, 'master'),
+      build: EMPTY_COMMITS,
     },
     {
       container: 'litellm-pgvector',

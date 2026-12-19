@@ -57,18 +57,14 @@ export type GarageData = {
   console: { version: string | null; gap: VersionGap; up: boolean | null } | null
 }
 
-export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<GarageData> {
+export async function loadGarage(ctx: Pick<Ctx, 'hosts'>): Promise<GarageData> {
   // The buckets, totals and liveness are the controller's to fill
-  // (`database.garage.metrics`).
-  const [info, consoleRunning] = await Promise.all([garageBuild(ctx), consoleImage()])
-  const version = info[0]?.metric.version?.replace(/^v/, '') ?? null
-  const own = controllerInput('database.garage.version')
-  const [gap, consoleGap] = await Promise.all([
-    own ? EMPTY_GAP : versionGap('git.deuxfleurs.fr/Deuxfleurs/garage', version),
-    controllerInput('database.garage.console')
-      ? EMPTY_GAP
-      : versionGap('Noooste/garage-ui', consoleRunning.version),
-  ])
+  // (`database.garage.metrics`), and so are the version and its release gap
+  // (`database.garage.version`, from `garage_build_info`).
+  const consoleRunning = await consoleImage()
+  const consoleGap = controllerInput('database.garage.console')
+    ? EMPTY_GAP
+    : await versionGap('Noooste/garage-ui', consoleRunning.version)
   return {
     metricsState: 'pending',
     buckets: [],
@@ -84,23 +80,12 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts' | 'prom'>): Promise<Gara
     },
     available: null,
     bucketsAge: null,
-    version,
-    gap,
+    version: null,
+    gap: EMPTY_GAP,
     s3Url: ctx.hosts.base('s3'),
     consoleUrl: ctx.hosts.base('garage'),
     console: { version: consoleRunning.version, gap: consoleGap, up: null },
   }
-}
-
-/**
- * `garage_build_info`, unless the controller reads the version
- * (`database.garage.version`): then no rows, as a failed read gives, and the
- * empty gap — the controller fills both.
- */
-function garageBuild(ctx: Pick<Ctx, 'prom'>) {
-  return controllerInput('database.garage.version')
-    ? Promise.resolve([])
-    : ctx.prom.vector('garage_build_info{job="garage"}')
 }
 
 /** garage-ui's running version, unless the controller reads it. */

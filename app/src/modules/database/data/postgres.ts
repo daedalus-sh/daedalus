@@ -1,8 +1,6 @@
 import { controllerInput } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import { postgresGap } from '../../../lib/dashboard/postgres'
 
 /* ── Postgres ─────────────────────────────────────────────────────────── */
 
@@ -44,11 +42,11 @@ export type PostgresData = {
   mcp: { version: string | null; gap: VersionGap } | null
 }
 
-export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
+export async function loadPostgres(): Promise<PostgresData> {
   // The cluster's figures are the controller's to fill
-  // (`database.postgres.metrics`); the release comparison stays tied to the
-  // version lookup.
-  const [version, mcp] = await Promise.all([ownVersion(ctx), mcpServer()])
+  // (`database.postgres.metrics`), and so are the version and its release gap
+  // (`database.postgres.version`, from `pg_static`).
+  const mcp = await mcpServer()
   return {
     metricsState: 'pending',
     databases: [],
@@ -60,17 +58,11 @@ export async function loadPostgres(ctx: Ctx): Promise<PostgresData> {
       locks: null,
       tempBytes: null,
     },
-    version,
-    gap: await postgresGap(version),
+    version: null,
+    gap: EMPTY_GAP,
     up: null,
     mcp,
   }
-}
-
-async function pgVersion(ctx: Ctx): Promise<string | null> {
-  const rows = await ctx.prom.vector('pg_static')
-  const v = rows[0]?.metric.short_version ?? rows[0]?.metric.version ?? null
-  return v === null ? null : v.split(' ').slice(0, 2).join(' ')
 }
 
 /**
@@ -83,13 +75,4 @@ async function mcpServer(): Promise<PostgresData['mcp']> {
   return version === null
     ? null
     : { version, gap: await versionGap('crystaldba/postgres-mcp', version) }
-}
-
-/**
- * The version, unless the controller reads it (`database.postgres.version`):
- * then null, as a failed read gives, and with it the empty gap — the
- * controller fills both.
- */
-function ownVersion(ctx: Ctx): Promise<string | null> {
-  return controllerInput('database.postgres.version') ? Promise.resolve(null) : pgVersion(ctx)
 }

@@ -46,7 +46,10 @@ let
   # The inputs Rust fills: those site/dispatch.json gives it, and, behind the
   # private controller UI, every provided input whose app reader is gone
   # (rust-inputs.json, 6.0.5), which the file may leave out (dispatch.nix
-  # refuses any other owner for them).
+  # refuses any other owner for them). One that reads a version from metrics
+  # and its release gap from the feed is wired that way only where its metrics
+  # upstream runs: without it there is no version to compare, and wiring it
+  # would start the feed reader for nothing.
   selectedMetrics = lib.unique (
     builtins.attrNames (
       lib.filterAttrs (
@@ -54,9 +57,9 @@ let
       ) config.fleet.daedalus.dispatch
     )
     ++ lib.optionals privateWeb (
-      builtins.filter (input: builtins.hasAttr input metricInputs) (
-        builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json)
-      )
+      builtins.filter (
+        input: builtins.hasAttr input metricInputs && (sourceOf input != "metrics+feed" || reachable input)
+      ) (builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json))
     )
   );
   # The inputs at `both`: the app still computes them, and the controller
@@ -448,10 +451,8 @@ let
     root = ../../..;
     pages = import ./module-pages.nix { inherit lib config; };
   };
-  frame = lib.optionalString (
-    config.fleet.webApps ? grafana
-  ) " https://${config.fleet.webApps.grafana.hostname}";
-  csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'${frame}; frame-ancestors 'none'; form-action 'self' https://github.com; base-uri 'self'; object-src 'none'";
+  # No page frames another service: the Grafana log frame went in 6.0.5.
+  csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self' https://github.com; base-uri 'self'; object-src 'none'";
   edgeDir = "/run/daedalus-edge-ipc";
   storeDir = "${config.fleet.machineState}/controller";
   edge = pkgs.rustPlatform.buildRustPackage {

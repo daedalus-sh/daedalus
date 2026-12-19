@@ -99,11 +99,13 @@
         "network.outbound.metrics"
         "database.garage.version"
         "database.garage.console"
+        "database.postgres.version"
+        "network.outbound.gluetun.loki"
+        "ai.gateway.searxng.loki"
       ] (_: "rust")
       # Compared inputs and the two status-file reports, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
-        "database.postgres.version" = "both";
         "database.postgres.mcp" = "both";
         "network.proxy.routes" = "both";
         "network.outbound.exits" = "both";
@@ -134,8 +136,6 @@
         "system.shotter.feeds" = "both";
         "system.t3code.feeds" = "both";
         "ai.providers.feeds" = "both";
-        "network.outbound.gluetun.loki" = "both";
-        "ai.gateway.searxng.loki" = "both";
         "api.claude.feeds" = "both";
         "media.wanted.bazarr" = "both";
         "media.downloaders.nzbget" = "both";
