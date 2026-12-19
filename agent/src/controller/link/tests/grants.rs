@@ -367,6 +367,11 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
         h.arch = "aarch64".into();
     })?;
     assert!(answer.contains(r#""state":"approved""#));
+    assert!(answer.contains(r#""claude_remote_control":false"#));
+    assert!(registry.metrics().contains(&format!(
+        "daedalus_agent_link_alert{{node=\"{}\"}} 0\n",
+        old.node_id()
+    )));
     let saved = db.machine(&old.node_id())?.unwrap();
     ensure!(
         saved["public_key"] == old.public_key_hex()
@@ -374,7 +379,10 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
             && saved["hostname"] == "fixture-mac"
             && saved["os"] == "macos"
             && saved["arch"] == "aarch64"
-            && saved["policy"] == serde_json::json!({})
+            && saved["policy"] == serde_json::json!({
+                "claudeRemoteControl": false,
+                "alertLinkDown": false
+            })
     );
     assert!(!fs::read_to_string(&allow)?.contains(&old.node_id()));
     assert!(fs::read_to_string(&allow)?.contains(&other.node_id()));

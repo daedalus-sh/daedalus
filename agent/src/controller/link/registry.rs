@@ -633,7 +633,7 @@ impl Registry {
     }
 
     /// Serialize the first approved entry with full desired-set updates.
-    /// A forgotten key starts with a blank policy. No stale command or
+    /// New invitations start with Remote Control and link alerts off. No command or
     /// session-host grant is carried forward from its previous enrollment.
     pub(super) fn opening(&self, key: &[u8; 32], hello: &Hello) -> Result<Binding> {
         if !self.grants.enabled() {
@@ -660,11 +660,14 @@ impl Registry {
                 Desired {
                     public_key: *key,
                     state: DesiredState::Approved,
-                    policy: Policy::default(),
+                    policy: Policy {
+                        claude_remote_control: false,
+                        ..Policy::default()
+                    },
                     kind: NodeKind::Agent,
                     name: None,
                     offer_lemonade: false,
-                    alert_link: true,
+                    alert_link: false,
                 },
             );
         }

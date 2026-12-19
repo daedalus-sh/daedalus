@@ -84,7 +84,9 @@ impl Store {
                 "hostname":h.hostname,"os":h.os,"arch":h.arch,"agent_version":h.version,
                 "mac":h.mac,"lan_ip":h.lan_ip,
                 "first_seen_at":now,"last_seen_at":now,"approved_at":now,"approved_by":actor,
-                "revoked_at":null,"policy":{},"policy_changed_by":null,"policy_changed_at":null,"device":null
+                "revoked_at":null,
+                "policy":{"claudeRemoteControl":false,"alertLinkDown":false},
+                "policy_changed_by":null,"policy_changed_at":null,"device":null
             }).to_string();
         tx.execute(
             "INSERT INTO machines(id,image) VALUES(?,?)",
