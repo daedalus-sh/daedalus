@@ -13,6 +13,22 @@ const stacks = {
 }
 
 describe('serviceGroups', () => {
+  it('keeps the private enrollment history separate from the shared broker build', () => {
+    const rows = serviceGroups({ daedalus: ['daedalus-vpn'] }, [
+      { kind: 'manual', container: 'daedalus-enrollment', containers: [], engine: false },
+      { kind: 'manual', container: 'daedalus-edge', containers: ['daedalus-vpn'], engine: true },
+    ])
+    expect(rows).toEqual([
+      {
+        id: 'daedalus-enrollment',
+        label: 'Enrollment helpers',
+        icon: '/icon.svg',
+        members: ['m:daedalus-enrollment'],
+      },
+      { id: 'daedalus', label: 'Daedalus', icon: '/icon.svg', members: ['m:daedalus-edge'] },
+    ])
+  })
+
   it('gives the native Avahi release its own icon and update row', () => {
     const rows = serviceGroups({}, [
       { kind: 'manual', container: 'avahi', containers: [], engine: false },

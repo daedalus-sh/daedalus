@@ -32,6 +32,9 @@ fn check() -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let role = std::env::args().nth(1);
+    if role.as_deref() == Some("--probe-vpn") {
+        return vpn::probe();
+    }
     if role.as_deref() == Some("--check-vpn") {
         return UnixStream::connect(vpn::SOCKET).map(drop);
     }

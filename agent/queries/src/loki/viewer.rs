@@ -26,6 +26,8 @@ pub enum Family {
     Garage,
     #[serde(rename = "notify-email@.+")]
     Notification,
+    #[serde(rename = r"daedalus-enrollment-(stage|activate|abort|return)\.service")]
+    Enrollment,
 }
 impl Source {
     fn selector(&self) -> Option<(&'static str, &str)> {
@@ -34,6 +36,12 @@ impl Source {
             Self::Stack(s) => ("stack", s),
             Self::Unit(s) => ("unit", s),
             Self::Job(s) => ("job", s),
+            Self::Units(Family::Enrollment) => {
+                return Some((
+                    "unit",
+                    r"daedalus-enrollment-(stage|activate|abort|return)\.service",
+                ))
+            }
             Self::Units(Family::Garage) => return Some(("unit", r"garage-.+\.service")),
             Self::Units(Family::Notification) => return Some(("unit", "notify-email@.+")),
         };
@@ -49,6 +57,13 @@ impl Source {
     }
     fn matches(&self, value: &str) -> bool {
         match self {
+            Self::Units(Family::Enrollment) => matches!(
+                value,
+                "daedalus-enrollment-stage.service"
+                    | "daedalus-enrollment-activate.service"
+                    | "daedalus-enrollment-abort.service"
+                    | "daedalus-enrollment-return.service"
+            ),
             Self::Units(Family::Garage) => value
                 .strip_prefix("garage-")
                 .and_then(|s| s.strip_suffix(".service"))
@@ -322,6 +337,11 @@ mod tests {
     #[test]
     fn only_catalog_families_and_the_returned_unit_must_match() {
         for (family, good, bad) in [
+            (
+                Family::Enrollment,
+                "daedalus-enrollment-activate.service",
+                "daedalus-enrollment-approve.service",
+            ),
             (
                 Family::Garage,
                 "garage-bootstrap.service",

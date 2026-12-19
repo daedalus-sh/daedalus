@@ -148,9 +148,7 @@ impl Binding {
         (serde_json::from_slice::<Value>(&bytes).ok()? == json!({"removed":true})).then_some(())
     }
 
-    // None is a failure to observe. Some(None) means all three identifiers
-    // are absent. A recycled id, address or key requires reconciliation.
-    fn legacy_row(&self, id: u64, ip: Ipv4Addr, key: Option<&str>) -> Option<Option<String>> {
+    fn inventory(&self) -> Option<Value> {
         let reply = self
             .client
             .get("http://wg-easy:51821/api/client")
@@ -171,7 +169,12 @@ impl Binding {
         if bytes.len() > 262144 {
             return None;
         }
-        let inventory = serde_json::from_slice::<Value>(&bytes).ok()?;
+        serde_json::from_slice::<Value>(&bytes).ok()
+    }
+    // None is a failure to observe. Some(None) means all three identifiers
+    // are absent. A recycled id, address or key requires reconciliation.
+    fn legacy_row(&self, id: u64, ip: Ipv4Addr, key: Option<&str>) -> Option<Option<String>> {
+        let inventory = self.inventory()?;
         let mut found = None;
         for row in inventory["inventory"].as_array()? {
             let candidate = row["id"].as_u64()?;
@@ -366,7 +369,7 @@ impl Binding {
         }
     }
 }
-pub fn run() -> io::Result<()> {
+fn configured() -> io::Result<(u32, Binding)> {
     let bad = || io::Error::other("invalid VPN binding");
     let env = |k| std::env::var(k).map_err(|_| bad());
     let peer: u32 = env("CONTROLLER_UID")?.parse().map_err(|_| bad())?;
@@ -391,7 +394,7 @@ pub fn run() -> io::Result<()> {
     {
         return Err(bad());
     }
-    let binding = Arc::new(Mutex::new(Binding {
+    let binding = Binding {
         deadline: Instant::now(),
         auth: format!("Basic {encoded}"),
         link,
@@ -402,7 +405,41 @@ pub fn run() -> io::Result<()> {
             .try_proxy_from_env(false)
             .timeout(Duration::from_secs(3))
             .build(),
-    }));
+    };
+    Ok((peer, binding))
+}
+
+// The scheduled socket check stays cheap. On demand the census additionally
+// verifies authenticated reads through the broker's own private binding,
+// including the provider patch. Only a verdict leaves this process.
+fn healthy(interface: &Value, clients: &Value) -> bool {
+    interface["firewallEnabled"] == true
+        && clients["inventory"].as_array().is_some_and(|rows| {
+            rows.iter().all(|row| {
+                row["id"].as_u64().is_some_and(|id| id > 0)
+                    && row["address"]
+                        .as_str()
+                        .is_some_and(|s| s.parse::<Ipv4Addr>().is_ok())
+                    && row["peer"].as_str().is_some_and(valid_key)
+                    && row["legacy"].is_boolean()
+            })
+        })
+}
+pub(super) fn probe() -> io::Result<()> {
+    std::os::unix::net::UnixStream::connect(SOCKET)?;
+    let (_, mut binding) = configured()?;
+    binding.deadline = Instant::now() + Duration::from_secs(6);
+    let failed = || io::Error::other("VPN enrollment provider unavailable");
+    let interface = binding.get("admin/interface").ok_or_else(failed)?;
+    let clients = binding.inventory().ok_or_else(failed)?;
+    if !healthy(&interface, &clients) {
+        return Err(failed());
+    }
+    Ok(())
+}
+pub fn run() -> io::Result<()> {
+    let (peer, binding) = configured()?;
+    let binding = Arc::new(Mutex::new(binding));
     super::listener::listen(SOCKET, 1, Duration::from_secs(7), move |mut client| {
         let binding = Arc::clone(&binding);
         let deadline = Instant::now() + Duration::from_secs(6);
@@ -432,6 +469,17 @@ pub fn run() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vpn_probe_requires_patched_provider_and_firewall() {
+        let ok = json!({"firewallEnabled":true});
+        let empty = json!({"inventory":[]});
+        assert!(healthy(&ok, &empty));
+        assert!(!healthy(&json!({"firewallEnabled":false}), &empty));
+        assert!(!healthy(&ok, &json!([])));
+        assert!(!healthy(&ok, &json!({"inventory":[{"id":1}]})));
+        let row = json!({"id":1,"address":"10.0.0.2","peer":format!("{}=","a".repeat(43)),"legacy":false});
+        assert!(healthy(&ok, &json!({"inventory":[row]})));
+    }
     #[test]
     fn enrollment_firewall_separates_session_from_private_https() {
         let link = "192.0.2.2:12345".parse().unwrap();
