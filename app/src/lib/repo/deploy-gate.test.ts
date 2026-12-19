@@ -56,10 +56,10 @@ it('the controller claim has a closed shape, owner and operation identity', asyn
     expect(await applyGate({ ...input, ...delta })).toBe(false)
   }
   expect(sql).not.toHaveBeenCalled()
-  for (const action of ['claim', 'check', 'finish'])
+  for (const action of ['claim', 'check', 'finish', 'release'])
     expect(await applyGate({ ...input, action })).toBe(true)
   expect(sql.mock.calls.map((c) => c.slice(1))).toEqual(
-    ['claim', 'check', 'finish'].map((action) => [
+    ['claim', 'check', 'finish', 'release'].map((action) => [
       'rust',
       '2',
       action,

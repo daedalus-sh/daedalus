@@ -96,7 +96,7 @@ export async function applyGate(value: unknown) {
     (owner === 'legacy' ? expected !== generation : expected !== 'rust') ||
     typeof id !== 'string' ||
     !/^[0-9a-f]{16}$/.test(id) ||
-    (action !== 'claim' && action !== 'check' && action !== 'finish')
+    (action !== 'claim' && action !== 'check' && action !== 'finish' && action !== 'release')
   )
     return false
   const { sql } = await import('../../host/db')

@@ -593,7 +593,7 @@ impl Api {
         let _guard = owner.as_ref().map(|_| publication::lock()).transpose()?;
         let mut store = open_store()?;
         let g = self.gather(&store)?;
-        if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
+        if let Some(reason) = unreconciled(self.reconcile(&mut store, &g.fetched.status)) {
             return Ok(refused(O::Busy, reason));
         }
         let generation = std::fs::read_link("/run/current-system")
@@ -674,7 +674,10 @@ impl Api {
             // The helper refused the run (one already under way), or the
             // verb refused before writing (a stale base): nothing written.
             Ok(r) if r.outcome == Some(wire::Outcome::Refused) => {
-                let _ = store.apply_op_settle(&operation, State::NotApplied, None);
+                // Unreleased, it stays unsettled for the next Apply's reconcile.
+                if publication::release(&operation).is_ok() {
+                    let _ = store.apply_op_settle(&operation, State::NotApplied, None);
+                }
                 let reason = if r.detail.is_empty() {
                     "the apply was refused".into()
                 } else {
@@ -704,15 +707,20 @@ impl Api {
         else {
             return Ok(None);
         };
+        // Release, then settle: a lost settle leaves the operation unsettled
+        // and the next Apply repeats both, never a settled row whose claim
+        // still freezes the registry.
+        let owner = publication::Owner::configured()?;
         let settle = |store: &mut Store, state, commit: Option<&str>| {
-            store
-                .apply_op_settle(&op.id, state, commit)
-                .map_err(|e| unavailable(format!("the operation was not settled: {e}")))?;
-            publication::finish(&op.id)
+            publication::settle_released(owner.as_ref(), &op.id, || {
+                store
+                    .apply_op_settle(&op.id, state, commit)
+                    .map_err(|e| unavailable(format!("the operation was not settled: {e}")))
+            })
         };
         // An intent can survive a lost start reply. Do not treat a stale or
         // absent status file as proof that the detached root unit has ended.
-        if publication::Owner::configured()?.is_some() && !self.apply_idle() {
+        if owner.is_some() && !self.apply_idle() {
             return Ok(Some(
                 "the Apply helper is running or cannot be verified".into(),
             ));
@@ -773,6 +781,13 @@ impl Api {
         }
         Ok(None)
     }
+}
+
+/// Nothing is planned or started before the last operation settles, so a
+/// failed reconcile is a definite refusal. As an error it reached the app as
+/// a lost acknowledgement, which keeps the app's own effect record open.
+fn unreconciled(r: Result<Option<String>, ApiError>) -> Option<String> {
+    r.unwrap_or_else(|e| Some(format!("the last Apply is not settled yet: {}", e.msg)))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -855,6 +870,20 @@ mod tests {
             None
         );
         assert_eq!(body(b"HTTP/1.1 200 OK"), None);
+    }
+
+    #[test]
+    fn a_failed_reconcile_is_a_definite_refusal_not_a_lost_answer() {
+        assert_eq!(unreconciled(Ok(None)), None);
+        assert_eq!(
+            unreconciled(Ok(Some("running".into()))).as_deref(),
+            Some("running")
+        );
+        let lost =
+            unavailable("the registry publication is paused, changed or awaiting reconciliation");
+        assert!(unreconciled(Err(lost))
+            .unwrap()
+            .starts_with("the last Apply is not settled yet"));
     }
 
     #[test]

@@ -105,10 +105,12 @@ let
       DAEDALUS_DEPLOY_PASSFILE = passFile;
     };
     text = ''
-      if [ "$#" -ne 4 ] || [ "$UID" -ne 0 ]; then
-        echo "Run with sudo. Expected action, source, generation and reviewed epoch." >&2
+      # reconcile alone also names the reviewed row: kind, token, evidence.
+      if [ "$UID" -ne 0 ] || { [ "$#" -ne 4 ] && ! { [ "$#" -eq 7 ] && [ "$1" = reconcile ]; }; }; then
+        echo "Run with sudo. Expected action, source, generation and reviewed epoch; reconcile adds kind, token and evidence." >&2
         exit 1
       fi
+      row=("''${@:5}")
       ${captureReady}
       export DAEDALUS_DEPLOY_EPOCH="$4"
       # The root-only lock files can be absent on a fresh boot. Use the
@@ -120,7 +122,7 @@ let
       ${pkgs.util-linux}/bin/flock -n 8
       exec ${pkgs.util-linux}/bin/setpriv --reuid=${toString config.fleet.operator.uid} \
         --regid=${config.fleet.operator.group} --init-groups --no-new-privs \
-        ${agent}/bin/daedalus-agent deploy-handoff "$1" "$2" "$3"
+        ${agent}/bin/daedalus-agent deploy-handoff "$1" "$2" "$3" "''${row[@]}"
     '';
   };
   # Order starts, without tying controller lifetime to every PG restart.

@@ -81,6 +81,11 @@ BEGIN
     ELSIF action='finish' THEN
         DELETE FROM public.deploy_activity WHERE id=token AND generation=g AND kind='effect.registry';
         IF NOT FOUND THEN RAISE EXCEPTION 'apply claim changed'; END IF;
+    ELSIF action='release' THEN
+        -- Settling a recorded Apply releases before the store settles it, so
+        -- a retry may find nothing: an operation recorded before this gate,
+        -- a release whose settle was lost, or a reviewed reconcile_node.
+        DELETE FROM public.deploy_activity WHERE id=token AND generation=g AND kind='effect.registry';
     ELSE
         RAISE EXCEPTION 'invalid apply operation';
     END IF;

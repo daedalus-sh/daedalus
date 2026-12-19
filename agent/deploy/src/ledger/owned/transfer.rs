@@ -216,6 +216,85 @@ pub fn review_reset(
     Ok(digest)
 }
 
+/// One activity row a writer left in PostgreSQL, for the operator to
+/// review: `id|generation|kind|started_at` (UTC). Reads only.
+pub fn activity(mut pg: impl Session, from: Fence) -> Result<Vec<String>> {
+    owner_is(&mut pg, from)?;
+    pg.send("SELECT id||'|'||generation||'|'||kind||'|'||started_at FROM public.deploy_activity ORDER BY started_at,id; SELECT 'end';")?;
+    let mut rows = vec![];
+    loop {
+        let line = pg.line()?;
+        if line == "end" {
+            break;
+        }
+        ensure!(
+            rows.len() < 1024 && line.len() <= 256,
+            "invalid activity row"
+        );
+        rows.push(line);
+    }
+    pg.send("ROLLBACK; SELECT 'done';")?;
+    ensure!(pg.line()? == "done", "rollback acknowledgement lost");
+    Ok(rows)
+}
+
+/// Settle an activity row an interrupted writer left behind, only after the
+/// operator has stopped every writer and verified the row's actual effect.
+/// PostgreSQL's reconcile_node deletes it and keeps the evidence digest; a
+/// retry with the same evidence after a lost acknowledgement is a no-op.
+/// Nothing is ever deleted another way.
+pub fn reconcile(
+    mut pg: impl Session,
+    from: Fence,
+    kind: &str,
+    token: &str,
+    evidence: &str,
+) -> Result<()> {
+    let lower_hex = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    ensure!(
+        (1..=64).contains(&kind.len())
+            && kind.starts_with(|c: char| c.is_ascii_lowercase())
+            && kind
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-'),
+        "invalid activity kind"
+    );
+    ensure!(
+        token.len() == 36
+            && token.split('-').map(str::len).eq([8, 4, 4, 4, 12])
+            && lower_hex(&token.replace('-', "")),
+        "invalid activity token"
+    );
+    ensure!(
+        evidence.len() == 64 && lower_hex(evidence),
+        "evidence is a lowercase SHA-256 digest"
+    );
+    owner_is(&mut pg, from)?;
+    pg.send(&format!(
+        "SELECT deploy_history.reconcile_node({},'{kind}','{token}'::uuid,'{evidence}');",
+        from.generation
+    ))?;
+    ensure!(pg.line()?.is_empty(), "reconcile refused");
+    postgres::commit(&mut pg)
+}
+
+/// Open the transfer transaction and hold the owner row named by `from`.
+fn owner_is(pg: &mut impl Session, from: Fence) -> Result<()> {
+    pg.send(
+        "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL ROLE daedalus_deploy_transfer;
+ SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='30s';
+ SELECT executor||':'||generation FROM public.deploy_owner WHERE singleton FOR UPDATE;",
+    )?;
+    ensure!(
+        pg.line()? == format!("{}:{}", name(from.executor), from.generation),
+        "stale PostgreSQL generation"
+    );
+    Ok(())
+}
+
 /// Caller must pause the input generation on both sides first. A retry
 /// always refers to the same *old* fence, even after a lost acknowledgement.
 pub fn run<'a>(
@@ -338,3 +417,95 @@ pub fn run<'a>(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reconcile_tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    /// Answers scripted lines and keeps every command it was sent.
+    struct Script(Vec<String>, VecDeque<&'static str>);
+    impl Session for &mut Script {
+        fn send(&mut self, command: &str) -> Result<()> {
+            self.0.push(command.into());
+            Ok(())
+        }
+        fn line(&mut self) -> Result<String> {
+            self.1.pop_front().map(Into::into).context("psql closed")
+        }
+    }
+    const FROM: Fence = Fence {
+        family: "deploy",
+        epoch: "deploy-6.8.4-20261219",
+        executor: Executor::Legacy,
+        generation: 1,
+    };
+    const TOKEN: &str = "338e7775-6920-4863-b90d-187ccbfae2ed";
+    fn evidence() -> String {
+        "ab".repeat(32)
+    }
+
+    #[test]
+    fn settles_only_the_named_row_through_reconcile_node_and_commits() {
+        let mut pg = Script(vec![], ["legacy:1", "", "done"].into());
+        reconcile(&mut pg, FROM, "effect.apply", TOKEN, &evidence()).unwrap();
+        assert!(pg.0[0].contains("SET LOCAL ROLE daedalus_deploy_transfer"));
+        assert!(pg.0[0].contains("FOR UPDATE"));
+        assert_eq!(
+            pg.0[1],
+            format!(
+                "SELECT deploy_history.reconcile_node(1,'effect.apply','{TOKEN}'::uuid,'{}');",
+                evidence()
+            )
+        );
+        assert!(pg.0[2].starts_with("COMMIT;"));
+        assert!(pg.0.iter().all(|c| !c.contains("DELETE")));
+    }
+
+    #[test]
+    fn a_stale_owner_or_refusal_never_commits() {
+        let mut pg = Script(vec![], ["rust:2"].into());
+        assert!(reconcile(&mut pg, FROM, "effect.apply", TOKEN, &evidence()).is_err());
+        assert_eq!(pg.0.len(), 1);
+        // reconcile_node raised: psql stops, the transaction is lost.
+        let mut pg = Script(vec![], ["legacy:1"].into());
+        assert!(reconcile(&mut pg, FROM, "effect.apply", TOKEN, &evidence()).is_err());
+        assert!(pg.0.iter().all(|c| !c.starts_with("COMMIT")));
+    }
+
+    #[test]
+    fn only_well_formed_arguments_reach_sql() {
+        let e = evidence();
+        let (upper_token, upper_e) = (TOKEN.to_uppercase(), e.to_uppercase());
+        for (kind, token, evidence) in [
+            ("effect.apply'); DROP", TOKEN, e.as_str()),
+            ("Effect.apply", TOKEN, e.as_str()),
+            ("", TOKEN, e.as_str()),
+            (
+                "effect.apply",
+                "338e7775692048634b90d187ccbfae2ed000",
+                e.as_str(),
+            ),
+            ("effect.apply", upper_token.as_str(), e.as_str()),
+            ("effect.apply", TOKEN, &e[..63]),
+            ("effect.apply", TOKEN, upper_e.as_str()),
+        ] {
+            let mut pg = Script(vec![], ["legacy:1", "", "done"].into());
+            assert!(reconcile(&mut pg, FROM, kind, token, evidence).is_err());
+            assert!(pg.0.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_review_lists_rows_and_changes_nothing() {
+        let row =
+            "338e7775-6920-4863-b90d-187ccbfae2ed|1|effect.apply|2026-12-19 17:16:39.805786+00";
+        let mut pg = Script(vec![], ["legacy:1", row, "end", "done"].into());
+        assert_eq!(activity(&mut pg, FROM).unwrap(), [row]);
+        assert!(pg.0.last().unwrap().starts_with("ROLLBACK;"));
+        assert!(pg
+            .0
+            .iter()
+            .all(|c| !c.contains("reconcile_node") && !c.starts_with("COMMIT")));
+    }
+}

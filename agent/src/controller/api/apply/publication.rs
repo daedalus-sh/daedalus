@@ -139,11 +139,33 @@ pub(super) fn project(f: &mut Fetched) -> Result<(), ApiError> {
     }
 }
 
-pub(super) fn finish(id: &str) -> Result<(), ApiError> {
-    if let Some(owner) = Owner::configured()? {
-        owner.gate(id, "finish")?;
+/// The PostgreSQL publication fence, as the controller drives it.
+pub(super) trait Gate {
+    fn act(&self, id: &str, action: &str) -> Result<(), ApiError>;
+}
+impl Gate for Owner {
+    fn act(&self, id: &str, action: &str) -> Result<(), ApiError> {
+        self.gate(id, action)
     }
-    Ok(())
+}
+
+/// Release a recorded operation's claim BEFORE its row is settled. A claim
+/// already gone is no error: the operation was recorded before the gate, an
+/// earlier release lost its settle, or the transfer operator reconciled it.
+/// Settling first could strand a claim that no later Apply releases, and the
+/// claim's unique effect would then refuse every later Apply.
+pub(super) fn settle_released<G: Gate + ?Sized>(
+    gate: Option<&G>,
+    id: &str,
+    settle: impl FnOnce() -> Result<(), ApiError>,
+) -> Result<(), ApiError> {
+    if let Some(gate) = gate {
+        gate.act(id, "release")?;
+    }
+    settle()
+}
+pub(super) fn release(id: &str) -> Result<(), ApiError> {
+    settle_released(Owner::configured()?.as_ref(), id, || Ok(()))
 }
 
 pub(in crate::controller::api) struct Lease {
@@ -199,10 +221,10 @@ impl Lease {
                 }))
             }
             _ => {
+                owner.gate(id, "release")?;
                 store
                     .apply_op_settle(id, State::NotApplied, None)
                     .map_err(|_| blocked())?;
-                owner.gate(id, "finish")?;
                 Err(blocked())
             }
         }
@@ -293,6 +315,9 @@ impl Lease {
                 }
                 return Ok(());
             }
+            // apply.run may have settled a refused start already. The
+            // release is idempotent, so it always precedes any settle here.
+            self.owner.gate(&self.id, "release")?;
             if store
                 .apply_op_unsettled()
                 .map_err(|_| blocked())?
@@ -302,6 +327,7 @@ impl Lease {
                     .apply_op_settle(&self.id, State::NotApplied, None)
                     .map_err(|_| blocked())?;
             }
+            return Ok(());
         } else if let (Some(n), Some(f)) = (self.activity, self.owner.fence()) {
             if let (Observation::Applied, Some(digest)) = (&observed, &self.register_digest) {
                 let bytes =
@@ -461,6 +487,135 @@ mod tests {
                 generation: 2
             })
         );
+    }
+
+    /// deploy-gate.sql's apply_gate, row for row: one `effect.registry` row
+    /// at a time (deploy_active_effect), `check` and `finish` refuse a
+    /// missing claim, `release` does not. `down` is a gate that cannot be
+    /// reached for that many calls.
+    #[derive(Default)]
+    struct Pg {
+        claims: std::cell::RefCell<Vec<String>>,
+        down: std::cell::Cell<u32>,
+    }
+    impl Gate for Pg {
+        fn act(&self, id: &str, action: &str) -> Result<(), ApiError> {
+            if self.down.get() > 0 {
+                self.down.set(self.down.get() - 1);
+                return Err(blocked());
+            }
+            let mut claims = self.claims.borrow_mut();
+            let held = claims.iter().position(|c| c == id);
+            match (action, held) {
+                ("claim", _) if !claims.is_empty() => Err(blocked()),
+                ("claim", _) => {
+                    claims.push(id.into());
+                    Ok(())
+                }
+                ("finish" | "release", Some(i)) => {
+                    claims.remove(i);
+                    Ok(())
+                }
+                ("check", Some(_)) | ("release", None) => Ok(()),
+                _ => Err(blocked()),
+            }
+        }
+    }
+    fn store(name: &str) -> (std::path::PathBuf, Store) {
+        let dir = std::env::temp_dir().join(format!("publication-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let s = Store::open(&dir.canonicalize().unwrap().join("core.sqlite")).unwrap();
+        (dir, s)
+    }
+    const OLD: &str = "c6e2ff7ddd52bd29";
+    const NEW: &str = "0123456789abcdef";
+    const NEXT: &str = "fedcba9876543210";
+    fn settle(store: &mut Store, id: &str, state: State) -> Result<(), ApiError> {
+        store
+            .apply_op_settle(id, state, None)
+            .map_err(|_| blocked())
+    }
+    fn unsettled(store: &Store) -> Option<String> {
+        store.apply_op_unsettled().unwrap().map(|op| op.id)
+    }
+
+    /// 2026-12-19 14:16:39: the box's first Apply at legacy generation 1
+    /// reconciled an operation recorded on 2026-12-18, before the gate
+    /// existed, so no claim was ever made for it. Settling it and then
+    /// `finish`ing raised `apply claim changed` and failed the Apply.
+    #[test]
+    fn an_operation_recorded_before_the_gate_settles_and_the_next_apply_runs() {
+        let (dir, mut s) = store("pre-gate");
+        s.apply_op_intent(OLD, &[1; 32], "base", "op").unwrap();
+        s.apply_op_started(OLD, "42077b1c7429d3cf").unwrap();
+        let pg = Pg::default();
+        assert!(pg.act(OLD, "finish").is_err(), "the old order's refusal");
+        settle_released(Some(&pg), OLD, || settle(&mut s, OLD, State::Applied)).unwrap();
+        assert_eq!(unsettled(&s), None);
+        assert_eq!(s.apply_op_last().unwrap().unwrap().state, State::Applied);
+        // The next Apply claims, records, checks before its start, settles.
+        pg.act(NEW, "claim").unwrap();
+        s.apply_op_intent(NEW, &[2; 32], "base", "op").unwrap();
+        pg.act(NEW, "check").unwrap();
+        settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::Applied)).unwrap();
+        assert!(pg.claims.borrow().is_empty());
+        assert_eq!(unsettled(&s), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_lost_release_or_settle_is_repeated_and_never_strands_a_claim() {
+        let (dir, mut s) = store("retry");
+        let pg = Pg::default();
+        // The app is unreachable: nothing settles, the claim is still held,
+        // and the next Apply's reconcile repeats the release.
+        pg.act(NEW, "claim").unwrap();
+        s.apply_op_intent(NEW, &[1; 32], "base", "op").unwrap();
+        pg.down.set(1);
+        assert!(
+            settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::NotApplied)).is_err()
+        );
+        assert_eq!(unsettled(&s).as_deref(), Some(NEW));
+        assert_eq!(*pg.claims.borrow(), [NEW]);
+        settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::NotApplied)).unwrap();
+        assert!(pg.claims.borrow().is_empty());
+        // Released, then the settle is lost: the next reconcile releases
+        // nothing and settles; only then is a new claim admitted.
+        pg.act(NEXT, "claim").unwrap();
+        s.apply_op_intent(NEXT, &[2; 32], "base", "op").unwrap();
+        assert!(settle_released(Some(&pg), NEXT, || Err(blocked())).is_err());
+        assert_eq!(unsettled(&s).as_deref(), Some(NEXT));
+        assert!(pg.claims.borrow().is_empty());
+        settle_released(Some(&pg), NEXT, || settle(&mut s, NEXT, State::Applied)).unwrap();
+        assert_eq!(unsettled(&s), None);
+        pg.act(OLD, "claim").unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Why the order matters: settled first, a lost `finish` leaves a claim
+    /// no operation owns, and its unique effect refuses every later claim.
+    #[test]
+    fn settling_before_the_release_would_strand_the_registry() {
+        let (dir, mut s) = store("strand");
+        let pg = Pg::default();
+        pg.act(NEW, "claim").unwrap();
+        s.apply_op_intent(NEW, &[1; 32], "base", "op").unwrap();
+        settle(&mut s, NEW, State::Applied).unwrap();
+        pg.down.set(1);
+        assert!(pg.act(NEW, "finish").is_err());
+        assert_eq!(unsettled(&s), None);
+        assert!(pg.act(NEXT, "claim").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn no_owner_settles_without_a_gate() {
+        let (dir, mut s) = store("ungated");
+        s.apply_op_intent(OLD, &[1; 32], "base", "op").unwrap();
+        settle_released(None::<&Pg>, OLD, || settle(&mut s, OLD, State::NotApplied)).unwrap();
+        assert_eq!(unsettled(&s), None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

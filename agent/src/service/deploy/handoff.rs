@@ -160,13 +160,25 @@ fn final_copy(store: &Path, host: Stopped<'_>) -> Result<()> {
     Ok(())
 }
 
+const USAGE: &str = "deploy-handoff enroll|pause|stage|resume|review-reset|confirm-reset-DIGEST|review-activity legacy|rust GENERATION, or reconcile legacy|rust GENERATION KIND TOKEN EVIDENCE";
+
+/// `reconcile` alone also names the reviewed row: its kind, its token and the
+/// SHA-256 of the operator's written evidence of the row's actual effect.
+fn parse(args: &[String]) -> Result<(&str, &str, &str, Option<[&str; 3]>)> {
+    match args {
+        [a, s, g] if a != "reconcile" => Ok((a, s, g, None)),
+        [a, s, g, kind, token, evidence] if a == "reconcile" => {
+            Ok((a, s, g, Some([kind, token, evidence])))
+        }
+        _ => bail!(USAGE),
+    }
+}
+
 pub fn run(args: &[String]) -> Result<()> {
-    let [action, source, generation] = args else {
-        bail!("deploy-handoff enroll|pause|stage|resume|review-reset|confirm-reset-DIGEST legacy|rust GENERATION")
-    };
+    let (action, source, generation, row) = parse(args)?;
     let generation: i64 = generation.parse()?;
     ensure!(generation > 0, "invalid generation");
-    let executor = match source.as_str() {
+    let executor = match source {
         "legacy" => Executor::Legacy,
         "rust" => Executor::Rust,
         _ => bail!("invalid source"),
@@ -233,7 +245,7 @@ pub fn run(args: &[String]) -> Result<()> {
     if action == "enroll" {
         return Store::open(&store)?.enroll_family(from);
     }
-    if executor == Executor::Legacy && matches!(action.as_str(), "pause" | "stage") {
+    if executor == Executor::Legacy && matches!(action, "pause" | "stage") {
         final_copy(&store, host)?;
         stopped(&systemctl)?;
     }
@@ -243,7 +255,7 @@ pub fn run(args: &[String]) -> Result<()> {
         &path("DAEDALUS_DEPLOY_CA")?,
         &path("DAEDALUS_DEPLOY_TRANSFER_PASSFILE")?,
     )?;
-    match action.as_str() {
+    match action {
         "review-reset" => {
             let digest = transfer::review_reset(pg, &store, from, host, None)?;
             println!("Frozen PostgreSQL rows match all seven original tables. New empty feed. Both writers paused. Review digest {digest}");
@@ -252,6 +264,16 @@ pub fn run(args: &[String]) -> Result<()> {
         s if s.starts_with("confirm-reset-") => {
             transfer::review_reset(pg, &store, from, host, s.strip_prefix("confirm-reset-"))?;
             Ok(())
+        }
+        "review-activity" => {
+            for row in transfer::activity(pg, from)? {
+                println!("{row}");
+            }
+            Ok(())
+        }
+        "reconcile" => {
+            let [kind, token, evidence] = row.context("missing reviewed row")?;
+            transfer::reconcile(pg, from, kind, token, evidence)
         }
         "pause" => transfer::pause(pg, &store, from, host),
         "stage" | "resume" => {
@@ -271,6 +293,26 @@ pub fn run(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_reconcile_names_a_reviewed_row() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(matches!(
+            parse(&v(&["pause", "legacy", "1"])),
+            Ok(("pause", "legacy", "1", None))
+        ));
+        assert!(matches!(
+            parse(&v(&["reconcile", "legacy", "1", "effect.apply", "t", "e"])),
+            Ok(("reconcile", _, _, Some(["effect.apply", "t", "e"])))
+        ));
+        for bad in [
+            &["reconcile", "legacy", "1"][..],
+            &["pause", "legacy", "1", "effect.apply", "t", "e"],
+            &["review-activity", "legacy"],
+        ] {
+            assert!(parse(&v(bad)).is_err());
+        }
+    }
 
     #[test]
     fn handoff_advances_late_history_but_never_accepts_a_missing_or_unequal_copy() -> Result<()> {
