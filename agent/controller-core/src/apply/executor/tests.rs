@@ -140,6 +140,21 @@ fn the_preview_names_the_site_field() {
 }
 
 #[test]
+fn empty_registry_preserves_the_managed_format() {
+    let mut f = Fixture::new();
+    f.draft = Some(mail_draft());
+    f.registry =
+        String::from_utf8(registry::managed_document(Default::default()).unwrap()).unwrap();
+    let (b, facts) = (base(), facts());
+    let result = plan(
+        &f.inputs(Writer::Legacy, None),
+        &binding("op", &b, &facts, true),
+    )
+    .unwrap();
+    assert_eq!(result.files["apps.json"], f.registry);
+}
+
+#[test]
 fn a_plan_carries_the_apps_files_and_binds_them() {
     let mut f = Fixture::new();
     f.draft = Some(mail_draft());

@@ -47,3 +47,12 @@ mod tests {
         thread.join().unwrap().unwrap();
     }
 }
+
+/// Single-use dedicated socket, distinct from readiness and web ingress.
+/// Negotiate the version before transferring the bounded projection.
+pub mod webhook {
+    pub const HELLO: &[u8; 8] = b"HOOK\0\x01?\n";
+    pub const READY: &[u8; 8] = b"HOOK\0\x01!\n";
+    pub const MAX_FRAME: usize = 6 * 1024 * 1024;
+    pub const MAX_REPLY: usize = 4096;
+}

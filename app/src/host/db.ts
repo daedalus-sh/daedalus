@@ -29,6 +29,7 @@ const sql =
     // before this pool opens (server.mjs).
     connection: {
       application_name: 'daedalus',
+      'daedalus.deploy_generation': env.get('DAEDALUS_DEPLOY_GENERATION') ?? 'unmanaged',
       statement_timeout: 15_000,
       idle_in_transaction_session_timeout: 30_000,
     },

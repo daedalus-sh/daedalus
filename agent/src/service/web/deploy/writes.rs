@@ -1,15 +1,11 @@
-//! The deploy writes beside Node (wave 6.8.2): each computes its plan, never
-//! its effects. Node is the one writer until 6.8.4, so a write plans only
-//! under a `both` comparison (`plan_only`), and from the copy as it stood
-//! BEFORE Node wrote: the web front takes that copy (`before`) ahead of
-//! forwarding the request, and the comparison hands it to the handler
-//! (`scoped`). A plan read off the copy after Node's write would see the
-//! write itself.
-//!
-//! The plan runs on the copy's own in-memory ledger, which nothing else
-//! reads; what it would do outside it (a root verb, GitHub, a log line) is
-//! recorded by name in `Effects` and logged as names, never values.
-
+//! Deployment writes. In a comparison, use the copy taken before Node
+//! answered and record only planned effects. Live handlers require an
+//! authorized actor, the current writer generation and a durable request.
+//! Never log inputs or registry values.
+pub(in crate::service::web) mod github_live;
+mod owned;
+pub(in crate::service) mod registry_live;
+mod secret;
 use std::cell::RefCell;
 use std::time::Duration;
 
@@ -21,12 +17,45 @@ use serde_json::Value;
 use super::super::operations::{Context, OpError, Reply};
 use super::Boxed;
 
+/// Discard is live-only. The controller also serves the authorized phone
+/// and MCP adapters through the same claim and preview.
+pub(in crate::service::web) fn discard_entry(_: &Context, _: Value) -> Boxed<'_> {
+    Box::pin(async {
+        if super::comparing() {
+            return Err(OpError::Failed);
+        }
+        let grant = crate::service::web::machine_writes::GRANT
+            .try_with(Clone::clone)
+            .map_err(|_| OpError::Failed)?;
+        let api = crate::service::web::machines::api().ok_or(OpError::Failed)?;
+        let actor = grant.actor.ok_or(OpError::Failed)?;
+        let out = tokio::task::spawn_blocking(move || api.apply_discard(&actor, &grant.request))
+            .await
+            .map_err(|_| OpError::Failed)?
+            .map_err(|_| OpError::Failed)?;
+        let value = match out.reason {
+            Some(reason) => refused(reason),
+            None => ok(OJson::obj(vec![
+                (
+                    "discarded",
+                    OJson::Array(out.discarded.into_iter().map(OJson::str).collect()),
+                ),
+                (
+                    "kept",
+                    OJson::Array(out.kept.into_iter().map(OJson::str).collect()),
+                ),
+            ])),
+        };
+        super::raw(&value)
+    })
+}
+
 /// How long a deploy write at `both` waits for the copy before Node sees
 /// the request. The request waits this long at most; behind still, the
 /// comparison is `stale`.
 const BEFORE_WAIT: Duration = Duration::from_millis(500);
 
-/// Every deploy write: planned beside Node, refused anywhere else.
+/// Every deploy write for which a comparison needs the pre-write copy.
 pub(in crate::service::web) const WRITES: &[&str] = &[
     "build.cancel",
     "build.now",
@@ -191,7 +220,33 @@ pub(in crate::service::web) fn set_build_settings_entry(_: &Context, input: Valu
     Box::pin(async move {
         let ordered = serde_json::from_value::<registry::Ordered>(input.clone())
             .map_err(|_| OpError::Invalid)?;
-        registry::validate_build_settings(&input).map_err(|_| OpError::Invalid)?;
+        let (name, _) = registry::validate_build_settings(&input).map_err(|_| OpError::Invalid)?;
+        if !super::comparing() {
+            let request = input.clone();
+            return owned::execute(
+                "builds.set_build_settings",
+                format!("deploy/app/{name}"),
+                request,
+                move |ledger, _| {
+                    let apps = ledger.owned_apps()?;
+                    let Some(app) = apps.iter().find(|a| a.name == name) else {
+                        return Ok(Err(format!("No app named {name}.")));
+                    };
+                    if app.managed_in_nix || app.source_mode == "local" {
+                        return Ok(Err(format!(
+                            "{name} runs its working tree; it has no builds to set."
+                        )));
+                    }
+                    let doc = super::files::snapshot(super::files::export("apps.json"), &[1.])
+                        .ok_or_else(|| anyhow::anyhow!("missing registry policy"))?;
+                    let policy =
+                        daedalus_deploy::desired::PublicClientSettings::from_export(&doc.value());
+                    ledger.set_owned_build_settings(&input, &policy)?;
+                    Ok(Ok(OJson::Null))
+                },
+            )
+            .await;
+        }
         plan("builds.set_build_settings", move |copy, fx, actor| {
             let mut host = Settings { copy, fx };
             match actions::set_build_settings(&mut host, actor, &ordered) {
@@ -228,6 +283,25 @@ impl actions::BuildSettingsHost for Settings<'_> {
 pub(in crate::service::web) fn retry_report_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let (app, id) = build_request(&input)?;
+        if !super::comparing() {
+            return owned::execute(
+                "builds.retry_report",
+                format!("deploy/report/{id}"),
+                input,
+                move |ledger, _| {
+                    let row = ledger.get_build(&id)?;
+                    match actions::retry_report_target(row.as_ref(), &app) {
+                        Err(reason) => Ok(Err(reason)),
+                        Ok(None) => Ok(Ok(OJson::Null)),
+                        Ok(Some(_)) => {
+                            super::reporting::retry_report(&id)?;
+                            Ok(Ok(OJson::Null))
+                        }
+                    }
+                },
+            )
+            .await;
+        }
         plan("builds.retry_report", move |copy, fx, _| {
             let row = copy.ledger.get_build(&id).map_err(ledger)?;
             match actions::retry_report_target(row.as_ref(), &app) {
@@ -249,6 +323,15 @@ pub(in crate::service::web) fn retry_report_entry(_: &Context, input: Value) -> 
 pub(in crate::service::web) fn cancel_build_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let (app, id) = build_request(&input)?;
+        if !super::comparing() {
+            return owned::execute(
+                "build.cancel",
+                format!("deploy/cancel/{id}"),
+                input,
+                move |_, _| Ok(super::scheduler::cancel_build(&app, &id)?.map(|()| OJson::Null)),
+            )
+            .await;
+        }
         plan("build.cancel", move |copy, fx, _| {
             let now = now_ms();
             let mut stop = |_: &str| {
@@ -276,6 +359,31 @@ pub(in crate::service::web) fn cancel_build_entry(_: &Context, input: Value) -> 
 pub(in crate::service::web) fn build_now_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let name = app_request(&input)?;
+        if !super::comparing() {
+            let grant = super::super::machine_writes::GRANT
+                .try_with(Clone::clone)
+                .map_err(|_| OpError::Failed)?;
+            let actor = grant.actor.ok_or(OpError::Failed)?;
+            let api = super::super::machines::api().ok_or(OpError::Failed)?;
+            if grant.request.is_empty() {
+                return Err(OpError::Failed);
+            }
+            let key = daedalus_deploy::ledger::RequestKey {
+                principal: actor.clone(),
+                operation: "build.now".into(),
+                target: name.clone(),
+                key: grant.request,
+            };
+            let value = tokio::task::spawn_blocking(move || {
+                match super::settlement::build_now(&api, &name, &actor, Some(&key)) {
+                    Ok(record) => ok(super::reads::ordered(&record)),
+                    Err(reason) => refused(reason),
+                }
+            })
+            .await
+            .map_err(|_| OpError::Failed)?;
+            return super::raw(&value);
+        }
         plan("build.now", move |copy, fx, actor| {
             let app = copy.app(&name).map(|a| actions::ActionApp {
                 id: a.id.clone(),
@@ -314,6 +422,35 @@ pub(in crate::service::web) fn build_now_entry(_: &Context, input: Value) -> Box
     })
 }
 
+/// Both callers carry the original grant and nonce in GRANT. MCP's input
+/// is any nonempty app string. The browser also checks appNameField.
+pub(in crate::service::web) async fn manual_deploy(
+    name: String,
+) -> Result<Result<verbs::RootAnswer, String>, OpError> {
+    owned::run_root(move |ledger, actor| {
+        let apps = ledger.owned_apps().map_err(|_| OpError::Failed)?;
+        let mode = apps
+            .iter()
+            .find(|app| app.name == name)
+            .map(|a| a.source_mode.as_str());
+        Ok(actions::deploy_request(&name, mode, actor).map(|request| {
+            tracing::info!(
+                "[deploy] {}: {}, asked by {}",
+                request.app,
+                request.reason,
+                request.actor
+            );
+            verbs::RootCall {
+                verb: "deploy",
+                selectors: vec![("app", request.app)],
+                payload: None,
+                wait_ms: 620_000,
+            }
+        }))
+    })
+    .await
+}
+
 /// `deploy.trigger` (`triggerDeploy`, lib/apps/deploy.ts `requestManualDeploy`):
 /// the request is the bare app name. A refusal is Node's throw (its 500, never
 /// compared); otherwise the root helper's `deploy` verb would run, and the
@@ -325,6 +462,10 @@ pub(in crate::service::web) fn deploy_trigger_entry(_: &Context, input: Value) -
         };
         if !daedalus_deploy::builds::is_app_name(&name) {
             return Err(OpError::Invalid);
+        }
+        if !super::comparing() {
+            let answer = manual_deploy(name).await?.map_err(|_| OpError::Failed)?;
+            return super::raw(&root_answer(&answer.outcome, &answer.detail));
         }
         plan("deploy.trigger", move |copy, fx, actor| {
             let mode = copy.app(&name).map(|a| a.source_mode.as_str());
@@ -382,22 +523,31 @@ fn writable_secret_apps() -> Result<Vec<String>, OpError> {
         .and_then(|p| super::files::text(&p))
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or(OpError::Failed)?;
+    if registry["schemaVersion"] != 2 {
+        return Err(OpError::Failed);
+    }
     let apps = registry["apps"].as_object().ok_or(OpError::Failed)?;
     Ok(apps.keys().cloned().chain(["daedalus".into()]).collect())
 }
 
-/// `registry.set_app_secret` (`setAppSecretFn`). The value is checked to be a
-/// string and dropped at once: the plan never holds it, seals it, logs it or
-/// answers with it. Its sealed size is taken as under the verb's limit.
-pub(in crate::service::web) fn set_app_secret_entry(_: &Context, input: Value) -> Boxed<'_> {
+/// Seal only after the active writer and authenticated grant are checked.
+/// A comparison drops the value before preparing any plan.
+pub(in crate::service::web) fn set_app_secret_entry(_: &Context, mut input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::object(&input)?;
         let key = string(&input, "key")?;
-        if !matches!(super::field(&input, "value"), Value::String(_)) {
+        if registry::secret_key_error(input.get("key")).is_some() {
             return Err(OpError::Invalid);
         }
         let name = named(&input)?;
+        let Some(Value::String(value)) = input.get_mut("value").map(Value::take) else {
+            return Err(OpError::Invalid);
+        };
         drop(input);
+        if !super::comparing() {
+            return secret::execute(name, key, Some(value)).await;
+        }
+        drop(value);
         let writable = writable_secret_apps()?;
         plan("registry.set_app_secret", move |_, fx, _| {
             Ok(match verbs::secret_request_error(&name, &key, &writable) {
@@ -418,6 +568,12 @@ pub(in crate::service::web) fn remove_app_secret_entry(_: &Context, input: Value
         super::object(&input)?;
         let key = string(&input, "key")?;
         let name = named(&input)?;
+        if registry::secret_key_error(input.get("key")).is_some() {
+            return Err(OpError::Invalid);
+        }
+        if !super::comparing() {
+            return secret::execute(name, key, None).await;
+        }
         let writable = writable_secret_apps()?;
         plan("registry.remove_app_secret", move |_, fx, _| {
             Ok(match verbs::secret_request_error(&name, &key, &writable) {
@@ -436,6 +592,20 @@ pub(in crate::service::web) fn run_task_now_entry(_: &Context, input: Value) -> 
         super::object(&input)?;
         let name = named(&input)?;
         let task = string(&input, "task")?;
+        if !registry::is_task_id(&task) {
+            return Err(OpError::Invalid);
+        }
+        if !super::comparing() {
+            return owned::execute_root(move |ledger, actor| {
+                let apps = ledger.owned_apps().map_err(|_| OpError::Failed)?;
+                let app = apps.iter().find(|app| app.name == name);
+                let (call, line) =
+                    verbs::task_run(app, &name, &task, actor).map_err(|_| OpError::Failed)?;
+                tracing::info!("{line}");
+                Ok(Ok(call))
+            })
+            .await;
+        }
         plan(
             "registry.run_task_now",
             move |copy, fx, actor| match verbs::task_run(copy.app(&name), &name, &task, actor) {
@@ -456,15 +626,29 @@ pub(in crate::service::web) fn clone_workspace_entry(_: &Context, input: Value) 
     Box::pin(async move {
         super::object(&input)?;
         let repo = string(&input, "repo")?;
-        let sites: Vec<Option<String>> = tokio::task::spawn_blocking(|| {
+        let repos = || {
             super::sites::cached()
                 .sites
                 .into_iter()
                 .map(|s| s.repo)
-                .collect()
-        })
-        .await
-        .map_err(|_| OpError::Failed)?;
+                .collect::<Vec<_>>()
+        };
+        if !super::comparing() {
+            return owned::execute_root(move |ledger, actor| {
+                // A missing binding cannot authorize the fallback owner's repositories.
+                let owner = std::env::var("DAEDALUS_DEPLOY_GITHUB_OWNER")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(OpError::Failed)?;
+                let sites = repos();
+                let apps = ledger.owned_apps().map_err(|_| OpError::Failed)?;
+                Ok(verbs::workspace_clone(&owner, &apps, &sites, &repo, actor))
+            })
+            .await;
+        }
+        let sites = tokio::task::spawn_blocking(repos)
+            .await
+            .map_err(|_| OpError::Failed)?;
         let owner = super::site().owner;
         plan("registry.clone_workspace", move |copy, fx, actor| {
             Ok(
@@ -519,6 +703,9 @@ pub(in crate::service::web) fn delete_app_entry(_: &Context, input: Value) -> Bo
     Box::pin(async move {
         super::object(&input)?;
         let name = named(&input)?;
+        if !super::comparing() {
+            return registry_live::delete(input, name).await;
+        }
         plan("registry.delete_app", move |copy, fx, actor| {
             let mut host = Delete {
                 register: Register {
@@ -583,6 +770,9 @@ pub(in crate::service::web) fn retry_app_setup_entry(_: &Context, input: Value) 
     Box::pin(async move {
         super::object(&input)?;
         let name = named(&input)?;
+        if !super::comparing() {
+            return registry_live::retry(input, name).await;
+        }
         let facts = super::reads::Facts::read("registry.retry_app_setup", &input).await?;
         plan("registry.retry_app_setup", move |copy, fx, actor| {
             use daedalus_deploy::apps::{register_awaiting, retry_step, Retry};
@@ -663,6 +853,9 @@ pub(in crate::service::web) fn discard_github_pending_apply_entry(
     _: &Context,
     _input: Value,
 ) -> Boxed<'_> {
+    if !super::comparing() {
+        return Box::pin(github_live::discard());
+    }
     Box::pin(app_plan(
         "settings.discard_github_pending_apply",
         |host, actor| github_app::discard(host, actor).map(app_result),
@@ -672,6 +865,9 @@ pub(in crate::service::web) fn discard_github_pending_apply_entry(
 /// `settings.retry_github_apply`: input ignored. Past "none waiting" it is
 /// the secret Apply, which is not planned here.
 pub(in crate::service::web) fn retry_github_apply_entry(_: &Context, _input: Value) -> Boxed<'_> {
+    if !super::comparing() {
+        return Box::pin(github_live::retry());
+    }
     Box::pin(app_plan("settings.retry_github_apply", |host, actor| {
         github_app::retry(host, actor).map(app_result)
     }))
@@ -683,6 +879,9 @@ pub(in crate::service::web) fn paste_app_key_entry(_: &Context, input: Value) ->
     Box::pin(async move {
         let credentials = github_app::key_input(&input).map_err(|_| OpError::Invalid)?;
         drop(input);
+        if !super::comparing() {
+            return github_live::paste(credentials).await;
+        }
         app_plan("settings.paste_app_key", move |host, actor| {
             github_app::paste_key(host, actor, &credentials).map(app_result)
         })
@@ -695,6 +894,9 @@ pub(in crate::service::web) fn paste_app_key_entry(_: &Context, input: Value) ->
 pub(in crate::service::web) fn start_github_app_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let start = github_app::start_input(&input).map_err(|_| OpError::Invalid)?;
+        if !super::comparing() {
+            return github_live::start(input, start).await;
+        }
         app_plan("settings.start_github_app", move |host, actor| {
             github_app::start(host, actor, &start).map(app_result)
         })
@@ -707,6 +909,9 @@ pub(in crate::service::web) fn github_install_landed_entry(
     _: &Context,
     _input: Value,
 ) -> Boxed<'_> {
+    if !super::comparing() {
+        return Box::pin(github_live::landed());
+    }
     Box::pin(plan("settings.github_install_landed", |_, fx, _| {
         let mut asked = || fx.would("verb: github-token");
         let _ = github_app::install_landed(&mut asked);
@@ -751,8 +956,7 @@ async fn desired_trust() -> Option<(
 }
 
 /// The trust edits as a plan: the draft read before, the save recorded.
-/// The minter's other installations and GitHub's public user lookup are
-/// not sourced here.
+/// Both GitHub lookups are read-only. No comparison writes a draft.
 struct Trust<'a> {
     desired: Option<(
         Vec<github_app::TrustedAccount>,
@@ -763,8 +967,7 @@ struct Trust<'a> {
 
 impl github_app::TrustHost for Trust<'_> {
     fn other_installations(&mut self) -> github_app::Done<Vec<github_app::Installation>> {
-        super::reads::Unsourced::note("installations");
-        Err(Threw)
+        github_live::others()
     }
     fn desired(
         &mut self,
@@ -778,9 +981,8 @@ impl github_app::TrustHost for Trust<'_> {
         self.fx.would("site draft: save github.trustedAccounts");
         Ok(())
     }
-    fn user(&mut self, _: &str) -> github_app::Done<(u16, Option<Value>)> {
-        super::reads::Unsourced::note("github");
-        Err(Threw)
+    fn user(&mut self, login: &str) -> github_app::Done<(u16, Option<Value>)> {
+        Ok(github_live::public_user(login))
     }
 }
 
@@ -804,6 +1006,14 @@ where
 pub(in crate::service::web) fn trust_installation_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let id = github_app::int_field(&input, "installationId").map_err(|_| OpError::Invalid)?;
+        if !super::comparing() {
+            return github_live::trust(
+                "settings.trust_installation",
+                input,
+                github_live::Edit::Installation(id),
+            )
+            .await;
+        }
         trust_plan("settings.trust_installation", move |host| {
             github_app::trust_installation(host, id)
         })
@@ -815,6 +1025,14 @@ pub(in crate::service::web) fn trust_installation_entry(_: &Context, input: Valu
 pub(in crate::service::web) fn untrust_account_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let id = github_app::int_field(&input, "id").map_err(|_| OpError::Invalid)?;
+        if !super::comparing() {
+            return github_live::trust(
+                "settings.untrust_account",
+                input,
+                github_live::Edit::Remove(id),
+            )
+            .await;
+        }
         trust_plan("settings.untrust_account", move |host| {
             github_app::untrust_account(host, id)
         })
@@ -827,6 +1045,14 @@ pub(in crate::service::web) fn trust_account_entry(_: &Context, input: Value) ->
     Box::pin(async move {
         super::object(&input)?;
         let login = string(&input, "login")?;
+        if !super::comparing() {
+            return github_live::trust(
+                "settings.trust_account",
+                input,
+                github_live::Edit::Account(login),
+            )
+            .await;
+        }
         trust_plan("settings.trust_account", move |host| {
             github_app::trust_account(host, &login)
         })
@@ -881,6 +1107,9 @@ pub(in crate::service::web) fn save_app_entry(_: &Context, input: Value) -> Boxe
             _ => return Err(OpError::Invalid),
         };
         let name = named(&input)?;
+        if !super::comparing() {
+            return registry_live::save(input, name, patch).await;
+        }
         plan("registry.save_app", move |copy, fx, _| {
             let mut rows = Rows { copy: &*copy, fx };
             match registry::save_app(&mut rows, &name, &patch) {
@@ -902,6 +1131,9 @@ pub(in crate::service::web) fn create_app_entry(_: &Context, input: Value) -> Bo
         let Value::Object(fields) = super::field(&input, "app").clone() else {
             return Err(OpError::Invalid);
         };
+        if !super::comparing() {
+            return registry_live::create(input, fields).await;
+        }
         plan("registry.create_app", move |copy, fx, _| {
             let new = registry::validate_new_app(&fields).map_err(|_| OpError::Failed)?;
             if copy.app(&new.name).is_some() {
@@ -961,6 +1193,7 @@ mod tests {
     fn empty() -> Before {
         Before {
             copy: Copy {
+                records: Default::default(),
                 at: Checkpoint {
                     epoch: [0; 16],
                     position: 0,
@@ -992,11 +1225,9 @@ mod tests {
             .await
     }
 
-    /// Every deploy write, served anywhere but a `both` comparison (at `rust`
-    /// Node only authorizes, and the handler runs alone), refuses a well-formed
-    /// request, with a copy at hand or not.
+    /// A copy cannot authorize a live write. With no owner grant, refuse.
     #[tokio::test]
-    async fn every_write_served_at_rust_is_refused() {
+    async fn every_write_without_authority_is_refused() {
         use serde_json::json;
         let ctx = Context::configured();
         let sample = |id: &str| match id {
@@ -1005,7 +1236,9 @@ mod tests {
             "builds.set_build_settings" => json!({"app": "iris", "buildOnBox": true}),
             "deploy.trigger" => json!("iris"),
             "registry.clone_workspace" => json!({"repo": "o/iris"}),
-            "registry.create_app" => json!({"app": {"name": "iris"}}),
+            "registry.create_app" => {
+                json!({"app":{"name":"iris","stage":"lab","description":"","postgres":false,"objectStorage":false,"litellm":false,"prometheus":false}})
+            }
             "registry.delete_app" | "registry.retry_app_setup" => json!({"name": "iris"}),
             "registry.remove_app_secret" => json!({"key": "A", "name": "iris"}),
             "registry.set_app_secret" => json!({"key": "A", "value": "v", "name": "iris"}),
@@ -1028,7 +1261,7 @@ mod tests {
                 let answer = scoped(before, handler(&ctx, sample(id))).await;
                 assert!(
                     matches!(answer, Err(OpError::Failed)),
-                    "{id} answered outside a comparison"
+                    "{id} answered without a grant"
                 );
             }
         }

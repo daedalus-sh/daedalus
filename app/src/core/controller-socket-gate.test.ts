@@ -107,6 +107,12 @@ describe('the controller’s requests on its socket', () => {
     expect(JSON.parse(controllerBody(raw) ?? 'null')).toEqual(INPUTS)
   })
 
+  it('allows a publication fence POST only on the private socket', async () => {
+    const path = await listen(true)
+    const raw = await exchange(path, machineStep('{}').replace('machine-step', 'apply-inputs'))
+    expect(raw.split('\r\n')[0]).toMatch(/ 200 /)
+  })
+
   it('hands a machine step back', async () => {
     const path = await listen(true)
     const raw = await exchange(path, machineStep('{"id":"aoe.name"}'))
@@ -127,6 +133,11 @@ describe('the controller’s requests on its socket', () => {
   it('is refused off the socket: the same bytes from a shared bridge', async () => {
     const path = await listen(false)
     expect((await exchange(path, APPLY_INPUTS)).split('\r\n')[0]).toMatch(/ 403 /)
+    expect(
+      (await exchange(path, machineStep('{}').replace('machine-step', 'apply-inputs'))).split(
+        '\r\n',
+      )[0],
+    ).toMatch(/ 403 /)
     expect((await exchange(path, machineStep('{}'))).split('\r\n')[0]).toMatch(/ 403 /)
   })
 })

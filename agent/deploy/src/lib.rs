@@ -21,6 +21,7 @@ pub mod deployments;
 pub mod desired;
 pub mod detect;
 pub mod dispatch;
+pub mod exporter;
 pub mod github_app;
 pub mod icons;
 pub mod js;

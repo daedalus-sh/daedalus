@@ -28,9 +28,17 @@ mod watchdog;
 #[cfg(feature = "controller")]
 mod web;
 #[cfg(feature = "controller")]
+pub mod webhook;
+#[cfg(feature = "controller")]
 pub use deploy::check as deploy_copy_check;
 #[cfg(feature = "controller")]
+pub use deploy::handoff::run as deploy_handoff;
+#[cfg(feature = "controller")]
 pub use web::daily::check_daily;
+#[cfg(feature = "controller")]
+pub(crate) use web::deploy::writes::registry_live::{
+    discard_manifest, sealed_keys, site_lock as deploy_site_lock,
+};
 #[cfg(feature = "controller")]
 pub(crate) use web::runners::live as runners;
 mod workers;

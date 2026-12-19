@@ -1321,8 +1321,9 @@ pub trait SettleHost: RetryHost {
     /// missing (404), or unknown (anything else, or no answer). Called only
     /// with a reference [`manifest_ref_ok`] passed.
     fn image_presence(&mut self, repo: &str, reference: &str) -> FirstImage;
-    /// `markFirstImage`: clear the row's marker; false when it was clear.
-    fn mark_first_image(&mut self, name: &str) -> bool;
+    /// Compare and clear the observed row under the writer lock. A
+    /// replacement app or a changed image cannot inherit an earlier HEAD.
+    fn mark_first_image(&mut self, observed: &App) -> bool;
     /// The file a register was last asked to write (`remember_register`'s).
     fn remembered_register(&mut self) -> Option<String>;
 }
@@ -1333,11 +1334,14 @@ fn settled(m: Option<&ManifestEntry>) -> bool {
 }
 
 /// `settleNewApps`: one step for every new app, on every scheduler tick,
-/// after `scheduler::run_tick` (Node's step (e), after the fold, so a build
+/// inside `scheduler::run_tick` (Node's step (e), after the fold, so a build
 /// that just published is seen). Registered, then the marker cleared once
 /// the image exists, then the Apply that sets it up, when that is all the
 /// Apply would carry and not again after one it started failed.
-pub fn settle_new_apps(host: &mut dyn SettleHost) {
+pub fn settle_new_apps(
+    host: &mut dyn SettleHost,
+    ledger: &crate::ledger::Ledger,
+) -> rusqlite::Result<()> {
     let records: Vec<App> = host
         .list_apps()
         .into_iter()
@@ -1375,13 +1379,20 @@ pub fn settle_new_apps(host: &mut dyn SettleHost) {
             r.managed_in_nix,
         )
         .is_some();
-        if gated && host.last_live_build(&r.id).map(|b| b.state).as_deref() != Some("succeeded") {
-            continue;
+        if gated {
+            // Node takes ten newest rows, THEN chooses the first live
+            // main build. An old success cannot hide a later failure.
+            let newest = ledger.recent_builds(&r.id, 10)?.into_iter().find(|row| {
+                row.lane == crate::builds::Lane::Main && row.publish == crate::builds::Publish::Live
+            });
+            if newest.is_none_or(|r| r.state != crate::builds::BuildState::Succeeded) {
+                continue;
+            }
         }
         if matches!(
             first_image(host, &site, r),
             FirstImage::Present | FirstImage::Unchecked
-        ) && host.mark_first_image(&r.name)
+        ) && host.mark_first_image(r)
         {
             RetryHost::log(host, &format!("[setup] {}: first image published", r.name));
         }
@@ -1399,19 +1410,20 @@ pub fn settle_new_apps(host: &mut dyn SettleHost) {
         .map(|r| r.name)
         .collect();
     if names.is_empty() {
-        return;
+        return Ok(());
     }
     let apply = host.apply_status();
     if apply.state == "running" {
-        return;
+        return Ok(());
     }
     if let Some(last) = host.last_setup_apply() {
         let tried = apply.id.as_deref() == Some(last.id.as_str()) && apply.state == "failed";
         if tried && names.iter().all(|n| last.apps.contains(n)) {
-            return;
+            return Ok(());
         }
     }
     let _ = start_setup_apply(host, &names);
+    Ok(())
 }
 
 /// What `registry.delete_app` needs beyond the register.

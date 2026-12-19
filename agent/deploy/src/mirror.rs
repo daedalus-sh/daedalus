@@ -113,7 +113,7 @@ impl Table {
     }
     /// The row's `id` (a uuid, or GitHub's delivery id), or a deploy
     /// setting's `key`.
-    fn key(self, value: &Value) -> Result<String> {
+    pub(crate) fn key(self, value: &Value) -> Result<String> {
         if self == Self::Settings {
             return match value.get("key").and_then(Value::as_str) {
                 Some(key) if SETTINGS_KEYS.contains(&key) => Ok(key.into()),

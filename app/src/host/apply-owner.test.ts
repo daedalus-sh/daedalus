@@ -72,12 +72,38 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   if (previous.VERBS_DIR === undefined) delete process.env.VERBS_DIR
   else process.env.VERBS_DIR = previous.VERBS_DIR
   await rm(dir, { recursive: true, force: true })
 })
 
 describe('the controller as the planner', () => {
+  it('forwards the authorized discard once and never retries in the legacy writer', async () => {
+    vi.stubEnv('DAEDALUS_DEPLOY_GENERATION', 'rust')
+    const { discardChanges } = await import('./apply-flow')
+    const current = ctx as Pick<Ctx, 'controller' | 'store'>
+    const value = { discarded: ['the site'], kept: ['the machines'] }
+    answers['apply.discard'] = { ...value, reason: null }
+    expect(await discardChanges(current, 'operator')).toEqual({ ok: true, value })
+    answers['apply.discard'] = { discarded: [], kept: [], reason: 'busy' }
+    expect(await discardChanges(current, 'operator')).toEqual({ ok: false, reason: 'busy' })
+    delete answers['apply.discard']
+    await expect(discardChanges(current, 'operator')).rejects.toThrow('unexpected apply.discard')
+    expect(calls).toEqual(Array(3).fill({ m: 'apply.discard', p: { actor: 'operator' } }))
+  })
+
+  it('checks pending registry changes in the controller before secret rotation', async () => {
+    vi.stubEnv('DAEDALUS_DEPLOY_GENERATION', 'rust')
+    const { secretApplyBlocker } = await import('./apply-flow')
+    expect(await secretApplyBlocker(ctx)).toContain('Apply or undo')
+    answers['apply.preview'] = { changed: [], site: [], blocked: 'paused' }
+    expect(await secretApplyBlocker(ctx)).toBe('paused')
+    answers['apply.preview'] = { changed: [], site: [], blocked: null }
+    expect(await secretApplyBlocker(ctx)).toBeNull()
+    expect(calls.map(({ m }) => m)).toEqual(['apply.preview', 'apply.preview', 'apply.preview'])
+  })
+
   it('the preview is the controller’s, in the MCP shape', async () => {
     const { applyPreview } = await import('./apply-flow')
     expect(await applyPreview(ctx)).toEqual({
@@ -102,6 +128,15 @@ describe('the controller as the planner', () => {
       id: 'a'.repeat(16),
       changed: [change],
     })
+    expect(calls).toEqual([{ m: 'apply.run', p: { actor: 'operator' } }])
+  })
+
+  it('Rust registry uses controller Apply without calling a legacy writer', async () => {
+    vi.stubEnv('DAEDALUS_DEPLOY_GENERATION', 'rust')
+    const { runApply } = await import('./apply-flow')
+    expect((await runApply(ctx, 'operator')).ok).toBe(true)
+    h.owner = 'node'
+    expect((await runApply(ctx, 'operator')).ok).toBe(false)
     expect(calls).toEqual([{ m: 'apply.run', p: { actor: 'operator' } }])
   })
 

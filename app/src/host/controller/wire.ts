@@ -519,6 +519,9 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   'apply.preview': reads<Methods['apply.preview'][1]>()(
     obj({ changed: arrayOf(applyChange), site: arrayOf(str), blocked: nstr }),
   ),
+  'apply.discard': reads<Methods['apply.discard'][1]>()(
+    obj({ discarded: arrayOf(str), kept: arrayOf(str), reason: nstr }),
+  ),
   'apply.site': reads<Methods['apply.site'][1]>()(obj({ desired: str })),
   'apply.run': reads<Methods['apply.run'][1]>()(
     obj({

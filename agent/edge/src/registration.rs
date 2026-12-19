@@ -9,7 +9,7 @@ use std::{
 };
 
 const LIMIT: usize = 256 * 1024;
-const REGISTRY: &str = "https://rdap.identitydigital.services/rdap/domain";
+pub(crate) const REGISTRY_PATH: &str = "https://rdap.identitydigital.services/rdap/domain/";
 
 fn label(s: &str) -> bool {
     (1..=63).contains(&s.len())
@@ -21,7 +21,7 @@ fn label(s: &str) -> bool {
 pub(crate) fn endpoint(domain: &str) -> Option<String> {
     let (name, suffix) = domain.split_once('.')?;
     (suffix.eq_ignore_ascii_case("me") && label(name))
-        .then(|| format!("{REGISTRY}/{}", domain.to_ascii_lowercase()))
+        .then(|| format!("{REGISTRY_PATH}{}", domain.to_ascii_lowercase()))
 }
 
 // For display only. No subsequent HTTP call follows links in the document.
@@ -206,7 +206,10 @@ mod tests {
 
     #[test]
     fn only_the_applied_domain_can_be_a_registry_path_segment() {
-        assert_eq!(endpoint("Ab-c.ME").unwrap(), format!("{REGISTRY}/ab-c.me"));
+        assert_eq!(
+            endpoint("Ab-c.ME").unwrap(),
+            format!("{REGISTRY_PATH}ab-c.me")
+        );
         for bad in [
             "host.example.me",
             "example.com",

@@ -17,7 +17,7 @@
 //!   site's public `https://<host>`, one path at a time (the page, then what
 //!   it declares, then the fallbacks), capped.
 //!
-//! Every read is a GET. The request crosses the socket as one JSON line of at
+//! First-image checks use HEAD. Other reads use GET. The request crosses the socket as one JSON line of at
 //! most [`FRAME`] bytes; the reply as one JSON object of at most [`REPLY`]:
 //! `{"status": <HTTP status>|null, "error": "no-token"|"timeout"|
 //! "unreachable"|"invalid-path"|"quota"|"malformed"|null, "retryAfterMs":
@@ -57,7 +57,16 @@ pub enum Ask {
     GithubAnonymous {
         path: String,
     },
+    /// App creation uses the two fixed public owner lookup deadlines.
+    GithubOwner {
+        path: String,
+        retry: bool,
+    },
     Vercel {
+        path: String,
+    },
+    /// Status only. Never follow redirects or read a blob for image discovery.
+    ManifestHead {
         path: String,
     },
     /// `/v2/<repo>/manifests/<reference>` or `/v2/<repo>/blobs/<digest>`.
@@ -80,8 +89,9 @@ impl Ask {
                 github_path(path) && installation.is_none_or(|i| i > 0)
             }
             Ask::Installations => true,
-            Ask::GithubAnonymous { path } => anonymous_path(path),
+            Ask::GithubAnonymous { path } | Ask::GithubOwner { path, .. } => anonymous_path(path),
             Ask::Vercel { path } => vercel_path(path),
+            Ask::ManifestHead { path } => manifest_head(path),
             Ask::Registry { path } => registry_path(path),
             Ask::Icon { app, host, path } => {
                 icon_path(path)
@@ -326,6 +336,28 @@ fn tag(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
+/// The exact repository and reference pulled by a new app. HEAD may name
+/// a nested image. The GET and blob allowlist remains limited to app names.
+fn manifest_head(path: &str) -> bool {
+    let Some((p, None)) = split(path) else {
+        return false;
+    };
+    let Some((repo, reference)) = p
+        .strip_prefix("/v2/")
+        .and_then(|p| p.rsplit_once("/manifests/"))
+    else {
+        return false;
+    };
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    repo.split(['/', '.', '_', '-']).all(|s| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    }) && reference.len() <= 128
+        && reference.bytes().next().is_some_and(word)
+        && reference.bytes().all(|b| word(b) || b".:-".contains(&b))
+}
+
 /// An app's image: `/v2/<app>/manifests/<tag|digest>` or
 /// `/v2/<app>/blobs/<digest>`, no query.
 pub fn registry_path(path: &str) -> bool {
@@ -440,6 +472,13 @@ mod tests {
     #[test]
     fn registry_and_icon_reads_name_one_app_s_image_or_one_path() {
         let d = format!("sha256:{}", "a".repeat(64));
+        let head = |path: &str| Ask::ManifestHead { path: path.into() }.allowed();
+        assert!(head("/v2/iris/manifests/latest"));
+        assert!(head("/v2/team/image_v2/manifests/_release"));
+        assert!(!head("/v2/team/../iris/manifests/latest"));
+        assert!(!head("/v2/team//iris/manifests/latest"));
+        assert!(!head(&format!("/v2/iris/blobs/{d}")));
+        assert!(!head("/v2/iris/manifests/latest?x=1"));
         assert!(registry_path("/v2/iris/manifests/latest"));
         assert!(registry_path(&format!("/v2/iris/manifests/{d}")));
         assert!(registry_path(&format!("/v2/iris/blobs/{d}")));

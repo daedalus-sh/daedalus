@@ -14,6 +14,7 @@ use tokio::{
     net::UnixStream,
 };
 
+pub(super) mod sample;
 mod zone;
 
 /// One read, from the reader serving `socket`, which runs as the Cloudflare
@@ -96,7 +97,7 @@ pub(super) async fn wan(data: &mut Value, socket: &Path) -> Result<()> {
 /// `summariseTunnel`), its version's gap, the error either Cloudflare read
 /// gave, and `ddns.actual` (`loadDdns`).
 pub(super) async fn tunnel(data: &mut Value, socket: &Path) -> Result<()> {
-    let (tunnel, ingress) = tokio::join!(read(socket, Read::Tunnel), read(socket, Read::Ingress));
+    let (tunnel, ingress) = tokio::join!(read(socket, Read::Tunnel), sample::ingress(socket));
     let (tunnel, ingress) = (tunnel?, ingress?);
     let version = value(&tunnel)["result"]["connections"][0]["client_version"]
         .as_str()
@@ -181,7 +182,7 @@ fn set_tunnel(data: &mut Value, tunnel: &Value, ingress: &Value, gap: Value, now
 /// The inbound tab's "Published to the world": the ingress rules' names
 /// (`loadCfTunnel`'s `published`), the catch-all dropped.
 pub(super) async fn ingress(data: &mut Value, socket: &Path) -> Result<()> {
-    let ingress = read(socket, Read::Ingress).await?;
+    let ingress = sample::ingress(socket).await?;
     put(data, "/tunnel/published", published(&ingress));
     Ok(())
 }

@@ -368,3 +368,23 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         blocked,
     })
 }
+
+/// A Settings edit drops an empty draft using the same effective fields
+/// the Apply bar compares, even when module keys moved out of site.json.
+pub fn unchanged_site(
+    before: &Value,
+    after: &Value,
+    files: bool,
+    modules: Option<&Value>,
+    network: Option<&Value>,
+) -> Option<bool> {
+    let mut before = decode_site(before)?;
+    let mut after = decode_site(after)?;
+    if files {
+        for site in [&mut before, &mut after] {
+            held(site, modules, network);
+            in_force(site, modules);
+        }
+    }
+    Some(fields(&before, &after).is_empty())
+}

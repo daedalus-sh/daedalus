@@ -764,6 +764,25 @@ pub(super) fn selected(id: &str, input: &Value) -> bool {
     direct::Target::select(&Inputs::configured(), &msg).is_some()
 }
 
+/// The MCP list and detail reuse the same status reader and authorized
+/// registry selection as the browser. No arbitrary route or other tab.
+pub(super) async fn mcp_roster(id: &str, input: Value, data: Value) -> Result<Value> {
+    ensure!(
+        matches!(id, "apps.get" | "apps.list"),
+        "unexpected roster operation"
+    );
+    let msg = Envelope {
+        id: id.into(),
+        version: 1,
+        revision: String::new(),
+        request_id: String::new(),
+        input,
+    };
+    let selected = Selection::new(&Inputs::configured(), &msg).context("missing roster")?;
+    let (path, target) = selected.direct.context("missing roster reader")?;
+    target.populate(data, path, selected.query).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

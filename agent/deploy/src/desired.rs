@@ -22,7 +22,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 /// Independent host approval of a public browser setting whose name the
 /// reveal path masks. The key, the app and the exact UTF-8 bytes are bound.
 /// The registry and the request cannot add their own exceptions.
-#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(transparent)]
 pub struct PublicClientSettings(BTreeMap<String, BTreeMap<String, String>>);
 

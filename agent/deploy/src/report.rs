@@ -2,10 +2,6 @@
 //! lib/github-app.ts `checkRunOutput`): the check run named `daedalus`, its
 //! title, summary and fenced log, and the Deployment status a deploy earns.
 //! Core decides the words; edge posts them.
-//!
-//! Not ported yet: the summary's detection lines (provider, framework,
-//! tools table, Railpack's own advice), which need lib/build-detect.ts;
-//! `summary` leaves them out and `summary_covers` says when that matters.
 use crate::builds::{BuildState, Publish};
 use crate::queue::BuildRow;
 use serde::{Deserialize, Serialize};
@@ -427,13 +423,7 @@ fn pushed_tags(
     (tags, false)
 }
 
-/// Whether `summary` says all Node's would: true unless the row carries a
-/// detection, whose lines are not ported yet.
-pub fn summary_covers(row: &BuildRow) -> bool {
-    row.detected.is_null()
-}
-
-/// The check run's Markdown summary, without the detection lines.
+/// The check run's Markdown summary, including Railpack's detection.
 pub fn summary(row: &BuildRow, delivery: Option<Delivery>) -> String {
     let mut l = Vec::new();
     let strategy = row.resolved_strategy.unwrap_or(row.strategy);
@@ -468,6 +458,36 @@ pub fn summary(row: &BuildRow, delivery: Option<Delivery>) -> String {
             l.push(format!("- Result: {}", phase_of(row)))
         }
         _ => {}
+    }
+    let d = crate::detect::detection_from_status(&row.detected).value();
+    let mut parts = Vec::new();
+    for k in ["provider", "framework"] {
+        if let Some(v) = d[k].as_str() {
+            parts.push(v.to_owned())
+        }
+    }
+    for (k, name) in [("node", "Node"), ("pnpm", "pnpm")] {
+        if let (Some(v), Some(source)) = (d[k]["version"].as_str(), d[k]["source"].as_str()) {
+            parts.push(format!("{name} {v} ({source})"))
+        }
+    }
+    if let Some(s) = d["startCommand"].as_str() {
+        parts.push(format!("start {}", code(s)))
+    }
+    if let Some(s) = d["railpackVersion"].as_str() {
+        parts.push(format!("Railpack {s}"))
+    }
+    if !parts.is_empty() {
+        l.push(format!("- Detected: {}", parts.join(" · ")))
+    }
+    if let Some(a) = d["aptPackages"].as_array().filter(|a| !a.is_empty()) {
+        l.push(format!(
+            "- Runtime apt packages: {}",
+            a.iter()
+                .filter_map(|x| x.as_str().map(code))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
     }
     if let Some(c) = &row.checks {
         let ran = if c.ran.is_empty() {
@@ -546,6 +566,53 @@ pub fn summary(row: &BuildRow, delivery: Option<Delivery>) -> String {
         }
         if !parts.is_empty() {
             l.push(format!("- Builder: {}", parts.join(" · ")));
+        }
+    }
+    if let Some(a) = d["packages"].as_array().filter(|a| !a.is_empty()) {
+        l.extend(
+            [
+                "",
+                "**Tools**",
+                "",
+                "| tool | version | requested | source |",
+                "| --- | --- | --- | --- |",
+            ]
+            .map(String::from),
+        );
+        for x in a.iter().take(20) {
+            let fields = ["name", "version", "requested", "source"]
+                .map(|k| cell(x[k].as_str().unwrap_or("—")));
+            l.push(format!("| {} |", fields.join(" | ")));
+        }
+    }
+    if let Some(logs) = d["logs"].as_array() {
+        for (i, x) in logs
+            .iter()
+            .filter(|x| {
+                matches!(
+                    x["level"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "warn" | "suggestion" | "deprecation" | "error"
+                )
+            })
+            .take(20)
+            .enumerate()
+        {
+            if i == 0 {
+                l.extend(["", "**Railpack said**", ""].map(String::from));
+            }
+            let docs = x["docsPath"]
+                .as_str()
+                .map(|p| format!(" ({p})"))
+                .unwrap_or_default();
+            l.push(format!(
+                "- {}: {}{docs}",
+                x["level"].as_str().unwrap_or(""),
+                x["message"].as_str().unwrap_or("")
+            ));
         }
     }
     if let Some(w) = row

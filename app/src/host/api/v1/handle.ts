@@ -361,9 +361,9 @@ export const ROUTES: readonly Route[] = [
     return { id: o.id, changed: o.changed }
   }),
 
-  route('POST', '/apply/discard', {}, async ({ ctx }) => {
+  route('POST', '/apply/discard', {}, async ({ ctx, actor }) => {
     const { discardChanges } = await import('../../apply-flow')
-    const o = await discardChanges(ctx)
+    const o = await discardChanges(ctx, actor)
     return o.ok ? o.value : fail('refused', o.reason)
   }),
 

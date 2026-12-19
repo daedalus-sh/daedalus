@@ -137,9 +137,9 @@ struct Grant {
     actor: String,
     input: Input,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(tag = "op", deny_unknown_fields)]
-enum Input {
+pub(in crate::service::web) enum Input {
     #[serde(rename = "logs.search")]
     Search {
         container: String,
@@ -150,7 +150,14 @@ enum Input {
     #[serde(rename = "errors.summary")]
     Summary { hours: u64, reset: String },
 }
+#[derive(Clone)]
+enum Comparison {
+    Claimed(String, Input),
+    Daily(u64),
+}
+#[derive(Clone)]
 pub(in crate::service::web) struct Pending {
+    comparison: Option<Comparison>,
     nonce: String,
     confirm: Request<Full<Bytes>>,
     start: std::time::Instant,
@@ -205,6 +212,7 @@ pub(in crate::service::web) fn attach(
     req.headers_mut()
         .insert(CHALLENGE, format!("{flags}-{nonce}").parse()?);
     Ok(Some(Pending {
+        comparison: None,
         nonce,
         confirm,
         start: std::time::Instant::now(),
@@ -213,6 +221,15 @@ pub(in crate::service::web) fn attach(
     }))
 }
 impl Pending {
+    /// Unlike direct tools, the legacy report reads its own summary. It
+    /// never delegates a search or grants an actor. Require a fresh token
+    /// confirmation before and after this read, as for a native report.
+    pub(in crate::service::web) fn daily(mut self, hours: u64) -> Self {
+        self.search = None;
+        self.comparison = Some(Comparison::Daily(hours));
+        self
+    }
+
     fn authorize(&self, value: &header::HeaderValue) -> Result<Grant> {
         ensure!(value.len() <= 4096, "oversized grant");
         let g: Grant = serde_json::from_slice(&B64.decode(value.as_bytes())?)?;
@@ -275,7 +292,15 @@ impl Pending {
         view(q.verify(time, nonce, &b)?, hours, &reset)
     }
 }
-async fn recheck(path: PathBuf, mut request: Request<Full<Bytes>>, actor: String) -> Result<()> {
+async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) -> Result<()> {
+    ensure!(
+        principal(path, request).await? == actor,
+        "diagnostic authorization changed"
+    );
+    Ok(())
+}
+
+async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<String> {
     let nonce = fresh();
     request.headers_mut().insert(CONFIRM, nonce.parse()?);
     let socket = UnixStream::connect(path).await?;
@@ -290,15 +315,70 @@ async fn recheck(path: PathBuf, mut request: Request<Full<Bytes>>, actor: String
     });
     let response = sender.send_request(request).await?;
     let mut values = response.headers().get_all(GRANT).iter();
+    let actor = values
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix(&nonce))
+        .and_then(|s| s.strip_prefix('.'))
+        .context("missing diagnostic grant")?;
     ensure!(
         response.status() == StatusCode::NO_CONTENT
-            && values
-                .next()
-                .is_some_and(|v| v == format!("{nonce}.{actor}").as_str())
-            && values.next().is_none(),
+            && values.next().is_none()
+            && actor.len() == 64
+            && actor.bytes().all(|b| b.is_ascii_hexdigit()),
         "diagnostic authorization changed"
     );
-    Ok(())
+    Ok(actor.to_owned())
+}
+
+// Scoped to the authorized MCP handler or one comparison task. No
+// credential reaches a query socket. Reconfirm the subject and scope on
+// both sides of the read, including for each batch item.
+tokio::task_local! {
+    pub(in crate::service::web) static MCP: Option<(Pending, PathBuf)>;
+}
+
+pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'static str> {
+    const DENIED: &str = "Diagnostic authorization unavailable.";
+    let (mut pending, legacy) = MCP.try_with(Clone::clone).ok().flatten().ok_or(DENIED)?;
+    if pending.confirm.uri().path() != "/mcp" {
+        return Err(DENIED);
+    }
+    let path = match input {
+        Input::Search { .. } => pending.search.as_deref(),
+        Input::Summary { .. } => pending.errors.as_deref(),
+    }
+    .ok_or(DENIED)?;
+    if path == Path::new("disabled") {
+        return Err("Logging is disabled on this controller.");
+    }
+    let actor = timeout(
+        Duration::from_secs(3),
+        principal(legacy.clone(), pending.confirm.clone()),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or(DENIED)?;
+    match pending.comparison.take() {
+        Some(Comparison::Claimed(expected, allowed)) if actor != expected || input != allowed => {
+            return Err(DENIED)
+        }
+        Some(Comparison::Daily(expected)) if !matches!(&input, Input::Summary { hours, .. } if *hours == expected) => {
+            return Err(DENIED)
+        }
+        _ => {}
+    }
+    let value = pending.read(input).await;
+    timeout(
+        Duration::from_secs(3),
+        recheck(legacy, pending.confirm, actor),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or(DENIED)?;
+    value.ok_or("Loki logs unavailable. The result is unknown.")
 }
 
 fn placeholder(mcp: bool, bytes: &[u8]) -> Result<Option<Value>> {
@@ -327,6 +407,27 @@ fn placeholder(mcp: bool, bytes: &[u8]) -> Result<Option<Value>> {
     );
     Ok(Some(id.clone()))
 }
+/// A legacy refusal without a claim cannot license a second read. Bind
+/// a comparison to the exact actor and arguments granted for this request.
+/// Only return the scope once composition (including its recheck) succeeded.
+pub(in crate::service::web) async fn compose_compare(
+    pending: Option<Pending>,
+    response: Response<Body>,
+    legacy: PathBuf,
+) -> Result<(Response<Body>, Option<(Pending, PathBuf)>)> {
+    let scope = match (pending.as_ref(), response.headers().get(GRANT)) {
+        (Some(p), Some(header)) => {
+            let grant = p.authorize(header)?;
+            let mut copy = p.clone();
+            copy.comparison = Some(Comparison::Claimed(grant.actor, grant.input));
+            Some((copy, legacy.clone()))
+        }
+        _ => None,
+    };
+    let response = compose(pending, response, legacy).await?;
+    Ok((response, scope))
+}
+
 pub(in crate::service::web) async fn compose(
     pending: Option<Pending>,
     mut response: Response<Body>,

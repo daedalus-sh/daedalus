@@ -21,6 +21,9 @@ use tokio::{
 /// directory, which systemd creates for that unit alone, and is neither root
 /// nor this process's own.
 pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
+    read_frame(socket, read.frame()).await
+}
+async fn read_frame(socket: &Path, frame: [u8; 16]) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing host socket");
     let dir = socket.parent().context("no host directory")?;
     let owner = tokio::fs::metadata(dir).await?.uid();
@@ -31,7 +34,7 @@ pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
         owner != 0 && owner != own && peer == owner,
         "unexpected host peer"
     );
-    reader.write_all(&read.frame()).await?;
+    reader.write_all(&frame).await?;
     let mut body = Vec::new();
     reader.take(REPLY as u64 + 1).read_to_end(&mut body).await?;
     ensure!(body.len() <= REPLY, "oversized host reply");
@@ -193,7 +196,7 @@ pub(super) async fn ftl(data: &mut Value, socket: &Path) -> Result<()> {
 
 /// DNS's metrics read: the cache.
 pub(super) async fn cache(data: &mut Value, socket: &Path) -> Result<()> {
-    let reply = read(socket, Read::Metrics).await?;
+    let reply = read(socket, Read::Cache).await?;
     let cache = &reply["metrics"]["dns"]["cache"];
     put(
         data,
@@ -225,7 +228,21 @@ fn query_types(reply: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // Stable count sorting preserves FTL object order for equal counts.
+    // The metadata can only order existing numeric entries, never add one.
+    let position: std::collections::BTreeMap<_, _> = reply["order"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, k)| Some((k.as_str()?, i)))
+        .collect();
+    rows.sort_by(|a, b| {
+        b.1.total_cmp(&a.1).then_with(|| {
+            let rank = |key: &str| position.get(key).copied().unwrap_or(usize::MAX);
+            rank(&a.0).cmp(&rank(&b.0))
+        })
+    });
     Value::Array(
         rows.into_iter()
             .map(|(label, _, value)| json!({"label": label, "value": value}))
@@ -309,9 +326,24 @@ fn resolver_blocking(reply: &Value) -> Value {
     })
 }
 
+/// Only simultaneous ownership of both fields on the same reader permits
+/// the one-session General read. Independent and comparison fills stay single.
+pub(super) async fn lookups(data: &mut Value, socket: &Path) -> Result<()> {
+    let reply = read_frame(socket, daedalus_queries::host::LOOKUPS).await?;
+    let Some([domains, clients]) = reply.as_array().map(Vec::as_slice) else {
+        anyhow::bail!("invalid host lookups reply")
+    };
+    fill_domains(data, domains);
+    fill_clients(data, clients);
+    Ok(())
+}
+
 /// General's top lookups (`loadAsked`): `dns.queries` and `dns.topDomains`.
 pub(super) async fn domains(data: &mut Value, socket: &Path) -> Result<()> {
-    let reply = read(socket, Read::TopDomains).await?;
+    fill_domains(data, &read(socket, Read::TopDomains).await?);
+    Ok(())
+}
+fn fill_domains(data: &mut Value, reply: &Value) {
     put(data, "/dns/queries", or_null(&reply["total_queries"]));
     let top: Vec<Value> = reply["domains"]
         .as_array()
@@ -325,13 +357,15 @@ pub(super) async fn domains(data: &mut Value, socket: &Path) -> Result<()> {
         })
         .collect();
     put(data, "/dns/topDomains", Value::Array(top));
-    Ok(())
 }
 
 /// General's lookups from the box itself (`loadAsked`): `dns.fromBox`, the
 /// loopback client's count.
 pub(super) async fn clients(data: &mut Value, socket: &Path) -> Result<()> {
-    let reply = read(socket, Read::TopClients).await?;
+    fill_clients(data, &read(socket, Read::TopClients).await?);
+    Ok(())
+}
+fn fill_clients(data: &mut Value, reply: &Value) {
     let from_box = reply["clients"]
         .as_array()
         .into_iter()
@@ -339,7 +373,6 @@ pub(super) async fn clients(data: &mut Value, socket: &Path) -> Result<()> {
         .find(|c| c["ip"] == "127.0.0.1")
         .map_or(Value::Null, |c| or_null(&c["count"]));
     put(data, "/dns/fromBox", from_box);
-    Ok(())
 }
 
 /// General's router (`loadRouter`): model, hardware revision, firmware and
@@ -523,6 +556,12 @@ mod tests {
         assert_eq!(
             query_types(&json!({"types": {"A": 5, "AAAA": 9, "MX": 0}})),
             json!([{"label": "AAAA", "value": 9}, {"label": "A", "value": 5}])
+        );
+        assert_eq!(
+            query_types(
+                &json!({"types":{"TXT":3,"AAAA":3,"A":5},"order":["TXT","discard","AAAA","A"]})
+            ),
+            json!([{"label":"A","value":5},{"label":"TXT","value":3},{"label":"AAAA","value":3}])
         );
         let buckets: Vec<Value> = (0..156)
             .map(|i| json!({"timestamp": 3600 * 10 + i * 600, "total": 2, "cached": 1, "blocked": 1, "forwarded": 0}))

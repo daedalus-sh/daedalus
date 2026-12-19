@@ -1,3 +1,4 @@
+import { deployWriter } from '../../lib/repo/deploy-gate'
 // Builds on the box: what GitHub hears about a build — the `daedalus` check run
 // and, for live deploys, a Deployment and its statuses.
 //
@@ -490,7 +491,9 @@ export async function reportTick(ctx: Ctx): Promise<void> {
 }
 
 /** "Retry report": forget the failure and report the build now, whatever its retries. */
-export async function retryReport(ctx: Ctx, buildId: string): Promise<void> {
+export const retryReport = deployWriter('report', retryReportActive)
+
+async function retryReportActive(ctx: Ctx, buildId: string): Promise<void> {
   try {
     await clearFailure(ctx, buildId)
     const { getBuild, toBuildRow } = await import('../../lib/repo/builds')

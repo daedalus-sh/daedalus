@@ -8,10 +8,9 @@
 //! changed intent is a conflict, and different keys still contend for the
 //! lane through the queue's own index.
 use crate::builds::{is_sha, Lane, Publish, Requester, Strategy};
-use crate::ledger::{Admission, Ledger, NewBuild, RequestKey};
+use crate::ledger::{Ledger, RequestKey};
 use crate::queue::{BuildRow, EnqueueIntent};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 /// The app fields the actions read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,21 +69,11 @@ pub fn build_now(
             "Box builds are off for {name}. Turn on Build on this box in its settings."
         )));
     }
-    if let Some(k) = key {
-        match ledger.admit(k, &json!({ "app": name }), now)? {
-            Admission::Conflict => {
-                return Ok(Err("This request key was used for another request.".into()))
-            }
-            Admission::Replay {
-                outcome: Some(outcome),
-            } => {
-                if let Ok(b) = serde_json::from_str::<BuildNow>(&outcome) {
-                    return Ok(Ok(b));
-                }
-            }
-            // An unsettled replay: the first attempt stopped before it queued.
-            Admission::Replay { outcome: None } | Admission::New => {}
-        }
+    if app.name != name {
+        return Ok(Err("The app changed. Try again.".into()));
+    }
+    if let Some(answer) = ledger.replay_build_now(key, app)? {
+        return Ok(answer);
     }
     let repo_id = match github.link(app) {
         Ok(id) => id,
@@ -103,47 +92,19 @@ pub fn build_now(
         }
         Err(e) => return Ok(Err(e)),
     };
-    let open = ledger
-        .active_builds()?
-        .into_iter()
-        .chain(ledger.queued_builds()?)
-        .find(|b| b.app_id == app.id && b.sha == sha);
-    let answer = match open {
-        Some(b) => BuildNow {
-            id: b.id,
-            sha,
-            existing: true,
-        },
-        None => {
-            let q = ledger.insert_or_supersede_queued(
-                &NewBuild {
-                    id: mint(),
-                    intent: EnqueueIntent {
-                        app_id: app.id.clone(),
-                        app: app.name.clone(),
-                        lane: Lane::Main,
-                        pr_number: None,
-                        sha: sha.clone(),
-                        strategy: Strategy::parse(&app.build_strategy).unwrap_or(Strategy::Auto),
-                        publish: Publish::parse(&app.build_publish).unwrap_or(Publish::Live),
-                        requested_by: Requester::Operator,
-                        actor: Some(actor.into()),
-                        delivery_id: None,
-                    },
-                },
-                now,
-            )?;
-            BuildNow {
-                id: q.row.id,
-                sha,
-                existing: q.already_queued,
-            }
-        }
+    let intent = EnqueueIntent {
+        app_id: app.id.clone(),
+        app: app.name.clone(),
+        lane: Lane::Main,
+        pr_number: None,
+        sha,
+        strategy: Strategy::parse(&app.build_strategy).unwrap_or(Strategy::Auto),
+        publish: Publish::parse(&app.build_publish).unwrap_or(Publish::Live),
+        requested_by: Requester::Operator,
+        actor: Some(actor.into()),
+        delivery_id: None,
     };
-    if let Some(k) = key {
-        ledger.settle(k, &serde_json::to_string(&answer).expect("json"))?;
-    }
-    Ok(Ok(answer))
+    ledger.finish_build_now(key, app, repo_id, intent, now, mint)
 }
 
 /// What the root helper's `build-cancel` answered.

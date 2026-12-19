@@ -177,7 +177,7 @@ impl Runs {
         let next = lines.last().map_or(after, |(s, _)| *s);
         Some(Followed {
             verb: r.summary.verb.clone(),
-            dropped: first > after + 1,
+            dropped: first > after.saturating_add(1),
             more: next < r.last_seq,
             next,
             lines,
@@ -254,6 +254,9 @@ mod tests {
         assert_eq!(f.summary.outcome, Some(Outcome::Refused));
         assert_eq!(f.summary.detail, "busy");
         assert!(f.summary.finished_at.is_some());
+        let summary = runs.follow("r1", u64::MAX).unwrap();
+        assert!(summary.lines.is_empty() && !summary.dropped && !summary.more);
+        assert_eq!(summary.summary.outcome, Some(Outcome::Refused));
         assert!(runs.follow("nope", 0).is_none());
         assert!(!runs.wait_started("nope", Duration::from_millis(10)));
     }

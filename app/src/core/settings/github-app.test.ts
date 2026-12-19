@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   installation: null as unknown,
 }))
 
+const sql = vi.hoisted(() => vi.fn())
+vi.mock('../../host/db', () => ({ sql }))
 vi.mock('../../host/apply-flow', () => ({
   secretApplyBlocker: async () => h.blocker,
   runSecretApply: async (_ctx: unknown, ...args: unknown[]) => {
@@ -368,6 +370,56 @@ describe('startAppCreation', () => {
 })
 
 describe('finishAppCreation', () => {
+  for (const [kind, response, held] of [
+    [
+      'lost body',
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(Error('interrupted'))
+            },
+          }),
+          { status: 201 },
+        ),
+      true,
+    ],
+    ['malformed body', () => new Response('{', { status: 201 }), true],
+    ['incomplete body', () => Response.json({ id: 42 }, { status: 201 }), true],
+    ['timeout', () => new Response(null, { status: 408 }), true],
+    ['upstream error', () => new Response(null, { status: 502 }), true],
+    ['refusal', () => new Response(null, { status: 403 }), false],
+    ['complete body', () => Response.json(conversionReply(), { status: 201 }), false],
+  ] as const) {
+    it(`keeps the manifest claim until a definitive reply: ${kind}`, async () => {
+      const { ctx, store } = fakeCtx()
+      const state = await begin(ctx)
+      vi.stubEnv('DAEDALUS_DEPLOY_GENERATION', '1')
+      sql.mockReset()
+      const post = vi.fn(async () => response())
+      vi.stubGlobal('fetch', post)
+      const result = await finishAppCreation(ctx, ACTOR, CODE, state)
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(store.has(CREATION)).toBe(false)
+      expect(result.outcome).toBe(kind === 'complete body' ? 'created' : 'failed')
+      expect(leaks(JSON.stringify(result)).length).toBe(0)
+      expect(h.sealCalls.length).toBe(Number(result.outcome === 'created'))
+      expect(h.applyCalls.length).toBe(Number(result.outcome === 'created'))
+      const gate = sql.mock.calls.filter((c) => c[2] === 'effect.manifest')
+      expect(gate.length).toBe(held ? 1 : 2)
+      expect(gate[0]?.[0][0]).toContain('enter_node')
+      if (held) {
+        expect(result.outcome === 'failed' && result.reason).toContain('Inspect')
+      } else {
+        expect(gate[1]?.[0][0]).toContain('exit_node')
+        expect(gate[0]?.slice(1)).toEqual(gate[1]?.slice(1))
+      }
+      // The consumed state cannot exchange the code again, even after a lost reply.
+      await finishAppCreation(ctx, ACTOR, CODE, state)
+      expect(post).toHaveBeenCalledTimes(1)
+    })
+  }
+
   it('converts once, seals the three values and applies them beside site.json', async () => {
     const { ctx, store } = fakeCtx()
     const state = await begin(ctx)

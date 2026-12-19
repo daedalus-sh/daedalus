@@ -28,6 +28,7 @@ export function openControllerRequest(path: string, method: string) {
         // A machine decision's step the controller hands back
         // (host/machine-steps.ts), under the grant it already checked.
         (path === '/api/controller/machine-step' ||
+          path === '/api/controller/apply-inputs' ||
           (path.startsWith('/api/controller/') &&
             publicOperation(path.slice('/api/controller/'.length))))))
   )

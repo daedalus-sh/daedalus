@@ -83,6 +83,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ApplyPreviewed::export_all(cfg)?;
     ApplySiteDocument::export_all(cfg)?;
     ApplyRan::export_all(cfg)?;
+    ApplyDiscarded::export_all(cfg)?;
     crate::ipc::rpc::ApiError::export_all(cfg)?;
     // The parameters.
     HelloParams::export_all(cfg)?;

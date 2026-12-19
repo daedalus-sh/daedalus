@@ -204,10 +204,36 @@ of rebooting; a host check (someone is playing) puts it off a night.
 
 ### Moving the engine
 
-From the control plane: **System › Updates › Engine** fast-forwards the
-engine clone, re-resolves the input, builds, commits the lock, switches,
-verifies the control plane answers and reverts if it does not, then pushes
-(`stacks/daedalus/host/engine-update.sh`). By hand, the same thing is:
+**System › Updates › Engine** fast-forwards the local engine clone when
+needed and updates the host's pinned input. The default driver is
+[the shell updater](stacks/daedalus/host/engine-update.sh).
+
+To select the Rust driver, set `fleet.daedalus.engineUpdater = "rust"`
+on a host already using `maintenanceUpdater = "rust"`,
+`updatesQueue = "store"` and `privateWeb = true`. Activate that generation
+before using the button. Keep the host repository clean and disable any
+engine override. A local engine branch ahead of the remote, or uncommitted
+work that would require moving the checkout, stops the update.
+
+The [host adapter](stacks/daedalus/host/engine-run.sh) stages the lock and
+site files in a disposable archive. The installed driver checks the new
+engine's [file requirements](../agent/updates/src/site-files.json) and
+applies supported migrations there. It builds the staged host before
+committing the lock and migrated files together. It then rebuilds that
+exact commit and checks the switch guard.
+
+The root update unit survives replacement of the controller. It verifies
+the active generation, the controller's store readiness receipt for this
+boot, service invocation and process, and HTTPS health through the LAN
+proxy. A failed activation triggers a compensating commit and a switch
+back to the compatible files and engine. If the result is uncertain,
+check the original run, the host Git history, the active generation and
+`journalctl -u 'daedalus-engine-update@*'` before taking another action.
+Keep current access revocations intact. The [VM test](tests/engine-update-vm/)
+covers failures before and after replacement.
+
+For a manual pin change when the site files already meet the target
+engine's requirements, run the following in the host repository.
 
 ```
 nix flake update daedalus      # re-pin to the newest commit

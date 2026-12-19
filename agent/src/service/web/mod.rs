@@ -4,7 +4,8 @@ mod access;
 mod compose;
 mod connectivity;
 pub(super) mod daily;
-mod deploy;
+pub(in crate::service) mod deploy;
+pub(in crate::service) use deploy::hook::Inputs as WebhookInputs;
 mod dispatch;
 mod feeds;
 pub(super) mod frames;
@@ -377,6 +378,17 @@ impl Web {
             Route::Dispatch => return dispatch::handle(self, parts).await,
             Route::Page => return self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => return Ok(refuse(StatusCode::NOT_FOUND)),
+            Route::Resource
+                if path == "/settings/github/callback"
+                    && std::env::var("DAEDALUS_DEPLOY_GENERATION").as_deref() == Ok("rust") =>
+            {
+                return deploy::writes::github_live::callback(
+                    self,
+                    headers,
+                    parts.uri.query().unwrap_or_default(),
+                )
+                .await;
+            }
             Route::Resource if mcp::endpoint(&parts.method, path) => {
                 let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
                     .collect()
@@ -648,10 +660,15 @@ impl Web {
         let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
         match mcp_call {
             Some(McpCall::Rust(nonce, call, live)) => {
-                return self.mcp_serve(&nonce, call, &live, response).await
+                return daily::diagnostics::MCP
+                    .scope(
+                        pending.map(|p| (p, self.legacy.clone())),
+                        self.mcp_serve(&nonce, call, &live, response),
+                    )
+                    .await
             }
             Some(McpCall::Compare(call, live)) => {
-                return self.mcp_compare(call, live, response).await
+                return self.mcp_compare(call, live, response, pending).await
             }
             None => {}
         }
@@ -780,14 +797,23 @@ impl Web {
             )
             .await)
     }
-    /// An MCP tool at `both`: Node's reply goes to the client unchanged, and
-    /// the tool runs here after on the same arguments.
+    /// At `both`, finish the legacy reply exactly as at `node` before
+    /// returning it or comparing. Task locals do not cross a spawn.
     async fn mcp_compare(
         &self,
         call: mcp::Call,
         live: Arc<dispatch::Live>,
         response: Response<Body>,
+        pending: Option<daily::diagnostics::Pending>,
     ) -> Result<Response<Body>> {
+        // A daily report is a normal MCP reply. It must not use the
+        // private direct-tool placeholder or issue a legacy log grant.
+        let (pending, daily) = match &call.kind {
+            mcp::Kind::Tool { name, .. } if name == "report.daily" => (None, pending),
+            _ => (pending, None),
+        };
+        let (response, scope) =
+            daily::diagnostics::compose_compare(pending, response, self.legacy.clone()).await?;
         if response.status() != StatusCode::OK
             || response.headers().contains_key(header::CONTENT_ENCODING)
         {
@@ -797,11 +823,15 @@ impl Web {
         let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         };
-        tokio::spawn(mcp::compare(
-            self.handlers.clone(),
-            live,
-            call,
-            legacy.clone(),
+        let scope = scope.or_else(|| {
+            Some((
+                daily?.daily(call.daily_hours(&legacy)?),
+                self.legacy.clone(),
+            ))
+        });
+        tokio::spawn(daily::diagnostics::MCP.scope(
+            scope,
+            mcp::compare(self.handlers.clone(), live, call, legacy.clone()),
         ));
         Ok(Response::from_parts(parts, full(legacy)))
     }

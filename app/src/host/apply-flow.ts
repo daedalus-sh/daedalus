@@ -1,5 +1,6 @@
 import type { Ctx } from '../core/ctx'
 import { siteBarFields } from '../lib/module-switch'
+import { deployEffect, deployWriter } from '../lib/repo/deploy-gate'
 import type { Result } from '../lib/result'
 import { type Candidate, compareApply, type MachineSnapshot } from './apply-comparison'
 import type { NodesWriter } from './contract/domains/nodes'
@@ -405,7 +406,22 @@ const apply = defineFlow<
   },
 })
 
+const legacyApply = deployWriter('apply', runApplyActive)
+
 export async function runApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
+  const { env } = await import('./env')
+  if (env.get('DAEDALUS_DEPLOY_GENERATION') !== 'rust') return legacyApply(ctx, actor)
+  const { applyByController } = await import('./contract/domains/apply')
+  if (!(await applyByController()))
+    return {
+      ok: false,
+      code: 'unavailable',
+      reason: 'The deployment registry requires controller Apply.',
+    }
+  return controllerApply(ctx, actor, true)
+}
+
+async function runApplyActive(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
   const { applyByController } = await import('./contract/domains/apply')
   return (await applyByController()) ? controllerApply(ctx, actor) : apply({ ctx, actor })
 }
@@ -417,7 +433,11 @@ export async function runApply(ctx: Pick<Ctx, 'controller'>, actor: string): Pro
  * plans, approves and starts it. Its answer is translated into this flow's
  * outcome, so every door's shape is the one it always was.
  */
-function controllerApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<ApplyOutcome> {
+function controllerApply(
+  ctx: Pick<Ctx, 'controller'>,
+  actor: string,
+  owned = false,
+): Promise<ApplyOutcome> {
   return gate.serialised(async (): Promise<ApplyOutcome> => {
     const busy = await gate.blocked({ ctx })
     if (busy !== null) return busy
@@ -428,7 +448,14 @@ function controllerApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<A
     }
     // The controller may wait on the rebuild lock to reconcile, and on the
     // helper to start the run.
-    const r = await ctx.controller.call('apply.run', { actor }, { waitMs: 150_000 })
+    const start = () => ctx.controller.call('apply.run', { actor }, { waitMs: 150_000 })
+    const r = owned
+      ? await start()
+      : await deployEffect(
+          'apply',
+          start,
+          (r) => r.outcome !== 'unavailable' && (r.outcome !== 'started' || r.id !== null),
+        )
     if (r.outcome === 'started' && r.id !== null) return { ok: true, id: r.id, changed: r.changed }
     if (r.outcome === 'started') return { ok: false, code: 'unavailable', reason: 'no run id' }
     return { ok: false, code: r.outcome, reason: r.reason }
@@ -447,6 +474,18 @@ function controllerApply(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<A
  * that Apply is writing exactly these records.
  */
 export async function discardChanges(
+  ctx: Pick<Ctx, 'controller' | 'store'>,
+  actor: string,
+): Promise<Result<{ discarded: string[]; kept: string[] }>> {
+  const { env } = await import('./env')
+  if (env.get('DAEDALUS_DEPLOY_GENERATION') !== 'rust') return legacyDiscard(ctx)
+  const { discarded, kept, reason } = await ctx.controller.call('apply.discard', { actor })
+  return reason === null ? { ok: true, value: { discarded, kept } } : { ok: false, reason }
+}
+
+const legacyDiscard = deployWriter('discard', discardChangesActive)
+
+async function discardChangesActive(
   ctx: Pick<Ctx, 'controller' | 'store'>,
 ): Promise<Result<{ discarded: string[]; kept: string[] }>> {
   const blocked = await gate.blocked({ ctx })
@@ -492,6 +531,25 @@ export type VaultFile = import('../lib/vault').VaultFile
 const pendingReason = (other: { name: string }[]) =>
   `Apply or undo the pending changes first (${other.map((c) => c.name).join(', ')}): replacing a secret is its own Apply.`
 
+async function secretInputs(ctx: Pick<Ctx, 'controller'>) {
+  const { env } = await import('./env')
+  const owner = env.get('DAEDALUS_DEPLOY_GENERATION')
+  if (owner === 'paused') throw new Error('Registry publication is paused.')
+  if (owner !== 'rust') {
+    const { changed, site } = await currentChanges()
+    return { changed, blocked: null, desired: async () => site.desired }
+  }
+  const { changed, blocked } = await ctx.controller.call('apply.preview')
+  return {
+    changed,
+    blocked,
+    desired: async () => {
+      const { decodeSiteDocument } = await import('./contract/domains/site-doc')
+      return decodeSiteDocument(JSON.parse((await ctx.controller.call('apply.site')).desired))
+    },
+  }
+}
+
 /**
  * Why a vault secret could not be applied right now, or null when it could.
  *
@@ -502,8 +560,8 @@ const pendingReason = (other: { name: string }[]) =>
 export async function secretApplyBlocker(ctx: Pick<Ctx, 'controller'>): Promise<string | null> {
   const blocked = await gate.blocked({ ctx })
   if (blocked !== null) return blocked.reason
-  const { changed } = await currentChanges()
-  return changed.length > 0 ? pendingReason(changed) : null
+  const inputs = await secretInputs(ctx)
+  return inputs.blocked ?? (inputs.changed.length > 0 ? pendingReason(inputs.changed) : null)
 }
 
 type SecretApply = WithCtx & {
@@ -521,7 +579,9 @@ const secretApply = defineFlow<
     const { startApply } = await import('./apply')
     const { renderSiteMeta } = await import('../core/site')
 
-    const { changed: other, site } = await currentChanges()
+    const inputs = await secretInputs(ctx)
+    if (inputs.blocked !== null) return { ok: false, code: 'pending', reason: inputs.blocked }
+    const other = inputs.changed
     if (other.length > 0) {
       return { ok: false, code: 'pending', reason: pendingReason(other) }
     }
@@ -538,7 +598,7 @@ const secretApply = defineFlow<
           files: {
             ...extraFiles,
             [secret.file]: secret.ciphertext,
-            ...(await renderSiteMeta(site.desired, actor)),
+            ...(await renderSiteMeta(await inputs.desired(), actor)),
           },
           summary: `replace ${secret.name}`,
           actor,
@@ -560,7 +620,15 @@ const secretApply = defineFlow<
  * in site.json (the GitHub App's id beside its sealed key): rendered by the
  * caller from the COMMITTED document, since anything pending is refused here.
  */
-export function runSecretApply(
+const legacySecretApply = deployWriter('secret-apply', runSecretApplyActive)
+
+export async function runSecretApply(...args: Parameters<typeof runSecretApplyActive>) {
+  const { env } = await import('./env')
+  if (env.get('DAEDALUS_DEPLOY_GENERATION') === 'rust') return runSecretApplyActive(...args)
+  return legacySecretApply(...args)
+}
+
+function runSecretApplyActive(
   ctx: Pick<Ctx, 'controller'>,
   actor: string,
   secret: { file: VaultFile; name: string; ciphertext: string },

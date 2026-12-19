@@ -35,6 +35,8 @@ fn main() {
         // its own, then a comparison with the source (wave 6.8.2).
         #[cfg(feature = "controller")]
         "deploy-copy-check" => daedalus_agent::service::deploy_copy_check(rest),
+        #[cfg(feature = "controller")]
+        "deploy-handoff" => daedalus_agent::service::deploy_handoff(rest),
         // Read-only: site/nodes.json against the nodes table on stdin.
         #[cfg(feature = "controller")]
         "check-nodes" => check_nodes(rest),

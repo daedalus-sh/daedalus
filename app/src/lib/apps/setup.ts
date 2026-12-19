@@ -8,6 +8,7 @@ import {
   readCommittedRegistry,
 } from '../../host/site-registry'
 import { type AppRecord, getApp, listApps, markFirstImage } from '../repo/apps'
+import { deployWriter } from '../repo/deploy-gate'
 import type { Result } from '../result'
 import type { SetupProgress, SetupStep } from '../setup-progress'
 import { exportRegistry, managedRegistry, renderExport } from './desired'
@@ -87,7 +88,9 @@ async function registerFile(records: AppRecord[]) {
 }
 
 /** Commit the awaiting entries the rows say there should be. Ok with null when nothing moved. */
-export async function registerAwaiting(
+export const registerAwaiting = deployWriter('register', registerAwaitingActive)
+
+async function registerAwaitingActive(
   ctx: Pick<Ctx, 'controller'>,
   actor: string,
 ): Promise<Result<string | null>> {
@@ -124,7 +127,9 @@ const settled = (m: ManifestEntry | undefined): boolean =>
   m !== undefined && m.awaitingImage !== true
 
 /** One step for every new app: register it, clear its marker, set it up. */
-export async function settleNewApps(ctx: Ctx): Promise<void> {
+export const settleNewApps = deployWriter('registry.settle', settleNewAppsActive)
+
+async function settleNewAppsActive(ctx: Ctx): Promise<void> {
   const records = (await listApps()).filter((r) => !r.managedInNix)
   const manifest = new Map((await manifestEntries()).map((m) => [m.name, m]))
 
@@ -253,7 +258,9 @@ export async function setupProgress(
 }
 
 /** The page's Retry: the step that failed, again. */
-export async function retrySetup(ctx: Ctx, name: string, actor: string): Promise<Result<null>> {
+export const retrySetup = deployWriter('registry.retry', retrySetupActive)
+
+async function retrySetupActive(ctx: Ctx, name: string, actor: string): Promise<Result<null>> {
   const record = await getApp(name)
   if (!record) return { ok: false, reason: `No app named ${name}.` }
   const manifest = (await manifestEntries()).find((m) => m.name === name)

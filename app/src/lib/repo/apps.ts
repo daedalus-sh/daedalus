@@ -15,6 +15,7 @@ import {
 } from '../apps/validate'
 import { type BuildSettingsPatch, boxBuildRefusal } from '../build-settings'
 import { appNameError, effectiveHostname, hostnameError } from '../hostname'
+import { deployWriter } from './deploy-gate'
 
 // Reads and writes over the app registry. The pure halves live beside it: the
 // request validation in lib/apps/validate.ts, and the manifest ↔ row ↔ export
@@ -141,7 +142,9 @@ export const NEW_APP_HEALTH_PATH = '/api/healthz'
  * What is enforced HERE is only what would corrupt the registry itself — a
  * duplicate name, a name Nix already owns, a colliding hostname.
  */
-export async function createApp(input: NewApp): Promise<{ name: string }> {
+export const createApp = deployWriter('registry.createapp', createAppActive)
+
+async function createAppActive(input: NewApp): Promise<{ name: string }> {
   const name = input.name.trim().toLowerCase()
 
   const { manifestEntries } = await import('../../host/nix-manifest')
@@ -197,7 +200,9 @@ export async function createApp(input: NewApp): Promise<{ name: string }> {
  * Not `updateApp`: the marker is not something a form edits, and `updatedAt`
  * stays, since this is the box's fact rather than an edit.
  */
-export async function markFirstImage(name: string): Promise<boolean> {
+export const markFirstImage = deployWriter('registry.markfirstimage', markFirstImageActive)
+
+async function markFirstImageActive(name: string): Promise<boolean> {
   const cleared = await db
     .update(apps)
     .set({ awaitingImage: false })
@@ -219,7 +224,9 @@ export async function markFirstImage(name: string): Promise<boolean> {
  * data is not something a UI button should do on the strength of one click.
  * The caller shows that list before confirming.
  */
-export async function deleteApp(name: string): Promise<void> {
+export const deleteApp = deployWriter('registry.deleteapp', deleteAppActive)
+
+async function deleteAppActive(name: string): Promise<void> {
   const record = await getApp(name)
   if (!record) throw new Error(`no app named ${name}`)
   if (record.managedInNix) {
@@ -309,7 +316,9 @@ async function normalizeHostname(
   return hostname.trim().toLowerCase() || null
 }
 
-export async function updateApp(name: string, patch: AppPatch): Promise<void> {
+export const updateApp = deployWriter('registry.updateapp', updateAppActive)
+
+async function updateAppActive(name: string, patch: AppPatch): Promise<void> {
   const record = await editableApp(name)
   const { clean, tasks, env } = splitPatch(patch)
   if (nothingToWrite(clean, tasks, env)) return
@@ -352,7 +361,9 @@ export async function updateApp(name: string, patch: AppPatch): Promise<void> {
  * cannot be a reason to keep an edit nobody wants. One transaction, for the
  * reason `updateApp` gives.
  */
-export async function revertApp(name: string, entry: ManifestEntry): Promise<void> {
+export const revertApp = deployWriter('registry.revertapp', revertAppActive)
+
+async function revertAppActive(name: string, entry: ManifestEntry): Promise<void> {
   const record = await editableApp(name)
   const { name: _name, managedInNix: _managed, ...columns } = toRow(entry)
   await db.transaction(async (tx) => {
@@ -396,7 +407,12 @@ export async function appForRepository(
  * EDITABLE_FIELDS, nix never reads them, and updatedAt is left alone so a
  * build setting never reads as a registry edit.
  */
-export async function updateBuildSettings(name: string, patch: BuildSettingsPatch): Promise<void> {
+export const updateBuildSettings = deployWriter(
+  'registry.updatebuildsettings',
+  updateBuildSettingsActive,
+)
+
+async function updateBuildSettingsActive(name: string, patch: BuildSettingsPatch): Promise<void> {
   const set: Partial<typeof apps.$inferInsert> = {}
   if (patch.buildOnBox !== undefined) set.buildOnBox = patch.buildOnBox
   if (patch.buildStrategy !== undefined) set.buildStrategy = patch.buildStrategy

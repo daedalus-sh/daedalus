@@ -16,6 +16,7 @@ use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
 mod actions;
 mod cloudflare;
+pub(super) use cloudflare::sample::with_snapshot;
 mod exits;
 mod host;
 mod intercept;
@@ -724,14 +725,40 @@ pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()>
 
 /// `fill` of a direct operation's reply, which names no tab (`DIRECT`).
 pub(super) async fn fill_direct(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
-    for Enabled(spec, path) in selected {
+    with_snapshot(fill_selected(data, selected)).await
+}
+
+async fn fill_selected(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
+    let mut selected = selected.into_iter().peekable();
+    while let Some(Enabled(spec, path)) = selected.next() {
         if path == Path::new("disabled") {
             continue;
         }
+        // loadAsked logs in once for both General inputs. Only pair the
+        // adjacent declared reads when both selected the same active socket.
+        let pair = spec.id == "network.general.domains"
+            && selected.peek().is_some_and(|Enabled(next, peer)| {
+                next.id == "network.general.clients" && peer == &path
+            });
+        let extra = if pair {
+            selected
+                .next()
+                .map(|Enabled(s, _)| s.fields)
+                .unwrap_or_default()
+        } else {
+            &[]
+        };
         let mut copy = data.clone();
-        match timeout(Duration::from_secs(5), (spec.fill)(&mut copy, &path)).await {
+        let filled = async {
+            if pair {
+                host::lookups(&mut copy, &path).await
+            } else {
+                (spec.fill)(&mut copy, &path).await
+            }
+        };
+        match timeout(Duration::from_secs(5), filled).await {
             Ok(Ok(())) => {
-                for field in spec.fields {
+                for field in spec.fields.iter().chain(extra) {
                     let value = copy.pointer_mut(field).map(Value::take);
                     put(data, field, value.unwrap_or(Value::Null));
                 }

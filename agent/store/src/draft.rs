@@ -214,19 +214,32 @@ impl Store {
         document: Option<&[u8]>,
         actor: &str,
     ) -> Result<Write> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = Self::draft_write_in(&tx, expected, document, actor)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    /// The registry discard uses the same immediate transaction for its
+    /// manifest rows and the draft. A conflict leaves the newer draft intact.
+    pub fn draft_write_in(
+        tx: &rusqlite::Transaction<'_>,
+        expected: i64,
+        document: Option<&[u8]>,
+        actor: &str,
+    ) -> Result<Write> {
         valid_actor(actor)?;
         if let Some(bytes) = document {
             valid_document(bytes)?;
         }
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !installed(&tx)? {
+        if !installed(tx)? {
             return Ok(Write::NotOwner {
                 owner: Owner::Legacy,
             });
         }
-        let now = row(&tx)?;
+        let now = row(tx)?;
         if now.owner != Owner::Store {
             return Ok(Write::NotOwner { owner: now.owner });
         }
@@ -240,7 +253,6 @@ impl Store {
             "UPDATE site_draft SET revision=?,document=?,actor=?,updated_at=unixepoch() WHERE site='site'",
             params![revision, document, actor],
         )?;
-        tx.commit()?;
         Ok(Write::Written { revision })
     }
 

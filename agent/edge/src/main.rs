@@ -15,6 +15,7 @@ mod modules;
 mod observed;
 mod outbound;
 mod registration;
+mod reporting;
 mod runners;
 mod service;
 mod services;
@@ -62,6 +63,15 @@ fn main() -> io::Result<()> {
         }
         return feed::check();
     }
+    if matches!(
+        role.as_deref(),
+        Some("--github-webhook" | "--check-webhook")
+    ) {
+        if std::env::var_os("DAEDALUS_INGRESS").is_some() || std::env::args().len() != 2 {
+            return Err(io::Error::other("conflicting edge roles"));
+        }
+        return webhook::http::run(role.as_deref() == Some("--check-webhook"));
+    }
     if role.as_deref() == Some("--check-indexer") {
         return UnixStream::connect(indexer::SOCKET).map(drop);
     }
@@ -73,6 +83,9 @@ fn main() -> io::Result<()> {
     }
     if role.as_deref() == Some("--check-runners") {
         return UnixStream::connect(runners::SOCKET).map(drop);
+    }
+    if role.as_deref() == Some("--check-deploy-reporter") {
+        return UnixStream::connect(reporting::SOCKET).map(drop);
     }
     if role.as_deref() == Some("--check-deploy") {
         return UnixStream::connect(deploy::SOCKET).map(drop);
@@ -104,6 +117,7 @@ fn main() -> io::Result<()> {
                 | "--services-reader"
                 | "--cloudflare-reader"
                 | "--deploy-reader"
+                | "--deploy-reporter"
                 | "--runner-reader"
                 | "--daily-reader"
                 | "--service-reader"
@@ -132,6 +146,8 @@ fn main() -> io::Result<()> {
             services::daemon()
         } else if role.as_deref() == Some("--cloudflare-reader") {
             cloudflare::daemon()
+        } else if role.as_deref() == Some("--deploy-reporter") {
+            reporting::daemon()
         } else if role.as_deref() == Some("--deploy-reader") {
             deploy::daemon()
         } else if role.as_deref() == Some("--runner-reader") {

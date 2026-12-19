@@ -23,7 +23,11 @@ const mock = (code: string) => ({
 const ROW = `const row = (a) => a && { ...a, updatedAt: new Date(a.updatedAt) }`
 const MOCKS: Record<string, string> = {
   '/lib/repo/apps.ts': `${ROW}
-    export async function listApps() { return w().apps.map(row) }
+    export async function listApps() {
+      const result = w().apps.map(row)
+      if (w().afterList) { w().apps = w().afterList; delete w().afterList }
+      return result
+    }
     export async function getApp(name) { return row(w().apps.find((a) => a.name === name)) }
     export async function markFirstImage(name) {
       w().calls.push({ mark: name })
@@ -76,6 +80,7 @@ const MOCKS: Record<string, string> = {
   '/host/site-registry.ts': `
     const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
     export const isAwaitingEntry = (entry) => isRecord(entry) && entry.awaitingImage === true
+    export async function publicClientSettings() { return {} }
     export async function readCommittedRegistry() {
       const text = w().committed
       if (text === null) return null
@@ -93,7 +98,9 @@ const MOCKS: Record<string, string> = {
       return structuredClone(w().applyStart)
     }`,
   '/lib/repo/builds.ts': `
-    export async function listBuilds(appId) { return structuredClone(w().builds[appId] ?? []) }
+    export async function listBuilds(appId, limit) {
+      return structuredClone((w().builds[appId] ?? []).slice(0, limit))
+    }
     export function toBuildRow(r) { return r }`,
   '/core/builds/actions.ts': `
     export async function buildNow(input) {
@@ -417,6 +424,29 @@ await st('waits for a published build', base({ ...awaitingOnly, manifest: settle
 await st('build still running', base({ ...awaitingOnly, manifest: settledManifest, builds: { 'id-fresh': [{ id: 'b1', lane: 'main', publish: 'live', state: 'running', error: null }] } }))
 const built = { 'id-fresh': [{ id: 'b0', lane: 'main', publish: 'candidate', state: 'succeeded', error: null }, { id: 'b1', lane: 'main', publish: 'live', state: 'succeeded', error: null }] }
 await st('image present, marker cleared, apply', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 200 }, changes: [{ name: 'fresh', fields: ['set up'] }] }))
+// Managed file after 6.8.3. The row changes between deciding a
+// registration is needed and re-reading it to start the register verb.
+const desired = await import(A + 'lib/apps/desired.ts')
+const managed = desired.renderExport(desired.exportRegistry([], true), true)
+await st('managed register sees intervening edit', base({
+  committed: managed, apps: [fresh], manifest: [],
+  afterList: [{ ...fresh, description: 'edited after the first read', buildPublish: 'candidate' }],
+}))
+await st('managed register loses the awaiting row', base({
+  committed: managed, apps: [fresh], manifest: [], afterList: [],
+}))
+await st('managed image publication not visible', base({
+  committed: desired.renderExport(desired.exportRegistry([fresh as never], true), true),
+  apps: [fresh], manifest: [], builds: built, images: { 'fresh:latest': 404 },
+}))
+await st('newer live failure masks an old success', base({
+  ...awaitingOnly, manifest: settledManifest, images: { 'fresh:latest': 200 },
+  builds: { 'id-fresh': [{ ...built['id-fresh'][1], state: 'failed' }, ...built['id-fresh']] },
+}))
+await st('old publication outside ten newest builds', base({
+  ...awaitingOnly, manifest: settledManifest, images: { 'fresh:latest': 200 },
+  builds: { 'id-fresh': [...Array.from({ length: 10 }, () => built['id-fresh'][0]), built['id-fresh'][1]] },
+}))
 await st('image missing', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 404 } }))
 await st('registry unreachable', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 'throw' } }))
 await st('registry answers 500', base({ ...awaitingOnly, manifest: settledManifest, builds: built, images: { 'fresh:latest': 500 } }))

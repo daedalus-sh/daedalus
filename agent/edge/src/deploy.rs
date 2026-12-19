@@ -4,7 +4,7 @@
 //! What it may send is `daedalus_queries::deploy`'s to decide; this file
 //! sends exactly that and nothing a caller names beyond it:
 //!
-//! - GET only, no proxy, no redirect, a bounded time and body, HTTPS to the
+//! - GET or a registry manifest HEAD, no proxy, no redirect, a bounded time and body, HTTPS to the
 //!   two APIs. The hosts are fixed here; the registry's base and the peer uid
 //!   come from nix.
 //! - GitHub with the read-only grants the host mints for this container
@@ -288,7 +288,21 @@ fn transport(https: bool) -> &'static ureq::Agent {
 }
 
 fn get(url: &str, accept: &str, auth: Option<&str>, github: bool, cap: usize, https: bool) -> Got {
-    let mut req = transport(https).get(url).set("Accept", accept);
+    get_with_deadline(url, accept, auth, github, cap, https, TIME)
+}
+fn get_with_deadline(
+    url: &str,
+    accept: &str,
+    auth: Option<&str>,
+    github: bool,
+    cap: usize,
+    https: bool,
+    deadline: Duration,
+) -> Got {
+    let mut req = transport(https)
+        .get(url)
+        .timeout(deadline)
+        .set("Accept", accept);
     if github {
         req = req.set("X-GitHub-Api-Version", "2022-11-28");
     }
@@ -447,6 +461,15 @@ impl Reader {
         match ask {
             Ask::Github { path, installation } => self.github(path, *installation),
             Ask::Installations => self.installations(),
+            Ask::GithubOwner { path, retry } => json_answer(get_with_deadline(
+                &format!("{}{path}", b.github),
+                "application/vnd.github+json",
+                None,
+                true,
+                BODY,
+                b.github.starts_with("https://"),
+                Duration::from_secs(if *retry { 8 } else { 3 }),
+            )),
             Ask::GithubAnonymous { path } => json_answer(get(
                 &format!("{}{path}", b.github),
                 "application/vnd.github+json",
@@ -466,6 +489,22 @@ impl Reader {
                     b.vercel.starts_with("https://"),
                 )),
             },
+            Ask::ManifestHead { path } => {
+                let Some(base) = &b.registry else {
+                    return Answer::failed("unreachable");
+                };
+                match transport(base.starts_with("https://"))
+                    .request("HEAD", &format!("{base}{path}"))
+                    .set("Accept", MANIFEST_ACCEPT)
+                    .call()
+                {
+                    Ok(r) | Err(ureq::Error::Status(_, r)) => Answer {
+                        status: Some(r.status()),
+                        ..Default::default()
+                    },
+                    Err(_) => Answer::failed("unreachable"),
+                }
+            }
             Ask::Registry { path } => match &b.registry {
                 None => Answer::failed("unreachable"),
                 Some(base) => {
@@ -960,6 +999,35 @@ mod tests {
             "dialed during the pause"
         );
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[tokio::test]
+    async fn first_image_uses_only_a_manifest_head() {
+        for status in [200, 302, 404, 503] {
+            let (base, heads) = upstream(1, status, "location: /unused\r\n", "");
+            let a: Answer = serde_json::from_slice(
+                &exchange(
+                    reader(dir("head"), &base),
+                    Ask::ManifestHead {
+                        path: "/v2/iris/manifests/latest".into(),
+                    }
+                    .frame(),
+                )
+                .await,
+            )
+            .unwrap();
+            assert_eq!(
+                a,
+                Answer {
+                    status: Some(status),
+                    ..Default::default()
+                }
+            );
+            let head = heads.recv().unwrap();
+            assert!(head.starts_with("HEAD /v2/iris/manifests/latest "));
+            assert!(head.contains("application/vnd.oci.image.manifest.v1+json"));
+            assert!(!head.to_ascii_lowercase().contains("authorization"));
+        }
     }
 
     #[tokio::test]

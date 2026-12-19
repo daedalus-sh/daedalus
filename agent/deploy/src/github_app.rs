@@ -562,6 +562,38 @@ fn pending_of(v: &Value) -> Option<PendingApply> {
     })
 }
 
+/// The settings adapter is private to the controller. Refuse extra fields
+/// and raw credentials before committing an interrupted creation. Recipient
+/// and plaintext checks still happen at the seal, before the Apply attempt.
+pub(crate) fn valid_setting(key: Key, value: &Value) -> bool {
+    match key {
+        Key::Creation => {
+            creation_of(value)
+                .and_then(|v| serde_json::to_value(v).ok())
+                .as_ref()
+                == Some(value)
+        }
+        Key::PendingApply => {
+            let Some(p) = pending_of(value) else {
+                return false;
+            };
+            let Ok(doc) = serde_json::from_str::<Value>(&p.ciphertext) else {
+                return false;
+            };
+            let encrypted = |v: &Value| {
+                v.as_str()
+                    .is_some_and(|s| s.starts_with("ENC[AES256_GCM,") && s.ends_with(']'))
+            };
+            doc.as_object().is_some_and(|o| o.len() == 4)
+                && ["pem", "webhookSecret", "clientSecret"]
+                    .iter()
+                    .all(|k| encrypted(&doc[*k]))
+                && encrypted(&doc["sops"]["mac"])
+                && serde_json::to_value(p).ok().as_ref() == Some(value)
+        }
+    }
+}
+
 fn pending(host: &mut dyn GithubAppHost) -> Done<Option<PendingApply>> {
     Ok(host.read(Key::PendingApply)?.as_ref().and_then(pending_of))
 }

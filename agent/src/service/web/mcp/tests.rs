@@ -150,7 +150,13 @@ fn a_plan_follows_the_rows() {
         Plan::Rust(_)
     ));
     let bare = br#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"aoe.history"}}"#;
-    assert_eq!(plan("/mcp/aoe", &h, bare, only(Owner::Rust)), Plan::Legacy);
+    assert!(matches!(
+        plan("/mcp/aoe", &h, bare, only(Owner::Rust)),
+        Plan::Rust(Call {
+            kind: Kind::MissingArguments(_),
+            ..
+        })
+    ));
     // A tool of another endpoint is not this one's.
     let other = br#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"league.history","arguments":{}}}"#;
     assert_eq!(
@@ -264,4 +270,32 @@ fn each_member_moves_by_its_own_allowance() {
         &mut at
     ));
     assert_eq!(at, ["/store/sinceSeconds"]);
+}
+
+#[tokio::test]
+async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
+    let ctx = operations::Context::configured();
+    let catalog = Catalog::load().unwrap();
+    for (name, mode) in [
+        ("site.get", Mode::Read),
+        ("apply.preview", Mode::Read),
+        ("apply.discard", Mode::Write),
+    ] {
+        assert_eq!(catalog.mcp_tool(name).unwrap().1.mode, mode);
+        assert!(owner(&catalog, "/mcp", name).is_some());
+        assert!(owner(&catalog, "/mcp/aoe", name).is_none());
+        assert!(handler(name).is_some());
+    }
+    let refused = run(&ctx, &catalog, "apply.discard", J::Obj(vec![]), "read")
+        .await
+        .unwrap();
+    assert!(refused
+        .result()
+        .contains("apply.discard needs a write token"));
+    // Scope by itself cannot bypass the request-scoped actor and nonce.
+    assert!(
+        run(&ctx, &catalog, "apply.discard", J::Obj(vec![]), "write")
+            .await
+            .is_err()
+    );
 }

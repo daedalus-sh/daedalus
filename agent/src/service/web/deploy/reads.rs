@@ -44,7 +44,7 @@ const PAST_EVERY_LINE: u64 = 9_007_199_254_740_991;
 /// `runEnded`: the run's detail once it has ended, from the controller's
 /// run store, else from whether the verb's unit runs at all. None when
 /// neither can say.
-async fn run_ended(verb: &str, id: &str) -> Option<String> {
+pub(in super::super) async fn run_ended(verb: &str, id: &str) -> Option<String> {
     let followed = call(ApiRequest::RootFollow(RootFollow {
         run: id.to_owned(),
         after: Some(PAST_EVERY_LINE),
@@ -159,7 +159,7 @@ async fn apply_status() -> OJson {
     s
 }
 
-fn run_status(s: &OJson) -> RunStatus {
+pub(super) fn run_status(s: &OJson) -> RunStatus {
     RunStatus {
         state: files::str_of(s.get("state")).unwrap_or("idle").to_owned(),
         id: files::str_of(s.get("id")).map(str::to_owned),
@@ -377,9 +377,15 @@ impl SetupHost for Host<'_> {
     fn apply_status(&mut self) -> RunStatus {
         run_status(&self.facts.apply)
     }
-    /// Node's process memory alone holds it: no source.
+    /// The passive comparison cannot see Node's process memory. The
+    /// active owner records its setup run across controller restarts.
     fn last_setup_apply(&mut self) -> Option<SetupApply> {
-        None
+        super::super::machines::api()?
+            .deploy_writer()
+            .ok()?
+            .setup_memory()
+            .ok()?
+            .1
     }
 }
 

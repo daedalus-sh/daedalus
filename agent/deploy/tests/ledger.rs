@@ -183,6 +183,16 @@ struct Host {
 }
 
 impl BuildHost for Host {
+    fn setup_host(
+        &mut self,
+    ) -> Result<
+        &mut dyn daedalus_deploy::apps::SettleHost,
+        daedalus_deploy::scheduler::SetupUnavailable,
+    > {
+        // Exercise the unavailable-input path on every queue shape. The
+        // complete setup adapter runs all recorded worlds in tests/apps.rs.
+        Err(daedalus_deploy::scheduler::SetupUnavailable)
+    }
     fn read_status(&mut self) -> HostStatus {
         HostStatus {
             status: self.status.clone(),
@@ -692,4 +702,294 @@ fn the_builder_lists_read_the_live_and_the_newest() {
         .collect();
     assert_eq!(recent, [id(3), id(2)]);
     assert!(l.recent_builds("other", 10).unwrap().is_empty());
+}
+
+mod webhook_acceptance {
+    use super::*;
+    use daedalus_deploy::webhook::{
+        accept::{accept, Envelope, Reads, RunnerJob},
+        PushReads,
+    };
+    use rusqlite::Result;
+
+    #[derive(Default)]
+    struct Source {
+        owner: Option<i64>,
+        jobs: Vec<Value>,
+        effects: Vec<&'static str>,
+        fail: bool,
+    }
+    impl PushReads for Source {
+        fn owner_id(&mut self) -> Option<i64> {
+            self.owner
+        }
+        fn installation_id(&mut self) -> Option<i64> {
+            OneApp.installation_id()
+        }
+        fn app_for_repository(
+            &mut self,
+            id: i64,
+            name: &str,
+        ) -> Option<(String, daedalus_deploy::push::PushApp)> {
+            OneApp.app_for_repository(id, name)
+        }
+        fn link_app_repo(&mut self, _: &str) -> Option<i64> {
+            panic!("unexpected relink")
+        }
+    }
+    impl Reads for Source {
+        fn runner_account(&mut self, id: i64) -> Option<String> {
+            match id {
+                77 => Some("owner".into()),
+                88 => Some("trusted".into()),
+                _ => None,
+            }
+        }
+        fn record_runner_job(&mut self, job: &RunnerJob) -> Result<()> {
+            if self.fail {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            self.jobs.push(serde_json::to_value(job).unwrap());
+            Ok(())
+        }
+    }
+    fn source() -> Source {
+        Source {
+            owner: Some(77),
+            ..Default::default()
+        }
+    }
+    fn push() -> Envelope {
+        Envelope {
+            delivery: push_delivery(1, 'a', 'b', false),
+            body_sha256: [42; 32],
+            job: None,
+        }
+    }
+    fn never() -> String {
+        panic!("unexpected enqueue")
+    }
+    #[test]
+    fn lost_reply_replays_first_answer_and_refuses_new_intent() {
+        let mut ledger = Ledger::in_memory().unwrap();
+        let mut e = push();
+        let first = accept(&e, &mut source(), &mut ledger, &mut || id(1), T0).unwrap();
+        assert!(first.wake);
+        let again = accept(&e, &mut Source::default(), &mut ledger, &mut never, T0 + 1).unwrap();
+        assert!(!again.wake);
+        assert_eq!(first.body, again.body);
+        e.body_sha256[0] += 1;
+        assert_eq!(
+            accept(&e, &mut source(), &mut ledger, &mut never, T0 + 2)
+                .unwrap()
+                .status,
+            409
+        );
+        e.body_sha256[0] -= 1;
+        e.delivery.action = Some("changed".into());
+        assert_eq!(
+            accept(&e, &mut source(), &mut ledger, &mut never, T0 + 3)
+                .unwrap()
+                .status,
+            409
+        );
+        assert_eq!(ledger.queued_builds().unwrap().len(), 1);
+        assert_eq!(ledger.prune_deliveries(T0 + 1).unwrap(), 1);
+        assert!(accept(&e, &mut source(), &mut ledger, &mut || id(2), T0 + 4).is_ok());
+    }
+
+    #[test]
+    fn a_failed_receipt_rolls_back_both_delivery_and_enqueue() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE deploy_delivery_receipts (id TEXT PRIMARY KEY, intent BLOB, answer TEXT);
+            CREATE TRIGGER interrupt BEFORE INSERT ON deploy_delivery_receipts BEGIN SELECT RAISE(ABORT,'lost'); END;").unwrap();
+        let mut ledger = Ledger::open(db).unwrap();
+        let e = push();
+        assert!(accept(&e, &mut source(), &mut ledger, &mut || id(1), T0).is_err());
+        assert!(ledger.delivery_outcome(&e.delivery.id).unwrap().is_none());
+        assert!(ledger.queued_builds().unwrap().is_empty());
+    }
+
+    #[test]
+    fn pre_transfer_rows_are_never_requeued() {
+        let mut ledger = Ledger::in_memory().unwrap();
+        let e = push();
+        handle(&e.delivery, &mut OneApp, &mut ledger, &mut || id(1), T0).unwrap();
+        let answer = accept(&e, &mut source(), &mut ledger, &mut never, T0 + 1).unwrap();
+        assert_eq!(answer.body["reason"], "duplicate");
+        assert!(!answer.wake)
+    }
+
+    fn event(name: &str) -> Envelope {
+        let mut e = push();
+        e.delivery.event = name.into();
+        e.delivery.push = None;
+        e
+    }
+    #[test]
+    fn installation_notifications_are_fresh_only() {
+        for (kind, changed) in [
+            ("installation", true),
+            ("installation_repositories", true),
+            ("repository", true),
+            ("ping", false),
+            ("other", false),
+        ] {
+            let mut ledger = Ledger::in_memory().unwrap();
+            let e = event(kind);
+            let a = accept(&e, &mut source(), &mut ledger, &mut never, T0).unwrap();
+            let b = accept(&e, &mut source(), &mut ledger, &mut never, T0 + 1).unwrap();
+            assert_eq!(a.installation_changed, changed);
+            assert!(!b.installation_changed);
+            assert_eq!(a.body, b.body);
+        }
+    }
+
+    fn job() -> Envelope {
+        let mut e = event("workflow_job");
+        e.delivery.action = Some("queued".into());
+        e.job=Some(serde_json::from_value(json!({"ownerId":88,"repository":"widget","name":"x".repeat(220),"id":34,"run_id":80,"status":"queued",
+        "created_at":"2026-11-19T11:00:00-03:00","started_at":"invalid","html_url":"https://example.org/","runner_name":"x".repeat(68),"labels":["Self-Hosted"]})).unwrap());
+        e
+    }
+
+    #[test]
+    fn runner_policy_drops_unauthorised_or_unready_jobs() {
+        for (reason, case) in [
+            ("no-app-identity", 0),
+            ("bad-payload", 1),
+            ("owner-mismatch", 2),
+            ("not-self-hosted", 3),
+            ("waiting", 4),
+            ("waiting", 5),
+        ] {
+            let mut ledger = Ledger::in_memory().unwrap();
+            let mut e = job();
+            let mut s = source();
+            let j = e.job.as_mut().unwrap();
+            match case {
+                0 => s.owner = None,
+                1 => e.job = None,
+                2 => j.owner_id = 99,
+                3 => j.labels.clear(),
+                4 => j.status = "waiting".into(),
+                _ => j.created_at.clear(),
+            }
+            let a = accept(&e, &mut s, &mut ledger, &mut never, T0).unwrap();
+            assert_eq!(a.body["reason"], reason);
+            assert!(s.jobs.is_empty())
+        }
+    }
+    #[test]
+    fn runner_failure_retries_and_receipt_prevents_rewrite() {
+        for status in ["queued", "in_progress", "completed"] {
+            let mut ledger = Ledger::in_memory().unwrap();
+            let mut e = job();
+            let j = e.job.as_mut().unwrap();
+            j.status = status.into();
+            j.labels.splice(..0, vec!["x".repeat(67); 16]);
+            let mut s = source();
+            s.fail = true;
+            assert!(accept(&e, &mut s, &mut ledger, &mut never, T0).is_err());
+            assert!(ledger.delivery_outcome(&e.delivery.id).unwrap().is_none());
+            s.fail = false;
+            let a = accept(&e, &mut s, &mut ledger, &mut never, T0).unwrap();
+            assert_eq!(a.outcome, format!("job:{status}"));
+            accept(&e, &mut s, &mut ledger, &mut never, T0 + 1).unwrap();
+            assert_eq!(s.jobs.len(), 1);
+            let job = &s.jobs[0];
+            assert_eq!(job["repo"], "trusted/widget");
+            assert_eq!(job["queued_at"], "2026-11-19T14:00:00.000Z");
+            assert!(job["started_at"].is_null() && job["html_url"].is_null());
+            assert_eq!(job["labels"].as_array().unwrap().len(), 16);
+            assert_eq!(job["labels"][0].as_str().unwrap().len(), 64);
+            assert_eq!(job["name"].as_str().unwrap().len(), 200);
+            assert_eq!(job["runner_name"].as_str().unwrap().len(), 64);
+        }
+    }
+
+    impl daedalus_deploy::webhook::accept::Notifications for Source {
+        fn wake_scheduler(&mut self) {
+            self.effects.push("wake")
+        }
+        fn request_token_refresh(&mut self) -> Result<()> {
+            self.effects.push("refresh");
+            if self.fail {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            Ok(())
+        }
+        fn pinned_apps(&mut self) -> Result<Vec<daedalus_deploy::push::PinnedApp>> {
+            Ok(vec![daedalus_deploy::push::PinnedApp {
+                name: "widget".into(),
+                github_repo_id: Some(4242),
+            }])
+        }
+        fn warn_repository_move(&mut self, _: &str, note: &str) {
+            assert!(note.contains("widget"));
+            self.effects.push("warn");
+        }
+        fn after_commit_error(&mut self, _: &str) {
+            self.effects.push("error")
+        }
+    }
+    #[test]
+    fn fresh_updates_notify_after_commit_only() {
+        use daedalus_deploy::webhook::accept::accept_and_notify;
+        for fail in [true, false] {
+            let mut ledger = Ledger::in_memory().unwrap();
+            let mut e = event("repository");
+            e.delivery.action = Some("renamed".into());
+            let mut s = source();
+            s.fail = fail;
+            for _ in 0..2 {
+                let a = accept_and_notify(&e, &mut s, &mut ledger, &mut never, T0).unwrap();
+                assert_eq!(a.status, 200);
+            }
+            assert_eq!(s.effects, ["refresh", if fail { "error" } else { "warn" }]);
+            let mut e = push();
+            e.delivery.id = id(91);
+            for _ in 0..2 {
+                accept_and_notify(&e, &mut s, &mut ledger, &mut || id(92), T0 + 1).unwrap();
+            }
+            assert_eq!(s.effects[2..], ["wake"]);
+        }
+    }
+}
+
+#[test]
+fn missing_ack_survives_reopen_and_blocks_replacement_until_exact_terminal_status() {
+    let file = std::env::temp_dir().join(format!("dispatch-{}.db", std::process::id()));
+    let open = || Ledger::open(rusqlite::Connection::open(&file).unwrap()).unwrap();
+    let mut l = open();
+    l.insert_or_supersede_queued(&new(1, &sha('a')), T0)
+        .unwrap();
+    l.claim_dispatch(&id(1), T0 + 1).unwrap().unwrap();
+    drop(l);
+    let mut l = open();
+    l.insert_or_supersede_queued(&new(2, &sha('b')), T0 + 2)
+        .unwrap();
+    let mut host = Host::default();
+    let now = T0 + 101 * 60_000;
+    let mut state = SchedulerState::fresh(now);
+    let mut mint = || "unused".to_owned();
+    run_tick(&mut host, &mut l, &mut state, now, &mut mint).unwrap();
+    assert_eq!(
+        l.get_build(&id(1)).unwrap().unwrap().state,
+        BuildState::Failed
+    );
+    assert!(host.started.is_empty());
+    assert!(open().claim_dispatch(&id(2), now).unwrap().is_none());
+    let mut wrong = status(&id(1), "succeeded", now + 1);
+    wrong.sha = sha('b');
+    host.status = Some(wrong);
+    run_tick(&mut host, &mut l, &mut state, now + 2, &mut mint).unwrap();
+    assert!(host.started.is_empty());
+    host.status = Some(status(&id(1), "succeeded", now + 3));
+    run_tick(&mut host, &mut l, &mut state, now + 4, &mut mint).unwrap();
+    assert_eq!(host.started.len(), 1);
+    assert_eq!(host.started[0].id, id(2));
+    assert_eq!(open().pending_dispatch().unwrap().unwrap().0, id(2));
+    drop(l);
+    std::fs::remove_file(file).unwrap();
 }

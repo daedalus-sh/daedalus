@@ -267,6 +267,20 @@ fn bounded(reader: impl Read) -> Result<Vec<u8>, Failure> {
 
 mod commits;
 
+fn accept(url: &str) -> &'static str {
+    if url.starts_with("https://api.github.com/") {
+        "application/vnd.github+json"
+    } else if url.starts_with("https://1.1.1.1/dns-query?") {
+        "application/dns-json"
+    } else if url.starts_with(crate::registration::REGISTRY_PATH) {
+        "application/rdap+json"
+    } else if url == PYTHON {
+        "application/json"
+    } else {
+        "*/*"
+    }
+}
+
 fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64>), Failure> {
     let client = ureq::AgentBuilder::new()
         .https_only(true)
@@ -277,18 +291,7 @@ fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64
     let response = match client
         .get(url)
         .set("User-Agent", "daedalus-release-reader")
-        .set(
-            "Accept",
-            if url.starts_with("https://api.github.com/") {
-                "application/vnd.github+json"
-            } else if url.starts_with("https://1.1.1.1/dns-query?") {
-                "application/dns-json"
-            } else if url == PYTHON {
-                "application/json"
-            } else {
-                "*/*"
-            },
-        )
+        .set("Accept", accept(url))
         .call()
     {
         Ok(r) | Err(ureq::Error::Status(_, r)) => r,

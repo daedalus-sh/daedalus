@@ -9,6 +9,7 @@ import {
   usableToken,
 } from '../host/github-token'
 import { runRoot } from '../host/root'
+import { deployEffect } from '../lib/repo/deploy-gate'
 import type { Result } from '../lib/result'
 import type { Ctx } from './ctx'
 import type { SiteGithubApp } from './site/file'
@@ -132,15 +133,14 @@ const REFRESH_WAIT_MS = 170_000
 /**
  * Ask the host to mint a fresh installation token now rather than at its next
  * half-hour tick: the root helper's `github-token` (host/root.ts). Debounced
- * per process; true when it was asked. Not awaited — the minter publishes its
- * file, which is the answer, and the caller that noticed the missing token
- * has already been told there is none; the helper's word goes to the log.
+ * per process. Await its answer so the webhook cannot finish draining while
+ * the host is still processing the installation change.
  */
 export async function requestTokenRefresh(ctx: Pick<Ctx, 'controller'>): Promise<boolean> {
   const now = Date.now()
   if (now - (memo.daedalusGithubTokenRefreshAt ?? 0) < REFRESH_DEBOUNCE_MS) return false
   memo.daedalusGithubTokenRefreshAt = now
-  void runRoot(ctx, 'github-token', {}, REFRESH_WAIT_MS).then((a) => {
+  await runRoot(ctx, 'github-token', {}, REFRESH_WAIT_MS).then((a) => {
     if (a.outcome !== 'done') console.info(`[github] token refresh ${a.outcome}: ${a.detail}`)
   })
   return true
@@ -199,7 +199,18 @@ export async function ghApp<T = unknown>(
     await requestTokenRefresh(ctx)
     return none('no-token')
   }
-  const r = await ghFetch<T>(token, path, init)
+  const send = () => ghFetch<T>(token, path, init)
+  const r = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())
+    ? await send()
+    : await deployEffect(
+        'github',
+        send,
+        (reply) =>
+          reply.status !== null &&
+          reply.status < 500 &&
+          (reply.status >= 400 || reply.status === 204 || reply.body !== null),
+        path,
+      )
   if (r.status === 401) await requestTokenRefresh(ctx)
   return r
 }

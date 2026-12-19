@@ -438,9 +438,9 @@ export function buildMcpServer(identity: McpIdentity): McpServer {
       : refuse(`${outcome.code}: ${outcome.reason}`)
   })
 
-  write('apply.discard', {}, async () => {
+  write('apply.discard', {}, async (_args, actor) => {
     const { discardChanges } = await import('../apply-flow')
-    const outcome = await discardChanges(await ctx())
+    const outcome = await discardChanges(await ctx(), actor)
     return outcome.ok ? ok(outcome.value) : refuse(outcome.reason)
   })
 

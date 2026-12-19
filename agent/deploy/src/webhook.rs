@@ -4,6 +4,8 @@
 //! (edge/src/webhook.rs); what arrives here is `VerifiedDelivery`. Core
 //! decides from reads, then records the delivery and the queue decision in
 //! one transaction before it answers.
+pub mod accept;
+pub mod owned;
 use crate::builds::Lane;
 use crate::ledger::{DeliveryRecord, Ledger, NewBuild, PushEdge, Recorded};
 use crate::push::{
@@ -80,10 +82,16 @@ fn ignored(reason: &str) -> Plan {
     }
 }
 
+enum Admission {
+    Replay,
+    Live,
+}
+
 fn plan_push(
     push: &PushEvent,
     reads: &mut dyn PushReads,
     ledger: &Ledger,
+    admission: Admission,
 ) -> Result<Plan, rusqlite::Error> {
     let Some(owner_id) = reads.owner_id() else {
         return Ok(ignored("no-app-identity"));
@@ -96,6 +104,33 @@ fn plan_push(
         app: found.as_ref().map(|(_, a)| a.clone()),
     };
     let mut routed = route_push(push, &ctx);
+    // Node's replay classifier skips installation checks when either id
+    // is absent. Before a live repository link or enqueue, require both.
+    if matches!(admission, Admission::Live)
+        && matches!(
+            routed,
+            PushRoute::Queue { .. }
+                | PushRoute::Ignore {
+                    reason: Ignore::RepoNotPinned
+                }
+        )
+    {
+        if push.installation.as_ref().is_none_or(|i| i.id <= 0) {
+            return Ok(ignored(&Ignore::InstallationMismatch.word()));
+        }
+        // Mismatched ids were already rejected by route_push. An unavailable
+        // local identity is transient. Leave no receipt so this delivery can
+        // be accepted once GitHub installation metadata has recovered.
+        if installation_id.is_none() {
+            return Ok(Plan::Refuse(Answer {
+                status: 503,
+                body: json!({"error":"installation unavailable"}),
+                outcome: "installation-unavailable".into(),
+                wake: false,
+                installation_changed: false,
+            }));
+        }
+    }
     if routed
         == (PushRoute::Ignore {
             reason: Ignore::RepoNotPinned,
@@ -150,6 +185,7 @@ fn plan(
     d: &VerifiedDelivery,
     reads: &mut dyn PushReads,
     ledger: &Ledger,
+    admission: Admission,
 ) -> Result<Plan, rusqlite::Error> {
     Ok(match event_kind(&d.event) {
         EventKind::Ping => Plan::Reply {
@@ -163,7 +199,7 @@ fn plan(
             installation_changed: true,
         },
         EventKind::Push => match &d.push {
-            Some(push) => plan_push(push, reads, ledger)?,
+            Some(push) => plan_push(push, reads, ledger, admission)?,
             // Edge refuses an untyped push itself; reaching here is a bug in
             // the boundary, answered as Node answers a payload it cannot read.
             None => Plan::Refuse(Answer {
@@ -195,7 +231,25 @@ pub fn handle(
     mint: &mut dyn FnMut() -> String,
     now: i64,
 ) -> Result<Answer, rusqlite::Error> {
-    let (outcome, body, installation_changed, build) = match plan(d, reads, ledger)? {
+    commit(
+        d,
+        plan(d, reads, ledger, Admission::Replay)?,
+        ledger,
+        mint,
+        now,
+        None,
+    )
+}
+
+fn commit(
+    d: &VerifiedDelivery,
+    plan: Plan,
+    ledger: &mut Ledger,
+    mint: &mut dyn FnMut() -> String,
+    now: i64,
+    intent: Option<([u8; 32], &mut dyn accept::Reads)>,
+) -> Result<Answer, rusqlite::Error> {
+    let (outcome, body, installation_changed, build) = match plan {
         Plan::Refuse(answer) => return Ok(answer),
         Plan::Reply {
             outcome,
@@ -228,8 +282,13 @@ pub fn handle(
         outcome,
         edge: d.push.as_ref().map(edge),
     };
-    Ok(
-        match ledger.record_delivery(&record, build.as_ref(), now)? {
+    ledger.record_delivery_then(&record, build.as_ref(), now, |db, recorded| {
+        if let Some((digest, _)) = &intent {
+            if matches!(recorded, Recorded::Duplicate { .. }) {
+                return accept::receipt(db, d, digest)?.ok_or(rusqlite::Error::QueryReturnedNoRows);
+            }
+        }
+        let answer = match recorded {
             Recorded::Duplicate { outcome } => Answer {
                 status: 200,
                 body: json!({ "status": "ignored", "reason": "duplicate" }),
@@ -267,6 +326,11 @@ pub fn handle(
                     installation_changed: false,
                 }
             }
-        },
-    )
+        };
+        if let Some((intent, host)) = intent {
+            host.finalize(db, d)?;
+            accept::save(db, d, &intent, &answer)?;
+        }
+        Ok(answer)
+    })
 }

@@ -18,6 +18,7 @@
 //!   DAEDALUS_DEPLOY_STATUS    the status file
 //!   DAEDALUS_CONTROLLER_STORE the store the copy lives in
 
+pub(super) mod handoff;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -90,6 +91,7 @@ impl Follower {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);
         let door = Arc::new(Door {
+            owner: ReadOwner::configured(),
             store: config.store.clone(),
             state: Mutex::new((0, 0)),
             served: Condvar::new(),
@@ -352,9 +354,58 @@ struct Psql {
     lines: Receiver<std::io::Result<String>>,
 }
 
+/// Like the follower, verify the hostname using direct TLS. Only the
+/// operator's handoff process receives the separate transfer passfile.
+fn transfer_session(
+    psql: &Path,
+    host: &str,
+    ca: &Path,
+    passfile: &Path,
+) -> Result<impl daedalus_deploy::ledger::owned::transfer::Session> {
+    ensure!(
+        psql.is_absolute() && passfile.is_absolute(),
+        "absolute paths required"
+    );
+    Psql::connect(psql, &transfer_dsn(host, ca)?, passfile, true)
+}
+
+fn transfer_dsn(host: &str, ca: &Path) -> Result<String> {
+    ensure!(
+        host.starts_with("postgres.")
+            && host.len() <= 253
+            && host.split('.').all(|label| !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')),
+        "invalid transfer host"
+    );
+    let root = ca.to_str().context("invalid trust path")?;
+    ensure!(
+        ca.is_absolute()
+            && root
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_/-.".contains(&b)),
+        "invalid transfer trust path"
+    );
+    Ok(format!("host={host} port=5432 dbname=daedalus user=daedalus_deploy_operator sslmode=verify-full sslnegotiation=direct sslrootcert={root} connect_timeout=10 tcp_user_timeout=30000 application_name=daedalus-deploy-handoff"))
+}
+
+impl daedalus_deploy::ledger::owned::transfer::Session for Psql {
+    fn send(&mut self, command: &str) -> Result<()> {
+        Psql::send(self, command)
+    }
+    fn line(&mut self) -> Result<String> {
+        Psql::line(self)
+    }
+}
+
 impl Psql {
     fn spawn(config: &Config) -> Result<Self> {
-        let mut child = Command::new(&config.psql)
+        Self::connect(&config.psql, &config.dsn, &config.passfile, false)
+    }
+    fn connect(psql: &Path, dsn: &str, passfile: &Path, transfer: bool) -> Result<Self> {
+        let mut child = Command::new(psql)
             .args([
                 "--no-psqlrc",
                 "--no-password",
@@ -362,15 +413,23 @@ impl Psql {
                 "--no-align",
                 "--tuples-only",
                 "--set=ON_ERROR_STOP=1",
-                "--set=FETCH_COUNT=1000",
+                if transfer {
+                    "--set=FETCH_COUNT=0"
+                } else {
+                    "--set=FETCH_COUNT=1000"
+                },
                 "--dbname",
-                &config.dsn,
+                dsn,
             ])
             .env_clear()
-            .env("PGPASSFILE", &config.passfile)
+            .env("PGPASSFILE", passfile)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(if transfer {
+                Stdio::null()
+            } else {
+                Stdio::inherit()
+            })
             .spawn()
             .context("starting psql")?;
         let stdin = child.stdin.take().context("psql stdin")?;
@@ -588,10 +647,49 @@ impl Psql {
     }
 }
 
+/// Keep following the passive database until replication is retired, but
+/// never serve it once this process is configured for the Rust generation.
+#[derive(Debug, PartialEq)]
+enum ReadOwner {
+    Legacy,
+    Unavailable,
+    Rust(String, i64),
+}
+
+impl ReadOwner {
+    fn configured() -> Self {
+        let read = |key| std::env::var_os(key).map(|v| v.into_string().unwrap_or_default());
+        Self::parse(
+            read("DAEDALUS_DEPLOY_GENERATION").as_deref(),
+            read("DAEDALUS_DEPLOY_EPOCH"),
+            read("DAEDALUS_DEPLOY_WRITER_GENERATION").as_deref(),
+        )
+    }
+
+    fn parse(mode: Option<&str>, epoch: Option<String>, writer: Option<&str>) -> Self {
+        let positive = |s: &str| {
+            s.parse::<i64>()
+                .ok()
+                .filter(|v| *v > 0 && v.to_string() == s)
+        };
+        match (mode, epoch, writer) {
+            (None, None, None) => Self::Legacy,
+            (Some(s), None, None) if positive(s).is_some() => Self::Legacy,
+            (Some("rust"), Some(e), Some(g))
+                if !e.is_empty() && e.len() <= 256 && !e.chars().any(char::is_control) =>
+            {
+                positive(g).map_or(Self::Unavailable, |generation| Self::Rust(e, generation))
+            }
+            _ => Self::Unavailable,
+        }
+    }
+}
+
 /// The web front's door to the copy (web/deploy.rs): where it lives, and a
 /// bounded catch-up with the follower, so that a `both` comparison answers
 /// from a copy at least as new as the read Node just made.
 pub(super) struct Door {
+    owner: ReadOwner,
     store: PathBuf,
     /// Passes asked for, and the newest ask a pass that reached the source's
     /// head has served.
@@ -602,6 +700,18 @@ pub(super) struct Door {
 
 static DOOR: OnceLock<Arc<Door>> = OnceLock::new();
 
+#[cfg(test)]
+pub(super) fn fixture_door(store: PathBuf) {
+    let door = Arc::new(Door {
+        owner: ReadOwner::configured(),
+        store,
+        state: Mutex::new((0, 0)),
+        served: Condvar::new(),
+        thread: Mutex::new(None),
+    });
+    assert!(DOOR.set(door).is_ok());
+}
+
 /// The door, when nix configured the copy and its follower runs.
 pub(super) fn door() -> Option<Arc<Door>> {
     DOOR.get().cloned()
@@ -611,6 +721,11 @@ impl Door {
     /// Ask the follower for a pass that reaches the source's head, and wait
     /// for it at most `within`. False when none did in time.
     pub(super) fn catch_up(&self, within: Duration) -> bool {
+        match &self.owner {
+            ReadOwner::Rust(..) => return true,
+            ReadOwner::Unavailable => return false,
+            ReadOwner::Legacy => {}
+        }
         let deadline = Instant::now() + within;
         let Ok(mut state) = self.state.lock() else {
             return false;
@@ -636,6 +751,21 @@ impl Door {
     /// The copy as the crate's records, at its checkpoint; None before the
     /// first snapshot.
     pub(super) fn copy(&self) -> Result<Option<projection::Copy>> {
+        match &self.owner {
+            ReadOwner::Unavailable => bail!("deploy reads paused"),
+            ReadOwner::Rust(epoch, generation) => {
+                use daedalus_store::ownership::{Executor, Fence};
+                let fence = Fence {
+                    family: daedalus_deploy::exporter::FAMILY,
+                    epoch,
+                    generation: *generation,
+                    executor: Executor::Rust,
+                };
+                return daedalus_deploy::ledger::Ledger::owned_snapshot(&self.store, fence)
+                    .map(Some);
+            }
+            ReadOwner::Legacy => {}
+        }
         let mut mirror = Mirror::open(&self.store)?;
         Ok(projection::read(&mut mirror)?)
     }
@@ -749,6 +879,45 @@ mod tests {
         // `settings` is never read whole: its other keys hold secrets.
         assert!(!scan.contains("FROM public.settings"));
         assert_eq!(Table::from_name("nodes"), None);
+    }
+
+    #[test]
+    fn transfer_parameters_cannot_override_tls_or_the_role() {
+        let ca = Path::new("/etc/ssl/certs/ca-bundle.crt");
+        let dsn = transfer_dsn("postgres.example.test", ca).unwrap();
+        assert!(dsn.contains("sslmode=verify-full sslnegotiation=direct"));
+        assert!(dsn.contains("user=daedalus_deploy_operator"));
+        for host in [
+            "postgres.",
+            "postgres.a user=postgres",
+            "postgres.a,other",
+            r"postgres.a\b",
+        ] {
+            assert!(transfer_dsn(host, ca).is_err());
+        }
+        assert!(transfer_dsn("postgres.example.test", Path::new("/a sslmode=disable")).is_err());
+    }
+
+    #[test]
+    fn partial_owner_configuration_never_serves_the_replica() {
+        use ReadOwner::*;
+        assert_eq!(ReadOwner::parse(None, None, None), Legacy);
+        assert_eq!(ReadOwner::parse(Some("3"), None, None), Legacy);
+        assert_eq!(ReadOwner::parse(Some("paused"), None, None), Unavailable);
+        assert_eq!(
+            ReadOwner::parse(None, Some("test".into()), Some("2")),
+            Unavailable
+        );
+        for g in [None, Some("0"), Some("+2"), Some("02"), Some("x")] {
+            assert_eq!(
+                ReadOwner::parse(Some("rust"), Some("test".into()), g),
+                Unavailable
+            );
+        }
+        assert_eq!(
+            ReadOwner::parse(Some("rust"), Some("test".into()), Some("2")),
+            Rust("test".into(), 2)
+        );
     }
 
     #[test]

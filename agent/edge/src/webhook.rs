@@ -5,8 +5,8 @@
 //! `VerifiedDelivery` (agent/deploy/src/webhook.rs), whose JSON shape is
 //! pinned by agent/deploy/fixtures/delivery.json for both sides.
 //!
-//! Dormant: no listener routes to it until 6.8.2.
-#![allow(dead_code)]
+//! The dedicated listener is opt-in and never forwards raw HTTP to core.
+pub(super) mod http;
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -81,7 +81,7 @@ pub fn signature_matches(body: &[u8], header: Option<&str>, secret: &str) -> boo
     let Some(hex) = header.and_then(|h| h.strip_prefix("sha256=")) else {
         return false;
     };
-    if hex.is_empty() || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return false;
     }
     let received: Vec<u8> = (0..hex.len())
@@ -180,6 +180,40 @@ fn type_push(p: &Map<String, Value>) -> Option<Value> {
     }))
 }
 
+/// Only the fields read by core/runners/jobs.ts. Malformed jobs are
+/// recorded as ignored by core, just as in the legacy handler.
+fn type_job(p: &Map<String, Value>) -> Option<Value> {
+    p.get("action")?.as_str()?;
+    let repo = p.get("repository")?.as_object()?;
+    let j = p.get("workflow_job")?.as_object()?;
+    let mut job = json!({
+        "ownerId":safe_int(repo.get("owner")?.get("id")?)?,
+        "repository":repo.get("name")?.as_str()?,
+        "id":safe_int(j.get("id")?)?,
+        "run_id":safe_int(j.get("run_id")?)?,
+        "name":j.get("name")?.as_str()?,
+        "status":j.get("status")?.as_str()?,
+        "created_at":j.get("created_at")?.as_str()?,
+        "labels":j.get("labels")?.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?,
+    });
+    for key in [
+        "workflow_name",
+        "conclusion",
+        "runner_name",
+        "html_url",
+        "started_at",
+        "completed_at",
+    ] {
+        if let Some(value) = j.get(key) {
+            if !value.is_null() && !value.is_string() {
+                return None;
+            }
+            job[key] = value.clone();
+        }
+    }
+    Some(job)
+}
+
 /// One request, in Node's order. `secret` is the secret file's raw text
 /// (None when it could not be read).
 pub fn verify(req: &Request, secret: Option<&str>) -> Verdict {
@@ -195,6 +229,7 @@ pub fn verify(req: &Request, secret: Option<&str>) -> Verdict {
     let body = match req.body {
         None => return too_large(),
         Some(Err(())) => return answer(400, json!({ "error": "body could not be read" })),
+        Some(Ok(b)) if b.len() > MAX_BODY_BYTES => return too_large(),
         Some(Ok(b)) => b,
     };
     if !signature_matches(body, req.signature, secret) {
@@ -229,14 +264,18 @@ pub fn verify(req: &Request, secret: Option<&str>) -> Verdict {
         .and_then(Value::as_object)
         .and_then(|r| r.get("id"))
         .and_then(|v| v.is_number().then(|| safe_int(v)).flatten());
-    Verdict::Deliver(json!({
+    let mut delivery = json!({
         "version": 1,
         "id": id,
         "event": event,
         "action": action,
         "repositoryId": repository_id,
         "push": push,
-    }))
+    });
+    if event == "workflow_job" {
+        delivery["job"] = type_job(&payload).unwrap_or(Value::Null);
+    }
+    Verdict::Deliver(delivery)
 }
 
 #[cfg(test)]

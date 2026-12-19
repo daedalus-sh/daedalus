@@ -76,6 +76,7 @@ fn absolute(name: &str) -> Option<PathBuf> {
 /// against when the configuration evaluates.
 const HANDLERS: &[(&str, Handler)] = &[
     // The deploy platform (card 6.8): beside Node, from the passive copy.
+    ("apply.discard", super::deploy::writes::discard_entry),
     ("builds.list", super::deploy::builds_list_entry),
     ("builds.builder_now", super::deploy::builder_now_entry),
     ("builds.build_app", super::deploy::build_app_entry),
@@ -367,7 +368,7 @@ const CLOCKS: &[(&str, &str)] = &[("updates.nixos_release", "checkedAt")];
 /// How far apart two clock readings of one request may be: Node's is taken
 /// as its handler starts, the handler's after Node replied, within the
 /// comparison's ten seconds.
-const CLOCK_SKEW_MS: i64 = 30_000;
+pub(super) const CLOCK_SKEW_MS: i64 = 30_000;
 
 /// Fields that are a root verb's own words (a `RootAnswer`'s `detail`: the unit's
 /// last line), which no plan can know. The plan (deploy/writes.rs)

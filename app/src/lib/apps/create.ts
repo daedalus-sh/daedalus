@@ -9,6 +9,7 @@ import { imageInfo } from '../../host/registry'
 import { swrCache } from '../cache'
 import type { RepoBuild } from '../readiness'
 import { createApp, getApp, listAppNames } from '../repo/apps'
+import { deployWriter } from '../repo/deploy-gate'
 import { appRepo, defaultImage } from '../site'
 import { gatedReference } from './image-gate'
 import { registerAwaiting } from './setup'
@@ -118,7 +119,9 @@ export async function appPreflight(ctx: Ctx, data: { name: string; image: string
  * start is reported beside it, the app's page offers Retry, and the next
  * scheduler tick registers what is not registered yet.
  */
-export async function createAppLinked(
+export const createAppLinked = deployWriter('registry.create', createAppLinkedActive)
+
+async function createAppLinkedActive(
   ctx: Ctx,
   input: Record<string, unknown>,
   actor: string,

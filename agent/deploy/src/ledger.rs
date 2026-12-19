@@ -22,6 +22,10 @@ use serde_json::{Map, Value};
 
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
+mod build_now;
+pub mod owned;
+mod reports;
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS deploy_builds (
   id TEXT PRIMARY KEY,
@@ -70,6 +74,11 @@ CREATE TABLE IF NOT EXISTS deploy_deliveries (
   before_sha TEXT,
   after_sha TEXT
 ) STRICT;
+CREATE TABLE IF NOT EXISTS deploy_delivery_receipts (
+  id TEXT PRIMARY KEY,
+  intent BLOB NOT NULL CHECK(length(intent)=32),
+  answer TEXT NOT NULL
+) STRICT;
 CREATE INDEX IF NOT EXISTS deploy_deliveries_branch ON deploy_deliveries (repo_id, git_ref);
 CREATE TABLE IF NOT EXISTS deploy_requests (
   principal TEXT NOT NULL,
@@ -103,11 +112,32 @@ CREATE TABLE IF NOT EXISTS deploy_locks (
   holder TEXT NOT NULL,
   taken_at INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS deploy_dispatch (
+  slot INTEGER PRIMARY KEY CHECK(slot=1),
+  build_id TEXT NOT NULL REFERENCES deploy_builds(id),
+  started INTEGER NOT NULL,
+  run TEXT UNIQUE
+) STRICT;
+
 ";
 
 /// The queue's ledger over one connection the controller owns.
 pub struct Ledger {
     db: Connection,
+}
+
+// A sweep releases SQLite before asking GitHub for the branch head.
+// Track only this lane. Unrelated writes in the shared store are frequent.
+#[derive(PartialEq, Eq)]
+pub(crate) struct LaneRevision(Vec<(String, String)>);
+
+fn lane_revision(db: &Connection, app_id: &str, lane: Lane) -> Result<LaneRevision> {
+    // Build ids identify immutable inputs. Include state to catch a claim,
+    // cancellation or terminal result even if no new build was inserted.
+    let mut stmt =
+        db.prepare("SELECT id, state FROM deploy_builds WHERE app_id=? AND lane=? ORDER BY id")?;
+    let rows = stmt.query_map(params![app_id, word(lane)], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(LaneRevision(rows.collect::<Result<_>>()?))
 }
 
 /// What `insert_or_supersede_queued` did.
@@ -367,6 +397,10 @@ fn supersede_then_insert(tx: &Connection, new: &NewBuild, now: i64) -> Result<En
 impl Ledger {
     /// Take a connection and make sure the area's tables exist (idempotent).
     pub fn open(db: Connection) -> Result<Self> {
+        // The controller must always use open_owned and a live fence.
+        if db.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? != 0 {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
         db.pragma_update(None, "foreign_keys", true)?;
         db.execute_batch(SCHEMA)?;
         Ok(Self { db })
@@ -374,6 +408,29 @@ impl Ledger {
 
     pub fn in_memory() -> Result<Self> {
         Self::open(Connection::open_in_memory()?)
+    }
+
+    pub(crate) fn lane_revision(&self, app_id: &str, lane: Lane) -> Result<LaneRevision> {
+        lane_revision(&self.db, app_id, lane)
+    }
+
+    /// A stale response cannot displace a newer delivery. Check the lane
+    /// after the network read and the skip checks, in the insertion transaction.
+    pub(crate) fn insert_swept(
+        &mut self,
+        new: &NewBuild,
+        now: i64,
+        before: LaneRevision,
+    ) -> Result<bool> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if lane_revision(&tx, &new.intent.app_id, new.intent.lane)? != before {
+            return Ok(false);
+        }
+        let out = supersede_then_insert(&tx, new, now)?;
+        tx.commit()?;
+        Ok(!out.already_queued)
     }
 
     /// Queue a build, superseding the lane's queued one, in one transaction.
@@ -395,6 +452,22 @@ impl Ledger {
         build: Option<&NewBuild>,
         now: i64,
     ) -> Result<Recorded> {
+        self.record_delivery_then(delivery, build, now, |_, record| Ok(record))
+    }
+
+    pub(crate) fn delivery_db(&self) -> &Connection {
+        &self.db
+    }
+
+    /// The receipt and enqueue share this commit. The callback is strictly
+    /// local, with no network access or other writer under the transaction.
+    pub(crate) fn record_delivery_then<T>(
+        &mut self,
+        delivery: &DeliveryRecord,
+        build: Option<&NewBuild>,
+        now: i64,
+        finish: impl FnOnce(&Connection, Recorded) -> Result<T>,
+    ) -> Result<T> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -406,7 +479,7 @@ impl Ledger {
             )
             .optional()?;
         if let Some(outcome) = before {
-            return Ok(Recorded::Duplicate { outcome });
+            return finish(&tx, Recorded::Duplicate { outcome });
         }
         tx.execute(
             "INSERT INTO deploy_deliveries
@@ -445,8 +518,9 @@ impl Ledger {
                 Some(q)
             }
         };
+        let answer = finish(&tx, Recorded::Fresh { outcome, queued })?;
         tx.commit()?;
-        Ok(Recorded::Fresh { outcome, queued })
+        Ok(answer)
     }
 
     pub fn delivery_outcome(&self, id: &str) -> Result<Option<String>> {
@@ -461,10 +535,20 @@ impl Ledger {
 
     /// Deliveries received before `older_than` go; returns how many.
     pub fn prune_deliveries(&mut self, older_than: i64) -> Result<usize> {
-        self.db.execute(
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM deploy_delivery_receipts WHERE id IN
+                    (SELECT id FROM deploy_deliveries WHERE received_at < ?1)",
+            [older_than],
+        )?;
+        let removed = tx.execute(
             "DELETE FROM deploy_deliveries WHERE received_at < ?1",
             params![older_than],
-        )
+        )?;
+        tx.commit()?;
+        Ok(removed)
     }
 
     /// Admit a request under its durable key. The same key and intent
@@ -578,6 +662,11 @@ impl Ledger {
     /// still holds.
     pub fn import_row(&mut self, r: &BuildRow) -> Result<()> {
         let tx = self.db.transaction()?;
+        Self::import_into(&tx, r)?;
+        tx.commit()
+    }
+
+    fn import_into(tx: &Connection, r: &BuildRow) -> Result<()> {
         tx.execute(
             "INSERT INTO deploy_builds (id, app_id, app, lane, pr_number, sha, strategy, publish,
                requested_by, actor, delivery_id, state, check_run_id, deployment_id, created_at,
@@ -601,8 +690,8 @@ impl Ledger {
                 r.created_at
             ],
         )?;
-        write_row(&tx, r)?;
-        tx.commit()
+        write_row(tx, r)?;
+        Ok(())
     }
 
     /// Whether `push` is behind a build of its lane that is queued or
@@ -717,6 +806,11 @@ impl Ledger {
     /// Insert deploys; an id already held is left as it is.
     pub fn insert_deployments(&mut self, rows: &[crate::deployments::Deployment]) -> Result<()> {
         let tx = self.db.transaction()?;
+        Self::deploy_into(&tx, rows)?;
+        tx.commit()
+    }
+
+    fn deploy_into(tx: &Connection, rows: &[crate::deployments::Deployment]) -> Result<()> {
         for d in rows {
             tx.execute(
                 "INSERT OR IGNORE INTO deploy_deployments
@@ -739,7 +833,7 @@ impl Ledger {
                 ],
             )?;
         }
-        tx.commit()
+        Ok(())
     }
 
     /// An app's newest deploys (`listDeployments`).
@@ -860,6 +954,62 @@ impl Ledger {
              ORDER BY created_at DESC",
             params![app_id, word(lane), word(publish), sha],
         )
+    }
+
+    /// Claim the sole host slot and the queued build together. If the
+    /// process dies before the host replies, its id still bars redispatch.
+    pub fn claim_dispatch(&mut self, id: &str, now: i64) -> Result<Option<BuildRow>> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.execute(
+            &format!(
+                "UPDATE deploy_builds SET state='cloning',phase='requested',
+            started_at=?2,updated_at=?2 WHERE id=?1 AND state='queued'
+            AND NOT EXISTS(SELECT 1 FROM deploy_dispatch)
+            AND NOT EXISTS(SELECT 1 FROM deploy_builds WHERE state IN {ACTIVE})"
+            ),
+            params![id, now],
+        )? != 1
+        {
+            return Ok(None);
+        }
+        tx.execute(
+            "INSERT INTO deploy_dispatch(slot,build_id,started) VALUES(1,?,?)",
+            params![id, now],
+        )?;
+        let row = one(&tx, "WHERE id=?", [id])?;
+        tx.commit()?;
+        Ok(row)
+    }
+
+    pub fn pending_dispatch(&self) -> Result<Option<(String, i64, Option<String>)>> {
+        self.db
+            .query_row(
+                "SELECT build_id,started,run FROM deploy_dispatch WHERE slot=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+    }
+
+    pub(crate) fn record_start(&mut self, id: &str, run: &str) -> Result<()> {
+        if run.is_empty()
+            || self.db.execute(
+                "UPDATE deploy_dispatch SET run=? WHERE build_id=? AND run IS NULL",
+                params![run, id],
+            )? != 1
+        {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        Ok(())
+    }
+
+    /// Only a confirmed refusal or terminal observation frees the slot.
+    pub(crate) fn finish_dispatch(&mut self, id: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM deploy_dispatch WHERE build_id=?", [id])?;
+        Ok(())
     }
 
     /// `queued` → `cloning`, with the hard cap's clock started. The row only
@@ -1007,7 +1157,7 @@ impl Ledger {
             &format!(
                 "UPDATE deploy_builds SET detected = NULL, checks = NULL, timings = '{{}}',
                    warnings = NULL, facts = NULL
-                 WHERE state IN {TERMINAL} AND updated_at < ?1
+                 WHERE state IN {TERMINAL} AND updated_at < ?1 AND id NOT IN (SELECT build_id FROM deploy_dispatch)
                    AND (detected IS NOT NULL OR checks IS NOT NULL OR timings != '{{}}'
                      OR warnings IS NOT NULL OR facts IS NOT NULL)"
             ),

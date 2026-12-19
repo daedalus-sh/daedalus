@@ -4,6 +4,7 @@ import type { Ctx } from '../../core/ctx'
 import { imageInfo } from '../../host/registry'
 import { DEPLOY_RESULTS } from '../app-modes'
 import { decode, literal, num, obj, optional, str } from '../contract/decode'
+import { deployWriter } from '../repo/deploy-gate'
 import {
   deploymentKey,
   deploymentKeysSince,
@@ -37,7 +38,9 @@ type JournalLine = ReturnType<typeof journalLine>
  * Ingest is a pull rather than a push because most deploys never touch
  * daedalus: the timer and manual runs land only in that script.
  */
-export async function ingestDeployments(
+export const ingestDeployments = deployWriter('ingest', ingestDeploymentsActive)
+
+async function ingestDeploymentsActive(
   ctx: Pick<Ctx, 'env'>,
   appId: string,
   appName: string,

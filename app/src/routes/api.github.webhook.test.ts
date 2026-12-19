@@ -701,3 +701,24 @@ describe('handleGithubWebhook: push', () => {
     expect(logged()).not.toContain('marker-do-not-log-me')
   })
 })
+
+it.each(['paused', 'rust', 'broken'])(
+  'refuses every signed delivery before planning with owner %s',
+  async (owner) => {
+    await writeSecret(SECRET)
+    vi.stubEnv('DAEDALUS_DEPLOY_GENERATION', owner)
+    try {
+      for (const event of ['push', 'workflow_job', 'installation', 'ping']) {
+        const response = await handleGithubWebhook(delivery(event, pushBody()), deps)
+        expect(response.status).toBe(503)
+      }
+      expect(h.txs).toEqual([])
+      expect(h.linked).toEqual([])
+      expect(h.refreshes).toBe(0)
+      expect(h.deliveries.size).toBe(0)
+      expect(h.builds).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  },
+)

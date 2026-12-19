@@ -19,9 +19,13 @@ use crate::mirror::{Checkpoint, Error, Mirror, Result, Table};
 use crate::ojson::OJson;
 use crate::queue::BuildRow;
 
+mod records;
+pub use records::Records;
+
 /// The registry and the build history, as they stood at `at`.
 pub struct Copy {
     pub at: Checkpoint,
+    pub records: Records,
     /// By name, as `listApps` orders them.
     pub apps: Vec<App>,
     /// Every build whose app is still registered, with deploys, in a ledger
@@ -54,16 +58,27 @@ pub fn read(mirror: &mut Mirror) -> Result<Option<Copy>> {
     let [apps, env, tasks, builds, deploys, settings]: [Vec<String>; 6] = all
         .try_into()
         .map_err(|_| Error::source("projection: a table is missing"))?;
+    from_rows(
+        at,
+        [apps, env, tasks, deploys, builds, Vec::new(), settings],
+    )
+    .map(Some)
+}
+
+pub(crate) fn from_rows(at: Checkpoint, rows: [Vec<String>; 7]) -> Result<Copy> {
+    let [apps, env, tasks, deploys, builds, _, settings] = rows;
     let apps = registry(&apps, &env, &tasks)?;
     let mut ledger = Ledger::in_memory().map_err(Error::from)?;
     for row in history(&builds, &apps)? {
         ledger.import_row(&row).map_err(Error::from)?;
     }
-    let deploys = deploys
+    let parsed_deploys = deploys
         .iter()
         .map(|text| deployment(&image(Table::Deployments, text)?))
         .collect::<Result<Vec<_>>>()?;
-    ledger.insert_deployments(&deploys).map_err(Error::from)?;
+    ledger
+        .insert_deployments(&parsed_deploys)
+        .map_err(Error::from)?;
     let settings = settings
         .iter()
         .map(|text| {
@@ -72,12 +87,16 @@ pub fn read(mirror: &mut Mirror) -> Result<Option<Copy>> {
             Ok((r.text("key")?, r.get("value").clone()))
         })
         .collect::<Result<HashMap<_, _>>>()?;
-    Ok(Some(Copy {
+    Ok(Copy {
+        records: Records {
+            builds,
+            deployments: deploys,
+        },
         at,
         apps,
         ledger,
         settings,
-    }))
+    })
 }
 
 /// `listApps`: every app with its env and task rows by position, by name.
@@ -231,7 +250,7 @@ pub fn history(builds: &[String], apps: &[App]) -> Result<Vec<BuildRow>> {
     Ok(out)
 }
 
-fn deployment(m: &Map<String, Value>) -> Result<Deployment> {
+pub(crate) fn deployment(m: &Map<String, Value>) -> Result<Deployment> {
     let r = Row(Table::Deployments, m);
     Ok(Deployment {
         id: r.text("id")?,

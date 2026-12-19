@@ -465,6 +465,11 @@ export const SCHEMA = {
     about: 'The Cloudflare tunnel.',
     source: 'stacks/cloudflared fleet.dashboard.cloudflared.env',
   },
+  DAEDALUS_DEPLOY_GENERATION: {
+    kind: 'string',
+    about: 'Legacy deploy writer generation, or paused or rust during deployment transfer.',
+    source: DAEDALUS,
+  },
   DAEDALUS_DEV: {
     kind: 'flag',
     about:

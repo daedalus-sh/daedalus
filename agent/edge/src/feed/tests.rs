@@ -369,3 +369,19 @@ fn mixed_tags_use_the_correct_identity() {
     page.releases[0].tag_name = "2026.09.15".into();
     assert_eq!(s.version_tag(&page.releases[0]), Some("2026.09.15"));
 }
+
+#[test]
+fn negotiate_the_same_media_types_as_the_network_loaders() {
+    let url = crate::registration::endpoint("example.me").unwrap();
+    assert_eq!(accept(&url), "application/rdap+json");
+    assert_eq!(
+        accept("https://1.1.1.1/dns-query?name=example.me&type=A"),
+        "application/dns-json"
+    );
+    assert_eq!(accept(PYTHON), "application/json");
+    assert_eq!(
+        accept("https://api.github.com/repos/example/app/releases"),
+        "application/vnd.github+json"
+    );
+    assert_eq!(accept("https://example.invalid/rdap/domain/test.me"), "*/*");
+}

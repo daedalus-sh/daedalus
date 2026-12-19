@@ -504,6 +504,7 @@ dependencies = [
  "subtle",
  "tiny_http",
  "tokio",
+ "tokio-rustls",
  "toml",
  "toml_edit",
  "tracing",
@@ -554,10 +555,12 @@ dependencies = [
 name = "daedalus-deploy"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64 0.22.1",
  "chrono",
  "daedalus-controller-core",
  "daedalus-redact",
+ "daedalus-store",
  "rusqlite",
  "serde",
  "serde_json",

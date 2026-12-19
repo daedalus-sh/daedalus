@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isRecord } from '../lib/is-record'
+import { deployAction } from '../lib/repo/deploy-gate'
 import type { ResolvedIcon } from './app-icon'
 import { env } from './env'
 import type { Workspace } from './workspaces'
@@ -186,7 +187,7 @@ const EXPORT_EVERY_MS = 15 * 60_000
 export function requestIconExport(): Promise<void> {
   const s = slot()
   if (s.running !== null) return s.running
-  const run = exportOnce()
+  const run = deployAction('icons', exportOnce)
     .catch((e: unknown) => {
       console.warn(`workspace icons not exported: ${e instanceof Error ? e.message : String(e)}`)
     })

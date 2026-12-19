@@ -16,8 +16,8 @@ use crate::builds::{
 use crate::dispatch::{plan_dispatch, AppBuildFacts};
 use crate::ledger::{Ledger, NewBuild, Source, StatusPatch};
 use crate::queue::{
-    apply_status, enqueue, host_overrides_verdict, reconcile, BuildRow, EnqueueIntent,
-    EnqueueRequest, EnqueueResult, SkipReason,
+    apply_status, enqueue_skip, host_overrides_verdict, reconcile, BuildRow, EnqueueIntent,
+    SkipReason,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -123,13 +123,27 @@ pub enum Follow {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
-    Started { run: String },
-    NotStarted { detail: String },
+    Started {
+        run: String,
+    },
+    /// The host explicitly refused before starting.
+    NotStarted {
+        detail: String,
+    },
+    /// The call may have reached the host. Never repeat it on timeout.
+    Unknown,
 }
+
+/// Setup inputs could not be obtained. No row or credential in the log.
+#[derive(Clone, Copy, Debug)]
+pub struct SetupUnavailable;
 
 /// Every effect a tick has. The root verbs stay fixed (`build`,
 /// `build-cancel`); GitHub reporting stays the reporter's.
 pub trait BuildHost {
+    /// Access the current registry after the queue fold, never a pre-tick
+    /// snapshot. Failure is isolated like Node's quietly("setup", ...).
+    fn setup_host(&mut self) -> Result<&mut dyn crate::apps::SettleHost, SetupUnavailable>;
     fn read_status(&mut self) -> HostStatus;
     fn follow(&mut self, run: &str) -> Follow;
     /// The root helper's `build` verb, with the request's exact bytes.
@@ -146,25 +160,25 @@ pub trait BuildHost {
     fn log(&mut self, key: &str, message: &str);
 }
 
-/// Queue a build unless the queue's rules skip it: the one way the engine
-/// itself queues (the sweep, a superseded build's tip).
+/// The sweep and a superseded build's tip share the same skip rules.
+pub(crate) fn skip_reason(
+    ledger: &Ledger,
+    intent: &EnqueueIntent,
+) -> Result<Option<SkipReason>, rusqlite::Error> {
+    let mut rows = ledger.active_builds()?;
+    rows.extend(ledger.queued_builds()?);
+    rows.extend(ledger.latest_succeeded(&intent.app_id, intent.lane, intent.publish)?);
+    rows.extend(ledger.builds_of_sha(&intent.app_id, intent.lane, intent.publish, &intent.sha)?);
+    Ok(enqueue_skip(&rows, intent, false).map(|skip| skip.reason))
+}
+
 pub fn enqueue_checked(
     ledger: &mut Ledger,
     intent: &EnqueueIntent,
     now: i64,
     id: String,
 ) -> Result<Result<(), SkipReason>, rusqlite::Error> {
-    let mut rows = ledger.active_builds()?;
-    rows.extend(ledger.queued_builds()?);
-    rows.extend(ledger.latest_succeeded(&intent.app_id, intent.lane, intent.publish)?);
-    rows.extend(ledger.builds_of_sha(&intent.app_id, intent.lane, intent.publish, &intent.sha)?);
-    let req = EnqueueRequest {
-        id: id.clone(),
-        intent: intent.clone(),
-        at: now,
-        force: false,
-    };
-    if let (_, EnqueueResult::Skipped { reason, .. }) = enqueue(&rows, &req) {
+    if let Some(reason) = skip_reason(ledger, intent)? {
         return Ok(Err(reason));
     }
     let q = ledger.insert_or_supersede_queued(
@@ -211,7 +225,27 @@ pub fn run_tick(
     if let Some(e) = &read.error {
         host.log("status-decode", &format!("build status unreadable: {e}"));
     }
-    let status = read.status.clone();
+    let mut status = read.status.clone();
+    let pending = ledger.pending_dispatch()?;
+    if let Some((id, at, run)) = &pending {
+        let row = ledger
+            .get_build(id)?
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        if status
+            .as_ref()
+            .is_some_and(|s| s.id == *id && (s.app != row.app || s.sha != row.sha))
+        {
+            host.log("status-identity", "host build identity mismatch");
+            status = None;
+        }
+        if state.dispatched.is_none() && row.state.is_active() {
+            state.dispatched = run.as_ref().map(|run| Dispatched {
+                id: id.clone(),
+                at: *at,
+                run: run.clone(),
+            });
+        }
+    }
     if status.as_ref().map(|s| &s.id) == state.dispatched.as_ref().map(|d| &d.id)
         && status.is_some()
     {
@@ -266,13 +300,34 @@ pub fn run_tick(
         }
     }
 
+    if let Some((id, _, _)) = pending {
+        if status
+            .as_ref()
+            .is_some_and(|s| s.id == id && s.state.is_terminal())
+        {
+            ledger.finish_dispatch(&id)?;
+        }
+    }
+
     // (c) the queue
     let host_busy = status
         .as_ref()
         .is_some_and(|s| !read.stale && !s.state.is_terminal());
-    let in_flight =
-        host_busy || state.dispatched.is_some() || rec.rows.iter().any(|r| r.state.is_active());
+    let in_flight = host_busy
+        || ledger.pending_dispatch()?.is_some()
+        || state.dispatched.is_some()
+        || rec.rows.iter().any(|r| r.state.is_active());
     let dispatched = settle_queue(host, ledger, state, now, in_flight)?;
+    // (d) The GitHub reporter owns its own rounds in Rust.
+    // (e) Even a busy or empty queue takes this step. Its failures must
+    // not replay the dispatched build or change the next tick's cadence.
+    if host
+        .setup_host()
+        .and_then(|setup| crate::apps::settle_new_apps(setup, ledger).map_err(|_| SetupUnavailable))
+        .is_err()
+    {
+        host.log("setup", "new app setup unavailable");
+    }
     Ok(in_flight || dispatched)
 }
 
@@ -343,7 +398,8 @@ fn settle_dispatched(
         BuildState::Failed,
         format!("the build did not start: {why}"),
         now,
-    )
+    )?;
+    ledger.finish_dispatch(&d.id)
 }
 
 /// The running rows, plus a finished one the status has just answered for.
@@ -513,10 +569,17 @@ fn settle_queue(
             return Ok(false);
         }
     };
-    let Some(claimed) = ledger.claim_queued(&row.id, now)? else {
+    let Some(claimed) = ledger.claim_dispatch(&row.id, now)? else {
         return Ok(false);
     };
     match host.start_build(&request) {
+        Start::Unknown => {
+            host.log(
+                "dispatch",
+                "build acknowledgement missing; reconcile by build id",
+            );
+            Ok(true)
+        }
         Start::NotStarted { detail } => {
             fail(
                 host,
@@ -526,9 +589,11 @@ fn settle_queue(
                 format!("the build did not start: {detail}"),
                 now,
             )?;
+            ledger.finish_dispatch(&row.id)?;
             Ok(false)
         }
         Start::Started { run } => {
+            ledger.record_start(&row.id, &run)?;
             state.dispatched = Some(Dispatched {
                 id: row.id.clone(),
                 run,

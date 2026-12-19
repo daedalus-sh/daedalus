@@ -1,3 +1,4 @@
+import { deployWriter } from '../../lib/repo/deploy-gate'
 // Builds on the box: the driver that moves queued builds to the host build
 // agent and folds its status back into the builds table.
 //
@@ -319,7 +320,9 @@ async function warningsOf(app: string, status: BuildStatus): Promise<DetectionWa
  * One tick's work. Returns whether something is in flight, which sets the
  * cadence of the next one. Exported for the tests; the interval calls `tick`.
  */
-export async function runTick(ctx: Ctx, now: Date, state: SchedulerState): Promise<boolean> {
+export const runTick = deployWriter('scheduler', runTickActive)
+
+async function runTickActive(ctx: Ctx, now: Date, state: SchedulerState): Promise<boolean> {
   const { reportBuildChange, reportTick } = await import('./report')
   const report = (row: BuildRow) => quietly(state, 'report', () => reportBuildChange(ctx, row))
 

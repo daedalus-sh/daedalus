@@ -89,6 +89,7 @@
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
 //! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): the app's `applyPreview` `{changed, site, blocked}` | `site.draft` |
 //! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
+//! | `apply.discard` | `ApplyDiscarded`: discard pending edits as `{actor}`, only with the Rust registry writer | `apply.runner` and `site.draft` |
 //! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy` or `unavailable` | `apply.runner` |
 //! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
 //! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
@@ -154,8 +155,10 @@
 //! that, never the connection. Everything else is read when it is wanted.
 
 mod apply;
+mod builds;
 mod calls;
 pub mod conn;
+mod deploy_effect;
 mod draft;
 mod phone;
 mod updates;
@@ -406,6 +409,7 @@ pub fn policy(cfg: &Config) -> crate::ipc::door::Policy {
 
 /// What the methods read: the service's shared state and what this agent
 /// is.
+#[derive(Clone)]
 pub struct Api {
     shared: Arc<Shared>,
     role: Role,
@@ -700,6 +704,7 @@ impl Api {
                 self.has(Capability::SiteDraft)?;
                 to_value(&self.apply_site()?)
             }
+            R::ApplyDiscard(p) => to_value(&self.apply_discard(&p.actor, &crate::util::mint_id())?),
             R::ApplyRun(p) => {
                 self.has(Capability::ApplyRunner)?;
                 to_value(&self.apply_run(p)?)
@@ -868,6 +873,22 @@ impl Api {
     /// run is admitted there first: one scheduler for every door, refused
     /// while its kind is held or the family is moving.
     fn root_run(&self, p: wire::RootRun) -> Result<wire::RootRunOk, ApiError> {
+        if matches!(
+            p.verb.as_str(),
+            "secret-set" | "task-run" | "workspace-clone" | "deploy"
+        ) && !builds::legacy()
+        {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "the deployment writer owns this verb",
+            ));
+        }
+        if matches!(p.verb.as_str(), "build" | "build-cancel") && !builds::legacy() {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "the deploy scheduler owns builds",
+            ));
+        }
         let admitted = match updates::kind_of(&p.verb) {
             Some(_) if self.has(Capability::UpdatesStore).is_ok() => {
                 self.updates_reconcile();
@@ -881,7 +902,7 @@ impl Api {
             }
             _ => None,
         };
-        self.root_run_as(p, admitted)
+        self.root_run_as(p, admitted, None)
     }
 
     /// Settle the update runs this controller lost (wave 6.7.3) from the
@@ -935,6 +956,7 @@ impl Api {
                 detach: Some(true),
             },
             Some(admitted.id),
+            None,
         )
     }
 
@@ -942,6 +964,7 @@ impl Api {
         &self,
         p: wire::RootRun,
         admitted: Option<i64>,
+        publication: Option<apply::publication::Lease>,
     ) -> Result<wire::RootRunOk, ApiError> {
         use crate::controller::root::{self, relay::RelayError, relay::Relayed};
         let socket = self
@@ -975,13 +998,23 @@ impl Api {
                 ),
             ));
         }
-        let run = crate::util::mint_id();
+        let run = publication
+            .as_ref()
+            .and_then(|l| l.registration_run())
+            .unwrap_or_else(crate::util::mint_id);
         // The effect boundary: from here the store holds the run as begun.
         if let Some(id) = admitted {
             if let Err(e) = updates::begin(id, &run) {
                 updates::cancel(id);
                 return Err(e);
             }
+        }
+        let publication = match publication {
+            Some(l) => Some(l),
+            None => apply::publication::Lease::direct(&p, &run, false)?,
+        };
+        if let Some(lease) = &publication {
+            lease.check()?;
         }
         let verb = p.verb.clone();
         let request = root::Request {
@@ -1031,12 +1064,16 @@ impl Api {
             let run = run.clone();
             let verb = verb.clone();
             let verbs_dir = self.updates_verbs.clone();
+            let publisher = publication.map(|lease| (self.clone(), lease));
             move |r: &Result<wire::RootRunOk, ApiError>| {
                 match r {
                     Ok(ok) => {
                         runs.finish(&run, ok.outcome.unwrap_or(wire::Outcome::Done), &ok.detail)
                     }
                     Err(e) => runs.finish(&run, wire::Outcome::Failed, &e.msg),
+                }
+                if let (Some((api, lease)), Ok(answer)) = (publisher, r) {
+                    lease.completed(&api, answer);
                 }
                 if let (Some(id), Some(dir)) = (admitted, verbs_dir.as_deref()) {
                     let answer = r

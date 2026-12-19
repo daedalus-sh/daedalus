@@ -11,6 +11,7 @@ import {
 } from '../../lib/github-app'
 import { getJsonResult } from '../../lib/http'
 import { isRecord } from '../../lib/is-record'
+import { DeployUncertain, deployEffect, deployWriter } from '../../lib/repo/deploy-gate'
 import type { Result } from '../../lib/result'
 import type { Ctx } from '../ctx'
 import { GITHUB_API, GITHUB_API_VERSION, installationState } from '../github-app'
@@ -252,7 +253,9 @@ async function controlPlaneHost(doc: SiteDocument): Promise<string | null> {
   return (await siteIdentity()).data.controlPlane.hostname
 }
 
-export async function startAppCreation(
+export const startAppCreation = deployWriter('github.startappcreation', startAppCreationActive)
+
+async function startAppCreationActive(
   ctx: Ctx,
   actor: string,
   input: { replace?: boolean; name: string },
@@ -363,24 +366,44 @@ async function convert(code: string): Promise<
   | { ok: true; app: Conversion }
   | { ok: false; code: 'conversion-failed' | 'conversion-timeout'; reason: string }
 > {
-  let res: Response
+  let app: Conversion | null
   let raw: unknown
   try {
-    res = await fetch(`${GITHUB_API}/app-manifests/${encodeURIComponent(code)}/conversions`, {
-      method: 'POST',
-      headers: GITHUB_HEADERS,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(CONVERSION_TIMEOUT_MS),
-    })
-    if (!res.ok) {
+    const receipt = await deployEffect(
+      'manifest',
+      async () => {
+        const res = await fetch(
+          `${GITHUB_API}/app-manifests/${encodeURIComponent(code)}/conversions`,
+          {
+            method: 'POST',
+            headers: GITHUB_HEADERS,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(CONVERSION_TIMEOUT_MS),
+          },
+        )
+        // Response headers alone cannot confirm a single-use exchange.
+        // Hold the effect until the body arrives and its shape is known.
+        const body: unknown = res.ok ? await res.json() : null
+        return { status: res.status, ok: res.ok, app: readConversion(body), raw: body }
+      },
+      (reply) =>
+        reply.ok
+          ? reply.app !== null
+          : reply.status >= 400 && reply.status < 500 && reply.status !== 408,
+    )
+    if (!receipt.ok) {
       return {
         ok: false,
         code: 'conversion-failed',
-        reason: `GitHub answered the conversion with ${String(res.status)}.`,
+        reason: `GitHub answered the conversion with ${String(receipt.status)}.`,
       }
     }
-    raw = await res.json()
+    raw = receipt.raw
+    app = receipt.app
   } catch (e) {
+    if (e instanceof DeployUncertain) {
+      return { ok: false, code: 'conversion-failed', reason: e.message }
+    }
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
     return timedOut
       ? {
@@ -390,7 +413,6 @@ async function convert(code: string): Promise<
         }
       : { ok: false, code: 'conversion-failed', reason: 'The conversion reply could not be read.' }
   }
-  const app = readConversion(raw)
   if (app === null) {
     return {
       ok: false,
@@ -525,7 +547,9 @@ const SUPERSEDED: GithubAppFinish = {
   reason: 'held the finish lock past its time limit; a later callback took it over',
 }
 
-export async function finishAppCreation(
+export const finishAppCreation = deployWriter('github.finishappcreation', finishAppCreationActive)
+
+async function finishAppCreationActive(
   ctx: Ctx,
   actor: string,
   code: string,
@@ -647,7 +671,9 @@ async function finish(
 
 // ── retry, discard, paste ──────────────────────────────────────────────────
 
-export async function retryPendingApply(ctx: Ctx, actor: string): Promise<GithubAppApply> {
+export const retryPendingApply = deployWriter('github.retrypendingapply', retryPendingApplyActive)
+
+async function retryPendingApplyActive(ctx: Ctx, actor: string): Promise<GithubAppApply> {
   const { SETTING_KEYS } = await import('../../lib/repo/settings')
   const pending = await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)
   if (pending === undefined) return { ok: false, reason: 'No created App is waiting for an Apply.' }
@@ -669,7 +695,12 @@ export async function retryPendingApply(ctx: Ctx, actor: string): Promise<Github
  * way for the box to use that App. The App itself stays on GitHub until the
  * operator deletes it there, which the page says.
  */
-export async function discardPendingApply(ctx: Ctx, actor: string): Promise<GithubAppDiscard> {
+export const discardPendingApply = deployWriter(
+  'github.discardpendingapply',
+  discardPendingApplyActive,
+)
+
+async function discardPendingApplyActive(ctx: Ctx, actor: string): Promise<GithubAppDiscard> {
   const { SETTING_KEYS } = await import('../../lib/repo/settings')
   const pending = await ctx.store.read(SETTING_KEYS.githubAppPendingApply, isPendingApply)
   if (pending === undefined) return { ok: false, reason: 'No created App is waiting for an Apply.' }
@@ -685,7 +716,9 @@ export async function discardPendingApply(ctx: Ctx, actor: string): Promise<Gith
  * all three values and this container cannot read the old ones back, so the
  * webhook secret and client secret are replaced in the same Apply.
  */
-export async function pasteAppKey(
+export const pasteAppKey = deployWriter('github.pasteappkey', pasteAppKeyActive)
+
+async function pasteAppKeyActive(
   ctx: Ctx,
   actor: string,
   input: { pem: string; webhookSecret: string; clientSecret: string },

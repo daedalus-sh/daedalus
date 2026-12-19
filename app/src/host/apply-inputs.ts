@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { deployWriter } from '../lib/repo/deploy-gate'
+import { env } from './env'
 
 // What the controller plans an Apply from that this app still owns
 // (Daedalus 1.0 wave 6.5.4, `fleet.daedalus.applyOwner = "rust"`): one read,
@@ -20,8 +22,8 @@ import { join } from 'node:path'
 // carry environment variables' names and values exactly as apps.json does.
 
 export type ApplyInputs = {
-  version: 1
-  records: ReturnType<typeof import('./apply-comparison').project>[]
+  version: 1 | 2 | 3
+  records: ReturnType<typeof import('./apply-comparison').project>[] | null
   registry: string
   manifest: unknown[]
   moved: string[]
@@ -41,7 +43,6 @@ export type ApplyInputs = {
 
 /** The status file as the host wrote it, without the app's reading of it. */
 async function rawStatus(): Promise<ApplyInputs['status']> {
-  const { env } = await import('./env')
   const idle = { id: null, state: 'idle', phase: '', operation: null, commit: null }
   let raw: unknown
   try {
@@ -63,7 +64,13 @@ async function rawStatus(): Promise<ApplyInputs['status']> {
   }
 }
 
-export async function applyInputs(): Promise<ApplyInputs> {
+const legacyInputs = deployWriter('apply-inputs', () => applyInputsActive(false))
+
+export function applyInputs() {
+  return env.get('DAEDALUS_DEPLOY_GENERATION') === 'rust' ? applyInputsActive(true) : legacyInputs()
+}
+
+async function applyInputsActive(owned: boolean): Promise<ApplyInputs> {
   const { listApps } = await import('../lib/repo/apps')
   const { registryFormat } = await import('./site-registry')
   const { renderExport, exportRegistry } = await import('../lib/apps/desired')
@@ -75,8 +82,9 @@ export async function applyInputs(): Promise<ApplyInputs> {
   const { makeCtx } = await import('../core/ctx')
   const { runningSite, siteStampFacts } = await import('../core/site')
 
-  const records = await listApps()
+  const records = owned ? null : await listApps()
   const { managed, policy } = await registryFormat()
+  if (owned && !managed) throw new Error('Rust deployment requires a managed registry')
   const [manifest, moved, rows, exported, status, commit, facts, site] = await Promise.all([
     manifestEntries(),
     secretChanges(),
@@ -88,9 +96,11 @@ export async function applyInputs(): Promise<ApplyInputs> {
     makeCtx().then(runningSite),
   ])
   return {
-    version: 1,
-    records: projectRegistry(records, managed, policy),
-    registry: renderExport(exportRegistry(records, managed, policy), managed),
+    // A legacy controller which cannot take a durable claim must fail closed.
+    version: owned ? 2 : env.get('DAEDALUS_DEPLOY_GENERATION') === undefined ? 1 : 3,
+    records: records === null ? null : projectRegistry(records, managed, policy),
+    registry:
+      records === null ? '' : renderExport(exportRegistry(records, managed, policy), managed),
     // One entry a name, as the comparison sends them.
     manifest: [...new Map(manifest.map((m) => [m.name, m])).values()],
     moved: [...moved],

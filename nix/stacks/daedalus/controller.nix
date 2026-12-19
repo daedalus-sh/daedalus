@@ -31,6 +31,9 @@ let
     rootSocket
     mkAgent
     haveGithubApp
+    directHook
+    hooksHost
+    hookBinding
     githubAppField
     githubTokenDir
     runnerJitDir
@@ -215,9 +218,15 @@ let
         && config.fleet.modules.${servicesOf.${input}.module}.enable
         && (config.sops.secrets ? ${serviceKeyStore.${servicesOf.${input}.container}})
     );
+  # MCP reads can move before the corresponding tab. Reuse exactly the
+  # service admission checks for that tab, without selecting its inputs.
+  mcpRead = name: (config.fleet.daedalus.dispatch."mcp.${name}" or "node") != "node";
+  mcpServices =
+    lib.optional (mcpRead "jobs.status" || mcpRead "report.daily") "monitoring.jobs.checks"
+    ++ lib.optional (mcpRead "alerts.recent" || mcpRead "report.daily") "monitoring.alerts.grafana";
   servicesRead = lib.unique (
     map (input: servicesOf.${input}.container) (
-      lib.filter (input: servicesReachable input && servicesOf ? ${input}) activeInputs
+      lib.filter (input: servicesReachable input && servicesOf ? ${input}) (activeInputs ++ mcpServices)
     )
   );
   # The VPN exits whose control servers the services reader reads (each on
@@ -298,6 +307,11 @@ let
   # the apps' icon paths. Its switch and credentials are deploy-reader.nix's;
   # its own container, nothing else of the box mounted.
   deployReader = config.fleet.daedalus.deployReader.enable;
+  deployReporter = config.fleet.daedalus.deployReporter.enable;
+  reportDir = "/run/daedalus-report-ipc";
+  reportUser = adapter "reporter";
+  hookUser = adapter "webhook";
+  hookDir = "/run/daedalus-webhook-ipc";
   deployDir = "/run/daedalus-deploy-ipc";
   deployBinding = "/run/daedalus-deploy-binding";
   deployUser = adapter "deploy";
@@ -363,12 +377,18 @@ let
   clientDir = dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString edgeUser.host} -";
   metricsDir = "/run/daedalus-metrics-ipc";
   feedsUser = adapter "feeds";
-  # The live feed reader (agent/edge/src/feed/live.rs), for the two Updates
+  # The live feed reader (agent/edge/src/feed/live.rs), for Updates and MCP
   # reads the controller serves once site/dispatch.json gives them to Rust
   # (`rust`, or `both`, where Rust runs beside the app). Its own container:
   # the only edge role with a route out, and nothing of the box in it.
   feedReader =
     lib.any readsFeed activeInputs
+    || lib.any mcpRead [
+      "versions.pending"
+      "updates.changelog"
+      "updates.pending"
+      "report.daily"
+    ]
     || lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
       "updates.changelog"
       "updates.nixos_release"
@@ -415,7 +435,9 @@ let
   ++ lib.optional servicesReader "daedalus-services"
   ++ lib.optional cloudflareReader "daedalus-cloudflare"
   ++ lib.optional runnersReader "daedalus-runners"
-  ++ lib.optional deployReader "daedalus-deploy-reader";
+  ++ lib.optional deployReader "daedalus-deploy-reader"
+  ++ lib.optional deployReporter "daedalus-deploy-reporter"
+  ++ lib.optional directHook "daedalus-webhook";
   currentWeb = config.fleet.webApps.daedalus;
   edgeAddress = config.fleet.networkPlan.traefik.peers.http-daedalus-compare.address;
   webDir = "/run/daedalus-web";
@@ -579,6 +601,7 @@ let
   };
 in
 {
+  imports = [ ./deploy-reporter.nix ];
   options.fleet.daedalus.interceptReader = lib.mkOption {
     type = lib.types.nullOr (
       lib.types.submodule {
@@ -677,6 +700,8 @@ in
         "cloudflare"
         "runners"
         "deploy"
+        "reporter"
+        "webhook"
       ]
       (
         name:
@@ -692,6 +717,8 @@ in
               cloudflare = 64006;
               runners = 64008;
               deploy = 64009;
+              reporter = 64012;
+              webhook = 64013;
             }
             .${name};
           description = ''
@@ -878,6 +905,8 @@ in
     ++ lib.optional runnersReader (serverDir runnersUser runnersDir)
     ++ lib.optional runnersReader "d ${runnersBinding} 0711 root root -"
     ++ lib.optional deployReader (serverDir deployUser deployDir)
+    ++ lib.optional deployReporter (serverDir reportUser reportDir)
+    ++ lib.optional directHook "d ${hookDir} 0710 ${config.fleet.operator.user} ${toString hookUser.host} -"
     # Root's alone to write; the reader traverses it to its one file.
     ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
     ++ lib.optional privateWeb (clientDir webDir);
@@ -930,6 +959,13 @@ in
     ];
     # Preserve the original allocation and guard. Only the primary DNS
     # name remains. The signed webhook has its own API upstream.
+    fleet.isolatedBackends.daedalus-webhook = lib.mkIf directHook {
+      serviceName = "daedalus-webhook";
+      port = 8080;
+    };
+    fleet.bridgeSubnets.iso-daedalus-webhook = lib.mkIf directHook (
+      config.fleet.allocations.subnet "iso-daedalus-webhook" "10.89.248.0/24"
+    );
     fleet.isolatedBackends.daedalus-compare = lib.mkIf privateWeb {
       serviceName = "daedalus-edge";
       port = 8080;
@@ -942,6 +978,7 @@ in
     );
     fleet.internalBridges =
       lib.optional privateWeb "iso-daedalus-compare"
+      ++ lib.optional directHook "iso-daedalus-webhook"
       ++ lib.optional metricsReader "daedalus-metrics"
       ++ servicesBridges
       # Named, it is internal whether or not the read is on.
@@ -1012,6 +1049,7 @@ in
       (lib.mkIf runnersReader { daedalus-runners = { }; })
       # traefik-net, as the app is: the apps' icons at app-<name>:3000 and
       # the registry through traefik. Nothing listens on it.
+      (lib.mkIf deployReporter { daedalus-deploy-reporter = { }; })
       (lib.mkIf deployReader { daedalus-deploy-reader.attachments = [ "traefik" ]; })
       (lib.mkIf (promReader && config.fleet.modules.logging.enable) {
         loki.attachments = lib.mkAfter [ "daedalus-metrics" ];
@@ -1130,6 +1168,40 @@ in
             "${runnersBinding}:/run/binding:ro"
           ];
           extraOptions = edgeOptions "--check-runners";
+        };
+      })
+      # isolation.nix supplies the one network: only Traefik and this
+      # verifier. Neither the general controller API nor a token is mounted.
+      (lib.mkIf directHook {
+        daedalus-webhook = mkRootlessContainer {
+          inherit (hookUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--github-webhook" ];
+          environment = {
+            WEBHOOK_HOST = hooksHost;
+            WEBHOOK_UNCONFIGURED = lib.mkIf (!haveGithubApp) "1";
+            CONTROLLER_UID = "0";
+          };
+          volumes = [
+            "${hookDir}:/run/queries:ro"
+          ]
+          ++ lib.optional haveGithubApp "${hookBinding}:/run/binding:ro";
+          extraOptions = edgeOptions "--check-webhook";
+        };
+      })
+      (lib.mkIf deployReporter {
+        daedalus-deploy-reporter = mkRootlessContainer {
+          inherit (reportUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--deploy-reporter" ];
+          environment.DAEDALUS_DEPLOY_PEER_UID = "0";
+          volumes = [
+            "${reportDir}:/run/queries:rw"
+          ]
+          ++ lib.optional haveGithubApp "/run/daedalus-report-binding:/run/binding:ro";
+          extraOptions = edgeOptions "--check-deploy-reporter";
         };
       })
       (lib.mkIf deployReader {
@@ -1506,7 +1578,7 @@ in
         # what a whole-tab composer reports as running
         # (agent/src/service/web/compose.rs).
         ++ lib.mapAttrsToList (name: value: "DAEDALUS_${name}=${value}") (
-          lib.filterAttrs (name: _: lib.hasSuffix "_VERSION" name) (
+          lib.filterAttrs (name: _: lib.hasSuffix "_VERSION" name || name == "MINECRAFT_PAPER_BUILD") (
             lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
           )
         )
@@ -1521,6 +1593,15 @@ in
           # Where the runner-github verb publishes a registration's config.
           "DAEDALUS_RUNNER_JIT_DIR=${runnerJitDir}"
         ]
+        ++ lib.optionals directHook [
+          "DAEDALUS_WEBHOOK_UID=${toString hookUser.host}"
+          "DAEDALUS_WEBHOOK_SOCKET=${hookDir}/webhook.sock"
+        ]
+        ++ lib.optionals deployReporter [
+          "DAEDALUS_DEPLOY_REPORTER=${reportDir}/reporter.sock"
+          "DAEDALUS_DEPLOY_REPORTER_UID=${toString reportUser.host}"
+          "DAEDALUS_CONTROL_PLANE_HOST=${currentWeb.hostname}"
+        ]
         ++ lib.optionals deployReader [
           "DAEDALUS_DEPLOY_READER=${deployDir}/deploy.sock"
           "DAEDALUS_DEPLOY_READER_UID=${toString deployUser.host}"
@@ -1534,6 +1615,7 @@ in
         ]
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
+          "DAEDALUS_MCP_VERBS=${verbsDir}"
           "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
           "DAEDALUS_WEB_ASSETS=${assets}"
           "DAEDALUS_WEB_HOST=${currentWeb.hostname}"
@@ -1566,6 +1648,7 @@ in
           edgeDir
           storeDir
         ]
+        ++ lib.optional directHook hookDir
         ++ lib.optional privateWeb webDir;
         RestrictAddressFamilies = [
           "AF_UNIX"

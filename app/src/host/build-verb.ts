@@ -16,6 +16,7 @@ import {
   tailFromBytes,
 } from '../lib/builds'
 import { errorText, redactSecrets } from '../lib/redact'
+import { DeployPaused, DeployUncertain, deployEffect } from '../lib/repo/deploy-gate'
 import { readSnapshot, type SnapshotResult } from './contract/snapshot'
 import { env } from './env'
 import { type RootAnswer, runRoot } from './root'
@@ -50,15 +51,20 @@ export async function startBuild(
 ): Promise<BuildStart> {
   const checked = buildRequestDecoder(req, '')
   try {
-    const r = await ctx.controller.call('root.run', {
-      verb: 'build',
-      selectors: {},
-      detach: true,
-      payload: serializeBuildRequest(checked),
-    })
+    const r = await deployEffect('build', () =>
+      ctx.controller.call('root.run', {
+        verb: 'build',
+        selectors: {},
+        detach: true,
+        payload: serializeBuildRequest(checked),
+      }),
+    )
     if (r.outcome === null) return { started: true, run: r.run }
     return { started: false, detail: r.detail === '' ? `the build was ${r.outcome}` : r.detail }
   } catch (e) {
+    // A claimed run with an uncertain start must reconcile against its
+    // durable id. Do not turn a lost answer into a fabricated failure.
+    if (e instanceof DeployPaused || e instanceof DeployUncertain) throw e
     return { started: false, detail: errorText(e) }
   }
 }

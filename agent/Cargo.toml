@@ -45,7 +45,7 @@ required-features = ["tray"]
 default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
-controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:jpeg-decoder", "dep:jpeg-encoder"]
+controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder"]
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
@@ -59,6 +59,7 @@ hyper = { version = "1", features = ["http1", "server", "client"], optional = tr
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 http-body-util = { version = "0.1", optional = true }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros", "io-util"], optional = true }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
 daedalus-controller-core = { path = "controller-core", optional = true }
 daedalus-edge-protocol = { path = "edge-protocol", optional = true }
 daedalus-store = { path = "store", optional = true }

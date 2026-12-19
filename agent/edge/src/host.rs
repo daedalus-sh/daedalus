@@ -49,6 +49,10 @@ async fn serve(mut client: UnixStream, binding: &Binding, ftl: &str) -> io::Resu
     }
     let mut frame = [0; 16];
     client.read_exact(&mut frame).await?;
+    if frame == daedalus_queries::host::LOOKUPS {
+        let reply = lookups(ftl).await;
+        return client.write_all(&reply).await;
+    }
     let Some(read) = Read::decode(frame) else {
         return Ok(());
     };
@@ -57,6 +61,50 @@ async fn serve(mut client: UnixStream, binding: &Binding, ftl: &str) -> io::Resu
         return client.write_all(b"null").await;
     }
     client.write_all(&reply).await
+}
+
+/// General's two fixed lookups share one ephemeral session. No caller can
+/// select a host, pass a session or extend it to another request.
+async fn lookups(ftl: &str) -> Vec<u8> {
+    // Leave both GETs time to answer within the controller's five seconds.
+    let sid = tokio::time::timeout(Duration::from_millis(750), outbound::ftl_session(ftl))
+        .await
+        .ok()
+        .flatten();
+    let sid = sid.as_deref();
+    let fetch = |read: Read| async move {
+        let body = tokio::time::timeout(
+            Duration::from_secs(4),
+            outbound::get(
+                ftl,
+                ftl,
+                read.path().into(),
+                read.limit(),
+                sid.map(Credential::Session),
+            ),
+        )
+        .await
+        .ok()
+        .flatten();
+        read.project(body.as_deref())
+    };
+    let (domains, clients) = tokio::join!(fetch(Read::TopDomains), fetch(Read::TopClients));
+    pack_lookups(&domains, &clients)
+}
+
+fn pack_lookups(mut domains: &[u8], mut clients: &[u8]) -> Vec<u8> {
+    // Keep a healthy sibling even when the other projection is oversized.
+    if domains.len() + clients.len() + 3 > REPLY {
+        if domains.len() > clients.len() {
+            domains = b"null";
+        } else {
+            clients = b"null";
+        }
+        if domains.len() + clients.len() + 3 > REPLY {
+            return b"[null,null]".to_vec();
+        }
+    }
+    [b"[".as_slice(), domains, b",", clients, b"]"].concat()
 }
 
 async fn answer(read: Read, binding: &Binding, ftl: &str) -> Vec<u8> {
@@ -170,6 +218,41 @@ mod tests {
         core.read_to_end(&mut reply).await.unwrap();
         job.await.unwrap().unwrap();
         assert_eq!(reply, br#"{"clients":[{"count":9,"ip":"127.0.0.1"}]}"#);
+    }
+
+    #[test]
+    fn paired_lookups_bound_even_bad_responses_independently() {
+        let large = vec![b' '; REPLY];
+        assert_eq!(pack_lookups(&large, b"{}"), b"[null,{}]");
+        assert_eq!(pack_lookups(b"{}", &large), b"[{},null]");
+        assert_eq!(pack_lookups(&large, &large), b"[null,null]");
+        assert_eq!(pack_lookups(&large[..REPLY - 5], b"{}").len(), REPLY);
+    }
+    #[tokio::test]
+    async fn paired_lookups_refuse_wrong_peer_before_login() {
+        let binding = Binding {
+            peer: own_uid().wrapping_add(1),
+            gateway: None,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        core.write_all(&daedalus_queries::host::LOOKUPS)
+            .await
+            .unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            serve(
+                reader,
+                &binding,
+                &listener.local_addr().unwrap().to_string(),
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let mut reply = Vec::new();
+        let _ = core.read_to_end(&mut reply).await;
+        assert!(reply.is_empty());
     }
 
     #[tokio::test]

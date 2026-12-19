@@ -9,9 +9,9 @@ use crate::apps::App;
 use crate::builds::{is_sha, iso, Lane, Publish, Requester, Strategy};
 use crate::create::InstallationRepo;
 use crate::js::encode_uri_component;
-use crate::ledger::Ledger;
+use crate::ledger::{Ledger, NewBuild};
 use crate::queue::EnqueueIntent;
-use crate::scheduler::{enqueue_checked, pruned_deliveries_log, retention, SchedulerState};
+use crate::scheduler::{pruned_deliveries_log, retention, skip_reason, SchedulerState};
 
 /// What one sweep did (`SweepRecord`), stored for the Builder's page.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -219,6 +219,7 @@ fn enqueue_unbuilt_head(
     // `const [owner = '', name = ''] = fullName.split('/')`.
     let mut parts = target.full_name.split('/');
     let (owner, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let before = ledger.lane_revision(&app.id, Lane::Main)?;
     let head = host.github(&format!(
         "/repos/{}/{}/commits/{}",
         encode_uri_component(owner),
@@ -269,7 +270,9 @@ fn enqueue_unbuilt_head(
         delivery_id: None,
     };
     let id = host.mint_id();
-    if enqueue_checked(ledger, &intent, now, id)?.is_ok() {
+    if skip_reason(ledger, &intent)?.is_none()
+        && ledger.insert_swept(&NewBuild { id, intent }, now, before)?
+    {
         host.log(&format!(
             "[builds] sweep: enqueued {} {} ({} HEAD, not built)",
             app.name,

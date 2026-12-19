@@ -9,6 +9,7 @@
   lib,
   pkgs,
   mkSecretRender,
+  hostUid,
   ...
 }:
 
@@ -18,8 +19,15 @@ let
     githubAppVault
     haveGithubApp
     githubRenderDir
+    legacyHook
+    directHook
+    hookBinding
     githubTokenDir
     ;
+  hookConsumer =
+    if directHook then "podman-daedalus-webhook.service" else "podman-app-daedalus.service";
+  hookDir = if directHook then hookBinding else githubRenderDir;
+  hookUid = toString (hostUid config.fleet.daedalus.adapterUids.webhook);
   inherit (import ./verbs-lib.nix { inherit config lib pkgs; }) githubTokenScript;
 in
 
@@ -60,7 +68,8 @@ in
     fleet.httpPaths.hooks-github =
       let
         inherit (config.fleet.webApps) daedalus;
-        api = config.fleet.networkPlan.traefik.peers.http-daedalus.address;
+        peers = config.fleet.networkPlan.traefik.peers;
+        api = if directHook then peers.http-daedalus-webhook.address else peers.http-daedalus.address;
       in
       {
         hostname = hooksHost;
@@ -86,14 +95,15 @@ in
             "hooks-github-buffering@file"
             "hooks-github-inflight@file"
           ];
-          # The signed hook targets the API even when the browser route
-          # terminates at the controller edge.
+          # Never fall back to Node when the signed ingress is unavailable.
           service =
-            if config.fleet.daedalus.privateWeb then
+            if directHook || config.fleet.daedalus.privateWeb then
               "daedalus-hook-svc"
             else
               config.fleet.modules.traefik.routeServices.daedalus;
-          url = lib.mkIf config.fleet.daedalus.privateWeb "http://${api.host}:${toString api.port}";
+          url = lib.mkIf (
+            directHook || config.fleet.daedalus.privateWeb
+          ) "http://${api.host}:${toString api.port}";
         };
       };
 
@@ -131,30 +141,49 @@ in
       key = "webhookSecret";
       owner = "root";
       mode = "0400";
-      restartUnits = [
+      restartUnits = lib.optionals (legacyHook || directHook) [
         "daedalus-github-render.service"
-        "podman-app-daedalus.service"
+        hookConsumer
       ];
     };
 
-    # Copy the webhook secret into /run/daedalus-github, the container's /github.
+    # Paused has no verifier. Rust and legacy never share a mount.
     # `install` of the decrypted file, NOT the render heredoc: the heredoc ends
     # the file with a newline, and an HMAC keyed on "secret\n" rejects every
     # delivery GitHub signs with "secret". The heredoc only writes a marker
     # naming where the copy came from.
-    systemd.services.daedalus-github-render = lib.mkIf haveGithubApp (mkSecretRender {
-      description = "Copy the GitHub App webhook secret for daedalus to verify deliveries";
-      gates = [ "podman-app-daedalus.service" ];
-      dir = githubRenderDir;
-      file = "${githubRenderDir}/source";
-      mode = "0444";
-      prep = ''
-        install -m 0400 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} ${
-          config.sops.secrets."github-app-webhook-secret".path
-        } ${githubRenderDir}/webhook-secret
-      '';
-      content = "webhook-secret: copied from the sops secret github-app-webhook-secret (site/vault/github-app.sops, key webhookSecret)";
-    });
+    systemd.services.daedalus-github-render = lib.mkIf (haveGithubApp && (legacyHook || directHook)) (
+      lib.mkMerge [
+        (mkSecretRender {
+          description = "Copy the GitHub App webhook secret for daedalus to verify deliveries";
+          gates = [ hookConsumer ];
+          dir = hookDir;
+          dirOwner = if directHook then "root" else config.fleet.operator.user;
+          dirGroup = if directHook then "root" else config.fleet.operator.group;
+          file = "${hookDir}/source";
+          mode = "0444";
+          prep = ''
+            install -m 0400 -o ${if directHook then hookUid else config.fleet.operator.user} -g ${
+              if directHook then hookUid else config.fleet.operator.group
+            } ${config.sops.secrets."github-app-webhook-secret".path} ${hookDir}/webhook-secret
+          '';
+          content = "webhook-secret: copied from the sops secret github-app-webhook-secret (site/vault/github-app.sops, key webhookSecret)";
+        })
+        (lib.mkIf directHook {
+          serviceConfig.ExecStopPost = "${pkgs.coreutils}/bin/rm -f ${hookBinding}/webhook-secret";
+        })
+      ]
+    );
+    systemd.services.podman-daedalus-webhook = lib.mkIf (directHook && haveGithubApp) {
+      requires = [ "daedalus-github-render.service" ];
+      after = [
+        "daedalus-github-render.service"
+        "daedalus-controller.service"
+      ];
+    };
+    fleet.daedalus.viewer.units = lib.optional (
+      haveGithubApp && (legacyHook || directHook)
+    ) "daedalus-github-render";
 
     # The minter's output dir: root-owned and root-only-writable, so its
     # write_json_atomic publishes directly as root and nothing the container

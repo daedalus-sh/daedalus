@@ -109,6 +109,8 @@ api_methods! {
     "apply.site" => ApplySite: ApplySiteDocument,
     /// Plan, approve and start an Apply as `actor`, through the root helper.
     "apply.run" => ApplyRun(ApplyRun): ApplyRan,
+    /// Drop the draft and revert edited registry rows to the applied manifest.
+    "apply.discard" => ApplyDiscard(ApplyRun): ApplyDiscarded,
     /// The update queue as the store holds it, and who owns it (wave 6.7.3).
     "updates.queue.read" => UpdatesQueueRead: UpdatesQueue,
     /// Replace the queue at the revision the caller read.
@@ -1441,6 +1443,15 @@ pub struct ApplyRun {
     pub actor: String,
 }
 
+/// What Discard restored, and the changes only their own pages can remove.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct ApplyDiscarded {
+    pub discarded: Vec<String>,
+    pub kept: Vec<String>,
+    pub reason: Option<String>,
+}
+
 /// How an `apply.run` ended: the app's `runApply` codes.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -2106,6 +2117,14 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             "apply.site",
             v(&ApplySiteDocument {
                 desired: "{\"schemaVersion\":1}".into(),
+            }),
+        ),
+        (
+            "apply.discard",
+            v(&ApplyDiscarded {
+                discarded: vec!["the site".into()],
+                kept: vec!["the machines".into()],
+                reason: None,
             }),
         ),
         (

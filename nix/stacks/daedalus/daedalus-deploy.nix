@@ -1,13 +1,8 @@
-# daedalus-deploy — the deploy platform beside Node (Daedalus 1.0 area 6.8).
-# Node stays the deploy platform's authority: its app registry, its build
-# queue and scheduler, its webhook, and the six tables they keep. What this
-# adds is a passive copy of those tables in the controller's store (wave
-# 6.8.2): a change stream captured on Node's database (assets/deploy-capture.sql)
-# and followed, one committed transaction at a time, by the controller
-# (agent/src/service/deploy.rs), which compares the copy with its source by
-# count and content. Nothing here writes to Node's tables, starts a build or
-# a deploy, or answers a request. Off by default; part of the daedalus stack
-# (daedalus.nix holds the switch).
+# Deploy ownership (6.8.2–6.8.4). Passive replication stays on through
+# handoff. A reviewed Rust fence is the one opt-in for the controller's
+# scheduler, the signed ingress and the GitHub reporter. The intermediate
+# paused generation admits neither writer and exposes only the offline
+# handoff tool. Never select the old writer by clearing a Rust setting.
 {
   config,
   lib,
@@ -18,6 +13,8 @@
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     controllerDir
+    directHook
+    siteLock
     verbsDir
     workspaceRoot
     workspacesDir
@@ -27,6 +24,39 @@ let
     builderDir
     ;
 
+  cfg = config.fleet.daedalus;
+  inherit (cfg.deployMirror) generation writer;
+  lockGroup = "daedalus-site-read";
+  # Cover every deploy unit modules/apps creates, including apps declared
+  # outside the editable registry. No tag poll may race a transfer.
+  deployUnits = map (name: "app-${name}-deploy") (
+    lib.attrNames (lib.filterAttrs (_: app: app.deploy.enable) config.fleet.apps)
+  );
+  masked = {
+    enable = lib.mkForce false;
+    wantedBy = lib.mkForce [ ];
+  };
+  # Match the host editor's sopsStatic (verbs-lib.nix). Only encryption
+  # runs here. No identity or decrypted vault is mounted in the controller.
+  sopsStatic = pkgs.sops.overrideAttrs (old: {
+    env = (old.env or { }) // {
+      CGO_ENABLED = "0";
+    };
+  });
+  vaultPolicy = config.fleet.site.source + "/.sops.yaml";
+  immutablePolicy = builtins.path {
+    name = "daedalus-vault-policy.yaml";
+    path = vaultPolicy;
+  };
+  vaultRecipients =
+    pkgs.runCommand "daedalus-vault-recipients"
+      {
+        nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+        policy = immutablePolicy;
+      }
+      ''
+        python3 ${./assets/deploy-recipients.py} "$policy" "$out"
+      '';
   mirror = config.fleet.daedalus.deployMirror.enable;
   db = config.fleet.appDatabases.daedalus or null;
   role = "daedalus_deploy_history";
@@ -40,6 +70,63 @@ let
     lib.concatMap (d: d.volumes or [ ]) (lib.attrValues config.fleet.dashboard)
   );
   psql = pkgs.postgresql;
+  mirrorDsn = lib.concatStringsSep " " [
+    "host=postgres.${config.fleet.baseDomain}"
+    "port=5432"
+    "dbname=daedalus"
+    "user=${role}"
+    "sslmode=verify-full"
+    "sslnegotiation=direct"
+    "sslrootcert=${config.security.pki.caBundle}"
+    "connect_timeout=10"
+    "keepalives_idle=30"
+    "tcp_user_timeout=30000"
+    "application_name=daedalus-deploy"
+  ];
+  transferPass = "${dir}/handoff.pgpass";
+  agent = pkgs.callPackage ../../pkgs/daedalus-agent.nix { };
+  handoff = pkgs.writeShellApplication {
+    name = "daedalus-deploy-handoff";
+    runtimeEnv = {
+      DAEDALUS_CONTROLLER_STORE = "${config.fleet.machineState}/controller/core.sqlite";
+      DAEDALUS_CONTROLLER_EXPORT = "/run/daedalus-export";
+      DAEDALUS_DEPLOY_REBUILD_LOCK = config.fleet.rebuildLock;
+      DAEDALUS_DEPLOY_SITE_LOCK = siteLock;
+      DAEDALUS_DEPLOY_SYSTEMCTL = "${pkgs.systemd}/bin/systemctl";
+      DAEDALUS_DEPLOY_GIT = lib.getExe pkgs.git;
+      DAEDALUS_DEPLOY_REPO = config.fleet.config.repo;
+      DAEDALUS_DEPLOY_PSQL = "${psql}/bin/psql";
+      DAEDALUS_DEPLOY_PG_HOST = "postgres.${config.fleet.baseDomain}";
+      DAEDALUS_DEPLOY_CA = config.security.pki.caBundle;
+      DAEDALUS_DEPLOY_TRANSFER_PASSFILE = transferPass;
+      # Catch up with late, committed deliveries before the frozen copy
+      # is compared. The transfer login is never used for this read.
+      DAEDALUS_DEPLOY_DSN = mirrorDsn;
+      DAEDALUS_DEPLOY_PASSFILE = passFile;
+    };
+    text = ''
+      if [ "$#" -ne 4 ] || [ "$UID" -ne 0 ]; then
+        echo "Run with sudo. Expected action, source, generation and reviewed epoch." >&2
+        exit 1
+      fi
+      ${captureReady}
+      export DAEDALUS_DEPLOY_EPOCH="$4"
+      # The root-only lock files can be absent on a fresh boot. Use the
+      # same lock order as Apply and drop privileges before opening data.
+      umask 077
+      exec 9>>"$DAEDALUS_DEPLOY_REBUILD_LOCK"
+      ${pkgs.util-linux}/bin/flock -n 9
+      exec 8>>"$DAEDALUS_DEPLOY_SITE_LOCK"
+      ${pkgs.util-linux}/bin/flock -n 8
+      exec ${pkgs.util-linux}/bin/setpriv --reuid=${toString config.fleet.operator.uid} \
+        --regid=${config.fleet.operator.group} --init-groups --no-new-privs \
+        ${agent}/bin/daedalus-agent deploy-handoff "$1" "$2" "$3"
+    '';
+  };
+  # Order starts, without tying controller lifetime to every PG restart.
+  # Wants alone lets the scheduler run after a failed convergence.
+  gated = generation != null && generation != "paused";
+  captureReady = "${pkgs.systemd}/bin/systemctl is-active --quiet daedalus-deploy-capture.service";
   capture = pkgs.writeShellApplication {
     name = "daedalus-deploy-capture";
     runtimeInputs = [
@@ -52,12 +139,62 @@ let
       DB = "daedalus";
       ROLE = role;
       PASSFILE = passFile;
+      TRANSFER_PASSFILE = if generation == "paused" then transferPass else "";
+      HANDOFF_PATH = transferPass;
+      EXPECT_OWNER =
+        if !gated then
+          ""
+        else if directHook && writer != null then
+          "rust:${toString writer.generation}"
+        else
+          "legacy:${toString generation}";
       SQL = "${./assets/deploy-capture.sql}";
+      GATE = if generation == null then "" else "${./assets/deploy-gate.sql}";
     };
     text = builtins.readFile ./assets/deploy-capture.sh;
   };
 in
 {
+  options.fleet.daedalus.deployMirror.generation = lib.mkOption {
+    type = lib.types.nullOr (
+      lib.types.either (lib.types.ints.between 1 9007199254740991) (
+        lib.types.enum [
+          "paused"
+          "rust"
+        ]
+      )
+    );
+    default = null;
+    description = ''
+      Stage the durable deployment gate with the current legacy generation.
+      Paused and rust stop Node effects. Null is for unconfigured sites only.
+      After transfer the PostgreSQL fence independently rejects stale writers.
+    '';
+  };
+
+  options.fleet.daedalus.deployMirror.writer = lib.mkOption {
+    type = lib.types.nullOr (
+      lib.types.submodule {
+        options = {
+          epoch = lib.mkOption {
+            type = lib.types.strMatching "[a-zA-Z0-9._-]{1,256}";
+            description = "Externally reviewed deploy ownership epoch.";
+          };
+          generation = lib.mkOption {
+            type = lib.types.ints.between 1 9007199254740991;
+            description = "Exact generation acknowledged by both deploy stores.";
+          };
+        };
+      }
+    );
+    default = null;
+    description = ''
+      Activate the scheduler and signed webhook with the exact transferred
+      Rust writer. Set generation to paused and remove writer before a
+      transfer in either direction. Resume only after synchronizing both stores.
+    '';
+  };
+
   options.fleet.daedalus.deployMirror.enable = lib.mkOption {
     type = lib.types.bool;
     default = false;
@@ -66,16 +203,110 @@ in
       its variables and tasks, deploys, builds and webhook deliveries) into a
       bounded, ordered queue on the shared cluster, and keep a passive copy of
       them in the controller's store, compared with the source at its
-      checkpoint. The app stays the authority: nothing is built, deployed or
-      answered from the copy. Off removes the capture.
+      checkpoint. The passive copy is never the scheduler's source. Only a
+      transferred Rust ledger may run it. Off removes the capture.
     '';
   };
 
-  config =
-    lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.modules.app-db.enable && db != null)
+  config = lib.mkMerge [
+    {
+      assertions = [
+        {
+          assertion =
+            generation == null
+            || (
+              config.fleet.modules.daedalus.enable && config.fleet.modules.app-db.enable && db != null && mirror
+            );
+          message = "Deploy handoff requires the controller, the app database and passive replication.";
+        }
+        {
+          assertion = directHook == (writer != null);
+          message = "Rust deployment ownership requires the exact transferred writer fence.";
+        }
+        {
+          assertion = !directHook || (cfg.privateWeb && cfg.deployReader.enable && cfg.deployReporter.enable);
+          message = "Rust deployment ownership requires private controller routing, deploy reader and reporter.";
+        }
+        {
+          assertion = !directHook || builtins.pathExists vaultPolicy;
+          message = "Rust deployment ownership requires site/.sops.yaml for write-only vault encryption.";
+        }
+      ];
+    }
+    (lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.modules.app-db.enable && db != null)
       (
         lib.mkMerge [
+          (lib.mkIf directHook {
+            # Preserve root's existing inode: the shared read and the root
+            # verbs' exclusive flock must always refer to the same file.
+            users.groups.${lockGroup} = { };
+            systemd.tmpfiles.rules = [
+              "f ${siteLock} 0640 root ${lockGroup} -"
+              "z ${siteLock} 0640 root ${lockGroup} -"
+            ];
+            systemd.services.daedalus-controller = {
+              environment = {
+                DAEDALUS_DEPLOY_SOPS_CONFIG = toString immutablePolicy;
+                DAEDALUS_DEPLOY_SOPS = "${sopsStatic}/bin/sops";
+                DAEDALUS_DEPLOY_SCHEDULER = "1";
+                DAEDALUS_DEPLOY_SITE_LOCK = siteLock;
+              };
+              serviceConfig = {
+                EnvironmentFile = [ vaultRecipients ];
+                SupplementaryGroups = [ lockGroup ];
+                # The controller already reads this operator-owned checkout.
+                # Only ciphertext names are consumed; no decryption key,
+                # extra mount or writable site directory is needed.
+                ReadOnlyPaths = [
+                  siteLock
+                  "-${config.fleet.config.repo}/site/vault/apps"
+                ];
+              };
+            };
+          })
+          (lib.mkIf gated {
+            systemd.services.daedalus-controller.serviceConfig.ExecStartPre = lib.mkBefore [ captureReady ];
+            systemd.services.podman-app-daedalus = {
+              wants = [ "daedalus-deploy-capture.service" ];
+              after = [ "daedalus-deploy-capture.service" ];
+              serviceConfig.ExecStartPre = lib.mkBefore [ captureReady ];
+            };
+          })
+          (lib.mkIf (generation == "paused") {
+            # Maintenance is test-only. Mask the entry points so late
+            # socket activity cannot race the offline inventory check.
+            systemd.tmpfiles.rules = [ "z ${siteLock} 0600 root root -" ];
+            systemd.sockets.daedalus-root = masked;
+            systemd.timers = lib.genAttrs deployUnits (_: masked);
+            systemd.services = lib.genAttrs (
+              [
+                "daedalus-controller"
+                "podman-app-daedalus"
+              ]
+              ++ deployUnits
+            ) (_: masked);
+            system.preSwitchChecks.daedalus-deploy-window = ''
+              case "''${2:-}" in
+                test|dry-activate|check) ;;
+                *) echo 'The deployment pause is temporary. Use test only.' >&2; exit 1 ;;
+              esac
+              # Do not interrupt an app in its health check or rollback.
+              # Recheck starts and armed timers after masking in the CLI.
+              busy=$(${pkgs.systemd}/bin/systemctl list-units --no-legend --no-pager --plain \
+                --state=active,activating,deactivating,reloading,refreshing,maintenance \
+                'app-*-deploy.service' 'daedalus-build@*.service' 'daedalus-build-cancel@*.service' \
+                'daedalus-register@*.service' 'daedalus-apply@*.service' 'daedalus-secret-set@*.service' 2>&1) || exit 1
+              if [ -n "$busy" ]; then
+                echo 'Wait for builds, deployments and site edits to finish before pausing.' >&2
+                exit 1
+              fi
+            '';
+          })
           {
+            environment.systemPackages = lib.optional (generation == "paused") handoff;
+            fleet.dashboard.deploy-owner.env = lib.mkIf (generation != null) {
+              DAEDALUS_DEPLOY_GENERATION = toString generation;
+            };
             assertions = [
               {
                 assertion = lib.versionAtLeast psql.version "17";
@@ -92,8 +323,10 @@ in
                 "podman-pg.service"
                 "state-paths.service"
                 "app-db-daedalus-bootstrap.service"
-                "podman-app-daedalus.service"
-              ];
+              ]
+              # Only the original unconfigured bootstrap depends on Node
+              # migrations. Handoff requires a provisioned schema up front.
+              ++ lib.optional (generation == null) "podman-app-daedalus.service";
               wantedBy = [
                 "multi-user.target"
                 "podman-pg.service"
@@ -152,22 +385,19 @@ in
                 DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
                 DAEDALUS_DEPLOY_SHOTTER =
                   if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
-                DAEDALUS_DEPLOY_DSN = lib.concatStringsSep " " [
-                  "host=postgres.${config.fleet.baseDomain}"
-                  "port=5432"
-                  "dbname=daedalus"
-                  "user=${role}"
-                  "sslmode=verify-full"
-                  "sslnegotiation=direct"
-                  "sslrootcert=${config.security.pki.caBundle}"
-                  "connect_timeout=10"
-                  "keepalives_idle=30"
-                  "tcp_user_timeout=30000"
-                  "application_name=daedalus-deploy"
-                ];
+                DAEDALUS_DEPLOY_DSN = mirrorDsn;
+              }
+              // lib.optionalAttrs (generation != null) {
+                DAEDALUS_DEPLOY_GENERATION = toString generation;
+              }
+              // lib.optionalAttrs (writer != null) {
+                DAEDALUS_DEPLOY_EPOCH = writer.epoch;
+                DAEDALUS_DEPLOY_WRITER_GENERATION = toString writer.generation;
               };
             };
           })
         ]
-      );
+      )
+    )
+  ];
 }

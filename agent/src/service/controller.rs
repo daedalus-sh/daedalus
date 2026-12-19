@@ -109,6 +109,8 @@ pub struct ControllerDoors {
     _edge: Option<crate::os::LocalSocket>,
     _store: super::history::Held,
     _deploy: super::deploy::Held,
+    _scheduler: Option<super::web::deploy::scheduler::Worker>,
+    _webhook: Option<super::webhook::Server>,
     _machines: Option<super::machines_owner::Held>,
     _web: Option<super::web::Server>,
 }
@@ -188,6 +190,8 @@ impl ControllerDoors {
         super::web::games::start(&shared.events);
         // GitHub's runners on the machines, while Rust owns them (6.3.4).
         super::web::runners::live::start();
+        let webhook = super::webhook::start(ready)?;
+        let scheduler = super::web::deploy::scheduler::Worker::start(ready)?;
         // The gateway sync, run here while Rust owns the machines (6.3.4).
         super::web::nodes::gateway::start();
         // Where nix names a web socket, the private UI is behind it: a
@@ -237,6 +241,8 @@ impl ControllerDoors {
             _edge: edge,
             _store: store,
             _deploy: deploy,
+            _scheduler: scheduler,
+            _webhook: webhook,
             _machines: machines,
             _web: web,
         })

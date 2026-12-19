@@ -5,6 +5,7 @@ import type { ActionOutcome } from './ActionOutcome'
 import type { ActionQueryParams } from './ActionQueryParams'
 import type { ApplyCompare } from './ApplyCompare'
 import type { ApplyComparison } from './ApplyComparison'
+import type { ApplyDiscarded } from './ApplyDiscarded'
 import type { ApplyPreviewed } from './ApplyPreviewed'
 import type { ApplyRan } from './ApplyRan'
 import type { ApplyRunParams } from './ApplyRunParams'
@@ -121,6 +122,7 @@ export type Methods = {
   'apply.preview': [null, ApplyPreviewed]
   'apply.site': [null, ApplySiteDocument]
   'apply.run': [ApplyRunParams, ApplyRan]
+  'apply.discard': [ApplyRunParams, ApplyDiscarded]
   'updates.queue.read': [null, UpdatesQueue]
   'updates.queue.write': [UpdatesQueueWriteParams, UpdatesQueueWritten]
   'updates.queue.run': [UpdatesQueueRunParams, RootRunOk]

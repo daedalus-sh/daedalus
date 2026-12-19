@@ -117,7 +117,14 @@ impl ListHost for Fake {
         Fake::site(self)
     }
     fn list_apps(&mut self) -> Vec<App> {
-        self.apps()
+        let rows = self.apps();
+        if let OJson::Object(fields) = &mut self.w {
+            if let Some(index) = fields.iter().position(|(k, _)| k == "afterList") {
+                let later = fields.remove(index).1;
+                fields.iter_mut().find(|(k, _)| k == "apps").unwrap().1 = later;
+            }
+        }
+        rows
     }
     fn manifest(&mut self) -> Vec<ManifestEntry> {
         Fake::manifest(self)
@@ -244,7 +251,14 @@ impl DetailHost for Fake {
 
 impl RegisterHost for Fake {
     fn list_apps(&mut self) -> Vec<App> {
-        self.apps()
+        let rows = self.apps();
+        if let OJson::Object(fields) = &mut self.w {
+            if let Some(index) = fields.iter().position(|(k, _)| k == "afterList") {
+                let later = fields.remove(index).1;
+                fields.iter_mut().find(|(k, _)| k == "apps").unwrap().1 = later;
+            }
+        }
+        rows
     }
     fn committed_registry(&mut self) -> Option<String> {
         text(self.get("committed"))
@@ -323,12 +337,13 @@ impl SettleHost for Fake {
             Some(_) => FirstImage::Unknown,
         }
     }
-    fn mark_first_image(&mut self, name: &str) -> bool {
+    fn mark_first_image(&mut self, observed: &App) -> bool {
+        let name = observed.name.as_str();
         self.calls.push(json!({ "mark": name }));
         let awaiting = self
             .apps()
             .iter()
-            .any(|a| a.name == name && a.awaiting_image);
+            .any(|a| a == observed && a.awaiting_image);
         if !awaiting || self.get("markRaced") == &OJson::Bool(true) {
             return false;
         }
@@ -392,7 +407,7 @@ fn replay(op: &str, args: &OJson, h: &mut Fake) -> OJson {
             apps::retry_setup(h, &text(at(args, &["name"])).unwrap(), "alice").map(|()| Unit),
         ),
         "settle" => {
-            apps::settle_new_apps(h);
+            setup_tick(h);
             OJson::Null
         }
         other => panic!("no replay for {other}"),
@@ -557,4 +572,119 @@ fn the_registry_guard_takes_what_nodes_does() {
     assert!(!ok("a", ":latest"));
     assert!(!ok("a", "../x"));
     assert!(!ok("a", ""));
+}
+
+// The same scheduler that dispatches builds also runs the full recorded
+// setup worlds. Fold a running live build just before checking the image.
+use daedalus_deploy::{
+    builds::{decode_build_status, BuildRequest, BuildStatus},
+    dispatch::AppBuildFacts,
+    ledger::Ledger,
+    queue::BuildRow,
+    scheduler::{run_tick, BuildHost, Follow, HostStatus, SchedulerState, SetupUnavailable, Start},
+};
+use std::collections::BTreeMap;
+
+struct Tick<'a> {
+    host: &'a mut Fake,
+    status: Option<BuildStatus>,
+}
+
+impl BuildHost for Tick<'_> {
+    fn setup_host(&mut self) -> Result<&mut dyn SettleHost, SetupUnavailable> {
+        Ok(self.host)
+    }
+    fn read_status(&mut self) -> HostStatus {
+        HostStatus {
+            status: self.status.take(),
+            stale: false,
+            error: None,
+        }
+    }
+    fn follow(&mut self, _: &str) -> Follow {
+        panic!("unexpected follow")
+    }
+    fn start_build(&mut self, _: &BuildRequest) -> Start {
+        panic!("unexpected build")
+    }
+    fn installed(&mut self) -> bool {
+        true
+    }
+    fn apps(&mut self) -> BTreeMap<String, AppBuildFacts> {
+        BTreeMap::new()
+    }
+    fn buildable_names(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+    fn warnings(&mut self, _: &str, _: &BuildStatus) -> Option<Value> {
+        None
+    }
+    fn report(&mut self, _: &BuildRow) {}
+    fn forget_icon(&mut self, _: &str) {}
+    fn log(&mut self, key: &str, _: &str) {
+        assert_ne!(key, "setup");
+    }
+}
+
+fn setup_tick(host: &mut Fake) {
+    let source: Vec<Value> =
+        serde_json::from_str(include_str!("../fixtures/scheduler.json")).unwrap();
+    let base = &source
+        .iter()
+        .find(|x| x["case"] == "running: succeeded live")
+        .unwrap()["input"];
+    let now = base["now"].as_i64().unwrap();
+    let mut status = None;
+    let mut ledger = Ledger::in_memory().unwrap();
+    let history = host.get("builds").value();
+    for (app_id, rows) in history.as_object().unwrap() {
+        for (index, brief) in rows.as_array().unwrap().iter().enumerate() {
+            let mut row = base["rows"][0].clone();
+            row["appId"] = json!(app_id);
+            row["app"] = json!("fresh");
+            row["publish"] = brief["publish"].clone();
+            row["lane"] = brief["lane"].clone();
+            row["createdAt"] = json!(now - 2000 - index as i64);
+            if brief["publish"] == "live" && brief["state"] == "succeeded" {
+                let mut data = base["status"]["data"].clone();
+                data["app"] = row["app"].clone();
+                status = Some(decode_build_status(&data).unwrap());
+            } else if brief["state"] != "running" {
+                row["state"] = brief["state"].clone();
+                row["id"] = json!(format!("candidate-{index}"));
+            }
+            ledger
+                .import_row(&serde_json::from_value(row).unwrap())
+                .unwrap();
+        }
+    }
+    let mut tick = Tick { host, status };
+    run_tick(
+        &mut tick,
+        &mut ledger,
+        &mut SchedulerState::fresh(now),
+        now,
+        &mut || panic!("unexpected enqueue"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn publication_cannot_clear_a_replacement_images_marker() {
+    let inputs = exchanges();
+    let case = inputs
+        .iter()
+        .find(|row| {
+            text(at(row, &["case"])).as_deref() == Some("image present, marker cleared, apply")
+        })
+        .unwrap();
+    let mut fake = Fake::new(at(case, &["input", "world"]));
+    let mut observed = fake
+        .apps()
+        .into_iter()
+        .find(|app| app.awaiting_image)
+        .unwrap();
+    observed.image = Some("registry.example.test/fresh:older".into());
+    assert!(!fake.mark_first_image(&observed));
+    assert!(fake.cleared.is_empty());
 }

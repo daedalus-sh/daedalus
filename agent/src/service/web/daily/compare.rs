@@ -125,7 +125,7 @@ pub(in super::super) async fn compose(
     let (parts, body) = response.into_parts();
     let bytes = timeout(Duration::from_secs(3), bounded_bytes(body, 2 * 1024 * 1024)).await??;
     if let Ok(reply) = serde_json::from_slice::<Value>(&bytes) {
-        tokio::spawn(run(selected, request_id, reply));
+        tokio::spawn(inputs::with_snapshot(run(selected, request_id, reply)));
     }
     Ok(Response::from_parts(parts, full(bytes)))
 }
@@ -178,9 +178,12 @@ pub(super) fn select_view(all: &[Compared], module: &str, tab: &str) -> Vec<Comp
 
 /// A view's reply is its data itself: each compared input judges it once.
 pub(super) async fn view(selected: Vec<Compared>, reply: Value) {
-    for spec in selected {
-        judge(spec, &reply).await;
-    }
+    inputs::with_snapshot(async {
+        for spec in selected {
+            judge(spec, &reply).await;
+        }
+    })
+    .await;
 }
 
 #[cfg(test)]

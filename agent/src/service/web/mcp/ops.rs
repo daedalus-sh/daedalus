@@ -90,20 +90,22 @@ pub(super) fn dns<'a>(ctx: &'a Context, _: J, _: bool) -> Run<'a> {
 /// first, then by name. A failed read is the app's empty vector:
 /// `unavailable`.
 pub(super) fn health<'a>(_: &'a Context, _: J, _: bool) -> Run<'a> {
-    Box::pin(async move {
-        let probes = match time() {
-            Some(t) => summary(Summary::health(t)).await,
-            None => None,
-        };
-        let rows: Vec<(String, bool)> = probes
-            .iter()
-            .flat_map(|p| p.labelled("gatus"))
-            // The reader names a series without `name` `?`; the app drops it.
-            .filter(|(name, _)| !name.is_empty() && *name != "?")
-            .map(|(name, v)| (name.to_owned(), v == Some(1.0)))
-            .collect();
-        Ok(Outcome::value(&health_of(rows)))
-    })
+    Box::pin(async move { health_value().await.map(|doc| Outcome::value(&doc)) })
+}
+
+pub(super) async fn health_value() -> Result<J, OpError> {
+    let probes = match time() {
+        Some(t) => summary(Summary::health(t)).await,
+        None => None,
+    };
+    let rows: Vec<(String, bool)> = probes
+        .iter()
+        .flat_map(|p| p.labelled("gatus"))
+        // The reader names a series without `name` `?`; the app drops it.
+        .filter(|(name, _)| !name.is_empty() && *name != "?")
+        .map(|(name, v)| (name.to_owned(), v == Some(1.0)))
+        .collect();
+    Ok(health_of(rows))
 }
 fn health_of(mut probes: Vec<(String, bool)>) -> J {
     probes.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| locale_compare(&a.0, &b.0)));
@@ -147,16 +149,18 @@ fn number(v: &J, key: &str) -> f64 {
 
 /// `health.storage`: `storageHealth` over `loadPools` and `loadDisks`.
 pub(super) fn storage<'a>(_: &'a Context, _: J, _: bool) -> Run<'a> {
-    Box::pin(async move {
-        let facts = facts().await;
-        let smartd = match time() {
-            Some(t) => summary(Summary::disks(t))
-                .await
-                .and_then(|p| p.scalar("smartd")),
-            None => None,
-        };
-        Ok(Outcome::value(&storage_of(facts.as_ref(), smartd)))
-    })
+    Box::pin(async move { storage_value().await.map(|doc| Outcome::value(&doc)) })
+}
+
+pub(super) async fn storage_value() -> Result<J, OpError> {
+    let facts = facts().await;
+    let smartd = match time() {
+        Some(t) => summary(Summary::disks(t))
+            .await
+            .and_then(|p| p.scalar("smartd")),
+        None => None,
+    };
+    Ok(storage_of(facts.as_ref(), smartd))
 }
 fn storage_of(facts: Option<&J>, smartd: Option<f64>) -> J {
     let pools = list(facts, "pools")
@@ -308,36 +312,42 @@ fn relay_of(identity: J, d: &Value) -> J {
 /// notifications in the window, and the relay's month.
 pub(super) fn alerts<'a>(ctx: &'a Context, args: J, _: bool) -> Run<'a> {
     Box::pin(async move {
-        let hours = match get(&args, "hours") {
-            None => 24,
-            Some(J::Num(n)) if n.fract() == 0.0 && (1.0..=168.0).contains(n) => *n as u8,
-            Some(_) => return Err(OpError::Invalid),
-        };
-        let t = time().ok_or(OpError::Failed)?;
-        let rules = async {
-            services::read(&socket("DAEDALUS_SERVICES_SOCKET")?, Read::Rules)
-                .await
-                .ok()
-        };
-        let fired = async {
-            let q = notifier::Query::new(t, hours)?;
-            let body = read_fixed(
-                socket("DAEDALUS_METRICS_SOCKET")?,
-                q.encode(),
-                notifier::LIMIT,
-            )
+        alerts_value(ctx, args)
             .await
-            .ok()?;
-            notifier::Query::reply(&body)
-        };
-        let (rules, fired, mail, identity) =
-            tokio::join!(rules, fired, relay_summary(t), identity(ctx));
-        Ok(Outcome::value(&alerts_of(
-            rules.filter(|r| !r.is_null()),
-            fired.unwrap_or_default(),
-            relay_of(identity, &mail),
-        )))
+            .map(|doc| Outcome::value(&doc))
     })
+}
+
+pub(super) async fn alerts_value(ctx: &Context, args: J) -> Result<J, OpError> {
+    let hours = match get(&args, "hours") {
+        None => 24,
+        Some(J::Num(n)) if n.fract() == 0.0 && (1.0..=168.0).contains(n) => *n as u8,
+        Some(_) => return Err(OpError::Invalid),
+    };
+    let t = time().ok_or(OpError::Failed)?;
+    let rules = async {
+        services::read(&socket("DAEDALUS_SERVICES_SOCKET")?, Read::Rules)
+            .await
+            .ok()
+    };
+    let fired = async {
+        let q = notifier::Query::new(t, hours)?;
+        let body = read_fixed(
+            socket("DAEDALUS_METRICS_SOCKET")?,
+            q.encode(),
+            notifier::LIMIT,
+        )
+        .await
+        .ok()?;
+        notifier::Query::reply(&body)
+    };
+    let (rules, fired, mail, identity) =
+        tokio::join!(rules, fired, relay_summary(t), identity(ctx));
+    Ok(alerts_of(
+        rules.filter(|r| !r.is_null()),
+        fired.unwrap_or_default(),
+        relay_of(identity, &mail),
+    ))
 }
 fn alerts_of(rules: Option<Value>, fired: Vec<notifier::Fired>, mail: J) -> J {
     let mut flat: Vec<(&str, &Value)> = Vec::new();
@@ -423,23 +433,20 @@ async fn registry(ctx: &Context) -> Vec<J> {
 
 /// `jobs.status`: `jobsStatus` over `loadJobs`.
 pub(super) fn jobs<'a>(ctx: &'a Context, _: J, _: bool) -> Run<'a> {
-    Box::pin(async move {
-        let (registry, facts) = tokio::join!(registry(ctx), facts());
-        let now = now_ms();
-        let mut data = serde_json::json!({ "jobs": joined(&registry, facts.as_ref(), now) });
-        // healthchecks' half: each job's status and last ping, and the
-        // roster's summary (`services.rs`, the Jobs tab's own fill).
-        let read = match socket("DAEDALUS_SERVICES_SOCKET") {
-            Some(path) => services::jobs(&mut data, &path).await.is_ok(),
-            None => false,
-        };
-        Ok(Outcome::value(&jobs_of(
-            &data,
-            read,
-            &registry,
-            facts.as_ref(),
-        )))
-    })
+    Box::pin(async move { jobs_value(ctx).await.map(|doc| Outcome::value(&doc)) })
+}
+
+pub(super) async fn jobs_value(ctx: &Context) -> Result<J, OpError> {
+    let (registry, facts) = tokio::join!(registry(ctx), facts());
+    let now = now_ms();
+    let mut data = serde_json::json!({ "jobs": joined(&registry, facts.as_ref(), now) });
+    // healthchecks' half: each job's status and last ping, and the
+    // roster's summary (`services.rs`, the Jobs tab's own fill).
+    let read = match socket("DAEDALUS_SERVICES_SOCKET") {
+        Some(path) => services::jobs(&mut data, &path).await.is_ok(),
+        None => false,
+    };
+    Ok(jobs_of(&data, read, &registry, facts.as_ref()))
 }
 /// `joinJobs`' timer columns, before healthchecks' two; sorted as the app
 /// sorts them.

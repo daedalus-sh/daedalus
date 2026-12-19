@@ -4,6 +4,12 @@ use std::collections::BTreeMap;
 pub mod notes;
 pub mod wire;
 
+/// Names only. The edge catalog test checks the entire ordered list
+/// against its reviewed container manifests, excluding service bindings.
+pub fn curated_containers() -> Vec<&'static str> {
+    serde_json::from_str(include_str!("release/containers.json")).expect("curated container names")
+}
+
 #[derive(Clone, Copy)]
 pub struct Numeric<'a> {
     /// None accepts the common GitHub forms with or without a leading v.

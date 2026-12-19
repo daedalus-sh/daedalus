@@ -315,7 +315,15 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
     if preview.changed.is_empty() {
         return Err(Refusal::Noop);
     }
-    let apps = registry::render(input.records).ok_or(Refusal::Invalid("the registry rows"))?;
+    // No rows carry a build object when the last managed app was removed.
+    let apps = if input.records.as_array().is_some_and(Vec::is_empty)
+        && input.registry.starts_with(registry::MANAGED)
+    {
+        registry::managed_document(Default::default())
+    } else {
+        registry::render(input.records)
+    }
+    .ok_or(Refusal::Invalid("the registry rows"))?;
     if apps != input.registry.as_bytes() {
         return Err(Refusal::Invalid("the app's apps.json is not its rows"));
     }

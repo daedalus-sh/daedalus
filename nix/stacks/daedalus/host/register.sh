@@ -58,6 +58,18 @@ write_status running validating ""
 jq -e '.files["apps.json"] | type == "string"' "$PAYLOAD" >/dev/null 2>&1 || fail validating "the payload carries no apps.json"
 jq -j '.files["apps.json"]' "$PAYLOAD" >"$NEW"
 read_as_operator "$SITE_DIR/apps.json" >"$OLD" 2>/dev/null || fail validating "could not read $SITE_DIR/apps.json as $OPERATOR_USER"
+# Rust binds the inspected checkout and previous bytes to this publication.
+# Check both after acquiring the site and rebuild locks.
+if jq -e 'has("base")' "$PAYLOAD" >/dev/null; then
+  expected_head="$(jq -r '.base.head // ""' "$PAYLOAD")"
+  expected_apps="$(jq -r '.base.apps // ""' "$PAYLOAD")"
+  if [ -z "$expected_head" ] || [ -z "$expected_apps" ] ||
+    [ "$(git_op "$SITE_DIR" rev-parse HEAD 2>/dev/null || true)" != "$expected_head" ] ||
+    [ "$(sha256sum <"$OLD" | cut -d' ' -f1)" != "$expected_apps" ]; then
+    fail validating "the registration base changed under the site lock"
+  fi
+fi
+
 
 INVALID="$(jq -rn --slurpfile new "$NEW" --slurpfile old "$OLD" '
   def settled: with_entries(select(.value.awaitingImage != true));

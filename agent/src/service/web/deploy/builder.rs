@@ -16,10 +16,8 @@
 //!   reads the primary token. Without the reader both read as Node reads
 //!   them with no installation file.
 //!
-//! A manual pin with no
-//! `upstream` whose first container is curated in a `feeds.json` reads
-//! `hasNotes: false` here (that catalog is the feed reader's); both toolchain
-//! pins name an upstream, so the two rows the page shows are exact.
+//! The MCP pending read shares the reconciled freshness and manual rows.
+pub(in super::super) mod pending;
 use daedalus_deploy::builder::{self, BuilderFacts, HISTORY_DAYS, HISTORY_ROWS};
 use daedalus_deploy::offbox::{locale_compare, OffboxHost};
 use daedalus_deploy::ojson::OJson;
@@ -82,7 +80,7 @@ type Pins = Vec<(String, OJson)>;
 
 /// The domain's `pins` and `manual`; both empty when the file is absent or
 /// any part fails to decode (Node's fallback).
-fn images() -> (Pins, Pins) {
+fn images() -> (Pins, Pins, super::super::feeds::Images) {
     let decoded = files::snapshot(files::export("images.json"), &[2.0]).and_then(|doc| {
         if !matches!(doc, OJson::Object(_)) {
             return None;
@@ -91,6 +89,7 @@ fn images() -> (Pins, Pins) {
         Some((
             record(doc.get("pins"), PIN)?,
             record(doc.get("manual"), MANUAL)?,
+            super::super::feeds::decode_images(Some(&doc.value()))?,
         ))
     });
     decoded.unwrap_or_default()
@@ -213,6 +212,39 @@ fn image_freshness(
     }
 }
 
+/// The MCP list uses the same decoded pins and the same reconciled probe
+/// as the builder. Nix prohibits a shared id between the two pin sets.
+pub(in super::super) fn digest_pins(wanted: Option<&str>) -> String {
+    let (pins, manual, _) = images();
+    let probe = freshness();
+    digest_rows(&pins, &manual, probe.as_deref(), wanted).compact()
+}
+
+fn digest_rows(
+    pins: &Pins,
+    manual: &Pins,
+    probe: Option<&[(String, OJson)]>,
+    wanted: Option<&str>,
+) -> OJson {
+    OJson::Object(
+        manual
+            .iter()
+            .filter(|(_, p)| text(p, "digest").is_some())
+            .chain(pins)
+            .filter(|(id, _)| wanted.is_none_or(|name| name == id))
+            .map(|(id, p)| {
+                (
+                    id.clone(),
+                    OJson::obj(vec![
+                        ("pin", p.clone()),
+                        ("freshness", image_freshness(id, probe, pins, p)),
+                    ]),
+                )
+            })
+            .collect(),
+    )
+}
+
 /// `verdictOf`.
 fn verdict(f: &OJson) -> &'static str {
     let bool_at = |k| matches!(f.get(k), Some(OJson::Bool(true)));
@@ -241,8 +273,12 @@ fn rank(verdict: &str) -> u8 {
 
 /// `manualRows`: every hand-moved pin, behind first, then by name.
 fn manual_rows() -> Vec<OJson> {
-    let (pins, manual) = images();
+    let (pins, manual, _) = images();
     let probe = freshness();
+    manual_from(&pins, &manual, probe.as_deref())
+}
+
+fn manual_from(pins: &Pins, manual: &Pins, probe: Option<&[(String, OJson)]>) -> Vec<OJson> {
     let mut rows: Vec<(&'static str, String, OJson)> = manual
         .iter()
         .map(|(id, pin)| {
@@ -251,7 +287,7 @@ fn manual_rows() -> Vec<OJson> {
             let freshness = if text(pin, "digest").is_none() {
                 OJson::Null
             } else {
-                image_freshness(id, probe.as_deref(), &pins, pin)
+                image_freshness(id, probe, pins, pin)
             };
             let version = text(pin, "version").unwrap_or_default();
             let branch = text(pin, "branch");
@@ -266,7 +302,11 @@ fn manual_rows() -> Vec<OJson> {
                     .get("pinnedIn")
                     .and_then(|p| files::str_of(p.get("repo")))
                     == Some("config");
-            let has_notes = local || text(pin, "upstream").is_some();
+            let has_notes = local
+                || text(pin, "upstream").is_some()
+                || strings(pin, "containers")
+                    .first()
+                    .is_some_and(|c| pending::curated(c));
             let updatable =
                 matches!(pin.get("updatable"), Some(OJson::Bool(true))) && tag.is_some();
             let target = match (updatable, tag) {

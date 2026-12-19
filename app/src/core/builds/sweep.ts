@@ -1,3 +1,4 @@
+import { deployWriter } from '../../lib/repo/deploy-gate'
 // The scheduler's hourly sweep, run out of band from the tick: retention (old
 // webhook deliveries, finished builds' heavy columns, year-old deploys,
 // expired enroll codes), pin each registry app to its GitHub repository by name
@@ -47,7 +48,9 @@ const publishOf = (v: string): BuildPublish =>
 const segments = (s: string): string => s.split('/').map(encodeURIComponent).join('/')
 
 /** Retention, then pin repos and enqueue unbuilt HEADs. Never throws for GitHub. */
-export async function runSweep(ctx: Ctx, now: Date, state: SchedulerState): Promise<SweepRecord> {
+export const runSweep = deployWriter('sweep', runSweepActive)
+
+async function runSweepActive(ctx: Ctx, now: Date, state: SchedulerState): Promise<SweepRecord> {
   const at = now.getTime()
   const record: SweepRecord = { at: now.toISOString(), pinned: [], enqueued: [], skipped: null }
 

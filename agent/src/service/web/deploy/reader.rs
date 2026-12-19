@@ -72,7 +72,12 @@ pub(super) fn ask(a: &Ask) -> Option<Answer> {
     if crate::os::peer_uid(&s) != Some(uid) {
         return None;
     }
-    s.set_read_timeout(Some(WAIT)).ok()?;
+    let wait = if matches!(a, Ask::GithubOwner { retry: true, .. }) {
+        Duration::from_secs(9)
+    } else {
+        WAIT
+    };
+    s.set_read_timeout(Some(wait)).ok()?;
     s.set_write_timeout(Some(WAIT)).ok()?;
     s.write_all(&a.frame()).ok()?;
     s.shutdown(std::net::Shutdown::Write).ok()?;
@@ -211,6 +216,7 @@ fn others(file: Option<&Value>) -> Vec<Installation> {
 /// installation facts are asked once a host, as Node reads its files once a
 /// page.
 pub(super) struct Reader {
+    icon_generation: u64,
     on: bool,
     facts: Option<Option<Value>>,
 }
@@ -218,6 +224,7 @@ pub(super) struct Reader {
 impl Reader {
     pub(super) fn new() -> Self {
         Reader {
+            icon_generation: GENERATION.load(std::sync::atomic::Ordering::Acquire),
             on: configured(),
             facts: None,
         }
@@ -232,6 +239,20 @@ impl Reader {
             self.facts = Some(got);
         }
         self.facts.as_ref().and_then(Option::as_ref)
+    }
+
+    pub(super) fn webhook_installation(&mut self) -> Option<Option<i64>> {
+        self.facts()?;
+        let file = self.published("owner");
+        let now = self.now() as f64;
+        let snapshot = owner_snapshot(file.as_ref(), now);
+        let dated = file
+            .as_ref()
+            .and_then(|v| v["mtimeMs"].as_f64())
+            .is_some_and(|t| t > 0.0 && t <= now);
+        Some(snapshot.data.installation_id.filter(|id| {
+            *id > 0 && dated && snapshot.available && !snapshot.stale && snapshot.data.state == "ok"
+        }))
     }
 
     fn published(&mut self, k: &str) -> Option<Value> {
@@ -354,6 +375,15 @@ impl OffboxHost for Reader {
 
 // ── icons ───────────────────────────────────────────────────────────────────
 
+// A fetch begun before a successful deploy must not refill the cache
+// with the preceding image's icon (or a cached miss).
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(super) fn forget_icon(app: &str) {
+    let mut cache = ICONS.lock().unwrap_or_else(|p| p.into_inner());
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Release);
+    cache.remove(app);
+}
+
 /// When each icon (or its absence) was resolved, by app name or site id.
 type IconCache = HashMap<String, (Instant, Option<Icon>)>;
 
@@ -427,6 +457,9 @@ impl IconHost for Reader {
     }
     fn remember(&mut self, key: &str, icon: Option<Icon>) {
         let mut cache = ICONS.lock().unwrap_or_else(|p| p.into_inner());
+        if self.icon_generation != GENERATION.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         cache.retain(|_, (at, _)| at.elapsed() < icons::CACHE_TTL);
         cache.insert(key.to_owned(), (Instant::now(), icon));
     }
@@ -607,6 +640,40 @@ fn encode_component(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn webhook_uses_only_positive_ids_from_fresh_owner_metadata() {
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut reader = Reader::new();
+        reader.on = true;
+        let doc = json!({"version":1,"state":"ok","installationId":9001,"mintedAt":"m"});
+        let file = json!({"mtimeMs":now,"document":doc});
+        reader.facts = Some(None);
+        assert_eq!(reader.webhook_installation(), None);
+        reader.facts = Some(Some(json!({"published":true,"owner":file})));
+        assert_eq!(reader.webhook_installation(), Some(Some(9001)));
+        for bad in [
+            json!({"published":false,"owner":file}),
+            json!({"published":true,"owner":null}),
+            json!({"published":true,"owner":{"mtimeMs":0,"document":doc}}),
+            json!({"published":true,"owner":{"document":doc}}),
+        ] {
+            reader.facts = Some(Some(bad));
+            assert_eq!(reader.webhook_installation(), Some(None));
+        }
+        for (key, value) in [
+            ("state", json!("not-installed")),
+            ("state", json!("error")),
+            ("installationId", json!(0)),
+            ("installationId", json!(-2)),
+            ("installationId", json!("bad")),
+        ] {
+            let mut bad = file.clone();
+            bad["document"][key] = value;
+            reader.facts = Some(Some(json!({"published":true,"owner":bad})));
+            assert_eq!(reader.webhook_installation(), Some(None));
+        }
+    }
 
     #[test]
     fn the_owner_s_file_decodes_as_node_s_and_its_age_is_its_staleness() {

@@ -8,6 +8,7 @@ import {
   isActiveBuildState,
   isTerminalBuildState,
 } from '../../lib/builds'
+import { deployWriter } from '../../lib/repo/deploy-gate'
 import type { Result } from '../../lib/result'
 import type { Ctx } from '../ctx'
 
@@ -47,7 +48,9 @@ const orDefault = <T extends string>(allowed: readonly T[], v: string, fallback:
  * builds it again, which is what "Build again" means. A build of the same sha
  * already queued or running is the answer instead of a second one.
  */
-export async function buildNow(input: { app: string; actor: string }): Promise<BuildNowResult> {
+export const buildNow = deployWriter('build', buildNowActive)
+
+async function buildNowActive(input: { app: string; actor: string }): Promise<BuildNowResult> {
   const { app, actor } = input
 
   const { getApp } = await import('../../lib/repo/apps')
@@ -126,7 +129,9 @@ export async function buildNow(input: { app: string; actor: string }): Promise<B
  * refusal and a failure are both returned, with the host's words, and the row
  * is the host's to finish. Idempotent: a second call finds the row terminal.
  */
-export async function cancelBuild(
+export const cancelBuild = deployWriter('cancel', cancelBuildActive)
+
+async function cancelBuildActive(
   ctx: Pick<Ctx, 'controller'>,
   input: { app: string; id: string; actor: string },
 ): Promise<CancelBuildResult> {

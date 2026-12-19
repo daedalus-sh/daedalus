@@ -6,6 +6,7 @@ import { verifyWebhookSignature } from '../host/github-app-crypto'
 import { decode } from '../lib/contract/decode'
 import { type GithubPushEvent, pushEventDecoder } from '../lib/github-app'
 import { readCapped } from '../lib/read-capped'
+import { DeployPaused, deployAction } from '../lib/repo/deploy-gate'
 import {
   alreadyHandled,
   appsPinnedTo,
@@ -116,8 +117,10 @@ export async function handleGithubWebhook(request: Request, deps: WebhookDeps): 
 
   const received: Delivery = { id, event, action: readAction(payload), payload }
   try {
-    return await handleDelivery(received, deps)
+    return await deployAction('webhook', () => handleDelivery(received, deps))
   } catch (e) {
+    if (e instanceof DeployPaused)
+      return Response.json({ error: 'deployment writer unavailable' }, { status: 503 })
     log(id, event, `error${errorCode(e)}`)
     return Response.json({ error: 'delivery could not be processed' }, { status: 500 })
   }

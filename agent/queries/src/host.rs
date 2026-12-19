@@ -11,6 +11,9 @@ use serde_json::{Map, Value};
 pub const FTL: &str = "127.0.0.1:8080";
 /// The reply crossing the reader's socket, at most.
 pub const REPLY: usize = 256 * 1024;
+/// Both General inputs were selected for one socket. A single session,
+/// two fixed GETs. This frame cannot identify any other pair or path.
+pub const LOOKUPS: [u8; 16] = *b"HOST\nlookups\0\0\0\0";
 /// FTL's answer to one read, at most (the device table is the largest).
 pub const BODY: usize = 2 * 1024 * 1024;
 /// The router's page, at most.
@@ -25,6 +28,7 @@ pub enum Read {
     Upstreams,
     Summary,
     Ftl,
+    Cache,
     Metrics,
     QueryTypes,
     History,
@@ -37,10 +41,11 @@ pub enum Read {
     Router,
 }
 
-pub const ALL: [Read; 12] = [
+pub const ALL: [Read; 13] = [
     Read::Upstreams,
     Read::Summary,
     Read::Ftl,
+    Read::Cache,
     Read::Metrics,
     Read::QueryTypes,
     Read::History,
@@ -61,8 +66,6 @@ pub(crate) enum Shape {
     Obj(&'static [(&'static str, Shape)]),
     /// An array of one shape; elements of another shape are dropped.
     List(&'static Shape),
-    /// An object of numbers under any key (`query_types`).
-    Counts,
     /// A longer string (prose the page shows whole).
     Prose,
     /// An array cut to its first element of this shape (`alerts?.[0]`).
@@ -107,6 +110,7 @@ impl Read {
             Self::Upstreams => *b"HOST\nupstreams\0\0",
             Self::Summary => *b"HOST\nsummary\0\0\0\0",
             Self::Ftl => *b"HOST\nftl\0\0\0\0\0\0\0\0",
+            Self::Cache => *b"HOST\ncache\0\0\0\0\0\0",
             Self::Metrics => *b"HOST\nmetrics\0\0\0\0",
             Self::QueryTypes => *b"HOST\nquerytypes\0",
             Self::History => *b"HOST\nhistory\0\0\0\0",
@@ -127,7 +131,7 @@ impl Read {
             Self::Upstreams => "/api/stats/upstreams",
             Self::Summary => "/api/stats/summary",
             Self::Ftl => "/api/info/ftl",
-            Self::Metrics => "/api/info/metrics",
+            Self::Cache | Self::Metrics => "/api/info/metrics",
             Self::QueryTypes => "/api/stats/query_types",
             Self::History => "/api/history",
             Self::Database => "/api/info/database",
@@ -177,28 +181,29 @@ impl Read {
                     ),
                 ]),
             )]),
+            Self::Cache => Obj(&[(
+                "metrics",
+                Obj(&[(
+                    "dns",
+                    Obj(&[(
+                        "cache",
+                        Obj(&[
+                            ("size", Num),
+                            ("inserted", Num),
+                            ("evicted", Num),
+                            ("expired", Num),
+                        ]),
+                    )]),
+                )]),
+            )]),
             Self::Metrics => Obj(&[(
                 "metrics",
-                Obj(&[
-                    (
-                        "dns",
-                        Obj(&[(
-                            "cache",
-                            Obj(&[
-                                ("size", Num),
-                                ("inserted", Num),
-                                ("evicted", Num),
-                                ("expired", Num),
-                            ]),
-                        )]),
-                    ),
-                    (
-                        "dhcp",
-                        Obj(&[("offer", Num), ("ack", Num), ("decline", Num), ("nak", Num)]),
-                    ),
-                ]),
+                Obj(&[(
+                    "dhcp",
+                    Obj(&[("offer", Num), ("ack", Num), ("decline", Num), ("nak", Num)]),
+                )]),
             )]),
-            Self::QueryTypes => Obj(&[("types", Counts)]),
+            Self::QueryTypes => Num, // ordered counts; see `project`
             Self::History => Obj(&[("history", List(&BUCKET))]),
             Self::Database => Obj(&[
                 ("size", Num),
@@ -218,6 +223,7 @@ impl Read {
     /// The reply for this read's answer (`None`: no answer).
     pub fn project(self, body: Option<&[u8]>) -> Vec<u8> {
         let reply = match (self, body) {
+            (Self::QueryTypes, Some(body)) => project_types(body),
             (Self::Router, Some(html)) => stamp(&String::from_utf8_lossy(html)),
             (_, Some(body)) => match serde_json::from_slice::<Value>(body) {
                 Ok(v @ Value::Object(_)) => keep(&v, &self.shape()).unwrap_or(Value::Null),
@@ -227,6 +233,74 @@ impl Read {
         };
         serde_json::to_vec(&reply).unwrap_or_else(|_| b"null".to_vec())
     }
+}
+
+/// Read only the numeric counts, retaining the order used by Object.entries.
+/// A normal serde_json map would sort labels before the controller can break
+/// ties. Keep the object for older readers, and send order only when needed.
+fn project_types(body: &[u8]) -> Value {
+    if body.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return Value::Null;
+    }
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        #[serde(default, deserialize_with = "ordered_counts")]
+        types: Value,
+    }
+    match serde_json::from_slice::<Reply>(body) {
+        Ok(Reply { types: Value::Null }) => Value::Object(Map::new()),
+        Ok(reply) => reply.types,
+        Err(_) => Value::Null,
+    }
+}
+
+fn ordered_counts<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Value, D::Error> {
+    struct Counts;
+    impl<'de> serde::de::Visitor<'de> for Counts {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object of DNS query counts")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut input: A) -> Result<Value, A::Error> {
+            let mut entries = std::collections::BTreeMap::new();
+            while let Some((key, value)) = input.next_entry::<String, Value>()? {
+                if key.len() <= TEXT {
+                    let pos = entries.len();
+                    entries.entry(key).or_insert((pos, Value::Null)).1 = value;
+                }
+            }
+            let mut counts = Map::new();
+            let mut labels = Vec::new();
+            for (key, (pos, value)) in entries {
+                if value.is_number() {
+                    // Canonical array indices enumerate first in JavaScript.
+                    let index = key
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|n| n.to_string() == key)
+                        .unwrap_or(u32::MAX);
+                    labels.push((index, pos, key.clone()));
+                    counts.insert(key, value);
+                }
+            }
+            labels.sort_unstable();
+            let mut out = Map::new();
+            if counts.keys().ne(labels.iter().map(|(_, _, key)| key)) {
+                out.insert(
+                    "order".into(),
+                    Value::Array(
+                        labels
+                            .into_iter()
+                            .map(|(_, _, key)| Value::String(key))
+                            .collect(),
+                    ),
+                );
+            }
+            out.insert("types".into(), Value::Object(counts));
+            Ok(Value::Object(out))
+        }
+    }
+    input.deserialize_map(Counts)
 }
 
 /// `value` cut to `shape`, or `None` where it is of another type.
@@ -262,12 +336,6 @@ pub(crate) fn keep(value: &Value, shape: &Shape) -> Option<Value> {
             o.iter()
                 .filter(|(k, _)| k.len() <= TEXT)
                 .filter_map(|(k, v)| Some((k.clone(), keep(v, shape)?)))
-                .collect(),
-        )),
-        (Counts, Value::Object(o)) => Some(Value::Object(
-            o.iter()
-                .filter(|(k, v)| k.len() <= TEXT && v.is_number())
-                .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
         )),
         _ => None,
@@ -314,6 +382,7 @@ mod tests {
 
     #[test]
     fn frames_are_distinct_and_decode() {
+        assert_eq!(Read::decode(LOOKUPS), None);
         for r in ALL {
             assert_eq!(Read::decode(r.frame()), Some(r));
             assert!(r.path().starts_with('/'));
@@ -322,6 +391,34 @@ mod tests {
         frames.sort();
         frames.dedup();
         assert_eq!(frames.len(), ALL.len());
+    }
+
+    #[test]
+    fn cache_and_dhcp_read_only_their_own_fields() {
+        let body = br#"{"metrics":{"dns":{"cache":{"size":11}},"dhcp":{"ack":6}}}"#;
+        assert!(!Read::Cache.session());
+        assert!(Read::Metrics.session());
+        assert_eq!(Read::Metrics.path(), Read::Cache.path());
+        assert_eq!(
+            Read::Cache.project(Some(body)),
+            br#"{"metrics":{"dns":{"cache":{"size":11}}}}"#
+        );
+        assert_eq!(
+            Read::Metrics.project(Some(body)),
+            br#"{"metrics":{"dhcp":{"ack":6}}}"#
+        );
+    }
+
+    #[test]
+    fn ties_have_wire_order_and_only_kept_labels() {
+        let raw=br#"{"types":{"TXT":3,"AAAA":4,"discard":false,"A":4,"TXT":4,"12":4,"2":4},"order":["discard"]}"#;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&Read::QueryTypes.project(Some(raw))).unwrap(),
+            json!({"types":{"TXT":4,"AAAA":4,"A":4,"12":4,"2":4},"order":["2","12","TXT","AAAA","A"]})
+        );
+        assert_eq!(Read::QueryTypes.project(None), b"null");
+        assert_eq!(Read::QueryTypes.project(Some(b"[]")), b"null");
+        assert_eq!(Read::QueryTypes.project(Some(b"{}")), b"{}");
     }
 
     #[test]

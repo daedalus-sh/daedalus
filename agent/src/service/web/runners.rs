@@ -423,12 +423,46 @@ fn delivery(o: &Map<String, Value>) -> Result<Delivery> {
 /// `recordJob`: `putJob` (a row only moves forward), then `assignJob`
 /// (the runner a job's delivery names took it), in one write.
 pub(super) fn record(store: &mut Store, fence: Fence<'_>, input: &Value) -> Result<()> {
+    let puts = job_update(input, |table| images(store, table))?;
+    if puts.is_empty() {
+        return Ok(());
+    }
+    write(store, fence, &puts)
+}
+
+/// Same planner for the direct hook. The rows are the ones selected
+/// inside the delivery transaction, never an earlier passive snapshot.
+pub(super) fn webhook_job(
+    input: &Value,
+    jobs: Vec<String>,
+    runners: Vec<String>,
+) -> Result<Vec<(Table, String)>> {
+    let puts = job_update(input, |table| {
+        let rows = match table {
+            Table::RunnerJobs => &jobs,
+            Table::Runners => &runners,
+            _ => anyhow::bail!("not a runner table"),
+        };
+        rows.iter().map(|r| Ok(serde_json::from_str(r)?)).collect()
+    })?;
+    puts.into_iter()
+        .map(|p| match p {
+            Put::Row(t, m) => Ok((t, canonical(&m)?)),
+            Put::Delete(_, _) => anyhow::bail!("unexpected runner deletion"),
+        })
+        .collect()
+}
+
+fn job_update(
+    input: &Value,
+    rows: impl Fn(Table) -> Result<Vec<Map<String, Value>>>,
+) -> Result<Vec<Put>> {
     let o = input.as_object().context("a job is an object")?;
     let d = delivery(o)?;
     let opt = |v: &Option<String>| v.clone().map_or(Value::Null, Value::String);
     let opt_time = |v: Option<f64>| v.map_or(Value::Null, stamp);
     let mut puts = vec![];
-    let jobs = images(store, Table::RunnerJobs)?;
+    let jobs = rows(Table::RunnerJobs)?;
     let held = jobs
         .into_iter()
         .find(|j| j.get("id").and_then(Value::as_i64) == Some(d.id));
@@ -468,7 +502,7 @@ pub(super) fn record(store: &mut Store, fence: Fence<'_>, input: &Value) -> Resu
         }
     }
     if let (Some(runner), true) = (&d.runner_name, d.status != "queued") {
-        for mut r in images(store, Table::Runners)? {
+        for mut r in rows(Table::Runners)? {
             if s(&r, "name").as_deref() == Some(runner.as_str())
                 && r.get("job_id").is_none_or(Value::is_null)
             {
@@ -477,10 +511,7 @@ pub(super) fn record(store: &mut Store, fence: Fence<'_>, input: &Value) -> Resu
             }
         }
     }
-    if puts.is_empty() {
-        return Ok(());
-    }
-    write(store, fence, &puts)
+    Ok(puts)
 }
 
 // ── the pass ─────────────────────────────────────────────────────────────

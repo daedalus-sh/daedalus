@@ -353,6 +353,13 @@ fn latest_line(line: &str) -> Option<OJson> {
 /// `readWorkspaces().data`: the root and the clones, `{root: '', []}` when
 /// the snapshot cannot be read.
 pub(super) fn workspaces() -> (String, Vec<OJson>) {
+    snapshot(path("DAEDALUS_DEPLOY_WORKSPACES"), &[1.0])
+        .as_ref()
+        .and_then(decode_workspaces)
+        .unwrap_or_default()
+}
+
+pub(super) fn decode_workspaces(data: &OJson) -> Option<(String, Vec<OJson>)> {
     const ONE: &[(&str, F)] = &[
         ("name", F::S),
         ("remote", F::NS),
@@ -364,27 +371,23 @@ pub(super) fn workspaces() -> (String, Vec<OJson>) {
         ("behind", F::NN),
     ];
     const SYNC: &[(&str, F)] = &[("result", F::S), ("detail", F::S), ("at", F::S)];
-    let decoded = (|| {
-        let data = snapshot(path("DAEDALUS_DEPLOY_WORKSPACES"), &[1.0])?;
-        let root = str_of(data.get("root"))?.to_owned();
-        let OJson::Array(list) = data.get("workspaces")? else {
+    let root = str_of(data.get("root"))?.to_owned();
+    let OJson::Array(list) = data.get("workspaces")? else {
+        return None;
+    };
+    let mut out = Vec::with_capacity(list.len());
+    for w in list {
+        let OJson::Object(mut fields) = obj(w, ONE)? else {
             return None;
         };
-        let mut out = Vec::with_capacity(list.len());
-        for w in list {
-            let OJson::Object(mut fields) = obj(w, ONE)? else {
-                return None;
-            };
-            let sync = match w.get("sync") {
-                None | Some(OJson::Null) => OJson::Null,
-                Some(s) => obj(s, SYNC)?,
-            };
-            fields.push(("sync".into(), sync));
-            out.push(OJson::Object(fields));
-        }
-        Some((root, out))
-    })();
-    decoded.unwrap_or_default()
+        let sync = match w.get("sync") {
+            None | Some(OJson::Null) => OJson::Null,
+            Some(s) => obj(s, SYNC)?,
+        };
+        fields.push(("sync".into(), sync));
+        out.push(OJson::Object(fields));
+    }
+    Some((root, out))
 }
 
 /// `publishingFacts()`: the hostnames taken and the reserved labels.

@@ -216,7 +216,7 @@ export const applyRegistry = adminFn.handler(
 export const discardPending = adminFn.handler(
   async ({ context }): Promise<Result<{ discarded: string[]; kept: string[] }>> => {
     const { discardChanges } = await import('../host/apply-flow')
-    return discardChanges(await context.ctx())
+    return discardChanges(await context.ctx(), context.actor)
   },
 )
 

@@ -131,6 +131,59 @@ impl Store {
     /// one is journalled in order. A fenced-off worker or a paused family
     /// changes nothing.
     pub fn write_games(&mut self, f: Fence, changes: &[Change<'_>]) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::write_games_in(&tx, f, changes)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The deploy writer already holds the immediate transaction. Check
+    /// both owners here, then plan the monotonic runner update from its
+    /// current rows and journal it before the delivery receipt commits.
+    pub fn webhook_runner_in(
+        tx: &Connection,
+        deploy: Fence,
+        plan: impl FnOnce(Vec<String>, Vec<String>) -> Result<Vec<(Table, String)>>,
+    ) -> Result<()> {
+        ensure!(
+            !tx.is_autocommit() && deploy.family == "deploy" && deploy.executor == Executor::Rust,
+            "owned webhook transaction required"
+        );
+        require(tx, deploy, false)?;
+        let (epoch,generation):(String,i64)=tx.query_row(
+            "SELECT epoch,generation FROM owners WHERE family=? AND executor='rust' AND paused=0 AND checkpoint IS NOT NULL",
+            [FAMILY],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        let machines = Fence {
+            family: FAMILY,
+            epoch: &epoch,
+            generation,
+            executor: Executor::Rust,
+        };
+        let rows = |table: Table| -> Result<Vec<String>> {
+            let mut stmt = tx.prepare("SELECT image FROM game_history_rows WHERE source=?")?;
+            let result = stmt.query_map([table.name()], |r| r.get(0))?;
+            Ok(result.collect::<rusqlite::Result<_>>()?)
+        };
+        let puts = plan(rows(Table::RunnerJobs)?, rows(Table::Runners)?)?;
+        ensure!(
+            puts.iter()
+                .all(|(t, _)| matches!(t, Table::RunnerJobs | Table::Runners)),
+            "not a runner update"
+        );
+        let changes = puts
+            .iter()
+            .map(|(table, json)| Change {
+                table: *table,
+                json,
+                delete: false,
+            })
+            .collect::<Vec<_>>();
+        Self::write_games_in(tx, machines, &changes)
+    }
+
+    fn write_games_in(tx: &Connection, f: Fence, changes: &[Change<'_>]) -> Result<()> {
         ensure!(
             f.family == FAMILY && f.executor == Executor::Rust,
             "only the Rust owner writes the games"
@@ -147,17 +200,14 @@ impl Store {
             let (source, key) = c.identity(&mut left)?;
             items.push((source, key, c));
         }
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(tx, f, false)?;
         let version: Option<i64> = tx.query_row(
             "SELECT max(version) FROM migrations WHERE area='game_history'",
             [],
             |r| r.get(0),
         )?;
         ensure!(version == Some(1), "the game copy is not seeded");
-        journal(&tx)?;
+        journal(tx)?;
         {
             let mut put = tx.prepare(
                 "INSERT INTO game_history_rows VALUES(?,?,?)
@@ -177,7 +227,6 @@ impl Store {
                 log.execute(params![f.generation, source, c.delete, c.json])?;
             }
         }
-        tx.commit()?;
         Ok(())
     }
 

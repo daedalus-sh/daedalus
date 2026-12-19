@@ -5,10 +5,9 @@
 //! is answered by Node and run here after, with one logged verdict.
 //!
 //! The controller decides before Node is asked, from the request alone, and
-//! takes only what it can answer exactly as the app's MCP SDK would: one
-//! JSON-RPC message, POSTed with the headers the SDK accepts, whose method it
-//! knows and whose arguments match the tool's schema. Anything else, every
-//! error the SDK words, goes to Node unchanged. The token stays Node's
+//! answers recognized JSON-RPC calls. A batch containing a moved tool
+//! is validated in full before any dispatch. It cannot fall back to the SDK.
+//! The token stays Node's
 //! (`host/mcp/http.ts`): a request the controller answers is first sent to
 //! Node authorize-only, so the gate, the token stamp and the diagnostics
 //! confirmation run as they always do, and Node answers 204 naming the
@@ -26,10 +25,17 @@ use hyper::{body::Bytes, header, HeaderMap, Method, Response, StatusCode};
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, sync::LazyLock};
 
+mod batch;
+mod deployment;
+mod diagnostics;
+mod digest;
 mod league;
 mod ops;
+mod pending;
 mod pictures;
+mod status;
 mod tools;
+mod updates;
 
 /// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
 /// check holds equal to Node's.
@@ -105,6 +111,9 @@ pub(super) struct Call {
 }
 #[derive(Debug, PartialEq)]
 pub(super) enum Kind {
+    Batch(Vec<Call>),
+    RefusedBatch,
+    MissingArguments(String),
     Initialize(String),
     Ping,
     List,
@@ -138,10 +147,23 @@ pub(super) fn plan(
         return Plan::Legacy;
     };
     let server = &DOOR[path];
-    let Some(call) = parse(path, headers, body) else {
+    let Some((doc, version)) = request(headers, body) else {
+        return Plan::Legacy;
+    };
+    if let J::Arr(items) = doc {
+        return batch::plan(path, items, version, owner);
+    }
+    let Some(call) = parse(path, version, doc) else {
         return Plan::Legacy;
     };
     match &call.kind {
+        Kind::MissingArguments(name) => {
+            if server.schemas.contains_key(name) && owner(name) == Some(Owner::Rust) {
+                Plan::Rust(call)
+            } else {
+                Plan::Legacy
+            }
+        }
         Kind::Tool { name, args } => {
             let Some(schema) = server.schemas.get(name) else {
                 return Plan::Legacy;
@@ -175,13 +197,10 @@ pub(super) fn owner(catalog: &Catalog, path: &str, tool: &str) -> Option<Owner> 
     }
 }
 
-/// The request, when it is one the SDK would take as it stands. The SDK's
-/// own checks, in its order: `Accept` must name JSON and the event stream,
-/// the body must be JSON (`application/json` alone is taken here: the SDK
-/// takes a media type with parameters too, the app answers that one), one
-/// message (a batch goes to the app), and every method but `initialize`
-/// carries a supported `mcp-protocol-version` or none.
-fn parse(path: &'static str, headers: &HeaderMap, body: &[u8]) -> Option<Call> {
+/// The pinned SDK checks the media type before parsing JSON. Fetch
+/// strips a UTF-8 BOM. It does not decompress a Request body based on a
+/// Content-Encoding header. Non-JSON bytes remain the SDK's to refuse.
+fn request<'a>(headers: &'a HeaderMap, body: &[u8]) -> Option<(J, Option<&'a str>)> {
     let one = |name| {
         let mut all = headers.get_all(name).iter();
         let first = all.next();
@@ -190,22 +209,27 @@ fn parse(path: &'static str, headers: &HeaderMap, body: &[u8]) -> Option<Call> {
         }
         first.map(|v| v.to_str().map_err(drop)).transpose()
     };
-    let accept = one(header::ACCEPT).ok()??;
-    if !accept.contains("application/json") || !accept.contains("text/event-stream") {
-        return None;
-    }
-    if one(header::CONTENT_TYPE).ok()? != Some("application/json")
-        || headers.contains_key(header::CONTENT_ENCODING)
+    let accepts = headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .map(|h| h.to_str().ok())
+        .collect::<Option<Vec<_>>>()?
+        .join(", ");
+    if !accepts.contains("application/json")
+        || !accepts.contains("text/event-stream")
+        || !batch::json_type(one(header::CONTENT_TYPE).ok()??)
     {
         return None;
     }
     let version = one(header::HeaderName::from_static("mcp-protocol-version")).ok()?;
-    let J::Obj(fields) = reports::parse(std::str::from_utf8(body).ok()?)? else {
-        return None;
-    };
-    // Exactly `jsonrpc`, `id`, `method` and `params`, each once: the SDK's
-    // schemas are strict about the envelope, and a key twice is a parse
-    // this side need not agree on.
+    let body = body.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(body);
+    Some((reports::parse(std::str::from_utf8(body).ok()?)?, version))
+}
+
+fn parse(path: &'static str, version: Option<&str>, doc: J) -> Option<Call> {
+    let J::Obj(fields) = doc else { return None };
+    // JSON.parse and the Rust parser agree on repeated properties (last wins).
+    // The SDK rejects unknown envelope keys, unlike extra tool arguments.
     let mut seen = BTreeMap::new();
     for (key, value) in &fields {
         let key = String::from_utf16(key).ok()?;
@@ -224,6 +248,9 @@ fn parse(path: &'static str, headers: &HeaderMap, body: &[u8]) -> Option<Call> {
         Some(J::Obj(_)) => seen.get("params").copied(),
         Some(_) => return None,
     };
+    if !batch::metadata_ok(params) {
+        return None;
+    }
     let Some(id) = seen.get("id") else {
         // A notification: the SDK answers 202 whatever it names.
         return (method.starts_with("notifications/")
@@ -269,12 +296,22 @@ fn parse(path: &'static str, headers: &HeaderMap, body: &[u8]) -> Option<Call> {
         }
         "tools/call" => {
             let params = params?;
+            // The SDK does not support task creation on these tools. Never
+            // turn a task request into a direct invocation.
+            if get(params, "task").is_some() {
+                return None;
+            }
             let name = text(get(params, "name"))?;
-            let args = match get(params, "arguments") {
-                Some(args @ J::Obj(_)) => args.clone(),
+            match get(params, "arguments") {
+                Some(args @ J::Obj(_)) => Kind::Tool {
+                    name,
+                    args: args.clone(),
+                },
+                // The pinned SDK runs the object validator even for a tool
+                // whose shape is empty. Never execute an omitted argument.
+                None => Kind::MissingArguments(name),
                 _ => return None,
-            };
-            Kind::Tool { name, args }
+            }
         }
         _ => return None,
     };
@@ -337,7 +374,7 @@ fn fits(rule: &J, value: &J) -> bool {
                 (Some("string"), J::Str(_)) | (Some("boolean"), J::Bool(_)) => true,
                 (Some("number"), J::Num(n)) => n.is_finite(),
                 (Some("integer"), J::Num(n)) => n.is_finite() && n.fract() == 0.0,
-                (Some("array"), J::Arr(_)) => true,
+                (Some("array"), J::Arr(_)) | (Some("object"), J::Obj(_)) => true,
                 _ => false,
             },
             ("enum", _) => matches!(bound, J::Arr(options) if options.contains(value)),
@@ -347,6 +384,14 @@ fn fits(rule: &J, value: &J) -> bool {
             ("maxLength", J::Str(s)) => bound_n.is_some_and(|b| units(s) <= b),
             ("minItems", J::Arr(a)) => bound_n.is_some_and(|b| a.len() as f64 >= b),
             ("maxItems", J::Arr(a)) => bound_n.is_some_and(|b| a.len() as f64 <= b),
+            // z.record(z.string(), z.unknown()) in app.update. JSON keys are
+            // strings already. Reject any wider schema we do not understand.
+            ("propertyNames", J::Obj(_)) => {
+                matches!(bound, J::Obj(words) if words.len()==1 && text(get(bound,"type")).as_deref()==Some("string"))
+            }
+            ("additionalProperties", J::Obj(_)) => {
+                matches!(bound, J::Obj(words) if words.is_empty())
+            }
             ("items", J::Arr(items)) => items.iter().all(|item| fits(bound, item)),
             // A bound on another type is checked by `type`.
             (
@@ -454,19 +499,36 @@ pub(super) async fn answer(
     call: Call,
     scope: &str,
 ) -> Response<Body> {
+    match call.kind {
+        Kind::Batch(calls) => batch::answer(ctx, catalog, calls, scope).await,
+        Kind::RefusedBatch => batch::refused(),
+        Kind::Notice => notice(),
+        _ => json(&one_answer(ctx, catalog, call, scope).await),
+    }
+}
+fn notice() -> Response<Body> {
+    Response::builder()
+        .status(StatusCode::ACCEPTED)
+        .body(super::full(""))
+        .unwrap()
+}
+async fn one_answer(
+    ctx: &operations::Context,
+    catalog: &Catalog,
+    call: Call,
+    scope: &str,
+) -> String {
     let server = &DOOR[call.path];
     let result = match call.kind {
-        Kind::Notice => {
-            return Response::builder()
-                .status(StatusCode::ACCEPTED)
-                .body(super::full(""))
-                .unwrap()
+        Kind::Batch(_) | Kind::RefusedBatch | Kind::Notice => {
+            unreachable!("only individual requests have a reply")
         }
         Kind::Initialize(version) => format!(
             "{{\"protocolVersion\":{},{}}}",
             quote(&version),
             server.rest
         ),
+        Kind::MissingArguments(name) => Outcome::refuse(format!("MCP error -32602: Input validation error: Invalid arguments for tool {name}: Invalid input: expected object, received undefined")).result(),
         Kind::Ping => "{}".into(),
         Kind::List => format!("{{\"tools\":{}}}", server.tools),
         Kind::Tool { name, args } => run(ctx, catalog, &name, args, scope)
@@ -475,10 +537,10 @@ pub(super) async fn answer(
             .unwrap_or_else(|_| Outcome::refuse("The controller could not answer this tool."))
             .result(),
     };
-    json(&format!(
+    format!(
         "{{\"result\":{result},\"jsonrpc\":\"2.0\",\"id\":{}}}",
         call.id
-    ))
+    )
 }
 /// One tool, as the app's `write()` wraps it: a write tool refuses a read
 /// token before any work, in the app's words (`lib/mcp.ts` `scopeRefusal`).
@@ -492,7 +554,10 @@ async fn run(
     let write = scope == "write";
     let writes = catalog
         .mcp_tool(name)
-        .is_some_and(|(_, adapter)| adapter.mode == Mode::Write);
+        .ok_or(operations::OpError::Failed)?
+        .1
+        .mode
+        == Mode::Write;
     if writes && !write {
         return Ok(Outcome::refuse(format!(
             "{name} needs a write token; this token is read-only, so nothing was done."
@@ -560,6 +625,9 @@ pub(super) async fn compare(
 /// own allowances, `daily/inputs.rs`).
 const MOVES: &[(&str, &[(&str, f64)])] = &[
     ("alerts.recent", &[("agoSeconds", 60.0)]),
+    ("report.daily", &[]),
+    ("apply.preview", &[]),
+    ("site.get", &[]),
     (
         "jobs.status",
         &[
@@ -644,6 +712,10 @@ fn same(tool: &str, ours: &Outcome, theirs: &str, at: &mut Vec<String>) -> bool 
     let Some(b) = b.text.as_deref().and_then(reports::parse) else {
         return false;
     };
+    if tool == "report.daily" {
+        // A report carries untrusted diagnostics. Never log its member paths.
+        return digest::same_report(&a, &b);
+    }
     alike(&a, &b, "", None, keys, at);
     at.is_empty()
 }

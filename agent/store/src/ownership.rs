@@ -243,12 +243,40 @@ impl Store {
 
     /// Only verified observations can release a resource. Missing evidence
     /// leaves the attempt uncertain, including during a paused handoff.
+    /// Resolve an ambiguous publication only after reconstructing the
+    /// original request. This is allowed while paused, before handoff.
+    pub fn observe_matching(
+        &mut self,
+        f: Fence,
+        id: i64,
+        request: Request,
+        observed: Observation,
+    ) -> Result<()> {
+        self.observe_inner(f, id, Some(request), observed)
+    }
+
     pub fn observe(&mut self, f: Fence, id: i64, observed: Observation) -> Result<()> {
+        self.observe_inner(f, id, None, observed)
+    }
+
+    fn observe_inner(
+        &mut self,
+        f: Fence,
+        id: i64,
+        request: Option<Request>,
+        observed: Observation,
+    ) -> Result<()> {
         ensure!(f.family != apply::FAMILY, "use the Apply journal");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        if let Some(r) = request {
+            ensure!(tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM runs WHERE id=? AND principal=? AND operation=? AND target=? AND request_key=? AND intent=?)",
+                params![id,r.principal,r.operation,r.target,r.key,r.intent],
+                |row| row.get::<_,bool>(0))?, "publication request changed");
+        }
         let state = match observed {
             Observation::Applied => "applied",
             Observation::NotApplied => "cancelled",
@@ -257,7 +285,15 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+    /// A stopped deployment transfer checks before committing its remote
+    /// pause. The actual local pause repeats these checks atomically.
+    pub fn check_pause(&mut self, f: Fence) -> Result<()> {
+        self.pause_inner(f, false)
+    }
     pub fn pause(&mut self, f: Fence) -> Result<()> {
+        self.pause_inner(f, true)
+    }
+    fn pause_inner(&mut self, f: Fence, commit: bool) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -268,6 +304,31 @@ impl Store {
             ensure!(!tx.query_row(
              "SELECT EXISTS(SELECT 1 FROM runs WHERE family=? AND generation=? AND state='uncertain')",
              params![f.family,f.generation],|row|row.get::<_,bool>(0))?,"drain Apply before handoff");
+        }
+        if f.family == "deploy" && tx.table_exists(None, "apply_operations")? {
+            let applying: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM apply_operations WHERE state IN ('intent','started'))",
+                [],
+                |row| row.get(0),
+            )?;
+            ensure!(!applying, "drain Apply before deploy handoff");
+        }
+        if f.family == "deploy" && f.executor == Executor::Rust {
+            // Check inside the same immediate transaction as the pause.
+            // In particular a failed build can still have an unacknowledged dispatch.
+            let busy: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM deploy_dispatch)
+                 OR EXISTS(SELECT 1 FROM deploy_builds WHERE state NOT IN
+                    ('succeeded','failed','cancelled','superseded'))
+                 OR EXISTS(SELECT 1 FROM deploy_locks)
+                 OR EXISTS(SELECT 1 FROM deploy_requests WHERE outcome IS NULL)
+                 OR EXISTS(SELECT 1 FROM runs WHERE family='deploy' AND state IN ('uncertain','pending'))",
+                [], |r| r.get(0),
+            )?;
+            ensure!(!busy, "drain deploy before handoff");
+        }
+        if !commit {
+            return Ok(());
         }
         tx.execute(
             "UPDATE owners SET paused=1,checkpoint=NULL WHERE family=?",
@@ -326,6 +387,7 @@ impl Store {
 mod apply;
 pub mod enrollment;
 pub mod machines;
+pub mod mcp;
 pub mod routes;
 #[cfg(test)]
 mod tests;

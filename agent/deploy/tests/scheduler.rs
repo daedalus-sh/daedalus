@@ -7,9 +7,7 @@
 //! tips it queued, and the scheduler's memory of the dispatched build.
 //!
 //! Explained differences, left out of the comparison:
-//! - Node's tick also runs the reporter's own rounds (`reportTick`) and
-//!   settles new apps (`settleNewApps`). The Rust reporter runs on its own,
-//!   and `settle_new_apps` is owed (6.8.1).
+//! - The Rust reporter runs its own rounds (`reportTick`).
 //! - The log lines: Rust's host decides the wording and the once-an-hour rule.
 //! - `seenStatus` and `detectedSeen` hold each side's own key and hash.
 use daedalus_deploy::builds::{decode_build_status, serialize_build_request, BuildRequest};
@@ -41,6 +39,17 @@ struct World {
 }
 
 impl BuildHost for World {
+    fn setup_host(
+        &mut self,
+    ) -> Result<
+        &mut dyn daedalus_deploy::apps::SettleHost,
+        daedalus_deploy::scheduler::SetupUnavailable,
+    > {
+        self.calls.push(json!({ "settleNewApps": true }));
+        // Exercise the unavailable-input path on every queue shape. The
+        // complete setup adapter runs all recorded worlds in tests/apps.rs.
+        Err(daedalus_deploy::scheduler::SetupUnavailable)
+    }
     fn read_status(&mut self) -> HostStatus {
         let s = &self.w["status"];
         HostStatus {
@@ -186,7 +195,7 @@ fn one_turn_per_queue_state_equals_node() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|c| c.get("reportTick").is_none() && c.get("settleNewApps").is_none())
+            .filter(|c| c.get("reportTick").is_none())
             .filter(|c| {
                 ["update", "claim", "insert"]
                     .iter()

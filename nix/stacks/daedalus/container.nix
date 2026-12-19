@@ -17,6 +17,7 @@ let
     workspaceIconsDir
     boardsDir
     hooksHost
+    legacyHook
     haveGithubApp
     githubRenderDir
     githubTokenDir
@@ -127,7 +128,7 @@ in
             # The GitHub App's webhook name: Vite refuses any Host it was not
             # told about (vite.config.ts allowedHosts), so the cfweb router
             # (daedalus-github.nix) would reach a server that refuses it.
-            APP_EXTRA_HOSTS = hooksHost;
+            APP_EXTRA_HOSTS = if legacyHook then hooksHost else "";
             # The token minter's installation.json and the webhook secret's
             # dir; mounted only once the App exists, and read as "no App yet"
             # until then.
@@ -214,10 +215,10 @@ in
       ]
       # The GitHub App's read-only mounts, only once the App exists: a bind
       # of a missing source fails the whole container start.
+      ++ lib.optional haveGithubApp "${runnerJitDir}:/runner-jit:ro"
+      # The old process loses the HMAC mount before either handoff.
+      ++ lib.optional (haveGithubApp && legacyHook) "${githubRenderDir}:/github:ro"
       ++ lib.optionals haveGithubApp [
-        "${runnerJitDir}:/runner-jit:ro"
-        # The webhook secret alone (daedalus-github-render), never the key.
-        "${githubRenderDir}:/github:ro"
         # installation.json, from daedalus-github-token.
         "${githubTokenDir}:/github-token:ro"
         # The box builds' logs (build-agent.nix): root-written, redacted.

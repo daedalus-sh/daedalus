@@ -146,6 +146,7 @@ async fn subgen_answered(base: String) -> bool {
             .get(&url)
             .call()
             .ok()
+            .filter(|r| (200..300).contains(&r.status()))
             .and_then(|r| r.into_json::<Value>().ok())
             .is_some_and(|v| !v.is_null())
     })
@@ -232,7 +233,7 @@ async fn inputs(
 struct Http {
     base: String,
     key: String,
-    agent: ureq::Agent,
+    timeout: Duration,
 }
 
 impl Http {
@@ -254,33 +255,12 @@ impl Http {
         Some(Self {
             base: base.trim_end_matches('/').to_owned(),
             key,
-            agent: ureq::AgentBuilder::new()
-                .timeout(TIMEOUT)
-                .redirects(0)
-                .build(),
+            timeout: TIMEOUT,
         })
     }
-
-    fn call(&self, path: &str, body: Option<&Value>) -> Result<Value, String> {
-        let url = format!("{}{path}", self.base);
-        let request = match body {
-            Some(_) => self.agent.post(&url),
-            None => self.agent.get(&url),
-        }
-        .set("Authorization", &format!("Bearer {}", self.key));
-        let answer = match body {
-            Some(b) => request.send_json(b),
-            None => request.call(),
-        };
-        match answer {
-            Ok(r) => Ok(r.into_json::<Value>().unwrap_or(Value::Null)),
-            Err(ureq::Error::Status(status, _)) => {
-                Err(format!("{path}: gateway returned {status}"))
-            }
-            Err(e) => Err(format!("{path}: {}", e.kind())),
-        }
-    }
 }
+
+mod http;
 
 impl Gateway for Http {
     fn info(&mut self) -> Result<Vec<Row>, String> {

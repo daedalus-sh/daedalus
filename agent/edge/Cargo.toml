@@ -12,7 +12,7 @@ publish = false
 daedalus-edge-protocol = { path = "../edge-protocol" }
 tokio = { version = "1", features = ["rt", "net", "io-util", "time", "sync", "macros"] }
 daedalus-queries = { path = "../queries" }
-hyper = { version = "1", features = ["client", "http1"] }
+hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 serde_json = {version="1",features=["raw_value"]}

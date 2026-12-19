@@ -86,15 +86,22 @@ pub(in super::super) fn offbox_site_entry(_: &Context, input: Value) -> Boxed<'_
     })
 }
 
+/// MCP returns both site and detail, including a known site without detail.
+pub(in super::super) async fn mcp_site(id: String) -> Reply {
+    blocking(move || Ok(ordered(&lookup(&id)?))).await
+}
+fn lookup(id: &str) -> Result<Option<offbox::Found>, OpError> {
+    let site = cached().sites.into_iter().find(|site| site.id == id);
+    offbox::detail_for(&mut Reader::new(), site).map_err(|_| OpError::Failed)
+}
+
 /// `offbox.get` (`fetchOffboxDetail`): the site's platform asked afresh;
 /// null when no platform lists it or answers for it.
 pub(in super::super) fn offbox_get_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         let id = site_id(&input)?;
         blocking(move || {
-            let site = cached().sites.into_iter().find(|site| site.id == id);
-            let found =
-                offbox::detail_for(&mut Reader::new(), site).map_err(|_| OpError::Failed)?;
+            let found = lookup(&id)?;
             Ok(found
                 .and_then(|f| f.detail)
                 .map_or(OJson::Null, |d| ordered(&d)))

@@ -389,3 +389,12 @@ mod manual_tests {
         assert!(manual_binding(&all, "nodejs/node", None).is_err());
     }
 }
+
+#[test]
+fn controller_container_names_match_the_reviewed_feed_catalog() {
+    let bindings = curated().unwrap();
+    assert_eq!(
+        daedalus_queries::release::curated_containers(),
+        bindings.keys().map(String::as_str).collect::<Vec<_>>()
+    );
+}

@@ -184,6 +184,19 @@ impl Store {
         base: &str,
         actor: &str,
     ) -> Result<()> {
+        self.apply_op_intent_with_registry(id, digest, base, actor, None)
+    }
+
+    /// Pin the deploy owner and the Apply operation in one write transaction.
+    /// Deployment pause and app edits take the same SQLite write lock.
+    pub fn apply_op_intent_with_registry(
+        &mut self,
+        id: &str,
+        digest: &[u8; 32],
+        base: &str,
+        actor: &str,
+        registry: Option<crate::ownership::Fence>,
+    ) -> Result<()> {
         ensure!(hex16(id), "an operation id is sixteen lowercase hex");
         ensure!(
             !actor.is_empty() && actor.len() <= 200 && !actor.chars().any(char::is_control),
@@ -194,6 +207,14 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         schema(&tx)?;
+        if let Some(f) = registry {
+            ensure!(
+                f.family == "deploy" && f.executor == crate::ownership::Executor::Rust,
+                "wrong registry owner"
+            );
+            crate::ownership::require(&tx, f, false)?;
+            ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM runs WHERE state IN ('pending','uncertain') AND (family='site.apply' OR target='site/apps.json'))",[],|r|r.get::<_,bool>(0))?,"registry publication in progress");
+        }
         ensure!(
             !tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM apply_operations WHERE state IN('intent','started'))",
@@ -332,6 +353,59 @@ mod tests {
         ] {
             assert!(s.apply_op_intent(id, &[0; 32], "base", actor).is_err());
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn registry_and_apply_intent_are_fenced_together() {
+        use crate::ownership::{Executor, Fence};
+        let (dir, mut s) = store("registry");
+        let f = Fence {
+            family: "deploy",
+            epoch: "e",
+            executor: Executor::Legacy,
+            generation: 1,
+        };
+        s.enroll_family(f).unwrap();
+        s.pause(f).unwrap();
+        let f = s.transfer(f, Executor::Rust, &[5; 32], &[5; 32]).unwrap();
+        s.resume(f, &[5; 32]).unwrap();
+        for wrong in [
+            Fence { generation: 1, ..f },
+            Fence {
+                epoch: "stale",
+                ..f
+            },
+            Fence {
+                executor: Executor::Legacy,
+                ..f
+            },
+        ] {
+            assert!(s
+                .apply_op_intent_with_registry(A, &[1; 32], "base", "op", Some(wrong))
+                .is_err());
+        }
+        s.apply_op_intent_with_registry(A, &[1; 32], "base", "op", Some(f))
+            .unwrap();
+        s.apply_op_settle(A, State::NotApplied, None).unwrap();
+        // Transfer installs the deploy ledger before resuming Rust. This
+        // store-only fixture has no deploy crate. Model the columns its
+        // drain check reads and verify a pending dispatch prevents pause.
+        assert!(s.pause(f).is_err());
+        s.0.execute_batch(
+            "CREATE TABLE deploy_dispatch(id TEXT);
+             CREATE TABLE deploy_builds(state TEXT);
+             CREATE TABLE deploy_locks(name TEXT);
+             CREATE TABLE deploy_requests(outcome TEXT);
+             INSERT INTO deploy_dispatch VALUES ('pending');",
+        )
+        .unwrap();
+        assert!(s.pause(f).is_err());
+        s.0.execute("DELETE FROM deploy_dispatch", []).unwrap();
+        s.pause(f).unwrap();
+        assert!(s
+            .apply_op_intent_with_registry(B, &[1; 32], "base", "op", Some(f))
+            .is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

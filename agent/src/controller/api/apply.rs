@@ -35,6 +35,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::*;
+mod discard;
+mod github;
+pub(super) mod publication;
 
 /// The helper's verb that writes, commits and rebuilds (host/apply.sh).
 pub const APPLY_VERB: &str = "apply";
@@ -101,7 +104,7 @@ fn unavailable(m: impl Into<String>) -> ApiError {
 
 /// One GET on the app's socket: HTTP/1.0, so the answer ends with the
 /// connection; never chunked, never larger than `INPUTS_MAX`.
-fn fetch() -> Result<Fetched, ApiError> {
+fn request(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
     let socket = std::env::var_os("DAEDALUS_WEB_LEGACY")
         .ok_or_else(|| unavailable("the controller is not told where the app is"))?;
     let mut s = std::os::unix::net::UnixStream::connect(&socket)
@@ -114,13 +117,8 @@ fn fetch() -> Result<Fetched, ApiError> {
     s.set_read_timeout(Some(INPUTS_WAIT))
         .and_then(|()| s.set_write_timeout(Some(INPUTS_WAIT)))
         .map_err(|e| unavailable(format!("the app's socket ({})", e.kind())))?;
-    s.write_all(
-        format!(
-            "GET {INPUTS_PATH} HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n"
-        )
-        .as_bytes(),
-    )
-    .map_err(|e| unavailable(format!("asking the app ({})", e.kind())))?;
+    s.write_all(bytes)
+        .map_err(|e| unavailable(format!("asking the app ({})", e.kind())))?;
     let mut raw = Vec::new();
     s.take(INPUTS_MAX as u64 + 1)
         .read_to_end(&mut raw)
@@ -129,11 +127,19 @@ fn fetch() -> Result<Fetched, ApiError> {
         return Err(unavailable("the app's inputs are too large"));
     }
     let body = body(&raw).ok_or_else(|| unavailable("the app did not answer its inputs"))?;
-    let fetched: Fetched =
+    Ok(body.to_vec())
+}
+fn fetch() -> Result<Fetched, ApiError> {
+    let data = request(
+        format!(
+            "GET {INPUTS_PATH} HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n"
+        )
+        .as_bytes(),
+    )?;
+    let body = data.as_slice();
+    let mut fetched: Fetched =
         serde_json::from_slice(body).map_err(|_| unavailable("the app's inputs do not decode"))?;
-    if fetched.version != 1 {
-        return Err(unavailable("the app's inputs are another version"));
-    }
+    publication::project(&mut fetched)?;
     Ok(fetched)
 }
 
@@ -397,6 +403,24 @@ fn change(c: preview::Change) -> wire::ApplyChange {
     }
 }
 
+// The preview is advisory. Compare the actual plan again while holding
+// the publication lock and refuse changed registry bytes or extra work.
+struct Setup<'a> {
+    names: &'a [String],
+    registry: &'a [u8],
+}
+impl Setup<'_> {
+    fn allows(&self, registry: &str, changes: &[preview::Change]) -> bool {
+        !changes.is_empty()
+            && self.registry == registry.as_bytes()
+            && changes.len() == self.names.len()
+            && self.names.iter().all(|name| {
+                changes
+                    .iter()
+                    .any(|c| c.name == *name && c.fields == [daedalus_deploy::apps::SET_UP])
+            })
+    }
+}
 impl Api {
     fn site_dir(&self) -> Result<&Path, ApiError> {
         self.site
@@ -439,8 +463,18 @@ impl Api {
         let Some(id) = status.id.as_deref() else {
             return false;
         };
+        self.publication_ended(APPLY_VERB, id)
+    }
+
+    /// A lost status write must mean the same thing to the page, Retry and
+    /// the blocking scheduler. Unknown stays running. This read never clears
+    /// the durable publication claim, even for a unit that has stopped.
+    pub(crate) fn publication_ended(&self, verb: &str, id: &str) -> bool {
+        if !matches!(verb, APPLY_VERB | "register") {
+            return false;
+        }
         if let Some(f) = self.runs.follow(id, u64::MAX) {
-            return f.summary.outcome.is_some();
+            return f.summary.verb == verb && f.summary.outcome.is_some();
         }
         let Ok(s) = self.root_run(wire::RootRun {
             verb: "status".into(),
@@ -451,7 +485,7 @@ impl Api {
             return false;
         };
         s.verbs.unwrap_or_default().iter().any(|v| {
-            v.verb == APPLY_VERB && matches!(v.active_state.as_deref(), Some("inactive" | "failed"))
+            v.verb == verb && matches!(v.active_state.as_deref(), Some("inactive" | "failed"))
         })
     }
 
@@ -492,9 +526,55 @@ impl Api {
         })
     }
 
+    /// site.get shows the running document. The desired document contributes
+    /// only two digests for the "current" column, never its private draft.
+    pub(crate) fn mcp_site_snapshot(&self) -> Result<(Value, bool, String, String), ApiError> {
+        self.has(Capability::SiteDraft)?;
+        self.has(Capability::ApplyRunner)?;
+        let f = fetch()?;
+        let read = read_site(self.site_dir()?, self.modules_writer)?;
+        let (draft, _) = draft(&open_store()?)?;
+        let base = read.committed.as_ref().unwrap_or(&f.site);
+        let invalid = || unavailable("the site document cannot be rendered");
+        let mut desired = executor::desired(base, draft.as_ref()).ok_or_else(invalid)?;
+        let readme = render::readme(&desired).ok_or_else(invalid)?;
+        if self.modules_writer {
+            desired
+                .as_object_mut()
+                .ok_or_else(invalid)?
+                .remove("modules");
+        }
+        let site = render::site(&desired).ok_or_else(invalid)?;
+        Ok((f.site, f.commit, sha256_hex(&site), sha256_hex(&readme)))
+    }
+
     /// `apply.run`: reconcile the last operation, plan, write the intent,
     /// start the helper's `apply`.
     pub(super) fn apply_run(&self, p: wire::ApplyRun) -> Result<wire::ApplyRan, ApiError> {
+        self.apply_run_inner(p, None)
+    }
+    pub(crate) fn setup_preview(&self) -> Result<wire::ApplyPreviewed, ApiError> {
+        self.has(Capability::SiteDraft)?;
+        self.apply_preview()
+    }
+    pub(crate) fn setup_apply(
+        &self,
+        names: &[String],
+        registry: &[u8],
+    ) -> Result<wire::ApplyRan, ApiError> {
+        self.has(Capability::ApplyRunner)?;
+        self.apply_run_inner(
+            wire::ApplyRun {
+                actor: "daedalus".into(),
+            },
+            Some(Setup { names, registry }),
+        )
+    }
+    fn apply_run_inner(
+        &self,
+        p: wire::ApplyRun,
+        setup: Option<Setup<'_>>,
+    ) -> Result<wire::ApplyRan, ApiError> {
         use wire::ApplyRunOutcome as O;
         if p.actor.is_empty() || p.actor.len() > 200 || p.actor.chars().any(char::is_control) {
             return Err(ApiError::new(
@@ -509,6 +589,8 @@ impl Api {
             changed: vec![],
             reason,
         };
+        let owner = publication::Owner::configured()?;
+        let _guard = owner.as_ref().map(|_| publication::lock()).transpose()?;
         let mut store = open_store()?;
         let g = self.gather(&store)?;
         if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
@@ -540,21 +622,41 @@ impl Api {
                 ))
             }
         };
+        if let Some(setup) = setup {
+            if owner.as_ref().and_then(publication::Owner::fence).is_none()
+                || !setup.allows(&g.fetched.registry, &planned.changed)
+            {
+                return Ok(refused(
+                    O::Unavailable,
+                    "setup changed while planning".into(),
+                ));
+            }
+        }
         let operation = crate::util::mint_id();
         let payload = executor::payload(&planned, &binding, &operation)
             .ok_or_else(|| ApiError::new(ErrorCode::Internal, "the Apply's payload"))?;
         let base = serde_json::to_string(&g.read.base)
             .map_err(|_| ApiError::new(ErrorCode::Internal, "the base"))?;
-        store
-            .apply_op_intent(&operation, &planned.digest, &base, &p.actor)
-            .map_err(|e| unavailable(format!("the operation was not recorded: {e}")))?;
+        let lease = publication::Lease::planned(
+            owner,
+            &operation,
+            &mut store,
+            &planned.digest,
+            &base,
+            &p.actor,
+            &g.fetched,
+        )?;
         tracing::info!(operation = %operation, "apply: asking the helper");
-        let started = self.root_run(wire::RootRun {
-            verb: APPLY_VERB.into(),
-            selectors: Default::default(),
-            payload: Some(payload),
-            detach: Some(true),
-        });
+        let started = self.root_run_as(
+            wire::RootRun {
+                verb: APPLY_VERB.into(),
+                selectors: Default::default(),
+                payload: Some(payload),
+                detach: Some(true),
+            },
+            None,
+            lease,
+        );
         let changed: Vec<_> = planned.changed.into_iter().map(change).collect();
         match started {
             Ok(r) if r.outcome.is_none() => {
@@ -605,8 +707,16 @@ impl Api {
         let settle = |store: &mut Store, state, commit: Option<&str>| {
             store
                 .apply_op_settle(&op.id, state, commit)
-                .map_err(|e| unavailable(format!("the operation was not settled: {e}")))
+                .map_err(|e| unavailable(format!("the operation was not settled: {e}")))?;
+            publication::finish(&op.id)
         };
+        // An intent can survive a lost start reply. Do not treat a stale or
+        // absent status file as proof that the detached root unit has ended.
+        if publication::Owner::configured()?.is_some() && !self.apply_idle() {
+            return Ok(Some(
+                "the Apply helper is running or cannot be verified".into(),
+            ));
+        }
         let ours = status.operation.as_deref() == Some(op.id.as_str());
         if ours {
             match status.state.as_str() {
@@ -705,6 +815,28 @@ fn written_at() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_approval_does_not_cover_a_new_plan() {
+        let names = vec!["demo".into()];
+        let setup = Setup {
+            names: &names,
+            registry: b"approved",
+        };
+        let change = |name: &str, field: &str| preview::Change {
+            name: name.into(),
+            fields: vec![field.into()],
+        };
+        assert!(setup.allows("approved", &[change("demo", "set up")]));
+        assert!(!setup.allows("other", &[change("demo", "set up")]));
+        assert!(!setup.allows("approved", &[change("other", "set up")]));
+        assert!(!setup.allows("approved", &[change("demo", "config")]));
+        assert!(!setup.allows(
+            "approved",
+            &[change("demo", "set up"), change("site", "config")]
+        ));
+        assert!(!setup.allows("approved", &[]));
+    }
 
     #[test]
     fn the_body_is_a_whole_200() {
