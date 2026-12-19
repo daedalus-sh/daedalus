@@ -107,10 +107,12 @@ pub struct ReturnPlan {
     spent: Vec<(i32, String)>,
 }
 
+#[cfg(target_os = "linux")]
 pub(in crate::ownership) fn compared(db: &Connection, hash: &[u8; 32]) -> Result<bool> {
     Ok(&checkpoint(db)? == hash)
 }
 
+#[cfg(target_os = "linux")]
 pub(in crate::ownership) fn reconcile(db: &Connection, mut s: Snapshot) -> Result<ReturnPlan> {
     let mut plan = ReturnPlan {
         remove_tokens: vec![],
@@ -171,6 +173,7 @@ pub(in crate::ownership) fn reconcile(db: &Connection, mut s: Snapshot) -> Resul
     ensure!(compared(db, &s.checkpoint()?)?, "legacy source drift");
     Ok(plan)
 }
+#[cfg(target_os = "linux")]
 fn withdrawn(db: &Connection, id: &str) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM enrollment_legacy_links WHERE id=? AND withdrawn=1)",
