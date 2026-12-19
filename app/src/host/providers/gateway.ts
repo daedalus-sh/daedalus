@@ -43,6 +43,8 @@ const routeDecoder = obj({
 
 const infoDecoder = obj({ data: arrayOf(routeDecoder) })
 
+const UNANSWERED = 'the gateway did not answer /model/info'
+
 function hostOf(base: string | null): string | null {
   if (base === null) return null
   try {
@@ -59,15 +61,19 @@ export type GatewayRoutes = {
   error: string | null
 }
 
-/** Every route the gateway serves; empty with `configured: false` on a box without one. */
-export async function gatewayRoutes(ctx: Ctx): Promise<GatewayRoutes> {
+/**
+ * Every route the gateway serves; empty with `configured: false` on a box without one.
+ * `asked` false (the controller reads `/model/info` for this tab, `ai.gateway.routes` or
+ * `ai.providers.routing`): what an unanswered read gives, without the read.
+ */
+export async function gatewayRoutes(ctx: Ctx, asked = true): Promise<GatewayRoutes> {
   const g = ctx.gateway
   if (g === null) return { configured: false, routes: [], error: null }
+  if (!asked) return { configured: true, routes: [], error: UNANSWERED }
   const body = await ctx.http.getJson<unknown>(`${g.baseUrl}/model/info`, {
     headers: { Authorization: `Bearer ${g.apiKey}` },
   })
-  if (body === null)
-    return { configured: true, routes: [], error: 'the gateway did not answer /model/info' }
+  if (body === null) return { configured: true, routes: [], error: UNANSWERED }
   try {
     const doc = decode(infoDecoder, body)
     return {

@@ -72,9 +72,13 @@ pub(super) enum Provider {
     Doh,
     Python,
     Riot,
+    /// Mojang's session server: a roster account's name and skin.
+    Session,
+    /// crafthead: a roster account's face.
+    Crafthead,
 }
 impl Provider {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 18] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -91,6 +95,8 @@ impl Provider {
         Self::Doh,
         Self::Python,
         Self::Riot,
+        Self::Session,
+        Self::Crafthead,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -117,6 +123,8 @@ impl Provider {
             Self::Python => &["www.python.org"],
             // Data Dragon: the item list the League pages price items with.
             Self::Riot => &["ddragon.leagueoflegends.com"],
+            Self::Session => &["sessionserver.mojang.com"],
+            Self::Crafthead => &["crafthead.net"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -141,6 +149,10 @@ impl Provider {
             Self::Garage | Self::Raw => 60,
             // The version list every six hours and one item list per patch.
             Self::Riot => 30,
+            // One read per roster account every six hours (`profileOf`); a
+            // cold roster is one each, and the session server rations reads
+            // per address.
+            Self::Session | Self::Crafthead => 120,
         }
     }
     fn of(url: &str) -> Option<Self> {
@@ -202,6 +214,9 @@ pub(super) enum Method {
     Head,
     /// `Range: bytes=0-(n-1)`; at most `n` bytes of the body are kept.
     Prefix(usize),
+    /// A plain GET; at most `n` bytes of the body are kept (a face from
+    /// crafthead, whose type is read from `content-type`).
+    Get(usize),
 }
 pub(super) struct Raw {
     pub(super) status: u16,
@@ -210,11 +225,12 @@ pub(super) struct Raw {
     pub(super) body: Vec<u8>,
 }
 /// The headers a raw reply keeps.
-const KEPT: [&str; 4] = [
+const KEPT: [&str; 5] = [
     "location",
     "last-modified",
     "content-length",
     "content-range",
+    "content-type",
 ];
 pub(super) struct Fetched {
     pub(super) body: Vec<u8>,
@@ -244,6 +260,7 @@ impl Net for Https {
             Method::Prefix(n) => client
                 .get(url)
                 .set("Range", &format!("bytes=0-{}", n.saturating_sub(1))),
+            Method::Get(_) => client.get(url),
         }
         .set("User-Agent", "daedalus-release-reader");
         let response = match request.call() {
@@ -256,7 +273,7 @@ impl Net for Https {
             .collect();
         let status = response.status();
         let mut body = Vec::new();
-        if let Method::Prefix(n) = method {
+        if let Method::Prefix(n) | Method::Get(n) = method {
             response
                 .into_reader()
                 .take(n as u64)

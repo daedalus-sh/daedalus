@@ -14,6 +14,8 @@
 //! - `apple`: `macosReleases(osVersion, target)` and `iosReleases(os,
 //!   osVersion, model)`: Apple's security table and pages, its version feed
 //!   (over Apple's pinned root) and its developer release notes.
+//! - `profiles`: `profileOf(uuid)` for each Minecraft roster account, Mojang's
+//!   session server and crafthead (`profiles.rs`).
 //!
 //! Every request goes through `Live::fetch`: fixed hosts, https only, no
 //! redirect, the body bounded, the provider's hourly allowance, and one
@@ -23,10 +25,10 @@ use super::{swr::Swr, Live, STALE};
 use crate::feed::catalogues;
 use crate::feed::{
     apple::{self, releases},
-    board, browser, games, installers, postgres,
+    board, browser, games, installers, postgres, profiles,
 };
 use chrono::{DateTime, FixedOffset, Utc};
-use daedalus_queries::release::wire::{InstallerQuery, VendorQuery};
+use daedalus_queries::release::wire::{InstallerQuery, VendorQuery, PROFILES};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -74,6 +76,11 @@ const LEAGUE_LISTS: usize = 8;
 const AOE_KEEP: u64 = 24 * 60 * 60;
 const AOE_RETRY: u64 = 60;
 const AOE_DEADLINE: Duration = Duration::from_secs(25);
+/// `profileOf`: six hours, a failed read not tried again for five minutes.
+const PROFILE_RETRY: u64 = 5 * 60;
+/// `faceOf`'s own timeout; the session read shares the answer's deadline.
+const FACE_DEADLINE: Duration = Duration::from_secs(4);
+const PROFILE_DEADLINE: Duration = Duration::from_secs(10);
 
 /// What Data Dragon gave: the version list and when, each patch and
 /// language's catalogue (the answer whole: version, totals, items), and when
@@ -100,6 +107,7 @@ pub(super) struct Caches {
     apple_feed: Swr<Vec<u8>>,
     apple_notes: Swr<(String, Value)>,
     apple_security: Swr<(Option<usize>, Option<String>)>,
+    profiles: Swr<Value>,
     league: std::sync::Mutex<League>,
     aoe: std::sync::Mutex<Option<(u64, bool, Value)>>,
 }
@@ -118,6 +126,7 @@ impl Caches {
             apple_feed: Swr::new(SIX_HOURS, PG_RETRY, STALE, 1),
             apple_notes: Swr::new(SIX_HOURS, PG_RETRY, STALE, 64),
             apple_security: Swr::new(SIX_HOURS, PG_RETRY, STALE, 128),
+            profiles: Swr::new(SIX_HOURS, PROFILE_RETRY, STALE, 64),
             league: Default::default(),
             aoe: Default::default(),
         }
@@ -180,6 +189,7 @@ impl Live {
             VendorQuery::League { patch, locale } => self.league(patch.as_deref(), locale),
             VendorQuery::Aoe => self.aoe(),
             VendorQuery::Lemonade { installed } => self.lemonade(installed.as_deref()),
+            VendorQuery::Profiles { uuids } => self.profiles(uuids),
         };
         value.ok_or(())
     }
@@ -196,6 +206,59 @@ impl Live {
             None => super::gap::unanswered(&source, &source.repo, installed),
         };
         serde_json::to_value(gap).ok()
+    }
+
+    /// `profileOf(uuid)` for each account, in order: the session server and
+    /// crafthead side by side, an account to a thread, each kept six hours
+    /// and a profile that neither answered not asked again for five
+    /// minutes (Node's `swrCache`, which keeps no `null`).
+    fn profiles(&self, uuids: &[String]) -> Option<Value> {
+        let bare: Vec<String> = uuids
+            .iter()
+            .map(|u| profiles::bare(u))
+            .collect::<Option<_>>()
+            .filter(|b: &Vec<String>| b.len() <= PROFILES)?;
+        let deadline = Instant::now() + PROFILE_DEADLINE;
+        let found: Vec<Value> = std::thread::scope(|s| {
+            let handles: Vec<_> = bare
+                .iter()
+                .map(|b| s.spawn(move || self.profile(b, deadline)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().ok().flatten().unwrap_or(Value::Null))
+                .collect()
+        });
+        Some(json!({ "profiles": found }))
+    }
+
+    /// One account's profile, through the cache.
+    fn profile(&self, bare: &str, deadline: Instant) -> Option<Value> {
+        let value = self.vendors.profiles.get(bare, &self.now, || {
+            let face = || {
+                let url = format!("{}{bare}/32", profiles::FACE);
+                let until = deadline.min(Instant::now() + FACE_DEADLINE);
+                match self.raw(super::Method::Get(profiles::FACE_MAX + 1), &url, until) {
+                    Ok(r) => profiles::face(
+                        r.status,
+                        r.headers.get("content-type").map(String::as_str),
+                        &r.body,
+                    ),
+                    Err(_) => Value::Null,
+                }
+            };
+            let session = || {
+                let url = format!("{}{bare}", profiles::SESSION);
+                profiles::session(self.body(&url, deadline).as_deref())
+            };
+            let (head, session) = std::thread::scope(|s| {
+                let head = s.spawn(face);
+                let session = session();
+                (head.join().unwrap_or(Value::Null), session)
+            });
+            Ok(profiles::profile(session, head))
+        });
+        value.ok().flatten().map(|v| (*v).clone())
     }
 
     /// `resolvePublic(name)`. A name that is not a plain hostname is not

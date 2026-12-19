@@ -28,6 +28,7 @@ pub mod live;
 mod nixos;
 mod notes;
 mod postgres;
+mod profiles;
 mod public;
 mod update;
 use catalog::{source, valid_repo, Kind, Source, GARAGE, PYTHON};

@@ -2,8 +2,9 @@
 # modules (waves 6.1.4 and 6.1.5: Pantry, Record, Photos, Files, Tools,
 # MeTube, Jellyfin, Calibre, Open WebUI, Seerr, n8n, Home Assistant, the
 # VPN group, the gateway's ledger, Sonarr, Radarr, Prowlarr, and the
-# registries' catalog and package counts), read from each service's own API, by
-# the registered paths of agent/queries/src/service/registry.rs, and
+# registries' catalog and package counts; 6.1.2: the gateway's routing table
+# and Subgen's status), read from each service's own API, by the registered
+# paths of agent/queries/src/service/registry.rs, and
 # projected in the reader (agent/queries/src/service/reader.rs).
 #
 # Its own container and uid, apart from the services reader: what it holds
@@ -135,6 +136,22 @@ let
       module = "litellm";
       gatewayKey = "daedalus-gateway";
     };
+    # The routing table, `/model/info`, with a key of its own (`client`):
+    # LiteLLM lists a key the models it may call, so this one names every
+    # model (`all-proxy-models`), and its `allowedRoutes` lets it call
+    # `/model/info` alone, whatever the models say: no completion, no ledger,
+    # no key list. It holds no role, so it sees what any key would, nothing
+    # an admin's view adds.
+    litellm-routes = {
+      module = "litellm";
+      app = "litellm";
+      gatewayKey = "daedalus-gateway-routes";
+      client = {
+        role = null;
+        models = [ "all-proxy-models" ];
+        allowedRoutes = [ "/model/info" ];
+      };
+    };
     litellm-hermes = {
       module = "litellm";
       app = "litellm";
@@ -180,8 +197,14 @@ let
       exit = false;
       app = name;
       gatewayKey = null;
+      # The gateway client its `gatewayKey` declares: read-only, no model.
+      client = readOnlyClient;
     }
     // serviceTable.${name};
+  readOnlyClient = {
+    role = "proxy_admin_viewer";
+    models = [ "no-default-models" ];
+  };
   # Each input: its tag, the service it reads, and the modules besides the
   # service's own that it is a tab of (`modules`).
   reads = {
@@ -254,6 +277,17 @@ let
     "ai.gateway.ledger" = {
       tag = "GATEWAY_LEDGER";
       service = "litellm";
+    };
+    # AI › Gateway's and AI › Providers' routing table, `/model/info`; the
+    # Providers read asks Subgen's `/status` too, for the box's row.
+    "ai.gateway.routes" = {
+      tag = "GATEWAY_ROUTES";
+      service = "litellm-routes";
+    };
+    "ai.providers.routing" = {
+      tag = "PROVIDERS_ROUTING";
+      service = "litellm-routes";
+      also = [ "subgen" ];
     };
     "ai.hermes-agent.gateway" = {
       tag = "HERMES_GATEWAY";
@@ -712,21 +746,16 @@ in
             )
           )
         );
-        # The gateway's keys, one per input that reads it: read-only.
+        # The gateway's keys, one per service that reads it: each its
+        # service's `client`, read-only.
         fleet.services.gatewayClients = lib.listToAttrs (
           map (name: {
             name = (svc name).gatewayKey;
-            value = {
-              role = "proxy_admin_viewer";
-              models = [ "no-default-models" ];
-            };
+            value = (svc name).client;
           }) gatewayKeyed
           ++ map (key: {
             name = key;
-            value = {
-              role = "proxy_admin_viewer";
-              models = [ "no-default-models" ];
-            };
+            value = readOnlyClient;
           }) dGatewayKeys
         );
         virtualisation.oci-containers.containers.daedalus-modules = mkRootlessContainer {

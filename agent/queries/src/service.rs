@@ -14,6 +14,7 @@ mod projection;
 pub mod reader;
 pub mod registries;
 pub mod registry;
+pub mod routes;
 pub mod seerr;
 pub mod wanted;
 use serde::{Deserialize, Serialize};

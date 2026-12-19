@@ -12,7 +12,8 @@
 //! read the box's day from them. Nothing else crosses: no path, no host, no
 //! argument.
 use super::{
-    ai, downloads, gateway, home, indexer, library, open_webui, pantry, registries, seerr, wanted,
+    ai, downloads, gateway, home, indexer, library, open_webui, pantry, registries, routes, seerr,
+    wanted,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,6 +53,9 @@ pub enum Service {
     /// The AI gateway again, with the Hermes Agent tab's own read-only key:
     /// one binding per key, as each tab has its own.
     LitellmHermes,
+    /// The AI gateway again, with the routing table's own key: it may call
+    /// `/model/info` alone (its key's `allowed_routes`), and lists every route.
+    LitellmRoutes,
     /// zot, the box's image registry: its catalog is anonymous.
     Registry,
     /// The npm mirror: its cached-packages stats are anonymous.
@@ -87,7 +91,7 @@ pub enum Auth {
 /// The one write a read makes: qBittorrent's login, which answers a cookie.
 pub const SESSION_LOGIN: &str = "/api/v2/auth/login";
 
-pub const SERVICES: [Service; 24] = [
+pub const SERVICES: [Service; 25] = [
     Service::Grocy,
     Service::StirlingPdf,
     Service::Metube,
@@ -107,6 +111,7 @@ pub const SERVICES: [Service; 24] = [
     Service::Qbittorrent,
     Service::Litellm,
     Service::LitellmHermes,
+    Service::LitellmRoutes,
     Service::Registry,
     Service::Verdaccio,
     Service::Sonarr,
@@ -136,6 +141,7 @@ impl Service {
             Self::Qbittorrent => "qbittorrent",
             Self::Litellm => "litellm",
             Self::LitellmHermes => "litellm-hermes",
+            Self::LitellmRoutes => "litellm-routes",
             Self::Registry => "registry",
             Self::Verdaccio => "verdaccio",
             Self::Sonarr => "sonarr",
@@ -157,9 +163,11 @@ impl Service {
             | Self::Radarr
             | Self::Prowlarr => Auth::Header("x-api-key"),
             Self::N8n => Auth::Header("x-n8n-api-key"),
-            Self::OpenWebui | Self::HomeAssistant | Self::Litellm | Self::LitellmHermes => {
-                Auth::Bearer
-            }
+            Self::OpenWebui
+            | Self::HomeAssistant
+            | Self::Litellm
+            | Self::LitellmHermes
+            | Self::LitellmRoutes => Auth::Bearer,
             Self::CalibreWeb => Auth::Basic,
             Self::Jellyfin => Auth::MediaBrowser,
             Self::Nextcloud => Auth::NextcloudToken,
@@ -250,9 +258,15 @@ pub enum Read {
     Radarr,
     /// Media › Indexer: Prowlarr (`media/data/indexer.ts`, loadProwlarr).
     Indexer,
+    /// AI › Gateway and AI › Providers: the gateway's routing table
+    /// (`host/providers/gateway.ts`, gatewayRoutes).
+    Routes,
+    /// AI › Providers: whether this box's subgen answers
+    /// (`host/providers/read.ts`, readSubgen).
+    Subgen,
 }
 
-pub const READS: [Read; 23] = [
+pub const READS: [Read; 25] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -276,6 +290,8 @@ pub const READS: [Read; 23] = [
     Read::Sonarr,
     Read::Radarr,
     Read::Indexer,
+    Read::Routes,
+    Read::Subgen,
 ];
 
 const GROCY: &str = "health.pantry.grocy.v1";
@@ -389,6 +405,10 @@ const GATEWAY: [Get; 2] = [
     get(Service::Litellm, LITELLM_OP, KEY_LIST),
     get(Service::Litellm, LITELLM_OP, OPENAPI),
 ];
+/// The routing table, read with a key of its own that may call this path alone.
+const ROUTES: [Get; 1] = [get(Service::LitellmRoutes, LITELLM_OP, "/model/info")];
+/// Subgen's own `/status`, as Media › Wanted reads it beside Bazarr.
+const SUBGEN: [Get; 1] = [get(Service::Subgen, "media.subtitles.subgen.v1", "/status")];
 const HERMES: [Get; 2] = [
     get(Service::LitellmHermes, LITELLM_OP, KEY_LIST),
     get(
@@ -547,6 +567,8 @@ impl Read {
             Self::Sonarr => &SONARR,
             Self::Radarr => &RADARR,
             Self::Indexer => &INDEXER,
+            Self::Routes => &ROUTES,
+            Self::Subgen => &SUBGEN,
         }
     }
 
@@ -723,6 +745,8 @@ impl Read {
                 wanted::project(app, request.now, std::array::from_fn(r), &paths)
             }
             Self::Indexer => indexer::project(r(0), r(1), r(2), r(3)),
+            Self::Routes => routes::routes(r(0)),
+            Self::Subgen => routes::subgen(r(0)),
         };
         let reply = projected.unwrap_or(Value::Null);
         match serde_json::to_vec(&reply) {
@@ -763,7 +787,7 @@ mod tests {
                 assert!(
                     matches!(registered.binding, Binding::Web | Binding::Service)
                         || (read == Read::House && registered.binding == Binding::Host)
-                        || (matches!(read, Read::Gateway | Read::HermesAgent)
+                        || (matches!(read, Read::Gateway | Read::HermesAgent | Read::Routes)
                             && registered.binding == Binding::Gateway),
                     "{read:?}: {:?}",
                     registered.binding
@@ -943,6 +967,24 @@ mod tests {
         let mut ids: Vec<_> = SERVICES.iter().map(|s| s.id()).collect();
         ids.dedup();
         assert_eq!(ids.len(), SERVICES.len());
+    }
+
+    #[test]
+    fn the_routing_table_has_a_key_of_its_own() {
+        // Its key may call `/model/info` alone; the ledger's and Hermes's
+        // keys never read it, and it reads nothing else.
+        let services = |read: Read| read.gets().iter().map(|g| g.service).collect::<Vec<_>>();
+        assert_eq!(services(Read::Routes), [Service::LitellmRoutes]);
+        assert_eq!(Read::Routes.gets()[0].path, "/model/info");
+        assert_eq!(Service::LitellmRoutes.auth(), Auth::Bearer);
+        for read in READS {
+            if read != Read::Routes {
+                assert!(
+                    !services(read).contains(&Service::LitellmRoutes),
+                    "{read:?}"
+                );
+            }
+        }
     }
 
     #[test]

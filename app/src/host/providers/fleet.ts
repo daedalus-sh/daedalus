@@ -1,3 +1,4 @@
+import { controllerInput } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
 import { netNameOf } from '../../lib/nodes-file'
 import { type ProviderKind, providerUiHost } from '../../lib/providers/kinds'
@@ -138,7 +139,7 @@ export async function readFleetProviders(
       provider,
       reading:
         provider.machine === 'box'
-          ? await readSubgen(ctx, provider.base, now)
+          ? await readSubgen(ctx, provider.base, now, !controllerInput('ai.providers.routing'))
           : nodeReading(provider.kind, provider.base, await answerOf(provider.machine), now),
     })),
   )

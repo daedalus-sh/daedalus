@@ -73,6 +73,15 @@ in
           # A role for the key's user: a reader that must see the whole gateway
           # (its ledger, its key list) and change nothing.
           role = optional (types.enum [ "proxy_admin_viewer" ]);
+          # The routes the key may call, as LiteLLM's key-level `allowed_routes`:
+          # a path (itself and anything under it), a `*` pattern, or a route
+          # group (`info_routes`, `llm_api_routes`, …). Enforced for every
+          # role, before it. Empty: no route restriction, what the role and
+          # `models` allow.
+          allowedRoutes = mkOption {
+            type = types.listOf (types.strMatching "/[^[:space:]]*|[a-z_]+_routes");
+            default = [ ];
+          };
           # Existing delivery names are part of the installed provider's ABI.
           secretsFile = output "${config.fleet.stateRoot}/ai/litellm/secrets/virtual-keys.env";
           envVar = output "LITELLM_KEY_${lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name)}";

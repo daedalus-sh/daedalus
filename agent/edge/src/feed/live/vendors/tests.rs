@@ -52,7 +52,7 @@ impl Net for Recorded {
     fn raw(&self, method: Method, url: &str, _timeout: Duration) -> Result<Raw, Failure> {
         let (verb, limit) = match method {
             Method::Head => ("HEAD", 0),
-            Method::Prefix(n) => ("GET", n),
+            Method::Prefix(n) | Method::Get(n) => ("GET", n),
         };
         self.asked.lock().unwrap().push(if verb == "HEAD" {
             format!("HEAD {url}")
@@ -195,6 +195,11 @@ fn allowed(name: &str) -> &'static [&'static str] {
         "browsers, linux" => &["/0/latest", "/0/source", "/1/latest", "/1/publishedAt"],
         // Node drops a release whose title is a paragraph beside a note.
         "apple, a Mac on the newest major" => &["/line"],
+        // Node throws on a JSON null profile (the tab fails); the reader gives
+        // the row with what crafthead gave.
+        "profiles, the session server answers null" => &[""],
+        // fetch follows crafthead's redirect; the reader follows none.
+        "profiles, crafthead redirects" => &["/profiles/0/head"],
         _ => &[],
     }
 }

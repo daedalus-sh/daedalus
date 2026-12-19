@@ -137,6 +137,8 @@ reads! {
     "ai.gateway.litellm.v1" Gateway "/user/daily/activity?start_date={start}&end_date={end}&page_size=1000" ["start","end"] ["daily","today","window","partial","endpoints","callers","rejected","mcp","mcpServers"];
     "ai.gateway.litellm.v1" Gateway "/key/list?return_full_object=true&size=100" [] ["callers","rejected"];
     "ai.gateway.litellm.v1" Gateway "/openapi.json" [] ["version"];
+    // AI › Gateway and AI › Providers: the routing table (6.1.2).
+    "ai.gateway.litellm.v1" Gateway "/model/info" [] ["configured","routes","error"];
     "ai.agent.hermes-key.v1" Gateway "/key/list?return_full_object=true&size=1&key_alias=hermes-agent" [] ["policy"];
     "ai.automation.n8n.v1" Web "/api/v1/executions?limit=250" ["cursor"] ["daily","window","flows","failures","partial","refused"];
     "ai.automation.n8n.v1" Web "/api/v1/workflows?limit=250" [] ["flows","failures","archived","workflowsRefused"];

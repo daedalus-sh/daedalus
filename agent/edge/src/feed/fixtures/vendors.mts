@@ -26,7 +26,7 @@ const FIXTURES = '/w/agent/edge/src/feed/fixtures/vendors'
 type Reply = { status: number; file?: string; body?: string; headers?: Record<string, string> }
 type Case = {
   name: string
-  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board' | 'apple' | 'resolve'
+  feed: 'postgres' | 'browsers' | 'minecraft' | 'factorio' | 'registration' | 'installer' | 'board' | 'apple' | 'resolve' | 'profiles'
   args: unknown
   upstream: Record<string, Reply>
   /** Node's value differs from Rust's on purpose; the parity test names how. */
@@ -131,6 +131,40 @@ const resolve = (name: string, host: string, upstream: Record<string, Reply>): C
   args: { name: host },
   upstream,
 })
+
+// ── Minecraft profiles ────────────────────────────────────────────────────
+
+// profileOf (core/site/players.ts) per roster account: Mojang's session
+// server and crafthead. Notch's two replies are real (recorded 2026-12-19);
+// the rest are built here, each blob the way Mojang encodes one.
+const NOTCH = '069a79f4-44e9-4726-a5be-fca90e38aaf5'
+const JEB = '853c80ef-3c37-49fd-aa49-938b674adae6'
+const SESSION = (uuid: string) => `https://sessionserver.mojang.com/session/minecraft/profile/${uuid.replaceAll('-', '')}`
+const FACE = (uuid: string) => `https://crafthead.net/avatar/${uuid.replaceAll('-', '')}/32`
+// ASCII, so a body is the same bytes on both sides (only its length and type are read).
+const png = (n: number) => 'P'.repeat(n)
+const face = (bytes = png(300), type = 'image/png'): Reply => ({ status: 200, body: bytes, headers: { 'content-type': type } })
+const blob = (t: unknown, enc: BufferEncoding = 'base64') => Buffer.from(JSON.stringify(t)).toString(enc)
+const session = (name: unknown, textures?: unknown): Reply => ({
+  status: 200,
+  body: JSON.stringify({
+    id: 'x',
+    name,
+    properties: textures === undefined ? [] : [{ name: 'textures', value: textures }],
+  }),
+})
+const notch = {
+  [SESSION(NOTCH)]: file('profile-session-notch.json'),
+  [FACE(NOTCH)]: { status: 200, file: 'profile-face-notch.png', headers: { 'content-type': 'image/png' } },
+}
+const profiles = (name: string, uuids: string[], upstream: Record<string, Reply>, divergence?: string): Case => ({
+  name: `profiles, ${name}`,
+  feed: 'profiles',
+  args: { uuids },
+  upstream,
+  divergence,
+})
+const jeb = (s: Reply, f: Reply = face()) => ({ [SESSION(JEB)]: s, [FACE(JEB)]: f })
 
 // ── installers ────────────────────────────────────────────────────────────
 
@@ -369,6 +403,45 @@ const CASES: Case[] = [
   notes('not a release', '2025.1.0'),
   notes('unknown', null),
   notes('GitHub down', '2026.50.4', {}),
+
+  profiles('a real account', [NOTCH], notch),
+  profiles('none asked', [], {}),
+  profiles('two accounts, in order', [JEB, NOTCH], { ...notch, ...jeb(session('jeb_', blob({ textures: { SKIN: { url: 'u', metadata: { model: 'slim' } }, CAPE: { url: 'c' } } }))) }),
+  profiles('a bare uuid', [NOTCH.replaceAll('-', '')], notch),
+  profiles('a classic skin, no cape', [JEB], jeb(session('jeb_', blob({ textures: { SKIN: { url: 'u' } } })))),
+  profiles('a cape, no skin', [JEB], jeb(session('jeb_', blob({ textures: { CAPE: {} } })))),
+  profiles('no textures property', [JEB], jeb(session('jeb_'))),
+  profiles('textures that are no JSON', [JEB], jeb(session('jeb_', Buffer.from('{oops').toString('base64')))),
+  profiles('textures that are no base64', [JEB], jeb(session('jeb_', '*** ***'))),
+  profiles('textures, URL-safe and unpadded', [JEB], jeb(session('jeb_', blob({ textures: { SKIN: { metadata: { model: 'slim' } }, CAPE: 1 }, pad: '>>>???' }, 'base64url')))),
+  profiles('textures broken by whitespace', [JEB], jeb(session('jeb_', blob({ textures: { SKIN: {} } }).replace(/(.{8})/g, '$1\n ')))),
+  profiles('a null skin', [JEB], jeb(session('jeb_', blob({ textures: { SKIN: null, CAPE: {} } })))),
+  profiles('a null metadata', [JEB], jeb(session('jeb_', blob({ textures: { SKIN: { metadata: null } } })))),
+  profiles('textures that are a number', [JEB], jeb(session('jeb_', 7))),
+  profiles('textures JSON that is null', [JEB], jeb(session('jeb_', blob(null)))),
+  profiles('a name that is no string', [JEB], jeb(session(7, blob({ textures: {} })))),
+  profiles('the session server down', [JEB], jeb(down)),
+  profiles('the session server not found', [JEB], jeb({ status: 404, body: '' })),
+  profiles('the session server empty', [JEB], jeb({ status: 204, body: '' })),
+  profiles('the session server not JSON', [JEB], jeb({ status: 200, body: '<html>' })),
+  profiles('crafthead down', [JEB], jeb(session('jeb_'), down)),
+  profiles('crafthead not found', [JEB], jeb(session('jeb_'), { status: 404, body: 'x', headers: { 'content-type': 'image/png' } })),
+  profiles('crafthead not a PNG', [JEB], jeb(session('jeb_'), face(png(300), 'text/html'))),
+  profiles('crafthead with no type', [JEB], jeb(session('jeb_'), { status: 200, body: png(300) })),
+  profiles('crafthead, a PNG with parameters', [JEB], jeb(session('jeb_'), face(png(300), 'image/png; charset=binary'))),
+  profiles('a face of 64000 bytes', [JEB], jeb(session('jeb_'), face(png(64_000)))),
+  profiles('a face of 64001 bytes', [JEB], jeb(session('jeb_'), face(png(64_001)))),
+  profiles('neither answered', [JEB], {}),
+  profiles('one of two answered', [NOTCH, JEB], notch),
+  // A JSON null from the session server throws in loadProfile, so the whole
+  // tab fails in Node; the reader gives the row with the face alone.
+  profiles('the session server answers null', [JEB], jeb({ status: 200, body: 'null' }), 'a thinner row where Node throws'),
+  // fetch follows crafthead's redirect; the reader follows none (crafthead
+  // answers in place, checked 2026-12-19).
+  profiles('crafthead redirects', [JEB], {
+    ...jeb(session('jeb_'), { status: 302, body: '', headers: { location: 'https://crafthead.net/elsewhere' } }),
+    'https://crafthead.net/elsewhere': face(),
+  }, 'no redirect followed'),
 ]
 
 // ── one case ──────────────────────────────────────────────────────────────
@@ -522,6 +595,11 @@ switch (c.feed) {
   case 'resolve': {
     const { resolvePublic } = await import('/tmp/app/src/modules/network/data/wireguard.ts')
     value = await resolvePublic(args.name)
+    break
+  }
+  case 'profiles': {
+    const { profileOf } = await import('/tmp/app/src/core/site/players.ts')
+    value = { profiles: await Promise.all((args.uuids as string[]).map((u) => profileOf(u))) }
     break
   }
 }

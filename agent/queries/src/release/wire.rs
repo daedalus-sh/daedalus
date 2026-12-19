@@ -16,6 +16,10 @@ pub const MAX_REQUEST: usize = 16 * 1024;
 /// One reply. Eight releases of eight items of 400 characters, or two NixOS
 /// manuals of twelve items per section, stay far below it.
 pub const MAX_REPLY: usize = 2 * 1024 * 1024;
+/// The most accounts one `Profiles` query may name: twenty faces of at most
+/// 64 kB each, base64, stay under `MAX_REPLY`. A longer roster is asked in
+/// batches.
+pub const PROFILES: usize = 20;
 
 /// What the controller may ask. No URL, repository, host or credential:
 /// the reader resolves a container against its compiled catalog.
@@ -139,6 +143,14 @@ pub enum VendorQuery {
     /// A record as 1.1.1.1 answers it over HTTPS, `{ip, ttl}`, both `null`
     /// when it has none or does not answer. An empty name is asked nothing.
     Resolve { name: String },
+    /// `profileOf(uuid)` for each roster row (`app/src/core/site/players.ts`):
+    /// the name Mojang's session server has for the account now, its skin's
+    /// arm model, whether it wears a cape, and its face from crafthead as a
+    /// `data:` URL. `{profiles: [...]}`, one per uuid in order, each
+    /// `{name, model, cape, head}`, or null where neither the session server
+    /// nor crafthead answered. At most `PROFILES` uuids, each 32 hex digits,
+    /// dashed or not; a query with any other is answered with nothing.
+    Profiles { uuids: Vec<String> },
 }
 
 /// `loadUpdateNotes(container)`'s local half, already resolved by the

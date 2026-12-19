@@ -137,6 +137,7 @@
         "system.t3code.feeds" = "both";
         "ai.providers.feeds" = "both";
         "api.claude.feeds" = "both";
+        "gaming.minecraft.profiles" = "both";
         "media.wanted.bazarr" = "both";
         "media.downloaders.nzbget" = "both";
         "media.downloaders.shelfmark" = "both";
@@ -151,6 +152,8 @@
         "media.calibre.stats" = "both";
         "ai.consumers.open-webui" = "both";
         "ai.gateway.ledger" = "both";
+        "ai.gateway.routes" = "both";
+        "ai.providers.routing" = "both";
         "ai.hermes-agent.gateway" = "both";
         "network.dns.records" = "both";
         "network.dns.zone" = "both";

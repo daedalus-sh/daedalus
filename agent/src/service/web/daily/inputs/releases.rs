@@ -164,8 +164,23 @@ pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
     GLUETUN,
     SEARXNG,
     API_CLAUDE,
+    MINECRAFT_PROFILES,
 ];
 
+/// Gaming › Minecraft: each roster row's profile from Mojang's session server
+/// and crafthead (`profileOf`). The app leaves every row as a `null` profile
+/// gives. It fills before the log history (`inputs::BEFORE_ROUTES`), which
+/// finds a renamed account's last join by `renamed`.
+pub(super) const MINECRAFT_PROFILES: Spec = Spec {
+    id: "gaming.minecraft.profiles",
+    module: "gaming",
+    tab: "minecraft",
+    tag: "MINECRAFT_PROFILES",
+    fields: &["/roster"],
+    source: "feed",
+    moves: &[],
+    fill: |data, path| Box::pin(super::vendors::profiles(data, path)),
+};
 /// AI › Providers: each Lemonade machine's update (`lemonadeUpdate`), its
 /// newest release and how many it runs behind. The app leaves an object
 /// (`{latest: null, behind: 0}`) where it would have asked, so only those

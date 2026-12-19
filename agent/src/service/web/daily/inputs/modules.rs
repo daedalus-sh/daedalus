@@ -12,6 +12,7 @@
 use super::{feed, put, without_partial, Path, Result, Spec, Value};
 use anyhow::{ensure, Context};
 use daedalus_queries::service::reader::{Read, Request, REPLY};
+use daedalus_queries::service::routes;
 use std::os::unix::fs::MetadataExt;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -407,6 +408,151 @@ async fn hermes_gateway(data: &mut Value, socket: &Path) -> Result<()> {
         put(data, "/callerKeys", keys);
     }
     Ok(())
+}
+
+/// AI › Gateway's routing table (`loadGateway`'s `gatewayRoutes`): LiteLLM's
+/// `/model/info`, every route with the node and provider the sync tagged it
+/// with. A box without a gateway is the app's `configured: false`, and stays.
+/// AI › Gateway reads the table only on a box with a gateway: the app's
+/// `{configured: false}` is already Node's answer.
+fn gateway_asks(data: &Value) -> bool {
+    data["routing"]["configured"] == true
+}
+
+async fn gateway_routes(data: &mut Value, socket: &Path) -> Result<()> {
+    if !gateway_asks(data) {
+        return Ok(());
+    }
+    let routing = read(socket, Read::Routes).await?;
+    put(data, "/routing", routing);
+    Ok(())
+}
+
+/// What a provider's model is routed as (`routedBy`): the first route the
+/// sync tagged with its machine and id, else a hand-written one that
+/// forwards to its id on its host.
+fn routed_by(routes: &[Value], machine: &Value, host: &str, id: &Value) -> Value {
+    routes
+        .iter()
+        .find(|r| {
+            let d = &r["daedalus"];
+            if d.is_null() {
+                r["upstream"]
+                    .as_str()
+                    .is_some_and(|u| id.as_str() == Some(routes::upstream_id(u)))
+                    && r["host"].as_str() == Some(host)
+            } else {
+                d["node"] == *machine && d["id"] == *id
+            }
+        })
+        .map_or(Value::Null, |r| r["alias"].clone())
+}
+
+/// `loadProviders`' reading of the routing table: each model's `routed` and
+/// the chain's gateway counts.
+fn apply_routes(data: &mut Value, routing: &Value) {
+    let empty = vec![];
+    let routes = routing["routes"].as_array().unwrap_or(&empty);
+    for machine in data["machines"].as_array_mut().into_iter().flatten() {
+        let host = routes::base_host(machine["base"].as_str().unwrap_or_default());
+        let id = machine["machine"].clone();
+        for model in machine["models"].as_array_mut().into_iter().flatten() {
+            model["routed"] = routed_by(routes, &id, &host, &model["id"]);
+        }
+    }
+    let synced = routes.iter().filter(|r| !r["daedalus"].is_null()).count();
+    put(
+        data,
+        "/chain/gateway",
+        serde_json::json!({
+            "configured": true,
+            "routes": routes.len(),
+            "synced": synced,
+            "fromConfig": routes.len() - synced,
+            "error": routing["error"],
+        }),
+    );
+}
+
+/// The box's own row (`readSubgen`): subgen answered or not.
+fn is_box_subgen(m: &Value) -> bool {
+    m["machine"] == "box" && m["kind"] == "subgen"
+}
+
+/// `loadProviders`' rows from subgen's reading: the box's reachability, its
+/// error, its one model's slot, and what follows from them (the chain's
+/// count and the machine the picker opens on).
+fn apply_subgen(data: &mut Value, answered: bool) {
+    let Some(machines) = data["machines"].as_array_mut() else {
+        return;
+    };
+    for m in machines.iter_mut().filter(|m| is_box_subgen(m)) {
+        m["reachable"] = Value::Bool(answered);
+        m["error"] = if answered {
+            Value::Null
+        } else {
+            Value::from("did not answer /status")
+        };
+        for model in m["models"].as_array_mut().into_iter().flatten() {
+            model["loaded"] = if answered {
+                serde_json::json!({"device": null, "maxContext": null, "pinned": true})
+            } else {
+                Value::Null
+            };
+        }
+    }
+    let reachable = |m: &&Value| m["reachable"] == true;
+    let count = machines.iter().filter(reachable).count();
+    let pick = machines
+        .iter()
+        .find(|m| m["offered"] == true && m["reachable"] == true)
+        .or_else(|| machines.iter().find(reachable))
+        .or_else(|| machines.first())
+        .map_or(Value::Null, |m| m["id"].clone());
+    put(data, "/chain/providers/reachable", Value::from(count));
+    put(data, "/defaultMachine", pick);
+}
+
+/// Which of the two reads AI › Providers makes: the routing table on a box
+/// with a gateway, subgen's status on one that runs it.
+fn providers_asks(data: &Value) -> (bool, bool) {
+    (
+        data["chain"]["gateway"]["configured"] == true,
+        data["machines"]
+            .as_array()
+            .is_some_and(|m| m.iter().any(is_box_subgen)),
+    )
+}
+
+/// AI › Providers' two service reads (`loadProviders`): the gateway's routing
+/// table, when the box has a gateway, and this box's subgen, when it runs
+/// one. Every other machine's row is what its agent reported, and stays.
+async fn providers(data: &mut Value, socket: &Path) -> Result<()> {
+    let (routes, subgen) = providers_asks(data);
+    let routing = if routes {
+        Some(read(socket, Read::Routes).await?)
+    } else {
+        None
+    };
+    let subgen = if subgen {
+        let p = read(socket, Read::Subgen).await?;
+        Some(p["subgen"].as_bool().context("no subgen answer")?)
+    } else {
+        None
+    };
+    apply_providers(data, routing.as_ref(), subgen);
+    Ok(())
+}
+
+/// The two reads into the tab: the routing table's projection, when it was
+/// asked, and whether subgen answered, when it was.
+fn apply_providers(data: &mut Value, routing: Option<&Value>, subgen: Option<bool>) {
+    if let Some(routing) = routing {
+        apply_routes(data, routing);
+    }
+    if let Some(answered) = subgen {
+        apply_subgen(data, answered);
+    }
 }
 
 pub(in super::super) const SPECS: &[Spec] = &[
@@ -943,6 +1089,33 @@ pub(in super::super) const SPECS: &[Spec] = &[
         moves: &[("/indexers", 5.0)],
         fill: |data, path| Box::pin(fields(data, path, Read::Indexer, "", PROWLARR, None)),
     },
+    // AI › Gateway's routing table and AI › Providers' two service reads
+    // (6.1.2).
+    Spec {
+        id: "ai.gateway.routes",
+        module: "ai",
+        tab: "gateway",
+        tag: "GATEWAY_ROUTES",
+        fields: &["/routing"],
+        source: "modules",
+        moves: &[],
+        fill: |data, path| Box::pin(gateway_routes(data, path)),
+    },
+    Spec {
+        id: "ai.providers.routing",
+        module: "ai",
+        tab: "providers",
+        tag: "PROVIDERS_ROUTING",
+        fields: &[
+            "/machines",
+            "/chain/gateway",
+            "/chain/providers/reachable",
+            "/defaultMachine",
+        ],
+        source: "modules",
+        moves: &[],
+        fill: |data, path| Box::pin(providers(data, path)),
+    },
 ];
 
 const IMAGES: &[&str] = &["repositories", "cachedRepos", "reachable"];
@@ -1107,5 +1280,61 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// AI › Gateway's and AI › Providers' reads against Node's loaders
+    /// (`fixtures/routing.json`, written by the app's
+    /// `modules/ai/data/routing-parity.test.ts`): the tab as the app leaves
+    /// it, filled through the reader's own projection of the same replies,
+    /// is the tab as Node reads it, whole.
+    #[test]
+    fn routing_matches_node() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("fixtures/routing.json")).unwrap();
+        assert!(cases.len() >= 30);
+        let request = |read| Request {
+            read,
+            now: 1_797_519_600_000,
+            offset: 0,
+        };
+        // The reader keeps a body only for a 200 (`daedalus-modules`).
+        let body = |reply: &Value| -> Option<Vec<u8>> {
+            (reply["status"] == 200).then(|| reply["body"].as_str().unwrap().as_bytes().to_vec())
+        };
+        let project = |read: Read, reply: &Value| -> Value {
+            let b = body(reply);
+            let bytes = read.project(&request(read), &[b.as_deref()]);
+            let mut v: Value = serde_json::from_slice(&bytes).unwrap();
+            v["data"].take()
+        };
+        let mut failures = vec![];
+        for case in &cases {
+            let mut data = case["baseline"].clone();
+            match case["tab"].as_str().unwrap() {
+                "gateway" => {
+                    if gateway_asks(&data) {
+                        let routing = project(Read::Routes, &case["modelInfo"]);
+                        put(&mut data, "/routing", routing);
+                    }
+                }
+                _ => {
+                    let (routes, subgen) = providers_asks(&data);
+                    let routing = routes.then(|| project(Read::Routes, &case["modelInfo"]));
+                    let answered = subgen.then(|| {
+                        project(Read::Subgen, &case["subgen"])["subgen"]
+                            .as_bool()
+                            .unwrap()
+                    });
+                    apply_providers(&mut data, routing.as_ref(), answered);
+                }
+            }
+            if data != case["expected"] {
+                failures.push(format!(
+                    "{}\nfilled   {data}\nexpected {}",
+                    case["name"], case["expected"]
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n\n"));
     }
 }

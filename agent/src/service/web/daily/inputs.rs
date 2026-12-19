@@ -673,12 +673,14 @@ pub(super) fn header(selected: &[Enabled]) -> String {
 /// route kind joins on (the proxy's routing table and its router names,
 /// which the summary's request counts are joined to; the intercept tenants,
 /// which their liveness is joined to; the gateway ledger's callers and the
-/// Hermes Agent's row, which their latencies are joined to).
+/// Hermes Agent's row, which their latencies are joined to; the Minecraft
+/// roster's profiles, whose `renamed` the log history finds a last join by).
 const BEFORE_ROUTES: &[&str] = &[
     "network.proxy.routes",
     "network.intercept.state",
     "ai.gateway.ledger",
     "ai.hermes-agent.gateway",
+    "gaming.minecraft.profiles",
 ];
 
 /// `selected`, as (the inputs that fill before the route kinds, the rest).

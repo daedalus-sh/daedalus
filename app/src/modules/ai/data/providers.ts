@@ -132,7 +132,9 @@ function routedBy(routes: GatewayRoute[], p: FleetProvider, id: string): string 
 export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
   const [read, gateway, apps, nodes] = await Promise.all([
     readFleetProviders(ctx),
-    gatewayRoutes(ctx),
+    // This and subgen's `/status` (readFleetProviders) are the controller's at `rust`
+    // (`ai.providers.routing`).
+    gatewayRoutes(ctx, !controllerInput('ai.providers.routing')),
     listAppsLight().catch(() => []),
     listNodes(ctx).catch(() => []),
   ])

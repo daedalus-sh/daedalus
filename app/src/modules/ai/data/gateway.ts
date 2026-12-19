@@ -18,7 +18,7 @@ export type GatewayData = LitellmData & {
 export async function loadGateway(ctx: Ctx): Promise<GatewayData> {
   const [litellm, routing, nodes] = await Promise.all([
     loadLitellm(ctx, undefined, controllerInput('ai.gateway.ledger')),
-    gatewayRoutes(ctx),
+    gatewayRoutes(ctx, !controllerInput('ai.gateway.routes')),
     listNodes(ctx).catch(() => []),
   ])
   return {

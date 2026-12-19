@@ -182,7 +182,11 @@ async function minecraftRoster(ctx: Ctx): Promise<MinecraftData['roster']> {
       .map((p) => ({ p, state: 'removing' as const, opPending: false })),
   ]
 
-  const profiles = await Promise.all(rows.map((r) => profileOf(r.p.uuid)))
+  // The profiles are the controller's feed reader's at `rust`
+  // (`gaming.minecraft.profiles`): every row as a null profile leaves it.
+  const profiles = controllerInput('gaming.minecraft.profiles')
+    ? rows.map(() => null)
+    : await Promise.all(rows.map((r) => profileOf(r.p.uuid)))
   return rows
     .map(({ p, state, opPending }, i) => {
       const prof = profiles[i] ?? null

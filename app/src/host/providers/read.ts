@@ -219,15 +219,20 @@ export function nodeReading(
   }
 }
 
-/** This box's subgen, from its own `/status`: one model, no catalog. */
+/**
+ * This box's subgen, from its own `/status`: one model, no catalog. `asked` false (the
+ * controller reads `/status` for AI › Providers, `ai.providers.routing`): what an
+ * unanswered read gives, without the read.
+ */
 export async function readSubgen(
   ctx: Ctx,
   base: string,
   now: number = Date.now(),
+  asked = true,
 ): Promise<ProviderReading> {
-  const status = await ctx.http
-    .getJson<unknown>(`${base.replace(/\/+$/, '')}/status`)
-    .catch(() => null)
+  const status = asked
+    ? await ctx.http.getJson<unknown>(`${base.replace(/\/+$/, '')}/status`).catch(() => null)
+    : null
   const answered = status !== null
   return {
     kind: 'subgen',

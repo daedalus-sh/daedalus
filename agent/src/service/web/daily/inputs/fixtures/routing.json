@@ -1,0 +1,4870 @@
+[
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a routing table",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "error": null,
+    "routes": [
+     {
+      "id": "id-qwen-fast",
+      "inDb": true,
+      "alias": "qwen-fast",
+      "upstream": "openai/qwen3-4b",
+      "host": "gpu.lan:8000",
+      "mode": "chat",
+      "daedalus": {
+       "node": "pc",
+       "kind": "lemonade",
+       "id": "qwen3-4b"
+      }
+     },
+     {
+      "id": "id-hand-gemma",
+      "inDb": true,
+      "alias": "hand-gemma",
+      "upstream": "openai/gemma-3",
+      "host": "gpu.lan:8000",
+      "mode": "chat",
+      "daedalus": null
+     },
+     {
+      "id": "id-other-host",
+      "inDb": true,
+      "alias": "other-host",
+      "upstream": "openai/llama",
+      "host": "elsewhere:8000",
+      "mode": "chat",
+      "daedalus": null
+     },
+     {
+      "id": "id-whisper",
+      "inDb": false,
+      "alias": "whisper",
+      "upstream": "openai/whisper-1",
+      "host": "subgen:9000",
+      "mode": null,
+      "daedalus": null
+     },
+     {
+      "id": null,
+      "inDb": true,
+      "alias": "no-base",
+      "upstream": "anthropic/claude",
+      "host": null,
+      "mode": "chat",
+      "daedalus": null
+     },
+     {
+      "id": "id-bad-base",
+      "inDb": true,
+      "alias": "bad-base",
+      "upstream": "openai/x",
+      "host": "not a url",
+      "mode": "chat",
+      "daedalus": null
+     },
+     {
+      "id": "id-v6",
+      "inDb": true,
+      "alias": "v6",
+      "upstream": "openai/y",
+      "host": "[::1]:7000",
+      "mode": "chat",
+      "daedalus": null
+     }
+    ]
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": false,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, no gateway",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": false,
+    "routes": [],
+    "error": null
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": false,
+    "routes": [],
+    "error": null
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": null,
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, no answer",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 500,
+   "body": "{\"error\":\"down\"}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a 500",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 404,
+   "body": ""
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a 404",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "<html>"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, not JSON",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "null"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, JSON null",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, an empty object",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data: expected an array, got undefined"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, an empty table",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "error": null,
+    "routes": []
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "[]"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a list, not an object",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "$: expected an object, got array"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":{}}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, data that is no list",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data: expected an array, got object"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[7]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a route that is no object",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0]: expected an object, got number"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"litellm_params\":{\"model\":\"m\"},\"model_info\":{}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a route with no name",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].model_name: expected a string, got undefined"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":5,\"litellm_params\":{\"model\":\"m\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a name that is no string",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].model_name: expected a string, got number"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":null,\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, params that are null",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].litellm_params: expected an object, got null"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":{\"model\":\"m\",\"api_base\":9,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a base that is no string",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].litellm_params.api_base: expected a string, got number"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":{\"model\":\"m\"}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, no model_info",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "error": null,
+    "routes": [
+     {
+      "id": null,
+      "inDb": false,
+      "alias": "a",
+      "upstream": "m",
+      "host": null,
+      "mode": null,
+      "daedalus": null
+     }
+    ]
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":{\"model\":\"m\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\"}}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a daedalus tag missing its id",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].model_info.daedalus.id: expected a string, got undefined"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":{\"model\":\"m\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":\"yes\",\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, db_model that is no boolean",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[0].model_info.db_model: expected a boolean, got string"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"a\",\"litellm_params\":{\"model\":\"m\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-a\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"b\"}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "gateway, a second bad route",
+  "tab": "gateway",
+  "baseline": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "the gateway did not answer /model/info"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  },
+  "expected": {
+   "routing": {
+    "configured": true,
+    "routes": [],
+    "error": "data[1].litellm_params: expected an object, got undefined"
+   },
+   "machineNames": {
+    "pc": "Gaming PC"
+   }
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, everything answers",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 2,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": false,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, subgen not offered",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": false,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": false,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": false,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": false,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 2,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": null,
+  "name": "providers, subgen down",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 500,
+   "body": "{}"
+  },
+  "name": "providers, subgen a 500",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "ok"
+  },
+  "name": "providers, subgen not JSON",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "null"
+  },
+  "name": "providers, subgen JSON null",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "silent",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": null,
+  "name": "providers, subgen down, the node silent",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 0,
+     "offerable": 1
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 0,
+     "offerable": 1
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": false,
+  "node": "silent",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, subgen answers, the node silent, not offered",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": false,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": false,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 0,
+     "offerable": 0
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": false,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": false,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 0
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": false,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, no tv",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 1,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": "qwen-fast",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": "hand-gemma",
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 1,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": false,
+  "offered": true,
+  "node": "silent",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, no tv, the node silent",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 0,
+     "offerable": 0
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": false,
+     "reported": false,
+     "version": null,
+     "error": "the controller did not answer: offline",
+     "manageable": true,
+     "presence": null,
+     "models": [],
+     "offerableCount": 0,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 0,
+     "offerable": 0
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 7,
+     "synced": 1,
+     "fromConfig": 6,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ },
+ {
+  "gateway": false,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, no gateway",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": false,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 2,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": false,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": null,
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, the gateway down",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 2,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": true,
+  "tv": true,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":1}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, the gateway unreadable",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": false,
+     "reported": true,
+     "version": null,
+     "error": "did not answer /status",
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 1,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "the gateway did not answer /model/info"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "box",
+     "id": "box:subgen",
+     "name": "this box",
+     "os": "linux",
+     "kind": "subgen",
+     "kindName": "subgen (faster-whisper)",
+     "base": "http://subgen:9000",
+     "ui": null,
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": null,
+     "error": null,
+     "manageable": false,
+     "presence": null,
+     "models": [
+      {
+       "id": "whisper",
+       "labels": [
+        "transcription"
+       ],
+       "mode": "audio_transcription",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": "faster-whisper",
+       "alias": "whisper",
+       "offerable": true,
+       "routed": null,
+       "loaded": {
+        "device": null,
+        "maxContext": null,
+        "pinned": true
+       },
+       "figures": null
+      }
+     ],
+     "offerableCount": 1,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": null,
+     "speaksLifecycle": null,
+     "asked": null,
+     "update": null
+    },
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 2,
+     "reachable": 2,
+     "offerable": 4
+    },
+    "gateway": {
+     "configured": true,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": "data: expected an array, got number"
+    },
+    "consumers": []
+   },
+   "defaultMachine": "box:subgen",
+   "logs": null
+  }
+ },
+ {
+  "gateway": false,
+  "tv": false,
+  "offered": true,
+  "node": "answers",
+  "modelInfo": {
+   "status": 200,
+   "body": "{\"data\":[{\"model_name\":\"qwen-fast\",\"litellm_params\":{\"model\":\"openai/qwen3-4b\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-qwen-fast\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":{\"node\":\"pc\",\"kind\":\"lemonade\",\"id\":\"qwen3-4b\",\"rev\":\"7\"}}},{\"model_name\":\"hand-gemma\",\"litellm_params\":{\"model\":\"openai/gemma-3\",\"api_base\":\"http://gpu.lan:8000/api/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-hand-gemma\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"other-host\",\"litellm_params\":{\"model\":\"openai/llama\",\"api_base\":\"http://elsewhere:8000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-other-host\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"whisper\",\"litellm_params\":{\"model\":\"openai/whisper-1\",\"api_base\":\"http://subgen:9000/v1\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-whisper\",\"mode\":null,\"db_model\":false,\"daedalus\":null}},{\"model_name\":\"no-base\",\"litellm_params\":{\"model\":\"anthropic/claude\",\"api_base\":null,\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":null,\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"bad-base\",\"litellm_params\":{\"model\":\"openai/x\",\"api_base\":\"not a url\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-bad-base\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}},{\"model_name\":\"v6\",\"litellm_params\":{\"model\":\"openai/y\",\"api_base\":\"http://[::1]:7000\",\"api_key\":\"sk-never-shown\"},\"model_info\":{\"id\":\"id-v6\",\"mode\":\"chat\",\"db_model\":true,\"daedalus\":null}}]}"
+  },
+  "subgen": {
+   "status": 200,
+   "body": "{\"status\":\"ok\"}"
+  },
+  "name": "providers, no gateway, no tv",
+  "tab": "providers",
+  "baseline": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 1,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": false,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  },
+  "expected": {
+   "machines": [
+    {
+     "machine": "pc",
+     "id": "pc:lemonade",
+     "name": "Gaming PC",
+     "os": "windows",
+     "kind": "lemonade",
+     "kindName": "Lemonade Server",
+     "base": "http://gpu.lan:8000",
+     "ui": "https://lemonade-gpu.example.test/",
+     "offered": true,
+     "reachable": true,
+     "reported": true,
+     "version": "9.1.0",
+     "error": null,
+     "manageable": true,
+     "presence": {
+      "running": true,
+      "version": "9.1.0"
+     },
+     "models": [
+      {
+       "id": "qwen3-4b",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "qwen3-4b",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "gemma-3",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "gemma-3",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      },
+      {
+       "id": "llama",
+       "labels": [],
+       "mode": "chat",
+       "supportsTools": false,
+       "supportsVision": false,
+       "downloaded": true,
+       "sizeGb": null,
+       "recipe": null,
+       "alias": "llama",
+       "offerable": true,
+       "routed": null,
+       "loaded": null,
+       "figures": null
+      }
+     ],
+     "offerableCount": 3,
+     "detail": {
+      "downloads": [],
+      "backends": [],
+      "figures": {}
+     },
+     "managed": {
+      "install": null,
+      "pid": null,
+      "session": null,
+      "owner": null,
+      "startup": null,
+      "wanted": null,
+      "noUserSession": false
+     },
+     "speaksLifecycle": null,
+     "asked": {
+      "pin": null,
+      "wanted": null,
+      "alwaysOn": null
+     },
+     "update": {
+      "latest": null,
+      "behind": 0
+     }
+    }
+   ],
+   "chain": {
+    "providers": {
+     "machines": 1,
+     "reachable": 1,
+     "offerable": 3
+    },
+    "gateway": {
+     "configured": false,
+     "routes": 0,
+     "synced": 0,
+     "fromConfig": 0,
+     "error": null
+    },
+    "consumers": []
+   },
+   "defaultMachine": "pc:lemonade",
+   "logs": null
+  }
+ }
+]
