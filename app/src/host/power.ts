@@ -9,15 +9,15 @@ import { ControllerError } from './controller/wire'
 // OFF — that asymmetry is the requirement: the way back on is physical, and
 // whoever is looking at this page is usually not in the house.
 //
-// The answer is the helper's word: the reboot is queued, or refused with the
-// unit's reason. Nothing reports the restart finished — the box going down and
-// coming back (/api/healthz) is that, and the page watches for it.
+// An explicit outcome settles dispatch. When shutdown interrupts either
+// connection, the page watches for recovery without submitting again.
 
 /** The helper waits 90 s for the unit (daedalus-verbs.nix `rootVerbs.reboot`); this is that and slack. */
 const REBOOT_WAIT_MS = 100_000
 
 export type RebootAnswer =
   | { state: 'rebooting'; detail: string }
+  | { state: 'unconfirmed' }
   | { state: 'refused'; reason: string }
 
 export async function requestReboot(
@@ -33,11 +33,16 @@ export async function requestReboot(
       { waitMs: REBOOT_WAIT_MS },
     )
   } catch (e) {
-    // The connection ending with the call unanswered is what the box going
-    // down looks like from here: the controller stops with it, possibly
-    // before its answer is written.
-    if (e instanceof ControllerError && e.code === 'closed') {
-      return { state: 'rebooting', detail: 'the controller went away before it answered' }
+    // Shutdown can close either hop before its final answer arrives.
+    // Neither a lost reply nor a timeout establishes the host's decision.
+    if (
+      e instanceof ControllerError &&
+      (e.code === 'closed' ||
+        e.code === 'timeout' ||
+        e.code === 'protocol' ||
+        (e.code === 'unavailable' && e.message.includes("the root helper's answer broke off:")))
+    ) {
+      return { state: 'unconfirmed' }
     }
     return { state: 'refused', reason: e instanceof Error ? e.message : String(e) }
   }

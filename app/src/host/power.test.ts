@@ -53,12 +53,26 @@ describe('requestReboot', () => {
     })
   })
 
-  it('reads a connection that closed mid-call as the box going down, and anything else as a refusal', async () => {
-    const closed = fake(() => Promise.reject(new ControllerError('closed', 'gone')))
-    expect((await requestReboot({ controller: closed.client }, { actor: 'a' })).state).toBe(
-      'rebooting',
-    )
-    for (const code of ['unreachable', 'unsupported', 'timeout', 'unavailable'] as const) {
+  it('keeps a lost answer distinct from refusal and never resubmits', async () => {
+    for (const error of [
+      new ControllerError('closed', 'gone'),
+      new ControllerError('timeout', 'deadline'),
+      new ControllerError('protocol', 'truncated reply'),
+      new ControllerError(
+        'unavailable',
+        "the root helper's answer broke off: the connection closed without a result",
+      ),
+    ]) {
+      const { client, asked } = fake(() => Promise.reject(error))
+      expect(await requestReboot({ controller: client }, { actor: 'a' })).toEqual({
+        state: 'unconfirmed',
+      })
+      expect(asked).toHaveLength(1)
+    }
+  })
+
+  it('keeps definite pre-dispatch failures visible', async () => {
+    for (const code of ['unreachable', 'unsupported', 'unavailable'] as const) {
       const f = fake(() => Promise.reject(new ControllerError(code, `said ${code}`)))
       expect(await requestReboot({ controller: f.client }, { actor: 'a' })).toEqual({
         state: 'refused',

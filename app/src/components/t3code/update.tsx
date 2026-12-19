@@ -115,7 +115,7 @@ function Found({ offer }: { offer: Offer }) {
     case 'current':
       return (
         <>
-          The pin is on the newest release, <span className={MONO}>{offer.version}</span>.{' '}
+          The pin is on <span className={MONO}>{offer.version}</span>.{' '}
           <Checked at={offer.checkedAt} />
         </>
       )

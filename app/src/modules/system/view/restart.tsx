@@ -21,22 +21,14 @@ import { requestRebootFn } from '../../../server/host'
    control that looks important gets clicked to find out what it does. */
 const HEALTH_MS = 3_000
 
-type RestartPhase = 'idle' | 'dispatching' | 'refused' | 'down' | 'back'
+type RestartPhase = 'idle' | 'dispatching' | 'refused' | 'unconfirmed' | 'down' | 'back'
 
 /**
  * Restart the box.
  *
- * Two steps rather than one click, and the second step is where the cost is
- * spelled out: this is the only control in the app that takes the whole house
- * offline, because pi-hole is this machine and every device in it resolves
- * through here.
- *
- * The interesting half is what happens AFTER dispatch. The host's answer is a
- * refusal (it will not reboot mid-rebuild) or the reboot queued, and then
- * nothing can report it finished — the answering process goes down with the
- * box — so the box itself becomes the signal: /api/healthz answering again is
- * the completion event. Failed fetches in that phase are the expected path,
- * not an error.
+ * Confirm once. A lost reply leaves the restart unresolved, so hide the
+ * button and watch for the service to disappear and return. Reachability
+ * alone cannot prove that the kernel restarted.
  */
 export function RestartControl({
   containers,
@@ -71,7 +63,7 @@ export function RestartControl({
       if (gone.current) setPhase('back')
     },
     HEALTH_MS,
-    phase === 'down',
+    phase === 'down' || phase === 'unconfirmed',
   )
 
   if (armed && phase !== 'dispatching' && phase !== 'down') {
@@ -95,7 +87,9 @@ export function RestartControl({
           setPhase('dispatching')
           void requestRebootFn()
             .then((r) => {
-              if (r.state === 'rebooting') {
+              if (r.state === 'unconfirmed') {
+                setPhase('unconfirmed')
+              } else if (r.state === 'rebooting') {
                 setPhase('down')
               } else {
                 setRefusal(r.reason)
@@ -103,10 +97,8 @@ export function RestartControl({
               }
             })
             .catch((e: unknown) => {
-              // A fetch that fails outright is the server going down under
-              // the answer; an error the server wrote is a refusal.
               if (e instanceof TypeError) {
-                setPhase('down')
+                setPhase('unconfirmed')
                 return
               }
               setRefusal(errorText(e))
@@ -118,19 +110,21 @@ export function RestartControl({
     )
   }
 
-  if (phase === 'dispatching' || phase === 'down') {
+  if (phase === 'dispatching' || phase === 'down' || phase === 'unconfirmed') {
     return (
       <div className={RESTART}>
         <p className={RESTART_STATE}>
           {phase === 'dispatching'
             ? 'Asking the host to restart…'
             : sawDown
-              ? 'The box is down. Waiting for it to answer again…'
-              : 'Restarting. This page will stop responding shortly.'}
+              ? 'Connection lost. Waiting for the box to answer again…'
+              : phase === 'unconfirmed'
+                ? 'The restart reply was lost. Don’t restart again. Waiting for the box to reconnect…'
+                : 'Restarting. This page will stop responding shortly.'}
         </p>
         <p className={RESTART_NOTE}>
-          Nothing will report this finished: the server goes down with the box. This is watching{' '}
-          <span className={MONO}>/api/healthz</span> instead.
+          Checking <span className={MONO}>/api/healthz</span> for a disconnect and recovery. If you
+          left this page during the restart, refresh it and check the uptime.
         </p>
       </div>
     )
@@ -140,7 +134,7 @@ export function RestartControl({
     <div className={RESTART}>
       {phase === 'back' && (
         <p className={cn(RESTART_STATE, 'text-success')}>
-          The box is back, and this page is talking to it.
+          The box is reachable again. Refresh to check its uptime.
         </p>
       )}
       {phase === 'refused' && <p className={cn(RESTART_STATE, 'text-danger')}>{refusal}</p>}
