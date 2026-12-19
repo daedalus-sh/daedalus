@@ -252,11 +252,15 @@ impl Http {
         if key.is_empty() {
             return None;
         }
-        Some(Self {
-            base: base.trim_end_matches('/').to_owned(),
+        Some(Self::new(
+            base.trim_end_matches('/').to_owned(),
             key,
-            timeout: TIMEOUT,
-        })
+            TIMEOUT,
+        ))
+    }
+
+    fn new(base: String, key: String, timeout: Duration) -> Self {
+        Self { base, key, timeout }
     }
 }
 
@@ -272,5 +276,99 @@ impl Gateway for Http {
     fn remove(&mut self, id: &str) -> Result<(), String> {
         self.call("/model/delete", Some(&json!({ "id": id })))
             .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tiny_http::{Header, Response, Server};
+
+    // Exercise the transport below reconcile's recorded Gateway calls. A
+    // redirect must neither be followed nor count as a successful change.
+    fn exchange(path: &str, status: u16, reply: &str) -> Result<(), String> {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let mut gateway = Http::new(
+            format!("http://{}", server.server_addr()),
+            "test".into(),
+            Duration::from_secs(2),
+        );
+        let (method, expected) = match path {
+            "/model/info" => ("GET", None),
+            "/model/new" => ("POST", Some(json!({"model_name":"fixture"}))),
+            "/model/delete" => ("POST", Some(json!({"id":"fixture"}))),
+            _ => unreachable!(),
+        };
+        std::thread::scope(|scope| {
+            let client = scope.spawn(move || match path {
+                "/model/info" => gateway.info().map(drop),
+                "/model/new" => gateway.add(&json!({"model_name":"fixture"})),
+                _ => gateway.remove("fixture"),
+            });
+            let mut request = server
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap();
+            assert_eq!(request.method().as_str(), method);
+            assert_eq!(request.url(), path);
+            if let Some(expected) = expected {
+                assert_eq!(
+                    serde_json::from_reader::<_, Value>(request.as_reader()).unwrap(),
+                    expected
+                );
+            }
+            let mut response = Response::from_string(reply).with_status_code(status);
+            if (300..400).contains(&status) {
+                response.add_header(Header::from_bytes("Location", "/unexpected").unwrap());
+            }
+            request.respond(response).unwrap();
+            let result = client.join().unwrap();
+            assert!(server.try_recv().unwrap().is_none());
+            result
+        })
+    }
+
+    #[test]
+    fn gateway_requires_success_on_every_operation() {
+        for path in ["/model/info", "/model/new", "/model/delete"] {
+            for status in [302, 307, 403, 503] {
+                assert_eq!(
+                    exchange(path, status, r#"{"data":[]}"#),
+                    Err(format!("{path}: gateway returned {status}"))
+                );
+            }
+        }
+        exchange("/model/info", 200, r#"{"data":[]}"#).unwrap();
+        assert!(exchange("/model/info", 200, "invalid").is_err());
+        exchange("/model/new", 201, "accepted").unwrap();
+        exchange("/model/delete", 204, "").unwrap();
+    }
+
+    #[test]
+    fn gateway_timeout_cannot_confirm_a_write() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let mut gateway = Http::new(
+            format!("http://{}", server.server_addr()),
+            "test".into(),
+            Duration::from_millis(250),
+        );
+        for headers in [false, true] {
+            std::thread::scope(|scope| {
+                let client = scope.spawn(|| gateway.remove("fixture"));
+                let request = server
+                    .recv_timeout(Duration::from_secs(2))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(request.url(), "/model/delete");
+                let mut writer = request.into_writer();
+                if headers {
+                    writer
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")
+                        .unwrap();
+                    writer.flush().unwrap();
+                }
+                assert!(client.join().unwrap().is_err());
+            });
+        }
     }
 }
