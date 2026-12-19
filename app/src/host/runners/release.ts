@@ -4,6 +4,7 @@ import { allNodeRows, writePolicy } from '../../lib/repo/nodes'
 import type { Result } from '../../lib/result'
 import { pickRunnerAsset, RUNNER_REPO, storedPin } from '../../lib/runners'
 import type { ProviderPin } from '../controller/generated'
+import { machinesAtController, machinesWrite } from '../machines-door'
 
 // The release of GitHub's runner each machine holds. GitHub stops giving jobs
 // to a runner about two months behind, so the box follows the newest stable
@@ -56,7 +57,10 @@ export async function refreshRunnerPins(
     if (held !== undefined && held.url === pin.value.url && held.sha256 === pin.value.sha256) {
       continue
     }
-    if (await writePolicy(n.id, { set: { runnersPin: pin.value }, unset: [] }, BY)) {
+    const changed = machinesAtController()
+      ? await machinesWrite('runner_pin', { id: n.id, pin: pin.value })
+      : await writePolicy(n.id, { set: { runnersPin: pin.value }, unset: [] }, BY)
+    if (changed === true) {
       moved.push(n.id)
     }
   }

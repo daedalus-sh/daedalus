@@ -169,3 +169,39 @@ fn only_the_rust_owner_writes_and_a_key_runs_once() -> Result<()> {
     assert!(write(&mut store, &call(rust, "k3"), "device", &device).is_err());
     Ok(())
 }
+
+#[test]
+fn runner_archive_tracks_platform_and_never_reactivates_a_node() -> Result<()> {
+    let mut row = image(A, "approved");
+    row.insert(
+        "policy".into(),
+        json!({"runners":true,"alertLinkDown":false,"claudeRemoteControl":false}),
+    );
+    let mut revoked = row.clone();
+    revoked.insert("state".into(), json!("revoked"));
+    let pin = json!({"version":"v2.338.2","url":"https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-win-x64-2.338.2.zip","sha256":"a".repeat(64),"size":45000000});
+    let input = json!({"id":A,"pin":pin});
+    for other in [revoked, image(A, "approved")] {
+        let (writes, answer) = plan("runner_pin", input.as_object().unwrap(), &[other], NOW)?;
+        assert!(writes.is_empty());
+        assert_eq!(answer, false);
+    }
+    let (_d, mut store, rust) = owned("runner-pin", &[row]);
+    let mut wrong = input.clone();
+    wrong["pin"]["url"]=json!("https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz");
+    assert!(write(&mut store, &call(rust, "wrong"), "runner_pin", &wrong).is_err());
+    assert_eq!(
+        write(&mut store, &call(rust, "one"), "runner_pin", &input)?,
+        true
+    );
+    assert_eq!(
+        write(&mut store, &call(rust, "two"), "runner_pin", &input)?,
+        false
+    );
+    assert_eq!(
+        store.machine(A)?.unwrap()["policy"],
+        json!({"runners":true,"runnersPin":pin,"alertLinkDown":false,"claudeRemoteControl":false})
+    );
+    assert_eq!(store.machine_journal(0, 8)?.len(), 1);
+    Ok(())
+}

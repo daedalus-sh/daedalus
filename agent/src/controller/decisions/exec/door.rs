@@ -20,9 +20,10 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 /// The kinds of write, as `machines.write` names them.
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
     "observed",
     "policy_request",
+    "runner_pin",
     "device",
     "approve",
     "restore",
@@ -217,6 +218,65 @@ fn plan(
             image.insert("policy_changed_at".into(), json!(now));
             let answer = json!({"id": id, "hostname": image.get("hostname"), "policy": policy});
             (vec![(id, Some(image))], answer)
+        }
+        // Refresh only the archive for a still-enabled runner. A stale
+        // replica cannot revive a machine or change its policy switches.
+        "runner_pin" => {
+            let id = id_of(o)?;
+            let Some(mut image) = find(all, &id).cloned() else {
+                return Ok((vec![], json!(false)));
+            };
+            if text(&image, "state").as_deref() != Some("approved")
+                || image.get("policy").and_then(|p| p.get("runners")) != Some(&Value::Bool(true))
+            {
+                return Ok((vec![], json!(false)));
+            }
+            let pin: crate::link::wire::ProviderPin =
+                serde_json::from_value(o.get("pin").context("missing runner pin")?.clone())?;
+            crate::node::runners::check_pin(&pin)
+                .map_err(|_| anyhow::anyhow!("invalid runner pin"))?;
+            let (os, ext) = match text(&image, "os").as_deref() {
+                Some("windows") => ("win", "zip"),
+                Some("macos") => ("osx", "tar.gz"),
+                Some("linux") => ("linux", "tar.gz"),
+                _ => bail!("unknown runner platform"),
+            };
+            let cpu = match text(&image, "arch").as_deref() {
+                Some("aarch64" | "arm64") => "arm64",
+                Some("amd64" | "x86_64") => "x64",
+                _ => bail!("unknown runner architecture"),
+            };
+            let version = pin
+                .version
+                .strip_prefix('v')
+                .context("invalid runner tag")?;
+            ensure!(
+                version.split('.').count() == 3
+                    && version
+                        .split('.')
+                        .all(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())),
+                "invalid runner version"
+            );
+            ensure!(
+                crate::node::runners::pin_file(&pin)
+                    == format!("actions-runner-{os}-{cpu}-{version}.{ext}"),
+                "wrong runner archive"
+            );
+            let policy = image
+                .get_mut("policy")
+                .and_then(Value::as_object_mut)
+                .context("missing policy")?;
+            let value = serde_json::to_value(pin)?;
+            if policy.get("runnersPin") == Some(&value) {
+                return Ok((vec![], json!(false)));
+            }
+            policy.insert("runnersPin".into(), value);
+            image.insert(
+                "policy_changed_by".into(),
+                json!("daedalus (runner release)"),
+            );
+            image.insert("policy_changed_at".into(), json!(now));
+            (vec![(id, Some(image))], json!(true))
         }
         // `writeDevice`: what a light node last said about itself.
         "device" => {

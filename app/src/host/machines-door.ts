@@ -17,6 +17,7 @@ export const machinesAtController = (): boolean => process.env.DAEDALUS_MACHINES
 export type MachinesWriteKind =
   | 'observed'
   | 'policy_request'
+  | 'runner_pin'
   | 'device'
   | 'approve'
   | 'restore'
