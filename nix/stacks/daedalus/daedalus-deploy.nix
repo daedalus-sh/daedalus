@@ -1,4 +1,4 @@
-# Deploy ownership (6.8.2–6.8.4). Passive replication stays on through
+# Deploy ownership (6.8.2–6.8.5). Passive replication stays on through
 # handoff. A reviewed Rust fence is the one opt-in for the controller's
 # scheduler, the signed ingress and the GitHub reporter. The intermediate
 # paused generation admits neither writer and exposes only the offline
@@ -58,6 +58,10 @@ let
         python3 ${./assets/deploy-recipients.py} "$policy" "$out"
       '';
   mirror = config.fleet.daedalus.deployMirror.enable;
+  # 6.8.5: the follower and its reader stop; the capture schema, its
+  # frozen head and the ownership gate stay for the way back.
+  inherit (cfg.deployMirror) passive;
+  follows = mirror && passive;
   db = config.fleet.appDatabases.daedalus or null;
   role = "daedalus_deploy_history";
   dir = "${config.fleet.machineState}/controller-deploy";
@@ -138,6 +142,7 @@ let
     ];
     runtimeEnv = {
       MODE = if mirror then "install" else "remove";
+      PASSIVE = if passive then "on" else "off";
       DB = "daedalus";
       ROLE = role;
       PASSFILE = passFile;
@@ -210,6 +215,20 @@ in
     '';
   };
 
+  options.fleet.daedalus.deployMirror.passive = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Keep the passive copy following PostgreSQL (Daedalus 1.0 wave 6.8.5).
+      False stops it once Rust owns deploys (generation `rust` with its
+      writer): the controller runs no follower and no hourly comparison, and
+      the reader role loses its login. The capture schema stays installed, so
+      the frozen head and the ownership gate the reverse transfer checks are
+      kept, and `enable` stays true. The way back sets this to true again,
+      in the same generation as `generation = "paused"`.
+    '';
+  };
+
   config = lib.mkMerge [
     {
       assertions = [
@@ -220,6 +239,10 @@ in
               config.fleet.modules.daedalus.enable && config.fleet.modules.app-db.enable && db != null && mirror
             );
           message = "Deploy handoff requires the controller, the app database and passive replication.";
+        }
+        {
+          assertion = passive || (directHook && writer != null && mirror);
+          message = "fleet.daedalus.deployMirror.passive = false needs the Rust writer (generation \"rust\" and its writer) with the capture kept on: stop replication only after Rust owns deploys, and turn it back on before a pause.";
         }
         {
           assertion = directHook == (writer != null);
@@ -356,46 +379,53 @@ in
             systemd.services.daedalus-controller = {
               wants = [ "daedalus-deploy-capture.service" ];
               after = [ "daedalus-deploy-capture.service" ];
-              environment = {
-                DAEDALUS_DEPLOY_PSQL = "${psql}/bin/psql";
-                DAEDALUS_DEPLOY_PASSFILE = passFile;
-                DAEDALUS_DEPLOY_STATUS = "${controllerDir}/deploy-mirror.json";
-                # The box's identity as the app reads it (container.nix, the
-                # registry module's fleet.dashboard): the deploy reads beside
-                # Node answer with the same hostnames.
-                DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;
-                DAEDALUS_DEPLOY_GITHUB_OWNER = config.fleet.github.owner;
-                DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
-                # The box builds' logs, which the app reads through its mount.
-                DAEDALUS_DEPLOY_BUILD_LOGS = config.fleet.builder.logDir;
-                # The files the app's registry pages read through its mounts
-                # (container.nix): the root verbs' status files, the deploy
-                # units' records and journals, the workspaces snapshot and the
-                # clones' root, Shotter's pointers.
-                DAEDALUS_DEPLOY_VERBS = verbsDir;
-                DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
-                DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
-                DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;
-                # The containers' env snapshot (its values are secret material:
-                # the app tab masks them, the reveal answers one) and the repo
-                # facts (the operator secrets' history).
-                DAEDALUS_DEPLOY_ENV = envDir;
-                DAEDALUS_DEPLOY_REPO_FACTS = "${repoDir}/repo.json";
-                # Apps › Builder: the image-freshness probe (the toolchain rows) and
-                # the builder snapshot (its machinery).
-                DAEDALUS_DEPLOY_IMAGE_FRESHNESS = "${imageDir}/freshness.json";
-                DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
-                DAEDALUS_DEPLOY_SHOTTER =
-                  if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
-                DAEDALUS_DEPLOY_DSN = mirrorDsn;
-              }
-              // lib.optionalAttrs (generation != null) {
-                DAEDALUS_DEPLOY_GENERATION = toString generation;
-              }
-              // lib.optionalAttrs (writer != null) {
-                DAEDALUS_DEPLOY_EPOCH = writer.epoch;
-                DAEDALUS_DEPLOY_WRITER_GENERATION = toString writer.generation;
-              };
+              environment =
+                lib.optionalAttrs follows {
+                  DAEDALUS_DEPLOY_PSQL = "${psql}/bin/psql";
+                  DAEDALUS_DEPLOY_PASSFILE = passFile;
+                  DAEDALUS_DEPLOY_STATUS = "${controllerDir}/deploy-mirror.json";
+                  DAEDALUS_DEPLOY_DSN = mirrorDsn;
+                }
+                // lib.optionalAttrs (!passive) {
+                  # 6.8.5: no follower; the Rust ledger serves every read.
+                  DAEDALUS_DEPLOY_PASSIVE = "off";
+                }
+                // {
+                  # The box's identity as the app reads it (container.nix, the
+                  # registry module's fleet.dashboard): the deploy reads beside
+                  # Node answer with the same hostnames.
+                  DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;
+                  DAEDALUS_DEPLOY_GITHUB_OWNER = config.fleet.github.owner;
+                  DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
+                  # The box builds' logs, which the app reads through its mount.
+                  DAEDALUS_DEPLOY_BUILD_LOGS = config.fleet.builder.logDir;
+                  # The files the app's registry pages read through its mounts
+                  # (container.nix): the root verbs' status files, the deploy
+                  # units' records and journals, the workspaces snapshot and the
+                  # clones' root, Shotter's pointers.
+                  DAEDALUS_DEPLOY_VERBS = verbsDir;
+                  DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
+                  DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
+                  DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;
+                  # The containers' env snapshot (its values are secret material:
+                  # the app tab masks them, the reveal answers one) and the repo
+                  # facts (the operator secrets' history).
+                  DAEDALUS_DEPLOY_ENV = envDir;
+                  DAEDALUS_DEPLOY_REPO_FACTS = "${repoDir}/repo.json";
+                  # Apps › Builder: the image-freshness probe (the toolchain rows) and
+                  # the builder snapshot (its machinery).
+                  DAEDALUS_DEPLOY_IMAGE_FRESHNESS = "${imageDir}/freshness.json";
+                  DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
+                  DAEDALUS_DEPLOY_SHOTTER =
+                    if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
+                }
+                // lib.optionalAttrs (generation != null) {
+                  DAEDALUS_DEPLOY_GENERATION = toString generation;
+                }
+                // lib.optionalAttrs (writer != null) {
+                  DAEDALUS_DEPLOY_EPOCH = writer.epoch;
+                  DAEDALUS_DEPLOY_WRITER_GENERATION = toString writer.generation;
+                };
             };
           })
         ]

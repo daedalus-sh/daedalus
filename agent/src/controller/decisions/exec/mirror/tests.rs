@@ -253,3 +253,59 @@ fn converge_enrolls_finishes_a_crashed_handoff_and_comes_back() -> Result<()> {
     assert_eq!(converge(&mut store, Executor::Legacy, &mut pg)?, 0);
     Ok(())
 }
+
+/// 6.3.5's rehearsal: replication stops (nothing pushes), the Rust owner
+/// keeps writing for a while and the controller restarts, then the way back
+/// hands Node the copy as it stood at the stop plus every change since,
+/// in order, through a lost answer on the first batch.
+#[test]
+fn the_way_back_after_replication_stopped_is_the_snapshot_plus_every_change() -> Result<()> {
+    let (dir, mut store) = store("stopped");
+    let mut pg = Table::default();
+    for i in [image(A, "pc"), image(B, "mac")] {
+        pg.rows.insert(i["id"].as_str().unwrap().into(), i);
+    }
+    let rust = to_rust(&mut store, LEGACY, &mut pg)?;
+    let mut a = image(A, "pc");
+    a.insert("policy".into(), json!({"awakeHold": true}));
+    write(&mut store, rust, "k0", &[(A.into(), Some(a))]);
+    while push(&mut store, &mut pg, 256)? > 0 {}
+    // The stop: Postgres holds this snapshot and nothing after it.
+    let snapshot = pg.rows.clone();
+    assert_eq!(store.mirror_position()?, (1, 1));
+    let mut last = BTreeMap::new();
+    for n in 0..300u32 {
+        let id = if n % 2 == 0 { A } else { B };
+        let mut i = image(id, &format!("host-{n}"));
+        i.insert("policy".into(), json!({"n": n}));
+        last.insert(id.to_owned(), i.clone());
+        write(
+            &mut store,
+            rust,
+            &format!("k{}", n + 1),
+            &[(id.into(), Some(i))],
+        );
+    }
+    // Retired, then forgotten: B leaves for good after the stop.
+    write(&mut store, rust, "gone", &[(B.into(), None)]);
+    last.remove(B);
+    assert_eq!(pg.rows, snapshot);
+    assert_eq!(store.mirror_position()?, (1, 302));
+    // A restart keeps the journal: it lives in the store.
+    drop(store);
+    let mut store = Store::open(&dir.0.join("core.sqlite"))?;
+    assert_eq!(store.mirror_position()?, (1, 302));
+    // A lost answer in the catch-up refuses the way back and leaves Rust
+    // the owner, paused; the next try finishes from the checkpoint.
+    pg.lose_answer = true;
+    assert!(to_node(&mut store, rust, &mut pg).is_err());
+    let (acked, _) = store.mirror_position()?;
+    assert_eq!(acked, 1);
+    converge(&mut store, Executor::Legacy, &mut pg)?;
+    let owner = store.machines_owner()?.unwrap();
+    assert_eq!(owner.executor, Executor::Legacy);
+    assert!(!owner.paused);
+    assert_eq!(store.mirror_position()?, (302, 302));
+    assert_eq!(pg.rows, last);
+    Ok(())
+}

@@ -17,6 +17,9 @@
 //!   DAEDALUS_DEPLOY_PASSFILE  the pgpass file
 //!   DAEDALUS_DEPLOY_STATUS    the status file
 //!   DAEDALUS_CONTROLLER_STORE the store the copy lives in
+//!
+//! Wave 6.8.5 stops it: `DAEDALUS_DEPLOY_PASSIVE=off`, under the Rust
+//! writer only, starts no follower and keeps the door to the Rust ledger.
 
 pub(super) mod handoff;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -50,6 +53,22 @@ pub(super) struct Held(Option<Follower>);
 /// store must have been opened (validated, or created) by
 /// `daedalus_store::Store::open` first: the copy refuses any other file.
 pub(super) fn start(store_ready: bool) -> Held {
+    // 6.8.5: replication stopped. The Rust ledger alone serves the reads;
+    // nothing follows PostgreSQL, which the gate keeps frozen for the way back.
+    if let Some(store) = retired() {
+        if !store_ready {
+            tracing::warn!("deploy reads configured, but the controller store is unavailable");
+            return Held(None);
+        }
+        let owner = ReadOwner::configured();
+        if !matches!(owner, ReadOwner::Rust(..)) {
+            tracing::error!("deploy replication stopped without the Rust writer: no deploy reads");
+            return Held(None);
+        }
+        let _ = DOOR.set(Arc::new(Door::without_follower(owner, store)));
+        tracing::info!("deploy replication stopped: reads come from the Rust ledger alone");
+        return Held(None);
+    }
     let Some(config) = Config::from_env() else {
         return Held(None);
     };
@@ -58,6 +77,26 @@ pub(super) fn start(store_ready: bool) -> Held {
         return Held(None);
     }
     Held(Some(Follower::start(config)))
+}
+
+/// The store, when nix stopped replication (`DAEDALUS_DEPLOY_PASSIVE=off`,
+/// `fleet.daedalus.deployMirror.passive = false`). Any other value of the
+/// variable keeps the follower, as before.
+fn retired() -> Option<PathBuf> {
+    let var = |name| std::env::var_os(name);
+    retired_in(
+        var("DAEDALUS_DEPLOY_PASSIVE"),
+        var("DAEDALUS_CONTROLLER_STORE"),
+    )
+}
+
+fn retired_in(
+    passive: Option<std::ffi::OsString>,
+    store: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    (passive?.to_str()? == "off")
+        .then(|| store.filter(|s| !s.is_empty()).map(PathBuf::from))
+        .flatten()
 }
 
 struct Config {
@@ -718,6 +757,18 @@ pub(super) fn door() -> Option<Arc<Door>> {
 }
 
 impl Door {
+    /// The door once replication stopped: only a Rust owner, never a copy.
+    fn without_follower(owner: ReadOwner, store: PathBuf) -> Self {
+        debug_assert!(matches!(owner, ReadOwner::Rust(..)));
+        Self {
+            owner,
+            store,
+            state: Mutex::new((0, 0)),
+            served: Condvar::new(),
+            thread: Mutex::new(None),
+        }
+    }
+
     /// Ask the follower for a pass that reaches the source's head, and wait
     /// for it at most `within`. False when none did in time.
     pub(super) fn catch_up(&self, within: Duration) -> bool {
@@ -918,6 +969,30 @@ mod tests {
             ReadOwner::parse(Some("rust"), Some("test".into()), Some("2")),
             Rust("test".into(), 2)
         );
+    }
+
+    #[test]
+    fn only_an_explicit_off_stops_the_follower() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        assert_eq!(
+            retired_in(os("off"), os("/s/core.sqlite")),
+            Some(PathBuf::from("/s/core.sqlite"))
+        );
+        for passive in [None, os(""), os("on"), os("0"), os("OFF"), os("false")] {
+            assert_eq!(retired_in(passive, os("/s/core.sqlite")), None);
+        }
+        assert_eq!(retired_in(os("off"), None), None);
+        assert_eq!(retired_in(os("off"), os("")), None);
+    }
+
+    #[test]
+    fn a_retired_door_serves_only_the_rust_ledger() {
+        let door = Door::without_follower(ReadOwner::Rust("e".into(), 2), PathBuf::from("/none"));
+        // Nothing to catch up with: the ledger is the source.
+        assert!(door.catch_up(Duration::ZERO));
+        // The ledger's fence is checked on open; a missing store fails,
+        // it never falls back to the passive copy.
+        assert!(door.copy().is_err());
     }
 
     #[test]

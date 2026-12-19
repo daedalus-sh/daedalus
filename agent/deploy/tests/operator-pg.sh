@@ -56,6 +56,29 @@ refused rust:2
 pg -c "SELECT deploy_history.resume_writer('rust',2,repeat('a',64))" >/dev/null
 TRANSFER_PASSFILE='' EXPECT_OWNER=rust:2 converge
 refused legacy:1
+
+# 6.8.5: replication stopped under the Rust writer. The reader loses its
+# login and password file; the capture, its head and the gate stay.
+head=$(pg -c "SELECT deploy_history.current()")
+test "$(pg -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='daedalus_deploy_history'")" = t
+test -s "$PASSFILE"
+PASSIVE=off TRANSFER_PASSFILE='' EXPECT_OWNER=rust:2 converge
+test ! -e "$PASSFILE"
+test "$(pg -c "SELECT NOT rolcanlogin AND rolpassword IS NULL AND NOT has_database_privilege('daedalus_deploy_history','postgres','CONNECT') FROM pg_authid WHERE rolname='daedalus_deploy_history'")" = t
+test "$(pg -c "SELECT deploy_history.current()")" = "$head"
+test "$(pg -c "SELECT executor||':'||generation||':'||paused FROM public.deploy_owner WHERE singleton")" = rust:2:false
+test "$(pg -c "SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='deploy_history' AND NOT t.tgisinternal")" -gt 0
+# The gate still refuses a stale writer with replication stopped.
+if PASSIVE=off TRANSFER_PASSFILE='' EXPECT_OWNER=legacy:1 converge; then
+  echo 'unexpected writer admission with replication stopped' >&2
+  exit 1
+fi
+# The way back turns it on again: a fresh password, the login restored.
+PASSIVE=on TRANSFER_PASSFILE='' EXPECT_OWNER=rust:2 converge
+test -s "$PASSFILE"
+test "$(pg -c "SELECT rolcanlogin AND has_database_privilege('daedalus_deploy_history','postgres','CONNECT') FROM pg_roles WHERE rolname='daedalus_deploy_history'")" = t
+test "$(pg -c "SELECT deploy_history.current()")" = "$head"
+
 TRANSFER_PASSFILE="$tmp/transfer" converge
 pg -c "SELECT deploy_history.pause_writer('rust',2)" >/dev/null
 pg -c "UPDATE public.deploy_owner SET executor='legacy', generation=3, checkpoint=repeat('b',64)"

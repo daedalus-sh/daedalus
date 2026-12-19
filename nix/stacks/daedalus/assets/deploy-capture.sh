@@ -7,8 +7,10 @@
 # `settings` it reads only the deploy rows, through settings_images().
 # MODE=remove drops the capture (the triggers go with their functions) and
 # takes the role's login away; with nothing installed it changes nothing.
+# PASSIVE=off (wave 6.8.5) keeps the capture and the gate installed but
+# takes the reader's login and password file away: no follower reads it.
 # Parameters: MODE, DB, ROLE, PASSFILE, SQL, GATE, TRANSFER_PASSFILE,
-# HANDOFF_PATH and EXPECT_OWNER (executor:generation outside a pause).
+# HANDOFF_PATH, EXPECT_OWNER (executor:generation outside a pause) and PASSIVE.
 
 umask 077
 psql_db() { podman exec -i pg psql -X -q -U postgres -d "$DB" -tA -v ON_ERROR_STOP=1; }
@@ -68,18 +70,20 @@ if [ "$tables" != 7 ]; then
   exit 1
 fi
 
-if [ ! -s "$PASSFILE" ]; then
-  install -d -m 0700 "$(dirname "$PASSFILE")"
-  pass=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  printf '*:*:%s:%s:%s\n' "$DB" "$ROLE" "$pass" >"$PASSFILE.tmp"
-  mv -f "$PASSFILE.tmp" "$PASSFILE"
-  echo "deploy-capture: minted a password into $PASSFILE"
-fi
-PASS=$(cut -d: -f5- "$PASSFILE")
-# Minted as hex; refuse anything else rather than quote it into SQL.
-if ! printf '%s' "$PASS" | grep -qE '^[a-f0-9]{48}$'; then
-  echo "deploy-capture: the password in $PASSFILE has an unexpected shape; refusing" >&2
-  exit 1
+if [ "${PASSIVE:-on}" != off ]; then
+  if [ ! -s "$PASSFILE" ]; then
+    install -d -m 0700 "$(dirname "$PASSFILE")"
+    pass=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    printf '*:*:%s:%s:%s\n' "$DB" "$ROLE" "$pass" >"$PASSFILE.tmp"
+    mv -f "$PASSFILE.tmp" "$PASSFILE"
+    echo "deploy-capture: minted a password into $PASSFILE"
+  fi
+  PASS=$(cut -d: -f5- "$PASSFILE")
+  # Minted as hex; refuse anything else rather than quote it into SQL.
+  if ! printf '%s' "$PASS" | grep -qE '^[a-f0-9]{48}$'; then
+    echo "deploy-capture: the password in $PASSFILE has an unexpected shape; refusing" >&2
+    exit 1
+  fi
 fi
 
 psql_db <"$SQL" >/dev/null
@@ -120,6 +124,17 @@ SQL
       exit 1
     fi
   fi
+fi
+
+# 6.8.5, replication stopped: the schema, its frozen head and the gate
+# stay; the passive copy's reader loses its login and its password file.
+if [ "${PASSIVE:-on}" = off ]; then
+  if [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | psql_db)" = 1 ]; then
+    echo "ALTER ROLE $ROLE NOLOGIN PASSWORD NULL; REVOKE CONNECT ON DATABASE \"$DB\" FROM $ROLE" | psql_db
+  fi
+  rm -f "$PASSFILE"
+  echo "deploy-capture: converged; passive replication stopped"
+  exit 0
 fi
 
 if [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | psql_db)" != 1 ]; then
