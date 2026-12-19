@@ -635,6 +635,8 @@ fn version_pins(dataset: bool, verify: bool) -> BTreeMap<String, version::Pin> {
     BTreeMap::from([(
         "factorio".to_string(),
         version::Pin {
+            candidate: None,
+            stop_for_rollback: true,
             container: "factorio".into(),
             dataset: dataset.then(|| "tank/factorio".into()),
             fields: BTreeMap::from([(

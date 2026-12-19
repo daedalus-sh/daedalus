@@ -77,12 +77,13 @@ export type T3Counts = {
   failed: number
 }
 
-/** The six lines of the host's pin (fleet.versionPins.t3code), as the version-update agent takes them. */
+/** The seven lines of the host's pin (fleet.versionPins.t3code), as the version-update agent takes them. */
 export type T3PinValues = {
   version: string
   rev: string
   srchash: string
   pnpmhash: string
+  cargohash: string
   chromeversion: string
   chromehash: string
 }
@@ -218,6 +219,7 @@ const PIN_PATTERNS: Record<keyof T3PinValues, RegExp> = {
   rev: /^[0-9a-f]{40}$/,
   srchash: /^[0-9a-z]{52}$/,
   pnpmhash: /^[0-9a-z]{52}$/,
+  cargohash: /^[01][0-9abcdfghijklmnpqrsvwxyz]{51}$/,
   chromeversion: /^\d+(\.\d+){3}$/,
   chromehash: /^[0-9a-z]{52}$/,
 }
@@ -226,7 +228,7 @@ const PIN_FIELDS = Object.keys(PIN_PATTERNS) as (keyof T3PinValues)[]
 const record = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 
-/** Exactly the six fields, each to its pattern; anything else is no values at all. */
+/** Exactly the seven fields, each to its pattern; anything else is no values at all. */
 function pinValues(v: unknown): T3PinValues | null {
   const o = record(v)
   if (o === null || Object.keys(o).length !== PIN_FIELDS.length) return null
@@ -312,6 +314,19 @@ export function readingOf(r: SnapshotResult<T3Status | null>, now: number): T3Re
   // "I looked at", which is the claim being tested.
   const at = Date.parse(status.generatedAt)
   return { status, stale: !Number.isFinite(at) || now - at > STALE_MS, error: null }
+}
+
+/** Re-read the host offer before dispatch. Never forward a client-supplied map. */
+export async function confirmedT3Pin(
+  ctx: Pick<Ctx, 'env' | 'snapshot'>,
+  request: Record<string, string>,
+): Promise<T3PinValues | null> {
+  const { status, stale } = await readT3Code(ctx)
+  const offer = status?.update
+  if (stale || !offer || offer.current || offer.blocked !== null) return null
+  const supplied = pinValues(request)
+  if (supplied === null || !PIN_FIELDS.every((k) => supplied[k] === offer.values[k])) return null
+  return offer.values
 }
 
 /** The status file, read now. Unbound path: the box mounts none, so there is no reading. */

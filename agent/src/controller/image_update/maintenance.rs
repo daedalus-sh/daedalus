@@ -8,7 +8,12 @@ use serde_json::Value;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+mod candidate;
+#[cfg(test)]
+mod tests;
+
 struct Run<S> {
+    candidate: Option<candidate::Guard>,
     host: StepHost<S>,
     journal: File,
     workspaces: PathBuf,
@@ -82,6 +87,12 @@ impl<S: Steps> Run<S> {
         let mut phase = Phase::Validating;
         self.publish(status(driver.machine()), "running", phase.as_str(), "")?;
         let outcome = loop {
+            if phase == Phase::Validating && self.candidate.as_ref().is_some_and(|c| !c.matches()) {
+                break Outcome::Failed {
+                    phase,
+                    error: "Missing or changed release candidate. Refresh before updating.".into(),
+                };
+            }
             if let Next::Do(effect) = driver.machine().next() {
                 if self.check_only
                     && !matches!(effect, Effect::InspectClaude | Effect::LatestRelease)
@@ -122,6 +133,13 @@ impl<S: Steps> Run<S> {
 
 impl<S: Steps> Host for Run<S> {
     fn perform(&mut self, effect: &Effect) -> Result<Reply, Lost> {
+        // Re-check immediately before publishing. A timer may have replaced
+        // the resolver file while waiting for the lock or preparing bindings.
+        if matches!(effect, Effect::Commit { .. })
+            && self.candidate.as_ref().is_some_and(|c| !c.matches())
+        {
+            return Ok(Reply::Err("release candidate changed".into()));
+        }
         let mut reply = self.host.perform(effect)?;
         if matches!(effect, Effect::AcquireWorkspaceLock)
             && reply.is_ok()
@@ -159,6 +177,10 @@ impl<S: Steps> Host for Run<S> {
     }
 }
 
+fn anchored(pattern: &str, value: &str) -> bool {
+    regex_automata::meta::Regex::new(&format!("^(?:{pattern})$")).is_ok_and(|r| r.is_match(value))
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     let [kind, script, dir, mode] = args else {
         bail!("expected update kind, unit script and journal directory")
@@ -176,6 +198,7 @@ pub fn run(args: &[String]) -> Result<()> {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from);
     let mut run = Run {
+        candidate: candidate::Guard::from_header(&header),
         host: StepHost::new(Script(script.into()), site.lockfile.clone().into(), trace),
         journal: create_journal(Path::new(dir), &header, &stamp)?,
         workspaces: site.workspaces.clone().into(),
@@ -194,11 +217,7 @@ pub fn run(args: &[String]) -> Result<()> {
             site,
         } => {
             let target = request.target.clone();
-            let machine =
-                version::VersionUpdate::new(request, &pins, site, stamp, |pattern, value| {
-                    regex_automata::meta::Regex::new(&format!("^(?:{pattern})$"))
-                        .is_ok_and(|r| r.is_match(value))
-                });
+            let machine = version::VersionUpdate::new(request, &pins, site, stamp, anchored);
             run.execute(machine, |m| {
                 json!({
                     "id": id,

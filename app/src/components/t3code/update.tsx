@@ -11,7 +11,7 @@ import { Board } from '../viz'
 import { type Offer, type T3Facts, t3Offer } from './facts'
 
 // Moving the pinned release. The host resolves the next release into the
-// pin's six values every hour; this board says what it found and hands those
+// pin's seven values every hour; this board says what it found and hands those
 // values, untouched, to the version-update agent the game tabs use. Nothing
 // here is typed by a person.
 
@@ -70,7 +70,7 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
             confirm={`Update to ${offer.version}`}
             onConfirm={() => {
               disarm()
-              // The host's values as it resolved them, all six.
+              // The host's values as it resolved them, all seven.
               const { values } = offer
               start(async () => {
                 const r = await requestVersionUpdateFn({ data: { target: TARGET, values } })

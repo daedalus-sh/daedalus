@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readSnapshot } from '../../host/contract/snapshot'
-import { readingOf, readT3Code, restartConfirm, STALE_MS } from './t3code'
+import { confirmedT3Pin, readingOf, readT3Code, restartConfirm, STALE_MS } from './t3code'
 
 // The status file the T3 Code stack's helper writes (schema v1), read the way
 // the System page reads it: through the snapshot reader, from a real file.
@@ -101,6 +101,7 @@ const VALUES = {
   rev: '0123456789abcdef0123456789abcdef01234567',
   srchash: '0'.repeat(26) + 'abcdefghijklmnopqrstuvwxyz',
   pnpmhash: '1'.repeat(52),
+  cargohash: '0'.padEnd(52, 'a'),
   chromeversion: '141.0.7390.37',
   chromehash: 'z'.repeat(52),
 }
@@ -217,7 +218,31 @@ describe('the T3 Code status file', () => {
     expect((await readT3Code(ctx())).status?.update).toEqual(update)
   })
 
-  it('reads a newer release that is ready, with exactly the six values', async () => {
+  it('only submits a fresh, matching and unblocked resolver offer', async () => {
+    const now = Date.now()
+    await writeFile(path, JSON.stringify({ ...full(now), update: ready(now) }))
+    const pin = await confirmedT3Pin(ctx(), VALUES)
+    expect(pin).toEqual(VALUES)
+    expect(pin).not.toBe(VALUES)
+    for (const change of [
+      { version: '0.1.12' },
+      { rev: 'a'.repeat(40) },
+      { srchash: '1'.repeat(52) },
+      { pnpmhash: '0'.repeat(52) },
+      { cargohash: '1'.repeat(52) },
+      { chromeversion: '141.0.7390.38' },
+      { chromehash: '1'.repeat(52) },
+    ]) {
+      expect(await confirmedT3Pin(ctx(), { ...VALUES, ...change })).toBeNull()
+    }
+    expect(await confirmedT3Pin(ctx(), { version: VALUES.version })).toBeNull()
+    await writeFile(path, JSON.stringify({ ...full(now), update: ready(now, { blocked: 'hold' }) }))
+    expect(await confirmedT3Pin(ctx(), VALUES)).toBeNull()
+    await writeFile(path, JSON.stringify({ ...full(now - STALE_MS), update: ready(now) }))
+    expect(await confirmedT3Pin(ctx(), VALUES)).toBeNull()
+  })
+
+  it('reads a newer release that is ready, with exactly the seven values', async () => {
     const now = Date.now()
     await writeFile(path, JSON.stringify({ ...full(now), update: ready(now) }))
     expect((await readT3Code(ctx())).status?.update).toEqual({
@@ -261,6 +286,10 @@ describe('the T3 Code status file', () => {
       ready(now, { values: { ...VALUES, rev: VALUES.rev.toUpperCase() } }),
       ready(now, { values: { ...VALUES, srchash: `${VALUES.srchash}0` } }),
       ready(now, { values: { ...VALUES, pnpmhash: 'sha256-AAAA' } }),
+      ready(now, { values: { ...VALUES, cargohash: undefined } }),
+      ready(now, { values: { ...VALUES, cargohash: '0'.repeat(51) } }),
+      ready(now, { values: { ...VALUES, cargohash: '0'.padEnd(52, 'o') } }),
+      ready(now, { values: { ...VALUES, cargohash: 'z'.repeat(52) } }),
       ready(now, { values: { ...VALUES, chromeversion: '141.0.7390' } }),
       ready(now, { values: { ...VALUES, chromehash: '' } }),
       ready(now, { values: { ...VALUES, version: '0.1.9; reboot' } }),

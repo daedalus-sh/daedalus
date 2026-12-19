@@ -19,5 +19,18 @@ export const requestVersionUpdateFn = adminFn
   )
   .handler(async ({ data, context }) => {
     const { runVersionUpdate } = await import('../host/version-update')
-    return runVersionUpdate({ ...data, ctx: await context.ctx(), actor: context.actor })
+    const ctx = await context.ctx()
+    if (data.target === 't3code') {
+      const { confirmedT3Pin } = await import('../lib/dashboard/t3code')
+      const values = await confirmedT3Pin(ctx, data.values)
+      if (values === null) {
+        return {
+          ok: false,
+          code: 'refused',
+          reason: 'Refresh the T3 Code release before updating.',
+        } as const
+      }
+      return runVersionUpdate({ target: data.target, values, ctx, actor: context.actor })
+    }
+    return runVersionUpdate({ ...data, ctx, actor: context.actor })
   })
