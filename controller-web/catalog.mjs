@@ -24,12 +24,8 @@ compare(
     .filter(([path]) => path === '/mcp')
     .map(([, tool, , mode]) => [tool, mode === 'W' ? 'write' : 'read']),
 )
-for (const game of ['aoe', 'league']) {
-  compare(
-    rows(app('host/mcp/' + game + '.ts'), /registerTool\(\s*'([^']+)'/g),
-    tools.filter(([path]) => path === '/mcp/' + game).map(([, tool]) => [tool]),
-  )
-}
+// The game tools (/mcp/league, /mcp/aoe) have no app side since 6.9.5:
+// the controller alone serves them, from this catalog.
 const declarations = new Map()
 function declare(id, mode) {
   assert.match(id, /^[a-z][a-z0-9_.]*$/)
