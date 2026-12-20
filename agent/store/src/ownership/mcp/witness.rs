@@ -20,6 +20,8 @@ use std::{
 
 const HEADER: &str = "daedalus-mcp-revoked-v1\n";
 const MAX: u64 = 4 << 20;
+// The platform's O_NOFOLLOW (its value differs between Linux and macOS).
+const NOFOLLOW: i32 = rustix::fs::OFlags::NOFOLLOW.bits() as i32;
 // One controller process writes the witness; this keeps two revocations
 // from racing on the read-modify-write.
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -40,14 +42,14 @@ fn uuid(s: &str) -> bool {
 pub fn read(path: &Path) -> Result<BTreeSet<String>> {
     let mut file = OpenOptions::new()
         .read(true)
-        .custom_flags(0o400000) // O_NOFOLLOW
+        .custom_flags(NOFOLLOW)
         .open(path)?;
     let m = file.metadata()?;
     ensure!(
         m.is_file()
             && m.nlink() == 1
             && m.mode() & 0o077 == 0
-            && m.uid() == fs::metadata("/proc/self")?.uid()
+            && m.uid() == rustix::process::geteuid().as_raw()
             && m.len() <= MAX,
         "untrusted MCP token witness"
     );
@@ -88,7 +90,7 @@ fn write(path: &Path, ids: &BTreeSet<String>) -> Result<()> {
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .custom_flags(0o400000)
+        .custom_flags(NOFOLLOW)
         .open(&tmp)?;
     file.set_permissions(fs::Permissions::from_mode(0o600))?;
     file.write_all(text.as_bytes())?;
@@ -137,7 +139,8 @@ mod tests {
         let d =
             std::env::temp_dir().join(format!("mcp-witness-{:016x}", u64::from_le_bytes(bytes)));
         fs::create_dir(&d).unwrap();
-        d
+        // macOS keeps the temporary directory behind a symlink.
+        d.canonicalize().unwrap()
     }
     const A: &str = "00000000-0000-4000-8000-000000000001";
     const B: &str = "00000000-0000-4000-8000-000000000002";

@@ -130,6 +130,8 @@ fn refuses_incompatible_store_or_unverified_checkpoint() -> Result<()> {
 fn legacy_checkpoint_survives_reopen_and_fences_stale_workers() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("mcp-store-{}", std::process::id()));
     std::fs::create_dir(&dir)?;
+    // macOS keeps the temporary directory behind a symlink.
+    let dir = dir.canonicalize()?;
     let file = dir.join("store.sqlite");
     let open = || Store::open(&file);
     let mut store = open()?;
@@ -301,6 +303,7 @@ fn a_restored_store_cannot_bring_a_revoked_token_back() -> Result<()> {
     std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;
     let dir = std::env::temp_dir().join(format!("mcp-restore-{:016x}", u64::from_le_bytes(bytes)));
     std::fs::create_dir(&dir)?;
+    let dir = dir.canonicalize()?;
     let witness_file = dir.join("revoked");
     let mut store = memory()?;
     let f = handed_to_rust(&mut store, &rows())?;
