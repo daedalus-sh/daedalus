@@ -47,6 +47,10 @@ pub(super) enum Read {
     /// strings at the two pointers name, at the commit the gap's `running`
     /// names: a registered upstream that follows a branch.
     CommitsOf(&'static str, &'static str),
+    /// `commitsSince(repo, sha, branch)` of a fixed upstream and branch (a
+    /// catalog module's own, registered with that branch), at the commit the
+    /// gap's `running` names: an app pinned by commit.
+    Commits(&'static str, &'static str),
 }
 
 pub(super) struct Item {
@@ -110,9 +114,24 @@ input!(WANTED, "media.wanted.feeds", "media", "wanted", "WANTED_FEEDS", [
     Gap("sonarr") at "/sonarr/gap",
     Gap("radarr") at "/radarr/gap",
     Gap("recyclarr") at "/recyclarr/gap",
+    Named("/seerrMcp/feed") at "/seerrMcp/gap",
 ]);
 input!(DOWNLOADERS, "media.downloaders.feeds", "media", "downloaders", "DOWNLOADERS_FEEDS", [
     Gap("metube") at "/metube/gap",
+    Gap("shelfmark") at "/shelfmark/gap",
+    Named("/shelfmarkMcp/feed") at "/shelfmarkMcp/gap",
+]);
+input!(CALIBRE, "media.calibre.feeds", "media", "calibre", "CALIBRE_FEEDS", [
+    Gap("calibre-web") at "/gap",
+    Named("/calibreMcp/feed") at "/calibreMcp/gap",
+]);
+input!(RECORD, "health.record.feeds", "health", "record", "RECORD_FEEDS", [
+    Commits("elkimek/get-based", "main") at "/build",
+    Gap("getbased-relay") at "/relay/gap",
+    Commits("elkimek/getbased-agents", "main") at "/agents/build",
+]);
+input!(CONSUMERS, "ai.consumers.feeds", "ai", "consumers", "CONSUMERS_FEEDS", [
+    Gap("n8n") at "/n8n/gap",
 ]);
 input!(FINANCE, "home.finance.feeds", "home", "finance", "FINANCE_FEEDS", [
     Named("/feed") at "/gap",
@@ -158,6 +177,9 @@ pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
     CLEANUP,
     WANTED,
     DOWNLOADERS,
+    CALIBRE,
+    RECORD,
+    CONSUMERS,
     FINANCE,
     SIGNIN,
     NUTRITION,
@@ -173,7 +195,39 @@ pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
     SEARXNG,
     API_CLAUDE,
     MINECRAFT_PROFILES,
+    BOARD,
 ];
+
+/// System › Motherboard (`loadBoard`): the maker's BIOS releases for the board
+/// the host snapshot names (`boardReleases`), read as `machine.report` reads a
+/// node's (`nodes/system.rs`): MSI's list through the feed reader, Gigabyte's
+/// from the page the box's browser read. The app leaves `releases` as a board
+/// with no maker gives, and the board's own fields beside it.
+pub(super) const BOARD: Spec = Spec {
+    id: "system.board.feeds",
+    module: "system",
+    tab: "board",
+    tag: "BOARD_FEEDS",
+    fields: &["/releases"],
+    source: "feed",
+    moves: &[],
+    fill: |data, path| Box::pin(board(data, path)),
+};
+
+async fn board(data: &mut Value, socket: &Path) -> Result<()> {
+    let text = |at: &str| data.pointer(at).and_then(Value::as_str).map(str::to_owned);
+    let releases = crate::service::web::nodes::system::box_board(
+        socket,
+        text("/vendor"),
+        text("/model"),
+        text("/bios/version"),
+        text("/bios/date"),
+    )
+    .await
+    .context("feed unavailable")?;
+    put(data, "/releases", releases);
+    Ok(())
+}
 
 /// Gaming › Minecraft: each roster row's profile from Mojang's session server
 /// and crafthead (`profileOf`). The app leaves every row as a `null` profile
@@ -382,6 +436,15 @@ async fn fill(data: &mut Value, socket: &Path, items: &[Item]) -> Result<()> {
                 };
                 commits(socket, repo, branch, sha).await?
             }
+            Read::Commits(repo, branch) => {
+                if is_empty_commits(left) {
+                    continue;
+                }
+                let sha = left["running"]
+                    .as_str()
+                    .context("a commit gap without its commit")?;
+                commits(socket, repo, branch, sha).await?
+            }
         };
         put(data, item.at, value);
     }
@@ -526,6 +589,82 @@ mod tests {
             .await
             .unwrap_err();
         assert!(format!("{err}").contains("without its upstream"));
+    }
+
+    #[tokio::test]
+    async fn the_6_2_4_feeds_ask_only_what_the_app_left_pending() {
+        // Every gap and build the app left empty is not asked: no socket is
+        // touched and the tab is unchanged.
+        let empty =
+            json!({"installed": null, "latest": null, "behind": [], "releases": [], "note": null});
+        for (spec, data) in [
+            (
+                &CALIBRE,
+                json!({"tab": "calibre", "gap": empty, "calibreMcp": {"feed": "mcp-calibre-web", "gap": empty}}),
+            ),
+            (
+                &RECORD,
+                json!({"tab": "record", "build": empty_commits(), "relay": {"gap": empty},
+                       "agents": {"build": empty_commits()}}),
+            ),
+            (
+                &CONSUMERS,
+                json!({"tab": "consumers", "n8n": {"gap": empty}}),
+            ),
+            (
+                &DOWNLOADERS,
+                json!({"tab": "downloaders", "shelfmark": {"gap": empty},
+                       "shelfmarkMcp": {"feed": "mcp-shelfmark", "gap": empty}}),
+            ),
+            (
+                &WANTED,
+                json!({"tab": "wanted", "seerrMcp": {"feed": "mcp-seerr", "gap": empty}}),
+            ),
+        ] {
+            let mut data = data;
+            let before = data.clone();
+            (spec.fill)(&mut data, Path::new("/nonexistent"))
+                .await
+                .unwrap();
+            assert_eq!(data, before, "{}", spec.id);
+        }
+        // A pending one is asked, and with no reader the fill fails, so the
+        // app's value is kept (`inputs::fill`).
+        let pending = json!({"installed": "1.2.0", "latest": null, "behind": [], "releases": [], "note": "pending"});
+        let build = json!({"running": "abc1234", "builtOn": null, "behind": [], "note": "pending"});
+        for (spec, data) in [
+            (&CALIBRE, json!({"tab": "calibre", "gap": pending})),
+            (
+                &CALIBRE,
+                json!({"tab": "calibre", "calibreMcp": {"feed": "mcp-calibre-web", "gap": pending}}),
+            ),
+            (&RECORD, json!({"tab": "record", "build": build})),
+            (
+                &RECORD,
+                json!({"tab": "record", "agents": {"build": build}}),
+            ),
+            (
+                &CONSUMERS,
+                json!({"tab": "consumers", "n8n": {"gap": pending}}),
+            ),
+            (
+                &DOWNLOADERS,
+                json!({"tab": "downloaders", "shelfmarkMcp": {"feed": "mcp-shelfmark", "gap": pending}}),
+            ),
+            (
+                &WANTED,
+                json!({"tab": "wanted", "seerrMcp": {"feed": "mcp-seerr", "gap": pending}}),
+            ),
+        ] {
+            let mut data = data;
+            assert!(
+                (spec.fill)(&mut data, Path::new("/nonexistent"))
+                    .await
+                    .is_err(),
+                "{}",
+                spec.id
+            );
+        }
     }
 
     #[tokio::test]

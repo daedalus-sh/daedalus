@@ -28,7 +28,8 @@ mod box_providers;
 pub(in crate::service) mod gateway;
 pub(super) mod head;
 mod models;
-mod system;
+/// The machine report, and the box's own Motherboard fill (daily/inputs/releases.rs).
+pub(super) mod system;
 
 use super::feeds::snapshot;
 use super::machines::{

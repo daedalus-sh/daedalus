@@ -17,9 +17,14 @@ export async function load(call: ModuleCall, meta: PageMeta) {
     meta.imageVersion('shelfmark'),
   ])
 
-  // `notesWhenUnknown`: the day the publisher stops setting the label, the
-  // panel shows what shipped rather than going blank.
-  const gap = await meta.gap('calibrain/shelfmark', running.version, { notesWhenUnknown: true })
+  // The controller's feed reader fills the gap (`media.downloaders.feeds`,
+  // binding `shelfmark`, whose `notesWhenUnknown` shows what shipped the day
+  // the publisher stops setting the label) from the pending one left here.
+  const gap = {
+    ...meta.emptyGap,
+    installed: running.version,
+    note: 'the release feed did not answer',
+  }
 
   const bucket = (state: string) => Object.values(status?.[state] ?? {})
 

@@ -138,9 +138,14 @@ export async function load(call: ModuleCall, meta: PageMeta) {
   const nzbVer = nzbVersion?.result ?? null
   const r = nzbStatus?.result
 
+  // The controller's fills read each beside its version.
   const [qbtGap, nzbGap] = await Promise.all([
-    meta.gap('qbittorrent/qBittorrent', qbt.version, { tag: '^release-(\\d+\\.\\d+\\.\\d+)$' }),
-    meta.gap('nzbgetcom/nzbget', nzbVer, { tag: '^v?(\\d+\\.\\d+(?:\\.\\d+)?)$' }),
+    meta.owns(QBT)
+      ? meta.emptyGap
+      : meta.gap('qbittorrent/qBittorrent', qbt.version, { tag: '^release-(\\d+\\.\\d+\\.\\d+)$' }),
+    meta.owns(NZB)
+      ? meta.emptyGap
+      : meta.gap('nzbgetcom/nzbget', nzbVer, { tag: '^v?(\\d+\\.\\d+(?:\\.\\d+)?)$' }),
   ])
 
   return {

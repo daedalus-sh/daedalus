@@ -89,8 +89,9 @@ export async function load(call: ModuleCall, meta: PageMeta) {
   return {
     version,
     // Calendar-versioned (`2026.7.4`): the default three-segment tag pattern
-    // matches. Asked even while the controller fills the tab, as before.
-    gap: await meta.gap('home-assistant', version),
+    // matches. The controller's fill reads it beside the version
+    // (home.house.assistant).
+    gap: meta.owned ? meta.emptyGap : await meta.gap('home-assistant', version),
     ...summarise(Array.isArray(states) ? states : null),
     place: {
       name: config?.location_name ?? null,

@@ -20,9 +20,11 @@ const SRC = 'src'
 const GITHUB_CALLERS = [
   // The readers themselves.
   'src/lib/dashboard/github.ts',
-  // pageMeta's gap and commits: the module pages that live in a host's own
-  // configuration (three on this one read the gap ungated; no feed input
-  // fills theirs yet).
+  // pageMeta's gap and commits, for a page whose gap input the controller
+  // does not hold: every page gates them (`meta.owned` / `meta.owns`), and
+  // each input is at `both` or Node's on some host: the service inputs that
+  // carry their gap (6.1.6) and the feed inputs 6.2.4 added at `both`
+  // (media.calibre.feeds, health.record.feeds, ai.consumers.feeds).
   'src/host/modules.ts',
   // The gateway's ledger gap, `ai.gateway.ledger` at `both` (6.1.6).
   'src/modules/ai/data/litellm.ts',
@@ -49,7 +51,7 @@ const VENDOR_IMPORTERS = [
   'src/lib/dashboard/ios-releases.ts',
   // The machine report (`machine.report`, the phone's machine views).
   'src/lib/dashboard/node-system.ts',
-  // System › Motherboard, still Node's: no feed input reads the board yet.
+  // System › Motherboard, while `system.board.feeds` is at `both` (6.2.4).
   'src/modules/system/data/board.ts',
   // `providers.provider_notes`, Lemonade's update and install (the provider
   // status and lifecycle), and the runner pins the node flows refresh.

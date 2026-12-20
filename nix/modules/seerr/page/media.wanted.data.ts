@@ -104,7 +104,8 @@ export async function load(call: ModuleCall, meta: PageMeta) {
   return {
     seerr: {
       version,
-      gap: await meta.gap('seerr-team/seerr', version),
+      // The controller's fill reads it beside the version (media.wanted.seerr).
+      gap: meta.owned ? meta.emptyGap : await meta.gap('seerr-team/seerr', version),
       selfBehind: status?.commitsBehind ?? null,
       counts: {
         total: counts?.total ?? null,

@@ -27,7 +27,7 @@ export async function load(call: ModuleCall, meta: PageMeta) {
   return {
     bazarr: {
       version,
-      gap: await meta.gap('morpheus65535/bazarr', version),
+      gap: meta.owned ? meta.emptyGap : await meta.gap('morpheus65535/bazarr', version),
       wanted: { episodes: eps?.total ?? null, movies: movies?.total ?? null },
       // What Bazarr thinks the *arrs are running: a cross-check, cheaply.
       linked: {

@@ -144,10 +144,14 @@ export async function load(call: ModuleCall, meta: PageMeta) {
     n8n: {
       url: meta.base('n8n'),
       version,
-      gap: await meta.gap('n8n-io/n8n', version, {
-        tag: '^n8n@(\\d+\\.\\d+\\.\\d+)$',
-        sameMajor: true,
-      }),
+      // While the controller holds `ai.consumers.feeds` its feed reader fills
+      // the gap (binding `n8n`) from the pending one left here.
+      gap: meta.owns('ai.consumers.feeds')
+        ? { ...meta.emptyGap, installed: version, note: 'the release feed did not answer' }
+        : await meta.gap('n8n-io/n8n', version, {
+            tag: '^n8n@(\\d+\\.\\d+\\.\\d+)$',
+            sameMajor: true,
+          }),
       daily: dates.map((d) => byDate.get(d) ?? { date: d, runs: 0, failed: 0 }),
       window: {
         days: DAYS,

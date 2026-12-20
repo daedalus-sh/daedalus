@@ -360,18 +360,52 @@ async fn gigabyte(
     ])
 }
 
-/// `boardReleases(id)`.
+/// `boardReleases(id)` of a node, from its row.
 async fn board(env: &Env, machine: Option<&J>) -> Result<J, OpError> {
     let s = |k: &str| text(prop(machine, k));
     let maker = s("board_manufacturer").or_else(|| s("manufacturer"));
     let product = s("board_product").or_else(|| s("model"));
-    let bios = s("bios_version");
+    board_of(env, maker, product, s("bios_version"), s("bios_date")).await
+}
+
+/// The box's own Motherboard tab (`system.board.feeds`,
+/// daily/inputs/releases.rs): `boardReleases` of the board its host snapshot
+/// names, read as a node's is, through the feed reader at `feeds` and the
+/// pages the box's browser read (`DAEDALUS_CONTROLLER_BOARDS`). `None` where
+/// Node's own read throws or the reader gave no answer.
+pub(in crate::service::web) async fn box_board(
+    feeds: &std::path::Path,
+    maker: Option<String>,
+    product: Option<String>,
+    bios: Option<String>,
+    bios_date: Option<String>,
+) -> Option<Value> {
+    let env = Env {
+        site: None,
+        export: None,
+        dhcp: None,
+        can_pair: false,
+        feeds: Some(feeds.to_owned()),
+        boards: std::env::var_os("DAEDALUS_CONTROLLER_BOARDS").map(PathBuf::from),
+    };
+    let board = board_of(&env, maker, product, bios, bios_date).await.ok()?;
+    serde_json::from_str(&stringify(Some(&board))).ok()
+}
+
+/// `boardReleases({vendor, product, biosVersion, biosDate})`.
+async fn board_of(
+    env: &Env,
+    maker: Option<String>,
+    product: Option<String>,
+    bios: Option<String>,
+    bios_date: Option<String>,
+) -> Result<J, OpError> {
     if board_make(maker.as_deref()) == Some("gigabyte") {
         return Ok(gigabyte(
             env,
             product.as_deref(),
             bios.as_deref(),
-            s("bios_date").as_deref(),
+            bios_date.as_deref(),
         )
         .await);
     }

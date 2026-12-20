@@ -176,6 +176,10 @@ in
         "home.files.nextcloud" = "both";
         "media.jellyfin.server" = "both";
         "media.calibre.stats" = "both";
+        "media.calibre.feeds" = "both";
+        "health.record.feeds" = "both";
+        "ai.consumers.feeds" = "both";
+        "system.board.feeds" = "both";
         "ai.consumers.open-webui" = "both";
         "ai.gateway.ledger" = "both";
         "ai.gateway.routes" = "both";

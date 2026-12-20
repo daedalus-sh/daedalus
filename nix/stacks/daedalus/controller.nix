@@ -827,13 +827,18 @@ in
       "media.cleanup.feeds" = "CLEANUP_FEEDS";
       "media.wanted.feeds" = "WANTED_FEEDS";
       "media.downloaders.feeds" = "DOWNLOADERS_FEEDS";
+      "media.calibre.feeds" = "CALIBRE_FEEDS";
       "home.finance.feeds" = "FINANCE_FEEDS";
       "home.signin.feeds" = "SIGNIN_FEEDS";
       "health.nutrition.feeds" = "NUTRITION_FEEDS";
       "health.training.feeds" = "TRAINING_FEEDS";
       "health.pantry.feeds" = "PANTRY_FEEDS";
+      "health.record.feeds" = "RECORD_FEEDS";
       "ai.gateway.feeds" = "GATEWAY_FEEDS";
       "ai.hermes-agent.feeds" = "HERMES_FEEDS";
+      "ai.consumers.feeds" = "CONSUMERS_FEEDS";
+      # System › Motherboard: the maker's BIOS releases (6.2.4).
+      "system.board.feeds" = "BOARD_FEEDS";
       # The tabs' startup banners, through the log reader, and the commits
       # since them, through the feed reader (6.2.3, inputs/releases.rs).
       "system.claude.feeds" = "CLAUDE_FEEDS";
