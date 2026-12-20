@@ -578,7 +578,7 @@ let
       # also under `settings`, so the app can take a draft the store holds back.
       site_draft = true;
     }
-    // lib.optionalAttrs (config.fleet.daedalus.updatesQueue != "off") {
+    // {
       # The update family in the store (updates-plan.nix): `updates.*`, and
       # the update verbs admitted there; their status files are read here.
       updates.verbs_dir = verbsDir;

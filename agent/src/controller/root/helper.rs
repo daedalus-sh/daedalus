@@ -395,7 +395,7 @@ fn await_outcome(table: &Table, invocation: &str) -> Option<Said> {
             .stderr(Stdio::null());
         if let Ok(text) = crate::exec::stdout_or(cmd, QUICK, crate::exec::Text::Lossy) {
             // The last word: a run may say more than once (a Claude Code pin, then
-            // its rebuild — host/engine-update.sh).
+            // its rebuild — host/engine-run.sh).
             let said = text
                 .lines()
                 .filter_map(entry)

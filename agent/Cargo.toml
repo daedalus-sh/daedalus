@@ -64,7 +64,7 @@ daedalus-store = { path = "store", optional = true }
 daedalus-people = { path = "people", optional = true }
 # Area 6.8: the deploy platform's passive copy (service/deploy.rs).
 daedalus-deploy = { path = "deploy", optional = true }
-# Area 6.7: the updaters, beside the bash verbs (`updates-compare`).
+# Area 6.7: the updaters (controller/image_update.rs drives them).
 daedalus-updates = { path = "updates", optional = true }
 # The game pictures the MCP tools cut (service/web/frames/picture.rs).
 jpeg-decoder = { version = "0.3", default-features = false, optional = true }

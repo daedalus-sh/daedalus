@@ -15,7 +15,8 @@
 # the bindings, commits, builds, snapshots the dataset, switches, runs the
 # stack's verifier, and on any failure after the switch stops the container,
 # rolls the dataset back to that snapshot, reverts the commit and switches
-# back. host/version-update.sh has the reasoning.
+# back. The machine in agent/updates (version.rs) decides each step and
+# host/version-run.sh carries it out (the only driver since wave 6.7.7).
 #
 # Its own module beside engine-update.nix, for the reason that one gives. The
 # registry is declared ungated, like every registry a stack writes to.
@@ -41,20 +42,6 @@ let
   # The registry as the agent reads it: the allowlist and the parse at once,
   # like image-update's PINS. Rendered from the running config, so it cannot
   # name a pin this box does not have.
-  # A legacy executor cannot validate the resolver's candidate or roll back
-  # a native package. Keep those pins unavailable during a handback.
-  supportedPins = lib.filterAttrs (
-    _: p:
-    config.fleet.daedalus.maintenanceUpdater == "rust"
-    || (
-      p.candidateFile == null
-      && p.candidateVersion == null
-      && p.candidateNixpkgs == null
-      && p.candidateRev == null
-      && p.candidateRecipe == null
-      && p.stopForRollback
-    )
-  ) config.fleet.versionPins;
   pins = lib.mapAttrs (_: p: {
     inherit (p)
       container
@@ -83,12 +70,12 @@ let
         };
     fields = lib.mapAttrs (_: f: { inherit (f) binding value pattern; }) p.fields;
     verify = if p.verify == null then null else "${p.verify}";
-  }) supportedPins;
+  }) config.fleet.versionPins;
 
   updateScript = mkAgent {
     name = "daedalus-version-update";
-    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
-    # host/update-trace.sh), as in build-agent.nix.
+    # SC2016: the effects and replies are jq programs ($key, $e … are
+    # jq's variables, host/maintenance-run.sh), as in build-agent.nix.
     excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
@@ -109,11 +96,9 @@ let
       operatorHomeVars
       // commitVars
       // grafanaVars
-      // lib.optionalAttrs (config.fleet.daedalus.maintenanceUpdater == "rust") {
+      // {
         UPDATE_KIND = "version";
         MAINTENANCE_MODE = "update";
-      }
-      // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
         SITE_DIR = config.fleet.site.path;
@@ -126,17 +111,10 @@ let
     files = [
       ./host/lib.sh
       ./host/grafana-lib.sh
-      ./host/update-trace.sh
-    ]
-    ++ (
-      if config.fleet.daedalus.maintenanceUpdater == "rust" then
-        [
-          ./host/maintenance-run.sh
-          ./host/version-run.sh
-        ]
-      else
-        [ ./host/version-update.sh ]
-    );
+      ./host/update-site.sh
+      ./host/maintenance-run.sh
+      ./host/version-run.sh
+    ];
   };
 
   # The status file's undertaker (host/update-reaper.sh), shared by every
@@ -239,7 +217,7 @@ in
       }
     );
     default = { };
-    description = "Versions a stack pins as plain strings, movable from daedalus (host/version-update.sh).";
+    description = "Versions a stack pins as plain strings, movable from daedalus (agent/updates version.rs, host/version-run.sh).";
   };
 
   # The values it just moved are in PINS, so a switch changes this unit;

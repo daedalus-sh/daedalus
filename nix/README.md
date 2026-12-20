@@ -228,13 +228,11 @@ of rebooting; a host check (someone is playing) puts it off a night.
 ### Moving the engine
 
 **System › Updates › Engine** fast-forwards the local engine clone when
-needed and updates the host's pinned input. The default driver is
-[the shell updater](stacks/daedalus/host/engine-update.sh).
-
-To select the Rust driver, set `fleet.daedalus.engineUpdater = "rust"`
-on a host already using `maintenanceUpdater = "rust"`,
-`updatesQueue = "store"` and `privateWeb = true`. Activate that generation
-before using the button. Keep the host repository clean and disable any
+needed and updates the host's pinned input. The Rust driver in
+[agent/updates](../agent/updates/src/engine.rs) decides every step. It
+needs `fleet.daedalus.privateWeb = true`: without it the host has no engine
+update, because only the private controller writes the readiness receipt the
+run waits for. Keep the host repository clean and disable any
 engine override. A local engine branch ahead of the remote, or uncommitted
 work that would require moving the checkout, stops the update.
 

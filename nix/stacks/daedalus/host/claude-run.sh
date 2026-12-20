@@ -1,5 +1,5 @@
 # One pin effect per invocation. The surrounding engine unit owns the
-# trace header and runs its watchdog only after a completed pin.
+# request header and runs its watchdog only after a completed pin.
 MANIFEST_REL=nix/platform/claude-code/manifest.zst.json
 RELEASES=https://downloads.claude.ai/claude-code-releases
 RELEASE_KEY=https://downloads.claude.ai/keys/claude-code.asc
@@ -7,7 +7,7 @@ RELEASE_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 
 update_header() {
   jq -cn --arg id "$REQ_ID" --argjson r "$REQ_JSON" \
-    --argjson site "$(trace_site "$(site_engine_override)")" \
+    --argjson site "$(site_facts "$(site_engine_override)")" \
     '{t:"header",kind:"claude-code",id:$id,site:$site,url:"",request:{actor:($r.actor // "daedalus")}}'
 }
 

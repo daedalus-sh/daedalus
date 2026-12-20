@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Proof a Factorio version update came up (fleet.versionPins.factorio's
-# verifier, run as root by host/version-update.sh after the switch).
+# verifier, run as root by host/version-run.sh after the switch).
 #
 # Parameters (the wrapper's preamble): OPERATOR_USER, OPERATOR_GROUP,
 # OPERATOR_HOME, OPERATOR_RUNTIME_DIR. From the agent: NEW_VERSION.

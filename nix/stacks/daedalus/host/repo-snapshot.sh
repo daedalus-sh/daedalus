@@ -237,7 +237,7 @@ app_secret_history() {
 # which is what the box was built from. The Updates page's engine card joins
 # this with the workspace snapshot's view of the engine CLONE (its head, how
 # far behind origin) to say whether an update would move anything; the
-# update agent (host/engine-update.sh) reads the same node itself.
+# engine updater (host/engine-run.sh) reads the same node itself.
 #
 # `type`, `url` and `ref` are the input as flake.nix WROTE it — `git` with a
 # `file://` url is a local clone, `github` a published rev — so a reader can

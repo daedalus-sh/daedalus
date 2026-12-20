@@ -223,9 +223,6 @@ pub fn run(args: &[String]) -> Result<()> {
         _ => bail!("wrong request kind"),
     };
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
-    let trace = std::env::var_os("UPDATES_TRACE")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from);
     let journal_dir = Path::new(dir);
     let engine_dir = journal_dir.join("engine");
     let journal_dir = if kind == "engine" {
@@ -239,7 +236,7 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     let mut run = Run {
         candidate: candidate::Guard::from_header(&header),
-        host: StepHost::new(Script(script.into()), site.lockfile.clone().into(), trace),
+        host: StepHost::new(Script(script.into()), site.lockfile.clone().into()),
         journal: create_journal(journal_dir, &header, &stamp)?,
         workspaces: site.workspaces.clone().into(),
         workspace_lock: None,

@@ -3,9 +3,8 @@
 update_header() {
   local header
   header="$(jq -cn --arg id "$REQ_ID" --argjson r "$REQ_JSON" \
-    --argjson site "$(trace_site "$(site_engine_override)")" --arg url "https://$CONTROL_PLANE_HOST$HEALTH_PATH" \
+    --argjson site "$(site_facts "$(site_engine_override)")" --arg url "https://$CONTROL_PLANE_HOST$HEALTH_PATH" \
     '{t:"header",kind:"engine",id:$id,site:$site,url:$url,request:{actor:($r.actor // "daedalus")}}')"
-  trace_on && trace_put "$header"
   printf '%s\n' "$header"
 }
 

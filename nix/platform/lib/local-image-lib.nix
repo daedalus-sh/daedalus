@@ -21,7 +21,7 @@
 # contributes them inside its own switch:
 #   fleet.manualPins = img.pins;
 # A base pinned in the host's configuration is then moved by the Update
-# button like a container's pin (stacks/daedalus/host/image-update.sh).
+# button like a container's pin (stacks/daedalus/host/image-run.sh).
 {
   lib,
   pkgs,

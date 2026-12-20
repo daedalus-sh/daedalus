@@ -83,7 +83,7 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let path = dir.join("journal");
         let mut journal = File::create(&path).unwrap();
-        let mut host = StepHost::new(Scripted(replies.into(), vec![]), dir.join("lock"), None);
+        let mut host = StepHost::new(Scripted(replies.into(), vec![]), dir.join("lock"));
         let watch = Watch {
             url: "https://example.test".into(),
             commit: "a".repeat(40),

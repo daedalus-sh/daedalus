@@ -3,10 +3,9 @@
 update_header() {
   local header
   header="$(jq -cn --arg id "$REQ_ID" --argjson r "$REQ_JSON" --slurpfile pins "$PINS" \
-    --argjson site "$(trace_site "$(site_engine_override)")" \
+    --argjson site "$(site_facts "$(site_engine_override)")" \
     '{t:"header",kind:"version",id:$id,site:$site,pins:$pins[0],request:{
       target:($r.target // ""),values:($r.values // {} | map_values(tostring)),actor:($r.actor // "daedalus")}}')"
-  trace_on && trace_put "$header"
   printf '%s\n' "$header"
 }
 

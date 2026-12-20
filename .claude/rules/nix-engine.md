@@ -314,8 +314,8 @@ defines `fleet.images.<container>` — the full literal
 keyed by container rather than an option per module: the key is the one
 the update machinery already uses end to end (`fleet.imagePins`,
 `fleet.imageUpdates`, the update request's `container`); a module with
-five containers needs no five declarations; and the agent
-(`stacks/daedalus/host/image-update.sh`) finds a pin by `grep -F` on its
+five containers needs no five declarations; and the image updater
+(`agent/updates` image.rs, `stacks/daedalus/host/image-run.sh`) finds a pin by its
 digest across the host's `.nix` files and refuses a digest present in
 two files — a single home makes that structurally true. A shared
 version variable (two containers on one release) is a `let` in that

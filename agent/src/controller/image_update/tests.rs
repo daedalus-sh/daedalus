@@ -126,7 +126,7 @@ impl Steps for Fake {
 fn a_run_goes_end_to_end_and_reports_each_phase_as_the_verb_does() {
     let dir = scratch("happy");
     let lockfile = dir.join("rebuild.lock");
-    let mut host = StepHost::new(Fake::happy(), lockfile.clone(), None);
+    let mut host = StepHost::new(Fake::happy(), lockfile.clone());
     assert_eq!(drive(header(&lockfile), &mut host).unwrap(), 0);
     assert_eq!(
         host.steps.kinds(),
@@ -187,7 +187,7 @@ fn a_bad_image_after_the_switch_is_reverted_and_switched_back() {
         "verify-images",
         json!({"reply": "list", "value": ["web(running sha256:old)"]}),
     );
-    let mut host = StepHost::new(fake, lockfile.clone(), None);
+    let mut host = StepHost::new(fake, lockfile.clone());
     assert_eq!(drive(header(&lockfile), &mut host).unwrap(), 1);
     let kinds = host.steps.kinds();
     assert_eq!(
@@ -217,7 +217,7 @@ fn a_rebuild_lock_held_elsewhere_fails_the_run_at_waiting_with_nothing_changed()
         .open(&lockfile)
         .unwrap();
     holder.lock().unwrap();
-    let mut host = StepHost::new(Fake::happy(), lockfile.clone(), None);
+    let mut host = StepHost::new(Fake::happy(), lockfile.clone());
     host.lock_wait = Duration::from_millis(200);
     assert_eq!(drive(header(&lockfile), &mut host).unwrap(), 1);
     assert_eq!(host.steps.kinds(), ["resolve-digest", "pull"]);
@@ -237,7 +237,7 @@ fn a_step_that_gives_no_answer_leaves_the_status_running_for_the_reaper() {
     let lockfile = dir.join("rebuild.lock");
     let mut fake = Fake::happy();
     fake.mute = Some("build");
-    let mut host = StepHost::new(fake, lockfile.clone(), None);
+    let mut host = StepHost::new(fake, lockfile.clone());
     assert_eq!(drive(header(&lockfile), &mut host).unwrap(), 1);
     assert_eq!(host.steps.kinds().last(), Some(&"build"));
     assert_eq!(
@@ -255,7 +255,7 @@ fn a_refused_request_is_failed_at_validating_without_a_step() {
     if let Header::Image { request, .. } = &mut h {
         request.targets.clear();
     }
-    let mut host = StepHost::new(Fake::happy(), lockfile, None);
+    let mut host = StepHost::new(Fake::happy(), lockfile);
     assert_eq!(drive(h, &mut host).unwrap(), 1);
     assert!(host.steps.asked.is_empty());
     assert_eq!(
@@ -266,30 +266,6 @@ fn a_refused_request_is_failed_at_validating_without_a_step() {
         host.steps.statuses[1]["error"],
         "no container named in the request"
     );
-    std::fs::remove_dir_all(dir).ok();
-}
-
-#[test]
-fn with_a_trace_every_step_is_written_as_the_bash_verb_writes_it() {
-    let dir = scratch("trace");
-    let lockfile = dir.join("rebuild.lock");
-    let trace = dir.join("run.jsonl");
-    let mut host = StepHost::new(Fake::happy(), lockfile.clone(), Some(trace.clone()));
-    assert_eq!(drive(header(&lockfile), &mut host).unwrap(), 0);
-    let text = std::fs::read_to_string(&trace).unwrap();
-    let lines: Vec<Line> = text
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
-    // The eleven steps and the lock, in the order they ran.
-    assert_eq!(lines.len(), 12);
-    assert!(matches!(
-        &lines[2],
-        Line::Step {
-            effect: Effect::AcquireRebuildLock,
-            reply: Reply::Ok
-        }
-    ));
     std::fs::remove_dir_all(dir).ok();
 }
 

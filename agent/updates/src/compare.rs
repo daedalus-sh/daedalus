@@ -1,7 +1,10 @@
-//! Wave 6.7.2: the updaters plan beside Node.
+//! Wave 6.7.2: the updaters planned beside the bash verbs.
 //!
-//! The bash verbs still act. With `fleet.daedalus.updatesPlan = "compare"`
-//! each one also writes a trace of its run: a header with the request and
+//! [`Header`] and [`Line`] are what every driver reads its request from
+//! (controller/image_update.rs). The replay below is now the tests' oracle
+//! for the runs the bash verbs recorded (fixtures/*.trace.jsonl): the verbs,
+//! their live comparison and `updates-compare` were removed in wave 6.7.7.
+//! While they ran, each one also wrote a trace of its run: a header with the request and
 //! the facts it read at its start, then every step it took, in this crate's
 //! own words ([`Effect`] and the [`Reply`] it got). Once the run has ended,
 //! the trace is replayed here against the machine the same request builds:

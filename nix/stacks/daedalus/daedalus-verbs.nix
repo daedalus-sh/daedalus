@@ -35,7 +35,6 @@ let
     registerReaper
     powerScript
     workspaceCloneScript
-    imageUpdateScript
     imageRunScript
     imageUpdateReaper
     ;
@@ -145,18 +144,17 @@ in
         };
 
         # Restart: the root helper's `reboot` (root-helper.nix). The
-        # helper starts this unit and relays what it prints; a refusal (host/lib.sh
-        # `refuse`) still exits 0, so a refused restart is not a failed unit.
+        # helper starts this unit and relays what it prints; a refusal (the Rust
+        # planned restart's outcome, image_update/restart.rs) still exits 0, so a
+        # refused restart is not a failed unit.
         #
-        # No network ordering: it asks systemd three questions and calls
-        # `systemctl reboot`. Nothing it does needs a resolver.
+        # No network ordering: it asks systemd two questions, tries the rebuild
+        # lock and calls `systemctl reboot`. Nothing it does needs a resolver.
         systemd.services.daedalus-power = {
           description = "Restart the box on daedalus's behalf";
           serviceConfig = {
             Type = "oneshot";
-            ExecStart =
-              "${powerScript}/bin/daedalus-power"
-              + lib.optionalString (config.fleet.daedalus.maintenanceUpdater == "rust") " --rust";
+            ExecStart = "${powerScript}/bin/daedalus-power";
             # Three cheap checks and a queued reboot; a minute is already generous,
             # and a hung agent here should surface rather than sit on the rebuild
             # lock it holds until it exits.
@@ -352,8 +350,8 @@ in
         unit = "daedalus-image-update";
         description = "Move a container's image pin and rebuild, on daedalus's behalf";
         verbDescription = "Move image pins (one commit, one rebuild) and verify the containers";
-        # The bash verb, or the Rust driver over the same helpers (6.7.4).
-        script = if config.fleet.daedalus.imageUpdater == "rust" then imageRunScript else imageUpdateScript;
+        # The Rust driver over the host helpers (6.7.4).
+        script = imageRunScript;
         # A pull plus a build plus two switch attempts, on a cold cache — and
         # since one request may carry a queue of containers, the pulls scale
         # with it while the build and switch do not. Doubled from apply's

@@ -1,7 +1,8 @@
-//! The same inputs through today's code and this crate. `fixtures/parity.json`
-//! holds today's answers: the ceremony gate and the queue edits from the real
-//! TypeScript, the image-lock edit from image-lock.sh's own jq (see
-//! `fixtures/parity.sh`, which writes it).
+//! The same inputs through the retired code and this crate. `fixtures/parity.json`
+//! holds its answers: the ceremony gate and the queue edits from the real
+//! TypeScript, the image-lock edit from image-lock.sh's own jq, recorded by
+//! `fixtures/parity.sh` (`git show 4a8557d3:agent/updates/fixtures/parity.sh`).
+//! Wave 6.7.7 removed image-lock.sh and the script with it: the file is frozen.
 use crate::image::{self, Move};
 use crate::policy::{self, Pins};
 use crate::queue::{self, QueueItem};

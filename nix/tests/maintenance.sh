@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Run with the controller build's daedalus-agent on PATH. Fake all external
 # effects, including Git. Use real credential parsing, pin editing, lock,
-# Rust machines, trace replay, status publication and journal writes.
+# Rust machines, status publication and journal writes.
 set -euo pipefail
 host="$(cd "$(dirname "$0")/../stacks/daedalus/host" && pwd)"
 root="$(mktemp -d)"
 trap 'rm -rf -- "$root"' EXIT
 export root CREDENTIALS_DIRECTORY="$root" VERBS_DIR="$root/verbs" FLAKE="$root/config" \
   SITE_DIR="$root/config/site" LOCKFILE="$root/rebuild.lock" WORKSPACES_DIR="$root/projects" \
-  PINS="$root/pins" GIT_EMAIL="test@example.org" UPDATES_TRACE="$root/trace"
+  PINS="$root/pins" GIT_EMAIL="test@example.org"
 clone="$WORKSPACES_DIR/engine"
 mkdir -p "$VERBS_DIR/maintenance" "$SITE_DIR" "$clone/.git" "$clone/nix/platform/claude-code"
 jq -cn --arg url "file://$clone" '{nodes:{root:{inputs:{daedalus:"engine"}},engine:{original:{type:"git",url:$url,ref:"main"}}}}' >"$FLAKE/flake.lock"
@@ -73,7 +73,7 @@ MOCK
 for kind in version claude; do
   {
     printf '#!%s\nset -euo pipefail\n' "$(command -v bash)"
-    cat "$host/lib.sh" "$host/update-trace.sh" "$host/maintenance-run.sh" "$root/mock" "$host/$kind-run.sh"
+    cat "$host/lib.sh" "$host/update-site.sh" "$host/maintenance-run.sh" "$root/mock" "$host/$kind-run.sh"
   } >"$root/$kind"
   chmod +x "$root/$kind"
 done
@@ -82,7 +82,6 @@ run_case() {
   local script="$1" state="$3" phase="$4" rc=0
   export CASE="$2" MAINTENANCE_MODE="${5-update}"
   : >"$root/calls"
-  : >"$UPDATES_TRACE"
   printf '  gameVersion = "1.2"; # pin\n  gameBuild = "1";\n' >"$FLAKE/game.nix"
   echo '{"version":"1.2.3","platforms":{"test":{"binary":"test.zst"}}}' >"$clone/nix/platform/claude-code/manifest.zst.json"
   if [ "$script" = version ]; then
@@ -104,7 +103,6 @@ run_case version good 'done' complete
 grep -q 'gameVersion = "1.3"; # pin' "$FLAKE/game.nix"
 grep -q 'gameBuild = "2";' "$FLAKE/game.nix"
 grep -q '^push$' "$root/calls"
-daedalus-agent updates-compare "$UPDATES_TRACE" "$VERBS_DIR" | jq -e '.verdict=="match"' >/dev/null
 # The same ID is never submitted again.
 if "$root/version" 2>/dev/null; then exit 1; fi
 [ "$(grep -c '^push$' "$root/calls")" = 1 ]

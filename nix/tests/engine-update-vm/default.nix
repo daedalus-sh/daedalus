@@ -49,11 +49,8 @@ let
     modules.daedalus.enable = true;
     modules.monitoring.enable = false;
     daedalus = {
-      maintenanceUpdater = "rust";
-      engineUpdater = "rust";
       claudeCheckOnly = false;
       privateWeb = true;
-      updatesQueue = "store";
     };
     config.repo = "/srv/fixture";
     site.path = "/srv/fixture/site";

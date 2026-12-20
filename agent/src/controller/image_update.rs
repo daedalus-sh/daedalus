@@ -1,6 +1,6 @@
 //! `daedalus-agent image-update`: the image machine (agent/updates, image.rs)
-//! running a real image update (Daedalus 1.0 wave 6.7.4), behind
-//! `fleet.daedalus.imageUpdater = "rust"`.
+//! running a real image update (Daedalus 1.0 wave 6.7.4; the only executor
+//! since 6.7.7 removed the bash verb).
 //!
 //! It runs inside the root unit the bash verb runs in
 //! (`daedalus-image-update@<run>`), started by host/image-run.sh, which reads
@@ -21,9 +21,7 @@
 //! status still `running` at its phase: the unit's reaper marks it failed and
 //! closes the quiet window, as for the bash verb. Nothing is resumed: a
 //! restarted unit is a new run, and the store's journal (`update-drives`)
-//! waits for the controller to own these runs. With `UPDATES_TRACE` set the
-//! steps are written there too, the lines the bash verb writes, so 6.7.2's
-//! comparison keeps counting runs.
+//! waits for the controller to own these runs.
 pub mod maintenance;
 pub mod restart;
 use anyhow::{bail, Context, Result};
@@ -97,19 +95,19 @@ pub struct StepHost<S> {
     lock_wait: Duration,
     lock: Option<File>,
     switched_at: Option<u64>,
-    trace: Option<PathBuf>,
+    // The effect asked for and not yet answered: the maintenance drivers read
+    // it to refuse continuing after a failed recovery or push.
     started: Option<Effect>,
 }
 
 impl<S: Steps> StepHost<S> {
-    pub fn new(steps: S, lockfile: PathBuf, trace: Option<PathBuf>) -> Self {
+    pub fn new(steps: S, lockfile: PathBuf) -> Self {
         StepHost {
             steps,
             lockfile,
             lock_wait: LOCK_WAIT,
             lock: None,
             switched_at: None,
-            trace,
             started: None,
         }
     }
@@ -141,21 +139,6 @@ impl<S: Steps> StepHost<S> {
                     std::thread::sleep(Duration::from_millis(500).min(self.lock_wait));
                 }
                 Err(std::fs::TryLockError::Error(e)) => return Reply::Err(e.to_string()),
-            }
-        }
-    }
-
-    fn trace(&self, effect: &Effect, reply: &Reply) {
-        let Some(path) = &self.trace else { return };
-        let line = Line::Step {
-            effect: effect.clone(),
-            reply: reply.clone(),
-        };
-        // As host/update-trace.sh: a line not written is a trace the
-        // comparison calls cut, never a run that stops.
-        if let Ok(text) = serde_json::to_string(&line) {
-            if let Ok(mut f) = File::options().append(true).create(true).open(path) {
-                let _ = writeln!(f, "{text}");
             }
         }
     }
@@ -195,11 +178,7 @@ impl<S: Steps> Host for StepHost<S> {
     fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
         match entry {
             Entry::Started(effect) => self.started = Some(effect.clone()),
-            Entry::Replied(reply) => {
-                if let Some(effect) = self.started.take() {
-                    self.trace(&effect, reply);
-                }
-            }
+            Entry::Replied(_) => self.started = None,
         }
         Ok(())
     }
@@ -309,10 +288,7 @@ pub fn run(args: &[String]) -> Result<i32> {
         bail!("not an image update's header");
     };
     let lockfile = PathBuf::from(&site.lockfile);
-    let trace = std::env::var_os("UPDATES_TRACE")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from);
-    let mut host = StepHost::new(Script(PathBuf::from(step)), lockfile, trace);
+    let mut host = StepHost::new(Script(PathBuf::from(step)), lockfile);
     drive(header, &mut host)
 }
 

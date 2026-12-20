@@ -1,7 +1,6 @@
-# The image update with the Rust machine deciding (Daedalus 1.0 wave 6.7.4,
-# `fleet.daedalus.imageUpdater = "rust"`): the same root unit, the same request,
-# status file, log, commits and rollback as host/image-update.sh, but every
-# branch is taken by agent/updates (image.rs) and this file only acts.
+# The image update with the Rust machine deciding (Daedalus 1.0 wave 6.7.4;
+# the bash verb it replaced, host/image-update.sh, was removed in 6.7.7):
+# every branch is taken by agent/updates (image.rs) and this file only acts.
 #
 # Called three ways, all from the one wrapper mkAgent writes (verbs-lib.nix):
 #
@@ -10,17 +9,15 @@
 #                  hands over to `daedalus-agent image-update`, which drives
 #                  the machine, holds the rebuild lock and calls back:
 #   --step         one effect, its JSON on stdin (agent/updates `Effect`), its
-#                  reply on stdout (`Reply`) — the very lines host/update-trace.sh
-#                  writes for the same step, so a run under either executor
-#                  reads the same in a trace. No branch here decides anything
+#                  reply on stdout (`Reply`). No branch here decides anything
 #                  the machine does not already know: a step does what the
-#                  bash verb does at that point, word for word, and answers.
+#                  bash verb did at that point, word for word, and answers.
 #   --status       the status file, from the driver's JSON on stdin, written as
-#                  the bash verb writes it (write_json_atomic, root's dir).
+#                  the bash verb wrote it (write_json_atomic, root's dir).
 #
 # What stays where it was: validation's refusals, the resolve's lockstep
 # expansion, the commit's words and every failure sentence are the machine's
-# (6.7.2 compared them with this verb's run by run); the quiet window opens
+# (6.7.2 compared them with the bash verb's, run by run); the quiet window opens
 # before the first switch and the reaper (ExecStopPost) closes it and marks a
 # run that died without a result, as before.
 
@@ -372,12 +369,11 @@ TARGETS="$(jq -c '
 ACTOR="$(jq -r '.actor // "daedalus"' <<<"$REQ_JSON")"
 override="$(site_engine_override)"
 
-# The header 6.7.2's comparison already reads (compare.rs `Header::Image`):
-# what the machine is built from, the same object in the trace.
+# The header the driver parses (agent/updates compare.rs `Header::Image`):
+# what the machine is built from.
 HEADER="$(jq -cn --arg id "$REQ_ID" --argjson t "$TARGETS" --arg a "$ACTOR" --slurpfile p "$PINS" \
-  --argjson s "$(trace_site "$override")" \
+  --argjson s "$(site_facts "$override")" \
   '{t: "header", kind: "image", id: $id, request: {targets: $t, actor: $a}, pins: $p[0], site: $s}')"
-trace_on && trace_put "$HEADER"
 
 export REQ_ID STARTED_AT
 exec daedalus-agent image-update --step "$0" <<<"$HEADER"

@@ -9,7 +9,8 @@
 # unit fast-forwards the engine clone, asks nix to re-resolve the input,
 # builds, commits the lock, switches, verifies that the control plane answers
 # again, reverts if it does not, and pushes.
-# host/engine-update.sh opens with what "latest" means and what it refuses.
+# The machine in agent/updates (engine.rs) decides every step; host/engine-run.sh
+# carries each effect out (wave 6.7.6, the only driver since 6.7.7).
 #
 # Its own module beside daedalus.nix, like build-agent.nix: a verb with a
 # script, a unit and a reaper is a page of nix, and daedalus.nix is long
@@ -47,19 +48,17 @@ let
     grafanaVars
     ;
 
-  rustEngine = config.fleet.daedalus.engineUpdater == "rust";
-
-  # The first half of the `claude-code-update` verb (host/claude-code-update.sh,
-  # which opens with what "latest" means, why the signature is checked and
-  # what makes it refuse): moving the Claude Code pin this box's CLI is built
-  # from, in the ENGINE — `nix/platform/claude-code/manifest.zst.json`, which
-  # platform/claude-code/ seals with DISABLE_UPDATES so that nothing else can
-  # move it. Run by updateScript as its child; the clone's path is read from
-  # the lock at run time, never from nix.
+  # The first half of the `claude-code-update` verb (agent/updates claude.rs,
+  # with host/claude-run.sh carrying out its effects): moving the Claude Code
+  # pin this box's CLI is built from, in the ENGINE —
+  # `nix/platform/claude-code/manifest.zst.json`, which platform/claude-code/
+  # seals with DISABLE_UPDATES so that nothing else can move it. Run by
+  # updateScript as its child; the clone's path is read from the lock at run
+  # time, never from nix.
   pinScript = mkAgent {
     name = "daedalus-claude-code-pin";
-    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
-    # host/update-trace.sh), as in build-agent.nix.
+    # SC2016: the effects and replies are jq programs ($key, $e … are
+    # jq's variables, host/maintenance-run.sh), as in build-agent.nix.
     excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
@@ -75,11 +74,9 @@ let
     vars =
       operatorHomeVars
       // commitVars
-      // lib.optionalAttrs (config.fleet.daedalus.maintenanceUpdater == "rust") {
+      // {
         UPDATE_KIND = "claude-code";
         MAINTENANCE_MODE = if config.fleet.daedalus.claudeCheckOnly then "check" else "update";
-      }
-      // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
         SITE_DIR = config.fleet.site.path;
@@ -89,17 +86,10 @@ let
       };
     files = [
       ./host/lib.sh
-      ./host/update-trace.sh
-    ]
-    ++ (
-      if config.fleet.daedalus.maintenanceUpdater == "rust" then
-        [
-          ./host/maintenance-run.sh
-          ./host/claude-run.sh
-        ]
-      else
-        [ ./host/claude-code-update.sh ]
-    );
+      ./host/update-site.sh
+      ./host/maintenance-run.sh
+      ./host/claude-run.sh
+    ];
   };
 
   pinReaper = mkUpdateReaper {
@@ -109,8 +99,7 @@ let
   };
   updateScript = mkAgent {
     name = "daedalus-engine-update";
-    # SC2016: the trace steps are jq programs ($e, $p … are jq's variables,
-    # host/update-trace.sh), as in build-agent.nix.
+    # SC2016: jq programs, as for the pin above.
     excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
@@ -124,8 +113,6 @@ let
       config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
       pkgs.openssh # git fetch and push over ssh, as the operator
       pkgs.gnused # host/grafana-lib.sh
-    ]
-    ++ lib.optionals rustEngine [
       pkgs.gnutar
       pkgs.diffutils
       config.systemd.package
@@ -134,7 +121,7 @@ let
       operatorHomeVars
       // commitVars
       // grafanaVars
-      // lib.optionalAttrs rustEngine {
+      // {
         UPDATE_KIND = "engine";
         MAINTENANCE_MODE = "update";
         DAEDALUS_ENGINE_READY = "${controllerDir}/engine-ready";
@@ -142,8 +129,6 @@ let
         REBUILD_BIN = "${config.system.build.nixos-rebuild}/bin/nixos-rebuild";
         PROBE_DELAY = "5";
         SWITCH_DELAY = "20";
-      }
-      // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
         SITE_DIR = config.fleet.site.path;
@@ -153,24 +138,17 @@ let
         HEALTH_PATH = config.fleet.apps.daedalus.auth.healthPath;
         LAN_IP = config.fleet.lanIp;
         # The workspace lock the clone is mutated under (host/lib.sh).
-        # The pin, for a `claude-code-update` run (host/engine-update.sh).
+        # The pin, for a `claude-code-update` run (host/engine-run.sh).
         CLAUDE_CODE_PIN = lib.getExe pinScript;
         WORKSPACES_DIR = workspacesDir;
       };
     files = [
       ./host/lib.sh
       ./host/grafana-lib.sh
-      ./host/update-trace.sh
-    ]
-    ++ (
-      if rustEngine then
-        [
-          ./host/maintenance-run.sh
-          ./host/engine-run.sh
-        ]
-      else
-        [ ./host/engine-update.sh ]
-    );
+      ./host/update-site.sh
+      ./host/maintenance-run.sh
+      ./host/engine-run.sh
+    ];
   };
 
   # The status file's undertaker (host/update-reaper.sh), shared by every
@@ -191,10 +169,14 @@ in
   # ExecStart changes on exactly the commits it applies: mkRootVerb's
   # `restartIfChanged = false` is what keeps that switch from SIGTERMing the
   # run before its verify and push. The `claude-code-update` verb names this
-  # unit too (host/engine-update.sh runs the pin first). A failed update means the box may have
-  # been rolled back without anyone watching the page that started it — the
-  # page it restarts, no less — so it mails.
-  config = lib.mkIf config.fleet.modules.daedalus.enable (
+  # unit too (host/engine-run.sh runs the pin first). A failed update means
+  # the box may have been rolled back without anyone watching the page that
+  # started it — the page it restarts, no less — so it mails.
+  #
+  # Only with `privateWeb`: the run waits for the replacement controller's
+  # readiness receipt, which only the private controller writes
+  # (updates-plan.nix). Since 6.7.7 there is no other engine driver.
+  config = lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb) (
     lib.mkMerge [
       (mkRootVerb {
         verb = "engine-update";

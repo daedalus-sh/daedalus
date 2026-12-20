@@ -135,7 +135,7 @@ fn execute(dir: &Path, header: Value, change: bool, fail: bool) -> Fake {
         status: Value::Null,
     };
     let mut run = Run {
-        host: StepHost::new(fake, site.lockfile.clone().into(), None),
+        host: StepHost::new(fake, site.lockfile.clone().into()),
         candidate,
         journal: File::create(dir.join("journal")).unwrap(),
         workspaces: dir.into(),
