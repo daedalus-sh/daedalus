@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "hermes-agent",
+  "kind": "app",
+  "name": "Hermes Agent",
+  "icon": "icon-hermes-agent.png",
+  "components": {"hermes-agent": {"pin": "hermes-agent"}},
+  "runs": {
+    "hermes-agent": {
+      "component": "hermes-agent",
+      "mounts": [
+        "opt-data",
+        "etc-hermes-config-yaml",
+        "opt-data-SOUL-md",
+        "opt-stt-command-sh",
+        "opt-data-hooks",
+        "opt-data-plugins"
+      ],
+      "environment": {
+        "HERMES_SKIP_CONFIG_MIGRATION": "1",
+        "HERMES_DASHBOARD": "1",
+        "HERMES_DASHBOARD_OIDC_SCOPES": "openid profile email offline_access",
+        "HERMES_MEDIA_DELIVERY_STRICT": "1",
+        "TELEGRAM_REQUIRE_MENTION": "true",
+        "S6_SERVICES_GRACETIME": "65000",
+        "S6_KILL_GRACETIME": "5000"
+      }
+    }
+  },
+  "resources": {
+    "opt-data": {"target": "/opt/data", "state": "ai/hermes-agent"},
+    "etc-hermes-config-yaml": {"target": "/etc/hermes/config.yaml", "mode": "ro", "native": "generated"},
+    "opt-data-SOUL-md": {"target": "/opt/data/SOUL.md", "mode": "ro", "native": "generated"},
+    "opt-stt-command-sh": {"target": "/opt/stt-command.sh", "mode": "ro", "native": "generated"},
+    "opt-data-hooks": {"target": "/opt/data/hooks", "mode": "ro", "native": "generated"},
+    "opt-data-plugins": {"target": "/opt/data/plugins", "mode": "ro", "native": "generated"}
+  },
+  "native": {
+    "requires": {
+      "gateway": "Check the inference gateway and enforce network isolation",
+      "jobs": "Run scheduled services under systemd",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": [
+      "ai/hermes-agent",
+      "ai/hermes-agent/.no-bundled-skills",
+      "ai/hermes-agent/hooks",
+      "ai/hermes-agent/logs",
+      "ai/hermes-agent/plugins"
+    ],
+    "databases": [],
+    "slots": ["hermes-agent-env"],
+    "registrations": ["hermes-agent"],
+    "units": ["hermes-agent-fence-check", "hermes-agent-gateway-check", "podman-hermes-agent"],
+    "timers": ["hermes-agent-fence-check", "hermes-agent-gateway-check"],
+    "routes": {
+      "hermes-agent": {
+        "run": "hermes-agent",
+        "probe": "/api/health",
+        "auth": "none",
+        "port": 9119,
+        "reach": "home"
+      }
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "key": {"operation": "ai.agent.hermes-key.v1", "binding": "gateway", "path": "/key/list?return_full_object=true&size=1&key_alias=hermes-agent", "fields": ["policy"]}
+  },
+  "faces": {"pages": {
+    "consumers": {"category": "ai", "join": true},
+    "hermes-agent": {"category": "ai", "order": 40, "probes": ["hermes-agent"]}
+  }}
+}

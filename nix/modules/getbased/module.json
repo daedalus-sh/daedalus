@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "id": "getbased",
+  "kind": "app",
+  "name": "Getbased",
+  "icon": "icon-getbased.svg",
+  "components": {
+    "getbased": {"build": "getbased"},
+    "getbased-context": {"build": "getbased-context"},
+    "getbased-kb": {"build": "getbased-kb"},
+    "getbased-relay": {"build": "getbased-relay"},
+    "mcp-getbased": {"build": "mcp-getbased"}
+  },
+  "runs": {
+    "getbased": {"component": "getbased", "mounts": [], "environment": {}},
+    "getbased-context": {
+      "component": "getbased-context",
+      "mounts": ["getbased-context-data", "getbased-context-run-getbased-verifier"],
+      "environment": {
+        "CONTEXT_BIND": "0.0.0.0",
+        "CONTEXT_PORT": "4001",
+        "CONTEXT_RATE_LIMIT_PER_MINUTE": "300",
+        "AGENT_CONTEXT_OWNER_QUOTA_BYTES": "5242880",
+        "AGENT_CONTEXT_MAX_PROFILE_BYTES": "524288",
+        "AGENT_CONTEXT_MAX_PROFILES": "20"
+      }
+    },
+    "getbased-library": {
+      "component": "getbased-kb",
+      "mounts": ["getbased-library-kb", "getbased-library-activity"],
+      "environment": {
+        "DASHBOARD_MAX_INGEST_BYTES": "67108864",
+        "DASHBOARD_ACTIVITY_LOG": "/activity/activity.jsonl"
+      }
+    },
+    "getbased-rag": {
+      "component": "getbased-kb",
+      "mounts": ["getbased-rag-data"],
+      "environment": {
+        "LENS_PORT": "8322",
+        "LENS_DATA_DIR": "/data",
+        "LENS_EMBEDDING_MODEL": "BAAI/bge-m3",
+        "HUGGINGFACE_HUB_CACHE": "/data/hf-cache",
+        "HF_HUB_OFFLINE": "1",
+        "HF_HUB_DISABLE_TELEMETRY": "1",
+        "DO_NOT_TRACK": "1",
+        "LENS_ONNX_PROVIDER": "cpu",
+        "LENS_MAX_INGEST_BYTES": "67108864"
+      }
+    },
+    "getbased-relay": {
+      "component": "getbased-relay",
+      "mounts": ["getbased-relay-data", "getbased-relay-run-getbased-verifier"],
+      "environment": {
+        "RELAY_PORT": "4000",
+        "ADMIN_PORT": "4002",
+        "SELF_PORT": "4003",
+        "SELF_BIND": "0.0.0.0",
+        "SELF_ENABLED": "true",
+        "CONTEXT_VERIFIER_ENABLED": "true",
+        "QUOTA_PER_OWNER_MB": "200",
+        "QUOTA_GLOBAL_MB": "2000",
+        "LOG_FORMAT": "json",
+        "LOG_LEVEL": "warn"
+      }
+    },
+    "mcp-getbased": {
+      "component": "mcp-getbased",
+      "mounts": ["mcp-getbased-kb", "mcp-getbased-activity"],
+      "environment": {
+        "GETBASED_GATEWAY": "http://getbased-context:4001",
+        "LENS_MCP_ACTIVITY_LOG": "/activity/activity.jsonl"
+      }
+    }
+  },
+  "resources": {
+    "getbased-context-data": {"target": "/data", "state": "getbased/context"},
+    "getbased-context-run-getbased-verifier": {"target": "/run/getbased-verifier", "state": "getbased/verifier"},
+    "getbased-library-kb": {"target": "/kb", "mode": "ro", "state": "getbased/kb"},
+    "getbased-library-activity": {"target": "/activity", "mode": "ro", "state": "getbased/mcp-activity"},
+    "getbased-rag-data": {"target": "/data", "state": "getbased/kb"},
+    "getbased-relay-data": {"target": "/data", "state": "getbased/relay"},
+    "getbased-relay-run-getbased-verifier": {"target": "/run/getbased-verifier", "state": "getbased/verifier"},
+    "mcp-getbased-kb": {"target": "/kb", "mode": "ro", "state": "getbased/kb"},
+    "mcp-getbased-activity": {"target": "/activity", "state": "getbased/mcp-activity"}
+  },
+  "native": {
+    "requires": {
+      "build": "Build related services and share verifier state",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": [
+      "getbased",
+      "getbased/context",
+      "getbased/relay",
+      "getbased/verifier",
+      "getbased/kb",
+      "getbased/mcp-activity"
+    ],
+    "databases": [],
+    "slots": ["getbased-mcp-env"],
+    "registrations": ["getbased-library", "getbased"],
+    "units": [
+      "getbased-context-image-build",
+      "getbased-image-build",
+      "getbased-kb-image-build",
+      "getbased-relay-image-build",
+      "getbased-verifier-token",
+      "mcp-getbased-image-build",
+      "podman-getbased-context",
+      "podman-getbased-library",
+      "podman-mcp-getbased"
+    ],
+    "timers": [],
+    "routes": {
+      "getbased": {"run": "getbased", "probe": "/healthz", "auth": "oidc", "port": 8080, "reach": "home"},
+      "getbased-library": {
+        "run": "getbased-library",
+        "probe": "/api/health",
+        "auth": "oidc",
+        "port": 8323,
+        "reach": "home"
+      },
+      "getbased-rag": {
+        "run": "getbased-rag",
+        "probe": "/health",
+        "auth": "none",
+        "port": 8322,
+        "reach": "home"
+      },
+      "getbased-relay": {
+        "run": "getbased-relay",
+        "probe": "/self/owner-storage",
+        "auth": "none",
+        "port": 4000,
+        "reach": "home"
+      }
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "rag": {"operation": "health.record.rag.v1", "binding": "web:getbased-rag", "path": "/health", "fields": ["health"]}
+  },
+  "faces": {"pages": {
+    "record": {"category": "health", "order": 10, "probes": ["getbased", "getbased-relay", "getbased-rag", "getbased-library"]}
+  }}
+}

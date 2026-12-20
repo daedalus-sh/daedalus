@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "t3code",
+  "kind": "app",
+  "name": "T3 Code",
+  "icon": "icon-t3code.svg",
+  "native": {
+    "requires": {
+      "session": "Local interactive sessions and candidate restart coordination",
+      "jobs": "Run scheduled services under systemd"
+    },
+    "state": [],
+    "databases": [],
+    "slots": [],
+    "registrations": ["t3code"],
+    "units": [
+      "t3code",
+      "t3code-candidate",
+      "t3code-projects",
+      "t3code-projects-hidden",
+      "t3code-restart",
+      "t3code-status"
+    ],
+    "timers": ["t3code-candidate", "t3code-status"],
+    "routes": {"t3code": {"run": "t3code", "probe": "/favicon.ico", "auth": "oidc", "reach": "tunnel"}},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "t3code": {"category": "system", "order": 110}
+  }},
+  "actions": {
+    "restart": {"label": "Restart", "verb": "t3code-restart", "confirm": "Every running thread and every open terminal ends."}
+  }
+}

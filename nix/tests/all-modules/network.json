@@ -219,6 +219,46 @@
     "wg-easy": {
       "port": 51820,
       "protocol": "udp"
+    },
+    "hermes-agent": {
+      "subnet": "10.89.18.0/24"
+    },
+    "hermes-agent.litellm": {
+      "address": "10.89.18.201",
+      "bridge": "hermes-agent"
+    },
+    "hermes-agent.searxng": {
+      "address": "10.89.18.202",
+      "bridge": "hermes-agent"
+    },
+    "proton-mail": {
+      "subnet": "10.89.19.0/24"
+    },
+    "proton-mail.litellm": {
+      "address": "10.89.19.201",
+      "bridge": "proton-mail"
+    },
+    "matrix": {
+      "subnet": "10.89.20.0/24"
+    },
+    "matrix-mcp": {
+      "subnet": "10.89.21.0/24"
+    },
+    "matrix-mcp.litellm": {
+      "address": "10.89.21.201",
+      "bridge": "matrix-mcp"
+    },
+    "iso-getbased": {
+      "subnet": "10.89.32.0/24"
+    },
+    "iso-getbased-relay": {
+      "subnet": "10.89.33.0/24"
+    },
+    "iso-getbased-rag": {
+      "subnet": "10.89.34.0/24"
+    },
+    "daedalus-modules-getbased-rag": {
+      "subnet": "10.89.245.0/24"
     }
   },
   "exits": {

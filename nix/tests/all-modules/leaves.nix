@@ -2,7 +2,12 @@
 # placeholder inputs. Documentation values only; a pin of all zeros evaluates
 # and pulls nothing; the `*.sops` files under example-host/site/vault/modules/ are placeholders too
 # (sops-nix takes a path at evaluation and reads it only when it builds).
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   inherit (config.fleet) allocations;
   # The shared exit's private links, one per consumer role, wired as a host
@@ -31,7 +36,6 @@ in
     # its store (mcp-tokens.nix).
     daedalus.mcpTokens = {
       epoch = "all-modules-1";
-      gatewayTokenFile = "/run/daedalus-mcp-gateway.env";
     };
     # A module's declared calls (D19): a keyed service read beside the
     # table's own read of it (one pair bridge), and a keyless one.
@@ -278,8 +282,128 @@ in
       };
       tv.enable = true;
       verdaccio.enable = true;
+      # The gateway and what fronts it (B2, 6.6.3). The edge is a host's own
+      # container; here a name traefik would dial, nothing more.
+      litellm = {
+        enable = true;
+        configFile = ./litellm/config.yaml;
+        proxyAdminId = "admin";
+        edge = {
+          service = "mcp-auth";
+          url = "http://mcp-auth:8080";
+        };
+      };
+      open-webui.enable = true;
+      n8n = {
+        enable = true;
+        oidcHook = {
+          rev = "0000000000000000000000000000000000000000";
+          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        };
+      };
+      getbased = {
+        enable = true;
+        exposeRemotely = true;
+        release = {
+          app = {
+            version = "v0.0.0";
+            rev = "0000000000000000000000000000000000000000";
+            hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          };
+          agents = {
+            rev = "0000000000000000000000000000000000000000";
+            hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            rag = "0.0.0";
+            dashboard = "0.0.0";
+            mcp = "0.0.0";
+          };
+          relay = {
+            version = "0.0.0";
+            rev = "0000000000000000000000000000000000000000";
+            hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          };
+        };
+      };
+      matrix = {
+        enable = true;
+        whatsapp = {
+          version = "26.11";
+          rev = "v0.2611.0";
+          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        };
+        linkedin = {
+          version = "0.0.0";
+          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        };
+        # Placeholders with a main program: never built here.
+        statusPackage = pkgs.hello;
+        reader.package = pkgs.hello;
+      };
+      # t3code's route is published (module.json `reach: tunnel`), so its sign-in
+      # redirect has to be reachable off the LAN too.
+      pocket-id.exposeRemotely = true;
+      t3code = {
+        enable = true;
+        release = {
+          t3Version = "0.0.0";
+          t3Rev = "0000000000000000000000000000000000000000";
+          t3SrcHash = "0000000000000000000000000000000000000000000000000000";
+          t3PnpmHash = "0000000000000000000000000000000000000000000000000000";
+          t3CargoHash = "0000000000000000000000000000000000000000000000000000";
+          chromeVersion = "0.0.0.0";
+          chromeHash = "0000000000000000000000000000000000000000000000000000";
+        };
+      };
+      hermes-agent = {
+        enable = true;
+        soul = ./hermes-agent/SOUL.md;
+      };
+      proton-bridge = {
+        enable = true;
+        release = {
+          # Above any stock version, so the override warning stays quiet.
+          version = "999.0.0";
+          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        };
+      };
       wg-easy = {
         enable = true;
+      };
+    };
+    # The Updates rows a host keeps beside the release values it pins
+    # (matrix's bridges, status program and readers; proton-bridge).
+    manualPins = {
+      mautrix-whatsapp = {
+        version = "0.2611.0";
+        upstream = "mautrix/whatsapp";
+        containers = [ "matrix-whatsapp" ];
+      };
+      mautrix-linkedin = {
+        version = "0.0.0";
+        upstream = "mautrix/linkedin";
+        containers = [ "matrix-linkedin" ];
+      };
+      matrix-status = {
+        version = "0";
+        upstream = "example/matrix-status";
+        containers = [ "matrix-status" ];
+      };
+      matrix-bridge-mcp = {
+        version = "0000000";
+        upstream = "daedalus-sh/matrix-bridge-mcp";
+        branch = "main";
+        containers = [
+          "matrix-mcp"
+          "matrix-mcp-linkedin"
+        ];
+      };
+      proton-bridge = {
+        version = "999.0.0";
+        upstream = "ProtonMail/proton-bridge";
+        containers = [ "proton-bridge" ];
       };
     };
     images = {
@@ -321,6 +445,14 @@ in
       myspeed = "docker.io/germannewsmaker/myspeed:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       verdaccio-openid = "docker.io/verdaccio/verdaccio:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       verdaccio-openid-builder = "docker.io/library/node:0-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      litellm = "ghcr.io/berriai/litellm:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      searxng = "docker.io/searxng/searxng:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      open-webui = "ghcr.io/open-webui/open-webui:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      n8n = "docker.io/n8nio/n8n:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      getbased = "docker.io/library/node:0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      getbased-kb = "docker.io/library/python:0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      matrix-synapse = "ghcr.io/element-hq/synapse:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      hermes-agent = "docker.io/nousresearch/hermes-agent:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       wg-easy = "ghcr.io/wg-easy/wg-easy:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
     };
   };

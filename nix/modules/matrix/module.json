@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "id": "matrix",
+  "kind": "app",
+  "name": "Matrix",
+  "icon": "icon-matrix.svg",
+  "needs": {
+    "app-db": {
+      "module": "app-db",
+      "version": 1,
+      "missing": "block",
+      "reason": "Matrix uses PostgreSQL."
+    }
+  },
+  "components": {
+    "daedalus-netns": {"build": "daedalus-netns"},
+    "mautrix-linkedin": {"build": "mautrix-linkedin"},
+    "matrix-bridge-mcp": {"build": "matrix-bridge-mcp"},
+    "matrix-status": {"build": "matrix-status"},
+    "matrix-synapse": {"pin": "matrix-synapse"},
+    "mautrix-whatsapp": {"build": "mautrix-whatsapp"}
+  },
+  "runs": {
+    "matrix": {"component": "daedalus-netns", "mounts": [], "environment": {}},
+    "matrix-linkedin": {
+      "component": "mautrix-linkedin",
+      "mounts": ["matrix-linkedin-config"],
+      "environment": {},
+      "dependsOn": ["matrix", "matrix-synapse"]
+    },
+    "matrix-mcp": {
+      "component": "matrix-bridge-mcp",
+      "mounts": ["matrix-mcp-socket"],
+      "environment": {},
+      "dependsOn": ["matrix-mcp-netns", "matrix-synapse"]
+    },
+    "matrix-mcp-linkedin": {
+      "component": "matrix-bridge-mcp",
+      "mounts": ["matrix-mcp-linkedin-socket"],
+      "environment": {},
+      "dependsOn": ["matrix-mcp-linkedin-netns", "matrix-synapse"]
+    },
+    "matrix-mcp-linkedin-netns": {"component": "daedalus-netns", "mounts": [], "environment": {}},
+    "matrix-mcp-netns": {"component": "daedalus-netns", "mounts": [], "environment": {}},
+    "matrix-status": {
+      "component": "matrix-status",
+      "mounts": ["matrix-status-status"],
+      "environment": {},
+      "dependsOn": ["matrix"]
+    },
+    "matrix-synapse": {
+      "component": "matrix-synapse",
+      "mounts": [
+        "matrix-synapse-data",
+        "matrix-synapse-secrets",
+        "matrix-synapse-socket",
+        "matrix-synapse-config-homeserver-yaml",
+        "matrix-synapse-config-log-yaml"
+      ],
+      "environment": {},
+      "dependsOn": ["matrix"]
+    },
+    "matrix-whatsapp": {
+      "component": "mautrix-whatsapp",
+      "mounts": ["matrix-whatsapp-config"],
+      "environment": {},
+      "dependsOn": ["matrix", "matrix-synapse"]
+    }
+  },
+  "resources": {
+    "matrix-linkedin-config": {"target": "/config", "mode": "ro", "native": "runtime"},
+    "matrix-mcp-socket": {"target": "/socket", "mode": "ro", "native": "runtime"},
+    "matrix-mcp-linkedin-socket": {"target": "/socket", "mode": "ro", "native": "runtime"},
+    "matrix-status-status": {"target": "/status", "native": "runtime"},
+    "matrix-synapse-data": {"target": "/data", "state": "matrix/synapse"},
+    "matrix-synapse-secrets": {"target": "/secrets", "mode": "ro", "native": "runtime"},
+    "matrix-synapse-socket": {"target": "/socket", "native": "runtime"},
+    "matrix-synapse-config-homeserver-yaml": {"target": "/config/homeserver.yaml", "mode": "ro", "native": "generated"},
+    "matrix-synapse-config-log-yaml": {"target": "/config/log.yaml", "mode": "ro", "native": "generated"},
+    "matrix-whatsapp-config": {"target": "/config", "mode": "ro", "native": "runtime"}
+  },
+  "native": {
+    "requires": {
+      "namespace": "Private bridge sockets and separate connector network namespaces",
+      "database": "Bind the declared databases to the shared cluster",
+      "jobs": "Run scheduled services under systemd",
+      "build": "Build local images from locked inputs"
+    },
+    "state": ["matrix", "matrix/synapse", "/run/matrix-dashboard", "/run/matrix-stack/socket"],
+    "databases": ["matrix_linkedin", "matrix_synapse", "matrix_whatsapp"],
+    "slots": [],
+    "registrations": [],
+    "units": [
+      "matrix-fence-check",
+      "matrix-mcp-fence-check",
+      "matrix-mcp-linkedin-fence-check",
+      "matrix-mcp-litellm-token",
+      "matrix-secrets",
+      "podman-matrix",
+      "podman-matrix-linkedin",
+      "podman-matrix-mcp",
+      "podman-matrix-mcp-linkedin",
+      "podman-matrix-mcp-linkedin-netns",
+      "podman-matrix-mcp-netns",
+      "podman-matrix-status",
+      "podman-matrix-synapse",
+      "podman-matrix-whatsapp"
+    ],
+    "timers": ["matrix-fence-check", "matrix-mcp-fence-check", "matrix-mcp-linkedin-fence-check"],
+    "routes": {},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "matrix": {"category": "communications", "order": 30}
+  }}
+}

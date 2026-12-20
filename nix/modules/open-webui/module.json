@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "id": "open-webui",
+  "kind": "app",
+  "name": "Open WebUI",
+  "icon": "icon-open-webui.svg",
+  "needs": {
+    "litellm": {
+      "module": "litellm",
+      "version": 1,
+      "missing": "block",
+      "reason": "Open WebUI uses LiteLLM."
+    }
+  },
+  "components": {"open-webui": {"pin": "open-webui"}},
+  "runs": {
+    "open-webui": {
+      "component": "open-webui",
+      "mounts": ["app-backend-data"],
+      "environment": {
+        "ENABLE_PERSISTENT_CONFIG": "false",
+        "ENABLE_OPENAI_API": "true",
+        "ENABLE_OLLAMA_API": "false",
+        "AUDIO_STT_ENGINE": "openai",
+        "AUDIO_STT_MODEL": "stt",
+        "AUDIO_TTS_ENGINE": "openai",
+        "AUDIO_TTS_MODEL": "tts",
+        "AUDIO_TTS_VOICE": "af_sky",
+        "ENABLE_WEB_SEARCH": "true",
+        "WEB_SEARCH_ENGINE": "searxng",
+        "WEB_SEARCH_RESULT_COUNT": "5",
+        "WEB_SEARCH_CONCURRENT_REQUESTS": "10",
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": "embeddings",
+        "VECTOR_DB": "pgvector",
+        "PGVECTOR_INITIALIZE_MAX_VECTOR_LENGTH": "1024",
+        "ENABLE_RAG_HYBRID_SEARCH": "true",
+        "RAG_RERANKING_ENGINE": "external",
+        "RAG_RERANKING_MODEL": "reranking",
+        "RAG_TOP_K": "6",
+        "ENABLE_IMAGE_GENERATION": "true",
+        "IMAGE_GENERATION_ENGINE": "openai",
+        "IMAGE_GENERATION_MODEL": "image",
+        "IMAGE_SIZE": "1024x1024",
+        "IMAGE_STEPS": "9",
+        "ENABLE_OAUTH_SIGNUP": "true",
+        "OAUTH_AUTO_REDIRECT": "true",
+        "ENABLE_LOGIN_FORM": "false",
+        "OAUTH_PROVIDER_NAME": "Pocket ID",
+        "OAUTH_SCOPES": "openid email profile",
+        "ENABLE_SIGNUP": "false",
+        "WEBUI_SESSION_COOKIE_SAME_SITE": "lax",
+        "WEBUI_SESSION_COOKIE_SECURE": "true",
+        "ENABLE_OTEL": "true",
+        "ENABLE_OTEL_METRICS": "true",
+        "OTEL_SERVICE_NAME": "open-webui",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://alloy:4317",
+        "OTEL_EXPORTER_OTLP_INSECURE": "true",
+        "OTEL_METRICS_EXPORT_INTERVAL_MILLIS": "10000",
+        "SCARF_NO_ANALYTICS": "true",
+        "DO_NOT_TRACK": "true",
+        "ANONYMIZED_TELEMETRY": "false"
+      }
+    }
+  },
+  "resources": {"app-backend-data": {"target": "/app/backend/data", "state": "ai/open-webui/data"}},
+  "native": {
+    "requires": {
+      "gateway": "Provision gateway key and initial authentication state",
+      "database": "Bind the declared databases to the shared cluster"
+    },
+    "state": ["ai/open-webui/data"],
+    "databases": ["open_webui"],
+    "slots": [],
+    "registrations": ["open-webui"],
+    "units": ["open-webui-litellm-key", "open-webui-secrets-bootstrap"],
+    "timers": [],
+    "routes": {
+      "open-webui": {"run": "open-webui", "probe": "/health", "auth": "none", "port": 8080, "reach": "home"}
+    },
+    "listeners": {}
+  },
+  "reads": {
+    "usage": {"operation": "ai.chat.open-webui.v1", "binding": "web:open-webui", "path": "/api/usage", "slot": "OPENWEBUI_KEY", "fields": ["generating"]},
+    "updates": {"operation": "ai.chat.open-webui.v1", "binding": "web:open-webui", "path": "/api/version/updates", "slot": "OPENWEBUI_KEY", "fields": ["version", "selfLatest"]},
+    "models": {"operation": "ai.chat.open-webui.v1", "binding": "web:open-webui", "path": "/api/models", "slot": "OPENWEBUI_KEY", "fields": ["reach", "counts"]},
+    "knowledge": {"operation": "ai.chat.open-webui.v1", "binding": "web:open-webui", "path": "/api/v1/knowledge/", "slot": "OPENWEBUI_KEY", "fields": ["counts"]},
+    "tools": {"operation": "ai.chat.open-webui.v1", "binding": "web:open-webui", "path": "/api/v1/tools/", "slot": "OPENWEBUI_KEY", "fields": ["counts", "note"]}
+  },
+  "faces": {"pages": {
+    "consumers": {"category": "ai", "order": 30, "probes": ["open-webui"]}
+  }}
+}

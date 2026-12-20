@@ -1,0 +1,4 @@
+# A placeholder gateway policy: one semantic alias, nothing served.
+model_list: []
+general_settings:
+  disable_env_credential_login: true

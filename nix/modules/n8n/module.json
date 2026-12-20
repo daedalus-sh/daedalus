@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "n8n",
+  "kind": "app",
+  "name": "n8n",
+  "icon": "icon-n8n.png",
+  "components": {"n8n": {"pin": "n8n"}},
+  "runs": {
+    "n8n": {
+      "component": "n8n",
+      "mounts": ["home-node-n8n", "files", "opt-oidc-hooks-js"],
+      "environment": {
+        "DB_TYPE": "postgresdb",
+        "DB_POSTGRESDB_PORT": "5432",
+        "DB_POSTGRESDB_DATABASE": "n8n",
+        "N8N_PORT": "5678",
+        "N8N_PROTOCOL": "https",
+        "NODE_ENV": "production",
+        "N8N_UNVERIFIED_PACKAGES_ENABLED": "true",
+        "N8N_MIGRATE_FS_STORAGE_PATH": "true",
+        "N8N_PROXY_HOPS": "1",
+        "N8N_RUNNERS_TASK_TIMEOUT": "300",
+        "N8N_COMPRESSION_NODE_MAX_DECOMPRESSED_SIZE_BYTES": "2147483648",
+        "N8N_COMPRESSION_NODE_MAX_ZIP_ENTRIES": "5000",
+        "N8N_PYTHON_ENABLED": "false",
+        "N8N_SMTP_SSL": "false",
+        "N8N_SMTP_STARTTLS": "true",
+        "EXTERNAL_HOOK_FILES": "/opt/oidc-hooks.js",
+        "N8N_ADDITIONAL_NON_UI_ROUTES": "auth",
+        "OIDC_SCOPES": "openid email profile"
+      }
+    }
+  },
+  "resources": {
+    "home-node-n8n": {"target": "/home/node/.n8n", "state": "n8n/data"},
+    "files": {"target": "/files", "state": "n8n/local-files"},
+    "opt-oidc-hooks-js": {"target": "/opt/oidc-hooks.js", "mode": "ro", "native": "generated"}
+  },
+  "native": {
+    "requires": {
+      "identity": "Install sign-in hooks and generate SMTP settings",
+      "database": "Bind the declared databases to the shared cluster",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": ["n8n/data", "n8n/local-files"],
+    "databases": ["n8n"],
+    "slots": ["n8n-env"],
+    "registrations": ["n8n"],
+    "units": ["n8n-smtp-env", "podman-n8n"],
+    "timers": [],
+    "routes": {"n8n": {"run": "n8n", "probe": "default", "auth": "none", "port": 5678, "reach": "home"}},
+    "listeners": {}
+  },
+  "reads": {
+    "executions": {"operation": "ai.automation.n8n.v1", "binding": "web:n8n", "path": "/api/v1/executions?limit=250", "slot": "N8N_API_KEY", "inputs": ["cursor"], "fields": ["daily", "window", "flows", "failures", "partial", "refused"]},
+    "workflows": {"operation": "ai.automation.n8n.v1", "binding": "web:n8n", "path": "/api/v1/workflows?limit=250", "slot": "N8N_API_KEY", "fields": ["flows", "failures", "archived", "workflowsRefused"]}
+  },
+  "faces": {"pages": {
+    "consumers": {"category": "ai", "join": true}
+  }}
+}

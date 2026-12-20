@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "proton-bridge",
+  "kind": "app",
+  "name": "Proton Mail Bridge",
+  "icon": "icon-proton-mail.svg",
+  "components": {"proton-bridge": {"build": "proton-bridge"}, "daedalus-netns": {"build": "daedalus-netns"}},
+  "runs": {
+    "proton-bridge": {
+      "component": "proton-bridge",
+      "mounts": ["proton-bridge-state", "proton-bridge-status"],
+      "environment": {},
+      "dependsOn": ["proton-bridge-netns"]
+    },
+    "proton-bridge-netns": {"component": "daedalus-netns", "mounts": [], "environment": {}}
+  },
+  "resources": {
+    "proton-bridge-state": {"target": "/state", "native": "host"},
+    "proton-bridge-status": {"target": "/status", "native": "runtime"}
+  },
+  "native": {
+    "requires": {
+      "namespace": "Isolate mail bridge and monitor its local listener",
+      "jobs": "Run scheduled services under systemd",
+      "credentials": "Materialize the named encrypted slots at activation"
+    },
+    "state": ["/run/proton-bridge-status", "/var/lib/proton-bridge"],
+    "databases": [],
+    "slots": ["proton-bridge-env"],
+    "registrations": [],
+    "units": [
+      "podman-proton-bridge",
+      "podman-proton-bridge-netns",
+      "proton-bridge-fence-check",
+      "proton-bridge-imap-watch"
+    ],
+    "timers": ["proton-bridge-fence-check", "proton-bridge-imap-watch"],
+    "routes": {},
+    "listeners": {}
+  },
+  "faces": {"pages": {
+    "proton": {"category": "communications", "order": 20}
+  }}
+}
