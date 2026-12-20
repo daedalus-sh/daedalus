@@ -12,8 +12,5 @@
   "/api/profile-picture": ["GET", "browser", "image"],
   "/api/shot-run/$run/$file": ["GET", "browser", "file"],
   "/api/v1/$": ["GET POST", "phone", "phone API"],
-  "/mcp": ["DELETE GET POST", "mcp", "stream"],
-  "/mcp/aoe": ["DELETE GET POST", "mcp", "stream"],
-  "/mcp/league": ["DELETE GET POST", "mcp", "stream"],
   "/settings/github/callback": ["GET", "github", "installation redirect"]
 }
