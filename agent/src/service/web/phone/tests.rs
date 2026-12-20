@@ -48,12 +48,22 @@ impl Fake {
             None => Ok(v.clone()),
         }
     }
+    /// One of the case's own sources (`alerts`, `errors`), or its failure.
+    fn own(&self, name: &str) -> Result<J, Fail> {
+        let v = get(&self.sources, name).ok_or_else(Fail::failed)?;
+        match get(v, "$throw") {
+            Some(t) => Err(Fail::new("internal", string(t))),
+            None => Ok(v.clone()),
+        }
+    }
     fn writes(&self) -> usize {
         self.calls
             .lock()
             .unwrap()
             .iter()
-            .filter(|(name, _)| WRITES.iter().any(|w| name == &format!("op:{w}")))
+            .filter(|(name, _)| {
+                name.starts_with("flow:") || WRITES.iter().any(|w| name == &format!("op:{w}"))
+            })
             .count()
     }
 }
@@ -165,6 +175,60 @@ impl Source for Fake {
             Some(J::Num(n)) => *n,
             _ => 0.0,
         }
+    }
+    fn flow<'a>(&'a self, op: &'a str, input: J) -> Fut<'a, Result<Flow, Fail>> {
+        Box::pin(async move {
+            let sent = reports::stringify(Some(&input));
+            self.calls
+                .lock()
+                .unwrap()
+                .push((format!("flow:{op}"), sent.clone()));
+            // A flow the case does not name is the controller not answering.
+            let Some(f) = get(&self.sources, "flows").and_then(|t| get(t, op)) else {
+                return Err(Fail::unanswered());
+            };
+            assert_eq!(sent, reports::stringify(get(f, "input")), "{op}: input");
+            let a = field(f, "answer");
+            Ok(if let Some(r) = get(a, "$refused") {
+                Flow::Refused(string(field(r, "code")), string(field(r, "reason")))
+            } else if let Some(t) = get(a, "$threw") {
+                Flow::Threw(string(t))
+            } else if let Some(c) = get(a, "$controller") {
+                Flow::Controller(string(field(c, "code")), string(field(c, "message")))
+            } else {
+                Flow::Value(a.clone())
+            })
+        })
+    }
+    fn apply_bar(&self) -> Fut<'_, Result<J, Refusal>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(("applyBar".into(), String::new()));
+            let Some(v) = get(&self.sources, "applyBar") else {
+                return Err(Refusal::Failed);
+            };
+            match get(v, "$error") {
+                Some(e) => Err(Refusal::Code(
+                    string(field(e, "code")),
+                    string(field(e, "message")),
+                )),
+                None => Ok(v.clone()),
+            }
+        })
+    }
+    fn alert_counts(&self) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move { self.own("alerts") })
+    }
+    fn error_counts(&self, hours: u64) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(("errors".into(), hours.to_string()));
+            self.own("errors")
+        })
     }
 }
 
@@ -456,15 +520,26 @@ fn a_route_is_planned_by_its_own_row() {
         ),
         Plan::Legacy
     ));
-    // The multiplexed routes select by body; neither has a handler yet.
+    // The multiplexed routes select by body, each operation by its own row.
     let all = all_rust();
+    let Plan::Rust(call) = plan(
+        &all,
+        &post,
+        "/api/v1/updates/queue",
+        None,
+        br#"{"clear":true}"#,
+    ) else {
+        panic!("not served")
+    };
+    assert_eq!(call.op, "updates.queue_clear");
+    let add = catalog(r#"{"phone.updates.queue_add":"rust"}"#);
     assert!(matches!(
         plan(
-            &all,
+            &add,
             &post,
             "/api/v1/updates/queue",
             None,
-            br#"{"clear":true}"#
+            br#"{"remove":"gatus"}"#
         ),
         Plan::Legacy
     ));

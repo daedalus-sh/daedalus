@@ -317,17 +317,40 @@ impl Pending {
                 reset,
             ),
         };
-        let mut nonce = [0; 16];
-        OsRng.fill_bytes(&mut nonce);
-        let b = timeout(
-            Duration::from_secs(daedalus_queries::loki::diagnostics::BUDGET + 1),
-            read_fixed(path, q.encode(time, nonce)?, OUTPUT),
-        )
-        .await
-        .ok()?
-        .ok()?;
-        view(q.verify(time, nonce, &b)?, hours, &reset)
+        ask(path, q, time, hours, &reset).await
     }
+}
+/// One bounded query on its reader, verified against its own nonce.
+async fn ask(path: PathBuf, q: Query, time: Daily, hours: u64, reset: &str) -> Option<Value> {
+    let mut nonce = [0; 16];
+    OsRng.fill_bytes(&mut nonce);
+    let b = timeout(
+        Duration::from_secs(daedalus_queries::loki::diagnostics::BUDGET + 1),
+        read_fixed(path, q.encode(time, nonce)?, OUTPUT),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    view(q.verify(time, nonce, &b)?, hours, reset)
+}
+
+/// The error summary's counts alone (`errorSummary(ctx, hours, { samples:
+/// false })`, as the phone's Overview shows them): the containers and their
+/// counts, never a line of log text, so no diagnostic grant is asked. The
+/// same reader and the same query as the summary's.
+pub(in crate::service::web) async fn error_counts(hours: u64, reset: &str) -> Option<Value> {
+    let path = PathBuf::from(std::env::var_os("DAEDALUS_ERROR_SUMMARY_SOCKET")?);
+    if path == Path::new("disabled") {
+        return None;
+    }
+    let now = Local::now();
+    let time = Daily::now(now.timestamp().try_into().ok()?)?;
+    let q = Query::Summary {
+        hours,
+        offsets: offsets(now, reset, hours)?,
+        samples: false,
+    };
+    ask(path, q, time, hours, reset).await
 }
 async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) -> Result<()> {
     ensure!(

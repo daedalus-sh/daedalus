@@ -40,6 +40,14 @@ type Case = {
     gaps?: Record<string, unknown>
     /** `Date.now()` for the case. */
     now?: number
+    /** A write's flow: the input it must be handed, and how it ends (a value,
+     *  `{ $refused: { code, reason } }`, `{ $threw }` or `{ $controller: { code, message } }`). */
+    flows?: Record<string, { input: unknown; answer: unknown }>
+    /** `pendingApply`: its value, or `{ $error: { code, message } }`; none is no answer. */
+    applyBar?: unknown
+    /** `loadAlerts`' counts, and `errorSummary`'s content. */
+    alerts?: unknown
+    errors?: unknown
   }
   writes?: number
   expect: { status: number; body: unknown }
@@ -86,7 +94,7 @@ function value(kind: 'tools' | 'ops', name: string): unknown {
 }
 
 /** One of the case's own sources (`host`, `memory`), or its failure. */
-function own(name: 'host' | 'memory'): unknown {
+function own(name: 'host' | 'memory' | 'alerts' | 'errors'): unknown {
   h.touched++
   const v = h.sources[name] as { $throw?: string } | undefined
   if (v === undefined) throw new Error(`the case has no ${name}`)
@@ -94,14 +102,95 @@ function own(name: 'host' | 'memory'): unknown {
   return v
 }
 
+/**
+ * A write's flow, run once on the case's disposable state: handed the input
+ * the fixture names (and, where it takes one, the node's actor), it ends as
+ * the fixture says. A flow's own refusal is `{ ok: false, code, reason }`;
+ * `started` wraps a value as `{ ok: true, … }`.
+ */
+async function flow(
+  op: string,
+  input: unknown,
+  opts: { actor?: string; started?: boolean } = {},
+): Promise<unknown> {
+  h.writes++
+  const f = h.sources.flows?.[op]
+  if (f === undefined) throw new Error(`the case has no flow ${op}`)
+  expect(JSON.stringify(input)).toBe(JSON.stringify(f.input))
+  if (opts.actor !== undefined) expect(opts.actor).toBe(`node:${FX.node.name}`)
+  const a = f.answer as {
+    $refused?: { code: string; reason: string }
+    $threw?: string
+    $controller?: { code: string; message: string }
+  }
+  if (a.$refused !== undefined) return { ok: false, ...a.$refused }
+  if (a.$threw !== undefined) throw new Error(a.$threw)
+  if (a.$controller !== undefined) {
+    throw new ControllerError(a.$controller.code as never, a.$controller.message)
+  }
+  return opts.started === true ? { ok: true, ...(a as object) } : a
+}
+
 vi.mock('../../mcp/ops', () => ({
   recentAlerts: async () => value('tools', 'alerts.recent'),
   updateStatus: async () => value('tools', 'updates.status'),
   changelog: async () => value('tools', 'updates.changelog'),
   storageHealth: async () => value('tools', 'health.storage'),
+  jobsStatus: async () => value('tools', 'jobs.status'),
+  // `loadUpdates` reads the queue first, and a moving queue throws there.
   pendingUpdates: async () => {
     h.touched++
+    if (h.sources.moving !== undefined) throw new Error(h.sources.moving)
     return h.sources.pending
+  },
+  errorSummary: async (_ctx: unknown, hours: number, opts: { samples?: boolean }) => {
+    if (opts.samples !== false) throw new Error('the Overview reads no log lines')
+    if (!Number.isInteger(hours)) throw new Error('hours')
+    return { notice: '', content: own('errors') }
+  },
+  enqueue: async (
+    _ctx: unknown,
+    input: { container: string; toTag: string | null; typed: string },
+  ) => flow('updates.queue_add', input),
+  runQueue: async (_ctx: unknown, actor: string) =>
+    flow('updates.queue_run', {}, { actor, started: true }),
+}))
+vi.mock('../../../modules/monitoring/data/alerts', () => ({
+  loadAlerts: async () => own('alerts'),
+}))
+vi.mock('../../../lib/dashboard/health', () => ({
+  loadHealth: async () => value('tools', 'health'),
+}))
+vi.mock('../../update-flow', () => ({
+  runImageUpdate: async (input: {
+    targets: { container: string; toTag?: string }[]
+    confirm: string[]
+    actor: string
+  }) =>
+    flow(
+      'image.update',
+      { targets: input.targets, confirm: input.confirm },
+      { actor: input.actor, started: true },
+    ),
+}))
+vi.mock('../../engine-flow', () => ({
+  runEngineUpdate: async (input: { actor: string }) =>
+    flow('engine.update', {}, { actor: input.actor, started: true }),
+}))
+vi.mock('../../claude-code-flow', () => ({
+  runClaudeCodeUpdate: async (input: { actor: string }) =>
+    flow('claude_code.update', {}, { actor: input.actor, started: true }),
+}))
+vi.mock('../../pending-apply', () => ({
+  pendingApply: async () => {
+    h.touched++
+    const v = h.sources.applyBar as { $error?: { code: string; message: string } } | undefined
+    // No answer at all: what the controller's side says for one.
+    if (v === undefined) throw new Error('the controller could not answer this request')
+    if (v.$error !== undefined) {
+      throw new ControllerError(v.$error.code as never, v.$error.message)
+    }
+    return v
   },
 }))
 vi.mock('../../../modules/system/data/host', () => ({ loadHost: async () => own('host') }))
@@ -156,6 +245,9 @@ vi.mock('../../../core/update-queue', () => ({
     if (h.sources.moving !== undefined) throw new Error(h.sources.moving)
     return h.sources.queue
   },
+  unqueueItem: async (_ctx: unknown, container: string) =>
+    flow('updates.queue_remove', { container }),
+  clearQueue: async () => flow('updates.queue_clear', {}),
 }))
 vi.mock('../../../lib/apps/list', () => ({
   loadAppList: async () => value('tools', 'apps.list'),
@@ -184,6 +276,7 @@ vi.mock('../../../lib/repo/nodes', async (importOriginal) => ({
   listNodes: async () => value('ops', 'machines.machine_nodes'),
 }))
 vi.mock('../../apply-flow', () => ({
+  runApply: async (_ctx: unknown, actor: string) => flow('apply', {}, { actor, started: true }),
   discardChanges: async () => {
     h.writes++
     return value('ops', 'apply.discard')

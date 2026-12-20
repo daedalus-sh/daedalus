@@ -307,8 +307,9 @@
                       # Every tool has a Rust handler (6.9.4): a write tool beside the app.
                       "mcp.engine.update" = "both";
                       "nope.nope" = "node";
-                      # A phone route with no handler yet, and a phone write beside the app.
-                      "phone.overview" = "rust";
+                      # A phone route with no handler (the diagnostic reads stay the
+                      # app's door), and a phone write beside the app.
+                      "phone.logs.search" = "rust";
                       "phone.machine.command" = "both";
                       "settings.timezones" = "rust";
                       "viewer.loki" = "both";
@@ -381,8 +382,8 @@
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.mcp.engine.update: only a read tool can run beside the app: a write would run twice."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
+              "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
-              "site/dispatch.json operations.phone.overview: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
               "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
             ];

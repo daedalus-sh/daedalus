@@ -139,8 +139,8 @@ pub(super) async fn verb_status(verb: &str, shape: files::Shape) -> OJson {
 }
 
 /// `readApplyStatus`: a `reboot-required` Apply says whether the box has
-/// booted since.
-async fn apply_status() -> OJson {
+/// booted since. Shared with the phone's Apply bar (`pendingApply`).
+pub(in crate::service::web) async fn apply_status() -> OJson {
     let mut s = verb_status("apply", files::APPLY).await;
     if files::str_of(s.get("state")) == Some("done")
         && files::str_of(s.get("phase")) == Some(REBOOT_REQUIRED)

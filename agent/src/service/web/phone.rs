@@ -22,6 +22,7 @@
 //!
 //! The in-app tunnel and the machine reports never cross this adapter: the
 //! phone's WireGuard peer and its `machine.report` are the node link's.
+use super::mcp::{Flow, PinRun};
 use super::reports::{self, J};
 use super::*;
 use serde_json::{json, Value};
@@ -76,26 +77,34 @@ const ROUTES: &[(&str, &str, &[&str])] = &[
 ];
 
 /// The operations this side answers (`catalog/rust-phone.json`, a test holds
-/// them equal). The others keep the app's route until their shared operation
-/// has a Rust owner: an Apply, the update runs and the queue's writes, and
-/// the composed views still read on the app alone (the overview, the Apply
-/// preview).
-/// `/logs` and `/errors` already read through the controller's private
-/// reader (`daily/diagnostics.rs`) on every owner.
+/// them equal): every route but `/logs` and `/errors`, which already read
+/// through the controller's private reader (`daily/diagnostics.rs`) on every
+/// owner. The writes run the executors the MCP tools run (`mcp/writes.rs`),
+/// under the actor the app named, in the app's words.
 pub(super) const HANDLED: &[&str] = &[
     "alerts.recent",
+    "apply",
     "apply.discard",
+    "apply.preview",
     "apps.list",
     "claude.action",
     "claude.restart",
     "claude.session",
     "claude.state",
+    "claude_code.update",
+    "engine.update",
     "identity.me",
+    "image.update",
     "machine.command",
     "machine.detail",
     "machine.list",
+    "overview",
     "updates.changelog",
     "updates.pending",
+    "updates.queue_add",
+    "updates.queue_clear",
+    "updates.queue_remove",
+    "updates.queue_run",
     "updates.status",
 ];
 
@@ -341,6 +350,47 @@ impl Fail {
             "the controller could not answer this request",
         )
     }
+    /// A `ControllerError` as the app's catch words it: `not_found` and
+    /// `bad_request` as they are, the codes that are an answer as `refused`,
+    /// the rest `unavailable`, the message prefixed.
+    fn controller(code: &str, message: &str) -> Self {
+        let code = match code {
+            "not_found" => "not_found",
+            "bad_request" => "bad_request",
+            "unsupported" | "busy" | "forbidden" | "revoked" | "santree_off" | "refused"
+            | "too_large" => "refused",
+            _ => "unavailable",
+        };
+        Self::new(code, format!("the controller: {message}"))
+    }
+}
+
+/// How a route answers what a flow threw: `orRefuse`'s `refused`, or the
+/// catch-all's `internal`; both with `errorText`'s line.
+#[derive(Clone, Copy)]
+enum Thrown {
+    Refused,
+    Internal,
+}
+/// A write's flow in the app's words (`started`, `orRefuse` and the
+/// catch): its value, its own refusal (`unavailable` stays so, the rest is
+/// `refused`), a throw, or the controller's error.
+fn worded(flow: Flow, thrown: Thrown) -> Result<J, Fail> {
+    match flow {
+        Flow::Value(v) => Ok(v),
+        Flow::Refused(code, reason) if code == "unavailable" => {
+            Err(Fail::new("unavailable", reason))
+        }
+        Flow::Refused(_, reason) => Err(Fail::new("refused", reason)),
+        Flow::Threw(message) => Err(Fail::new(
+            match thrown {
+                Thrown::Refused => "refused",
+                Thrown::Internal => "internal",
+            },
+            super::mcp::error_text(&message),
+        )),
+        Flow::Controller(code, message) => Err(Fail::controller(&code, &message)),
+    }
 }
 fn s(text: &str) -> J {
     J::Str(text.encode_utf16().collect())
@@ -539,6 +589,19 @@ fn clocked(op: &str) -> &'static [&'static [&'static str]] {
             &["accessory", "at"],
             &["accessory", "osReleases", "checkedAt"],
         ],
+        "overview" => &[
+            &["at"],
+            &["host", "cpuPct"],
+            &["host", "cpuSpark"],
+            &["host", "load"],
+            &["host", "uptimeSeconds"],
+            &["host", "temps"],
+            &["host", "pressure"],
+            &["memory", "usedBytes"],
+            &["memory", "availableBytes"],
+            &["memory", "arcBytes"],
+            &["memory", "swapUsedBytes"],
+        ],
         _ => &[],
     }
 }
@@ -599,6 +662,19 @@ pub(super) trait Source: Sync {
     fn claude_gap(&self, installed: Option<String>) -> Fut<'_, J>;
     /// `Date.now()`.
     fn now_ms(&self) -> f64;
+    /// A write's flow (`mcp/writes.rs`, the executor its MCP tool runs),
+    /// under the actor the app named: `apply`, `image.update` (`targets`,
+    /// `confirm`), `updates.queue_add` (`container`, `toTag`, `typed`),
+    /// `updates.queue_remove` (`container`), `updates.queue_clear`,
+    /// `updates.queue_run`, `engine.update`, `claude_code.update`.
+    fn flow<'a>(&'a self, op: &'a str, input: J) -> Fut<'a, Result<Flow, Fail>>;
+    /// `pendingApply` with the controller as the planner: `{changed,
+    /// status}`, or the controller's refusal.
+    fn apply_bar(&self) -> Fut<'_, Result<J, Refusal>>;
+    /// `loadAlerts`' three counts: `{firing, pending, active}`.
+    fn alert_counts(&self) -> Fut<'_, Result<J, Fail>>;
+    /// `errorSummary(ctx, hours, { samples: false }).content`.
+    fn error_counts(&self, hours: u64) -> Fut<'_, Result<J, Fail>>;
 }
 
 /// How a controller call failed: its code (snake_case) and sentence, or no
@@ -739,6 +815,101 @@ impl Source for Live<'_> {
     fn now_ms(&self) -> f64 {
         chrono::Utc::now().timestamp_millis() as f64
     }
+    fn flow<'a>(&'a self, op: &'a str, input: J) -> Fut<'a, Result<Flow, Fail>> {
+        Box::pin(async move {
+            use super::mcp as w;
+            // Every phone write names its node; no flow runs without one.
+            let actor = w::phone_actor().map_err(|_| Fail::unanswered())?;
+            let ctx = self.0;
+            let field = |k: &str| text(get(&input, k));
+            let ran = match op {
+                "apply" => w::apply_flow(ctx, actor).await,
+                "image.update" => {
+                    let targets = match get(&input, "targets") {
+                        Some(J::Arr(t)) => t
+                            .iter()
+                            .map(|t| Some((text(get(t, "container"))?, text(get(t, "toTag")))))
+                            .collect::<Option<Vec<_>>>()
+                            .ok_or_else(Fail::failed)?,
+                        _ => return Err(Fail::failed()),
+                    };
+                    let confirm = match get(&input, "confirm") {
+                        Some(J::Arr(c)) => c.iter().filter_map(|t| text(Some(t))).collect(),
+                        _ => vec![],
+                    };
+                    w::image_flow(ctx, targets, confirm, actor).await
+                }
+                "updates.queue_add" => {
+                    let container = field("container").ok_or_else(Fail::failed)?;
+                    let typed = field("typed").unwrap_or_default();
+                    w::enqueue(ctx, container, field("toTag"), typed).await
+                }
+                "updates.queue_remove" => {
+                    let container = field("container").ok_or_else(Fail::failed)?;
+                    w::unqueue(ctx, container).await
+                }
+                "updates.queue_clear" => w::clear(ctx).await,
+                "updates.queue_run" => w::run_queue(ctx, actor).await,
+                "engine.update" => w::pin_flow(PinRun::Engine, actor).await,
+                "claude_code.update" => w::pin_flow(PinRun::ClaudeCode, actor).await,
+                _ => return Err(Fail::failed()),
+            };
+            ran.map_err(|_| Fail::unanswered())
+        })
+    }
+    fn apply_bar(&self) -> Fut<'_, Result<J, Refusal>> {
+        Box::pin(async move {
+            use crate::api::wire::ApiRequest;
+            // `applyByController()`: the legacy planner's changes are the
+            // app's own (`currentChanges`), never read here.
+            let owner = match &self.0.export {
+                Some(dir) => super::feeds::snapshot(&dir.join("apply.json"), Some(&[1.0]), |v| {
+                    Some(v?.get("owner")?.as_str()? == "rust")
+                })
+                .await
+                .unwrap_or(false),
+                None => false,
+            };
+            if !owner {
+                return Err(Refusal::Failed);
+            }
+            let (preview, status) = tokio::join!(
+                super::machines::call(ApiRequest::ApplyPreview),
+                super::deploy::reads::apply_status(),
+            );
+            let preview = match preview {
+                Ok(Ok(raw)) => reports::parse(raw.get()).ok_or(Refusal::Failed)?,
+                Ok(Err(e)) => {
+                    let code = serde_json::to_value(e.code)
+                        .ok()
+                        .and_then(|c| c.as_str().map(str::to_owned))
+                        .ok_or(Refusal::Failed)?;
+                    return Err(Refusal::Code(code, e.msg));
+                }
+                Err(_) => return Err(Refusal::Failed),
+            };
+            let status = reports::parse(&status.compact()).ok_or(Refusal::Failed)?;
+            Ok(obj(vec![
+                (
+                    "changed",
+                    get(&preview, "changed").cloned().ok_or(Refusal::Failed)?,
+                ),
+                ("status", status),
+            ]))
+        })
+    }
+    fn alert_counts(&self) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move { Ok(super::mcp::alert_counts().await) })
+    }
+    fn error_counts(&self, hours: u64) -> Fut<'_, Result<J, Fail>> {
+        Box::pin(async move {
+            let reset = super::mcp::reset().unwrap_or_default();
+            let view = super::daily::diagnostics::error_counts(hours, &reset)
+                .await
+                .ok_or_else(Fail::failed)?;
+            reports::parse(&view["content"].to_string()).ok_or_else(Fail::failed)
+        })
+    }
 }
 
 impl Live<'_> {
@@ -807,6 +978,69 @@ async fn routed(src: &dyn Source, call: &Call, node: &Who) -> Result<J, Fail> {
             views::machine_detail(src, &id, node).await
         }
         "claude.state" => views::claude(src).await,
+        "overview" => views::overview(src, hours(call)?).await,
+        "apply.preview" => src.apply_bar().await.map_err(|r| match r {
+            Refusal::Code(code, message) => Fail::controller(&code, &message),
+            Refusal::Failed => Fail::failed(),
+        }),
+        "apply" => {
+            let v = worded(src.flow("apply", obj(vec![])).await?, Thrown::Internal)?;
+            reply(&v, &[("id", "id"), ("changed", "changed")])
+        }
+        "image.update" => {
+            let targets = call.body["targets"]
+                .as_array()
+                .ok_or_else(Fail::failed)?
+                .iter()
+                .map(|t| {
+                    let mut f = vec![("container", s(t["container"].as_str()?))];
+                    if let Some(tag) = t["toTag"].as_str() {
+                        f.push(("toTag", s(tag)));
+                    }
+                    Some(obj(f))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(Fail::failed)?;
+            let confirm = call.body["confirm"]
+                .as_array()
+                .map(|c| c.iter().filter_map(|t| t.as_str().map(s)).collect())
+                .unwrap_or_default();
+            let input = obj(vec![
+                ("targets", J::Arr(targets)),
+                ("confirm", J::Arr(confirm)),
+            ]);
+            let v = worded(src.flow("image.update", input).await?, Thrown::Internal)?;
+            reply(&v, &[("id", "id"), ("targets", "targets")])
+        }
+        "updates.queue_run" => {
+            let v = worded(src.flow(call.op, obj(vec![])).await?, Thrown::Refused)?;
+            reply(&v, &[("id", "id"), ("targets", "targets")])
+        }
+        "engine.update" | "claude_code.update" => {
+            let v = worded(src.flow(call.op, obj(vec![])).await?, Thrown::Internal)?;
+            reply(&v, &[("id", "id")])
+        }
+        "updates.queue_add" => {
+            let add = &call.body["add"];
+            let container = add["container"].as_str().ok_or_else(Fail::failed)?;
+            let input = obj(vec![
+                ("container", s(container)),
+                ("toTag", add["toTag"].as_str().map_or(J::Null, s)),
+                ("typed", s(add["confirm"].as_str().unwrap_or_default())),
+            ]);
+            let queue = worded(src.flow(call.op, input).await?, Thrown::Refused)?;
+            Ok(obj(vec![("queue", queue)]))
+        }
+        "updates.queue_remove" => {
+            let container = call.body["remove"].as_str().ok_or_else(Fail::failed)?;
+            let input = obj(vec![("container", s(container))]);
+            let queue = worded(src.flow(call.op, input).await?, Thrown::Internal)?;
+            Ok(obj(vec![("queue", queue)]))
+        }
+        "updates.queue_clear" => {
+            let queue = worded(src.flow(call.op, obj(vec![])).await?, Thrown::Internal)?;
+            Ok(obj(vec![("queue", queue)]))
+        }
         _ => Err(Fail::failed()),
     }
 }
@@ -822,6 +1056,16 @@ fn param(call: &Call, name: &str) -> Option<String> {
         .iter()
         .find(|(k, _)| k == name)
         .map(|(_, v)| v.clone())
+}
+
+/// A started flow's reply: these members of its value, every one of them
+/// present (`{ id: o.id, … }`).
+fn reply(v: &J, keys: &[(&str, &str)]) -> Result<J, Fail> {
+    let fields = pick(v, keys);
+    if fields.len() != keys.len() {
+        return Err(Fail::failed());
+    }
+    Ok(object(fields))
 }
 
 /// `GET /me`: who the app let in, the box's name and its engine.

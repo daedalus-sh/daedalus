@@ -82,13 +82,70 @@ fn refused(code: &str, reason: &str) -> Outcome {
     Outcome::refuse(format!("{code}: {reason}"))
 }
 
+/// How a flow ended, before a door words it. The tools answer a refusal as
+/// `${code}: ${reason}` and a throw with its message; the phone's routes
+/// (`api/v1/handle.ts`) answer each in their own envelope. The flows are
+/// the same for both doors; only these words differ.
+#[derive(Debug, PartialEq)]
+pub(in crate::service::web) enum Flow {
+    /// The flow's value.
+    Value(J),
+    /// The flow's own refusal (`{ ok: false, code, reason }`).
+    Refused(String, String),
+    /// A thrown `Error`'s message (a `QueueMoving` among them).
+    Threw(String),
+    /// A `ControllerError` the flow let through: its code and message.
+    Controller(String, String),
+}
+impl Flow {
+    fn refused(code: &str, reason: &str) -> Self {
+        Self::Refused(code.to_owned(), reason.to_owned())
+    }
+    /// The tools' words: `ok(value)`, `refuse(\`${code}: ${reason}\`)`, or
+    /// the thrown error's message, which the SDK answers with.
+    pub(super) fn tool(self) -> Outcome {
+        match self {
+            Self::Value(v) => Outcome::value(&v),
+            Self::Refused(code, reason) => refused(&code, &reason),
+            Self::Threw(message) | Self::Controller(_, message) => Outcome::refuse(message),
+        }
+    }
+    /// A controller refusal, with its code as the wire spells it.
+    fn controller(e: crate::ipc::rpc::ApiError) -> Self {
+        let code = serde_json::to_value(e.code)
+            .ok()
+            .and_then(|c| c.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        Self::Controller(code, e.msg)
+    }
+}
+/// `QueueMoving`'s sentence, thrown.
+fn moving(why: &str) -> Flow {
+    Flow::Threw(updates::moving_text(why))
+}
+
+/// The actor the phone's door named for this write (`node:<name>`, from
+/// `assertMachineActor`), once the app granted it: never an argument, and
+/// never an MCP token's.
+pub(in crate::service::web) fn phone_actor() -> Result<String, OpError> {
+    super::super::machine_writes::GRANT
+        .try_with(|g| g.actor.clone())
+        .ok()
+        .flatten()
+        .filter(|a| {
+            a.strip_prefix("node:")
+                .is_some_and(|name| !name.trim().is_empty())
+        })
+        .ok_or(OpError::Failed)
+}
+
 /// `String.prototype.trim`.
 pub(super) fn js_trim(text: &str) -> &str {
     text.trim_matches(super::super::machines::js_space)
 }
 
 /// `errorText` (lib/redact.ts): the first line, at most 300 UTF-16 units.
-fn error_text(message: &str) -> String {
+pub(in crate::service::web) fn error_text(message: &str) -> String {
     let line = message.split('\n').next().unwrap_or_default();
     let mut units = 0;
     line.chars()
@@ -192,56 +249,63 @@ async fn export<T>(
 pub(super) fn apply<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("apply", write)?;
-        // The legacy Apply renders in the app; only the controller's is here.
-        if env("DAEDALUS_DEPLOY_GENERATION").as_deref() != Some("rust") {
-            return Err(OpError::Failed);
-        }
-        let owner = export(ctx, "apply", &[1.0], |d| {
-            Some(d?.get("owner").and_then(Value::as_str) == Some("rust"))
-        })
-        .await;
-        if owner != Some(true) {
-            return Ok(refused(
-                "unavailable",
-                "The deployment registry requires controller Apply.",
-            ));
-        }
-        let _chain = APPLY.lock().await;
-        let status = status_of("apply").await?;
-        if running(&status) {
-            return Ok(refused(
-                "busy",
-                &format!("an apply is already running ({})", phase(&status)),
-            ));
-        }
-        let writer = export(ctx, "nodes", &[1.0], |d| {
-            Some(d?.get("writer").and_then(Value::as_str) == Some("core"))
-        })
-        .await;
-        if writer == Some(true) {
-            sync_nodes_file(&actor).await;
-        }
-        let ran = machines::call(ApiRequest::ApplyRun(ApplyRun { actor })).await?;
-        let raw = match ran {
-            Ok(raw) => raw,
-            // The client's throw, which the SDK answers with its message.
-            Err(e) => return Ok(Outcome::refuse(e.msg)),
-        };
-        Ok(applied(&reports::parse(raw.get()).ok_or(OpError::Failed)?))
+        apply_flow(ctx, actor).await.map(Flow::tool)
     })
 }
-fn applied(ran: &J) -> Outcome {
+/// `runApply`, under the actor its door named.
+pub(in crate::service::web) async fn apply_flow(
+    ctx: &Context,
+    actor: String,
+) -> Result<Flow, OpError> {
+    // The legacy Apply renders in the app; only the controller's is here.
+    if env("DAEDALUS_DEPLOY_GENERATION").as_deref() != Some("rust") {
+        return Err(OpError::Failed);
+    }
+    let owner = export(ctx, "apply", &[1.0], |d| {
+        Some(d?.get("owner").and_then(Value::as_str) == Some("rust"))
+    })
+    .await;
+    if owner != Some(true) {
+        return Ok(Flow::refused(
+            "unavailable",
+            "The deployment registry requires controller Apply.",
+        ));
+    }
+    let _chain = APPLY.lock().await;
+    let status = status_of("apply").await?;
+    if running(&status) {
+        return Ok(Flow::refused(
+            "busy",
+            &format!("an apply is already running ({})", phase(&status)),
+        ));
+    }
+    let writer = export(ctx, "nodes", &[1.0], |d| {
+        Some(d?.get("writer").and_then(Value::as_str) == Some("core"))
+    })
+    .await;
+    if writer == Some(true) {
+        sync_nodes_file(&actor).await;
+    }
+    let ran = machines::call(ApiRequest::ApplyRun(ApplyRun { actor })).await?;
+    let raw = match ran {
+        Ok(raw) => raw,
+        // The client's throw.
+        Err(e) => return Ok(Flow::controller(e)),
+    };
+    Ok(applied(&reports::parse(raw.get()).ok_or(OpError::Failed)?))
+}
+fn applied(ran: &J) -> Flow {
     let outcome = text(get(ran, "outcome")).unwrap_or_default();
     match (outcome.as_str(), get(ran, "id")) {
-        ("started", Some(id @ J::Str(_))) => Outcome::value(&obj(vec![
+        ("started", Some(id @ J::Str(_))) => Flow::Value(obj(vec![
             ("id", id.clone()),
             (
                 "changed",
                 get(ran, "changed").cloned().unwrap_or(J::Arr(vec![])),
             ),
         ])),
-        ("started", _) => refused("unavailable", "no run id"),
-        _ => refused(&outcome, &text(get(ran, "reason")).unwrap_or_default()),
+        ("started", _) => Flow::refused("unavailable", "no run id"),
+        _ => Flow::refused(&outcome, &text(get(ran, "reason")).unwrap_or_default()),
     }
 }
 
@@ -444,17 +508,17 @@ enum How {
     Queue(String),
 }
 
-/// `runImageUpdate`: its whole outcome, worded as the tools word it.
+/// `runImageUpdate`: its whole outcome.
 async fn image_update(
     ctx: &Context,
     targets: Vec<Target>,
     confirm: Vec<String>,
     actor: String,
     how: How,
-) -> Result<Outcome, OpError> {
+) -> Result<Flow, OpError> {
     let _chain = IMAGE.lock().await;
     if targets.is_empty() || targets.iter().any(|t| t.container.is_empty()) {
-        return Ok(refused("refused", "no container named"));
+        return Ok(Flow::refused("refused", "no container named"));
     }
     let names: Vec<&str> = targets.iter().map(|t| t.container.as_str()).collect();
     if let Some(dupe) = names
@@ -463,7 +527,7 @@ async fn image_update(
         .find(|(i, n)| names.iter().position(|m| m == *n) != Some(*i))
         .map(|(_, n)| *n)
     {
-        return Ok(refused(
+        return Ok(Flow::refused(
             "refused",
             &format!("{dupe} is in this request twice"),
         ));
@@ -480,7 +544,7 @@ async fn image_update(
             ),
             _ => "an update of one container".into(),
         };
-        return Ok(refused(
+        return Ok(Flow::refused(
             "busy",
             &format!("{what} is already running ({})", phase(&status)),
         ));
@@ -492,7 +556,7 @@ async fn image_update(
         };
         if let Some(ceremony) = ceremony_for(&pin, t.to_tag.as_deref()) {
             if !confirm.iter().any(|typed| armed(&t.container, typed)) {
-                return Ok(refused(
+                return Ok(Flow::refused(
                     "refused",
                     &ceremony_refusal(&t.container, &ceremony),
                 ));
@@ -526,8 +590,8 @@ async fn image_update(
         }
     };
     Ok(match start {
-        Err((code, reason)) => refused(code, &reason),
-        Ok(id) => Outcome::value(&obj(vec![
+        Err((code, reason)) => Flow::refused(code, &reason),
+        Ok(id) => Flow::Value(obj(vec![
             ("id", s(&id)),
             (
                 "targets",
@@ -570,8 +634,24 @@ pub(super) fn image<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
             v => vec![text(v).ok_or(OpError::Invalid)?],
         };
         let actor = writer("image.update", write)?;
-        image_update(ctx, targets, confirm, actor, How::Plain).await
+        image_update(ctx, targets, confirm, actor, How::Plain)
+            .await
+            .map(Flow::tool)
     })
+}
+/// `runImageUpdate` for the pins a door named (`container`, `toTag`), under
+/// the actor it named.
+pub(in crate::service::web) async fn image_flow(
+    ctx: &Context,
+    targets: Vec<(String, Option<String>)>,
+    confirm: Vec<String>,
+    actor: String,
+) -> Result<Flow, OpError> {
+    let targets = targets
+        .into_iter()
+        .map(|(container, to_tag)| Target { container, to_tag })
+        .collect();
+    image_update(ctx, targets, confirm, actor, How::Plain).await
 }
 
 // ── the queue (core/update-queue.ts, mcp/ops.ts enqueue/runQueue) ───────────
@@ -633,14 +713,11 @@ async fn held(ctx: &Context) -> Result<Result<(i64, Option<String>, Vec<Item>), 
 
 /// `controllerStore().update`: re-read and re-apply on a conflict, five
 /// times, as `app`.
-async fn update(
-    ctx: &Context,
-    change: impl Fn(Vec<Item>) -> Vec<Item>,
-) -> Result<Outcome, OpError> {
+async fn update(ctx: &Context, change: impl Fn(Vec<Item>) -> Vec<Item>) -> Result<Flow, OpError> {
     for _ in 0..5 {
         let (revision, _, now) = match held(ctx).await? {
             Ok(h) => h,
-            Err(why) => return Ok(updates::moving(&why)),
+            Err(why) => return Ok(moving(&why)),
         };
         let next = change(now);
         let queue = serde_json::to_string(&next).map_err(|_| OpError::Failed)?;
@@ -655,15 +732,15 @@ async fn update(
                 .ok()
                 .and_then(|v| v["outcome"].as_str().map(str::to_owned))
                 .ok_or(OpError::Failed)?,
-            Err(e) => return Ok(Outcome::refuse(e.msg)),
+            Err(e) => return Ok(Flow::controller(e)),
         };
         match outcome.as_str() {
-            "written" => return Ok(Outcome::value(&queue_j(&next))),
-            "not_owner" => return Ok(updates::moving("the store gave the queue up")),
+            "written" => return Ok(Flow::Value(queue_j(&next))),
+            "not_owner" => return Ok(moving("the store gave the queue up")),
             _ => {}
         }
     }
-    Ok(updates::moving("the queue kept changing under this write"))
+    Ok(moving("the queue kept changing under this write"))
 }
 
 pub(super) fn queue_add<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
@@ -678,130 +755,158 @@ pub(super) fn queue_add<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
             v => text(v).ok_or(OpError::Invalid)?,
         };
         writer("updates.queue_add", write)?;
-        // loadUpdates reads the queue first, and a moving queue throws there.
-        let queue = match held(ctx).await? {
-            Ok((_, _, q)) => q,
-            Err(why) => return Ok(updates::moving(&why)),
-        };
-        let pins = images(ctx).await;
-        let row = if let Some((_, p, lockstep)) = pins.pins.iter().find(|(n, ..)| *n == container) {
-            (
-                Some(p.tag.clone()),
-                lockstep.clone(),
-                p.ceremony.clone(),
-                p.major.clone(),
-                true,
-            )
-        } else if let Some(m) = pins.manual.iter().find(|m| m.name == container) {
-            (
-                m.tag.clone(),
-                vec![],
-                m.ceremony.clone(),
-                m.major.clone(),
-                m.updatable && m.tag.is_some(),
-            )
-        } else {
-            return Ok(Outcome::refuse(format!(
-                "{container} has no pin on System › Updates."
-            )));
-        };
-        let (tag, lockstep, ceremony, major, updatable) = row;
-        if !updatable {
-            return Ok(Outcome::refuse(format!(
-                "{container} is moved by hand, not from the queue."
-            )));
-        }
-        if let Some(owner) = queue.iter().find(|q| q.lockstep.contains(&container)) {
-            return Ok(Outcome::refuse(format!(
-                "{container} already moves with {}.",
-                owner.container
-            )));
-        }
-        let tag = tag.unwrap_or_default();
-        let pin = Pin {
-            tag: tag.clone(),
-            ceremony,
-            major,
-        };
-        let item = Item {
-            ceremony: ceremony_for(&pin, to_tag.as_deref()),
-            container,
-            to_tag,
-            tag,
-            lockstep,
-            typed,
-        };
-        update(ctx, move |q| {
-            let mut next: Vec<Item> = q
-                .into_iter()
-                .filter(|i| i.container != item.container)
-                .collect();
-            next.push(item.clone());
-            next
-        })
-        .await
+        enqueue(ctx, container, to_tag, typed).await.map(Flow::tool)
     })
+}
+/// `enqueue`: the pin queued after the queue as it stands, or why not.
+pub(in crate::service::web) async fn enqueue(
+    ctx: &Context,
+    container: String,
+    to_tag: Option<String>,
+    typed: String,
+) -> Result<Flow, OpError> {
+    // loadUpdates reads the queue first, and a moving queue throws there.
+    let queue = match held(ctx).await? {
+        Ok((_, _, q)) => q,
+        Err(why) => return Ok(moving(&why)),
+    };
+    let pins = images(ctx).await;
+    let row = if let Some((_, p, lockstep)) = pins.pins.iter().find(|(n, ..)| *n == container) {
+        (
+            Some(p.tag.clone()),
+            lockstep.clone(),
+            p.ceremony.clone(),
+            p.major.clone(),
+            true,
+        )
+    } else if let Some(m) = pins.manual.iter().find(|m| m.name == container) {
+        (
+            m.tag.clone(),
+            vec![],
+            m.ceremony.clone(),
+            m.major.clone(),
+            m.updatable && m.tag.is_some(),
+        )
+    } else {
+        return Ok(Flow::Threw(format!(
+            "{container} has no pin on System › Updates."
+        )));
+    };
+    let (tag, lockstep, ceremony, major, updatable) = row;
+    if !updatable {
+        return Ok(Flow::Threw(format!(
+            "{container} is moved by hand, not from the queue."
+        )));
+    }
+    if let Some(owner) = queue.iter().find(|q| q.lockstep.contains(&container)) {
+        return Ok(Flow::Threw(format!(
+            "{container} already moves with {}.",
+            owner.container
+        )));
+    }
+    let tag = tag.unwrap_or_default();
+    let pin = Pin {
+        tag: tag.clone(),
+        ceremony,
+        major,
+    };
+    let item = Item {
+        ceremony: ceremony_for(&pin, to_tag.as_deref()),
+        container,
+        to_tag,
+        tag,
+        lockstep,
+        typed,
+    };
+    update(ctx, move |q| {
+        let mut next: Vec<Item> = q
+            .into_iter()
+            .filter(|i| i.container != item.container)
+            .collect();
+        next.push(item.clone());
+        next
+    })
+    .await
 }
 
 pub(super) fn queue_remove<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let container = text(get(&args, "container")).ok_or(OpError::Invalid)?;
         writer("updates.queue_remove", write)?;
-        update(ctx, move |q| {
-            q.into_iter().filter(|i| i.container != container).collect()
-        })
-        .await
+        unqueue(ctx, container).await.map(Flow::tool)
     })
+}
+/// `unqueueItem`: the queue without this pin.
+pub(in crate::service::web) async fn unqueue(
+    ctx: &Context,
+    container: String,
+) -> Result<Flow, OpError> {
+    update(ctx, move |q| {
+        q.into_iter().filter(|i| i.container != container).collect()
+    })
+    .await
 }
 
 pub(super) fn queue_clear<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         writer("updates.queue_clear", write)?;
-        update(ctx, |_| vec![]).await
+        clear(ctx).await.map(Flow::tool)
     })
+}
+/// `clearQueue`: an empty queue.
+pub(in crate::service::web) async fn clear(ctx: &Context) -> Result<Flow, OpError> {
+    update(ctx, |_| vec![]).await
 }
 
 pub(super) fn queue_run<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("updates.queue_run", write)?;
-        let changed = || {
-            refused(
-                "refused",
-                "The queue changed. Refresh and review the pins again.",
-            )
-        };
-        if !updates::store_selected(ctx).await {
-            return Err(OpError::Failed);
-        }
-        let raw = machines::call(ApiRequest::UpdatesQueueRead)
-            .await?
-            .map_err(|_| OpError::Failed)?;
-        let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
-        if snap["owner"] != "rust" || snap["paused"] != false || !snap["queue"].is_string() {
-            return Ok(changed());
-        }
-        if updates::items(&snap).is_err() {
-            return Ok(changed());
-        }
-        let queue: Vec<Item> = serde_json::from_str(snap["queue"].as_str().unwrap_or_default())
-            .map_err(|_| OpError::Failed)?;
-        let Some(sha256) = snap["sha256"].as_str().filter(|_| !queue.is_empty()) else {
-            return Ok(Outcome::refuse("The queue is empty."));
-        };
-        let targets = queue
-            .iter()
-            .map(|q| Target {
-                container: q.container.clone(),
-                to_tag: q.to_tag.clone(),
-            })
-            .collect();
-        let confirm = queue
-            .iter()
-            .map(|q| q.typed.clone())
-            .filter(|t| !t.is_empty())
-            .collect();
-        image_update(ctx, targets, confirm, actor, How::Queue(sha256.to_owned())).await
+        run_queue(ctx, actor).await.map(Flow::tool)
     })
+}
+/// `runQueue` with the queue in the controller's store: the batch read
+/// here, claimed by its digest, as one update under the door's actor.
+pub(in crate::service::web) async fn run_queue(
+    ctx: &Context,
+    actor: String,
+) -> Result<Flow, OpError> {
+    let changed = || {
+        Flow::refused(
+            "refused",
+            "The queue changed. Refresh and review the pins again.",
+        )
+    };
+    if !updates::store_selected(ctx).await {
+        return Err(OpError::Failed);
+    }
+    let raw = machines::call(ApiRequest::UpdatesQueueRead)
+        .await?
+        .map_err(|_| OpError::Failed)?;
+    let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
+    if snap["owner"] != "rust" || snap["paused"] != false || !snap["queue"].is_string() {
+        return Ok(changed());
+    }
+    if updates::items(&snap).is_err() {
+        return Ok(changed());
+    }
+    let queue: Vec<Item> = serde_json::from_str(snap["queue"].as_str().unwrap_or_default())
+        .map_err(|_| OpError::Failed)?;
+    let Some(sha256) = snap["sha256"].as_str().filter(|_| !queue.is_empty()) else {
+        return Ok(Flow::Threw("The queue is empty.".into()));
+    };
+    let targets = queue
+        .iter()
+        .map(|q| Target {
+            container: q.container.clone(),
+            to_tag: q.to_tag.clone(),
+        })
+        .collect();
+    let confirm = queue
+        .iter()
+        .map(|q| q.typed.clone())
+        .filter(|t| !t.is_empty())
+        .collect();
+    image_update(ctx, targets, confirm, actor, How::Queue(sha256.to_owned())).await
 }
 
 // ── version.update (mcp/versions.ts requestGameUpdate) ──────────────────────
@@ -926,56 +1031,70 @@ pub(super) fn version<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
 
 // ── engine.update, claude_code.update (engine-flow.ts, claude-code-flow.ts) ─
 
-async fn pin_update(
-    name: &'static str,
-    write: bool,
-    chain: &Mutex<()>,
-    verb: &'static str,
-    busy: &str,
-    claude: bool,
-) -> Result<Outcome, OpError> {
-    let actor = writer(name, write)?;
+/// Which of the two pins a run moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::service::web) enum PinRun {
+    /// `runEngineUpdate`.
+    Engine,
+    /// `runClaudeCodeUpdate`.
+    ClaudeCode,
+}
+
+/// The pin's run under the door's actor: its id, or why not.
+pub(in crate::service::web) async fn pin_flow(
+    which: PinRun,
+    actor: String,
+) -> Result<Flow, OpError> {
+    let (chain, verb, busy, claude) = match which {
+        PinRun::Engine => (
+            &ENGINE,
+            status::ENGINE,
+            "an engine update is already running",
+            false,
+        ),
+        PinRun::ClaudeCode => (
+            &CLAUDE,
+            status::CLAUDE,
+            "a Claude Code pin is already running",
+            true,
+        ),
+    };
     let _chain = chain.lock().await;
     let status = status_of(verb).await?;
     if running(&status) {
-        return Ok(refused("busy", &format!("{busy} ({})", phase(&status))));
+        return Ok(Flow::refused(
+            "busy",
+            &format!("{busy} ({})", phase(&status)),
+        ));
     }
     if engine_override() {
-        return Ok(refused("refused", OVERRIDE));
+        return Ok(Flow::refused("refused", OVERRIDE));
     }
     if claude {
         let engine = status_of(status::ENGINE).await?;
         if running(&engine) {
-            return Ok(refused("refused", &format!("an engine update is already running ({}) — this pin ends by asking for one, so wait for it to finish", phase(&engine))));
+            return Ok(Flow::refused("refused", &format!("an engine update is already running ({}) — this pin ends by asking for one, so wait for it to finish", phase(&engine))));
         }
     }
     let payload = serde_json::json!({ "actor": actor }).to_string();
     Ok(match root_start(verb, payload).await? {
-        Err((code, reason)) => refused(code, &reason),
-        Ok(id) => Outcome::value(&obj(vec![("id", s(&id))])),
+        Err((code, reason)) => Flow::refused(code, &reason),
+        Ok(id) => Flow::Value(obj(vec![("id", s(&id))])),
     })
 }
 
 pub(super) fn engine<'a>(_: &'a Context, _: J, write: bool) -> Run<'a> {
-    Box::pin(pin_update(
-        "engine.update",
-        write,
-        &ENGINE,
-        status::ENGINE,
-        "an engine update is already running",
-        false,
-    ))
+    Box::pin(async move {
+        let actor = writer("engine.update", write)?;
+        pin_flow(PinRun::Engine, actor).await.map(Flow::tool)
+    })
 }
 
 pub(super) fn claude_code<'a>(_: &'a Context, _: J, write: bool) -> Run<'a> {
-    Box::pin(pin_update(
-        "claude_code.update",
-        write,
-        &CLAUDE,
-        status::CLAUDE,
-        "a Claude Code pin is already running",
-        true,
-    ))
+    Box::pin(async move {
+        let actor = writer("claude_code.update", write)?;
+        pin_flow(PinRun::ClaudeCode, actor).await.map(Flow::tool)
+    })
 }
 
 #[cfg(test)]

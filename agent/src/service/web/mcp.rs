@@ -28,10 +28,14 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod batch;
 mod deployment;
 mod diagnostics;
+/// The phone adapter's Overview: the daily reset its error counts leave out.
+pub(super) use diagnostics::reset;
 mod digest;
 pub(super) mod gate;
 mod league;
 mod ops;
+/// The phone adapter's Overview: the alert counts (`loadAlerts`).
+pub(super) use ops::alert_counts;
 mod pending;
 /// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
 pub(super) use pending::for_phone;
@@ -41,6 +45,12 @@ mod status;
 mod tools;
 mod updates;
 mod writes;
+/// The phone adapter's writes (`web/phone.rs`, wave 6.9.6): the flows the
+/// tools run, under the actor the phone's door named, worded by the phone.
+pub(super) use writes::{
+    apply_flow, clear, enqueue, error_text, image_flow, phone_actor, pin_flow, run_queue, unqueue,
+    Flow, PinRun,
+};
 
 /// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
 /// check holds equal to Node's.

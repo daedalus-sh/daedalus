@@ -57,8 +57,12 @@ pub(super) async fn entries(ctx: &Context) -> Result<Result<J, &'static str>, Op
     Ok(items(&snap))
 }
 
+/// `QueueMoving`'s sentence.
+pub(super) fn moving_text(why: &str) -> String {
+    format!("The update queue is moving between the app and the controller ({why}); try again in a moment.")
+}
 pub(super) fn moving(why: &str) -> Outcome {
-    Outcome::refuse(format!("The update queue is moving between the app and the controller ({why}); try again in a moment."))
+    Outcome::refuse(moving_text(why))
 }
 
 pub(super) fn queue(ctx: &Context, _: J, _: bool) -> Run<'_> {

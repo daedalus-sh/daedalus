@@ -15,7 +15,9 @@ pub(super) fn integer(args: &J, key: &str, default: u64, max: u64) -> Result<u64
     }
 }
 
-pub(super) fn reset() -> Option<String> {
+/// `network.dailyResetAt` of the committed site, the reset window a summary
+/// takes out (`readCommittedSite`), empty when unset.
+pub(in crate::service::web) fn reset() -> Option<String> {
     let path = PathBuf::from(std::env::var_os("DAEDALUS_CONTROLLER_SITE")?).join("site.json");
     let mut bytes = Vec::new();
     std::fs::File::open(path)

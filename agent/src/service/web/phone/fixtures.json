@@ -276,6 +276,213 @@
       "sources": {"api":{"claude.status":{"$error":{"code":"unavailable","message":"Remote Control is restarting"}},"claude.roster":{"$error":{"code":"unavailable","message":"no roster while it restarts"}}},"ops":{"machines.box_head":{"hostname":"box-a","arch":"x64","model":null},"machines.machine_nodes":[]}},
       "expect": {"status":200,"body":{"machines":[{"id":"box","name":"box-a","server":{"state":"unreachable","detail":"the controller did not answer: Remote Control is restarting","version":null,"cliVersion":null,"restarts":null,"startedAt":null,"signedIn":false},"update":null,"sessions":[],"agents":[],"transcripts":[],"actions":[],"note":"no roster while it restarts"}]}}
     }
+,
+    {
+      "name": "the overview, every section",
+      "method": "GET", "path": "/api/v1/overview", "query": "",
+      "sources": {"now":1797670800000,"ops":{"machines.box_head":{"hostname":"box-a","arch":"x64","model":"MS-7D25"}},"host":{"cpuPct":7.5,"cpuSpark":[5,6.25,7.5],"cores":16,"load":{"m1":1.2,"m5":0.9,"m15":0.7},"uptimeSeconds":54000,"kernel":"6.18.67","temps":[{"label":"coretemp Package id 0","value":48}],"pressure":{"cpu":0.1,"io":0,"memory":null},"containers":{"total":80,"down":["gatus"]},"failedUnits":1,"failedUnitsList":[{"unit":"zfs-scrub.service","description":"ZFS scrub","subState":"failed"}],"generations":[{"id":412,"date":"2026-12-19","current":true}],"controller":{"reachable":true}},"memory":{"total":68719476736,"used":34359738368,"available":34359738368,"cached":1,"dirty":2,"arc":{"size":17179869184,"max":34359738368,"min":1,"hitRate":0.98},"zram":{"used":0,"total":8589934592},"topMemory":[],"capped":[],"uncapped":3,"oomKills":0,"oomKilled":[],"modules":[]},"tools":{"health":{"probes":[{"name":"argus","healthy":false},{"name":"gatus","healthy":true},{"name":"iris","healthy":true}],"failing":["argus"],"unavailable":false},"health.storage":{"pools":[{"name":"rpool","health":"ONLINE","capacityPct":41}],"datasets":[],"scrub":null},"jobs.status":{"watched":12,"trouble":[{"unit":"zfs-scrub.service","result":"exit-code","exitStatus":1,"status":"down","lastPing":"2026-12-19T03:00:00Z"}],"jobs":[]},"updates.status":{"images":{"state":"idle"},"engine":{"state":"running","phase":"build"},"claudeCode":{"state":"done"},"runs":[]}},"pending":{"checkedAt":"2026-12-19T06:00:00Z","probeMissing":[],"behind":3,"images":[],"engine":{"verdict":"behind","behind":2},"claudeCode":{"behind":1},"queued":[{"container":"gatus"},{"container":"pg"}]},"queue":[],"alerts":{"firing":1,"pending":0,"active":[{"name":"Disk filling","folder":"System","severity":"warning","summary":"rpool is above 80%"}]},"errors":{"hours":24,"excludedDailyReset":{"at":"04:00","lines":3},"containers":[{"container":"gluetun","count":14},{"container":"hermes","count":2}],"moreContainers":1,"top":[]},"applyBar":{"changed":[{"name":"iris","fields":["hostname"]}],"status":{"state":"done","phase":"reboot-required","finishedAt":"2026-12-19T08:00:00Z","rebootPending":true}}},
+      "expect": {"status":200,"body":{"at":"2026-12-19T09:00:00.000Z","hours":24,"head":{"hostname":"box-a","arch":"x64","model":"MS-7D25"},"host":{"cpuPct":7.5,"cpuSpark":[5,6.25,7.5],"cores":16,"load":{"m1":1.2,"m5":0.9,"m15":0.7},"uptimeSeconds":54000,"temps":[{"label":"coretemp Package id 0","value":48}],"pressure":{"cpu":0.1,"io":0,"memory":null},"containers":{"total":80,"down":["gatus"]},"failedUnits":[{"unit":"zfs-scrub.service","description":"ZFS scrub","subState":"failed"}]},"memory":{"totalBytes":68719476736,"usedBytes":34359738368,"availableBytes":34359738368,"arcBytes":17179869184,"swapUsedBytes":0,"swapTotalBytes":8589934592,"oomKills":0},"health":{"probes":3,"failing":["argus"]},"alerts":{"firing":1,"pending":0,"active":[{"name":"Disk filling","folder":"System","severity":"warning","summary":"rpool is above 80%"}]},"storage":{"pools":[{"name":"rpool","health":"ONLINE","capacityPct":41}],"datasets":[],"scrub":null},"jobs":{"watched":12,"trouble":[{"unit":"zfs-scrub.service","result":"exit-code","exitStatus":1,"status":"down"}]},"errors":{"containers":[{"container":"gluetun","count":14},{"container":"hermes","count":2}],"more":1},"updates":{"behind":3,"engine":"behind","claudeCodeBehind":1,"queued":2,"running":true},"apply":{"pending":1,"changed":[{"name":"iris","fields":["hostname"]}],"state":"done","phase":"reboot-required","rebootPending":true}}}
+    }
+,
+    {
+      "name": "the overview, six hours, every reader fails",
+      "method": "GET", "path": "/api/v1/overview", "query": "hours=6",
+      "sources": {"now":1797670800000,"ops":{"machines.box_head":{"$throw":"the host snapshot is stale"}},"host":{"$throw":"Prometheus did not answer."},"memory":{"$throw":"Prometheus did not answer."},"tools":{"health":{"probes":[],"failing":[],"unavailable":true},"health.storage":{"$throw":"the host snapshot is stale"},"jobs.status":{"$throw":"healthchecks did not answer."},"updates.status":{"images":{"state":"idle"},"engine":{"state":"idle"},"claudeCode":{"state":"idle"},"runs":[]}},"moving":"The update queue is moving between the app and the controller (the store gave the queue up); try again in a moment.","alerts":{"$throw":"Prometheus did not answer."},"errors":{"$throw":"the controller could not answer this request"},"applyBar":{"$error":{"code":"busy","message":"the planner is busy"}}},
+      "expect": {"status":200,"body":{"at":"2026-12-19T09:00:00.000Z","hours":6,"head":{"unavailable":"the host snapshot is stale"},"host":{"unavailable":"Prometheus did not answer."},"memory":{"unavailable":"Prometheus did not answer."},"health":{"unavailable":"Prometheus answered no probes, so health is unknown."},"alerts":{"unavailable":"Prometheus did not answer."},"storage":{"unavailable":"the host snapshot is stale"},"jobs":{"unavailable":"healthchecks did not answer."},"errors":{"unavailable":"the controller could not answer this request"},"updates":{"unavailable":"The update queue is moving between the app and the controller (the store gave the queue up); try again in a moment."},"apply":{"unavailable":"the planner is busy"}}}
+    }
+,
+    {
+      "name": "the Apply bar",
+      "method": "GET", "path": "/api/v1/apply", "query": "",
+      "sources": {"applyBar":{"changed":[{"name":"iris","fields":["hostname","stage"]},{"name":"site","fields":["network.dailyResetAt"]}],"status":{"state":"idle"}}},
+      "expect": {"status":200,"body":{"changed":[{"name":"iris","fields":["hostname","stage"]},{"name":"site","fields":["network.dailyResetAt"]}],"status":{"state":"idle"}}}
+    }
+,
+    {
+      "name": "the Apply bar, the controller refuses",
+      "method": "GET", "path": "/api/v1/apply", "query": "",
+      "sources": {"applyBar":{"$error":{"code":"unsupported","message":"this controller plans no Apply"}}},
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"the controller: this controller plans no Apply"}}}
+    }
+,
+    {
+      "name": "the Apply bar, no answer",
+      "method": "GET", "path": "/api/v1/apply", "query": "",
+      "sources": {},
+      "expect": {"status":500,"body":{"error":{"code":"internal","message":"the controller could not answer this request"}}}
+    }
+,
+    {
+      "name": "apply, started",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"flows":{"apply":{"input":{},"answer":{"id":"20261219-090000-ab12","changed":[{"name":"iris","fields":["hostname"]}]}}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"id":"20261219-090000-ab12","changed":[{"name":"iris","fields":["hostname"]}]}}
+    }
+,
+    {
+      "name": "apply, one already running",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"flows":{"apply":{"input":{},"answer":{"$refused":{"code":"busy","reason":"an apply is already running (build)"}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"an apply is already running (build)"}}}
+    }
+,
+    {
+      "name": "apply, the registry wants the controller's",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"flows":{"apply":{"input":{},"answer":{"$refused":{"code":"unavailable","reason":"The deployment registry requires controller Apply."}}}}},
+      "writes": 1,
+      "expect": {"status":503,"body":{"error":{"code":"unavailable","message":"The deployment registry requires controller Apply."}}}
+    }
+,
+    {
+      "name": "apply, the controller times out",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"flows":{"apply":{"input":{},"answer":{"$controller":{"code":"timeout","message":"apply.run did not answer in 30 s"}}}}},
+      "writes": 1,
+      "expect": {"status":503,"body":{"error":{"code":"unavailable","message":"the controller: apply.run did not answer in 30 s"}}}
+    }
+,
+    {
+      "name": "update two pins now",
+      "method": "POST", "path": "/api/v1/updates/run", "query": "",
+      "body": {"targets":[{"container":"gatus","toTag":"v5.20.0"},{"container":"pg"}],"confirm":["pg"]},
+      "sources": {"flows":{"image.update":{"input":{"targets":[{"container":"gatus","toTag":"v5.20.0"},{"container":"pg"}],"confirm":["pg"]},"answer":{"id":"img-1","targets":[{"container":"gatus","toTag":"v5.20.0"},{"container":"pg","toTag":null}]}}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"id":"img-1","targets":[{"container":"gatus","toTag":"v5.20.0"},{"container":"pg","toTag":null}]}}
+    }
+,
+    {
+      "name": "update a ceremony pin, not typed",
+      "method": "POST", "path": "/api/v1/updates/run", "query": "",
+      "body": {"targets":[{"container":"pg"}]},
+      "sources": {"flows":{"image.update":{"input":{"targets":[{"container":"pg"}],"confirm":[]},"answer":{"$refused":{"code":"refused","reason":"pg restarts every database-backed app; type pg to confirm"}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"pg restarts every database-backed app; type pg to confirm"}}}
+    }
+,
+    {
+      "name": "run the queue",
+      "method": "POST", "path": "/api/v1/updates/run", "query": "",
+      "body": {},
+      "sources": {"flows":{"updates.queue_run":{"input":{},"answer":{"id":"img-2","targets":[{"container":"gatus","toTag":null}]}}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"id":"img-2","targets":[{"container":"gatus","toTag":null}]}}
+    }
+,
+    {
+      "name": "run an empty queue",
+      "method": "POST", "path": "/api/v1/updates/run", "query": "",
+      "body": {},
+      "sources": {"flows":{"updates.queue_run":{"input":{},"answer":{"$threw":"The queue is empty."}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"The queue is empty."}}}
+    }
+,
+    {
+      "name": "run a queue that changed",
+      "method": "POST", "path": "/api/v1/updates/run", "query": "",
+      "body": {},
+      "sources": {"flows":{"updates.queue_run":{"input":{},"answer":{"$refused":{"code":"refused","reason":"The queue changed. Refresh and review the pins again."}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"The queue changed. Refresh and review the pins again."}}}
+    }
+,
+    {
+      "name": "update the engine",
+      "method": "POST", "path": "/api/v1/updates/engine", "query": "",
+      "sources": {"flows":{"engine.update":{"input":{},"answer":{"id":"eng-1"}}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"id":"eng-1"}}
+    }
+,
+    {
+      "name": "update the engine under an override",
+      "method": "POST", "path": "/api/v1/updates/engine", "query": "",
+      "sources": {"flows":{"engine.update":{"input":{},"answer":{"$refused":{"code":"refused","reason":"an engine override is set (Settings › Developer)"}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"an engine override is set (Settings › Developer)"}}}
+    }
+,
+    {
+      "name": "pin Claude Code",
+      "method": "POST", "path": "/api/v1/updates/claude-code", "query": "",
+      "sources": {"flows":{"claude_code.update":{"input":{},"answer":{"id":"cc-1"}}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"id":"cc-1"}}
+    }
+,
+    {
+      "name": "pin Claude Code while one runs",
+      "method": "POST", "path": "/api/v1/updates/claude-code", "query": "",
+      "sources": {"flows":{"claude_code.update":{"input":{},"answer":{"$refused":{"code":"busy","reason":"a Claude Code pin is already running (build)"}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"a Claude Code pin is already running (build)"}}}
+    }
+,
+    {
+      "name": "queue a pin",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"add":{"container":"gatus","toTag":"v5.20.0"}},
+      "sources": {"flows":{"updates.queue_add":{"input":{"container":"gatus","toTag":"v5.20.0","typed":""},"answer":[{"container":"gatus","toTag":"v5.20.0","tag":"v5.19.0","lockstep":[],"ceremony":null,"typed":""}]}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"queue":[{"container":"gatus","toTag":"v5.20.0","tag":"v5.19.0","lockstep":[],"ceremony":null,"typed":""}]}}
+    }
+,
+    {
+      "name": "queue a ceremony pin, typed",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"add":{"container":"pg","confirm":"pg"}},
+      "sources": {"flows":{"updates.queue_add":{"input":{"container":"pg","toTag":null,"typed":"pg"},"answer":[{"container":"pg","toTag":null,"tag":"18.1","lockstep":[],"ceremony":"pg restarts every database-backed app","typed":"pg"}]}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"queue":[{"container":"pg","toTag":null,"tag":"18.1","lockstep":[],"ceremony":"pg restarts every database-backed app","typed":"pg"}]}}
+    }
+,
+    {
+      "name": "queue a container with no pin",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"add":{"container":"nope"}},
+      "sources": {"flows":{"updates.queue_add":{"input":{"container":"nope","toTag":null,"typed":""},"answer":{"$threw":"nope has no pin on System › Updates."}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"nope has no pin on System › Updates."}}}
+    }
+,
+    {
+      "name": "queue a pin, the controller refuses the write",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"add":{"container":"gatus"}},
+      "sources": {"flows":{"updates.queue_add":{"input":{"container":"gatus","toTag":null,"typed":""},"answer":{"$controller":{"code":"bad_request","message":"the queue is not a list"}}}}},
+      "writes": 1,
+      "expect": {"status":400,"body":{"error":{"code":"bad_request","message":"the controller: the queue is not a list"}}}
+    }
+,
+    {
+      "name": "unqueue a pin",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"remove":"gatus"},
+      "sources": {"flows":{"updates.queue_remove":{"input":{"container":"gatus"},"answer":[]}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"queue":[]}}
+    }
+,
+    {
+      "name": "unqueue while the queue moves",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"remove":"gatus"},
+      "sources": {"flows":{"updates.queue_remove":{"input":{"container":"gatus"},"answer":{"$threw":"The update queue is moving between the app and the controller (the queue kept changing under this write); try again in a moment."}}}},
+      "writes": 1,
+      "expect": {"status":500,"body":{"error":{"code":"internal","message":"The update queue is moving between the app and the controller (the queue kept changing under this write); try again in a moment."}}}
+    }
+,
+    {
+      "name": "clear the queue",
+      "method": "POST", "path": "/api/v1/updates/queue", "query": "",
+      "body": {"clear":true},
+      "sources": {"flows":{"updates.queue_clear":{"input":{},"answer":[]}}},
+      "writes": 1,
+      "expect": {"status":200,"body":{"queue":[]}}
+    }
 
   ]
 }

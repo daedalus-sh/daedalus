@@ -920,3 +920,130 @@ pub(super) async fn claude(src: &dyn Source) -> Result<J, Fail> {
     }
     Ok(obj(vec![("machines", J::Arr(machines))]))
 }
+
+// ── the overview ────────────────────────────────────────────────────────────
+
+/// `overview`: the box at a glance, each section its own value or the
+/// sentence that stopped it.
+pub(super) async fn overview(src: &dyn Source, hours: f64) -> Result<J, Fail> {
+    // The Loki readers one after another, as the app runs them; the rest
+    // beside them.
+    let loki = async {
+        let alerts = src.alert_counts().await;
+        let errors = src.error_counts(hours as u64).await.map(|e| {
+            build(vec![
+                ("containers", get(&e, "containers").cloned()),
+                ("more", get(&e, "moreContainers").cloned()),
+            ])
+        });
+        (alerts, errors)
+    };
+    let (head, host, memory, health, storage, jobs, updates, apply, (alerts, errors)) = tokio::join!(
+        src.op("machines.box_head", Value::Null),
+        src.vitals(Vitals::Host),
+        src.vitals(Vitals::Memory),
+        health_section(src),
+        src.tool("health.storage", obj(vec![])),
+        jobs_section(src),
+        updates_section(src),
+        apply_section(src),
+        loki,
+    );
+    Ok(obj(vec![
+        ("at", s(&iso(src.now_ms()))),
+        ("hours", J::Num(hours)),
+        ("head", section(head)),
+        ("host", section(host)),
+        ("memory", section(memory)),
+        ("health", section(health)),
+        ("alerts", section(alerts)),
+        ("storage", section(storage)),
+        ("jobs", section(jobs)),
+        ("errors", section(errors)),
+        ("updates", section(updates)),
+        ("apply", section(apply)),
+    ]))
+}
+
+/// `loadHealth`: how many probes, and which fail.
+async fn health_section(src: &dyn Source) -> Result<J, Fail> {
+    let h = src.tool("health", obj(vec![])).await?;
+    if truthy(get(&h, "unavailable")) {
+        return Err(Fail::new(
+            "internal",
+            "Prometheus answered no probes, so health is unknown.",
+        ));
+    }
+    Ok(build(vec![
+        (
+            "probes",
+            Some(J::Num(items(get(&h, "probes")).len() as f64)),
+        ),
+        ("failing", get(&h, "failing").cloned()),
+    ]))
+}
+
+/// `jobsStatus`: the watched count and each job in trouble.
+async fn jobs_section(src: &dyn Source) -> Result<J, Fail> {
+    let j = src.tool("jobs.status", obj(vec![])).await?;
+    let trouble = items(get(&j, "trouble"))
+        .iter()
+        .map(|t| {
+            build(vec![
+                ("unit", get(t, "unit").cloned()),
+                ("result", get(t, "result").cloned()),
+                ("exitStatus", get(t, "exitStatus").cloned()),
+                ("status", get(t, "status").cloned()),
+            ])
+        })
+        .collect();
+    Ok(build(vec![
+        ("watched", get(&j, "watched").cloned()),
+        ("trouble", Some(J::Arr(trouble))),
+    ]))
+}
+
+/// `pendingUpdates` and `updateStatus`, in five figures.
+async fn updates_section(src: &dyn Source) -> Result<J, Fail> {
+    let (pending, status) = tokio::join!(src.pending(), src.tool("updates.status", obj(vec![])));
+    let (p, _) = pending?.map_err(|why| Fail::new("internal", why))?;
+    let status = status?;
+    let running = ["images", "engine", "claudeCode"]
+        .iter()
+        .any(|k| text(member(get(&status, k), "state")).as_deref() == Some("running"));
+    Ok(build(vec![
+        ("behind", get(&p, "behind").cloned()),
+        ("engine", member(get(&p, "engine"), "verdict").cloned()),
+        (
+            "claudeCodeBehind",
+            Some(or(member(get(&p, "claudeCode"), "behind"), J::Null)),
+        ),
+        (
+            "queued",
+            Some(J::Num(items(get(&p, "queued")).len() as f64)),
+        ),
+        ("running", Some(J::Bool(running))),
+    ]))
+}
+
+/// `pendingApply`, as the bar counts it.
+async fn apply_section(src: &dyn Source) -> Result<J, Fail> {
+    let a = src.apply_bar().await.map_err(|r| match r {
+        Refusal::Code(_, message) => Fail::new("internal", message),
+        Refusal::Failed => Fail::failed(),
+    })?;
+    let changed = get(&a, "changed").cloned().unwrap_or(J::Arr(vec![]));
+    let status = get(&a, "status");
+    Ok(build(vec![
+        ("pending", Some(J::Num(items(Some(&changed)).len() as f64))),
+        ("changed", Some(changed)),
+        ("state", member(status, "state").cloned()),
+        ("phase", member(status, "phase").cloned()),
+        (
+            "rebootPending",
+            Some(J::Bool(
+                member(status, "rebootPending") == Some(&J::Bool(true)),
+            )),
+        ),
+    ]))
+}

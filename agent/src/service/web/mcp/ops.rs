@@ -349,6 +349,23 @@ pub(super) async fn alerts_value(ctx: &Context, args: J) -> Result<J, OpError> {
         relay_of(identity, &mail),
     ))
 }
+/// `loadAlerts`' counts and active rules alone, as the phone's Overview
+/// shows them: the rules' states, without the notifier's log or the relay.
+pub(in crate::service::web) async fn alert_counts() -> J {
+    let rules = async {
+        services::read(&socket("DAEDALUS_SERVICES_SOCKET")?, Read::Rules)
+            .await
+            .ok()
+    }
+    .await;
+    let all = alerts_of(rules.filter(|r| !r.is_null()), vec![], J::Null);
+    let pick = |key: &str| get(&all, key).cloned().unwrap_or(J::Null);
+    obj(vec![
+        ("firing", pick("firing")),
+        ("pending", pick("pending")),
+        ("active", pick("active")),
+    ])
+}
 fn alerts_of(rules: Option<Value>, fired: Vec<notifier::Fired>, mail: J) -> J {
     let mut flat: Vec<(&str, &Value)> = Vec::new();
     if let Some(rules) = &rules {

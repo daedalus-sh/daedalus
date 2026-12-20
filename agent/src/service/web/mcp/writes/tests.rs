@@ -218,7 +218,7 @@ fn a_start_reads_the_helper_as_root_start_does() {
         ),
         Err(("unavailable", "no unit".into()))
     );
-    let ran = |v: serde_json::Value| applied(&reports::parse(&v.to_string()).unwrap());
+    let ran = |v: serde_json::Value| applied(&reports::parse(&v.to_string()).unwrap()).tool();
     let o = ran(json!({"outcome":"busy","id":null,"reason":"an apply is running"}));
     let Content::Text(text) = &o.content[0] else {
         panic!()
@@ -737,4 +737,49 @@ async fn an_engine_override_is_cleared_first() {
     b.site(site);
     let (_, plan) = run(&b, engine, json!({}), true, |_| started("e2")).await;
     assert_eq!(plan.len(), 1);
+}
+
+#[tokio::test]
+async fn the_phone_s_actor_is_the_node_its_door_named() {
+    let of = |a: Option<&str>| {
+        GRANT.scope(Grant::own(a.map(str::to_owned), "r"), async {
+            phone_actor()
+        })
+    };
+    assert_eq!(
+        of(Some("node:Test phone")).await.ok().as_deref(),
+        Some("node:Test phone")
+    );
+    // An MCP token's actor, an empty name, or no actor at all runs nothing.
+    for bad in [
+        None,
+        Some("mcp:claude"),
+        Some("node:"),
+        Some("node:  "),
+        Some("Test phone"),
+    ] {
+        assert!(of(bad).await.is_err(), "{bad:?}");
+    }
+    // Outside a grant there is none.
+    assert!(phone_actor().is_err());
+}
+
+#[test]
+fn a_flow_is_worded_for_the_tools_as_before() {
+    let words = |f: Flow| match f.tool().content.into_iter().next() {
+        Some(Content::Text(t)) => t,
+        _ => String::new(),
+    };
+    assert_eq!(
+        words(Flow::refused("busy", "an apply is already running (build)")),
+        "busy: an apply is already running (build)"
+    );
+    assert_eq!(
+        words(Flow::Threw("The queue is empty.".into())),
+        "The queue is empty."
+    );
+    assert_eq!(
+        words(Flow::Controller("timeout".into(), "no answer".into())),
+        "no answer"
+    );
 }
