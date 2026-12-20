@@ -538,8 +538,44 @@ pub(super) fn settle(
 /// verb left when it names that run and says how it ended. Never by running
 /// anything again: a status that names another run, or none, leaves the run
 /// uncertain and its kind held.
+/// The family on a host where it is still the app's, or no one's: the
+/// controller takes it with an empty queue. Since 6.7.7 the app holds no
+/// queue and runs no handoff (`begin_store`, `import`, `transfer` were its
+/// steps), so on a fresh host nothing else would. Refused while a run is
+/// outstanding: the next pass tries again.
+fn take_unowned(store: &mut Store) -> anyhow::Result<()> {
+    let fence = match store.updates_owner()? {
+        Some(o) if o.executor == Executor::Rust => return Ok(()),
+        Some(o) => {
+            if !o.paused {
+                store.pause(o.fence())?;
+            }
+            return take(store, o.fence());
+        }
+        None => Fence {
+            family: updates::FAMILY,
+            epoch: EPOCH,
+            executor: Executor::Legacy,
+            generation: 1,
+        },
+    };
+    store.enroll_family(fence)?;
+    store.pause(fence)?;
+    take(store, fence)
+}
+fn take(store: &mut Store, paused: Fence) -> anyhow::Result<()> {
+    let sum = store.import_updates(paused, &[], "controller")?;
+    let next = store.transfer(paused, Executor::Rust, &sum, &sum)?;
+    store.resume(next, &sum)?;
+    tracing::info!("updates: the controller took the update family");
+    Ok(())
+}
+
 fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
     let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
+    if store_required() {
+        take_unowned(&mut store)?;
+    }
     if !store.updates_installed()? {
         return Ok(false);
     }
@@ -807,5 +843,34 @@ mod tests {
             p,
             r#"{"actor":"op","targets":[{"container":"pg","toTag":"18"}]}"#
         );
+    }
+
+    /// Since 6.7.7 the app runs no handoff: the controller takes the
+    /// family itself, once, from no one or from a paused or running app.
+    #[test]
+    fn the_controller_takes_a_family_no_one_moved() {
+        use wire::UpdatesStep as S;
+        for begun in [false, true] {
+            let dir = std::env::temp_dir()
+                .join(format!("api-updates-take-{}-{begun}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir(&dir).unwrap();
+            let dir = dir.canonicalize().unwrap();
+            TEST_STORE.with(|s| *s.borrow_mut() = Some(dir.join("core.sqlite").into()));
+            if begun {
+                step(S::BeginStore, None, None).unwrap();
+            }
+            take_unowned(&mut open().unwrap()).unwrap();
+            let held = read().unwrap();
+            assert_eq!(
+                (held.owner, held.paused, held.queue.as_deref()),
+                (wire::UpdatesOwner::Rust, false, Some("[]"))
+            );
+            // Taken once: a second pass changes nothing.
+            take_unowned(&mut open().unwrap()).unwrap();
+            assert_eq!(read().unwrap().generation, held.generation);
+            assert!(admit("image-update", "k1", None, false).unwrap().is_some());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

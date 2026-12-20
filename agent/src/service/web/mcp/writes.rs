@@ -657,8 +657,8 @@ pub(in crate::service::web) async fn image_flow(
 // ── the queue (core/update-queue.ts, mcp/ops.ts enqueue/runQueue) ───────────
 
 /// One queued pin, in `QueueItem`'s key order.
-#[derive(Clone, Serialize, serde::Deserialize)]
-struct Item {
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub(super) struct Item {
     container: String,
     #[serde(rename = "toTag")]
     to_tag: Option<String>,
@@ -666,6 +666,34 @@ struct Item {
     lockstep: Vec<String>,
     ceremony: Option<String>,
     typed: String,
+}
+impl Item {
+    /// The Updates page's `queueForm` (server/updates.ts): every key present,
+    /// `container` a non-empty string, `toTag` and `ceremony` a string or
+    /// null, `lockstep` strings; other keys are dropped, as `obj` drops them.
+    /// None where Node's validator throws.
+    pub(super) fn of_form(v: &Value) -> Option<Self> {
+        let o = v.as_object()?;
+        let string = |k: &str| o.get(k)?.as_str().map(str::to_owned);
+        let nullable = |k: &str| match o.get(k)? {
+            Value::Null => Some(None),
+            Value::String(s) => Some(Some(s.clone())),
+            _ => None,
+        };
+        Some(Self {
+            container: string("container").filter(|c| !c.is_empty())?,
+            to_tag: nullable("toTag")?,
+            tag: string("tag")?,
+            lockstep: o
+                .get("lockstep")?
+                .as_array()?
+                .iter()
+                .map(|m| m.as_str().map(str::to_owned))
+                .collect::<Option<_>>()?,
+            ceremony: nullable("ceremony")?,
+            typed: string("typed")?,
+        })
+    }
 }
 fn item_j(i: &Item) -> J {
     obj(vec![
@@ -858,6 +886,30 @@ pub(in crate::service::web) async fn clear(ctx: &Context) -> Result<Flow, OpErro
     update(ctx, |_| vec![]).await
 }
 
+/// `queueItem` (core/update-queue.ts `withItem`): the page's own row, as it
+/// decided it, after any earlier entry for the same pin is dropped. Unlike
+/// the tools' `enqueue`, the page resolved the row itself.
+pub(super) async fn put(ctx: &Context, item: Item) -> Result<Flow, OpError> {
+    update(ctx, move |q| {
+        let mut next: Vec<Item> = q
+            .into_iter()
+            .filter(|i| i.container != item.container)
+            .collect();
+        next.push(item.clone());
+        next
+    })
+    .await
+}
+
+/// `settleBatch` with the queue in the store: Rust reconciles the run
+/// itself, so the page's report changes nothing and the queue is read.
+pub(super) async fn settled(ctx: &Context) -> Result<Flow, OpError> {
+    Ok(match held(ctx).await? {
+        Ok((_, _, q)) => Flow::Value(queue_j(&q)),
+        Err(why) => moving(&why),
+    })
+}
+
 pub(super) fn queue_run<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("updates.queue_run", write)?;
@@ -869,6 +921,15 @@ pub(super) fn queue_run<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
 pub(in crate::service::web) async fn run_queue(
     ctx: &Context,
     actor: String,
+) -> Result<Flow, OpError> {
+    run_reviewed(ctx, actor, None).await
+}
+/// `runQueue(ctx, actor, reviewed)`: with `reviewed`, the batch the page
+/// showed, which must still be the stored one item for item (`sameBatch`).
+pub(super) async fn run_reviewed(
+    ctx: &Context,
+    actor: String,
+    reviewed: Option<&[Item]>,
 ) -> Result<Flow, OpError> {
     let changed = || {
         Flow::refused(
@@ -891,6 +952,9 @@ pub(in crate::service::web) async fn run_queue(
     }
     let queue: Vec<Item> = serde_json::from_str(snap["queue"].as_str().unwrap_or_default())
         .map_err(|_| OpError::Failed)?;
+    if reviewed.is_some_and(|r| r != queue.as_slice()) {
+        return Ok(changed());
+    }
     let Some(sha256) = snap["sha256"].as_str().filter(|_| !queue.is_empty()) else {
         return Ok(Flow::Threw("The queue is empty.".into()));
     };
@@ -945,6 +1009,59 @@ fn pin_value(v: &str) -> bool {
     (1..=64).contains(&v.len())
         && v.bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'+' | b'-'))
+}
+
+/// `runVersionUpdate` for the target and values a door named (the Update
+/// buttons of the game and T3 Code pages), under its actor: the structural
+/// check first, then the busy gate, then the start. Whether the target and
+/// fields exist is the host's registry to say.
+pub(super) async fn version_flow(
+    target: &str,
+    values: &[(String, String)],
+    actor: &str,
+) -> Result<Flow, OpError> {
+    let _chain = VERSION.lock().await;
+    if target.is_empty()
+        || !target
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+    {
+        return Ok(Flow::refused("refused", "no target named"));
+    }
+    if values.is_empty() {
+        return Ok(Flow::refused("refused", "no values to move"));
+    }
+    if let Some((k, v)) = values
+        .iter()
+        .find(|(k, v)| k.is_empty() || !k.bytes().all(|c| c.is_ascii_lowercase()) || !pin_value(v))
+    {
+        return Ok(Flow::refused(
+            "refused",
+            &format!("{k} = {v} is not a valid pin"),
+        ));
+    }
+    let status = status_of(status::VERSION).await?;
+    if running(&status) {
+        let running_target = text(get(&status, "target")).unwrap_or_default();
+        return Ok(Flow::refused(
+            "busy",
+            &format!(
+                "an update of {running_target} is already running ({})",
+                phase(&status)
+            ),
+        ));
+    }
+    let mut map = serde_json::Map::new();
+    for (k, v) in values {
+        map.insert(k.clone(), Value::String(v.clone()));
+    }
+    let payload = serde_json::json!({ "target": target, "values": map, "actor": actor });
+    Ok(
+        match root_start(status::VERSION, payload.to_string()).await? {
+            Err((code, reason)) => Flow::refused(code, &reason),
+            Ok(id) => Flow::Value(obj(vec![("id", s(&id)), ("target", s(target))])),
+        },
+    )
 }
 
 pub(super) fn version<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {

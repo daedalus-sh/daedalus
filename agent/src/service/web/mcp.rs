@@ -30,6 +30,7 @@ pub(super) use ops::alert_counts;
 mod pending;
 /// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
 pub(super) use pending::for_phone;
+pub(super) mod browser;
 mod pictures;
 pub(super) mod settings;
 mod status;

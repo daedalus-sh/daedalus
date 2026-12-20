@@ -198,6 +198,41 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("updates.changelog", changelog_entry),
     ("updates.nixos_release", nixos_release_entry),
+    // The Updates page (6.7.7): the statuses are reads; every write
+    // refuses under a comparison, so `rust` only (mcp/browser.rs).
+    (
+        "updates.image_update_status",
+        super::mcp::browser::image_status_entry,
+    ),
+    (
+        "updates.engine_update_status",
+        super::mcp::browser::engine_status_entry,
+    ),
+    (
+        "claude.claude_code_update_status",
+        super::mcp::browser::claude_status_entry,
+    ),
+    (
+        "versions.version_update_status",
+        super::mcp::browser::version_status_entry,
+    ),
+    ("image.update", super::mcp::browser::image_update_entry),
+    ("updates.queue_add", super::mcp::browser::queue_add_entry),
+    (
+        "updates.queue_remove",
+        super::mcp::browser::queue_remove_entry,
+    ),
+    (
+        "updates.queue_clear",
+        super::mcp::browser::queue_clear_entry,
+    ),
+    ("engine.update", super::mcp::browser::engine_update_entry),
+    (
+        "claude_code.update",
+        super::mcp::browser::claude_code_update_entry,
+    ),
+    ("version.update", super::mcp::browser::version_update_entry),
+    ("host.request_reboot", super::mcp::browser::reboot_entry),
     ("communications.bridge_report", bridge_report_entry),
     ("communications.matrix_report", matrix_report_entry),
     ("t3code.t3_restart_confirm", t3_restart_confirm_entry),
