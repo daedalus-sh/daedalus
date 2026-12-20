@@ -11,9 +11,6 @@ license = "MIT"
 publish = false
 build = "build.rs"
 
-[package.metadata.release]
-draft = true
-
 # The shared crate (core/): what a node needs to be a node, built by this
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
