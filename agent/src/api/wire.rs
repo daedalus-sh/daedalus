@@ -974,8 +974,9 @@ pub struct MachinesUnknownRuns {
     pub runs: Vec<MachineUnknownRun>,
 }
 
-/// The tables `machines.rows` reads: the registry (`nodes`) and the
-/// runner pass's two (wave 6.3.5).
+/// The tables `machines.rows` reads: the registry (`nodes`), the runner
+/// pass's two (wave 6.3.5) and the game loop's seven, which the Gaming
+/// tab's first paint reads (6.3.5, continued).
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -983,26 +984,70 @@ pub enum MachineRowsTable {
     Nodes,
     Runners,
     RunnerJobs,
+    LeagueLatest,
+    LeagueGames,
+    LeagueFrames,
+    AoeClients,
+    AoeGames,
+    AoeOps,
+    AoeNames,
 }
 
-/// `machines.rows`: one table's rows.
+/// `machines.rows`: one table's rows. For a game table, `only` picks the
+/// rows whose column holds a value (a game's id or key), `omit` answers
+/// each named column (a game's large bodies) as `true` when the row holds
+/// one and `null` when not, and `sizeOnly` answers no rows, just the
+/// table's size. The registry's and runners' tables take none of them.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MachinesRowsAsk {
+    pub table: MachineRowsTable,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub only: Option<MachineRowsOnly>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub omit: Option<Vec<String>>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub size_only: Option<bool>,
+}
+
+/// The rows whose `column` holds `value`, a string or a number.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MachinesRowsAsk {
-    pub table: MachineRowsTable,
+pub struct MachineRowsOnly {
+    pub column: String,
+    #[cfg_attr(test, ts(type = "string | number"))]
+    pub value: serde_json::Value,
 }
 
-/// Every row of the table the controller's store holds, each the image
-/// the passive copy was fed (`to_jsonb(row)`: Postgres column names,
-/// timestamps as text), in no particular order. Refused unless Rust owns
-/// the machines; paused in a handoff it still answers, since nothing then
+/// The rows of the table the controller's store holds, each the image the
+/// passive copy was fed (`to_jsonb(row)`: Postgres column names,
+/// timestamps as text; a game row's members in its own order), in no
+/// particular order. A game table answers its size too, as the copy's
+/// readers report it (`league.history` and `aoe.history` `storage`):
+/// rows, and the bytes of their images. Refused unless Rust owns the
+/// machines; paused in a handoff it still answers, since nothing then
 /// writes them.
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct MachineRows {
     #[cfg_attr(test, ts(type = "Array<Record<string, unknown>>"))]
-    pub rows: Vec<serde_json::Value>,
+    pub rows: Vec<Box<serde_json::value::RawValue>>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<MachineRowsSize>,
+}
+
+/// A game table's rows and the bytes of their images.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MachineRowsSize {
+    pub rows: u64,
+    pub bytes: u64,
 }
 
 /// One run that may or may not have run: who asked, for what, on which
@@ -2115,9 +2160,14 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
         (
             "machines.rows",
             v(&MachineRows {
-                rows: vec![
-                    serde_json::json!({"name": "box-1", "node_id": "0123456789abcdef", "state": "up", "created_at": "2026-12-18T10:00:00.000000+00:00"}),
-                ],
+                rows: vec![serde_json::value::RawValue::from_string(
+                    r#"{"key": "g1", "ops": 2, "lobby": true, "status": null, "node_id": "0123456789abcdef", "summary": {}, "ended_at": null, "started_at": "2026-12-18T10:00:00+00:00", "updated_at": "2026-12-18T10:05:00.25+00:00"}"#.to_owned(),
+                )
+                .expect("a row image")],
+                size: Some(MachineRowsSize {
+                    rows: 1,
+                    bytes: 4096,
+                }),
             }),
         ),
         ("enrollment.device", v(&DeviceDecision { id: None })),

@@ -293,6 +293,9 @@ impl Store {
     /// A frame's stored size in Postgres (`body_bytes`, which the capture
     /// adds to every frame it copies), laid on a frame the game loop wrote
     /// once the mirror sent it. Not journalled: Postgres computes it. The
+    /// game loop reckons it when it writes the frame (6.3.5,
+    /// service/web/games/stored.rs), so that `league.match` has it while
+    /// nothing is sent; what Postgres reports replaces that reckoning. The
     /// member goes last, where `jsonb` orders a key of its length among a
     /// frame's columns, so the image keeps Postgres's spelling.
     pub fn frame_bytes(&mut self, game: i64, n: i64, bytes: i64) -> Result<()> {
@@ -312,10 +315,18 @@ impl Store {
             return Ok(());
         };
         let value: Value = serde_json::from_str(&image)?;
-        if value.get("body_bytes").is_some() || !image.ends_with('}') || image == "{}" {
+        let had = value.get("body_bytes");
+        if had.and_then(Value::as_i64) == Some(bytes) || !image.ends_with('}') || image == "{}" {
             return Ok(());
         }
-        let annotated = format!("{}, \"body_bytes\": {bytes}}}", &image[..image.len() - 1]);
+        let bare = match had {
+            None => &image[..image.len() - 1],
+            Some(_) => match image.rfind(", \"body_bytes\": ") {
+                Some(i) => &image[..i],
+                None => return Ok(()),
+            },
+        };
+        let annotated = format!("{bare}, \"body_bytes\": {bytes}}}");
         tx.execute(
             "UPDATE game_history_rows SET image=? WHERE source='league_frames' AND identity=?",
             params![annotated, identity],
@@ -346,6 +357,89 @@ impl Store {
             .prepare("SELECT image FROM game_history_rows WHERE source=?")?;
         let rows = stmt.query_map([table.name()], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The images of a game table for the app's reads while Rust owns the
+    /// machines (6.3.5, the controller's `machines.rows`): every row, or
+    /// only those whose column `only.0` holds `only.1` (a string or a
+    /// number). Each column named in `omit` (a game's large
+    /// bodies) is answered as `true` when the row holds a value there and
+    /// `null` when not, in its place; the rest of the image is its own
+    /// text, member order kept.
+    pub fn game_rows(
+        &self,
+        table: Table,
+        only: Option<(&str, &Value)>,
+        omit: &[&str],
+    ) -> Result<Vec<String>> {
+        ensure!(
+            table.owned(),
+            "not a table the controller owns: {}",
+            table.name()
+        );
+        ensure!(omit.len() <= 16, "too many columns left out");
+        let column = |c: &str| {
+            ensure!(
+                !c.is_empty() && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+                "not a column: {c}"
+            );
+            Ok(format!("$.{c}"))
+        };
+        let only = only
+            .map(|(c, v)| {
+                let v = match v {
+                    Value::String(s) => rusqlite::types::Value::Text(s.clone()),
+                    Value::Number(n) if n.is_i64() => {
+                        rusqlite::types::Value::Integer(n.as_i64().unwrap_or_default())
+                    }
+                    Value::Number(n) => {
+                        rusqlite::types::Value::Real(n.as_f64().unwrap_or_default())
+                    }
+                    _ => anyhow::bail!("a row is picked by a string or a number"),
+                };
+                column(c).map(|p| (p, v))
+            })
+            .transpose()?;
+        let omit = omit.iter().map(|c| column(c)).collect::<Result<Vec<_>>>()?;
+        let mut image = "image".to_owned();
+        for (i, _) in omit.iter().enumerate() {
+            let p = format!("?{}", i + 4);
+            image = format!(
+                "json_replace({image},{p},CASE WHEN coalesce(json_type(image,{p}),'null')='null' \
+                 THEN json('null') ELSE json('true') END)"
+            );
+        }
+        let sql = format!(
+            "SELECT {image} FROM game_history_rows WHERE source=?1 AND (?2 IS NULL OR image->>?2=?3)"
+        );
+        let mut stmt = self.0.prepare(&sql)?;
+        let name = table.name();
+        let (path, value) = match &only {
+            Some((p, v)) => (Some(p.as_str()), Some(v.clone())),
+            None => (None, None),
+        };
+        let mut bound: Vec<&dyn rusqlite::ToSql> = vec![&name, &path, &value];
+        for p in &omit {
+            bound.push(p);
+        }
+        let rows = stmt.query_map(bound.as_slice(), |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A game table's rows and the bytes of their images, as the copy's
+    /// readers report its storage (history/read.rs `size`).
+    pub fn game_size(&self, table: Table) -> Result<(u64, u64)> {
+        ensure!(
+            table.owned(),
+            "not a table the controller owns: {}",
+            table.name()
+        );
+        Ok(self.0.query_row(
+            "SELECT count(*),coalesce(sum(length(CAST(image AS BLOB))),0)
+             FROM game_history_rows WHERE source=?",
+            [table.name()],
+            |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
+        )?)
     }
 
     /// The journal after `after`, in order, at most `limit` entries: what

@@ -6,6 +6,7 @@
 use super::super::reports::J;
 use super::diff::diff;
 use super::jsonb;
+use super::stored;
 use super::summary::{game_id_of, game_summary, Sources, CHAMP_SELECT, EOG, GAMEFLOW, SUMMONER};
 use super::{at, s16, set, Tables, Write};
 use anyhow::{Context, Result};
@@ -230,7 +231,7 @@ impl League {
         } else {
             J::Null
         };
-        let frame = J::Obj(vec![
+        let mut frame = J::Obj(vec![
             (s16("game_id"), num(game_id)),
             (s16("n"), num(n)),
             (s16("at"), at_ts.clone()),
@@ -246,6 +247,11 @@ impl League {
                 },
             ),
         ]);
+        // Its stored size, as Postgres would report it (stored.rs): kept
+        // with the row, so `league.match` has it while nothing is sent.
+        if let Some(bytes) = stored::frame_body_size(&frame) {
+            set(&mut frame, "body_bytes", num(bytes));
+        }
         // `onConflictDoNothing`: a frame number already kept stays.
         if !t.frame_exists(game_id, n)? {
             t.write(vec![Write::put(Table::LeagueFrames, frame)])?;

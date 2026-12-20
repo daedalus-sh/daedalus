@@ -14,6 +14,7 @@ mod aoe;
 mod diff;
 pub(super) mod jsonb;
 mod league;
+mod stored;
 mod summary;
 #[cfg(test)]
 mod tests;

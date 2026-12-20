@@ -1,9 +1,15 @@
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
 import { db, type Executor } from '../../host/db'
+import { machinesAtController } from '../../host/machines-door'
+import { gameRows, gameSize, newestFirst } from '../../host/machines-rows'
 import { aoeClients, aoeGames, aoeNames, aoeOps } from '../../host/schema'
 
 // The Age of Empires tables' rows (host/schema.ts says what each keeps;
-// core/aoe/ decides what goes in and when).
+// core/aoe/ decides what goes in and when). Once the controller owns the
+// machines (`machinesAtController`) it keeps them, and the reads below ask
+// it (host/machines-rows.ts), answering as their SQL did; nothing here
+// writes them then (core/aoe/ingest.ts keeps memory only, and the names
+// the player teaches go to the controller's `aoe.name`).
 
 export type ClientRow = typeof aoeClients.$inferSelect
 export type GameRow = typeof aoeGames.$inferSelect
@@ -19,6 +25,7 @@ export async function putClient(row: ClientRow): Promise<void> {
 }
 
 export async function readClients(): Promise<ClientRow[]> {
+  if (machinesAtController()) return gameRows('aoe_clients', aoeClients)
   return db.select().from(aoeClients)
 }
 
@@ -31,12 +38,31 @@ export async function putGame(key: string, cols: GameColumns): Promise<void> {
 }
 
 export async function getGame(key: string): Promise<GameRow | undefined> {
+  if (machinesAtController()) {
+    const [row] = await gameRows('aoe_games', aoeGames, { only: { column: 'key', value: key } })
+    return row
+  }
   const [row] = await db.select().from(aoeGames).where(eq(aoeGames.key, key))
   return row
 }
 
 /** The newest games, without their lobbies (a lobby carries the whole map). */
 export async function listGames(limit: number) {
+  if (machinesAtController()) {
+    const rows = await gameRows('aoe_games', aoeGames, { omit: ['lobby'] })
+    return newestFirst(rows)
+      .slice(0, limit)
+      .map((g) => ({
+        key: g.key,
+        nodeId: g.nodeId,
+        startedAt: g.startedAt,
+        endedAt: g.endedAt,
+        updatedAt: g.updatedAt,
+        status: g.status,
+        summary: g.summary,
+        ops: g.ops,
+      }))
+  }
   return db
     .select({
       key: aoeGames.key,
@@ -76,6 +102,10 @@ export async function putOps(key: string, first: number, ops: unknown[]): Promis
 
 /** Every operation of a game, in order. */
 export async function opsOf(key: string): Promise<unknown[]> {
+  if (machinesAtController()) {
+    const rows = await gameRows('aoe_ops', aoeOps, { only: { column: 'key', value: key } })
+    return rows.sort((a, b) => a.first - b.first).flatMap((r) => r.ops)
+  }
   const rows = await db
     .select({ ops: aoeOps.ops })
     .from(aoeOps)
@@ -101,8 +131,20 @@ export async function prune(games: number): Promise<number> {
   return gone.length
 }
 
-/** What the tables hold, for the page's footer. */
+/**
+ * What the tables hold, for the page's footer. From the controller, its
+ * store's rows and bytes, as its `aoe.history` reports them.
+ */
 export async function sizes() {
+  if (machinesAtController()) {
+    const tables = ['aoe_clients', 'aoe_games', 'aoe_ops'] as const
+    return Promise.all(
+      tables.map(async (table) => {
+        const { rows, bytes } = await gameSize(table)
+        return { table, bytes, rows }
+      }),
+    )
+  }
   const r = (await db.execute(sql`
     select c.relname as "table", pg_total_relation_size(c.oid)::bigint as bytes, coalesce(n_live_tup, 0)::bigint as rows
     from pg_class c left join pg_stat_user_tables s on s.relid = c.oid
@@ -122,6 +164,7 @@ export type NameRow = typeof aoeNames.$inferSelect
 
 /** Every name the player taught. */
 export async function taughtNames(): Promise<NameRow[]> {
+  if (machinesAtController()) return gameRows('aoe_names', aoeNames)
   return db.select().from(aoeNames)
 }
 

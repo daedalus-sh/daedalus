@@ -83,7 +83,7 @@
 //! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
-//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`) the registry holds, each the image its passive copy is fed, so the app reads them here while Rust owns the machines (wave 6.3.5); `unavailable` otherwise | `controller` |
+//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`, and the game loop's `league_latest`, `league_games`, `league_frames`, `aoe_clients`, `aoe_games`, `aoe_ops`, `aoe_names`) the controller holds, each the image its passive copy is fed, so the app reads them here while Rust owns the machines (wave 6.3.5); a game table takes `{only: {column, value}}`, `{omit: [column]}` (each answered `true` or `null`) and `{sizeOnly}`, and answers its `size`; `unavailable` otherwise | `controller` |
 //! | `gateway.sync` | `GatewaySynced`: the gateway sync while Rust owns the machines (wave 6.3.4, decisions/exec/gateway.rs) `{mode}`: `last` (the last run's summary), `request` (a run soon), `now` (the next run's summary, waiting up to five minutes); `unavailable` otherwise | `controller` |
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
@@ -276,7 +276,10 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
 
 /// `machines.rows` (wave 6.3.5): one table's rows as the registry holds
 /// them, the images the passive copy is fed, so the app's reads come here
-/// instead of the copy once replication stops. Answered while Rust owns the
+/// instead of the copy once replication stops. The game tables (6.3.5,
+/// continued) are the Gaming tab's first paint: a game's rows by its id
+/// or key, the large bodies left out of a list, and each table's size as
+/// `league.history` and `aoe.history` report it. Answered while Rust owns the
 /// machines, paused or not (nothing writes them in a pause); `unavailable`
 /// otherwise, and Node, whose switch says the controller owns them, then
 /// reads nothing rather than a copy of unknown age.
@@ -296,28 +299,61 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
     {
         return Err(unavailable("Rust does not own the machines now"));
     }
-    let rows = match p.table {
-        T::Nodes => store
-            .machines()
-            .map_err(failed)?
-            .into_iter()
-            .map(serde_json::Value::Object)
-            .collect(),
-        T::Runners | T::RunnerJobs => {
-            let table = if p.table == T::Runners {
-                Table::Runners
-            } else {
-                Table::RunnerJobs
-            };
-            store
-                .game_images(table)
-                .map_err(failed)?
-                .iter()
-                .map(|text| serde_json::from_str(text).map_err(|e| failed(e.into())))
-                .collect::<Result<_, _>>()?
-        }
+    let raw =
+        |text: String| serde_json::value::RawValue::from_string(text).map_err(|e| failed(e.into()));
+    let game = match p.table {
+        T::Nodes | T::Runners | T::RunnerJobs => None,
+        T::LeagueLatest => Some(Table::LeagueLatest),
+        T::LeagueGames => Some(Table::LeagueGames),
+        T::LeagueFrames => Some(Table::LeagueFrames),
+        T::AoeClients => Some(Table::AoeClients),
+        T::AoeGames => Some(Table::AoeGames),
+        T::AoeOps => Some(Table::AoeOps),
+        T::AoeNames => Some(Table::AoeNames),
     };
-    Ok(wire::MachineRows { rows })
+    let Some(table) = game else {
+        if p.only.is_some() || p.omit.is_some() || p.size_only.is_some() {
+            return Err(ApiError::new(
+                ErrorCode::BadRequest,
+                "`machines.rows`: only a game table is picked from, cut or sized".to_owned(),
+            ));
+        }
+        let rows = match p.table {
+            T::Nodes => store
+                .machines()
+                .map_err(failed)?
+                .into_iter()
+                .map(|row| raw(serde_json::Value::Object(row).to_string()))
+                .collect::<Result<_, _>>()?,
+            T::Runners => store
+                .game_images(Table::Runners)
+                .map_err(failed)?
+                .into_iter()
+                .map(raw)
+                .collect::<Result<_, _>>()?,
+            _ => store
+                .game_images(Table::RunnerJobs)
+                .map_err(failed)?
+                .into_iter()
+                .map(raw)
+                .collect::<Result<_, _>>()?,
+        };
+        return Ok(wire::MachineRows { rows, size: None });
+    };
+    let (count, bytes) = store.game_size(table).map_err(failed)?;
+    let size = Some(wire::MachineRowsSize { rows: count, bytes });
+    if p.size_only == Some(true) {
+        return Ok(wire::MachineRows { rows: vec![], size });
+    }
+    let omit: Vec<&str> = p.omit.iter().flatten().map(String::as_str).collect();
+    let only = p.only.as_ref().map(|o| (o.column.as_str(), &o.value));
+    let rows = store
+        .game_rows(table, only, &omit)
+        .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("`machines.rows`: {e:#}")))?
+        .into_iter()
+        .map(raw)
+        .collect::<Result<_, _>>()?;
+    Ok(wire::MachineRows { rows, size })
 }
 
 /// `gateway.sync` (wave 6.3.4): the app's gateway sync, forwarded here

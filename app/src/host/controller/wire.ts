@@ -480,7 +480,10 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   ),
   // The registry's rows of one machines table (wave 6.3.5), each the image
   // the passive copy is fed: read by column name in host/machines-rows.ts.
-  'machines.rows': reads<Methods['machines.rows'][1]>()(obj({ rows: arrayOf(recordOf(anyValue)) })),
+  // A game table's answer carries its size too.
+  'machines.rows': reads<Methods['machines.rows'][1]>()(
+    obj({ rows: arrayOf(recordOf(anyValue)), size: absent(obj({ rows: int, bytes: int })) }),
+  ),
   // The gateway sync, run by the controller while Rust owns the machines
   // (wave 6.3.4, host/gateway-sync.ts forwards here).
   'gateway.sync': reads<Methods['gateway.sync'][1]>()(

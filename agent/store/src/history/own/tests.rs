@@ -254,12 +254,79 @@ fn reads_by_key_and_field_and_a_frame_size() -> Result<()> {
         store.game_images(Table::LeagueFrames)?,
         vec![annotated.to_owned()]
     );
-    // Once only, and a frame that is gone is no error.
+    // Postgres's size replaces one reckoned before (the game loop's,
+    // 6.3.5); the same size again changes nothing, and a frame that is
+    // gone is no error.
     store.frame_bytes(7, 0, 99)?;
-    store.frame_bytes(7, 1, 99)?;
+    let replaced = annotated.replace("31}", "99}");
     assert_eq!(
         store.game_images(Table::LeagueFrames)?,
-        vec![annotated.to_owned()]
+        vec![replaced.clone()]
     );
+    store.frame_bytes(7, 0, 99)?;
+    store.frame_bytes(7, 1, 99)?;
+    assert_eq!(store.game_images(Table::LeagueFrames)?, vec![replaced]);
+    Ok(())
+}
+
+/// The app's reads while replication is stopped (6.3.5, `machines.rows`):
+/// a game's rows by a number or a string, a large body answered as whether
+/// it is there, the image's own member order and spelling otherwise, and
+/// the table's size as the copy's readers count it.
+#[test]
+fn rows_for_the_app_by_key_with_bodies_left_out() -> Result<()> {
+    let d = dir("app-rows");
+    let mut store = Store::open(&d.0.join("core.sqlite"))?;
+    const G7: &str = r#"{"live": null, "detail": {"a": 1.50}, "frames": 2, "game_id": 7, "summary": {"z": 1, "a": 2}}"#;
+    const G8: &str =
+        r#"{"live": {"b": 2}, "detail": null, "frames": 0, "game_id": 8, "summary": {}}"#;
+    const OPS: &str = r#"{"key": "g1", "ops": [{"i": 0}], "count": 1, "first": 0}"#;
+    store.seed_history(
+        AT,
+        &[
+            up(Table::LeagueGames, G7),
+            up(Table::LeagueGames, G8),
+            up(Table::AoeOps, OPS),
+        ],
+    )?;
+    let mut all = store.game_rows(Table::LeagueGames, None, &[])?;
+    all.sort();
+    assert_eq!(all, vec![G7.to_owned(), G8.to_owned()]);
+    let seven = serde_json::json!(7);
+    assert_eq!(
+        store.game_rows(
+            Table::LeagueGames,
+            Some(("game_id", &seven)),
+            &["detail", "live"]
+        )?,
+        vec![
+            r#"{"live":null,"detail":true,"frames":2,"game_id":7,"summary":{"z":1,"a":2}}"#
+                .to_owned()
+        ]
+    );
+    let g1 = serde_json::json!("g1");
+    assert_eq!(
+        store.game_rows(Table::AoeOps, Some(("key", &g1)), &[])?,
+        vec![OPS.to_owned()]
+    );
+    let g2 = serde_json::json!("g2");
+    assert!(store
+        .game_rows(Table::AoeOps, Some(("key", &g2)), &[])?
+        .is_empty());
+    // Not a column, not a game table, not a key: refused.
+    assert!(store.game_rows(Table::LeagueGames, None, &["x'"]).is_err());
+    assert!(store.game_rows(Table::Nodes, None, &[]).is_err());
+    assert!(store
+        .game_rows(
+            Table::LeagueGames,
+            Some(("game_id", &serde_json::json!(true))),
+            &[]
+        )
+        .is_err());
+    assert_eq!(
+        store.game_size(Table::LeagueGames)?,
+        (2, (G7.len() + G8.len()) as u64)
+    );
+    assert_eq!(store.game_size(Table::AoeNames)?, (0, 0));
     Ok(())
 }
