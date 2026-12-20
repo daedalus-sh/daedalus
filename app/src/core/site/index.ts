@@ -81,7 +81,7 @@ const EDITABLE = [
   'network.dhcp.end',
   'network.dhcp.leaseTime',
   'network.dnsUpstreams',
-  // Not sourced by nix: the error summary reads it (host/mcp/ops.ts).
+  // Not sourced by nix: the error summary reads it (host/ops.ts).
   'network.dailyResetAt',
   'mail.sender',
   'mail.alertTo',

@@ -1,22 +1,19 @@
-//! The /mcp token gate once the store holds the tokens (wave 6.9.4). Until
-//! then (`DAEDALUS_MCP_TOKEN_EPOCH` unset, or the family enrolled but Node's)
-//! the app's gate is the only one and the controller asks it, authorize-only,
-//! as before. After `mcp-token-handoff activate` the store alone knows the
-//! digests: the controller authenticates here, answers a Rust-owned tool in
-//! process, and hands Node an identity it already proved
-//! (`x-controller-mcp-delegate`) for a tool still at `node` or `both`. While
-//! the handoff runs (paused), every table token is refused with a 503 and the
-//! gateway's token alone passes.
+//! The /mcp token gate (waves 6.9.4, 6.9.5). The store alone knows the
+//! digests: the controller authenticates here and answers every request
+//! itself; the app serves no MCP. While a reseal or a first `init` runs
+//! (paused), every table token is refused with a 503 and the gateway's
+//! token alone passes. A host whose store holds no token family
+//! (`DAEDALUS_MCP_TOKEN_EPOCH` unset, or never initialised) knows no table
+//! token: the gateway's alone passes there.
 //!
-//! The rules are `host/mcp/http.ts` + `host/mcp/tokens.ts`, unchanged: a
-//! `Bearer` header, JavaScript-trimmed; `ddevice_` and empty refused; the
-//! gateway's token by constant-time digest; a table token by its SHA-256 and
-//! only while live. Two more, which Node never needed: a token whose id the
+//! The rules are those of the app's retired `host/mcp/http.ts` and
+//! `tokens.ts`: a `Bearer` header, JavaScript-trimmed; `ddevice_` and empty
+//! refused; the gateway's token by constant-time digest; a table token by
+//! its SHA-256 and only while live. Two more: a token whose id the
 //! revocation witness lists is refused even when the row says live (a
 //! restored store), and a store that cannot be read refuses, never opens.
 use super::super::machines::js_space;
 use super::super::Body;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use daedalus_store::ownership::mcp::{witness, Authority, Token, FAMILY};
 use daedalus_store::ownership::{Executor, Fence};
 use daedalus_store::Store;
@@ -27,16 +24,13 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use subtle::ConstantTimeEq;
 
-/// The recovery epoch the store's owner row is read under; unset keeps the
-/// app's gate.
+/// The recovery epoch the store's owner row is read under; unset, no table
+/// token is known.
 pub(super) const EPOCH: &str = "DAEDALUS_MCP_TOKEN_EPOCH";
-/// The gateway's env file (`MCP_GATEWAY_TOKEN=…`), the one Node reads too.
+/// The gateway's env file (`MCP_GATEWAY_TOKEN=…`).
 pub(super) const GATEWAY: &str = "DAEDALUS_MCP_GATEWAY_TOKEN_FILE";
 /// The revocation witness (`store/src/ownership/mcp/witness.rs`).
 pub(super) const WITNESS: &str = "DAEDALUS_MCP_TOKEN_WITNESS";
-/// The header Node trusts, on the controller's socket only, for a token the
-/// controller proved: base64url JSON `{id,label,scope}`.
-pub(in crate::service::web) const DELEGATE: &str = "x-controller-mcp-delegate";
 
 #[cfg(test)]
 tokio::task_local! {
@@ -97,7 +91,7 @@ async fn with_store<T: Send + 'static>(
 /// Who authenticates now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Door {
-    /// The app: the controller asks it, authorize-only.
+    /// No token family in the store: no table token is known.
     Legacy,
     /// A handoff is running: table tokens wait.
     Paused,
@@ -154,16 +148,6 @@ impl Who {
             super::quote(self.scope)
         );
         hex::encode(Sha256::digest(doc.as_bytes()))
-    }
-    /// The delegate header's value.
-    pub(in crate::service::web) fn delegate(&self) -> String {
-        let doc = format!(
-            "{{\"id\":{},\"label\":{},\"scope\":{}}}",
-            super::quote(&self.id),
-            super::quote(&self.label),
-            super::quote(self.scope)
-        );
-        B64.encode(doc)
     }
 }
 
@@ -259,7 +243,7 @@ pub(super) fn now_us() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
 }
 
-/// The identity behind `headers`, under `door` (Rust or Paused).
+/// The identity behind `headers`, under `door`.
 pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Refusal> {
     let token = bearer(headers).ok_or(Refusal::Unauthorized)?;
     if gateway(&token) {
@@ -269,8 +253,10 @@ pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Ref
             scope: "write",
         });
     }
-    if door != Door::Rust {
-        return Err(Refusal::Unavailable);
+    match door {
+        Door::Legacy => return Err(Refusal::Unauthorized),
+        Door::Paused => return Err(Refusal::Unavailable),
+        Door::Rust => {}
     }
     let digest = digest(&token);
     let found = with_store(move |store, f| {
@@ -339,30 +325,13 @@ pub(super) async fn principal_now(who: Who) -> Option<String> {
 
 // ── the door mod.rs asks ─────────────────────────────────────────────────────
 
-/// What the controller does with an /mcp request.
-pub(in crate::service::web) enum Gate {
-    /// Ask Node, authorize-only, as before.
-    Legacy,
-    /// The store proved the token.
-    Proved(Who),
-    /// The answer, as sent.
-    Refused(Response<Body>),
-}
-/// The gate for one request. A non-POST is Node's 405 before any token.
+/// The identity behind one /mcp POST, or the refusal as sent.
 pub(in crate::service::web) async fn authenticate(
-    method: &hyper::Method,
     headers: &HeaderMap,
-) -> Gate {
-    if method != hyper::Method::POST {
-        return Gate::Legacy;
-    }
+) -> Result<Who, Response<Body>> {
     match door().await {
-        Err(()) => Gate::Refused(Refusal::Unavailable.response()),
-        Ok(Door::Legacy) => Gate::Legacy,
-        Ok(door) => match identify(headers, door).await {
-            Ok(who) => Gate::Proved(who),
-            Err(refusal) => Gate::Refused(refusal.response()),
-        },
+        Err(()) => Err(Refusal::Unavailable.response()),
+        Ok(door) => identify(headers, door).await.map_err(|r| r.response()),
     }
 }
 impl Who {

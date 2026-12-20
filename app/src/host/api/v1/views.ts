@@ -77,14 +77,14 @@ async function memorySection(ctx: Ctx): Promise<OverviewMemory> {
 }
 
 async function storageSection(ctx: Ctx): Promise<StorageHealth> {
-  const { storageHealth } = await import('../../mcp/ops')
+  const { storageHealth } = await import('../../ops')
   return storageHealth(ctx)
 }
 
 /* ── overview ─────────────────────────────────────────────────────────── */
 
 export async function overview(ctx: Ctx, hours: number): Promise<Overview> {
-  const ops = await import('../../mcp/ops')
+  const ops = await import('../../ops')
   // The Loki readers one after another (it runs few queries at once); the
   // rest beside them.
   const lokiBound = (async () => {
@@ -164,13 +164,13 @@ export async function overview(ctx: Ctx, hours: number): Promise<Overview> {
 /* ── updates ──────────────────────────────────────────────────────────── */
 
 export async function updatesStatus(ctx: Ctx): Promise<UpdatesStatus> {
-  const { updateStatus } = await import('../../mcp/ops')
+  const { updateStatus } = await import('../../ops')
   const s = await updateStatus(ctx)
   return { images: s.images, engine: s.engine, claudeCode: s.claudeCode }
 }
 
 export async function updates(ctx: Ctx): Promise<Updates> {
-  const { pendingUpdates } = await import('../../mcp/ops')
+  const { pendingUpdates } = await import('../../ops')
   const { readQueue } = await import('../../../core/update-queue')
   const [p, queue, status] = await Promise.all([
     pendingUpdates(ctx),

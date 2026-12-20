@@ -267,6 +267,13 @@
       "when": 1797722000000,
       "tag": "0037_mcp_token_handoff",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797760000000,
+      "tag": "0038_drop_mcp_tokens",
+      "breakpoints": true
     }
   ]
 }

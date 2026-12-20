@@ -177,7 +177,7 @@ function route<Q extends z.ZodType, B extends z.ZodType>(
 }
 
 const views = () => import('./views')
-const ops = () => import('../../mcp/ops')
+const ops = () => import('../../ops')
 
 /** A node the app may act on: an approved machine that is not a phone. */
 async function actionable(id: string): Promise<void> {

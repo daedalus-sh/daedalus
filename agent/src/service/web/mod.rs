@@ -237,11 +237,6 @@ fn has_handler(id: &str) -> bool {
         None => operations::handler(id).is_some(),
     }
 }
-/// A request to an MCP endpoint the controller answers or compares.
-enum McpCall {
-    Rust(String, mcp::Call, Arc<dispatch::Live>),
-    Compare(mcp::Call, Arc<dispatch::Live>),
-}
 /// Sent to Node in place of a request for a Rust-owned operation: run every
 /// check you run today, then answer 204 echoing this nonce instead of calling
 /// the handler. Never on the inbound allow-list, so only this process sets it.
@@ -367,11 +362,6 @@ impl Web {
         let mut compare = None;
         // Tab inputs at `both`: Node computes them, the controller compares after.
         let mut compared = (Vec::new(), String::new());
-        // An MCP call the controller answers (after Node grants the token) or compares.
-        let mut mcp_call = None;
-        // A token the store proved (mcp/gate.rs): Node is handed the identity,
-        // never the bearer.
-        let mut delegate = None;
         // A phone route the controller answers (after Node grants the token,
         // with a nonce) or compares (without one): phone.rs.
         let mut phone_call: Option<(Option<String>, phone::Call)> = None;
@@ -400,7 +390,13 @@ impl Web {
                 )
                 .await;
             }
-            Route::Resource if mcp::endpoint(&parts.method, path) => {
+            // The three MCP endpoints are the controller's alone (6.9.5):
+            // the store proves the token (mcp/gate.rs) and every request is
+            // answered here, the SDK's refusals included (mcp/door.rs).
+            Route::Resource if mcp::endpoint(path) => {
+                if parts.method != hyper::Method::POST {
+                    return Ok(mcp::not_post());
+                }
                 let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
                     .collect()
                     .await
@@ -408,25 +404,17 @@ impl Web {
                 else {
                     return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
                 };
-                let live = self.dispatch.live();
-                let proved = match mcp::gate::authenticate(&parts.method, headers).await {
-                    mcp::gate::Gate::Refused(answer) => return Ok(answer),
-                    mcp::gate::Gate::Legacy => None,
-                    mcp::gate::Gate::Proved(who) => Some(who),
+                let who = match mcp::gate::authenticate(headers).await {
+                    Ok(who) => who,
+                    Err(refusal) => return Ok(refusal),
                 };
-                mcp_call = match mcp::plan(path, headers, &bytes, |tool| {
-                    mcp::owner(&live.catalog, path, tool)
-                }) {
-                    mcp::Plan::Legacy => None,
-                    mcp::Plan::Rust(call) if proved.is_some() => {
-                        let who = proved.expect("proved");
-                        return Ok(self.mcp_own(call, &live, who).await);
+                return Ok(match mcp::plan(path, headers, &bytes) {
+                    mcp::Plan::Reply(status, body) => mcp::Plan::reply(status, body),
+                    mcp::Plan::Rust(call) => {
+                        let live = self.dispatch.live();
+                        self.mcp_own(call, &live, who).await
                     }
-                    mcp::Plan::Rust(call) => Some(McpCall::Rust(nonce(), call, live)),
-                    mcp::Plan::Compare(call) => Some(McpCall::Compare(call, live)),
-                };
-                delegate = proved.map(|who| who.delegate());
-                Request::new(full(bytes))
+                });
             }
             Route::Resource if phone::endpoint(&parts.method, path) => {
                 let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
@@ -603,8 +591,6 @@ impl Web {
                     | "accept"
                     | "content-type"
                     | "authorization"
-                    | "mcp-session-id"
-                    | "mcp-protocol-version"
                     | "last-event-id"
                     | "x-github-event"
                     | "x-github-delivery"
@@ -613,10 +599,6 @@ impl Web {
                     | "range"
                     | "if-modified-since"
             ) {
-                // Nor the bearer of a token the store already proved.
-                if name == header::AUTHORIZATION && delegate.is_some() {
-                    continue;
-                }
                 // Node never holds a credential of the controller's sign-in.
                 if name == header::COOKIE {
                     if let Some(kept) = access::without_ours(value) {
@@ -637,11 +619,6 @@ impl Web {
         request
             .headers_mut()
             .insert("x-controller-revision", self.revision.parse()?);
-        if let Some(who) = &delegate {
-            request
-                .headers_mut()
-                .insert(mcp::gate::DELEGATE, who.parse()?);
-        }
         // A Rust-owned read keeps its selection to itself: Node only
         // authorizes it, so it is never challenged.
         let own = if rust.is_some() {
@@ -657,9 +634,6 @@ impl Web {
         }
         let rust = rust.map(|msg| (nonce(), msg));
         if let Some((nonce, _)) = &rust {
-            request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
-        }
-        if let Some(McpCall::Rust(nonce, ..)) = &mcp_call {
             request.headers_mut().insert(AUTHORIZE_ONLY, nonce.parse()?);
         }
         if let Some((nonce, call)) = &phone_call {
@@ -718,20 +692,6 @@ impl Web {
             response.headers_mut().remove(name);
         }
         let response = response.map(|b| b.map_err(Into::into).boxed_unsync());
-        match mcp_call {
-            Some(McpCall::Rust(nonce, call, live)) => {
-                return daily::diagnostics::MCP
-                    .scope(
-                        pending.map(|p| (p, self.legacy.clone())),
-                        self.mcp_serve(&nonce, call, &live, response),
-                    )
-                    .await
-            }
-            Some(McpCall::Compare(call, live)) => {
-                return self.mcp_compare(call, live, response, pending).await
-            }
-            None => {}
-        }
         match phone_call {
             Some((Some(nonce), call)) => {
                 return phone::serve(&phone::Live(&self.handlers), &nonce, call, response).await
@@ -830,46 +790,6 @@ impl Web {
             .scope(grant, self.run(handler, msg, selection))
             .await
     }
-    /// An MCP call the controller answers: Node ran its token gate
-    /// authorize-only (`host/mcp/http.ts`). Its refusal passes through as sent;
-    /// only a 204 echoing this nonce once, naming the token's scope, lets the
-    /// controller answer.
-    async fn mcp_serve(
-        &self,
-        nonce: &str,
-        call: mcp::Call,
-        live: &dispatch::Live,
-        mut response: Response<Body>,
-    ) -> Result<Response<Body>> {
-        let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1
-            && response.headers().get_all("x-mcp-scope").iter().count() == 1;
-        let echo = response.headers_mut().remove(AUTHORIZE_ONLY);
-        let scope = response.headers_mut().remove("x-mcp-scope");
-        let status = response.status();
-        if !status.is_success() && !status.is_informational() {
-            return Ok(response);
-        }
-        let scope = scope.as_ref().and_then(|s| s.to_str().ok());
-        if status != StatusCode::NO_CONTENT
-            || !unique
-            || echo.is_none_or(|v| v != nonce)
-            || !matches!(scope, Some("read" | "write"))
-        {
-            tracing::warn!(%status, "MCP authorize-only answer without its grant");
-            return Ok(refuse(StatusCode::BAD_GATEWAY));
-        }
-        let scope = scope.unwrap_or_default().to_owned();
-        // A write token's grant names its actor (`mcp:<label>`); the nonce
-        // is the run's key, one call each.
-        let grant = machine_writes::Grant::of(response.headers(), nonce);
-        drop(response);
-        Ok(machine_writes::GRANT
-            .scope(
-                grant,
-                mcp::answer(&self.handlers, &live.catalog, call, &scope),
-            )
-            .await)
-    }
     /// An MCP call the store authenticated (mcp/gate.rs), answered here alone:
     /// Node is not asked. A write token's grant names its actor, the nonce is
     /// the run's key, and diagnostics confirm the token through the store.
@@ -890,51 +810,13 @@ impl Web {
         .flatten();
         daily::diagnostics::MCP
             .scope(
-                pending.map(|p| (p, self.legacy.clone())),
+                pending,
                 machine_writes::GRANT.scope(
                     grant,
                     mcp::answer(&self.handlers, &live.catalog, call, who.scope),
                 ),
             )
             .await
-    }
-    /// At `both`, finish the legacy reply exactly as at `node` before
-    /// returning it or comparing. Task locals do not cross a spawn.
-    async fn mcp_compare(
-        &self,
-        call: mcp::Call,
-        live: Arc<dispatch::Live>,
-        response: Response<Body>,
-        pending: Option<daily::diagnostics::Pending>,
-    ) -> Result<Response<Body>> {
-        // A daily report is a normal MCP reply. It must not use the
-        // private direct-tool placeholder or issue a legacy log grant.
-        let (pending, daily) = match &call.kind {
-            mcp::Kind::Tool { name, .. } if name == "report.daily" => (None, pending),
-            _ => (pending, None),
-        };
-        let (response, scope) =
-            daily::diagnostics::compose_compare(pending, response, self.legacy.clone()).await?;
-        if response.status() != StatusCode::OK
-            || response.headers().contains_key(header::CONTENT_ENCODING)
-        {
-            return Ok(response);
-        }
-        let (parts, body) = response.into_parts();
-        let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
-            return Ok(refuse(StatusCode::BAD_GATEWAY));
-        };
-        let scope = scope.or_else(|| {
-            Some((
-                daily?.daily(call.daily_hours(&legacy)?),
-                self.legacy.clone(),
-            ))
-        });
-        tokio::spawn(daily::diagnostics::MCP.scope(
-            scope,
-            mcp::compare(self.handlers.clone(), live, call, legacy.clone()),
-        ));
-        Ok(Response::from_parts(parts, full(legacy)))
     }
     /// A Rust-owned operation the controller's own session authorized
     /// (access.rs), on this request alone: Node is not asked.

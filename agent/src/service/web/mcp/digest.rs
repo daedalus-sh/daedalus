@@ -11,110 +11,8 @@ use super::{
     Outcome,
 };
 
-impl super::Call {
-    /// Node computes report.daily directly. Only a successful reply to
-    /// this particular request warrants a shadow report's summary read.
-    pub(in crate::service::web) fn daily_hours(&self, legacy: &[u8]) -> Option<u64> {
-        let super::Kind::Tool { name, args } = &self.kind else {
-            return None;
-        };
-        if self.path != "/mcp" || name != "report.daily" {
-            return None;
-        }
-        let reply: serde_json::Value = serde_json::from_slice(legacy).ok()?;
-        let result = &reply["result"];
-        let [block] = result["content"].as_array()?.as_slice() else {
-            return None;
-        };
-        if reply["jsonrpc"] != "2.0"
-            || reply.get("error").is_some()
-            || *reply.get("id")? != serde_json::from_str::<serde_json::Value>(&self.id).ok()?
-            || result.get("isError").is_some_and(|flag| flag != false)
-            || block["type"] != "text"
-            || !block["text"].is_string()
-        {
-            return None;
-        }
-        diagnostics::integer(args, "hours", 24, 168).ok()
-    }
-}
-
-/// Only the top-level report clock and the two existing tools' age
-/// fields may drift. Compare every other section (including any repeated
-/// names under logs or queue data) in full, preserving member order.
-pub(super) fn same_report(ours: &J, theirs: &J) -> bool {
-    let clock = |v: &J| {
-        let raw = super::text(get(v, "at"))?;
-        let parsed = chrono::DateTime::parse_from_rfc3339(&raw).ok()?;
-        (parsed.to_rfc3339_opts(chrono::SecondsFormat::Millis, true) == raw)
-            .then_some(parsed.timestamp_millis())
-    };
-    let (Some(a), Some(b)) = (clock(ours), clock(theirs)) else {
-        return false;
-    };
-    if (a - b).abs() > super::operations::CLOCK_SKEW_MS {
-        return false;
-    }
-    let (J::Obj(a), J::Obj(b)) = (ours, theirs) else {
-        return false;
-    };
-    a.len() == b.len()
-        && a.iter().zip(b).all(|((k, x), (l, y))| {
-            if k != l {
-                return false;
-            }
-            let tool = match String::from_utf16_lossy(k).as_str() {
-                "at" => return true,
-                "alerts" => "alerts.recent",
-                "jobs" => "jobs.status",
-                _ => return x == y,
-            };
-            let Some((_, keys)) = super::MOVES.iter().find(|(id, _)| *id == tool) else {
-                return false;
-            };
-            same_ages(x, y, tool, keys)
-        })
-}
-
-fn same_ages(x: &J, y: &J, section: &str, keys: &[(&str, f64)]) -> bool {
-    if x == y {
-        return true;
-    }
-    let (J::Obj(a), J::Obj(b)) = (x, y) else {
-        return false;
-    };
-    a.len() == b.len()
-        && a.iter().zip(b).all(|((k, x), (l, y))| {
-            if k != l {
-                return false;
-            }
-            let key = String::from_utf16_lossy(k);
-            match (section, key.as_ref()) {
-                ("alerts.recent", "mail") => same_ages(x, y, "mail", keys),
-                ("mail", "lastSend") => same_ages(x, y, "entry", keys),
-                ("mail", "failures") | ("jobs.status", "trouble") => match (x, y) {
-                    (J::Arr(a), J::Arr(b)) if a.len() == b.len() => {
-                        a.iter().zip(b).all(|(u, v)| same_ages(u, v, "entry", keys))
-                    }
-                    _ => x == y,
-                },
-                ("entry", _) => match (x, y) {
-                    (J::Num(u), J::Num(v)) => {
-                        u == v
-                            || keys
-                                .iter()
-                                .any(|(name, limit)| *name == key && (u - v).abs() <= *limit)
-                    }
-                    _ => x == y,
-                },
-                _ => x == y,
-            }
-        })
-}
-
 /// The legacy daily adapter writes untrusted(errorSummary) directly.
-/// serde_json maps use sorted keys. Restore the two JS object orders here
-/// so a comparison cannot conceal a genuine section shape change.
+/// serde_json maps use sorted keys. Restore the two JS object orders here.
 fn error_section(value: &serde_json::Value) -> Result<J, OpError> {
     let doc = reports::parse(&value.to_string()).ok_or(OpError::Failed)?;
     let content = get(&doc, "content").ok_or(OpError::Failed)?;
@@ -205,42 +103,6 @@ mod tests {
             reports::stringify(Some(&error_section(&raw).unwrap())),
             legacy
         );
-    }
-    #[test]
-    fn daily_comparison_applies_only_the_named_clocks() {
-        let raw = r#"{"at":"2026-12-17T17:34:00.000Z","alerts":{"active":[{"agoSeconds":5}],"mail":{"lastSend":{"agoSeconds":100},"failures":[{"agoSeconds":101}]}},"jobs":{"trouble":[{"lastPingAgo":3,"lastRunAgo":2,"nextIn":90}]},"errors":{"agoSeconds":4,"lines":["sample"]},"updates":{"checkedAt":"fixed"},"running":{"at":10}}"#;
-        let ours = Outcome::value(&reports::parse(raw).unwrap());
-        let same = |reply: &str| {
-            let mut paths = Vec::new();
-            let theirs = Outcome::value(&reports::parse(reply).unwrap()).result();
-            let result = super::super::same("report.daily", &ours, &theirs, &mut paths);
-            assert!(paths.is_empty());
-            result
-        };
-        let shifted = raw
-            .replace("34:00.000", "34:30.000")
-            .replace(":100}", ":160}")
-            .replace(":101}", ":161}")
-            .replace("Ago\":3", "Ago\":63")
-            .replace("Ago\":2", "Ago\":62")
-            .replace(":90}", ":30}");
-        assert!(same(&shifted));
-        for changed in [
-            shifted.replace("34:30.000", "34:30.001"),
-            shifted.replace("34:30.000", "34:70.000"),
-            shifted.replace(":160}", ":161}"),
-            shifted.replace(":161}", ":162}"),
-            shifted.replace(":5}", ":6}"),
-            shifted.replace(":30}", ":29}"),
-            shifted.replace("Ago\":63", "Ago\":64"),
-            shifted.replace("Ago\":62", "Ago\":63"),
-            shifted.replace(":4,", ":5,"),
-            shifted.replace(":10}", ":11}"),
-            shifted.replace("sample", "changed"),
-            shifted.replace("fixed", "changed"),
-        ] {
-            assert!(!same(&changed));
-        }
     }
     #[test]
     fn health_uses_the_count_and_keeps_failure_names() {

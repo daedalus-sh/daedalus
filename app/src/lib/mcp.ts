@@ -1,17 +1,15 @@
-// The MCP server's vocabulary, as pure data.
+// The MCP door's vocabulary, as pure data, for the Settings › Developer
+// panel that mints tokens in the browser. The controller serves the tools
+// (agent/src/service/web/mcp.rs, since 6.9.5) and holds the tokens; the app
+// only shows them. So this holds no `node:` import, no database and no
+// `process.env` — the scope vocabulary, the row the panel lists, and the
+// catalogue, nothing else.
 //
-// Everything here is shared by three places that must agree and are compiled
-// into different bundles: the drizzle table (`host/schema.ts`), the server that
-// registers the tools (`host/mcp/`), and the Settings › Developer panel that
-// mints tokens in the browser. So it holds no `node:` import, no database and
-// no `process.env` — the scope vocabulary and the catalogue, nothing else.
-//
-// WHY A CATALOGUE AT ALL, when the MCP server already registers the tools:
-// the panel has to be able to say what a `read` token can do BEFORE one is
-// minted, and it cannot import the server to ask. One list, two readers, and
-// the test in host/mcp/http.test.ts asserts the registry and this list are
-// the same set — so a tool added in one place and forgotten in the other is a
-// failing test rather than a panel that quietly lies.
+// WHY A CATALOGUE AT ALL: the panel has to be able to say what a `read` token
+// can do BEFORE one is minted. mcp.test.ts holds this list to the
+// controller's tool contract (agent/controller-core/catalog/mcp-tools.json),
+// so a tool added there and forgotten here is a failing test rather than a
+// panel that quietly lies.
 
 /**
  * What a token may reach.
@@ -29,7 +27,17 @@ export function isMcpScope(v: unknown): v is McpScope {
   return typeof v === 'string' && (MCP_SCOPES as readonly string[]).includes(v)
 }
 
-/** One tool, as the panel describes it and the server registers it. */
+/** A token row as the panel lists it — never the token, which no longer exists. */
+export type McpTokenRow = {
+  id: string
+  label: string
+  scope: McpScope
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+/** One tool, as the panel describes it and the controller serves it. */
 export type McpToolSpec = {
   name: string
   /** The scope a caller needs. `read` tools are reachable by both. */
@@ -39,13 +47,11 @@ export type McpToolSpec = {
 }
 
 /**
- * Every tool the server offers.
+ * Every tool `/mcp` offers.
  *
- * Read tools are the loaders the pages already use — the same function, no
- * second implementation, so an MCP answer and the page it mirrors can never
- * disagree. Write tools are the UI's doors, reached through the same
- * functions the buttons call (core/builds, lib/apps/deploy, the host/ flows):
- * an MCP call can do nothing the UI
+ * Read tools are the loaders the pages already use, so an MCP answer and the
+ * page it mirrors can never disagree. Write tools are the UI's doors, reached
+ * through the same flows the buttons use: an MCP call can do nothing the UI
  * cannot, which is the property that makes a write token defensible at all.
  */
 export const MCP_TOOLS: readonly McpToolSpec[] = [
@@ -208,8 +214,3 @@ export const MCP_TOOLS: readonly McpToolSpec[] = [
     summary: 'Have Lemonade start on its own at logon or boot on a machine, or not.',
   },
 ] as const
-
-/** The refusal a read token gets when it calls a write tool. One sentence, everywhere. */
-export function scopeRefusal(tool: string): string {
-  return `${tool} needs a write token; this token is read-only, so nothing was done.`
-}

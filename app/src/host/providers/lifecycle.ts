@@ -7,8 +7,8 @@ import type { NodePolicy, ProviderPolicy } from '../schema'
 
 // Lemonade's lifecycle on a machine, from the box: install or update it to a
 // pinned release, start or stop it, keep it starting on its own. One body for
-// AI › Providers' buttons (server/providers.ts) and the MCP write tools
-// (host/mcp/server.ts), each bringing its actor.
+// AI › Providers' buttons (server/providers.ts) and any machine door that
+// still reaches Node, each bringing its actor.
 //
 // Policy first, verb second. The pin, `wanted` and `alwaysOn` are the
 // machine's policy (host/schema.ts `ProviderPolicy`), written through the one

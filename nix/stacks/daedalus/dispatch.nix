@@ -128,13 +128,13 @@ let
         "only a read route can run beside the app: a write would run twice"
       else
         null
+    # 6.9.5: the app serves no MCP; a row other than `rust` names an owner
+    # that is gone.
     else if mcpTools ? ${id} then
-      if value == "node" then
-        null
+      if value != "rust" then
+        "the app no longer serves MCP (6.9.5): rust is its only owner"
       else if !(builtins.elem id mcpHandled) then
         "has no Rust tool handler (agent/controller-core/catalog/rust-mcp-tools.json)"
-      else if value == "both" && builtins.elemAt mcpTools.${id} 3 != "R" then
-        "only a read tool can run beside the app: a write would run twice"
       else
         null
     else if browser ? ${id} then

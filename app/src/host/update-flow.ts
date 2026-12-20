@@ -13,7 +13,7 @@ import type { RootStart } from './root-verb'
 // The one image-update implementation.
 //
 // Both doors — the Update button's server function (server/updates.ts) and
-// the MCP `image.update` tool (host/mcp/server.ts) — call runImageUpdate and
+// any machine door that still reaches Node — call runImageUpdate and
 // only translate its outcome into their own response shape: two hand-copied
 // bodies are two bodies that drift. The lock and the order of the steps are
 // host/flow.ts's; the root helper runs one update at a time.

@@ -117,16 +117,14 @@ let
   source = config.fleet.daedalus.source;
   daedalusDev = source == "dev";
 
-  # What the runtime stage copies: the entrypoint and the two design documents
-  # the MCP server serves (app/src/host/mcp/docs.ts).
+  # What the runtime stage copies: the entrypoint. (The two design documents
+  # /mcp serves reach the controller instead: mcp-tokens.nix.)
   runtimeFiles = [
     ../../../Dockerfile
     ../../../docker-entrypoint.sh
-    ../../../ARCHITECTURE.md
-    ../../../BUILDS.md
   ];
 
-  # Dev mode: the `runtime` stage alone — node, sops, the entrypoint, the docs,
+  # Dev mode: the `runtime` stage alone — node, sops, the entrypoint,
   # no bundle. The checkout's app/ is mounted at /app and the entrypoint runs
   # Vite over it, so a route edit never moves this tag.
   devRuntime = mkLocalImage {

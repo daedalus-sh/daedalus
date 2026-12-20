@@ -131,7 +131,7 @@ async function flow(
   return opts.started === true ? { ok: true, ...(a as object) } : a
 }
 
-vi.mock('../../mcp/ops', () => ({
+vi.mock('../../ops', () => ({
   recentAlerts: async () => value('tools', 'alerts.recent'),
   updateStatus: async () => value('tools', 'updates.status'),
   changelog: async () => value('tools', 'updates.changelog'),

@@ -8,11 +8,11 @@ import {
 import { safeEqual } from './github-app-crypto'
 
 // The credential a phone or tablet presents to /api/v1 (host/api/v1/): the
-// native app's door, beside the MCP tokens' and sharing nothing with them.
+// native app's door. (The MCP tokens, once beside it, are the controller's.)
 //
 // `dnode_` plus 32 random bytes, base64url, stored as its SHA-256 and looked
-// up by that digest, then confirmed in constant time (host/mcp/tokens.ts says
-// why a plain digest is enough for a value nobody chose). One per node: a
+// up by that digest, then confirmed in constant time (a plain digest is
+// enough for 32 random bytes: there is no dictionary to slow down). One per node: a
 // pairing replaces it, and a revoke, a forget or the node's own leave deletes
 // it (core/nodes.ts), so a removed phone has nothing left to present.
 //

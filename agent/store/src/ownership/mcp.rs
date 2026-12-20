@@ -279,7 +279,9 @@ pub struct Identity {
 /// Who authenticates MCP tokens under one recovery epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
-    /// Never enrolled, or enrolled and held by Node: the app authenticates.
+    /// Never enrolled, or enrolled and never moved: no table token is known
+    /// (the app authenticated here until 6.9.5; `access mcp init` moves an
+    /// empty family to Rust).
     Legacy,
     /// A handoff is under way: nobody authenticates.
     Paused,

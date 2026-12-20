@@ -307,7 +307,17 @@ mod tests {
     }
     #[test]
     fn record_schema_accepts_only_objects_and_known_bounds() {
-        let fits = super::super::fits;
+        // A value fits a rule when the door words no issue for it, and only
+        // a rule the door knows can fit at all.
+        let fits = |rule: &J, value: &J| {
+            let schema = js(&format!(
+                r#"{{"type":"object","properties":{{"v":{}}},"required":["v"]}}"#,
+                reports::stringify(Some(rule))
+            ));
+            let args = js(&format!(r#"{{"v":{}}}"#, reports::stringify(Some(value))));
+            super::super::door::known(&schema)
+                && super::super::door::arguments(&schema, &args).is_empty()
+        };
         let rule =
             js(r#"{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}}"#);
         let record = js(r#"{"postgres":false,"description":"demo"}"#);

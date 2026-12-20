@@ -136,10 +136,6 @@ fn a_bearer_reads_as_the_regex_and_trim_read_it() {
         scope: "read",
     };
     assert_eq!(read.actor(), None);
-    assert_eq!(
-        B64.decode(read.delegate()).unwrap(),
-        br#"{"id":"x","label":" a ","scope":"read"}"#
-    );
 }
 
 #[tokio::test]
@@ -255,14 +251,26 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
 }
 
 #[tokio::test]
-async fn before_and_during_the_handoff_the_store_does_not_answer() {
+async fn before_and_during_a_handoff_the_store_does_not_answer() {
     let _one = SERIAL.lock().await;
     let (live, row) = token(1, "write", false);
-    // Enrolled, Node's: the app's gate.
+    // Enrolled, never moved: no table token is known; the gateway passes.
     let t = tree(&[row], false);
     scoped(&t, async {
         assert_eq!(door().await, Ok(Door::Legacy));
         assert!(matches!(list().await, Ok(None)));
+        assert_eq!(
+            identify(&headers(&format!("Bearer {live}")), Door::Legacy)
+                .await
+                .err(),
+            Some(Refusal::Unauthorized)
+        );
+        assert!(identify(&headers("Bearer dmcp_gateway"), Door::Legacy)
+            .await
+            .is_ok());
+        assert!(authenticate(&headers(&format!("Bearer {live}")))
+            .await
+            .is_err_and(|r| r.status() == StatusCode::UNAUTHORIZED));
     })
     .await;
     // Paused for the handoff: table tokens wait, the gateway passes.
@@ -283,7 +291,7 @@ async fn before_and_during_the_handoff_the_store_does_not_answer() {
             .is_ok());
     })
     .await;
-    // No epoch: the app's gate, without opening anything.
+    // No epoch: no family, without opening anything.
     let mut env = t.env.clone();
     env.remove(EPOCH);
     assert_eq!(ENV.scope(env, door()).await, Ok(Door::Legacy));

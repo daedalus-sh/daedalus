@@ -22,7 +22,7 @@ const SRC = 'src'
 const READERS = [
   // errorSummary and recentAlerts: the phone's counts and alerts (6.9.6) and
   // MCP report_daily (6.8.4).
-  'src/host/mcp/ops.ts',
+  'src/host/ops.ts',
   // appStatuses: apps.get at `both` (6.8.4) and the phone's app list (6.9.6).
   'src/lib/apps/metrics.ts',
   // loadHealth: the phone (6.9.6), report_daily (6.8.4) and the module pages'

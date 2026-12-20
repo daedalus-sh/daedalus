@@ -298,7 +298,8 @@ impl Catalog {
     }
     /// Applies the dispatch table to the browser channels, and each
     /// `mcp.<tool>` row to that MCP tool. Fails closed: a
-    /// sign-in door, an operation or tool with no handler, a write at `both` or a
+    /// sign-in door, an operation or tool with no handler, an MCP tool at
+    /// anything but `rust` (6.9.5), a write at `both` or a
     /// tab input at `both` with no comparison path refuses the whole
     /// table, and nothing is reassigned. An id that is not a browser
     /// operation is a tab input: the controller fills it through its query
@@ -341,21 +342,17 @@ impl Catalog {
                 continue;
             }
             if let Some(tool) = id.strip_prefix("mcp.") {
-                let (endpoint, adapter) = self
+                let (endpoint, _) = self
                     .mcp_tool(tool)
                     .ok_or_else(|| format!("unknown MCP tool {tool}"))?;
-                let owner = match dispatch {
-                    Dispatch::Node => continue,
-                    Dispatch::Rust => Owner::Rust,
-                    Dispatch::Both => Owner::Compare,
-                };
+                // The app serves no MCP (6.9.5): `rust` is the only owner.
+                if *dispatch != Dispatch::Rust {
+                    return Err(format!("{id}: the app no longer serves MCP"));
+                }
                 if !has_handler(id) {
                     return Err(format!("no Rust handler for {id}"));
                 }
-                if owner == Owner::Compare && adapter.mode != Mode::Read {
-                    return Err(format!("write {id} cannot run beside the app"));
-                }
-                tools.push((endpoint, owner));
+                tools.push((endpoint, Owner::Rust));
                 continue;
             }
             let Some(adapter) = browser.get(id) else {
@@ -541,7 +538,11 @@ mod tests {
             ),
             (
                 r#"{"mcp.aoe.name":"both"}"#,
-                "write mcp.aoe.name cannot run beside the app",
+                "mcp.aoe.name: the app no longer serves MCP",
+            ),
+            (
+                r#"{"mcp.aoe.history":"node"}"#,
+                "mcp.aoe.history: the app no longer serves MCP",
             ),
             (r#"{"mcp.no.such":"rust"}"#, "unknown MCP tool no.such"),
         ] {
@@ -551,7 +552,7 @@ mod tests {
         let mut catalog = Catalog::load().unwrap();
         catalog
             .assign(
-                &table(r#"{"mcp.aoe.history":"both","mcp.aoe.name":"rust"}"#),
+                &table(r#"{"mcp.aoe.history":"rust","mcp.aoe.name":"rust"}"#),
                 handled,
             )
             .unwrap();
@@ -563,7 +564,7 @@ mod tests {
                 tool: "aoe.history".into()
             }
         );
-        assert_eq!(history.owner, Owner::Compare);
+        assert_eq!(history.owner, Owner::Rust);
         assert_eq!(catalog.mcp_tool("aoe.name").unwrap().1.owner, Owner::Rust);
         // The browser operation of the same name keeps its own owner.
         assert_eq!(

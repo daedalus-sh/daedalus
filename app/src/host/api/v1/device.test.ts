@@ -14,8 +14,8 @@ vi.mock('../../../core/update-queue', () => ({
   clearQueue: () => dispatched('updates.queue_clear'),
   unqueueItem: (_: unknown, item: string) => dispatched('updates.queue_remove', item),
 }))
-vi.mock('../../mcp/ops', async (original) => ({
-  ...(await original<typeof import('../../mcp/ops')>()),
+vi.mock('../../ops', async (original) => ({
+  ...(await original<typeof import('../../ops')>()),
   enqueue: (_: unknown, add: { container: string }) =>
     dispatched('updates.queue_add', add.container),
   runQueue: () => dispatched('updates.queue_run'),

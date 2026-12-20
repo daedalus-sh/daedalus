@@ -127,7 +127,10 @@ impl State {
                     .strip_prefix("phone.")
                     .is_some_and(|op| !catalog.phone_routes(op).is_empty());
             let live =
-                if !self.inactive.contains(id) && browser && (asked == Dispatch::Node || ready(id))
+                // An MCP tool has no owner but Rust to fall back to (6.9.5).
+                if !self.inactive.contains(id)
+                    && browser
+                    && (asked == Dispatch::Node || id.starts_with("mcp.") || ready(id))
                 {
                     asked
                 } else {
@@ -152,9 +155,7 @@ impl State {
 /// the Updates reads need the feed reader the Apply starts with them.
 pub(super) fn ready(handlers: &operations::Context, id: &str) -> bool {
     match id {
-        "updates.changelog" | "updates.nixos_release" | "mcp.updates.changelog" => {
-            handlers.feeds.is_some()
-        }
+        "updates.changelog" | "updates.nixos_release" => handlers.feeds.is_some(),
         _ => true,
     }
 }

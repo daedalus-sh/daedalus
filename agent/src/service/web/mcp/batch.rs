@@ -1,9 +1,8 @@
-//! Streamable HTTP in JSON response mode. Parse every item and resolve all
-//! tool owners before any effect. A mixed or ambiguous batch containing a
-//! moved tool must not reach the legacy writer or execute a subset.
+//! Streamable HTTP in JSON response mode. `door.rs` reads every item of a
+//! batch before any call runs; a batch the controller will not split (an
+//! invalid item, two requests with one id, a cancellation) is refused whole.
 use super::*;
 use crate::service::web::machine_writes::{Grant, GRANT};
-use std::collections::BTreeSet;
 
 /// SDK 1.30 mediaTypeEssence accepts case and parameters, even an empty
 /// parameter tail. A comma may join duplicate values. Accept it only in
@@ -81,68 +80,6 @@ pub(super) fn metadata_ok(params: Option<&J>) -> bool {
         .is_none_or(|t| matches!(get(t, "taskId"), Some(J::Str(_))))
 }
 
-pub(super) fn plan(
-    path: &'static str,
-    items: Vec<J>,
-    version: Option<&str>,
-    owner: impl Fn(&str) -> Option<Owner>,
-) -> Plan {
-    // Leave an entirely legacy batch with the SDK. As soon as a tool
-    // has moved, sending the batch to Node would bypass its current owner.
-    let moved = items.iter().any(|item| {
-        text(get(item, "method")).as_deref() == Some("tools/call")
-            && text(get(item, "params").and_then(|p| get(p, "name")))
-                .is_some_and(|name| owner(&name) == Some(Owner::Rust))
-    });
-    if !moved {
-        return Plan::Legacy;
-    }
-    let fail = || {
-        Plan::Rust(Call {
-            path,
-            id: String::new(),
-            kind: Kind::RefusedBatch,
-        })
-    };
-    let mut calls = Vec::new();
-    let mut seen = BTreeSet::new();
-    for item in items {
-        // Cancellation can affect another request's execution. Never
-        // silently discard it and proceed with a write.
-        if text(get(&item, "method")).as_deref() == Some("notifications/cancelled") {
-            return fail();
-        }
-        let Some(call) = parse(path, version, item) else {
-            return fail();
-        };
-        match &call.kind {
-            Kind::Notice => continue,
-            Kind::Ping | Kind::List => {}
-            Kind::MissingArguments(name)
-                if owner(name) == Some(Owner::Rust)
-                    && handler(name).is_some()
-                    && DOOR[path].schemas.contains_key(name) => {}
-            Kind::Tool { name, args }
-                if owner(name) == Some(Owner::Rust)
-                    && handler(name).is_some()
-                    && DOOR[path]
-                        .schemas
-                        .get(name)
-                        .is_some_and(|schema| valid(schema, args)) => {}
-            _ => return fail(),
-        }
-        if !seen.insert(call.id.clone()) {
-            return fail();
-        }
-        calls.push(call);
-    }
-    Plan::Rust(Call {
-        path,
-        id: String::new(),
-        kind: Kind::Batch(calls),
-    })
-}
-
 pub(super) fn refused() -> Response<Body> {
     let mut r = json(
         r#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error: Invalid JSON-RPC message"},"id":null}"#,
@@ -160,9 +97,6 @@ pub(super) async fn answer(
     calls: Vec<Call>,
     scope: &str,
 ) -> Response<Body> {
-    if calls.is_empty() {
-        return notice();
-    }
     let grant = GRANT.try_with(Clone::clone).ok();
     if scope == "write"
         && grant.as_ref().is_none_or(|g| {
@@ -214,13 +148,7 @@ mod tests {
         );
         h.insert(header::CONTENT_ENCODING, "identity".parse().unwrap());
         let payload = format!("\u{feff}{body}");
-        super::super::plan("/mcp", &h, payload.as_bytes(), |name| {
-            Some(if name == "deploy.trigger" {
-                Owner::Rust
-            } else {
-                Owner::Legacy
-            })
-        })
+        super::super::plan("/mcp", &h, payload.as_bytes())
     }
     #[test]
     fn sdk_content_type_and_metadata() {
@@ -262,28 +190,45 @@ mod tests {
         ] {
             let mut v = tool(12);
             v["params"]["_meta"] = meta;
-            assert_eq!(plan_for(v), Plan::Legacy);
+            assert_eq!(plan_for(v), super::super::door::invalid_message());
         }
+        // A task is never turned into a direct invocation.
         let mut v = tool(12);
         v["params"]["task"] = json!({"ttl":100});
-        assert_eq!(plan_for(v), Plan::Legacy);
+        assert!(matches!(
+            plan_for(v),
+            Plan::Rust(Call {
+                kind: Kind::Error(-32603, _),
+                ..
+            })
+        ));
     }
     #[test]
     fn refuse_ambiguous_batches_before_any_call() {
         for other in [
             tool(12),
             json!({"method":"ping","jsonrpc":"2.0","id":1.5}),
-            json!({"method":"tools/call","jsonrpc":"2.0","id":13,"params":{"name":"apps.list","arguments":{}}}),
             json!({"method":"notifications/cancelled","jsonrpc":"2.0","params":{"requestId":12}}),
         ] {
-            assert!(matches!(
+            assert_eq!(
                 plan_for(json!([tool(12), other])),
-                Plan::Rust(Call {
-                    kind: Kind::RefusedBatch,
-                    ..
-                })
-            ));
+                super::super::door::invalid_message()
+            );
         }
+        // Every other item is answered, each by its own method.
+        let Plan::Rust(Call {
+            kind: Kind::Batch(calls),
+            ..
+        }) = plan_for(json!([
+            tool(12),
+            {"method":"tools/call","jsonrpc":"2.0","id":13,"params":{"name":"apps.list","arguments":{}}},
+            {"method":"no/such","jsonrpc":"2.0","id":14},
+        ]))
+        else {
+            panic!("a batch")
+        };
+        assert!(matches!(calls[1].kind, Kind::Tool { .. }));
+        assert!(matches!(calls[2].kind, Kind::Error(-32601, _)));
     }
     #[tokio::test]
     async fn scope_gate_per_item_and_response_shape() {
@@ -317,7 +262,7 @@ mod tests {
 #[cfg(test)]
 mod reads {
     use super::*;
-    use crate::service::web::{daily::diagnostics, full};
+    use crate::service::web::daily::diagnostics;
     use daedalus_queries::loki::diagnostics::{Reply, Request as Query, INPUT};
     use http_body_util::BodyExt;
     use serde_json::{json, Value};
@@ -337,13 +282,7 @@ mod reads {
             "application/json, text/event-stream".parse().unwrap(),
         );
         h.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
-        super::super::plan("/mcp", &h, body.to_string().as_bytes(), |name| {
-            Some(match name {
-                "logs.search" | "apps.list" => Owner::Rust,
-                "updates.queue" => Owner::Compare,
-                _ => Owner::Legacy,
-            })
-        })
+        super::super::plan("/mcp", &h, body.to_string().as_bytes())
     }
     async fn answer(body: Value) -> Value {
         let Plan::Rust(call) = plan_for(body) else {
@@ -368,22 +307,14 @@ mod reads {
         assert_eq!(answer(json!([bare])).await, expected);
     }
     #[test]
-    fn no_legacy_fallback_for_mixed_or_invalid_read_batches() {
-        let mut legacy = read(2);
-        legacy["params"]["name"] = json!("health");
-        assert_eq!(plan_for(json!([legacy])), Plan::Legacy);
-        let mut compare = read(2);
-        compare["params"]["name"] = json!("updates.queue");
+    fn invalid_read_batches_are_refused_whole() {
         let mut bad = read(2);
-        bad["params"]["arguments"]["hours"] = json!(0);
-        for item in [legacy, compare, bad, read(1)] {
-            assert!(matches!(
+        bad["id"] = json!(null);
+        for item in [bad, read(1)] {
+            assert_eq!(
                 plan_for(json!([item, read(1)])),
-                Plan::Rust(Call {
-                    kind: Kind::RefusedBatch,
-                    ..
-                })
-            ));
+                super::super::door::invalid_message()
+            );
         }
     }
     #[tokio::test]
@@ -396,34 +327,13 @@ mod reads {
         }
         let dir = std::env::temp_dir().join(format!("mcp-batch-{}", std::process::id()));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        let gate = dir.join("gate");
         let query = dir.join("query");
-        let auth = UnixListener::bind(&gate)?;
         let reader = UnixListener::bind(&query)?;
-        // The fourth check observes a changed grant. Only the first
-        // result can be released, even though both readers answered.
-        let confirm = async {
-            for subject in ["a", "a", "a", "b"] {
-                let (mut conn, _) = auth.accept().await?;
-                let mut request = Vec::new();
-                while !request.ends_with(b"\r\n\r\n") {
-                    request.push(conn.read_u8().await?);
-                }
-                let nonce = std::str::from_utf8(&request)?
-                    .lines()
-                    .find_map(|line| line.strip_prefix("x-controller-log-confirm: "))
-                    .unwrap();
-                conn.write_all(
-                    format!(
-                        "HTTP/1.1 204 No Content\r\nx-controller-log-grant: {nonce}.{}\r\n\r\n",
-                        subject.repeat(64)
-                    )
-                    .as_bytes(),
-                )
-                .await?;
-            }
-            Ok::<_, anyhow::Error>(())
-        };
+        // The store's fourth confirmation sees a changed principal. Only
+        // the first result can be released, even though both readers
+        // answered.
+        let a = || Some("a".repeat(64));
+        let recheck = diagnostics::answering(vec![a(), a(), a(), Some("b".repeat(64))]);
         let serve = async {
             for _ in 0..2 {
                 let (mut conn, _) = reader.accept().await?;
@@ -443,20 +353,13 @@ mod reads {
             }
             Ok::<_, anyhow::Error>(())
         };
-        let mut req = hyper::Request::post("/mcp")
-            .header(header::AUTHORIZATION, "fixture")
-            .body(full(""))?;
-        let pending = diagnostics::attach(&mut req, Some(query.clone()), None)?.unwrap();
-        let run = diagnostics::MCP.scope(Some((pending, gate.clone())), answer(batch));
-        let result = tokio::time::timeout(Duration::from_secs(5), async {
-            tokio::join!(run, confirm, serve)
-        })
-        .await;
-        std::fs::remove_file(gate)?;
+        let pending = diagnostics::own(recheck, Some(query.clone()), None)?.unwrap();
+        let run = diagnostics::MCP.scope(Some(pending), answer(batch));
+        let result =
+            tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(run, serve) }).await;
         std::fs::remove_file(query)?;
         std::fs::remove_dir(dir)?;
-        let (reply, checked, queried) = result?;
-        checked?;
+        let (reply, queried) = result?;
         queried?;
         let first: Value =
             serde_json::from_str(reply[0]["result"]["content"][0]["text"].as_str().unwrap())?;

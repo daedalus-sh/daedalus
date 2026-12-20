@@ -9,10 +9,9 @@ import type {
   ZoneList,
 } from '../core/settings/types'
 import type { VercelTokenOutcome } from '../core/settings/vercel-token'
-import type { McpTokenRow } from '../host/mcp/tokens'
 import { asValidator, bool, int, is, obj, optional, str, withMessage } from '../lib/contract/decode'
 import { strMax } from '../lib/contract/fields'
-import { isMcpScope } from '../lib/mcp'
+import { isMcpScope, type McpTokenRow } from '../lib/mcp'
 import type { Result } from '../lib/result'
 import { DEFAULT_THEME, isThemeChoice, presetById, type ThemeChoice } from '../lib/theme'
 import { adminFn, readFn } from './fn'
@@ -207,15 +206,17 @@ export const saveTheme = adminFn
 
 // ── Settings › Developer › MCP tokens ──────────────────────────────────────
 //
-// The credentials that reach /mcp. Minting is a mutation like any other and
-// goes through the same admin gate; the VALUE is returned exactly once, from
-// this call, and is never recoverable afterwards — host/mcp/tokens.ts stores a
-// digest. The panel shows it once and then forgets it too.
+// The credentials that reach /mcp. Since 6.9.5 the controller alone holds
+// them (agent/src/service/web/mcp/settings.rs): these three are its door, at
+// `rust` in site/dispatch.json, and the controller answers them before the
+// app is asked. The app holds no token table, so a host that routes them here
+// is told so. The VALUE of a minted token is returned exactly once, by the
+// controller, and the panel shows it once and then forgets it too.
 
-export const fetchMcpTokens = readFn.handler(async (): Promise<McpTokenRow[]> => {
-  const { listMcpTokens } = await import('../host/mcp/tokens')
-  return listMcpTokens()
-})
+const NO_TOKENS =
+  'MCP tokens live in the controller (6.9.5): this host does not route Settings › MCP tokens to it.'
+
+export const fetchMcpTokens = readFn.handler(async (): Promise<McpTokenRow[]> => [])
 
 const mcpTokenRequest = withMessage(
   obj({
@@ -226,25 +227,17 @@ const mcpTokenRequest = withMessage(
 )
 
 /** Mint a token. The one call in this app whose response is a secret. */
-export const mintMcpTokenFn = adminFn
-  .validator(asValidator(mcpTokenRequest))
-  .handler(async ({ data }): Promise<Result<{ row: McpTokenRow; token: string }>> => {
-    const { mintMcpToken } = await import('../host/mcp/tokens')
-    try {
-      return { ok: true, value: await mintMcpToken(data) }
-    } catch (err) {
-      return { ok: false, reason: err instanceof Error ? err.message : 'could not mint the token' }
-    }
-  })
+export const mintMcpTokenFn = adminFn.validator(asValidator(mcpTokenRequest)).handler(
+  async (): Promise<Result<{ row: McpTokenRow; token: string }>> => ({
+    ok: false,
+    reason: NO_TOKENS,
+  }),
+)
 
 /** Revoke a token. The row stays, so its label still explains what it wrote. */
 export const revokeMcpTokenFn = adminFn
   .validator(asValidator(withMessage(obj({ id: str }), 'expected a token id')))
-  .handler(async ({ data }): Promise<Result<null>> => {
-    const { revokeMcpToken } = await import('../host/mcp/tokens')
-    const done = await revokeMcpToken(data.id)
-    return done ? { ok: true, value: null } : { ok: false, reason: 'No such token.' }
-  })
+  .handler(async (): Promise<Result<null>> => ({ ok: false, reason: NO_TOKENS }))
 
 const issuerForm = withMessage(obj({ issuer: strMax(512) }), 'expected an issuer')
 

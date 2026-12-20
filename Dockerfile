@@ -99,11 +99,6 @@ COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/daedalus-entrypoint
 # Where core/vault.ts execs it (the sops stage above says why it is here).
 COPY --from=sops --chmod=0755 /sops /usr/local/bin/sops
 
-# The two design documents the MCP server serves (app/src/host/mcp/docs.ts),
-# here rather than in the final stage so the dev-mode image carries them too:
-# every mode reads them from this one place.
-COPY ARCHITECTURE.md BUILDS.md /opt/daedalus/docs/
-
 # No init here: node as PID 1 reaps nothing, so run it with `--init`.
 # server.mjs handles SIGTERM itself either way.
 USER node

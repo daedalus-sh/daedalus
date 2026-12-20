@@ -9,7 +9,7 @@ import { defineFlow, defineGate, type FlowOutcome } from './flow'
 // The one apply implementation.
 //
 // Both doors — the Apply button's server function (server/registry.ts) and
-// the MCP `apply` tool (host/mcp/server.ts) — call runApply and only translate
+// the phone's apply (host/api/v1/) — call runApply and only translate
 // its outcome into their own response shape, so the two cannot drift.
 //
 // runSecretApply is the third door, for a vault secret set from Settings

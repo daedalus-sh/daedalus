@@ -230,7 +230,7 @@ async fn foreground_writes(sock: &Path, ledger: &mut Ledger, row: &App) -> Resul
 
 async fn mcp_deploy() -> Result<()> {
     use crate::service::web::mcp;
-    use daedalus_controller_core::operations::{Catalog, Owner};
+    use daedalus_controller_core::operations::Catalog;
     use http_body_util::BodyExt;
     use hyper::{header, HeaderMap};
     let invoke = |id: &'static str, scope: &'static str, label: &'static str, app: &'static str| async move {
@@ -241,13 +241,7 @@ async fn mcp_deploy() -> Result<()> {
         );
         headers.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
         let body=serde_json::to_vec(&json!({"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"deploy.trigger","arguments":{"app":app,"actor":"spoofed"}}})).unwrap();
-        let mcp::Plan::Rust(call) = mcp::plan("/mcp", &headers, &body, |tool| {
-            Some(if tool == "deploy.trigger" {
-                Owner::Rust
-            } else {
-                Owner::Legacy
-            })
-        }) else {
+        let mcp::Plan::Rust(call) = mcp::plan("/mcp", &headers, &body) else {
             panic!("expected Rust dispatch")
         };
         let mut grant = HeaderMap::new();
@@ -304,7 +298,7 @@ async fn mcp_deploy() -> Result<()> {
     );
     let item = |id: u8| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"deploy.trigger","arguments":{"app":"demo"}}});
     let body = serde_json::to_vec(&[item(12), item(13)])?;
-    let mcp::Plan::Rust(batch) = mcp::plan("/mcp", &h, &body, |_| Some(Owner::Rust)) else {
+    let mcp::Plan::Rust(batch) = mcp::plan("/mcp", &h, &body) else {
         panic!("batch not routed")
     };
     let reply = GRANT
@@ -330,7 +324,7 @@ async fn mcp_deploy() -> Result<()> {
 
 async fn tool(name: &str, args: Value, scope: &str, key: &str) -> Result<Value> {
     use crate::service::web::mcp;
-    use daedalus_controller_core::operations::{Catalog, Owner};
+    use daedalus_controller_core::operations::Catalog;
     use http_body_util::BodyExt;
     use hyper::{header, HeaderMap};
     let mut h = HeaderMap::new();
@@ -342,7 +336,7 @@ async fn tool(name: &str, args: Value, scope: &str, key: &str) -> Result<Value> 
     let body = serde_json::to_vec(
         &json!({"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":name,"arguments":args}}),
     )?;
-    let mcp::Plan::Rust(call) = mcp::plan("/mcp", &h, &body, |_| Some(Owner::Rust)) else {
+    let mcp::Plan::Rust(call) = mcp::plan("/mcp", &h, &body) else {
         panic!("tool not routed")
     };
     let reply = GRANT

@@ -89,7 +89,7 @@ export const requestImageUpdateFn = adminFn
   )
   .handler(async ({ data, context }) => {
     if (data.reviewed.length > 0) {
-      const { runQueue } = await import('../host/mcp/ops')
+      const { runQueue } = await import('../host/ops')
       return runQueue(await context.ctx(), context.actor, data.reviewed)
     }
     const { runImageUpdate } = await import('../host/update-flow')

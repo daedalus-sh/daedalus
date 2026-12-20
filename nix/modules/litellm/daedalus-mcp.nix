@@ -1,6 +1,7 @@
 # daedalus's MCP tools, and the game tools it also serves (League, Age of Empires), through the gateway.
 #
-# The control plane serves them at /mcp behind a scoped token. This puts them
+# The controller serves them at /mcp, /mcp/league and /mcp/aoe behind a
+# scoped token (the app stopped serving MCP in 6.9.5). This puts them
 # on the gateway as well, so a claude.ai connector reaches them the way it
 # reaches every other published server: a sign-in at the edge
 # (`fleet.modules.litellm.edge`), then the `claude` virtual key, then this
@@ -12,8 +13,9 @@
 #
 # The box's own Claude Code sessions keep using /mcp directly, on the LAN.
 #
-# Rotate by deleting the file, then restarting daedalus-mcp-token,
-# podman-litellm and podman-app-daedalus: both read env files only at start.
+# Rotate by deleting the file, then restarting daedalus-mcp-token and
+# podman-litellm: the gateway reads env files only at start, and the
+# controller reads the file on each call.
 
 {
   config,
@@ -24,18 +26,14 @@
 
 let
   tokenFile = "${config.fleet.machineState}/litellm/daedalus-mcp.env";
-  # 6.9.5 step 1: every MCP route goes through the controller when the host
-  # has its private route; otherwise the app still answers.
-  door =
-    path:
-    if config.fleet.daedalus.privateWeb then
-      "https://${config.fleet.webApps.daedalus.hostname}${path}"
-    else
-      "http://app-daedalus:3000${path}";
-  containers = [
-    "podman-app-daedalus.service"
-    "podman-litellm.service"
-  ];
+  containers = [ "podman-litellm.service" ];
+  # MCP reaches the gateway only through the controller's route on the
+  # daedalus hostname (6.9.5): without privateWeb there is none, and no connector.
+  on =
+    config.fleet.modules.litellm.enable
+    && config.fleet.modules.daedalus.enable
+    && config.fleet.daedalus.privateWeb;
+  door = path: "https://${config.fleet.webApps.daedalus.hostname}${path}";
 
   mint = pkgs.writeShellApplication {
     name = "daedalus-mcp-token";
@@ -54,9 +52,9 @@ let
   };
 in
 {
-  config = lib.mkIf (config.fleet.modules.litellm.enable && config.fleet.modules.daedalus.enable) {
-    # 6.9.4: the controller accepts this token as `gateway` once it holds the
-    # MCP tokens (stacks/daedalus/mcp-tokens.nix).
+  config = lib.mkIf on {
+    # The controller accepts this token as `gateway`
+    # (stacks/daedalus/mcp-tokens.nix).
     fleet.daedalus.mcpTokens.gatewayTokenFile = tokenFile;
 
     fleet.services.connectors.Daedalus = {
@@ -71,8 +69,8 @@ in
     };
 
     # The game assistant's server: the same app and the same token, but a
-    # separate, read-only set of tools (app/src/host/mcp/league.ts in the
-    # engine), so the connector that holds it can change nothing on the box.
+    # separate, read-only set of tools (agent/src/service/web/mcp/league.rs in
+    # the engine), so the connector that holds it can change nothing on the box.
     fleet.services.connectors.League = {
       url = door "/mcp/league";
       authType = "bearer_token";
@@ -82,8 +80,8 @@ in
       exposeRemotely = true;
     };
 
-    # The same for Age of Empires II (app/src/host/mcp/aoe.ts): read from the
-    # recording the game writes on the player's own machine.
+    # The same for Age of Empires II (the controller's aoe tools): read from
+    # the recording the game writes on the player's own machine.
     fleet.services.connectors.AgeOfEmpires = {
       url = door "/mcp/aoe";
       authType = "bearer_token";
@@ -93,7 +91,8 @@ in
       exposeRemotely = true;
     };
 
-    fleet.dashboard.litellm.envFiles = [ tokenFile ];
+    # The app no longer reads this token (6.9.5): only the gateway and the
+    # controller do.
     virtualisation.oci-containers.containers.litellm.environmentFiles = [ tokenFile ];
 
     systemd.services.daedalus-mcp-token = {

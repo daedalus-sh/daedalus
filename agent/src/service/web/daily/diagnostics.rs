@@ -151,15 +151,9 @@ pub(in crate::service::web) enum Input {
     Summary { hours: u64, reset: String },
 }
 #[derive(Clone)]
-enum Comparison {
-    Claimed(String, Input),
-    Daily(u64),
-}
-#[derive(Clone)]
 pub(in crate::service::web) struct Pending {
-    comparison: Option<Comparison>,
-    /// The store-proved token's own confirmation (mcp/gate.rs), in place
-    /// of asking Node, once the store holds the tokens (wave 6.9.4).
+    /// The store-proved token's own confirmation (mcp/gate.rs): an /mcp
+    /// call's; None for a phone route, which Node confirms.
     own: Option<Recheck>,
     nonce: String,
     confirm: Request<Full<Bytes>>,
@@ -177,11 +171,12 @@ pub(in crate::service::web) fn attach(
     search: Option<PathBuf>,
     errors: Option<PathBuf>,
 ) -> Result<Option<Pending>> {
+    // A phone route's: /mcp never reaches Node (6.9.5), so only `own`
+    // makes an /mcp pending.
     let path = req.uri().path();
-    let mcp = path == "/mcp" && req.method() == hyper::Method::POST;
     let phone = req.method() == hyper::Method::GET;
-    let search = search.filter(|_| mcp || phone && path == SEARCH);
-    let errors = errors.filter(|_| mcp || phone && path == ERRORS);
+    let search = search.filter(|_| phone && path == SEARCH);
+    let errors = errors.filter(|_| phone && path == ERRORS);
     let flags = match (search.is_some(), errors.is_some()) {
         (true, true) => "se",
         (true, false) => "s",
@@ -215,7 +210,6 @@ pub(in crate::service::web) fn attach(
     req.headers_mut()
         .insert(CHALLENGE, format!("{flags}-{nonce}").parse()?);
     Ok(Some(Pending {
-        comparison: None,
         own: None,
         nonce,
         confirm,
@@ -247,7 +241,6 @@ pub(in crate::service::web) fn own(
         .uri("/mcp")
         .body(Full::new(Bytes::new()))?;
     Ok(Some(Pending {
-        comparison: None,
         own: Some(recheck),
         nonce: fresh(),
         confirm,
@@ -257,16 +250,17 @@ pub(in crate::service::web) fn own(
     }))
 }
 
-impl Pending {
-    /// Unlike direct tools, the legacy report reads its own summary. It
-    /// never delegates a search or grants an actor. Require a fresh token
-    /// confirmation before and after this read, as for a native report.
-    pub(in crate::service::web) fn daily(mut self, hours: u64) -> Self {
-        self.search = None;
-        self.comparison = Some(Comparison::Daily(hours));
-        self
-    }
+/// A recheck answering `principals` in turn, then None (a revoked token).
+#[cfg(test)]
+pub(in crate::service::web) fn answering(principals: Vec<Option<String>>) -> Recheck {
+    let left = std::sync::Arc::new(std::sync::Mutex::new(principals.into_iter()));
+    std::sync::Arc::new(move || {
+        let next = left.lock().ok().and_then(|mut l| l.next()).flatten();
+        Box::pin(async move { next })
+    })
+}
 
+impl Pending {
     fn authorize(&self, value: &header::HeaderValue) -> Result<Grant> {
         ensure!(value.len() <= 4096, "oversized grant");
         let g: Grant = serde_json::from_slice(&B64.decode(value.as_bytes())?)?;
@@ -360,18 +354,6 @@ async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) ->
     Ok(())
 }
 
-/// The principal now: the store-proved token's own, or Node's answer.
-async fn confirmed(
-    own: Option<&Recheck>,
-    path: PathBuf,
-    request: Request<Full<Bytes>>,
-) -> Result<String> {
-    match own {
-        Some(recheck) => recheck().await.context("diagnostic authorization changed"),
-        None => principal(path, request).await,
-    }
-}
-
 async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<String> {
     let nonce = fresh();
     request.headers_mut().insert(CONFIRM, nonce.parse()?);
@@ -403,19 +385,17 @@ async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<S
     Ok(actor.to_owned())
 }
 
-// Scoped to the authorized MCP handler or one comparison task. No
-// credential reaches a query socket. Reconfirm the subject and scope on
+// Scoped to the authorized MCP handler. No credential reaches a query
+// socket. Reconfirm the subject and scope on
 // both sides of the read, including for each batch item.
 tokio::task_local! {
-    pub(in crate::service::web) static MCP: Option<(Pending, PathBuf)>;
+    pub(in crate::service::web) static MCP: Option<Pending>;
 }
 
 pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'static str> {
     const DENIED: &str = "Diagnostic authorization unavailable.";
-    let (mut pending, legacy) = MCP.try_with(Clone::clone).ok().flatten().ok_or(DENIED)?;
-    if pending.confirm.uri().path() != "/mcp" {
-        return Err(DENIED);
-    }
+    let mut pending = MCP.try_with(Clone::clone).ok().flatten().ok_or(DENIED)?;
+    let own = pending.own.clone().ok_or(DENIED)?;
     let path = match input {
         Input::Search { .. } => pending.search.as_deref(),
         Input::Summary { .. } => pending.errors.as_deref(),
@@ -424,32 +404,15 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
     if path == Path::new("disabled") {
         return Err("Logging is disabled on this controller.");
     }
-    let actor = timeout(
-        Duration::from_secs(3),
-        confirmed(
-            pending.own.as_ref(),
-            legacy.clone(),
-            pending.confirm.clone(),
-        ),
-    )
-    .await
-    .ok()
-    .and_then(Result::ok)
-    .ok_or(DENIED)?;
-    match pending.comparison.take() {
-        Some(Comparison::Claimed(expected, allowed)) if actor != expected || input != allowed => {
-            return Err(DENIED)
-        }
-        Some(Comparison::Daily(expected)) if !matches!(&input, Input::Summary { hours, .. } if *hours == expected) => {
-            return Err(DENIED)
-        }
-        _ => {}
-    }
+    let actor = timeout(Duration::from_secs(3), own())
+        .await
+        .ok()
+        .flatten()
+        .ok_or(DENIED)?;
     let value = pending.read(input).await;
-    let own = pending.own.clone();
     timeout(Duration::from_secs(3), async move {
         ensure!(
-            confirmed(own.as_ref(), legacy, pending.confirm).await? == actor,
+            own().await.context("diagnostic authorization changed")? == actor,
             "diagnostic authorization changed"
         );
         Ok::<(), anyhow::Error>(())
@@ -461,53 +424,12 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
     value.ok_or("Loki logs unavailable. The result is unknown.")
 }
 
-fn placeholder(mcp: bool, bytes: &[u8]) -> Result<Option<Value>> {
+fn placeholder(bytes: &[u8]) -> Result<()> {
     let body: Value = serde_json::from_slice(bytes)?;
     let empty = json!({"notice":NOTICE,"content":null});
-    if !mcp {
-        ensure!(body == empty, "unexpected phone response");
-        return Ok(None);
-    }
-    let id = body.get("id").context("missing id")?;
-    ensure!(id.is_string() || id.is_number(), "invalid id");
-    let items = body
-        .pointer("/result/content")
-        .and_then(Value::as_array)
-        .context("missing content")?;
-    ensure!(
-        body["jsonrpc"] == "2.0"
-            && body.get("error").is_none()
-            && body["result"].get("isError").is_none()
-            && items.len() == 1
-            && items[0]["type"] == "text"
-            && serde_json::from_str::<Value>(
-                items[0]["text"].as_str().context("missing placeholder")?
-            )? == empty,
-        "unexpected MCP response"
-    );
-    Ok(Some(id.clone()))
+    ensure!(body == empty, "unexpected phone response");
+    Ok(())
 }
-/// A legacy refusal without a claim cannot license a second read. Bind
-/// a comparison to the exact actor and arguments granted for this request.
-/// Only return the scope once composition (including its recheck) succeeded.
-pub(in crate::service::web) async fn compose_compare(
-    pending: Option<Pending>,
-    response: Response<Body>,
-    legacy: PathBuf,
-) -> Result<(Response<Body>, Option<(Pending, PathBuf)>)> {
-    let scope = match (pending.as_ref(), response.headers().get(GRANT)) {
-        (Some(p), Some(header)) => {
-            let grant = p.authorize(header)?;
-            let mut copy = p.clone();
-            copy.comparison = Some(Comparison::Claimed(grant.actor, grant.input));
-            Some((copy, legacy.clone()))
-        }
-        _ => None,
-    };
-    let response = compose(pending, response, legacy).await?;
-    Ok((response, scope))
-}
-
 pub(in crate::service::web) async fn compose(
     pending: Option<Pending>,
     mut response: Response<Body>,
@@ -531,7 +453,7 @@ pub(in crate::service::web) async fn compose(
         bounded_bytes(response.into_body(), 16384),
     )
     .await??;
-    let id = placeholder(pending.confirm.uri().path() == "/mcp", &bytes)?;
+    placeholder(&bytes)?;
     let path = match grant.input {
         Input::Search { .. } => pending.search.as_deref(),
         Input::Summary { .. } => pending.errors.as_deref(),
@@ -552,26 +474,12 @@ pub(in crate::service::web) async fn compose(
     } else {
         "Loki logs unavailable. The result is unknown."
     };
-    let (status, body) = match id {
-        Some(id) => {
-            let result = match data {
-                Some(v) => {
-                    json!({"content":[{"type":"text","text":serde_json::to_string_pretty(&v)?}]})
-                }
-                None => json!({"isError":true,"content":[{"type":"text","text":unavailable}]}),
-            };
-            (
-                StatusCode::OK,
-                json!({"jsonrpc":"2.0","id":id,"result":result}),
-            )
-        }
-        None => match data {
-            Some(v) => (StatusCode::OK, v),
-            None => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                json!({"error":{"code":"unavailable","message":unavailable}}),
-            ),
-        },
+    let (status, body) = match data {
+        Some(v) => (StatusCode::OK, v),
+        None => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({"error":{"code":"unavailable","message":unavailable}}),
+        ),
     };
     Ok(Response::builder()
         .status(status)

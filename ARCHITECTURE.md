@@ -297,7 +297,7 @@ flowchart TB
   subgraph edge["server only — the doors"]
     Srv["src/server/**  createServerFn via fn.ts<br/>readFn, adminFn, publicFn<br/>registry, builds, settings, site, modules, updates, ..."]
     Api["src/routes/api.*.ts<br/>/api/healthz, /api/github/webhook, /api/agent/enroll<br/>and the image servers (icons, shots)"]
-    Mcp["src/routes/mcp.ts → src/host/mcp/**<br/>/mcp — Streamable HTTP, read and write tools, the docs resources<br/>a scoped token, not a session"]
+    Mcp["the controller: agent/src/service/web/mcp/**<br/>/mcp, /mcp/league, /mcp/aoe — read and write tools, the docs resources<br/>a scoped token, not a session"]
   end
 
   subgraph core["src/core/ — server-only decisions"]
@@ -385,15 +385,16 @@ directly.
 
 ## The MCP server
 
-The third door, beside the pages and the `api.*` routes: `POST /mcp`, Streamable
-HTTP, served by the app itself, so an agent acts through the control plane
-rather than around it.
+The third door, beside the pages and the `api.*` routes: `POST /mcp` (and the
+game servers at `/mcp/league` and `/mcp/aoe`), Streamable HTTP, answered by the
+controller's web front (`agent/src/service/web/mcp/`) since wave 6.9.5 — the
+app no longer serves it — so an agent acts through the control plane rather
+than around it.
 
-**It is an adapter, not a second implementation.** Every read tool calls the
-loader the corresponding page calls; every write tool calls the same
-`host/apply-flow.ts`, `host/update-flow.ts`, `core/builds/actions.ts`,
-`lib/apps/deploy.ts` or `host/providers/lifecycle.ts` the
-button calls. So an MCP call can do nothing the UI cannot, and an MCP answer
+**It is an adapter, not a second implementation.** Every read tool answers
+with the read the corresponding page makes; every write tool goes through the
+same operation and root verb the button does (`site/dispatch.json` names the
+owner of each; every `mcp.*` row is `rust`). So an MCP call can do nothing the UI cannot, and an MCP answer
 cannot disagree with the page that mirrors it. The tools (`app/src/lib/mcp.ts` is the whole catalogue):
 
 | | |
@@ -404,18 +405,19 @@ cannot disagree with the page that mirrors it. The tools (`app/src/lib/mcp.ts` i
 `apply.preview` is the diff an Apply would carry, computed by the very function
 `runApply` computes it with, and committing nothing. `apply.discard` is the Apply bar's Discard: the site draft dropped, each app's registry edit undone, nothing rebuilt. Two resources —
 `ARCHITECTURE.md` (this file) and `BUILDS.md` — are served so an agent can read
-the design before acting.
+the design before acting (the controller reads them from the store path in
+`DAEDALUS_MCP_DOCS`).
 
 **Authentication is a scoped token, and nothing else.** `/mcp` is in daedalus's
 `authBypassRule`, so the request never sees Pocket ID: an agent cannot complete
 a passkey redirect. Instead the request
 carries `Authorization: Bearer dmcp_…`, which is hashed and matched against a
-stored SHA-256 digest in constant time **before any work** — no body parse, no
-tool registration, no database read beyond the one indexed lookup. Fail-closed
+SHA-256 digest in the controller's store (the `mcp_tokens` family, held there
+since wave 6.9.4) **before any work** — no body parse and no tool dispatch. Fail-closed
 in every direction: absent, unknown, malformed and revoked tokens all answer the
 same 401, and with no token minted the endpoint refuses everything rather than
 becoming open. The token value exists once, at mint, in Settings › Developer;
-the database never holds it.
+the store never holds it.
 
 **Two scopes.** `read` reaches the eleven loaders; `write` reaches those plus
 the five mutations. Every tool is registered for both, so a read token can still
@@ -423,12 +425,10 @@ the five mutations. Every tool is registered for both, so a read token can still
 than hiding inside "unknown tool".
 
 **Authorization is the token, deliberately and narrowly.** An MCP request has no
-session at all, so `assertAdmin()` — which asks "is this session in
-`admins`" — would refuse every tool call. The answer is
-not a bypass flag on the human gate but one named function beside it,
-`core/authz.ts assertMachineActor`, which takes a proof of what the token said
-and returns the actor to record. There are exactly as many machine-authorised
-call sites as there are references to that symbol.
+session at all, so the human gate would refuse every tool call. The answer is
+not a bypass flag on that gate: the controller's MCP gate
+(`agent/src/service/web/mcp/gate.rs`) proves the token and hands the actor it
+names to the one write path, which records it.
 
 **What a write is recorded as** is the token's LABEL, namespaced: a build queued
 through `/mcp` says `mcp:claude-code`, never "unknown operator". Naming the
@@ -616,15 +616,6 @@ erDiagram
     timestamptz updated_at
   }
 
-  mcp_tokens {
-    uuid id PK
-    text label "becomes the actor of every write the token makes"
-    text scope "read or write"
-    text token_hash UK "SHA-256 — the value itself is never stored"
-    timestamptz created_at
-    timestamptz last_used_at
-    timestamptz revoked_at "revoked rather than deleted, so old records keep their label"
-  }
 ```
 
 Two of these carry load-bearing constraints rather than just data. A **partial
@@ -650,7 +641,7 @@ codes once expired.
 |---|---|---|
 | Internet → engine | GitHub webhooks only, over the tunnel, on one hostname and one path | HMAC over the raw body, verified before anything is believed; a body cap enforced while streaming; the delivery id inserted before any work |
 | Operator → engine | Every page and action | The app's own sign-in (`core/session.ts`): an Auth.js session over one OIDC provider, set on Settings › Sign-in and given only to `admins`, bar the self-authenticating paths in the rows below; the app answers nothing without traefik's proxy proof (`X-Proxy-Proof`, a per-app secret it compares in constant time — the container shares bridges, so being dialled proves nothing): one request gate refuses everything else bar those same self-authenticating paths and a GET carrying the reader token, a machine-minted secret the headless browser holds, which reads with no identity; the engine trusts the identity headers only beside that proof, or a break-glass local login, dormant unless site.json turns it on; mutations are `adminFn`, which requires the `admins` group |
-| Agent → engine | The MCP tools at `/mcp`, on the LAN or through the host's LLM gateway behind a sign-in | A scoped bearer token, matched against a stored SHA-256 digest in constant time before any work; fail-closed with none minted; write tools additionally pass `assertMachineActor` and are recorded under the token's label |
+| Agent → engine | The MCP tools at `/mcp`, on the LAN or through the host's LLM gateway behind a sign-in | A scoped bearer token, matched by the controller against a SHA-256 digest in its store before any work; fail-closed with none minted; writes are recorded under the token's label |
 | Machine → controller → engine | Each machine's one link to the controller — the agent on the box, TCP 7788 on the LAN — and the controller's unix socket in the app's container | TLS 1.3 with each side pinning the other's ed25519 key (the machine's pin from its install line or a later `pair`, which only an administrator can run — a Mac's from its log-in, whose last step runs as root behind the administrator prompt — the tray runs it elevated behind the OS's own prompt, and the agent's local socket has no pairing method, so a local non-admin cannot hand a machine's service to a controller of their own; nothing is trusted on first use, and a machine without a pin stays unpaired and dials nobody); an unknown key waits `pending` at the controller with nothing pushed to it until an admin approves it, which creates its `nodes` row and hands the controller the whole desired set. An approved machine may ask for its own keep-awake, Claude Remote Control and santree OFF (`policy_request`: absolute values, at most ten a minute) — never santree on, which the controller refuses and the app refuses again; santree on is an admin's, on Settings › Machines, through a consent dialog that shows the machine and its full key, the app re-checking the key shown, the row's approval and the session host. The app writes only the keys asked for and sends the set again: the machine changes nothing itself. The socket serves only the uids the controller lists, and takes fixed verbs with a node id |
 | Machine → session host | santree's protocol v1 — terminals, argv exec, file writes — from santree on a machine through the agent's local santree socket, piped by the agent over its own TLS connection to the box's session host, TCP 7789 on the LAN and the system VPN | **santree.sock: the installing user's processes (any of them) → node key → root on the box**: an admitted node key is a login as the operator, who has NOPASSWD sudo. The socket serves root and the user who installed the agent (recorded from `sudo` at install), never whoever holds the console; the agent pins the host's key, which the controller hands it from the host's status file. TLS 1.3 with each side pinning the other's ed25519 key; the host admits only the keys in the allow-list file the controller writes in its own directory (approved nodes whose policy turns santree on; missing or untrustworthy = nobody), re-read every second, and a node that leaves it loses its connections and the PTYs it opened. Revocation rides the controller: a revoke or santree turned off while the controller is down, or while it refuses the app's set, reaches the host with the next set it takes. Confining working directories and writes to the projects root catches client bugs; it is not a boundary |
 | Machine → engine (a Mac's log-in) | `POST /api/agent/enroll`, the one path of the app a machine's service calls, outside the sign-in, on the LAN | A single-use code with a short life, minted by an admin's Confirm on the gated enroll page (a consent page showing the machine and its full key, its one-time form token bound to that admin and that key), bound to the PKCE challenge the agent sent there and redeemed only with its verifier (S256), which never leaves the agent's service. The answer — the machine's wg-easy client config, the controller's pin and in-tunnel address — goes to that service alone; the loopback callback in between carries only the code |

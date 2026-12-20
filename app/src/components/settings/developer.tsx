@@ -1,6 +1,6 @@
 import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
-import type { McpTokenRow } from '../../host/mcp/tokens'
+import type { McpTokenRow } from '../../lib/mcp'
 import { Chip } from '../viz'
 import { Dispatch } from './dispatch'
 import { McpTokens } from './mcp-tokens'

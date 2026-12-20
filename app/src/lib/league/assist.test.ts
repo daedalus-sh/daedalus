@@ -6,7 +6,7 @@ import { damageKind, findItem, mix, openPaths, parseCatalogue, quote, remaining 
 import { objectives, RULES, structure } from './objectives'
 import { type GameSummary, type LiveEvent, liveSummary } from './summary'
 
-// The sums the League MCP server answers with (host/mcp/league.ts).
+// The sums the League MCP tools answer with (the controller's since 6.9.5).
 
 const sample: unknown = JSON.parse(
   readFileSync(new URL('./riot-live-sample.json', import.meta.url), 'utf8'),

@@ -1,7 +1,8 @@
-// What the Age of Empires MCP answers with (host/mcp/aoe.ts): the analysis
+// What the Age of Empires MCP answered with when the app served it (the
+// controller does since 6.9.5, agent/src/service/web/mcp/): the analysis
 // (analysis.ts) turned into the few things a reader beside the player needs,
 // in words and small numbers. Pure: the game, its operations and the names
-// come from the caller (core/aoe/assist.ts).
+// come from the caller.
 //
 // Every figure says what it is. "queued" is clicks (a unit queued may have
 // been cancelled), "placed" is a building's spot clicked; "created",

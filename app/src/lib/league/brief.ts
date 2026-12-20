@@ -4,8 +4,9 @@ import type { LiveEvent, LivePlayer, LiveSummary } from './summary'
 
 // One live game as a reader with seconds to spare wants it: the state that
 // matters, the sums already done, the events in words, and only what moved
-// since the reader last looked. Pure — core/league/assist.ts gathers what it
-// needs and the MCP server (host/mcp/league.ts) hands it out.
+// since the reader last looked. Pure. The League MCP tools are the
+// controller's since 6.9.5 (agent/src/service/web/mcp/); this is the shape
+// they were recorded against, and core/league/track.ts reads its `Change`.
 //
 // Everything here is on the player's own screen or scoreboard. Nothing is
 // inferred about what the game hides: no enemy cooldowns, no enemy gold
