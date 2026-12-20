@@ -791,7 +791,7 @@ held), holding the lock itself while it installs.
 keeps the newest signed release (`update_ready` in the status document,
 "ready" on the Machines page), and installs a release only when the box
 applies it: the machine's policy carries `agent_pin`, a version
-(`0.40.0`), set from Settings › Machines, per machine or for all. Absent,
+(`0.40.1`), set from Settings › Machines, per machine or for all. Absent,
 nothing is installed. Equal to the running version, the agent holds there.
 Newer, it installs exactly that release (the kept one when it is the same,
 else that one tag from GitHub), signed, published and on probation like
@@ -804,7 +804,8 @@ machine's word is the last. A moved apply asks for a check at once, and
 `update --apply` on the command line installs the release the box last
 applied (with no policy kept yet, the newest). Agents at 0.39.x read the
 key as a pin (they also install the newest when it is absent, and an
-older pin), so 0.40.0 is the last release installed that way; the way
+older pin), so 0.40.1 is the last release installed that way (0.40.0 was
+never published); the way
 back is probation's rollback, not an older pin.
 
 ## Versions

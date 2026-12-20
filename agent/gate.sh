@@ -73,7 +73,7 @@ touch "$AGENT_TARGET_DIR"
 echo "--- target $AGENT_TARGET_DIR"
 set +e
 podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
-  -v "$here/../app":/w/app:ro \
+  -v "$here/../app":/w/app:ro -v "$here/../example-host":/w/example-host:ro \
   -v /tmp/agent-cargo:/tmp/agent-cargo -v "$AGENT_TARGET_DIR":/tmp/agent-target \
   -v /tmp/agent-apt:/var/cache/apt/archives \
   -v "$gen":/gen -e DAEDALUS_TS_DIR=/gen \
