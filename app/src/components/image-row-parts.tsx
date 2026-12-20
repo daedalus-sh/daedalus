@@ -100,8 +100,9 @@ export function NotesPanel({ notes, hasNotes }: { notes: Notes | null; hasNotes:
 }
 
 /**
- * A `local` pin's notes (lib/dashboard/local-pins.ts): the configuration's
- * own commits to the pin's file since its version line was last set.
+ * A `local` pin's notes (the controller's, agent web/feeds/local.rs): the
+ * configuration's own commits to the pin's file since its version line was
+ * last set.
  */
 function LocalChangelog({ build }: { build: CommitGap }) {
   const n = build.behind.length

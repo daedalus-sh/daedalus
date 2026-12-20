@@ -123,11 +123,40 @@ in
         "database.postgres.version"
         "network.outbound.gluetun.loki"
         "ai.gateway.searxng.loki"
+        "database.postgres.mcp"
+        "communications.matrix.feeds"
+        "communications.proton.feeds"
+        "network.wireguard.feeds"
+        "network.outbound.feeds"
+        "network.intercept.feeds"
+        "network.dns.feeds"
+        "media.ryot.feeds"
+        "media.indexer.feeds"
+        "media.cleanup.feeds"
+        "media.wanted.feeds"
+        "media.downloaders.feeds"
+        "home.finance.feeds"
+        "home.signin.feeds"
+        "health.nutrition.feeds"
+        "health.training.feeds"
+        "health.pantry.feeds"
+        "ai.gateway.feeds"
+        "ai.hermes-agent.feeds"
+        "system.claude.feeds"
+        "system.shotter.feeds"
+        "system.t3code.feeds"
+        "ai.providers.feeds"
+        "api.claude.feeds"
+        "gaming.minecraft.profiles"
+        "network.wireguard.resolved"
+        "monitoring.jobs.version"
+        "monitoring.alerts.mcp"
+        "monitoring.probes.version"
+        "monitoring.logs.alloy"
       ] (_: "rust")
       # Compared inputs and the two status-file reports, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
-        "database.postgres.mcp" = "both";
         "network.proxy.routes" = "both";
         "network.outbound.exits" = "both";
         "network.intercept.state" = "both";
@@ -135,30 +164,6 @@ in
         "health.pantry.grocy" = "both";
         "home.tools.stirling" = "both";
         "media.downloaders.metube" = "both";
-        "communications.matrix.feeds" = "both";
-        "communications.proton.feeds" = "both";
-        "network.wireguard.feeds" = "both";
-        "network.outbound.feeds" = "both";
-        "network.intercept.feeds" = "both";
-        "network.dns.feeds" = "both";
-        "media.ryot.feeds" = "both";
-        "media.indexer.feeds" = "both";
-        "media.cleanup.feeds" = "both";
-        "media.wanted.feeds" = "both";
-        "media.downloaders.feeds" = "both";
-        "home.finance.feeds" = "both";
-        "home.signin.feeds" = "both";
-        "health.nutrition.feeds" = "both";
-        "health.training.feeds" = "both";
-        "health.pantry.feeds" = "both";
-        "ai.gateway.feeds" = "both";
-        "ai.hermes-agent.feeds" = "both";
-        "system.claude.feeds" = "both";
-        "system.shotter.feeds" = "both";
-        "system.t3code.feeds" = "both";
-        "ai.providers.feeds" = "both";
-        "api.claude.feeds" = "both";
-        "gaming.minecraft.profiles" = "both";
         "media.wanted.bazarr" = "both";
         "media.downloaders.nzbget" = "both";
         "media.downloaders.shelfmark" = "both";
@@ -197,14 +202,9 @@ in
         "network.general.router" = "both";
         "network.dhcp.counters" = "both";
         "network.dhcp.devices" = "both";
-        "network.wireguard.resolved" = "both";
         "network.dns.served" = "both";
-        "monitoring.jobs.version" = "both";
-        "monitoring.alerts.mcp" = "both";
         "monitoring.jobs.checks" = "both";
         "monitoring.alerts.grafana" = "both";
-        "monitoring.probes.version" = "both";
-        "monitoring.logs.alloy" = "both";
         "monitoring.logs.build.loki" = "both";
         "monitoring.metrics.version" = "both";
         "communications.bridge_report" = "both";

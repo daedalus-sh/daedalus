@@ -1,4 +1,3 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type Accessory, accessoryOf, isAccessoryId } from '../../../lib/agent/accessory'
 import type { DeviceAccessory } from '../../../lib/agent/light'
@@ -22,7 +21,6 @@ import type {
   UpdatesStatus,
 } from '../../../lib/api-v1'
 import type { AppleOsReleases } from '../../../lib/dashboard/ios-releases'
-import serviceFeeds from '../../../lib/feeds.json'
 import type { NodeRow } from '../../../lib/repo/nodes'
 import type { Report, Roster, StatusDocument, Summary, Telemetry } from '../../controller/generated'
 
@@ -427,16 +425,6 @@ export async function machineDetail(
 const TRANSCRIPTS = 10
 const AGENT_ID = /^[0-9a-f]{8}$/
 
-async function claudeGap(installed: string | null): Promise<ClaudeMachine['update']> {
-  // The controller fills it (`api.claude.feeds`, agent daily/views.rs).
-  if (controllerInput('api.claude.feeds')) return null
-  const { versionGap } = await import('../../../lib/dashboard/github')
-  const g = await versionGap(serviceFeeds['claude-code'].repo, installed).catch(() => null)
-  return g === null || g.latest === null
-    ? null
-    : { installed: g.installed, latest: g.latest, behind: g.behind.length }
-}
-
 function rosterParts(
   roster: Roster | null,
 ): Pick<ClaudeMachine, 'agents' | 'transcripts' | 'actions'> {
@@ -517,7 +505,8 @@ export async function claude(ctx: Ctx): Promise<Claude> {
       id: BOX,
       name: head.hostname,
       server: serverOf(r, read.state ?? 'unknown', read.detail),
-      update: await claudeGap(r?.server.version ?? r?.cli_version ?? null),
+      // The controller fills it (`api.claude.feeds`, agent daily/views.rs).
+      update: null,
       sessions: sessionsOf(r),
       ...rosterParts(roster.roster),
       note: roster.missing,
@@ -538,7 +527,8 @@ export async function claude(ctx: Ctx): Promise<Claude> {
         d.status?.claude?.state ?? 'no-report',
         d.reportError ?? d.error ?? d.status?.claude?.detail ?? null,
       ),
-      update: await claudeGap(d.report?.server.version ?? d.report?.cli_version ?? null),
+      // The controller fills it (`api.claude.feeds`, agent daily/views.rs).
+      update: null,
       sessions: sessionsOf(d.report),
       ...rosterParts(d.roster),
       note: d.rosterMissing ?? d.error,

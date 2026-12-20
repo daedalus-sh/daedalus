@@ -1,7 +1,7 @@
 import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { clientHost, idpClients, type PocketClient } from '../../../core/identity/pocket-id'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
 import { DAYS, type TraefikRouter } from './shared'
 
@@ -155,7 +155,8 @@ async function loadTraefik(
     dashboardUrl,
     version: version3,
     codename: version?.Codename ?? null,
-    gap: own ? EMPTY_GAP : await versionGap('traefik/traefik', version3),
+    // The release gap is the controller's (`network.proxy.traefik`): empty here.
+    gap: EMPTY_GAP,
     upSeconds:
       version?.startDate === undefined ? null : (Date.now() - Date.parse(version.startDate)) / 1000,
     counts: {

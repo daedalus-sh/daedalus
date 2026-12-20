@@ -3,7 +3,6 @@ import type { Ctx } from '../../../core/ctx'
 import { loadProwlarr } from './indexer'
 import { loadArr } from './wanted'
 
-vi.mock('../../../lib/dashboard/github', () => ({ versionGap: async () => ({}) }))
 vi.mock('../../../lib/dashboard/images', () => ({ imageVersion: async () => null }))
 
 afterEach(() => {

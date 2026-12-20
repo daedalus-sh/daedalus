@@ -1,9 +1,8 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
-import { ARR_TAG } from './shared'
 import type { ArrData } from './wanted'
 
 /* ── Prowlarr ─────────────────────────────────────────────────────────── */
@@ -58,9 +57,9 @@ export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
 
   return {
     version,
-    // The release gap is the controller's feed reader's at `rust`
+    // The release gap is the controller's feed reader's
     // (`media.indexer.feeds`, lib/dashboard/feed-gap.ts).
-    gap: await feedGap('media.indexer.feeds', 'Prowlarr/Prowlarr', version, { tag: ARR_TAG }),
+    gap: pendingGap(version),
     health: (health ?? [])
       .filter((h) => h.type === 'warning' || h.type === 'error')
       .map((h) => ({

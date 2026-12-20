@@ -1,7 +1,5 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
-import { imageVersion } from '../../../lib/dashboard/images'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 
 /* ── Garage ───────────────────────────────────────────────────────────── */
 
@@ -61,10 +59,6 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts'>): Promise<GarageData> {
   // The buckets, totals and liveness are the controller's to fill
   // (`database.garage.metrics`), and so are the version and its release gap
   // (`database.garage.version`, from `garage_build_info`).
-  const consoleRunning = await consoleImage()
-  const consoleGap = controllerInput('database.garage.console')
-    ? EMPTY_GAP
-    : await versionGap('Noooste/garage-ui', consoleRunning.version)
   return {
     metricsState: 'pending',
     buckets: [],
@@ -84,13 +78,8 @@ export async function loadGarage(ctx: Pick<Ctx, 'hosts'>): Promise<GarageData> {
     gap: EMPTY_GAP,
     s3Url: ctx.hosts.base('s3'),
     consoleUrl: ctx.hosts.base('garage'),
-    console: { version: consoleRunning.version, gap: consoleGap, up: null },
+    // The console's version and release gap are the controller's
+    // (`database.garage.console`): empty here, which its fill replaces.
+    console: { version: null, gap: EMPTY_GAP, up: null },
   }
-}
-
-/** garage-ui's running version, unless the controller reads it. */
-function consoleImage() {
-  return controllerInput('database.garage.console')
-    ? Promise.resolve({ version: null })
-    : imageVersion('garage-ui')
 }

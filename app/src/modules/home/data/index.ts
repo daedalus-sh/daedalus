@@ -5,7 +5,7 @@ import type { Ctx } from '../../../core/ctx'
 // the service itself says is wrong. The tab order and the rule on it are
 // ../manifest.ts's; Sign-in's loader is ./signin.ts.
 
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
 import { manifest } from '../manifest'
@@ -51,7 +51,8 @@ async function loadTools(ctx: Ctx): Promise<ToolsData> {
   const version = body?.version ?? null
   return {
     version,
-    gap: owned ? EMPTY_GAP : await versionGap('Stirling-Tools/Stirling-PDF', version),
+    // The release gap is the controller's (`home.tools.stirling`): empty here.
+    gap: EMPTY_GAP,
     status: body?.status ?? null,
   }
 }

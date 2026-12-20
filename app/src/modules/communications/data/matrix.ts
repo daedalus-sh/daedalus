@@ -12,9 +12,8 @@ import {
   optional,
   str,
 } from '../../../lib/contract/decode'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { releases } from '../releases'
 
 // Communications › the Matrix tab: the box's private homeserver and the
 // bridges it carries, as the stack's helper reports them.
@@ -162,20 +161,16 @@ export type MatrixData = {
   linkedin: { gap: VersionGap; resources: AppResources }
 }
 
-// The three release gaps are the controller's feed reader's at `rust`
-// (`communications.matrix.feeds`, lib/dashboard/feed-gap.ts).
-const FEEDS = 'communications.matrix.feeds'
-
 export async function loadMatrix(ctx: Ctx): Promise<MatrixData> {
   const report = await readMatrix(ctx)
   const reported = report.status?.homeserver.version ?? ''
   // The three containers' resources are the controller's to fill
   // (`communications.matrix.metrics`).
-  const [synapseGap, whatsappGap, linkedinGap] = await Promise.all([
-    feedGap(FEEDS, releases['matrix-synapse'].repo, reported === '' ? null : reported),
-    feedGap(FEEDS, releases['mautrix-whatsapp'].repo, ctx.env('MAUTRIX_WHATSAPP_VERSION') ?? null),
-    feedGap(FEEDS, releases['mautrix-linkedin'].repo, ctx.env('MAUTRIX_LINKEDIN_VERSION') ?? null),
-  ])
+  // The three release gaps are the controller's feed reader's
+  // (`communications.matrix.feeds`, lib/dashboard/feed-gap.ts).
+  const synapseGap = pendingGap(reported === '' ? null : reported)
+  const whatsappGap = pendingGap(ctx.env('MAUTRIX_WHATSAPP_VERSION') ?? null)
+  const linkedinGap = pendingGap(ctx.env('MAUTRIX_LINKEDIN_VERSION') ?? null)
   return {
     metricsState: 'pending' as const,
     report,

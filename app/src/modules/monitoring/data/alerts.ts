@@ -1,10 +1,8 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
-import { imageTag } from '../../../lib/dashboard/images'
 import { type DeliveryRead, loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
 import { basicAuth, getJson } from '../../../lib/http'
-import { monitoringGap } from './gap'
 
 // The Alerts tab: Grafana's ruler (every rule here is Grafana-managed), where
 // a firing alert goes, and the mail relay read back out of Loki — the one
@@ -78,11 +76,8 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
   const byFolder = new Map<string, number>()
   for (const { folder } of flat) byFolder.set(folder, (byFolder.get(folder) ?? 0) + 1)
 
-  // sameMajor, because Grafana maintains several release lines at once and
-  // publishes them interleaved by date: 13.1.3, then 13.0.6, then 12.4.8. A box
-  // on 13.x compared against the flat list is told it is behind a 12.x patch,
-  // which is not an upgrade in any sense.
-  const gap = owned ? EMPTY_GAP : await monitoringGap('grafana', health?.version ?? null)
+  // The release gap is the controller's (`monitoring.alerts.grafana`): empty here.
+  const gap = EMPTY_GAP
 
   return {
     gap,
@@ -111,16 +106,8 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
     delivery: { contactPoints: contacts?.length ?? null, mail: true },
     ...(delegated ? { logState: 'pending' as const } : {}),
     mail,
-    mcp: await mcpServer(),
+    // The MCP server's pin and gap are the controller's (`monitoring.alerts.mcp`):
+    // null here, which its fill replaces.
+    mcp: null,
   }
-}
-
-/**
- * The read-only MCP server's pin, or null on a host that runs none (and while
- * the controller fills it: `monitoring.alerts.mcp`).
- */
-async function mcpServer(): Promise<AlertsData['mcp']> {
-  if (controllerInput('monitoring.alerts.mcp')) return null
-  const version = await imageTag('mcp-grafana')
-  return version === null ? null : { version, gap: await monitoringGap('mcp-grafana', version) }
 }

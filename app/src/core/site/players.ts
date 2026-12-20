@@ -1,4 +1,3 @@
-import { swrCache } from '../../lib/cache'
 import { getJsonResult } from '../../lib/http'
 import type { RosterPlayer } from '../../lib/module-switch'
 import type { Ctx } from '../ctx'
@@ -153,80 +152,4 @@ export async function setPlayerOp(
     desired.map((p) => (p.uuid === uuid ? { ...p, op } : p)),
   )
   return { ok: true }
-}
-
-// ── what the vendor says about an account ─────────────────────────────────
-//
-// For the page, never for the document: the name Mojang has for the uuid
-// now (a rename shows as one, and the server admits on the uuid regardless),
-// the skin's arm model, whether a cape is worn, and the face. Cached for
-// hours — skins and names move rarely, and Mojang's session server rations
-// profile reads per address.
-
-export type Profile = {
-  /** Mojang's current name for the uuid; null when it could not be asked. */
-  name: string | null
-  model: 'slim' | 'classic' | null
-  cape: boolean
-  /** The face as a data: URL, so the browser asks no third party for it. */
-  head: string | null
-}
-
-const profiles = swrCache({ ttlMs: 6 * 60 * 60_000, retryMs: 5 * 60_000 })
-
-export function profileOf(uuid: string): Promise<Profile | null> {
-  return profiles.get(`mc:${uuid}`, () => loadProfile(uuid))
-}
-
-async function loadProfile(uuid: string): Promise<Profile | null> {
-  const bare = uuid.replaceAll('-', '')
-  const [session, head] = await Promise.all([
-    getJsonResult<{ name?: string; properties?: { name?: string; value?: string }[] }>(
-      `https://sessionserver.mojang.com/session/minecraft/profile/${bare}`,
-    ),
-    faceOf(uuid),
-  ])
-  if (!session.ok && head === null) return null
-  let model: Profile['model'] = null
-  let cape = false
-  const textures = session.ok
-    ? session.value.properties?.find((p) => p.name === 'textures')?.value
-    : undefined
-  if (textures !== undefined) {
-    try {
-      const t = JSON.parse(Buffer.from(textures, 'base64').toString('utf8')) as {
-        textures?: { SKIN?: { metadata?: { model?: string } }; CAPE?: unknown }
-      }
-      model =
-        t.textures?.SKIN === undefined
-          ? null
-          : t.textures.SKIN.metadata?.model === 'slim'
-            ? 'slim'
-            : 'classic'
-      cape = t.textures?.CAPE !== undefined
-    } catch {
-      // A textures blob that does not parse costs the model and the cape, not the row.
-    }
-  }
-  return {
-    name: session.ok && typeof session.value.name === 'string' ? session.value.name : null,
-    model,
-    cape,
-    head,
-  }
-}
-
-/** The face at 32 px, from crafthead (which renders it from Mojang's skin), or null. */
-async function faceOf(uuid: string): Promise<string | null> {
-  try {
-    const res = await fetch(`https://crafthead.net/avatar/${uuid.replaceAll('-', '')}/32`, {
-      signal: AbortSignal.timeout(4_000),
-    })
-    const type = res.headers.get('content-type') ?? ''
-    if (!res.ok || !type.startsWith('image/png')) return null
-    const bytes = Buffer.from(await res.arrayBuffer())
-    return bytes.length > 64_000 ? null : `data:image/png;base64,${bytes.toString('base64')}`
-  } catch {
-    return null
-  }
 }

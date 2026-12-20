@@ -4,7 +4,7 @@ import { imagePins } from '../../../host/contract/domains/images'
 import { type MonitoredJob, monitoredJobsList } from '../../../host/contract/domains/jobs'
 import { declaredSsoClients } from '../../../host/contract/domains/sso'
 import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts } from '../../../lib/dashboard/host-facts'
 import {
@@ -14,7 +14,6 @@ import {
   type RunningVersion,
 } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
-import { releases } from '../releases'
 import { type LitellmData, loadLitellm } from './litellm'
 
 // The Hermes Agent tab: one agent container, read from every side the box
@@ -105,14 +104,9 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     publishedUrl(ctx),
   ])
 
-  // The image tag is the calendar one (`v2026.9.24`); the newest release is
-  // tagged `v0.21.6` and carries no calendar part, so ordering is by the engine
-  // number in the release names (`byName`, see GapOptions).
-  // The release gap is the controller's feed reader's at `rust`
+  // The release gap is the controller's feed reader's
   // (`ai.hermes-agent.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = await feedGap('ai.hermes-agent.feeds', 'NousResearch/hermes-agent', running.version, {
-    ...releases['hermes-agent']?.opts,
-  })
+  const gap = pendingGap(running.version)
 
   const pin = pins[ID]
   const mine = registry.filter((j: MonitoredJob) => j.unit.startsWith(ID))

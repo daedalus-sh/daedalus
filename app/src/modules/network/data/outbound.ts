@@ -2,7 +2,7 @@ import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
 import { controlOrigin } from '../../../lib/contract/vpn-egress'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
+import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import {
   type CommitGap,
   EMPTY_COMMITS,
@@ -10,7 +10,6 @@ import {
   type VersionGap,
 } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
-import { releases } from '../releases'
 
 /** One declared tunnel (fleet.vpnEgress), as the publishing export carries it. */
 type VpnEgress = PublishingFacts['vpnEgress'][number]
@@ -102,8 +101,8 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     // log, serves none on /metrics, and has no endpoint that would say. So
     // this lists what EXISTS and the panel says it cannot tell you which of it
     // is running — which is the true statement, and still tells you a release
-    // came out.
-    feedGap(FEEDS, releases['gluetun-exporter'].repo, null, releases['gluetun-exporter'].opts),
+    // came out. The controller's feed reader fills it (`network.outbound.feeds`).
+    pendingGap(null),
   ])
 
   return {
@@ -118,10 +117,6 @@ export async function loadOutbound(ctx: Ctx): Promise<OutboundData> {
     ...controllerFills({ metricsState: 'pending' }),
   }
 }
-
-// The exporter's release gap is the controller's feed reader's at `rust`
-// (`network.outbound.feeds`, lib/dashboard/feed-gap.ts).
-const FEEDS = 'network.outbound.feeds'
 
 // The controller fills each tunnel's state, uptime and daily history, and its
 // tenants' liveness (`network.outbound.metrics`), joined on `metricsJob`.

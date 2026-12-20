@@ -31,7 +31,6 @@ stub('/w/app/src/lib/http.ts', {
   },
 })
 stub('/w/app/src/host/env.ts', { env: { get: () => 'http://prometheus.invalid' } })
-stub('/w/app/src/lib/dashboard/postgres.ts', { async postgresGap() { return 'gap' } })
 stub('/w/app/src/lib/dashboard/github.ts', { EMPTY_GAP: 'empty', async versionGap() { return 'gap' } })
 stub('/w/app/src/lib/dashboard/images.ts', {
   async imageTag() { return null },

@@ -1,10 +1,10 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts, type JobRun } from '../../../lib/dashboard/host-facts'
 import type { RunningVersion } from '../../../lib/dashboard/images'
 import { getJson } from '../../../lib/http'
-import { ownedGap, ownedImage } from './gap'
+import { UNREAD } from './gap'
 
 // The Jobs tab: healthchecks' roster joined to the monitoredJobs registry and
 // the host's timer table. The fetches are loadJobs; the join and the ranking
@@ -77,9 +77,12 @@ type RegisteredJob = { unit: string; email: boolean; slug: string | null }
 
 export async function loadJobs(ctx: Ctx): Promise<JobsData> {
   const { monitoredJobsList } = await import('../../../host/contract/domains/jobs')
-  const running = await ownedImage('monitoring.jobs.version', 'healthchecks')
+  // healthchecks' pin and its release gap are the controller's
+  // (`monitoring.jobs.version`, ./gap.ts).
+  const running = UNREAD
+  const gap = EMPTY_GAP
 
-  const [body, registry, gap, facts] = await Promise.all([
+  const [body, registry, facts] = await Promise.all([
     // While the controller fills `monitoring.jobs.checks` (its services
     // reader, with healthchecks' key), the roster is not read here: what a
     // failed read gives, which the controller's fill replaces.
@@ -89,10 +92,6 @@ export async function loadJobs(ctx: Ctx): Promise<JobsData> {
           headers: { 'X-Api-Key': ctx.secret('HEALTHCHECKS_API_KEY') },
         }),
     monitoredJobsList(),
-    // healthchecks numbers its releases with two segments — `v4.2`, `v4.1.1`
-    // — so the default three-segment pattern matches none of them and would
-    // report a project with 60 published releases as having none at all.
-    ownedGap('monitoring.jobs.version', 'healthchecks', running.version),
     hostFacts(),
   ])
 

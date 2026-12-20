@@ -2,20 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManualPin } from '../../host/contract/domains/images'
 import type { ImageFreshness } from './images'
 
-// The pins that are not a container's own image (fleet.manualPins), as rows
-// and as notes — and which of them carry the Update button.
+// The pins that are not a container's own image (fleet.manualPins), as rows,
+// and which of them carry the Update button. Their notes are the controller's
+// (`updates.changelog`, agent web/feeds).
 //
 // What would go wrong quietly: a commit pin rendered with a registry verdict it
-// never had, a commit shown as forty characters, a base image's row asking
-// GitHub about the CONTAINER it builds instead of the project it names — and a
-// manual id that shares a name with a container reading the container's notes.
-// The GitHub readers are mocked so each case can say exactly which repo, which
-// version and which branch were asked about.
+// never had, a commit shown as forty characters, a row promising notes it has
+// no source for.
 
 const h = vi.hoisted(() => ({
   manual: {} as Record<string, ManualPin>,
   freshness: {} as Record<string, ImageFreshness>,
-  asked: [] as unknown[],
 }))
 
 vi.mock('../../host/contract/domains/images', () => ({
@@ -43,33 +40,7 @@ vi.mock('./image-repos', () => ({
         : { repo, branch },
 }))
 
-vi.mock('./local-pins', () => ({
-  localNotes: async (container: string) => {
-    h.asked.push({ kind: 'local', container })
-    return { container, gap: null, build: null, repo: null }
-  },
-}))
-
-vi.mock('./postgres', () => ({
-  postgresGap: async (installed: string | null) => {
-    h.asked.push({ kind: 'postgres', installed })
-    return { installed, latest: null, behind: [], releases: [], note: null }
-  },
-}))
-
-vi.mock('./github', () => ({
-  EMPTY_GAP: { installed: null, latest: null, behind: [], releases: [], note: null },
-  versionGap: async (repo: string, installed: string | null) => {
-    h.asked.push({ kind: 'releases', repo, installed })
-    return { installed, latest: null, behind: [], releases: [], note: null }
-  },
-  commitsSince: async (repo: string, sha: string | null, branch: string) => {
-    h.asked.push({ kind: 'commits', repo, sha, branch })
-    return { running: sha, builtOn: null, behind: [], note: null }
-  },
-}))
-
-const { loadUpdateNotes, manualRows } = await import('./update-rows')
+const { manualRows } = await import('./update-rows')
 
 const pin = (over: Partial<ManualPin> = {}): ManualPin => ({
   image: 'docker.io/library/node:24-slim',
@@ -113,18 +84,15 @@ const COMMIT = 'b553f84a32f580b4303297df5567f25912b59d93'
 beforeEach(() => {
   h.manual = {}
   h.freshness = {}
-  h.asked = []
 })
 
 describe('manualRows', () => {
   it('never compares an internal package version to the image publisher’s releases', async () => {
     h.manual = { edge: pin({ upstream: null, containers: ['edge'], version: '0.1.0' }) }
     expect((await manualRows())[0]?.hasNotes).toBe(false)
-    expect(await loadUpdateNotes('edge')).toMatchObject({ repo: null, gap: null })
-    expect(h.asked).toEqual([])
   })
 
-  it('a local pin has notes, the configuration’s own history, and asks no one else', async () => {
+  it('a local pin has notes, the configuration’s own history', async () => {
     const at = { repo: 'config', path: 'modules/m/m.nix' } as const
     h.manual = {
       mine: pin({
@@ -138,8 +106,6 @@ describe('manualRows', () => {
     }
     const rows = await manualRows()
     expect(rows.find((r) => r.container === 'mine')?.hasNotes).toBe(true)
-    await loadUpdateNotes('mine')
-    expect(h.asked).toEqual([{ kind: 'local', container: 'mine' }])
     // Only the configuration's file is read: an engine pin is never local.
     expect(rows.find((r) => r.container === 'engine')?.hasNotes).toBe(false)
   })
@@ -237,68 +203,5 @@ describe('manualRows', () => {
     const [r] = await manualRows()
     expect(r).toMatchObject({ parts: { cli: '0.39.0', mise: '2026.8.16' }, note: 'as a set' })
     expect(r?.hasNotes).toBe(false)
-  })
-})
-
-describe('loadUpdateNotes for a manual pin', () => {
-  it('reads the releases of its upstream at its own version', async () => {
-    h.manual = { railpack: pin({ upstream: 'example/railpack', version: '0.39.0' }) }
-    const n = await loadUpdateNotes('railpack')
-    expect(h.asked).toEqual([{ kind: 'releases', repo: 'example/railpack', installed: '0.39.0' }])
-    expect(n.repo).toBe('example/railpack')
-    expect(n.build).toBeNull()
-  })
-
-  it('reads an image-tag version as the release number it starts with', async () => {
-    h.manual = {
-      'python-base': pin({ upstream: 'python/cpython', version: '3.14.11-slim' }),
-      pgvector: pin({ upstream: 'pgvector/pgvector', version: 'v0.8.7' }),
-      odd: pin({ upstream: 'example/odd', version: 'latest' }),
-    }
-    await loadUpdateNotes('python-base')
-    await loadUpdateNotes('pgvector')
-    await loadUpdateNotes('odd')
-    expect(h.asked).toEqual([
-      { kind: 'releases', repo: 'python/cpython', installed: '3.14.11' },
-      { kind: 'releases', repo: 'pgvector/pgvector', installed: '0.8.7' },
-      { kind: 'releases', repo: 'example/odd', installed: 'latest' },
-    ])
-  })
-
-  it('an upstream registered as postgres reads the PostgreSQL gap of its number', async () => {
-    h.manual = { 'pg-pgvector': pin({ upstream: 'postgres/postgres', version: '19.0-alpine' }) }
-    const n = await loadUpdateNotes('pg-pgvector')
-    expect(h.asked).toEqual([{ kind: 'postgres', installed: '19.0' }])
-    expect(n.repo).toBe('postgres/postgres')
-    expect(n.build).toBeNull()
-  })
-
-  it('a branch pin compares its FULL commit on that branch', async () => {
-    h.manual = {
-      'vector-store': pin({ version: COMMIT, upstream: 'example/connector', branch: 'main' }),
-    }
-    const n = await loadUpdateNotes('vector-store')
-    expect(h.asked).toEqual([
-      { kind: 'commits', repo: 'example/connector', sha: COMMIT, branch: 'main' },
-    ])
-    expect(n.gap).toBeNull()
-  })
-
-  it("without an upstream it borrows the first container's source, at the pin's version", async () => {
-    h.manual = {
-      'pg-pgvector': pin({ upstream: null, version: '18.4-alpine', containers: ['pg'] }),
-    }
-    await loadUpdateNotes('pg-pgvector')
-    expect(h.asked).toEqual([
-      { kind: 'releases', repo: 'example/postgres-notes', installed: '18.4-alpine' },
-    ])
-  })
-
-  it('a name that is not a manual pin is read as a container', async () => {
-    await loadUpdateNotes('pg')
-    // The container's own running version, not any pin's.
-    expect(h.asked).toEqual([
-      { kind: 'releases', repo: 'example/postgres-notes', installed: '9.9.9' },
-    ])
   })
 })

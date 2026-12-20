@@ -362,8 +362,10 @@
           assert reader.environmentFiles == [ ];
           assert feeds.fleet.networkRuns.daedalus-feeds.attachments == [ ];
           assert builtins.elem "daedalus-feeds" feeds.fleet.logStacks.daedalus;
-          assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-feeds);
-          assert !(builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_FEED_SOCKET=") env);
+          # The tabs' release feeds are the controller's alone behind the private
+          # UI (6.2.4, rust-inputs.json): the feed reader joins without monitoring.
+          assert unmonitored.virtualisation.oci-containers.containers ? daedalus-feeds;
+          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" env;
           assert !unmonitored.fleet.modules.monitoring.enable;
           # The whole table, one variable, as the controller parses it.
           assert

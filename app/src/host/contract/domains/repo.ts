@@ -93,7 +93,7 @@ export type EngineLock = {
  * version line, and the commits to the file since, newest first (at most
  * 101). `unaskable`: the path or the version is not a plain one; `unread`: git
  * did not answer; `no-since`: no commit sets the version line. The rule is
- * in lib/dashboard/local-pins.ts.
+ * in the controller's agent/src/service/web/feeds/local.rs.
  */
 export type LocalPinFacts = {
   path: string

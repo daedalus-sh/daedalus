@@ -1,3 +1,4 @@
+import type { NixosRelease } from '../core/settings/types'
 import {
   arrayOf,
   asValidator,
@@ -8,6 +9,7 @@ import {
   withMessage,
 } from '../lib/contract/decode'
 import { containerNameField, imageTargetField } from '../lib/contract/fields'
+import type { UpdateNotes } from '../lib/dashboard/update-rows'
 import { adminFn, readFn } from './fn'
 
 const queueForm = withMessage(
@@ -33,11 +35,9 @@ const queueForm = withMessage(
 // What a container name is lives in lib/contract/fields.ts.
 
 /**
- * The notes for one container, on demand.
- *
- * Separate from the table's own loader on purpose — see the note in
- * modules/system/data/updates.ts about not spending the GitHub
- * budget on containers nobody expanded.
+ * The notes for one container, on demand. The controller answers it
+ * (`updates.changelog`, agent web/feeds), before the app is asked; the
+ * validator and the reply type stay, as the door it authorizes.
  */
 export const fetchUpdateNotes = readFn
   .validator(
@@ -45,9 +45,8 @@ export const fetchUpdateNotes = readFn
       withMessage(obj({ container: containerNameField('container') }), 'expected a container'),
     ),
   )
-  .handler(async ({ data }) => {
-    const { loadUpdateNotes } = await import('../modules/system/data/updates')
-    return loadUpdateNotes(data.container)
+  .handler(async (): Promise<UpdateNotes> => {
+    throw new Error('update notes are read by the controller only')
   })
 
 export const fetchImageUpdateStatus = readFn.handler(async ({ context }) => {
@@ -127,18 +126,11 @@ export const requestEngineUpdateFn = adminFn.handler(async ({ context }) => {
 })
 
 /**
- * Where the NixOS release stands — the live half of the NixOS card.
- *
- * On demand rather than in the tab's loader, for the loader's own reason
- * (modules/system/data/updates.ts, "it costs no network"): this asks
- * endoflife.date and GitHub, cached hourly in core/settings/nixos, and the
- * card's facts render from the export before the answer lands.
+ * Where the NixOS release stands — the live half of the NixOS card. The
+ * controller answers it (`updates.nixos_release`, agent edge feed/live/nixos.rs).
  */
-export const fetchNixosRelease = readFn.handler(async () => {
-  const { nixosRelease } = await import('../core/settings/nixos')
-  const { siteIdentity } = await import('../host/contract/domains/site')
-  const site = await siteIdentity()
-  return nixosRelease(site.data.nixos)
+export const fetchNixosRelease = readFn.handler(async (): Promise<NixosRelease> => {
+  throw new Error('the NixOS release is read by the controller only')
 })
 
 /** Put a pin on the queue the Updates tab and the MCP tools share. */

@@ -17,9 +17,8 @@
 
 import { controllerInput } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../dashboard/github'
-import { imageVersion, type RunningVersion } from '../dashboard/images'
-import serviceFeeds from '../feeds.json'
+import { EMPTY_GAP, type VersionGap } from '../dashboard/github'
+import type { RunningVersion } from '../dashboard/images'
 
 // One shared Verdaccio cache scan takes about six seconds when cold.
 // A short retry restarts the HTTP request while the same scan is running.
@@ -105,7 +104,6 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
 export async function loadPackages(ctx: Reads): Promise<PackagesData> {
   const base = ctx.hosts.base
   const ownStats = controllerInput('registry.packages.stats')
-  const ownVersion = controllerInput('registry.packages.version')
   const [npm, release] = await Promise.all([
     // Served by the cached-packages plugin (nix/modules/verdaccio/assets):
     // verdaccio's own /-/v1/search saturates at that endpoint's 250-result cap
@@ -119,19 +117,13 @@ export async function loadPackages(ctx: Reads): Promise<PackagesData> {
           cachedWithTarball?: number
           multiVersion?: number
         }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
-    // The image is built here (mkLocalImage), so the running version is the
-    // tag nix pinned rather than anything the container reports.
-    // The pin and its gap are the controller's when it names them: then the
-    // unknown version a failed read gives.
-    ownVersion
-      ? Promise.resolve({
-          running: { version: null, source: 'unknown' as const, revision: null },
-          gap: EMPTY_GAP,
-        })
-      : imageVersion('verdaccio').then(async (running) => ({
-          running,
-          gap: await versionGap(serviceFeeds['verdaccio'].repo, running.version),
-        })),
+    // The pin and its release gap are the controller's
+    // (`registry.packages.version`): the unknown version a failed read gives,
+    // which its fill replaces.
+    {
+      running: { version: null, source: 'unknown' as const, revision: null },
+      gap: EMPTY_GAP,
+    },
   ])
 
   return {

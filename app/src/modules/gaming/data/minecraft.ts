@@ -1,11 +1,9 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { ImageUpdateStatus } from '../../../host/image-update'
 import type { VersionUpdateStatus } from '../../../host/version-update'
-import type { Commit, CommitGap } from '../../../lib/dashboard/github'
+import type { CommitGap } from '../../../lib/dashboard/github'
 import type { UpdateRow } from '../../../lib/dashboard/update-rows'
-import { getJson } from '../../../lib/http'
-import { loadMinecraftUpdate, type MinecraftUpdate } from './minecraft-update'
+import { type MinecraftUpdate, NO_UPDATE } from './minecraft-update'
 import { wanHost } from './shared'
 
 // The Minecraft tab: the Paper server — live from the server-list ping, what a
@@ -98,39 +96,29 @@ export type MinecraftData = {
 /** The containers this tab answers for, image-wise. */
 const MINECRAFT_CONTAINERS = ['minecraft', 'minecraft-monitor'] as const
 
-const PAPER_API = 'https://fill.papermc.io/v3/projects/paper'
-const PAPER_REPO = 'https://github.com/PaperMC/Paper/commit'
 const MC_PORT = 25565
 
 export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   const version = ctx.env('MINECRAFT_VERSION') ?? null
   const build = ctx.env('MINECRAFT_PAPER_BUILD') ?? null
   // The controller reads Mojang's and Paper's feeds (`gaming.minecraft.feeds`):
-  // leave them as a failed read gives them.
-  const own = controllerInput('gaming.minecraft.feeds')
-
+  // the newest release, Paper's builds and the update are left as a failed
+  // read gives them, which its fill replaces.
   const { readVersionUpdateStatus } = await import('../../../host/version-update')
   const { readImageUpdateStatus } = await import('../../../host/image-update')
   const { updateRows } = await import('../../../lib/dashboard/update-rows')
   // mc-monitor's figures (health, players, ping, the reported version, the
   // day's player count) and the log's joins and leaves are the controller's to
   // fill (`gaming.minecraft.metrics`, `gaming.activity.loki`).
-  const [latestVersion, builds, roster, versionStatus, images, imageStatus] = await Promise.all([
-    own ? null : latestRelease(),
-    own ? unreachedBuilds(version, build) : paperBuilds(version, build),
+  const latestVersion = null
+  const builds = unreachedBuilds(version, build)
+  const update = NO_UPDATE
+  const [roster, versionStatus, images, imageStatus] = await Promise.all([
     minecraftRoster(ctx),
     readVersionUpdateStatus(ctx),
     updateRows(MINECRAFT_CONTAINERS),
     readImageUpdateStatus(ctx),
   ])
-  // After the rest: it needs Mojang's newest release, which the batch above read.
-  // With no pin it reads nothing and answers no update.
-  const update = await loadMinecraftUpdate(
-    ctx,
-    own ? { version: null, build: null } : { version, build },
-    latestVersion,
-  )
-
   return {
     logState: 'pending' as const,
     metricsState: 'pending' as const,
@@ -166,7 +154,7 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
  * document, which is always readable.
  */
 async function minecraftRoster(ctx: Ctx): Promise<MinecraftData['roster']> {
-  const { profileOf, roster } = await import('../../../core/site/players')
+  const { roster } = await import('../../../core/site/players')
   const { committed, desired } = await roster(ctx, 'minecraft')
 
   const was = new Map(committed.map((p) => [p.uuid, p]))
@@ -182,101 +170,34 @@ async function minecraftRoster(ctx: Ctx): Promise<MinecraftData['roster']> {
       .map((p) => ({ p, state: 'removing' as const, opPending: false })),
   ]
 
-  // The profiles are the controller's feed reader's at `rust`
-  // (`gaming.minecraft.profiles`): every row as a null profile leaves it.
-  const profiles = controllerInput('gaming.minecraft.profiles')
-    ? rows.map(() => null)
-    : await Promise.all(rows.map((r) => profileOf(r.p.uuid)))
+  // The profiles (name now, skin, cape, head) are the controller's feed
+  // reader's (`gaming.minecraft.profiles`): every row is left as a null
+  // profile leaves it, which its fill replaces.
   return rows
-    .map(({ p, state, opPending }, i) => {
-      const prof = profiles[i] ?? null
-      const now = prof?.name ?? null
-      return {
-        name: p.name,
-        uuid: p.uuid,
-        op: p.op,
-        state,
-        opPending,
-        renamed: now !== null && now !== p.name ? now : null,
-        model: prof?.model ?? null,
-        cape: prof?.cape ?? false,
-        head: prof?.head ?? null,
-        // The last join is the controller's to fill, from the log.
-        lastSeen: null,
-      }
-    })
+    .map(({ p, state, opPending }) => ({
+      name: p.name,
+      uuid: p.uuid,
+      op: p.op,
+      state,
+      opPending,
+      renamed: null,
+      model: null,
+      cape: false,
+      head: null,
+      // The last join is the controller's to fill, from the log.
+      lastSeen: null,
+    }))
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
 }
 
-/** Mojang's own idea of current. One field, from the launcher's manifest. */
-async function latestRelease(): Promise<string | null> {
-  const body = await getJson<{ latest?: { release?: string } }>(
-    'https://launchermeta.mojang.com/mc/game/version_manifest_v2.json',
-  )
-  return body?.latest?.release ?? null
-}
-
 /**
- * Paper builds published after the one pinned, flattened to their commits.
- *
- * Shaped as a CommitGap so it renders through the same Changelog panel the
- * branch-tracking images use, which is the honest comparison: Paper cuts a
- * build per handful of commits, so "three builds behind" means nothing on its
- * own and the commit subjects mean everything.
- *
- * Ordered oldest-first to match what that panel expects.
+ * What the tab leaves for Paper's builds since the pin: the controller's feed
+ * reader fills them (`gaming.minecraft.feeds`). Shaped as a CommitGap so it
+ * renders through the same Changelog panel the branch-tracking images use.
  */
-/** What `paperBuilds` answers when Paper's build API does not. */
 function unreachedBuilds(version: string | null, build: string | null): CommitGap {
   const empty: CommitGap = { running: build, builtOn: null, behind: [], note: null }
   return version === null || build === null
     ? empty
     : { ...empty, note: 'Could not reach the PaperMC build API.' }
-}
-
-async function paperBuilds(version: string | null, build: string | null): Promise<CommitGap> {
-  const empty: CommitGap = { running: build, builtOn: null, behind: [], note: null }
-  if (version === null || build === null) return empty
-
-  const list = await getJson<
-    {
-      id: number
-      time: string
-      channel: string
-      commits?: { sha: string; time: string; message: string }[]
-    }[]
-  >(`${PAPER_API}/versions/${encodeURIComponent(version)}/builds`)
-
-  if (list === null) {
-    return { ...empty, note: 'Could not reach the PaperMC build API.' }
-  }
-
-  const pinned = Number(build)
-  const running = list.find((b) => b.id === pinned)
-
-  const behind: Commit[] = list
-    // STABLE only: experimental builds are not what this server is pinned to
-    // follow, and listing them would count a gap that does not exist.
-    .filter((b) => b.id > pinned && b.channel === 'STABLE')
-    .sort((a, b) => a.id - b.id)
-    .flatMap((b) =>
-      (b.commits ?? []).map((c) => ({
-        sha: c.sha.slice(0, 7),
-        date: c.time.slice(0, 10),
-        // Paper commit messages are a subject line and then a body explaining
-        // it; the subject is the part that fits on a row.
-        subject: c.message.split('\n')[0] ?? '',
-        url: `${PAPER_REPO}/${c.sha}`,
-      })),
-    )
-
-  return {
-    running: build,
-    builtOn: running?.time.slice(0, 10) ?? null,
-    behind,
-    note:
-      running === undefined
-        ? 'The pinned build is not in Paper’s list for this version — it may have aged out.'
-        : null,
-  }
 }

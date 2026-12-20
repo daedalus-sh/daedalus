@@ -1,6 +1,5 @@
 import type { Ctx } from '../core/ctx'
 import { queueItem, readQueue, sameBatch, settleBatch } from '../core/update-queue'
-import type { ReleaseNote } from '../lib/dashboard/github'
 import {
   ADHOC_CONTAINER,
   errorLogQl,
@@ -87,30 +86,10 @@ export async function pendingUpdates(ctx: Ctx) {
   }
 }
 
-const noteText = (r: ReleaseNote) => ({
-  version: r.version,
-  date: r.date,
-  url: r.url,
-  sections: r.sections,
-  truncated: r.truncated,
-})
-
 /** What changed between a pin's running version and the newest. */
-export async function changelog(container: string) {
-  const { loadUpdateNotes } = await import('../modules/system/data/updates')
-  const n = await loadUpdateNotes(container)
-  if (n.gap === null && n.build === null) {
-    return untrusted({ container, repo: null, note: 'No changelog source is known for this pin.' })
-  }
-  return untrusted({
-    container,
-    repo: n.repo,
-    installed: n.gap?.installed ?? null,
-    latest: n.gap?.latest ?? null,
-    releases: n.gap?.releases.map(noteText) ?? [],
-    commits: n.build?.behind ?? [],
-    note: n.gap?.note ?? n.build?.note ?? null,
-  })
+export async function changelog(_container: string): Promise<never> {
+  // The controller answers it (`phone.updates.changelog`, agent web/feeds).
+  throw new Error('update notes are read by the controller only')
 }
 
 /** How the updates that are running or last ran stand. */

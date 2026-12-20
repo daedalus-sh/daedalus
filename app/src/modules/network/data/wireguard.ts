@@ -1,11 +1,10 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
-import { feedGap } from '../../../lib/dashboard/feed-gap'
-import { EMPTY_GAP, type VersionGap, versionGap } from '../../../lib/dashboard/github'
+import { pendingGap } from '../../../lib/dashboard/feed-gap'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import serviceFeeds from '../../../lib/feeds.json'
-import { getJson, getJsonResult, type JsonResult } from '../../../lib/http'
+import { getJsonResult, type JsonResult } from '../../../lib/http'
 import { CF_TUNNEL_READ, type CfTunnel, cfReadError } from './shared'
 
 /**
@@ -225,10 +224,6 @@ async function cfTunnel(ctx: Ctx): Promise<CfTunnelRead> {
   )
 }
 
-// wg-easy's and ddclient's release gaps are the controller's feed reader's at
-// `rust` (`network.wireguard.feeds`, lib/dashboard/feed-gap.ts).
-const FEEDS = 'network.wireguard.feeds'
-
 // ── WireGuard: the way in ──────────────────────────────────────────────────
 
 /**
@@ -249,7 +244,8 @@ async function loadWireguard(): Promise<WireguardData> {
 
   return {
     version,
-    gap: await feedGap(FEEDS, 'wg-easy/wg-easy', version),
+    // The controller's feed reader fills it (`network.wireguard.feeds`).
+    gap: pendingGap(version),
     // The exporter's counts, peers and daily peak: the controller fills them.
     counts: { configured: null, enabled: null, connected: null },
     peers: [],
@@ -308,12 +304,8 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
 
   return {
     version,
-    // cloudflared tags releases by date — `2026.7.3` — so the default
-    // three-number pattern matches without help.
-    // At `rust` the controller reads the tunnel and fills its gap too.
-    gap: controllerInput('network.wireguard.tunnel')
-      ? EMPTY_GAP
-      : await versionGap('cloudflare/cloudflared', version),
+    // The controller fills the release gap (`network.wireguard.tunnel`).
+    gap: EMPTY_GAP,
     status: summary.status,
     connections: summary.connections,
     originIp: summary.originIp,
@@ -339,22 +331,6 @@ async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<Tunne
   }
 }
 
-// ── Coming in: the address itself ──────────────────────────────────────────
-
-/** Public DNS, asked over HTTPS so the LAN resolver cannot answer for it. */
-async function resolvePublic(name: string): Promise<{ ip: string | null; ttl: number | null }> {
-  if (name === '') return { ip: null, ttl: null }
-  // 1.1.1.1 directly, NOT this box's resolver: pi-hole short-circuits
-  // `*.<baseDomain>` to the LAN address so the LAN never leaves the house for its
-  // own services, which is right and would make this check answer itself.
-  const body = await getJson<{ Answer?: { type: number; data: string; TTL: number }[] }>(
-    `https://1.1.1.1/dns-query?name=${encodeURIComponent(name)}&type=A`,
-    { headers: { Accept: 'application/dns-json' } },
-  )
-  const a = (body?.Answer ?? []).find((r) => r.type === 1)
-  return { ip: a?.data ?? null, ttl: a?.TTL ?? null }
-}
-
 async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData> {
   const host = ctx.env('DDNS_HOST') ?? ''
   const version = ctx.env('DDCLIENT_VERSION') ?? null
@@ -364,13 +340,12 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
 
   // The log-derived half (lookup failures, the change history, the last run)
   // is the controller's to fill: `logState: 'pending'` marks it.
-  const [cf, resolved, gap] = await Promise.all([
-    cfP,
-    // The controller asks 1.1.1.1 through its feed reader once it owns the
-    // answer (`network.wireguard.resolved`).
-    controllerInput('network.wireguard.resolved') ? { ip: null, ttl: null } : resolvePublic(host),
-    feedGap(FEEDS, serviceFeeds['ddclient'].repo, version),
-  ])
+  const cf = await cfP
+  // The controller asks 1.1.1.1 through its feed reader and fills the
+  // answer (`network.wireguard.resolved`).
+  const resolved = { ip: null, ttl: null }
+  // The controller's feed reader fills it (`network.wireguard.feeds`).
+  const gap = pendingGap(version)
 
   const seconds = interval === undefined ? null : Number(interval)
 

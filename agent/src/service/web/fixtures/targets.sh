@@ -2,8 +2,8 @@
 # Writes targets.json: what Node's real `loadMetrics` (app/src/modules/
 # monitoring/data/metrics.ts) makes of each recorded `/api/v1/targets`
 # reply: the three fields it fills (targetsUp, targetsDown, down). The
-# replies are synthetic, no network; `getJson` and the release gap are
-# stubbed, every Prometheus read answers empty. The Rust parity test
+# replies are synthetic, no network; `getJson` is stubbed, every
+# Prometheus read answers empty. The Rust parity test
 # (daily/targets.rs) projects the same bodies through the reader and the
 # controller. Run after `app/node_modules` is installed (or name another
 # with NODE_MODULES, mounted as an overlay); commit the result with any
@@ -31,7 +31,6 @@ stub('/w/app/src/lib/http.ts', {
     return null
   },
 })
-stub('/w/app/src/modules/monitoring/data/gap.ts', { async monitoringGap() { return 'gap' } })
 const { loadMetrics } = require('/w/app/src/modules/monitoring/data/metrics.ts')
 const ctx = {
   prom: {

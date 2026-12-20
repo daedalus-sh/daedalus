@@ -4,7 +4,7 @@ import {
   manualPins,
   type PinnedIn,
 } from '../../host/contract/domains/images'
-import { type CommitGap, commitsSince, EMPTY_GAP, type VersionGap, versionGap } from './github'
+import type { CommitGap, VersionGap } from './github'
 import {
   curatedReleaseSource,
   type ReleaseSource,
@@ -12,8 +12,6 @@ import {
   upstreamSource,
 } from './image-repos'
 import { type ImageFreshness, imageFreshness, imageVersion, type RunningVersion } from './images'
-import { localNotes } from './local-pins'
-import { postgresGap } from './postgres'
 
 // One pin as an update decision: what runs, what the registry has, and — for
 // a container's digest pin — what the button would move it to.
@@ -31,9 +29,9 @@ import { postgresGap } from './postgres'
 //
 // Local reads only — the pins from the nix export, the verdicts from the daily
 // registry probe, the running versions from image labels. The changelogs are
-// NOT here: they load per row, on expand (`loadUpdateNotes`), because a
-// GitHub release list per pin on every page load would spend the hourly
-// budget in one visit.
+// NOT here: the controller reads them per row, on expand (`updates.changelog`),
+// because a GitHub release list per pin on every page load would spend the
+// hourly budget in one visit.
 
 /** What the registry and the flake, between them, say about one pin. */
 export type UpdateVerdict =
@@ -255,7 +253,8 @@ export async function manualRows(): Promise<ManualRow[]> {
 // ── the expanded row ──────────────────────────────────────────────────────
 
 /**
- * The notes for ONE row, fetched when it is opened.
+ * The notes for ONE row, fetched when it is opened. The controller reads
+ * them (`updates.changelog`, agent web/feeds); this is the shape it answers.
  *
  * Two shapes, exactly as the Changelog board takes them: a release gap for a
  * project that cuts releases, a commit gap for an image that tracks a branch.
@@ -275,68 +274,7 @@ export type UpdateNotes = {
   anonymous?: string
 }
 
-/** `container` is a container name or a manual pin's id; manual ids win. */
-/** A number kept by hand, whose notes are the configuration's own history (local-pins.ts). */
+/** A number kept by hand, whose notes are the configuration's own history. */
 function isLocal(pin: ManualPin): boolean {
   return pin.local && pin.pinnedIn.repo === 'config'
-}
-
-export async function loadUpdateNotes(container: string): Promise<UpdateNotes> {
-  const manual = (await manualPins())[container]
-  if (manual !== undefined) {
-    if (isLocal(manual)) return localNotes(container, manual)
-    const source = await manualSource(manual)
-    if (source === null) return { container, gap: null, build: null, repo: null }
-    // A pin's own branch compares its own commit; a borrowed source that
-    // tracks a branch compares the commit the container's image was built from.
-    const revision =
-      manual.upstream !== null
-        ? manual.version
-        : (await imageVersion(manual.containers[0] ?? container)).revision
-    // An upstream's release is compared as its number: a pin written as an
-    // image tag (`3.14.11-slim`) names the release `3.14.11`.
-    const version =
-      manual.upstream !== null && manual.branch === null
-        ? (/^v?(\d+(?:\.\d+)+)/.exec(manual.version)?.[1] ?? manual.version)
-        : manual.version
-    return notesFrom(container, source, version, revision)
-  }
-
-  const source = await releaseSourceFor(container)
-  if (source === null) return { container, gap: null, build: null, repo: null }
-  const { version, revision } = await imageVersion(container)
-  return notesFrom(container, source, version, revision)
-}
-
-async function notesFrom(
-  container: string,
-  source: ReleaseSource,
-  version: string | null,
-  revision: string | null,
-): Promise<UpdateNotes> {
-  if (source.branch !== undefined) {
-    return {
-      container,
-      gap: null,
-      build: await commitsSince(source.repo, revision, source.branch),
-      repo: source.repo,
-    }
-  }
-
-  if (source.kind === 'postgres') {
-    return { container, gap: await postgresGap(version), build: null, repo: source.repo }
-  }
-
-  return {
-    container,
-    gap:
-      version === null && source.opts?.notesWhenUnknown !== true
-        ? {
-            ...EMPTY_GAP,
-            note: 'this pin names a channel, so there is no version to compare against',
-          }
-        : await versionGap(source.repo, version, source.opts),
-    build: null,
-    repo: source.repo,
-  }
 }

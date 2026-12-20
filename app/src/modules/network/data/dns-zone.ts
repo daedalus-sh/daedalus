@@ -12,7 +12,7 @@ import {
 } from '../../../lib/dns-zone'
 import { getJson } from '../../../lib/http'
 import type { ZoneData } from './dns'
-import { rdap, unanswered } from './dns-registration'
+import { unanswered } from './dns-registration'
 import { lanIp, type TraefikRouter } from './shared'
 
 // Network › DNS, the zone: the base domain as Cloudflare holds it, sorted into
@@ -25,14 +25,14 @@ import { lanIp, type TraefikRouter } from './shared'
 const CF_API = 'https://api.cloudflare.com/client/v4'
 
 /** Every source the zone's reading is built from, fetched at once. */
-async function fetchZone(ctx: Ctx, domain: string) {
+async function fetchZone(ctx: Ctx) {
   const zoneId = ctx.env('CF_ZONE_ID') ?? ''
   const auth = { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } }
 
   const [registration, zone, recordsBody, lan, published, served, box] = await Promise.all([
-    // The controller reads the registry (`network.dns.registration`): leave
-    // it as an unanswered read gives it.
-    controllerInput('network.dns.registration') ? unanswered() : rdap(domain),
+    // The controller reads the registry (`network.dns.registration`): left
+    // as an unanswered read gives it.
+    unanswered(),
     // The controller's Cloudflare reader fills what each of the three reads
     // gives once it owns it (`network.dns.zone`, `.records`, `.dnssec`): an
     // owned read is left as a failed one.
@@ -72,10 +72,7 @@ async function fetchZone(ctx: Ctx, domain: string) {
 
 export async function loadZone(ctx: Ctx) {
   const domain = ctx.site.baseDomain
-  const { registration, zone, raw, dnssec, lan, published, served, box } = await fetchZone(
-    ctx,
-    domain,
-  )
+  const { registration, zone, raw, dnssec, lan, published, served, box } = await fetchZone(ctx)
 
   const records = (raw ?? []).map(toRecord(domain))
   const lanSet = new Set(lan.map((h) => h.host))

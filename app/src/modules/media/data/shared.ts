@@ -1,8 +1,5 @@
 /* ── shared ───────────────────────────────────────────────────────────── */
 
-/** Four-segment tags: the *arrs number their builds — see `cmp` in github.ts. */
-export const ARR_TAG = /^v?(\d+\.\d+\.\d+\.\d+)$/
-
 /** The window the Cleanup tab and Recyclarr's panel count log lines over. */
 export const CLEANUP_DAYS = 7
 

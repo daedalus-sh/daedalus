@@ -18,11 +18,10 @@ import {
 import { ENGINE_REPO } from '../../../lib/engine'
 import type { QueueItem } from '../../../lib/update-queue'
 
-export {
-  type ContainerRow,
-  loadUpdateNotes,
-  type ManualRow,
-  type UpdateRow,
+export type {
+  ContainerRow,
+  ManualRow,
+  UpdateRow,
 } from '../../../lib/dashboard/update-rows'
 
 // Every digest-pinned container on the box, and whether it is behind — then
@@ -44,7 +43,7 @@ export {
 // The changelogs are NOT here, deliberately. A GitHub release list per
 // container on every page load would spend the hourly budget in one visit to
 // answer a question about containers nobody asked about. They load per row,
-// on expand — see `loadUpdateNotes` (lib/dashboard/update-rows.ts).
+// on expand, from the controller (`updates.changelog`).
 
 export type UpdatesData = {
   rows: ContainerRow[]

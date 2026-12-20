@@ -30,8 +30,7 @@ import type { ControllerClient } from '../../host/controller/client'
 import type { Banner, Report, Roster, Settings } from '../../host/controller/generated'
 import { ControllerError } from '../../host/controller/wire'
 import { type ClaudeSession, withStats } from '../agent/roster'
-import serviceFeeds from '../feeds.json'
-import { feedGap } from './feed-gap'
+import { pendingGap } from './feed-gap'
 import type { VersionGap } from './github'
 
 /* ── the facts the page draws ──────────────────────────────────────────── */
@@ -211,10 +210,9 @@ export async function loadClaude(ctx: Pick<Ctx, 'controller'>): Promise<ClaudeDa
   // is a claim about a process that is not running.
   const installed = facts.remote.version ?? facts.cli.version
 
-  // No cache of its own: `versionGap` already holds one, for the rate limit.
-  // The release gap is the controller's feed reader's at `rust`
+  // The release gap is the controller's feed reader's
   // (`system.claude.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = await feedGap('system.claude.feeds', serviceFeeds['claude-code'].repo, installed)
+  const gap = pendingGap(installed)
 
   return {
     facts,

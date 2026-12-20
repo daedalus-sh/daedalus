@@ -1,5 +1,4 @@
-import serviceFeeds from '../feeds.json'
-import { feedGap } from './feed-gap'
+import { pendingGap } from './feed-gap'
 import type { VersionGap } from './github'
 // Shotter — the box's headless-browser lab (the configuration's
 // stacks/shotter), read only for System's Shotter tab. It is the eyes of the sessions the Claude tab shows: `shot` is how an
@@ -280,9 +279,9 @@ export type ShotterTab = { shotter: ShotterData; shotterGap: VersionGap }
 export async function loadShotterTab(): Promise<ShotterTab> {
   const [shotter, shotterGap] = await Promise.all([
     loadShotter(),
-    // The release gap is the controller's feed reader's at `rust`
+    // The release gap is the controller's feed reader's
     // (`system.shotter.feeds`, lib/dashboard/feed-gap.ts).
-    feedGap('system.shotter.feeds', serviceFeeds['playwright'].repo, playwrightInstalled()),
+    pendingGap(playwrightInstalled()),
   ])
   return { shotter, shotterGap }
 }

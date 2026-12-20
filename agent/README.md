@@ -999,11 +999,12 @@ an hourly allowance per provider that a quota reply pauses), caches as the
 app does (a day at most), and answers with the app's value
 (`edge/src/feed/live/`). The controller decodes that into the wire types
 and encodes it again. A reader that is down fails that read alone. Parity:
-`edge/src/feed/fixtures/feeds.sh` runs the app's own loaders over recorded
-replies; the reader's test and the controller's hold their bytes and
-requests to it. Two differences are deliberate: a container no feed
-module names gets no notes (the app falls back to the image's source
-label), and a reader's cached answer is not served past a day.
+`edge/src/feed/fixtures/feeds.json` holds what the app's own loaders
+answered over recorded replies, frozen since 6.2.4 removed them; the
+reader's test and the controller's hold their bytes and requests to it.
+Two differences are deliberate: a container no feed module names gets no
+notes (the app fell back to the image's source label), and a reader's
+cached answer is not served past a day.
 
 **Tab inputs at `both`.** The app computes the input as for `node` (the
 controller sends it no challenge for it) and its reply reaches the browser

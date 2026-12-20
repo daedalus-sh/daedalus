@@ -5,12 +5,10 @@
 // live/vendors.rs `parity`). Run by vendors.sh, one case per process so that
 // no case sees another's cache; never by hand.
 //
-// The code under test is the app's own: postgresGap, browserLatest,
-// loadMinecraftUpdate, rdap, and the unexported readers of the two game tabs
-// (minecraft.ts latestRelease and paperBuilds, factorio.ts fetchFeed, chain
-// and fetchChangelog), which vendors.sh exports from the copy and nothing
-// else. The Factorio projection below is loadFactorio's own glue, line for
-// line, without its Loki, Prometheus and site reads. Only the outside is
+// The code under test is the app's own: browserLatest, the installers, the
+// board, Apple and Lemonade's notes. PostgreSQL, Minecraft, Factorio, RDAP,
+// 1.1.1.1 and the Mojang profiles were recorded the same way until 6.2.4
+// removed their Node readers; their rows are frozen (RETIRED). Only the outside is
 // replaced: `fetch` answers from the replies recorded in fixtures/vendors
 // (real replies of 2026-12-17, trimmed to what the readers use; an
 // unrecorded URL is a network failure), and the clock is fixed.
@@ -446,9 +444,15 @@ const CASES: Case[] = [
 
 // ── one case ──────────────────────────────────────────────────────────────
 
+// The feeds whose Node readers went in 6.2.4: the controller alone reads them.
+// Their rows in vendors.json stay as recorded, and vendors.sh carries them
+// over; the cases above say how each was made.
+const RETIRED = new Set<Case['feed']>(['postgres', 'minecraft', 'factorio', 'registration', 'resolve', 'profiles'])
+
 const arg = process.argv[2]
 if (arg === '--list') {
-  process.stdout.write(`${CASES.map((_, i) => i).join('\n')}\n`)
+  const live = CASES.flatMap((c, i) => (RETIRED.has(c.feed) ? [] : [i]))
+  process.stdout.write(`${live.join('\n')}\n`)
   process.exit(0)
 }
 const c = CASES[Number(arg)]
@@ -509,51 +513,9 @@ let value: unknown
 let thrown: string | undefined
 try {
 switch (c.feed) {
-  case 'postgres': {
-    const { postgresGap } = await import('/tmp/app/src/lib/dashboard/postgres.ts')
-    value = await postgresGap(args.reported)
-    break
-  }
   case 'browsers': {
     const { browserLatest } = await import('/tmp/app/src/lib/dashboard/browser-releases.ts')
     value = await browserLatest(args.kinds, args.os, args.arch)
-    break
-  }
-  case 'minecraft': {
-    const mc = await import('/tmp/app/src/modules/gaming/data/minecraft.ts')
-    const { loadMinecraftUpdate } = await import('/tmp/app/src/modules/gaming/data/minecraft-update.ts')
-    const pinned = { version: args.version, build: args.build }
-    // loadMinecraft's order: the manifest and the builds, then the update.
-    const [latestVersion, builds] = await Promise.all([
-      mc.latestRelease(),
-      mc.paperBuilds(pinned.version, pinned.build),
-    ])
-    const update = await loadMinecraftUpdate({} as never, pinned, latestVersion)
-    value = { minecraft: { latestVersion }, builds, update }
-    break
-  }
-  case 'factorio': {
-    const fa = await import('/tmp/app/src/modules/gaming/data/factorio.ts')
-    const installed: string = args.installed
-    // loadFactorio, the feed half.
-    const { getJson } = await import('/tmp/app/src/lib/http.ts')
-    const [releases, graph, feed] = await Promise.all([
-      getJson<{ stable?: { headless?: string } }>('https://factorio.com/api/latest-releases'),
-      getJson<Record<string, { from?: string; to?: string }[]>>(
-        'https://updater.factorio.com/get-available-versions',
-      ),
-      fa.fetchFeed(),
-    ])
-    const stable = releases?.stable?.headless ?? null
-    const behind = fa.chain(graph?.['core-linux_headless64'] ?? [], installed, stable)
-    const wanted = behind.length > 0 ? behind : installed === null ? [] : [installed]
-    const changelog = await fa.fetchChangelog(wanted)
-    value = {
-      factorio: { stable, behind },
-      options: fa.factorioOptions(installed, stable),
-      news: feed,
-      changelog,
-    }
     break
   }
   case 'installer': {
@@ -582,24 +544,9 @@ switch (c.feed) {
     }
     break
   }
-  case 'registration': {
-    const { rdap } = await import('/tmp/app/src/modules/network/data/dns-registration.ts')
-    value = await rdap(args.domain)
-    break
-  }
   case 'lemonade': {
     const { lemonadeNotes } = await import('/tmp/app/src/host/providers/lemonade-release.ts')
     value = await lemonadeNotes(args.installed)
-    break
-  }
-  case 'resolve': {
-    const { resolvePublic } = await import('/tmp/app/src/modules/network/data/wireguard.ts')
-    value = await resolvePublic(args.name)
-    break
-  }
-  case 'profiles': {
-    const { profileOf } = await import('/tmp/app/src/core/site/players.ts')
-    value = { profiles: await Promise.all((args.uuids as string[]).map((u) => profileOf(u))) }
     break
   }
 }

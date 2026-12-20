@@ -520,11 +520,11 @@ pub(super) async fn nixos_release(ctx: &Context, value: Value) -> Reply {
 
 #[cfg(test)]
 mod tests {
-    //! Against Node, with the edge reader's fixture (`agent/edge/src/feed/
-    //! fixtures/feeds.sh` writes it): the request this side builds from the
-    //! export must be the one Node's own reads give, and the reply the
-    //! browser gets must be Node's, byte for byte, once the reader answered
-    //! Node's value.
+    //! Against Node, with the edge reader's frozen fixture (`agent/edge/src/
+    //! feed/fixtures/feeds.json`, recorded until 6.2.4 removed Node's readers):
+    //! the request this side builds from the export must be the one Node's
+    //! own reads gave, and the reply the browser gets must be Node's, byte
+    //! for byte, once the reader answered Node's value.
     use super::*;
     use crate::service::web::operations::{envelope, handler};
     use std::path::PathBuf;

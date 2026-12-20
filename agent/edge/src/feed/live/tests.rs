@@ -1,10 +1,11 @@
 //! The reader against Node, on the same recorded upstream replies.
 //!
-//! `fixtures/feeds.json` is written by `fixtures/feeds.sh`: for each case,
-//! the replies every upstream gave, the request the controller sends for it
-//! (built from the same local reads Node makes), and Node's value, as
-//! `JSON.stringify` wrote it. The reader must answer those bytes exactly,
-//! having asked the same URLs.
+//! `fixtures/feeds.json` was written by `fixtures/feeds.sh` (gone with Node's
+//! readers in 6.2.4: `git show f0a0ee2c:agent/edge/src/feed/fixtures/feeds.sh`
+//! and `feeds.mts`), and is frozen: for each case, the replies every upstream
+//! gave, the request the controller sends for it (built from the same local
+//! reads Node made), and Node's value, as `JSON.stringify` wrote it. The
+//! reader must answer those bytes exactly, having asked the same URLs.
 use super::*;
 use daedalus_queries::release::wire::{NixosQuery, NotesQuery};
 use serde::Deserialize;

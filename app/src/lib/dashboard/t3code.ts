@@ -25,8 +25,7 @@ import {
   optional,
   str,
 } from '../contract/decode'
-import serviceFeeds from '../feeds.json'
-import { feedGap } from './feed-gap'
+import { pendingGap } from './feed-gap'
 import type { VersionGap } from './github'
 
 export type T3ThreadState = 'running' | 'waiting' | 'idle'
@@ -376,16 +375,9 @@ export async function loadT3Code(ctx: Ctx): Promise<T3CodeData> {
   const installed = orNull(ctx.env('T3CODE_VERSION')) ?? orNull(reading.status?.installedVersion)
   // What the RUNNING server said it is, in preference to what nix installed:
   // the two differ from a rebuild until the server's next restart.
-  //
-  // The default tag pattern is anchored (vX.Y.Z), which is what keeps the
-  // project's nightly tags (vX.Y.Z-nightly.…) out of the release list.
-  // The release gap is the controller's feed reader's at `rust`
+  // The release gap is the controller's feed reader's
   // (`system.t3code.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = await feedGap(
-    'system.t3code.feeds',
-    serviceFeeds['t3code'].repo,
-    reading.status?.server?.version ?? installed,
-  )
+  const gap = pendingGap(reading.status?.server?.version ?? installed)
   return {
     url: ctx.hosts.base('t3code'),
     installed,

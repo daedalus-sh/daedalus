@@ -1,6 +1,6 @@
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import type { RunningVersion } from '../../../lib/dashboard/images'
-import { ownedGap, ownedImage } from './gap'
+import { UNREAD } from './gap'
 
 // The Probes tab: gatus, read through the controller — what is not answering
 // now, the worst 7-day uptimes, the slowest endpoints, the soonest cert.
@@ -30,12 +30,14 @@ export type ProbesData = {
 }
 
 export async function loadProbes(): Promise<ProbesData> {
-  const running = await ownedImage('monitoring.probes.version', 'gatus')
+  // gatus' pin and its release gap are the controller's
+  // (`monitoring.probes.version`, ./gap.ts).
+  const running = UNREAD
   // Every probe figure is the controller's to fill (`monitoring.probes.metrics`).
   return {
     metricsState: 'pending',
     running,
-    gap: await ownedGap('monitoring.probes.version', 'gatus', running.version),
+    gap: EMPTY_GAP,
     up: null,
     down: null,
     uptime24h: null,

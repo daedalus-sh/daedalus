@@ -263,7 +263,7 @@ export function cmp(a: string, b: string): number {
 /**
  * Where a binding's versions are read, when it is not a forge's release list:
  * python.org's list, a GitHub tag list, or PostgreSQL's own release pages
- * (`postgresGap`, read by the caller: a gap of majors, not of releases).
+ * (read by the controller's feed reader: a gap of majors, not of releases).
  */
 export type ReleaseKind = 'python' | 'tags' | 'postgres'
 

@@ -1,8 +1,7 @@
 import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
-import type { VersionGap } from '../../../lib/dashboard/github'
+import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { getJson } from '../../../lib/http'
-import { ownedGap } from './gap'
 
 // The Metrics tab: prometheus about itself — its targets (and why the dead
 // ones are dead), the TSDB's size and reach, and the binary's own version.
@@ -53,11 +52,7 @@ export async function loadMetrics(ctx: Ctx): Promise<MetricsData> {
     metricsState: 'pending' as const,
     ...(controllerTargets ? { targetsState: 'pending' as const } : {}),
     version,
-    // No sameMajor. Prometheus also maintains an LTS line — v3.5.x releases
-    // land between the 3.13.x ones — but both are major 3, so the filter would
-    // not touch them; what keeps them out is that they sort BELOW what is
-    // running and so are simply not "behind".
-    gap: await ownedGap('monitoring.metrics.version', 'prometheus', version),
+    gap: EMPTY_GAP,
     targetsUp: targets.up,
     targetsDown: targets.down,
     down: targets.list,
