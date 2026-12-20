@@ -6,6 +6,9 @@
 //! The one explained difference: Node's GitHub Pages status lines come in
 //! the order its parallel requests finished, so they are compared as a set;
 //! the rest of the list, Vercel's lines included, is compared in order.
+//!
+//! Recorded before 6.8.6, which removed the Node code and its recorder: the
+//! fixture is kept as the reference and is no longer re-recorded.
 use daedalus_deploy::github_app::{Installation, Snapshot};
 use daedalus_deploy::offbox::{self, Cache, Got, OffboxHost};
 use daedalus_deploy::sweep::GhAnswer;

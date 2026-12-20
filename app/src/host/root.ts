@@ -1,5 +1,4 @@
 import type { Ctx } from '../core/ctx'
-import { deployEffect } from '../lib/repo/deploy-gate'
 import type { RootOutcome } from './controller/generated'
 
 // One root verb, the way a page wants it: the root helper's word (agent
@@ -23,27 +22,11 @@ export async function runRoot(
   payload?: string,
 ): Promise<RootAnswer> {
   try {
-    const dispatch = () =>
-      ctx.controller.call(
-        'root.run',
-        { verb, selectors, ...(payload === undefined ? {} : { payload }) },
-        { waitMs },
-      )
-    const r = [
-      'deploy',
-      'task-run',
-      'workspace-clone',
-      'secret-set',
-      'build-cancel',
-      'github-token',
-    ].includes(verb)
-      ? await deployEffect(
-          verb,
-          dispatch,
-          (answer) => answer.outcome !== null,
-          JSON.stringify(selectors),
-        )
-      : await dispatch()
+    const r = await ctx.controller.call(
+      'root.run',
+      { verb, selectors, ...(payload === undefined ? {} : { payload }) },
+      { waitMs },
+    )
     // Null only for a detached run, which this call never asks for.
     return { outcome: r.outcome ?? 'failed', detail: r.detail }
   } catch (e) {

@@ -14,12 +14,8 @@
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     verbsDir
-    workspaceIconsDir
     boardsDir
-    hooksHost
-    legacyHook
     haveGithubApp
-    githubRenderDir
     githubTokenDir
     runnerJitDir
     workspaceRoot
@@ -119,24 +115,17 @@ in
             # that owns each hostname.
             BASE_DOMAIN = config.fleet.baseDomain;
             GITHUB_OWNER = config.fleet.github.owner;
-            # Where the root verbs publish their status, and the two
-            # directories this app writes for the operator's readers.
+            # Where the root verbs publish their status, and the directory
+            # this app writes for the operator's readers.
             VERBS_DIR = "/verbs";
-            WORKSPACE_ICONS_DIR = "/workspace-icons";
             BOARDS_DIR = "/boards";
 
-            # The GitHub App's webhook name: Vite refuses any Host it was not
-            # told about (vite.config.ts allowedHosts), so the cfweb router
-            # (daedalus-github.nix) would reach a server that refuses it.
-            APP_EXTRA_HOSTS = if legacyHook then hooksHost else "";
-            # The token minter's installation.json and the webhook secret's
-            # dir; mounted only once the App exists, and read as "no App yet"
-            # until then.
+            # The token minter's installation.json: mounted only once the App
+            # exists, and read as "no App yet" until then.
             GITHUB_TOKEN_PATH = "/github-token/installation.json";
             # Read-only tokens for every other installation (another account or
             # org): what the off-box list discovers Pages sites with.
             GITHUB_INSTALLATIONS_PATH = "/github-token/installations.json";
-            GITHUB_APP_DIR = "/github";
             # Where the `runner-github` verb answers (daedalus-runners.nix).
             RUNNER_JIT_DIR = "/runner-jit";
 
@@ -187,8 +176,7 @@ in
         # reads.
         "${verbsDir}:/verbs:ro"
         # What this app writes for the operator's readers, never root's: the
-        # session host's workspace icons, and the vendor pages a host job reads.
-        "${workspaceIconsDir}:/workspace-icons"
+        # vendor pages a host job reads.
         "${boardsDir}:/boards"
         # Last deploy result per app (`<digest> ok|failed`), written by
         # app-<name>-deploy.service.
@@ -216,8 +204,6 @@ in
       # The GitHub App's read-only mounts, only once the App exists: a bind
       # of a missing source fails the whole container start.
       ++ lib.optional haveGithubApp "${runnerJitDir}:/runner-jit:ro"
-      # The old process loses the HMAC mount before either handoff.
-      ++ lib.optional (haveGithubApp && legacyHook) "${githubRenderDir}:/github:ro"
       ++ lib.optionals haveGithubApp [
         # installation.json, from daedalus-github-token.
         "${githubTokenDir}:/github-token:ro"

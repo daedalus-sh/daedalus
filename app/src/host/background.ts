@@ -1,14 +1,12 @@
-import { ensureScheduler, stopScheduler } from '../core/builds/scheduler'
 import { ensureRunners, stopRunners } from '../core/runners/dispatch'
 import { reportEnvOnce } from './env'
 import { ensureGatewaySync, stopGatewaySync } from './gateway-sync'
-import { ensureIconExport, stopIconExport } from './workspace-icons'
 
 // The process's own work, the part no request asks for: the environment's
-// startup report, the build scheduler (core/builds/scheduler.ts), the gateway
-// sync's five-minute run, the runners' dispatcher (core/runners/dispatch.ts),
-// the workspace icons santree shows, the controller
-// link's minute, expired pairing cleanup and the break-glass login's setup token.
+// startup report, the gateway sync's five-minute run, the runners'
+// dispatcher (core/runners/dispatch.ts), the controller link's minute, expired
+// pairing cleanup and the break-glass login's setup token. The build scheduler
+// and the workspace icon export are the controller's since 6.8.6.
 //
 // `start()` runs once per process, when it is ready to serve: from server.mjs
 // once the listener is up (through src/server.ts, the bundle's entry), and in
@@ -46,9 +44,7 @@ function controllerLink(): void {
 export function start(): void {
   if (holder[SLOT] !== undefined) return
   reportEnvOnce()
-  ensureScheduler()
   ensureGatewaySync()
-  ensureIconExport()
   ensureRunners()
   const link = setInterval(() => {
     controllerLink()
@@ -67,8 +63,6 @@ export function stop(): void {
   if (slot === undefined) return
   delete holder[SLOT]
   clearInterval(slot.link)
-  stopScheduler()
   stopGatewaySync()
-  stopIconExport()
   stopRunners()
 }

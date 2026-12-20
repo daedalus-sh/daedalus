@@ -46,10 +46,7 @@ vi.mock('../../../host/contract/domains/network', async (original) => ({
   ...(await original<typeof import('../../../host/contract/domains/network')>()),
   networkFacts: async () => ({ lanDomain: 'lan' }),
 }))
-vi.mock('../../../lib/repo/apps', async (original) => ({
-  ...(await original<typeof import('../../../lib/repo/apps')>()),
-  listAppsLight: async () => [],
-}))
+vi.mock('../../../host/registered-apps', () => ({ registeredApps: async () => [] }))
 vi.mock('./litellm', () => ({ loadLitellm: async () => ({}) }))
 
 const GATEWAY = 'http://litellm:4000'

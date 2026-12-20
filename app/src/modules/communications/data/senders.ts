@@ -1,7 +1,7 @@
 import { controllerFills, controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
+import { registeredApps } from '../../../host/registered-apps'
 import { basicAuth } from '../../../lib/http'
-import { listAppsLight } from '../../../lib/repo/apps'
 
 // The services that send through the relay's account with an SMTP client of
 // their own, so their mail never passes msmtp: what each one's own log or API
@@ -64,7 +64,7 @@ async function grafanaMail(ctx: Reads): Promise<GrafanaMail> {
 export async function loadOwnMailers(ctx: Reads): Promise<OwnMailers> {
   const [grafana, apps] = await Promise.all([
     ctx.modules.enabled('monitoring') ? grafanaMail(ctx) : Promise.resolve(null),
-    listAppsLight().catch(() => []),
+    registeredApps().catch(() => []),
   ])
   return {
     ...controllerFills({ hcEnabled: ctx.modules.enabled('healthchecks') }),

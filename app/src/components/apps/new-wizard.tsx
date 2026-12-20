@@ -3,7 +3,7 @@
 
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import type { Repo } from '../../host/github-repos'
+import type { Repo } from '../../lib/apps/replies'
 import { cn } from '../../lib/cn'
 import { appNameError, hostnameError } from '../../lib/hostname'
 import { readiness } from '../../lib/readiness'

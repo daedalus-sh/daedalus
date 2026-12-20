@@ -418,9 +418,10 @@ Known and accepted, not forgotten:
   three GitHub links still resolve by name.
 - The builds dataset is mounted `nofail`, so a failed mount is silent
   until the hourly check mails.
-- The control plane's container writes two directories that host units
-  read (`/workspace-icons`, `/boards`). Each could be a controller call,
-  leaving the container no writable host path. The container goes in area
+- The control plane's container writes one directory that host units
+  read (`/boards`). It could be a controller call, leaving the container
+  no writable host path (the workspace icons became the controller's in
+  6.8.6). The container goes in area
   6.10.
 - A stolen machine key is a stolen link: its holder can report as that
   machine and receive its commands, not run arbitrary ones, as long as "no

@@ -51,8 +51,6 @@ import { openControllerRequest } from './bridge'
 export const EXEMPT: Readonly<Record<string, string>> = {
   '/api/healthz':
     'readiness only — a status word and nothing else; the deploy unit and gatus probe it',
-  '/api/github/webhook':
-    'an HMAC over the raw body; GitHub arrives through the hooks router, which sets no proof',
   '/api/agent/enroll': 'a single-use code, redeemed only with the PKCE verifier it was bound to',
   '/api/node/pair': 'a single-use ticket an admin showed once as a QR code, spent by its first use',
 }

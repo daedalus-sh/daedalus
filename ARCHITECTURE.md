@@ -90,8 +90,8 @@ does goes through it.
 flowchart TB
   subgraph unpriv["app-daedalus: rootless podman, container root maps to an unprivileged host user"]
     Engine["the engine<br/>TanStack Start + drizzle"]
-    Rd[/"reads, all ro: /export /repo /site /system /images /verbs<br/>/workspaces /deploy-state /env-snapshot<br/>/builds /builder /github /github-token<br/>(dev mode: /engine)<br/>and what stacks contribute: /dhcp /wg-easy /shotter"/]
-    Wr[/"writes, for the operator's readers only:<br/>/workspace-icons /boards"/]
+    Rd[/"reads, all ro: /export /repo /site /system /images /verbs<br/>/workspaces /deploy-state /env-snapshot<br/>/builds /builder /github-token<br/>(dev mode: /engine)<br/>and what stacks contribute: /dhcp /wg-easy /shotter"/]
+    Wr[/"writes, for the operator's readers only:<br/>/boards"/]
     Sops["/usr/local/bin/sops: static, holds no age identity<br/>so it can encrypt and never decrypt"]
   end
 
@@ -172,9 +172,9 @@ its unit has started, and no request is held for the run.
    (`restartIfChanged = false`).
 4. **Root reads nothing the container wrote.** The request is a run file only
    root can write; the status a verb reports goes into `/verbs`, a directory
-   only root can write and the container mounts read-only. The two directories
-   the container does write (`/workspace-icons`, `/boards`) have readers that
-   run as the operator, never root.
+   only root can write and the container mounts read-only. The one directory
+   the container does write (`/boards`) has readers that run as the
+   operator, never root.
 5. **The host decides what is real.** A verb's status is the unit's word; a
    `running` status whose run the controller says has ended (or whose unit
    systemd says is not running) is reported as failed, never guessed from a

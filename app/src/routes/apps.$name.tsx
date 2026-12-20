@@ -21,7 +21,7 @@ import { Chip } from '../components/viz'
 // and validateSearch both need in the browser; host/access talks to Loki and
 // must never follow it there.
 import { type AccessWindow, DEFAULT_WINDOW, isAccessWindow } from '../lib/access-window'
-import type { AppPatch } from '../lib/apps/validate'
+import type { AppPatch } from '../lib/apps/replies'
 import { cn } from '../lib/cn'
 import { isAppName } from '../lib/hostname'
 import { known } from '../lib/known'

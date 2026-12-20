@@ -1,5 +1,8 @@
-//! Durable deploy handoff. This connection is separate from the passive
-//! mirror. A held handle never outlives its generation as a writer.
+//! The controller's deploy ledger, under its ownership fence. A held handle
+//! never outlives its generation as a writer. Since Daedalus 1.0 wave 6.8.6
+//! the controller is the only deploy writer: a store that never held the
+//! family starts under it (`begin_owned`); the 6.8.4 transfer that moved
+//! it from Node is gone, with Node's side.
 use super::{Ledger, SCHEMA};
 use crate::{
     exporter::{history, FAMILY},
@@ -7,14 +10,16 @@ use crate::{
     projection,
 };
 use anyhow::{ensure, Context, Result};
-use daedalus_store::ownership::{Executor, Fence};
+use daedalus_store::{
+    ownership::{Executor, Fence},
+    Store,
+};
 use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
 use serde_json::Value;
 use std::path::Path;
 
 mod images;
 pub mod source;
-pub mod transfer;
 
 type Rows = [Vec<String>; 7];
 
@@ -113,93 +118,33 @@ impl Ledger {
         Ok(projection::from_rows(at, rows)?)
     }
 
-    fn drained(&self) -> Result<()> {
-        let pending: bool =
-            self.db
-                .query_row("SELECT EXISTS(SELECT 1 FROM deploy_dispatch)", [], |row| {
-                    row.get(0)
-                })?;
-        ensure!(!pending, "unresolved dispatch");
-        ensure!(self.live_builds()?.is_empty() && !self.db.query_row("SELECT EXISTS(SELECT 1 FROM deploy_locks) OR EXISTS(SELECT 1 FROM deploy_requests WHERE outcome IS NULL)",[],|r|r.get::<_,bool>(0))?,"queued or unresolved deploy work");
-        Ok(())
-    }
-
-    fn load(&mut self, f: Fence, at: Checkpoint, rows: &Rows) -> Result<()> {
-        let apps = projection::registry(&rows[0], &rows[1], &rows[2])?;
-        let builds = projection::history(&rows[4], &apps)?;
-        ensure!(builds.len() == rows[4].len(), "orphaned build");
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+    /// Start the family under the controller on a store that never held it:
+    /// a site that never ran the 6.8.4 transfer. The fence must be the
+    /// writer's first generation, which the cluster's gate seeds alike
+    /// (deploy-gate.sql). The ledger starts empty, at a zero origin. False,
+    /// and nothing written, when the store already holds the family, under
+    /// any owner: whether that owner may write stays `open_owned`'s call.
+    pub fn begin_owned(path: &Path, f: Fence) -> Result<bool> {
         ensure!(
-            state(&tx, f)? == Some((true, None)) && f.executor == Executor::Legacy,
-            "paused legacy owner required"
+            f.family == FAMILY && f.executor == Executor::Rust && f.generation == 1,
+            "a new deploy owner is the Rust writer's first generation"
         );
-        tx.execute_batch(
-            "DELETE FROM deploy_builds; DELETE FROM deploy_deployments; DELETE FROM deploy_source;",
-        )?;
-        for build in &builds {
-            Self::import_into(&tx, build)?;
+        let mut store = Store::open(path)?;
+        if store.holds_family(FAMILY)? {
+            return Ok(false);
         }
-        for raw in &rows[3] {
-            let d = projection::deployment(&serde_json::from_str(raw)?)?;
-            Self::deploy_into(&tx, &[d])?;
-        }
-        for raw in &rows[5] {
-            let v: Value = serde_json::from_str(raw)?;
-            let t = v["received_at"]
-                .as_str()
-                .and_then(crate::builds::parse_time)
-                .context("invalid delivery time")?;
-            let id = Table::GithubDeliveries.key(&v)?;
-            let event = v["event"].as_str().context("missing event")?;
-            let outcome = v["outcome"].as_str().context("missing outcome")?;
-            let action = v["action"].as_str();
-            // A receipt and branch edge must never attach to a different replay.
-            ensure!(tx.execute("INSERT INTO deploy_deliveries(id,event,action,outcome,received_at) VALUES(?,?,?,?,?)
- ON CONFLICT(id) DO UPDATE SET event=excluded.event WHERE event=excluded.event AND action IS excluded.action AND outcome=excluded.outcome AND received_at=excluded.received_at",params![id,event,action,outcome,t])?==1,"delivery identity changed");
-        }
-        for (table, records) in Table::ALL.into_iter().zip(rows) {
-            for raw in records {
-                let id = table.key(&serde_json::from_str(raw)?)?;
-                tx.execute(
-                    "INSERT INTO deploy_source(name,id,image) VALUES(?,?,?)",
-                    params![table.name(), id, raw],
-                )?;
-            }
-        }
-        tx.execute("DELETE FROM deploy_deliveries WHERE id NOT IN(SELECT id FROM deploy_source WHERE name='github_deliveries')",[])?;
-        tx.execute("DELETE FROM deploy_delivery_receipts WHERE id NOT IN(SELECT id FROM deploy_deliveries)",[])?;
-        for table in images::TYPED {
-            let typed = images::typed(&tx, table)?;
-            ensure!(
-                typed.len() == rows[table as usize].len(),
-                "incomplete typed import"
-            );
-            for (id, image) in typed {
-                ensure!(
-                    tx.execute(
-                        "UPDATE deploy_source SET projected=? WHERE name=? AND id=?",
-                        params![image.to_string(), table.name(), id]
-                    )? == 1,
-                    "unmatched typed row"
-                );
-            }
-        }
-        tx.execute(
-            "INSERT OR REPLACE INTO deploy_origin VALUES(1,?,?,?)",
-            params![at.epoch, at.position, history(rows)?],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    fn original(&self, at: Checkpoint, rows: &Rows) -> Result<bool> {
-        Ok(self.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM deploy_origin WHERE epoch=? AND position=? AND digest=?)",
-            params![at.epoch, at.position, history(rows)?],
-            |r| r.get(0),
-        )?)
+        let empty: Rows = Default::default();
+        let digest = history(&empty)?;
+        store.enroll_owned(f, &digest, |tx| {
+            tx.execute_batch(SCHEMA)?;
+            tx.execute_batch(TABLES)?;
+            tx.execute(
+                "INSERT INTO deploy_origin VALUES(1,zeroblob(16),0,?)",
+                params![digest.as_slice()],
+            )?;
+            Ok(())
+        })?;
+        Ok(true)
     }
 }
 

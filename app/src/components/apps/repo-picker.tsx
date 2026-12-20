@@ -14,7 +14,7 @@
 
 import { Link, useRouter } from '@tanstack/react-router'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import type { Repo } from '../../host/github-repos'
+import type { Repo } from '../../lib/apps/replies'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'

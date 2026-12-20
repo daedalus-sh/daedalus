@@ -14,11 +14,11 @@ import { sessionOf } from './session'
 // This module is defence in depth at the thing that actually writes, which
 // matters the day either of those is widened.
 //
-// MACHINE CALLERS DO NOT USE THE GATE ABOVE. /api/github/webhook (an HMAC
-// signature) and /api/v1 (a node's token) authenticate something that has no
-// session to carry groups. They keep their own auth; /api/v1, which drives the
-// same write flows as the buttons, reaches its own narrow door at the bottom
-// of this file (assertMachineActor). /mcp is the controller's alone (6.9.5).
+// MACHINE CALLERS DO NOT USE THE GATE ABOVE. /api/v1 (a node's token)
+// authenticates something that has no session to carry groups. It keeps its
+// own auth, and since it drives the same write flows as the buttons it
+// reaches its own narrow door at the bottom of this file (assertMachineActor).
+// /mcp is the controller's alone (6.9.5), the GitHub webhook too (6.8.6).
 
 /** What an authorization decision knows. */
 export type Authorization = {

@@ -35,6 +35,7 @@ mod reader;
 pub(super) mod reads;
 mod reporting;
 pub(in crate::service) mod scheduler;
+pub(super) mod served;
 mod settlement;
 pub(super) mod site_state;
 pub(super) mod sites;

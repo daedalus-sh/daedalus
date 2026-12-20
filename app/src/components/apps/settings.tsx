@@ -1,4 +1,4 @@
-import type { AppPatch } from '../../lib/apps/validate'
+import type { AppPatch } from '../../lib/apps/replies'
 import { hostnameError } from '../../lib/hostname'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'

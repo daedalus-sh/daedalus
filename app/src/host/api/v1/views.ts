@@ -20,6 +20,7 @@ import type {
   Updates,
   UpdatesStatus,
 } from '../../../lib/api-v1'
+import { controllerOwned } from '../../../lib/controller-owned'
 import type { AppleOsReleases } from '../../../lib/dashboard/ios-releases'
 import type { NodeRow } from '../../../lib/repo/nodes'
 import type { Report, Roster, StatusDocument, Summary, Telemetry } from '../../controller/generated'
@@ -540,21 +541,8 @@ export async function claude(ctx: Ctx): Promise<Claude> {
 
 /* ── apps ─────────────────────────────────────────────────────────────── */
 
-export async function apps(ctx: Ctx): Promise<Apps> {
-  const { loadAppList } = await import('../../../lib/apps/list')
-  const list = await loadAppList(ctx)
-  return {
-    apps: list.apps.map((a) => ({
-      name: a.name,
-      stage: a.stage,
-      hostname: a.hostname,
-      description: a.description ?? null,
-      state: a.status.state,
-      containerUp: a.status.containerUp,
-      healthy: a.status.healthy,
-      isNew: a.isNew,
-      drift: a.drift,
-      lastDeploy: a.deployed,
-    })),
-  }
+// The controller answers `GET /apps` (`phone.apps.list` is `rust`): the route
+// in handle.ts only authorizes it, and Node's registry is gone (6.8.6).
+export async function apps(_ctx: Ctx): Promise<Apps> {
+  return controllerOwned('phone.apps.list')
 }

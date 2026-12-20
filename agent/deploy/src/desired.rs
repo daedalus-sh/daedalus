@@ -12,7 +12,6 @@ use sha2::{Digest, Sha256};
 
 use crate::apps::{export_entry, App, ManifestEntry, TaskRow};
 use crate::builds::is_app_name;
-use crate::mirror::Checkpoint;
 use crate::ojson::OJson;
 use crate::registry::{self, Ordered};
 use crate::verbs::is_secret_name;
@@ -224,64 +223,4 @@ pub fn import_with_policy(bytes: &[u8], policy: &PublicClientSettings) -> Result
         return Err("apps noncanonical or unexpected field");
     }
     Ok(rows)
-}
-
-/// A transfer proof binds the exact managed file, checkout and registry
-/// generation. Recheck under the writer pause after the mirror catches up.
-pub struct Transfer {
-    head: String,
-    at: Checkpoint,
-    file: Vec<u8>,
-    policy: PublicClientSettings,
-}
-
-impl Transfer {
-    pub fn preview(head: &str, at: Checkpoint, file: &[u8], rows: &[App]) -> Result<Self> {
-        Self::preview_with_policy(head, at, file, rows, &PublicClientSettings::default())
-    }
-
-    pub fn preview_with_policy(
-        head: &str,
-        at: Checkpoint,
-        file: &[u8],
-        rows: &[App],
-        policy: &PublicClientSettings,
-    ) -> Result<Self> {
-        if head.is_empty() || at.epoch == [0; 16] || at.position < 0 {
-            return Err("apps missing revision");
-        }
-        import_with_policy(file, policy)?;
-        if export_with_policy(rows, policy)? != file {
-            return Err("apps database and file differ");
-        }
-        Ok(Self {
-            head: head.into(),
-            at,
-            file: file.into(),
-            policy: policy.clone(),
-        })
-    }
-
-    pub fn verify(&self, head: &str, at: Checkpoint, file: &[u8], rows: &[App]) -> Result<()> {
-        self.verify_with_policy(head, at, file, rows, &PublicClientSettings::default())
-    }
-
-    pub fn verify_with_policy(
-        &self,
-        head: &str,
-        at: Checkpoint,
-        file: &[u8],
-        rows: &[App],
-        policy: &PublicClientSettings,
-    ) -> Result<()> {
-        if head != self.head
-            || at != self.at
-            || file != self.file
-            || policy != &self.policy
-            || export_with_policy(rows, policy)? != self.file
-        {
-            return Err("apps changed since export");
-        }
-        Ok(())
-    }
 }

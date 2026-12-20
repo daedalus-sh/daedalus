@@ -228,8 +228,8 @@ A service that runs and appears nowhere is a bug, the same as a broken page.
   and its site.json is THE source of the site constants nix builds
   with, so the settings tabs edit against it. The two design documents the MCP
   server serves (`host/mcp/docs.ts`) are in the image, at
-  /opt/daedalus/docs. **/workspace-icons and /boards are the only
-  writable data mounts** (their readers are the operator's, never root);
+  /opt/daedalus/docs. **/boards is the only
+  writable data mount** (its readers are the operator's, never root);
   /controller is the controller's socket directory. Dev mode adds the
   clone's `app/` at /app and the engine checkout read-only at /engine.
   Never reach around them (no SSH-ing the host, no reading host paths

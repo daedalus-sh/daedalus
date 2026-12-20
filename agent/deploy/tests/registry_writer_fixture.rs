@@ -1,10 +1,7 @@
 //! Only run from registry-writer.sh. The isolated database starts empty.
 use anyhow::{ensure, Result};
-use daedalus_deploy::ledger::owned::transfer;
-use daedalus_store::{
-    ownership::{Executor, Fence},
-    Store,
-};
+use daedalus_deploy::ledger::Ledger;
+use daedalus_store::ownership::{Executor, Fence};
 use std::path::PathBuf;
 
 #[test]
@@ -23,19 +20,12 @@ fn create_fixture() -> Result<()> {
     );
     let path = dir.join("test.sqlite");
     ensure!(!path.try_exists()?, "expected a fresh test database");
-    let mut store = Store::open(&path)?;
-    let legacy = Fence {
+    let owner = Fence {
         family: "deploy",
         epoch: "fixture",
         generation: 1,
-        executor: Executor::Legacy,
+        executor: Executor::Rust,
     };
-    store.enroll_family(legacy)?;
-    store.pause(legacy)?;
-    transfer::prepare(&path, legacy)?;
-    rusqlite::Connection::open(&path)?
-        .execute_batch("INSERT INTO deploy_origin VALUES(1,zeroblob(16),1,zeroblob(32))")?;
-    let owner = store.transfer(legacy, Executor::Rust, &[1; 32], &[1; 32])?;
-    store.resume(owner, &[1; 32])?;
+    ensure!(Ledger::begin_owned(&path, owner)?, "expected a new owner");
     Ok(())
 }

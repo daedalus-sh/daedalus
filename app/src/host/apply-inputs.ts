@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { deployWriter } from '../lib/repo/deploy-gate'
 import { env } from './env'
 
 // What the controller plans an Apply from that this app still owns
@@ -10,10 +9,8 @@ import { env } from './env'
 // answers every outside `/api/controller/*` with 404). The controller decodes
 // it strictly (agent controller/api/apply.rs `Fetched`).
 //
-// The registry stays this app's until 6.8: its rows, projected as the
-// comparison projects them (host/apply-comparison.ts `project`), and apps.json
-// as this app renders them, which the controller plans with only when it is
-// the same bytes controller-core renders from the rows. The rest is what
+// The registry is the controller's own (6.8.6): it renders the rows and
+// apps.json from its ledger, so this answer carries neither. The rest is what
 // `currentChanges` reads beside the site document: the manifest, the moved
 // secrets, the machines' rows and the nodes export; then the status file as
 // the host wrote it, the commit switch, the stamp's facts and the running
@@ -22,9 +19,9 @@ import { env } from './env'
 // carry environment variables' names and values exactly as apps.json does.
 
 export type ApplyInputs = {
-  version: 1 | 2 | 3
-  records: ReturnType<typeof import('./apply-comparison').project>[] | null
-  registry: string
+  version: 2
+  records: null
+  registry: ''
   manifest: unknown[]
   moved: string[]
   rows: unknown[]
@@ -64,27 +61,17 @@ async function rawStatus(): Promise<ApplyInputs['status']> {
   }
 }
 
-const legacyInputs = deployWriter('apply-inputs', () => applyInputsActive(false))
-
-export function applyInputs() {
-  return env.get('DAEDALUS_DEPLOY_GENERATION') === 'rust' ? applyInputsActive(true) : legacyInputs()
-}
-
-async function applyInputsActive(owned: boolean): Promise<ApplyInputs> {
-  const { listApps } = await import('../lib/repo/apps')
+export async function applyInputs(): Promise<ApplyInputs> {
   const { registryFormat } = await import('./site-registry')
-  const { renderExport, exportRegistry } = await import('../lib/apps/desired')
   const { manifestEntries } = await import('./nix-manifest')
-  const { projectRegistry } = await import('./apply-comparison')
   const { secretChanges, commitSwitch } = await import('./apply-flow')
   const { nodesForFile } = await import('../lib/repo/nodes')
   const { nodesExport } = await import('./contract/domains/nodes')
   const { makeCtx } = await import('../core/ctx')
   const { runningSite, siteStampFacts } = await import('../core/site')
 
-  const records = owned ? null : await listApps()
-  const { managed, policy } = await registryFormat()
-  if (owned && !managed) throw new Error('Rust deployment requires a managed registry')
+  const { managed } = await registryFormat()
+  if (!managed) throw new Error('Rust deployment requires a managed registry')
   const [manifest, moved, rows, exported, status, commit, facts, site] = await Promise.all([
     manifestEntries(),
     secretChanges(),
@@ -96,11 +83,9 @@ async function applyInputsActive(owned: boolean): Promise<ApplyInputs> {
     makeCtx().then(runningSite),
   ])
   return {
-    // A legacy controller which cannot take a durable claim must fail closed.
-    version: owned ? 2 : env.get('DAEDALUS_DEPLOY_GENERATION') === undefined ? 1 : 3,
-    records: records === null ? null : projectRegistry(records, managed, policy),
-    registry:
-      records === null ? '' : renderExport(exportRegistry(records, managed, policy), managed),
+    version: 2,
+    records: null,
+    registry: '',
     // One entry a name, as the comparison sends them.
     manifest: [...new Map(manifest.map((m) => [m.name, m])).values()],
     moved: [...moved],

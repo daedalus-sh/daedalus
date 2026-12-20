@@ -367,6 +367,13 @@ impl Web {
         let mut phone_call: Option<(Option<String>, phone::Call)> = None;
         let bootstrap = matches!(route, Route::Bootstrap);
         let resource = matches!(route, Route::Resource);
+        // The deploy platform's three image routes are the controller's alone
+        // (6.8.6): deploy/served.rs gates them as Node's request gate did.
+        if resource && parts.method == hyper::Method::GET {
+            if let Some(image) = deploy::served::route(path) {
+                return deploy::served::serve(self, headers, reader, image).await;
+            }
+        }
         // A native-app view whose inputs the controller fills or compares
         // (`daily/views.rs`).
         let view = if resource {
@@ -567,13 +574,7 @@ impl Web {
                 request
             }
         };
-        if reader
-            && (!resource
-                || ["/api/app-icon/", "/api/deploy-shot/", "/api/shot-run/"]
-                    .iter()
-                    .any(|prefix| parts.uri.path().starts_with(prefix))
-                || parts.uri.path() == "/api/profile-picture")
-        {
+        if reader && (!resource || parts.uri.path() == "/api/profile-picture") {
             request
                 .headers_mut()
                 .insert("x-reader-token", headers["x-reader-token"].clone());

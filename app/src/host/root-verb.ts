@@ -3,12 +3,10 @@ import { join } from 'node:path'
 import type { Ctx } from '../core/ctx'
 import { type Decoder, decode } from '../lib/contract/decode'
 import { errorText } from '../lib/redact'
-import { deployEffect } from '../lib/repo/deploy-gate'
 import { env } from './env'
 
-// A root verb that reports as it runs — the image update; the build keeps a
-// heartbeat reader of its own (host/build-verb.ts) — the way a page wants it:
-// started through the controller's `root.run` with `detach` (the request is
+// A root verb that reports as it runs (an update, the Apply), the way a page
+// wants it: started through the controller's `root.run` with `detach` (the request is
 // the payload, and the answer comes once the verb's unit has started), its
 // progress and its end in `<verb>-status.json`, which the unit writes into the
 // root-only verbs directory (nix daedalus-lib.nix `verbsDir`, mounted
@@ -133,20 +131,12 @@ export function defineRootVerb<S extends RootVerbStatus>(opts: {
 
     async start(ctx, payload) {
       try {
-        const dispatch = () =>
-          ctx.controller.call('root.run', {
-            verb: opts.verb,
-            selectors: {},
-            detach: true,
-            ...(payload === undefined ? {} : { payload }),
-          })
-        const r =
-          // Rust owns publication through the controller, which independently
-          // rejects raw registry writes and holds a lease for secret rotation.
-          (opts.verb === 'apply' && env.get('DAEDALUS_DEPLOY_GENERATION') !== 'rust') ||
-          opts.verb === 'register'
-            ? await deployEffect(opts.verb, dispatch)
-            : await dispatch()
+        const r = await ctx.controller.call('root.run', {
+          verb: opts.verb,
+          selectors: {},
+          detach: true,
+          ...(payload === undefined ? {} : { payload }),
+        })
         if (r.outcome === null) return { ok: true, id: r.run }
         const reason = r.detail === '' ? `the ${opts.verb} was ${r.outcome}` : r.detail
         return { ok: false, code: r.outcome === 'refused' ? 'busy' : 'unavailable', reason }

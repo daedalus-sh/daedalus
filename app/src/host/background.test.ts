@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The process's background work starts once, from process start, and stops at
-// shutdown — never from a request. The scheduler once started from
-// /api/healthz alone, so a box without gatus probing it never dispatched a
-// build; the last test here holds the probe to answering and nothing else.
+// shutdown — never from a request. The build scheduler once started
+// from /api/healthz alone, so a box without gatus probing it never dispatched
+// a build; the last test here holds the probe to answering and nothing else.
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
@@ -14,10 +14,6 @@ const note = (name: string) => () => {
   h.calls.push(name)
 }
 
-vi.mock('../core/builds/scheduler', () => ({
-  ensureScheduler: note('ensureScheduler'),
-  stopScheduler: note('stopScheduler'),
-}))
 vi.mock('../core/runners/dispatch', () => ({
   ensureRunners: note('ensureRunners'),
   stopRunners: note('stopRunners'),
@@ -25,10 +21,6 @@ vi.mock('../core/runners/dispatch', () => ({
 vi.mock('./gateway-sync', () => ({
   ensureGatewaySync: note('ensureGatewaySync'),
   stopGatewaySync: note('stopGatewaySync'),
-}))
-vi.mock('./workspace-icons', () => ({
-  ensureIconExport: note('ensureIconExport'),
-  stopIconExport: note('stopIconExport'),
 }))
 vi.mock('./pair', () => ({ sweepTickets: note('sweepTickets') }))
 vi.mock('../lib/repo/pair', () => ({ pairStore: {} }))
@@ -81,9 +73,7 @@ describe('the background work', () => {
     await vi.advanceTimersByTimeAsync(0)
     for (const name of [
       'reportEnvOnce',
-      'ensureScheduler',
       'ensureGatewaySync',
-      'ensureIconExport',
       'ensureControllerLink',
       'announceSetupTokenOnce',
     ]) {
@@ -106,7 +96,7 @@ describe('the background work', () => {
     start()
     stop()
     stop()
-    for (const name of ['stopScheduler', 'stopGatewaySync', 'stopIconExport']) {
+    for (const name of ['stopGatewaySync', 'stopRunners']) {
       expect(count(name), name).toBe(1)
     }
     expect(vi.getTimerCount()).toBe(0)
@@ -124,7 +114,7 @@ describe('the background work', () => {
     start()
     stop()
     start()
-    expect(count('ensureScheduler')).toBe(2)
+    expect(count('ensureGatewaySync')).toBe(2)
     expect(vi.getTimerCount()).toBe(1)
   })
 
@@ -134,7 +124,7 @@ describe('the background work', () => {
     vi.resetModules()
     const again = await import('./background')
     again.start()
-    expect(count('ensureScheduler')).toBe(1)
+    expect(count('ensureGatewaySync')).toBe(1)
     again.stop()
     expect(vi.getTimerCount()).toBe(0)
   })

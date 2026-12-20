@@ -1,3 +1,4 @@
+import { registeredAppNames } from '../../host/registered-apps'
 import type {
   ExternalApp,
   PagesDetail,
@@ -5,7 +6,6 @@ import type {
   VercelDetail,
 } from '../../lib/external-apps'
 import { PLATFORMS } from '../../lib/external-apps'
-import { listAppNames } from '../../lib/repo/apps'
 import type { Ctx } from '../ctx'
 import { ghApp } from '../github-app'
 import { discoverPages, pagesDetail } from './github-pages'
@@ -78,7 +78,7 @@ async function load(ctx: Ctx): Promise<Offbox> {
   const [pages, vercel, names] = await Promise.all([
     settled('GitHub Pages', discoverPages(ctx)),
     settled('Vercel', discoverVercel(ctx)),
-    listAppNames().catch(() => [] as string[]),
+    registeredAppNames().catch(() => [] as string[]),
   ])
   const taken = new Set(names)
   const seen = new Set<string>()

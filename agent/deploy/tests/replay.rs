@@ -1,6 +1,9 @@
 //! Replays every exchange fixtures/record.sh recorded from Node's real
 //! TypeScript against the Rust, and compares. Numbers are compared as f64
 //! (JSON has one number type) and object keys without order.
+//!
+//! Recorded before 6.8.6, which removed the Node code and its recorder: the
+//! fixture is kept as the reference and is no longer re-recorded.
 use daedalus_deploy::builds::{
     decode_build_request, decode_build_status, serialize_build_request, tail_from_bytes,
 };

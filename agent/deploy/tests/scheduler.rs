@@ -10,6 +10,9 @@
 //! - The Rust reporter runs its own rounds (`reportTick`).
 //! - The log lines: Rust's host decides the wording and the once-an-hour rule.
 //! - `seenStatus` and `detectedSeen` hold each side's own key and hash.
+//!
+//! Recorded before 6.8.6, which removed the Node code and its recorder: the
+//! fixture is kept as the reference and is no longer re-recorded.
 use daedalus_deploy::builds::{decode_build_status, serialize_build_request, BuildRequest};
 use daedalus_deploy::builds::{BuildState, BuildStatus};
 use daedalus_deploy::dispatch::{buildable_names, AppBuildFacts};

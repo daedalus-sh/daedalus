@@ -24,8 +24,8 @@
 // `reportEnvOnce()` is the whole-table pass, run once per process at start
 // (host/background.ts), which a missing required row stops.
 //
-// Two groups are listed and not read here. APP_HOSTNAME_ALIASES and
-// APP_EXTRA_HOSTS are read by vite.config.ts before any of `src` exists. The
+// Two groups are listed and not read here. APP_HOSTNAME_ALIASES is read by
+// vite.config.ts before any of `src` exists. The
 // DASH_* credentials are rows too, read through host/keys.ts, whose names are
 // typed from here. server.mjs, outside `src`, reads PORT, HOST and (for its
 // migrations) DATABASE_URL straight from process.env.
@@ -116,12 +116,6 @@ export const SCHEMA = {
     source: APPS,
     reader: 'vite.config.ts',
   },
-  APP_EXTRA_HOSTS: {
-    kind: 'list',
-    about: 'Public names routed here besides the app’s own — the webhook host.',
-    source: DAEDALUS,
-    reader: 'vite.config.ts',
-  },
   // The box's identity — read through host/site.ts, and only there.
   BASE_DOMAIN: {
     kind: 'string',
@@ -159,12 +153,6 @@ export const SCHEMA = {
     kind: 'path',
     fallback: '/verbs',
     about: 'The status files of the root verbs: written by root, read-only here.',
-    source: DAEDALUS,
-  },
-  WORKSPACE_ICONS_DIR: {
-    kind: 'path',
-    fallback: '/workspace-icons',
-    about: 'The icon of each workspace, for the session host to serve.',
     source: DAEDALUS,
   },
   BOARDS_DIR: {
@@ -256,11 +244,6 @@ export const SCHEMA = {
   GITHUB_INSTALLATIONS_PATH: {
     kind: 'path',
     about: 'Read-only tokens for the App’s other installations.',
-    source: DAEDALUS,
-  },
-  GITHUB_APP_DIR: {
-    kind: 'path',
-    about: 'The directory holding the App’s webhook secret.',
     source: DAEDALUS,
   },
   RUNNER_JIT_DIR: {

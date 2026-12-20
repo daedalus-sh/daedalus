@@ -30,10 +30,6 @@ mod web;
 #[cfg(feature = "controller")]
 pub mod webhook;
 #[cfg(feature = "controller")]
-pub use deploy::check as deploy_copy_check;
-#[cfg(feature = "controller")]
-pub use deploy::handoff::run as deploy_handoff;
-#[cfg(feature = "controller")]
 pub use web::daily::check_daily;
 #[cfg(feature = "controller")]
 pub(crate) use web::deploy::writes::registry_live::{

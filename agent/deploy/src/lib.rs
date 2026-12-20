@@ -7,7 +7,8 @@
 //! trait or an argument. The only state is the SQLite ledger, so that a
 //! delivery's record and its queue decision commit in one transaction.
 //!
-//! Dormant: nothing calls this crate live until 6.8.2 runs it beside Node.
+//! Live since 6.8.4: the controller is the deploy platform.s only owner, and
+//! since 6.8.6 Node keeps none of its code or tables.
 #![forbid(unsafe_code)]
 
 pub mod actions;

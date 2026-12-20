@@ -3,13 +3,12 @@
 //! writes Git itself. A returned body is not proof of a committed effect.
 use crate::{
     apps::{parse_committed_with_policy, register_file, App},
-    desired::{export_with_policy, import_with_policy, PublicClientSettings, Transfer},
-    ledger::Ledger,
+    desired::{export_with_policy, import_with_policy, PublicClientSettings},
     mirror::{Checkpoint, Table},
 };
 use anyhow::{anyhow, ensure, Result};
 use daedalus_store::{
-    ownership::{Admission, Executor, Fence, Observation, Request},
+    ownership::{Admission, Fence, Observation, Request},
     Store,
 };
 use sha2::{Digest, Sha256};
@@ -72,131 +71,6 @@ pub fn history(tables: &[Vec<String>; 7]) -> Result<[u8; 32]> {
         }
     }
     Ok(h.finalize().into())
-}
-
-/// Missing or stale host observations never mean idle. The queue is also
-/// checked directly against the actual ledger, not only the status file.
-#[derive(Clone, Copy)]
-pub struct Drain<'a> {
-    pub registry: Registry<'a>,
-    pub history: [u8; 32],
-    pub ledger: &'a Ledger,
-    pub registry_writes_stopped: bool,
-    pub queue_empty: bool,
-    pub scheduler_stopped: bool,
-    pub webhook_stopped: bool,
-    pub exporters_stopped: bool,
-    pub build_running: Option<bool>,
-    pub deploy_running: Option<bool>,
-    pub register_running: Option<bool>,
-    pub apply_running: Option<bool>,
-}
-
-impl Drain<'_> {
-    fn check(&self) -> Result<()> {
-        ensure!(
-            self.queue_empty
-                && self.registry_writes_stopped
-                && self.scheduler_stopped
-                && self.webhook_stopped
-                && self.exporters_stopped
-                && self.build_running == Some(false)
-                && self.deploy_running == Some(false)
-                && self.register_running == Some(false)
-                && self.apply_running == Some(false)
-                && self.ledger.live_builds()?.is_empty(),
-            "deploy not drained"
-        );
-        ensure!(self.history != [0; 32], "missing deploy history");
-        Ok(())
-    }
-}
-
-/// Keeping a snapshot is not permission to act. Store::transfer requires
-/// the old generation actually paused and no unresolved runs. Both directions
-/// take the same path, with a fresh snapshot after any intervening write.
-pub struct Handoff<'a> {
-    reviewed: Fence<'a>,
-    proof: Transfer,
-    history: [u8; 32],
-    checkpoint: [u8; 32],
-}
-
-impl<'a> Handoff<'a> {
-    pub fn review(reviewed: Fence<'a>, source: &Drain<'_>) -> Result<Self> {
-        ensure!(reviewed.family == FAMILY, "wrong family");
-        source.check()?;
-        let r = source.registry;
-        let proof = Transfer::preview_with_policy(r.head, r.at, r.file, r.rows, r.policy)
-            .map_err(anyhow::Error::msg)?;
-        Ok(Self {
-            reviewed,
-            proof,
-            history: source.history,
-            checkpoint: fingerprint(&(r.revision()?, source.history))?,
-        })
-    }
-
-    pub(crate) fn checkpoint(&self) -> [u8; 32] {
-        self.checkpoint
-    }
-
-    fn verify(&self, current: &Drain<'_>) -> Result<()> {
-        current.check()?;
-        ensure!(current.history == self.history, "deploy history changed");
-        let r = current.registry;
-        self.proof
-            .verify_with_policy(r.head, r.at, r.file, r.rows, r.policy)
-            .map_err(anyhow::Error::msg)
-    }
-
-    pub fn transfer(
-        &self,
-        store: &mut Store,
-        from: Fence<'a>,
-        source: &Drain<'_>,
-        replica: &Drain<'_>,
-    ) -> Result<Fence<'a>> {
-        ensure!(from == self.reviewed, "unreviewed generation");
-        self.verify(source)?;
-        self.verify(replica)?;
-        let to = match from.executor {
-            Executor::Legacy => Executor::Rust,
-            Executor::Rust => Executor::Legacy,
-        };
-        store.transfer(
-            from,
-            to,
-            &self.checkpoint,
-            &fingerprint(&(replica.registry.revision()?, replica.history))?,
-        )
-    }
-
-    /// Abort a paused pre-transfer attempt by explicitly rechecking the
-    /// source alone. Advance its generation so stale workers stay fenced.
-    pub fn abort(
-        &self,
-        store: &mut Store,
-        from: Fence<'a>,
-        source: &Drain<'_>,
-    ) -> Result<Fence<'a>> {
-        ensure!(from == self.reviewed, "unreviewed generation");
-        self.verify(source)?;
-        let next = store.transfer(from, from.executor, &self.checkpoint, &self.checkpoint)?;
-        self.resume(store, next, source)?;
-        Ok(next)
-    }
-
-    pub fn resume(&self, store: &mut Store, owner: Fence, current: &Drain<'_>) -> Result<()> {
-        ensure!(
-            owner.family == FAMILY
-                && owner.epoch == self.reviewed.epoch
-                && Some(owner.generation) == self.reviewed.generation.checked_add(1),
-            "unreviewed generation"
-        );
-        self.verify(current)?;
-        store.resume(owner, &self.checkpoint)
-    }
 }
 
 #[derive(Clone, Copy, serde::Serialize)]

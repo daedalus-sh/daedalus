@@ -1,5 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
-import { listAppsLight } from '../../../lib/repo/apps'
+import { registeredApps } from '../../../host/registered-apps'
 
 // The Consumers tab: what calls the gateway. The apps that hold a gateway key
 // are a list, since their pages are their own; a service a module of the box
@@ -13,7 +13,7 @@ export type ConsumersData = {
 }
 
 export async function loadConsumers(ctx: Ctx): Promise<ConsumersData> {
-  const apps = await listAppsLight().catch(() => [])
+  const apps = await registeredApps().catch(() => [])
   return {
     apps: apps.filter((a) => a.litellm).map((a) => ({ name: a.name })),
     // Its key is a virtual key aliased by its own id (see the Hermes Agent tab

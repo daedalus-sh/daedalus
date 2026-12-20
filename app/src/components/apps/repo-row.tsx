@@ -1,7 +1,7 @@
 // One repository in the picker: its cells, its chips, and where the app's name comes from.
 
 import { Fragment } from 'react'
-import type { Repo } from '../../host/github-repos'
+import type { Repo } from '../../lib/apps/replies'
 import { cn } from '../../lib/cn'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'

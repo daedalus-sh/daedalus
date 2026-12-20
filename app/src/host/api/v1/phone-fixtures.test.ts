@@ -231,9 +231,6 @@ vi.mock('../../../core/update-queue', () => ({
     flow('updates.queue_remove', { container }),
   clearQueue: async () => flow('updates.queue_clear', {}),
 }))
-vi.mock('../../../lib/apps/list', () => ({
-  loadAppList: async () => value('tools', 'apps.list'),
-}))
 vi.mock('../../contract/domains/site', () => ({
   siteIdentity: async () => {
     h.touched++
@@ -332,6 +329,11 @@ function planned(c: Case): string {
 
 const nodeHeader = encodeURIComponent(JSON.stringify(FX.node))
 
+// Operations whose Node half is gone: the controller alone answers them, so
+// only the authorize-only grant is Node's (6.8.6: the apps list).
+const RETIRED = new Set(['apps.list'])
+const retired = (c: Case) => RETIRED.has(planned(c))
+
 beforeEach(() => {
   h.writes = 0
   h.touched = 0
@@ -357,7 +359,7 @@ describe.each(FX.cases)('$name', (c) => {
     vi.useRealTimers()
   })
 
-  it.skipIf(CONTROLLER_FILLS.has(c.name))('answers as the fixture says', async () => {
+  it.skipIf(CONTROLLER_FILLS.has(c.name) || retired(c))('answers as the fixture says', async () => {
     const r = await handleApiV1(req(c), deps())
     expect(r.status).toBe(c.expect.status)
     expect(await r.text()).toBe(JSON.stringify(c.expect.body))
@@ -366,7 +368,7 @@ describe.each(FX.cases)('$name', (c) => {
     expect(h.writes).toBe(c.writes ?? 0)
   })
 
-  it.skipIf(CONTROLLER_FILLS.has(c.name))(
+  it.skipIf(CONTROLLER_FILLS.has(c.name) || retired(c))(
     'at both, names the node beside the same reply',
     async () => {
       const r = await runOnControllerSocket(() =>

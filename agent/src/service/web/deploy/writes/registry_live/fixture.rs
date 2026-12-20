@@ -77,7 +77,7 @@ async fn owned_registry_writes() -> Result<()> {
     let fence = Fence {
         family: "deploy",
         epoch: "fixture",
-        generation: 2,
+        generation: 1,
         executor: Executor::Rust,
     };
     let mut ledger = Ledger::open_owned(&path, fence)?;

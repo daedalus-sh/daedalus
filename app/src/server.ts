@@ -10,8 +10,7 @@ import { withSecurityHeaders } from './core/security-headers'
 // listens and stops it, and the pool, when it is told to stop. Dev mode loads
 // host/background.ts itself (vite.config.ts) and uses only the default export.
 
-const privateResource =
-  /^\/(?:api\/(?:controller\/[^/]+|auth\/.+|app-icon\/[^/]+|deploy-shot\/[^/]+|shot-run\/[^/]+\/[^/]+|profile-picture)|settings\/github\/callback)$/
+const privateResource = /^\/(?:api\/(?:controller\/[^/]+|auth\/.+|profile-picture))$/
 
 const app = createServerEntry({
   fetch: async (...args: Parameters<typeof handler.fetch>) => {

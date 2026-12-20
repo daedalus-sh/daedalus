@@ -174,7 +174,7 @@ async fn owned_secret_writes() -> Result<()> {
     let fence = Fence {
         family: "deploy",
         epoch: "fixture",
-        generation: 2,
+        generation: 1,
         executor: Executor::Rust,
     };
     let store = Store::open(&dir.join("test.sqlite"))?;

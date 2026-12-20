@@ -1,9 +1,9 @@
 import type { Ctx } from '../../../core/ctx'
 import type { ActionsReader } from '../../../core/github-app'
 import { listExternalApps } from '../../../core/offbox'
+import { registeredAppNames } from '../../../host/registered-apps'
 import { type Decoder, decode } from '../../../lib/contract/decode'
 import { ENGINE_REPO } from '../../../lib/engine'
-import { listAppNames } from '../../../lib/repo/apps'
 
 // How the Actions page reads GitHub: which repositories, with which voice,
 // and remembered for how long.
@@ -200,9 +200,9 @@ export async function knownRepos(ctx: Ctx): Promise<RepoRef[]> {
   }
   let names: string[] = []
   try {
-    names = await listAppNames()
+    names = await registeredAppNames()
   } catch {
-    // The database down leaves the registry empty; the page still reads the
+    // An unreadable applied registry leaves the list empty; the page still reads the
     // projects and the engine.
   }
   // Older registries also contain the self-hosted controller. Its reserved

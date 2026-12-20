@@ -2,8 +2,7 @@
 //! reader and Nix registry mapper. Keep this synthetic, including env values.
 use daedalus_controller_core::render::registry;
 use daedalus_deploy::apps::{parse_committed, register_file};
-use daedalus_deploy::desired::{export, import, Transfer};
-use daedalus_deploy::mirror::Checkpoint;
+use daedalus_deploy::desired::{export, import};
 use serde_json::{json, Value};
 
 const FIXTURE: &str = include_str!("../fixtures/desired.json");
@@ -63,41 +62,6 @@ fn register_keeps_settled_apps_and_round_trips_new_ones() {
 }
 
 #[test]
-fn refuses_edits_between_export_and_transfer() {
-    let mut rows = import(FIXTURE.as_bytes()).unwrap();
-    let file = FIXTURE.as_bytes();
-    let at = Checkpoint {
-        epoch: [1; 16],
-        position: 9,
-    };
-    let transfer = Transfer::preview("head", at, file, &rows).unwrap();
-    transfer.verify("head", at, file, &rows).unwrap();
-    assert!(transfer.verify("new", at, file, &rows).is_err());
-    assert!(transfer
-        .verify("head", Checkpoint { position: 10, ..at }, file, &rows)
-        .is_err());
-    assert!(transfer
-        .verify(
-            "head",
-            Checkpoint {
-                epoch: [2; 16],
-                ..at
-            },
-            file,
-            &rows
-        )
-        .is_err());
-    assert!(transfer
-        .verify("head", at, FIXTURE.trim().as_bytes(), &rows)
-        .is_err());
-    rows[0].build_publish = "live".into();
-    assert!(transfer.verify("head", at, file, &rows).is_err());
-    assert!(Transfer::preview("new", at, file, &rows).is_err());
-    let new_file = export(&rows).unwrap();
-    assert!(transfer.verify("head", at, &new_file, &rows).is_err());
-}
-
-#[test]
 fn malformed_or_unsafe_records_do_not_export() {
     let mut rows = import(FIXTURE.as_bytes()).unwrap();
     for damaged in [
@@ -122,7 +86,7 @@ fn malformed_or_unsafe_records_do_not_export() {
 }
 
 #[test]
-fn independent_approval_binds_app_key_value_and_transfer() {
+fn independent_approval_binds_app_key_and_value() {
     use daedalus_deploy::apps::parse_committed_with_policy;
     use daedalus_deploy::desired::{export_with_policy, import_with_policy, PublicClientSettings};
     use daedalus_deploy::verbs::is_secret_name;
@@ -142,15 +106,6 @@ fn independent_approval_binds_app_key_value_and_transfer() {
     assert!(parse_committed(text).is_none());
     let committed = parse_committed_with_policy(text, policy.clone()).unwrap();
     assert!(!register_file(&rows, &committed).unwrap().changed);
-    let at = Checkpoint {
-        epoch: [1; 16],
-        position: 9,
-    };
-    let transfer = Transfer::preview_with_policy("head", at, &file, &rows, &policy).unwrap();
-    transfer
-        .verify_with_policy("head", at, &file, &rows, &policy)
-        .unwrap();
-    assert!(transfer.verify("head", at, &file, &rows).is_err());
     for wrong in [
         json!({"publicClientSettings":{"other":{"CLIENT_TOKEN":approved}}}),
         json!({"publicClientSettings":{"demo":{"OTHER_TOKEN":approved}}}),
@@ -161,12 +116,6 @@ fn independent_approval_binds_app_key_value_and_transfer() {
         assert!(export_with_policy(&rows, &wrong).is_err());
         assert!(import_with_policy(&file, &wrong).is_err());
     }
-    let changed = PublicClientSettings::from_export(
-        &json!({"publicClientSettings":{"demo":{"CLIENT_TOKEN":approved,"OTHER_TOKEN":approved}}}),
-    );
-    assert!(transfer
-        .verify_with_policy("head", at, &file, &rows, &changed)
-        .is_err());
     rows[0].env_vars[0].value.push(' ');
     assert!(export_with_policy(&rows, &policy).is_err());
     assert!(import_with_policy(text.replace("blue", "blue ").as_bytes(), &policy).is_err());

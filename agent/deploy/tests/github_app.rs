@@ -2,6 +2,9 @@
 //! core/settings/github-app.ts and core/site/trusted-accounts.ts on synthetic
 //! worlds) through the Rust, with a host fake that reads the same world:
 //! the answer, every effect in order, the settings store after, and the log.
+//!
+//! Recorded before 6.8.6, which removed the Node code and its recorder: the
+//! fixture is kept as the reference and is no longer re-recorded.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use daedalus_deploy::github_app::{
     self as gh, Conversion, Credentials, Done, GithubAppHost, Installation, JsonReply, Key,

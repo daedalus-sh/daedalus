@@ -66,9 +66,8 @@ in
   config = lib.mkIf (config.fleet.modules.daedalus.enable && cfg.deployReporter.enable) {
     assertions = [
       {
-        assertion =
-          cfg.deployReader.enable && cfg.deployMirror.generation == "rust" && cfg.deployMirror.writer != null;
-        message = "The deploy reporter requires the Rust deploy writer and the deploy reader.";
+        assertion = cfg.deployReader.enable && cfg.privateWeb && config.fleet.modules.app-db.enable;
+        message = "The deploy reporter requires the deploy reader, the private controller web front and the app database: the deploy platform (daedalus-lib.nix directHook).";
       }
     ];
     systemd.tmpfiles.rules = lib.mkIf haveGithubApp [ "d ${dir} 0755 root root -" ];

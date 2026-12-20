@@ -3,10 +3,9 @@ import type { BoxSettings } from '../settings/types'
 
 // Renders the site directory's files — the exact bytes that land in it.
 //
-// The same division of labour as lib/registry-file.ts, for the same reason:
-// the host agent copies bytes and stages them, and every decision about
-// SHAPE is application logic, where it can be typed and tested. apply.sh
-// never builds JSON.
+// The division of labour: the host agent copies bytes and stages them, and
+// every decision about SHAPE is application logic, where it can be typed and
+// tested. apply.sh never builds JSON.
 //
 // What this file is: the box's own description of itself, in the one format
 // that is not code, and the source nix builds the site constants from

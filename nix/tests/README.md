@@ -42,20 +42,16 @@ The last test pulls public images by digest during the build. Compare both
 digests in `exit-vm/default.nix` with the target deployment before relying on
 the result. All VPN keys are generated inside the VM and disappear with it.
 
-## The deploy platform's change stream
+## The deploy platform's ownership gate
 
-`nix build --no-link -L .#vmtest-deploy-capture` runs the box's own capture
-script (`nix/stacks/daedalus/assets/deploy-capture.sh`, with its SQL) against a
-disposable PostgreSQL 17 in a VM, and the controller's follower
-(`daedalus-agent deploy-copy-check`) against that, as the read-only role
-logging in with its password. It checks that install and remove each
-converge twice, that a transaction over the six tables is one batch in
-statement order, that a rolled-back write leaves nothing, that a `settings`
-key that is not the deploy platform's (the local session secret among them)
-leaves no capture row while the role gets exactly the four deploy keys
-through `settings_images()` and nothing from `settings` itself, and that the
-follower seeds a fresh copy from a snapshot, then follows the batches since,
-equal to the source by count and content each time. It prints a settings
-write's execution time before and after the capture is armed (on its first
-run: 0.2 ms, then 2–3 ms). Run it after any change to the capture or the
-follower; it builds the agent.
+`nix build --no-link -L .#vmtest-deploy-gate` runs the box's own gate script
+(`nix/stacks/daedalus/assets/deploy-gate.sh`, with its SQL) against a
+disposable PostgreSQL 17 in a VM. It checks that a fresh site converges
+twice under the Rust writer's first generation, that a writer the owner row
+does not name fails and changes nothing, that a site as 6.8.5 left it (the
+capture's schema, triggers and three roles, the owner at `rust:2`) converges
+at its writer twice with all of those gone and the stale credentials
+deleted, that Node's role reads its frozen tables and writes none of them,
+that the Apply's `apply_gate` answers the configured writer alone, and that
+the gate still converges once a migration has dropped the tables. Run it
+after any change to the gate.

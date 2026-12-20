@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { BuilderData } from '../../lib/apps/builder'
+import type { BuilderData } from '../../lib/apps/replies'
 import { cn } from '../../lib/cn'
 import { bytes } from '../../lib/format'
 import { ImageRow } from '../image-row'

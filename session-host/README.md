@@ -229,9 +229,9 @@ unreadable or malformed one is an `io` error.
 
 A workspace's app icon: the one the control plane's Apps page shows for the
 project whose repo is the workspace's `remote` (a registry app, or an off-box
-project with a repo). The app resolves it from the app itself and exports it
+project with a repo). The controller resolves it from the app itself and exports it
 every 15 minutes to `workspaceIcons/<name>.icon`, raw bytes
-(`app/src/host/workspace-icons.ts`); this host only reads that directory.
+(`agent/src/service/web/deploy/served.rs`); this host only reads that directory.
 Separate from `workspaces.list` so a poll never carries image bytes; a client
 asks once per workspace and keeps the answer.
 

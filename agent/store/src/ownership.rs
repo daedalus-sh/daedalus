@@ -154,6 +154,60 @@ impl Store {
         Ok(())
     }
 
+    /// Whether any owner holds the family, at any epoch or generation. A
+    /// store never enrolled holds none.
+    pub fn holds_family(&self, family: &str) -> Result<bool> {
+        let enrolled: bool = self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='owners')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !enrolled {
+            return Ok(false);
+        }
+        Ok(self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM owners WHERE family=?)",
+            [family],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Explicit initial enrollment of a family whose first owner is the
+    /// controller itself, active at once with `checkpoint`: one no other
+    /// executor ever held (deploy, on a site that never ran its transfer).
+    /// `then` writes the family's own first rows in the same transaction.
+    pub fn enroll_owned(
+        &mut self,
+        f: Fence,
+        checkpoint: &[u8; 32],
+        then: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<()>,
+    ) -> Result<()> {
+        ensure!(
+            valid(f.family) && valid(f.epoch) && f.generation == 1 && f.executor == Executor::Rust,
+            "invalid initial ownership"
+        );
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let schema: Option<i64> = tx.query_row(
+            "SELECT max(version) FROM migrations WHERE area='ownership'",
+            [],
+            |r| r.get(0),
+        )?;
+        match schema {
+            None => tx.execute_batch(include_str!("ownership.sql"))?,
+            Some(3) => (),
+            _ => anyhow::bail!("incompatible ownership schema"),
+        }
+        tx.execute(
+            "INSERT INTO owners(family,epoch,executor,generation,paused,checkpoint) VALUES(?,?,'rust',1,0,?)",
+            params![f.family, f.epoch, checkpoint.as_slice()],
+        )?;
+        then(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Resume inspection after a crash. This never grants a claim or exposes
     /// a request body. The caller supplies the epoch from outside the store.
     pub fn uncertain(&self, f: Fence, after: i64) -> Result<Vec<(i64, String, String)>> {

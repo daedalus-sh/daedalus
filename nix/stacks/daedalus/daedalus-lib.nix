@@ -181,14 +181,10 @@ rec {
   # modules/apps/apps.nix generates (`deploy.enable`) — an
   # allowlist wider than those units would let root start a unit that does
   # not exist, and the root helper's assertions (root-helper.nix) refuse one.
-  # The paused test generation masks the units and must not offer them
-  # through either the root helper or the builder.
-  deployableApps = lib.optionals (config.fleet.daedalus.deployMirror.generation != "paused") (
-    lib.attrNames (
-      lib.filterAttrs (
-        _: a: (a.deploy.enable or true) && ((a.sourceMode or "registry") == "registry")
-      ) registryApps
-    )
+  deployableApps = lib.attrNames (
+    lib.filterAttrs (
+      _: a: (a.deploy.enable or true) && ((a.sourceMode or "registry") == "registry")
+    ) registryApps
   );
 
   # The scheduled tasks that have an `app-<app>-task-<id>.service` to run
@@ -231,14 +227,19 @@ rec {
   # config for the app to hand on. /run: it does not outlive a boot.
   runnerJitDir = "/run/daedalus-runner-jit";
 
-  githubRenderDir = "/run/daedalus-github";
   # A distinct root-owned directory keeps a previous consumer's mount
   # from seeing a key meant for the new one.
   hookBinding = "/run/daedalus-webhook-binding";
-  directHook = config.fleet.daedalus.deployMirror.generation == "rust";
-  legacyHook =
-    config.fleet.daedalus.deployMirror.generation == null
-    || builtins.isInt config.fleet.daedalus.deployMirror.generation;
+  # The deploy platform, which the controller alone runs since 6.8.6: on
+  # wherever the control plane has its database, its private web front,
+  # the deploy reader and the GitHub reporter (daedalus-deploy.nix).
+  directHook =
+    config.fleet.modules.daedalus.enable
+    && config.fleet.modules.app-db.enable
+    && (config.fleet.appDatabases.daedalus or null) != null
+    && config.fleet.daedalus.privateWeb
+    && config.fleet.daedalus.deployReader.enable
+    && config.fleet.daedalus.deployReporter.enable;
   githubTokenDir = "/run/daedalus-github-token";
 
   # Project workspaces: working clones of the projects' repos, in the

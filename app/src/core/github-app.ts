@@ -8,9 +8,6 @@ import {
   tokenUsable,
   usableToken,
 } from '../host/github-token'
-import { runRoot } from '../host/root'
-import { deployEffect } from '../lib/repo/deploy-gate'
-import type { Result } from '../lib/result'
 import type { Ctx } from './ctx'
 import type { SiteGithubApp } from './site/file'
 
@@ -28,8 +25,6 @@ export const GITHUB_API_VERSION = '2022-11-28'
 const TIMEOUT_MS = 10_000
 /** A rate-limited caller leaves GitHub alone at least this long, whatever retry-after says. */
 export const MIN_BACKOFF_MS = 60_000
-/** The host mints at most once a minute anyway; asking more often only rewrites the file. */
-const REFRESH_DEBOUNCE_MS = 60_000
 
 /** The App as the committed site.json records it; null when there is none. */
 export async function appIdentity(_ctx: Ctx): Promise<SiteGithubApp | null> {
@@ -124,28 +119,6 @@ export async function actionsReader(ctx: Ctx): Promise<ActionsReader> {
   }
 }
 
-// On globalThis so a Vite re-evaluation does not reset the debounce.
-const memo = globalThis as unknown as { daedalusGithubTokenRefreshAt?: number }
-
-/** The helper waits 150 s for the minter (daedalus-github.nix `rootVerbs.github-token`); this is that and slack. */
-const REFRESH_WAIT_MS = 170_000
-
-/**
- * Ask the host to mint a fresh installation token now rather than at its next
- * half-hour tick: the root helper's `github-token` (host/root.ts). Debounced
- * per process. Await its answer so the webhook cannot finish draining while
- * the host is still processing the installation change.
- */
-export async function requestTokenRefresh(ctx: Pick<Ctx, 'controller'>): Promise<boolean> {
-  const now = Date.now()
-  if (now - (memo.daedalusGithubTokenRefreshAt ?? 0) < REFRESH_DEBOUNCE_MS) return false
-  memo.daedalusGithubTokenRefreshAt = now
-  await runRoot(ctx, 'github-token', {}, REFRESH_WAIT_MS).then((a) => {
-    if (a.outcome !== 'done') console.info(`[github] token refresh ${a.outcome}: ${a.detail}`)
-  })
-  return true
-}
-
 export type GhError = 'no-token' | 'timeout' | 'unreachable' | 'invalid-path'
 
 export type GhResult<T = unknown> = {
@@ -184,9 +157,9 @@ export function retryAfterMs(status: number, headers: Headers, now = Date.now())
 /**
  * One call to the GitHub API as the installation — the owner's, or `as`, one
  * of the other installations (read-only, for discovery). Never throws and
- * never retries: a 401 asks the host for a new token (once, debounced) and a
- * rate limit comes back as `retryAfterMs`, and what to do next is the
- * caller's call.
+ * never retries: a rate limit comes back as `retryAfterMs`, and what to do next
+ * is the caller's call. Tokens are the host's (the half-hour minter) and the
+ * controller's, which asks for one when an installation changes (6.8.6).
  */
 export async function ghApp<T = unknown>(
   ctx: Ctx,
@@ -195,24 +168,8 @@ export async function ghApp<T = unknown>(
   as: number | null = null,
 ): Promise<GhResult<T>> {
   const token = await tokenFor(ctx, as)
-  if (token === null) {
-    await requestTokenRefresh(ctx)
-    return none('no-token')
-  }
-  const send = () => ghFetch<T>(token, path, init)
-  const r = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())
-    ? await send()
-    : await deployEffect(
-        'github',
-        send,
-        (reply) =>
-          reply.status !== null &&
-          reply.status < 500 &&
-          (reply.status >= 400 || reply.status === 204 || reply.body !== null),
-        path,
-      )
-  if (r.status === 401) await requestTokenRefresh(ctx)
-  return r
+  if (token === null) return none('no-token')
+  return ghFetch<T>(token, path, init)
 }
 
 /**
@@ -287,7 +244,7 @@ async function ghFetch<T>(
 export function describeGhFailure(r: GhResult): string {
   switch (r.error) {
     case 'no-token':
-      return 'The host has not published a usable installation token; a new one has been requested.'
+      return 'The host has not published a usable installation token yet.'
     case 'timeout':
       return 'GitHub did not answer within 10 seconds.'
     case 'unreachable':
@@ -298,7 +255,7 @@ export function describeGhFailure(r: GhResult): string {
       break
   }
   if (r.status === 401)
-    return 'GitHub refused the installation token; a new one has been requested.'
+    return 'GitHub refused the installation token; the host mints a new one within half an hour.'
   if (r.retryAfterMs !== null) {
     return `GitHub's rate limit is spent; try again in ${String(Math.ceil(r.retryAfterMs / 60_000))} min.`
   }
@@ -387,82 +344,4 @@ export async function listInstallationRepos(
   }
   repos.sort((a, b) => a.name.localeCompare(b.name))
   return { ok: true, repos, total: Math.max(total, repos.length) }
-}
-
-/**
- * Whether a path exists in a repository, as the installation can see it.
- *
- * `unknown` is not `absent`: a rate limit, a missing token, or a repository
- * the App was never given all answer "cannot say", and a caller that collapsed
- * that into "the file is not there" would report a repo as unconfigured
- * because GitHub was busy.
- */
-export type RepoFile = 'present' | 'absent' | 'unknown'
-
-/**
- * One `contents` read, reduced to the only thing its callers need: is the file
- * there on the default branch?
- *
- * The App's `contents:read` is what makes this possible and `ghApp` is the one
- * door, so the token never leaves it. No file CONTENT is returned — nothing a
- * repository holds can reach a page or a log through this function.
- */
-export async function repoFileExists(ctx: Ctx, fullName: string, path: string): Promise<RepoFile> {
-  // `owner/name`, nothing else: the path is interpolated into a URL, and a
-  // slash or a `..` from a caller would address a different endpoint entirely.
-  if (!/^[\w.-]+\/[\w.-]+$/.test(fullName)) return 'unknown'
-  const encoded = path
-    .split('/')
-    .map((segment) => encodeURIComponent(segment))
-    .join('/')
-  const r = await ghApp(ctx, `/repos/${fullName}/contents/${encoded}`)
-  if (r.status === 200) return 'present'
-  if (r.status === 404) return 'absent'
-  return 'unknown'
-}
-
-/** A repository as GitHub names it now. `owner`/`name` are `fullName`, split. */
-export type RepoById = {
-  id: number
-  fullName: string
-  owner: string
-  name: string
-  defaultBranch: string
-}
-
-export type RepoLookup = Result<RepoById>
-
-/**
- * The repository with this id — the ONE way anything in the build and report
- * path names a repo to GitHub.
- *
- * `apps.githubRepoId` is what the sweep pinned and what the webhook matches on;
- * the app's own name is a label that a rename makes wrong, and a path that
- * built `owner/<app name>` would break silently the moment a repo is renamed.
- * Asked every time rather than cached: a rename is exactly the case this
- * exists for, and one GET against a 5000/hour budget is cheaper than a wrong
- * answer kept warm.
- */
-export async function repoById(ctx: Ctx, id: number): Promise<RepoLookup> {
-  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, reason: 'Not a repository id.' }
-  const r = await ghApp<{ id?: unknown; full_name?: unknown; default_branch?: unknown }>(
-    ctx,
-    `/repositories/${String(id)}`,
-  )
-  if (r.status !== 200 || r.body === null) return { ok: false, reason: describeGhFailure(r) }
-  const { id: got, full_name: fullName, default_branch: defaultBranch } = r.body
-  const [owner = '', name = ''] = typeof fullName === 'string' ? fullName.split('/') : []
-  if (got !== id || typeof fullName !== 'string' || owner === '' || name === '') {
-    return { ok: false, reason: 'GitHub answered with a repository this app is not linked to.' }
-  }
-  return {
-    ok: true,
-    value: {
-      id,
-      fullName,
-      owner,
-      name,
-      defaultBranch: typeof defaultBranch === 'string' ? defaultBranch : 'main',
-    },
-  }
 }

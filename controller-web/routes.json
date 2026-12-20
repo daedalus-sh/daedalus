@@ -1,16 +1,11 @@
 {
   "/api/agent/enroll": ["POST", "agent", "enrollment"],
-  "/api/app-icon/$name": ["GET", "browser", "image"],
   "/api/auth/$": ["GET", "browser", "auth redirect"],
   "/api/controller/$": ["GET POST", "internal", "legacy operation adapter"],
   "/api/controller/apply-inputs": ["GET POST", "internal", "Apply inputs and publication fence"],
   "/api/controller/machine-step": ["POST", "internal", "a machine decision's step handed back to Node (6.3.4)"],
-  "/api/deploy-shot/$name": ["GET", "browser", "image"],
-  "/api/github/webhook": ["ANY", "github", "webhook (POST only)"],
   "/api/healthz": ["GET", "probe", "health"],
   "/api/node/pair": ["POST", "node", "pairing"],
   "/api/profile-picture": ["GET", "browser", "image"],
-  "/api/shot-run/$run/$file": ["GET", "browser", "file"],
-  "/api/v1/$": ["GET POST", "phone", "phone API"],
-  "/settings/github/callback": ["GET", "github", "installation redirect"]
+  "/api/v1/$": ["GET POST", "phone", "phone API"]
 }

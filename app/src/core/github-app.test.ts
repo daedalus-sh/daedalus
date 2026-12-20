@@ -8,26 +8,14 @@ import {
   ghApp,
   listInstallationRepos,
   MIN_BACKOFF_MS,
-  repoById,
-  requestTokenRefresh,
   retryAfterMs,
 } from './github-app'
 
-// The one door to GitHub as the installation: the token stays inside, a 401
-// asks the host for a new one (debounced), rate limits come back as a wait,
-// and nothing throws.
+// The one door to GitHub as the installation: the token stays inside, rate
+// limits come back as a wait, and nothing throws. Asking for a new token is
+// the controller's (6.8.6): a 401 or a missing token asks nothing.
 
 const TOKEN = `ghs${'_'}${'Q9w8E7r6'.repeat(5)}`
-
-// What reached the root helper: each `github-token` ask.
-const asked = vi.hoisted(() => ({ verbs: [] as string[] }))
-vi.mock('../host/root', () => ({
-  runRoot: async (_ctx: unknown, verb: string) => {
-    asked.verbs.push(verb)
-    return { outcome: 'done', detail: 'minted' }
-  },
-}))
-const requested = () => asked.verbs.length
 
 let dir: string
 let fetchMock: ReturnType<typeof vi.fn>
@@ -60,7 +48,6 @@ function answer(fn: (url: string, init: RequestInit) => Response | Promise<Respo
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'gh-app-'))
-  asked.verbs = []
   delete (globalThis as { daedalusGithubTokenRefreshAt?: number }).daedalusGithubTokenRefreshAt
   await publish(TOKEN)
 })
@@ -130,7 +117,7 @@ describe('ghApp', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('without a usable token sends nothing and asks the host for one', async () => {
+  it('without a usable token sends nothing', async () => {
     await publish(null)
     answer(() => Response.json({}))
     expect(await ghApp(ctx, '/installation/repositories')).toMatchObject({
@@ -138,18 +125,12 @@ describe('ghApp', () => {
       error: 'no-token',
     })
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(requested()).toBe(1)
   })
 
-  it('asks for a new token on a 401, at most once a minute, and does not retry', async () => {
+  it('answers a 401 as it came, and does not retry', async () => {
     answer(() => new Response('{"message":"Bad credentials"}', { status: 401 }))
     expect((await ghApp(ctx, '/installation/repositories')).status).toBe(401)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(asked.verbs).toEqual(['github-token'])
-
-    expect(await requestTokenRefresh(ctx)).toBe(false)
-    await ghApp(ctx, '/installation/repositories')
-    expect(asked.verbs).toEqual(['github-token'])
   })
 
   it('returns a wait on rate limits and nothing on a plain 403', async () => {
@@ -232,54 +213,5 @@ describe('listInstallationRepos', () => {
     )
     const r = await listInstallationRepos(ctx)
     expect(r.ok && r.repos[0]).toMatchObject({ description: null, language: null })
-  })
-})
-
-describe('repoById', () => {
-  const body = (over: Record<string, unknown> = {}) => ({
-    id: 4242,
-    full_name: 'octo/iris-web',
-    default_branch: 'trunk',
-    ...over,
-  })
-
-  it("answers with the repository's name today, split for the API paths", async () => {
-    answer((url) => {
-      expect(url).toBe('https://api.github.com/repositories/4242')
-      return Response.json(body())
-    })
-    expect(await repoById(ctx, 4242)).toEqual({
-      ok: true,
-      value: {
-        id: 4242,
-        fullName: 'octo/iris-web',
-        owner: 'octo',
-        name: 'iris-web',
-        defaultBranch: 'trunk',
-      },
-    })
-  })
-
-  it('refuses an answer about another repository', async () => {
-    answer(() => Response.json(body({ id: 7 })))
-    expect(await repoById(ctx, 4242)).toMatchObject({ ok: false })
-  })
-
-  it('refuses a full_name that is not owner/name', async () => {
-    answer(() => Response.json(body({ full_name: 'iris-web' })))
-    expect(await repoById(ctx, 4242)).toMatchObject({ ok: false })
-  })
-
-  it('falls back to main when GitHub names no default branch', async () => {
-    answer(() => Response.json(body({ default_branch: null })))
-    expect(await repoById(ctx, 4242)).toMatchObject({ ok: true, value: { defaultBranch: 'main' } })
-  })
-
-  it('says why when GitHub refuses, and asks nothing for a non-id', async () => {
-    answer(() => new Response('{}', { status: 404 }))
-    expect(await repoById(ctx, 4242)).toMatchObject({ ok: false, reason: /404/ })
-    fetchMock.mockClear()
-    expect(await repoById(ctx, 0)).toMatchObject({ ok: false })
-    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

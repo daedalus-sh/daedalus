@@ -38,9 +38,9 @@
 #                uid alone). The package is on the system PATH so `hookBin`
 #                outlives any one build.
 #   icons        `workspaces.icon` reads `<workspaceIconsDir>/<name>.icon`, which
-#                the app exports (the Apps page's icon for the workspace's
-#                repo; daedalus-lib.nix). The app writes, this host reads;
-#                nothing is stored.
+#                the controller exports (the Apps page's icon for the
+#                workspace's repo; daedalus-lib.nix). The controller writes,
+#                this host reads; nothing is stored.
 #
 # restartIfChanged = false is load-bearing: every live terminal and agent is
 # a child of this unit, so a restart kills them all. A switch installs the new
@@ -86,9 +86,9 @@ let
   runtimeName = "daedalus-session-host";
   hookBin = "/run/current-system/sw/bin/daedalus-session-host";
 
-  # The app writes each workspace's icon here (app/src/host/workspace-icons.ts,
-  # through its /workspace-icons mount, container.nix); this host only reads it
-  # (`workspaces.icon`).
+  # The controller writes each workspace's icon here every quarter hour
+  # (agent/src/service/web/deploy/served.rs, daedalus-deploy.nix); this host
+  # only reads it (`workspaces.icon`).
   workspaceIcons = workspaceIconsDir;
 
   configFile = pkgs.writeText "daedalus-session-host.json" (

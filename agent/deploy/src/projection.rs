@@ -1,5 +1,6 @@
-//! The passive copy (mirror.rs) read as this crate's own records, wave 6.8.2.
-//! Node's rows arrive as `to_jsonb` wrote them; this turns them into `App`
+//! The deploy ledger.s rows read as this crate.s own records (wave 6.8.2; the
+//! passive copy it first read went in 6.8.6). Rows are kept as `to_jsonb`
+//! wrote them in PostgreSQL; this turns them into `App`
 //! the way lib/repo/apps.ts reads the registry (children by position, the
 //! list by name) and into `BuildRow` the way lib/repo/builds.ts `toBuildRow`
 //! does, then loads the builds and deploys into a ledger. Everything the
@@ -15,7 +16,7 @@ use crate::apps::{App, EnvRow, TaskRow};
 use crate::builds::{iso, parse_time};
 use crate::deployments::Deployment;
 use crate::ledger::Ledger;
-use crate::mirror::{Checkpoint, Error, Mirror, Result, Table};
+use crate::mirror::{Checkpoint, Error, Result, Table};
 use crate::ojson::OJson;
 use crate::queue::BuildRow;
 
@@ -40,29 +41,6 @@ impl Copy {
     pub fn app(&self, name: &str) -> Option<&App> {
         self.apps.iter().find(|a| a.name == name)
     }
-}
-
-/// The copy at its current checkpoint; None before the first snapshot.
-pub fn read(mirror: &mut Mirror) -> Result<Option<Copy>> {
-    let tables = [
-        Table::Apps,
-        Table::AppEnvVars,
-        Table::AppTasks,
-        Table::Builds,
-        Table::Deployments,
-        Table::Settings,
-    ];
-    let Some((at, all)) = mirror.tables(&tables)? else {
-        return Ok(None);
-    };
-    let [apps, env, tasks, builds, deploys, settings]: [Vec<String>; 6] = all
-        .try_into()
-        .map_err(|_| Error::source("projection: a table is missing"))?;
-    from_rows(
-        at,
-        [apps, env, tasks, deploys, builds, Vec::new(), settings],
-    )
-    .map(Some)
 }
 
 pub(crate) fn from_rows(at: Checkpoint, rows: [Vec<String>; 7]) -> Result<Copy> {

@@ -5,6 +5,7 @@ import { type FleetProvider, readFleetProviders } from '../../../host/providers/
 import { type GatewayRoute, gatewayRoutes } from '../../../host/providers/gateway'
 import { speaksLifecycle } from '../../../host/providers/lifecycle'
 import type { ProviderDetail, ProviderManaged } from '../../../host/providers/read'
+import { registeredApps } from '../../../host/registered-apps'
 import type { ProviderPolicy } from '../../../host/schema'
 import {
   type ModelFigures,
@@ -14,7 +15,6 @@ import {
   type ProviderModel,
 } from '../../../lib/providers/kinds'
 import { resolveModel } from '../../../lib/providers/policy'
-import { listAppsLight } from '../../../lib/repo/apps'
 import { listNodes } from '../../../lib/repo/nodes'
 
 // The Providers tab: every machine on the network that offers models, read
@@ -134,7 +134,7 @@ export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
     // This and subgen's `/status` (readFleetProviders) are the controller's at `rust`
     // (`ai.providers.routing`).
     gatewayRoutes(ctx, !controllerInput('ai.providers.routing')),
-    listAppsLight().catch(() => []),
+    registeredApps().catch(() => []),
     listNodes(ctx).catch(() => []),
   ])
   // A node's provider policy: its models' curation — the same policy the

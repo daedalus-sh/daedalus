@@ -9,8 +9,10 @@ import type {
   ZoneList,
 } from '../core/settings/types'
 import type { VercelTokenOutcome } from '../core/settings/vercel-token'
+import type { TrustOutcome } from '../lib/apps/replies'
 import { asValidator, bool, int, is, obj, optional, str, withMessage } from '../lib/contract/decode'
 import { strMax } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { isMcpScope, type McpTokenRow } from '../lib/mcp'
 import type { Result } from '../lib/result'
 import { DEFAULT_THEME, isThemeChoice, presetById, type ThemeChoice } from '../lib/theme'
@@ -65,24 +67,15 @@ export const replaceCloudflareTokenFn = adminFn
  */
 export const trustInstallationFn = adminFn
   .validator(asValidator(withMessage(obj({ installationId: int }), 'expected an installation id')))
-  .handler(async ({ data, context }) => {
-    const { trustInstallation } = await import('../core/site/trusted-accounts')
-    return trustInstallation(await context.ctx(), data.installationId)
-  })
+  .handler(async (): Promise<TrustOutcome> => controllerOwned('settings.trust_installation'))
 
 export const trustAccountFn = adminFn
   .validator(asValidator(withMessage(obj({ login: str }), 'expected an account name')))
-  .handler(async ({ data, context }) => {
-    const { trustAccount } = await import('../core/site/trusted-accounts')
-    return trustAccount(await context.ctx(), data.login)
-  })
+  .handler(async (): Promise<TrustOutcome> => controllerOwned('settings.trust_account'))
 
 export const untrustAccountFn = adminFn
   .validator(asValidator(withMessage(obj({ id: int }), 'expected an account id')))
-  .handler(async ({ data, context }) => {
-    const { untrustAccount } = await import('../core/site/trusted-accounts')
-    return untrustAccount(await context.ctx(), data.id)
-  })
+  .handler(async (): Promise<TrustOutcome> => controllerOwned('settings.untrust_account'))
 
 /**
  * Settings › Integrations › Vercel: the token the off-box list reads Vercel
@@ -102,10 +95,7 @@ export const replaceVercelTokenFn = adminFn
  * App's key and secrets only ever reach the server, and leave it as ciphertext.
  */
 export const fetchGithubAppStatus = readFn.handler(
-  async ({ context }): Promise<GithubAppStatus> => {
-    const { githubAppStatus } = await import('../core/settings/github-app')
-    return githubAppStatus(await context.ctx())
-  },
+  async (): Promise<GithubAppStatus> => controllerOwned('settings.github_app_status'),
 )
 
 const githubAppStart = withMessage(
@@ -118,10 +108,7 @@ const githubAppStart = withMessage(
 
 export const startGithubAppFn = adminFn
   .validator(asValidator(githubAppStart))
-  .handler(async ({ data, context }): Promise<GithubAppStart> => {
-    const { startAppCreation } = await import('../core/settings/github-app')
-    return startAppCreation(await context.ctx(), context.actor, data)
-  })
+  .handler(async (): Promise<GithubAppStart> => controllerOwned('settings.start_github_app'))
 
 // The messages name the field, never its value.
 const githubAppKey = withMessage(
@@ -135,25 +122,18 @@ const githubAppKey = withMessage(
 
 export const pasteAppKeyFn = adminFn
   .validator(asValidator(githubAppKey))
-  .handler(async ({ data, context }): Promise<GithubAppApply> => {
-    const { pasteAppKey } = await import('../core/settings/github-app')
-    return pasteAppKey(await context.ctx(), context.actor, data)
-  })
+  .handler(async (): Promise<GithubAppApply> => controllerOwned('settings.paste_app_key'))
 
-export const retryGithubApplyFn = adminFn.handler(async ({ context }): Promise<GithubAppApply> => {
-  const { retryPendingApply } = await import('../core/settings/github-app')
-  return retryPendingApply(await context.ctx(), context.actor)
-})
+export const retryGithubApplyFn = adminFn.handler(
+  async (): Promise<GithubAppApply> => controllerOwned('settings.retry_github_apply'),
+)
 
 /**
  * Forget a created App's pending Apply. The enabled flag is checked in
  * core/settings/github-app.ts, like every other App mutation.
  */
 export const discardGithubPendingApplyFn = adminFn.handler(
-  async ({ context }): Promise<GithubAppDiscard> => {
-    const { discardPendingApply } = await import('../core/settings/github-app')
-    return discardPendingApply(await context.ctx(), context.actor)
-  },
+  async (): Promise<GithubAppDiscard> => controllerOwned('settings.discard_github_pending_apply'),
 )
 
 /**
@@ -162,11 +142,9 @@ export const discardGithubPendingApplyFn = adminFn.handler(
  * type one into a link — so all this does is ask the host's minter to look
  * now; the minter finds the installation on its own.
  */
-export const githubInstallLandedFn = adminFn.handler(async ({ context }): Promise<Result<null>> => {
-  const { requestTokenRefresh } = await import('../core/github-app')
-  await requestTokenRefresh(await context.ctx())
-  return { ok: true, value: null }
-})
+export const githubInstallLandedFn = adminFn.handler(
+  async (): Promise<Result<null>> => controllerOwned('settings.github_install_landed'),
+)
 
 /** The zone names this system's tzdata carries: the timezone picker's list. */
 export const fetchTimezones = readFn.handler(async (): Promise<string[]> => {

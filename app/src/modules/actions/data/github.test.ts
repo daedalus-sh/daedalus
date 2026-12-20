@@ -5,7 +5,9 @@ import { str } from '../../../lib/contract/decode'
 import { ENGINE_REPO } from '../../../lib/engine'
 import { ghRead, knownRepos, remembered } from './github'
 
-vi.mock('../../../lib/repo/apps', () => ({ listAppNames: async () => ['blog', 'daedalus'] }))
+vi.mock('../../../host/registered-apps', () => ({
+  registeredAppNames: async () => ['blog', 'daedalus'],
+}))
 vi.mock('../../../core/offbox', () => ({
   listExternalApps: async (ctx: Ctx) =>
     ctx.site.owner === 'trusted' ? [{ repo: ENGINE_REPO }] : [],

@@ -1,5 +1,14 @@
-import type { RootAnswer } from '../host/root'
 import { isAccessWindow } from '../lib/access-window'
+import type {
+  AppDetailData,
+  AppListData,
+  AppPreflight,
+  AppTabData,
+  CreatedApp,
+  NewAppOptions,
+  OffboxDetail,
+  RootAnswer,
+} from '../lib/apps/replies'
 import { asValidator, is, nullable, obj, optional, str, withMessage } from '../lib/contract/decode'
 import {
   appNameField,
@@ -8,22 +17,24 @@ import {
   secretKeyField,
   taskIdField,
 } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
+import type { ExternalApp } from '../lib/external-apps'
 import type { Result } from '../lib/result'
 import { adminFn, readFn } from './fn'
 
 // The RPC seam behind the Apps UI: the list page, the detail page, the create
-// form and the apply bar. Nothing here does any work — each function proves
-// what a request claims and hands it to the module that owns the subject
-// (`src/lib/apps/*`), which is where the reading, the fan-out and the "why"
-// comments live.
+// form and the apply bar.
 //
-// ── why the seam and the work are different files ─────────────────────────
+// ── the deploy platform is the controller's (6.8.6) ───────────────────────
 //
+// Seventeen of these are the deploy platform's (apps, their tabs, the create
+// form, secrets, tasks, deploys, off-box sites): the controller serves them
+// (agent/src/service/web/deploy) and the app keeps only their request, their
+// gate and their reply type (lib/controller-owned.ts, lib/apps/replies.ts).
+// The rest (the registry tabs and the Apply bar) still hand their work to the
+// module that owns the subject, each through its own `await import()`:
 // `src/server/**` may hold no static value import of a module that needs the
-// machine (server/fn.ts says why), so work written HERE would reach every
-// dependency through its own `await import()`. Written in `src/lib/apps/`
-// instead, which is a server region, the same dependencies are plain static
-// imports and one dynamic import per handler loads the lot.
+// machine (server/fn.ts says why).
 //
 // ── why the function names and this filename cannot move ──────────────────
 //
@@ -43,22 +54,19 @@ import { adminFn, readFn } from './fn'
 // takes `unknown` and decodes it (lib/contract/decode.ts), because the browser
 // is what sends this and a `(input: { name: string }) => input` is a cast the
 // request never agreed to.
-// The deep handlers re-check what they act on — `getApp` answers null for a
-// name it does not know, `validateNewApp` and `validateAppPatch` own the field
-// rules — so what belongs here is the shape, refused with a sentence instead
-// of thrown three frames down.
+// The controller re-checks what each acts on (an unknown app, a field rule),
+// so what belongs here is the shape, refused with a sentence.
 //
 // `appNameField` is lib/hostname's `isAppName`, the same rule the create form applies: a name
 // is a DNS label, a container name and a postgres role, and there is one
 // definition of it.
 
 /** The tab payload union. Re-exported so components name it from the seam. */
-export type { AppTabData } from '../lib/apps/tabs'
+export type { AppTabData }
 
-export const fetchApps = readFn.handler(async ({ context }) => {
-  const { loadAppList } = await import('../lib/apps/list')
-  return loadAppList(await context.ctx())
-})
+export const fetchApps = readFn.handler(
+  async (): Promise<AppListData> => controllerOwned('apps.list'),
+)
 
 /**
  * The container registry tab.
@@ -81,10 +89,7 @@ export const fetchPackagesTab = readFn.handler(async ({ context }) => {
 
 export const fetchApp = readFn
   .validator(asValidator(withMessage(obj({ name: appNameField }), 'expected an app name')))
-  .handler(async ({ data, context }) => {
-    const { loadAppDetail } = await import('../lib/apps/detail')
-    return loadAppDetail(await context.ctx(), data)
-  })
+  .handler(async (): Promise<AppDetailData | null> => controllerOwned('apps.get'))
 
 export const fetchAppTab = readFn
   // `tab` is only checked to be a string: the switch behind this has a
@@ -108,15 +113,11 @@ export const fetchAppTab = readFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { loadAppTab } = await import('../lib/apps/tabs')
-    return loadAppTab(await context.ctx(), data)
-  })
+  .handler(async (): Promise<AppTabData> => controllerOwned('registry.app_tab'))
 
-export const fetchNewAppOptions = readFn.handler(async () => {
-  const { loadNewAppOptions } = await import('../lib/apps/create')
-  return loadNewAppOptions()
-})
+export const fetchNewAppOptions = readFn.handler(
+  async (): Promise<NewAppOptions> => controllerOwned('registry.new_app_options'),
+)
 
 export const fetchAppPreflight = readFn
   // Both fields are checked for their type and nothing more. This runs on
@@ -136,40 +137,23 @@ export const fetchAppPreflight = readFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { appPreflight } = await import('../lib/apps/create')
-    return appPreflight(await context.ctx(), data)
-  })
+  .handler(async (): Promise<AppPreflight> => controllerOwned('registry.app_preflight'))
 
 export const createAppFn = adminFn
   // The field rules are validateNewApp's (lib/apps/validate.ts) — including
   // the name, which it checks with appNameError so a create refuses a reserved
   // or taken label too. All this owes is a record to hand it.
   .validator(asValidator(withMessage(obj({ app: recordField }), 'expected an app to create')))
-  .handler(async ({ data, context }) => {
-    const { createAppLinked } = await import('../lib/apps/create')
-    return createAppLinked(await context.ctx(), data.app, context.actor)
-  })
+  .handler(async (): Promise<CreatedApp> => controllerOwned('registry.create_app'))
 
 export const deleteAppFn = adminFn
   .validator(asValidator(withMessage(obj({ name: appNameField }), 'expected an app name')))
-  .handler(async ({ data, context }) => {
-    const { deleteApp } = await import('../lib/repo/apps')
-    const { registerAwaiting } = await import('../lib/apps/setup')
-    await deleteApp(data.name)
-    // An app deleted before its first image leaves apps.json at once, rather
-    // than at the next Apply: its entry is what the builder builds it from.
-    await registerAwaiting(await context.ctx(), context.actor)
-    return { ok: true }
-  })
+  .handler(async (): Promise<{ ok: true }> => controllerOwned('registry.delete_app'))
 
 /** Retry the step a new app stopped at: its register, its first build, or the Apply that sets it up. */
 export const retryAppSetupFn = adminFn
   .validator(asValidator(withMessage(obj({ name: appNameField }), 'expected an app name')))
-  .handler(async ({ data, context }): Promise<Result<null>> => {
-    const { retrySetup } = await import('../lib/apps/setup')
-    return retrySetup(await context.ctx(), data.name, context.actor)
-  })
+  .handler(async (): Promise<Result<null>> => controllerOwned('registry.retry_app_setup'))
 
 export const saveApp = adminFn
   // The field values are checked in validateAppPatch, where the field list
@@ -185,12 +169,7 @@ export const saveApp = adminFn
       ),
     ),
   )
-  .handler(async ({ data }) => {
-    const { updateApp } = await import('../lib/repo/apps')
-    const { validateAppPatch } = await import('../lib/apps/validate')
-    await updateApp(data.name, validateAppPatch(data.patch))
-    return { ok: true }
-  })
+  .handler(async (): Promise<{ ok: true }> => controllerOwned('registry.save_app'))
 
 /**
  * Publish an apply request — an adapter over host/apply-flow.ts, which owns
@@ -235,10 +214,7 @@ export const triggerDeploy = adminFn
   // The one server function here whose request is the bare name rather than a
   // record around it.
   .validator(asValidator(appNameField))
-  .handler(async ({ data: name, context }) => {
-    const { requestManualDeploy } = await import('../lib/apps/deploy')
-    return requestManualDeploy(await context.ctx(), name, context.actor)
-  })
+  .handler(async (): Promise<RootAnswer> => controllerOwned('deploy.trigger'))
 
 export const revealEnvVar = adminFn
   .validator(
@@ -252,10 +228,7 @@ export const revealEnvVar = adminFn
       ),
     ),
   )
-  .handler(async ({ data }) => {
-    const { revealAppEnvVar } = await import('../lib/apps/secrets')
-    return revealAppEnvVar(data)
-  })
+  .handler(async (): Promise<{ value: string }> => controllerOwned('apps.variable_reveal'))
 
 // ── the app-secrets editor ────────────────────────────────────────────────
 //
@@ -280,10 +253,7 @@ export const setAppSecretFn = adminFn
       ),
     ),
   )
-  .handler(async ({ data, context }): Promise<RootAnswer> => {
-    const { setAppSecret } = await import('../lib/apps/secrets')
-    return setAppSecret(await context.ctx(), { ...data, actor: context.actor })
-  })
+  .handler(async (): Promise<RootAnswer> => controllerOwned('registry.set_app_secret'))
 
 export const removeAppSecretFn = adminFn
   .validator(
@@ -294,20 +264,14 @@ export const removeAppSecretFn = adminFn
       ),
     ),
   )
-  .handler(async ({ data, context }): Promise<RootAnswer> => {
-    const { removeAppSecret } = await import('../lib/apps/secrets')
-    return removeAppSecret(await context.ctx(), { ...data, actor: context.actor })
-  })
+  .handler(async (): Promise<RootAnswer> => controllerOwned('registry.remove_app_secret'))
 
 export const cloneWorkspaceFn = adminFn
   // A string, then the allowlist in lib/apps/workspaces.ts — which is the
   // check that matters and cannot live here, since it is built from the
   // registry.
   .validator(asValidator(withMessage(obj({ repo: str }), 'expected a repo')))
-  .handler(async ({ data, context }) => {
-    const { cloneOfferedWorkspace } = await import('../lib/apps/workspaces')
-    return cloneOfferedWorkspace(await context.ctx(), { ...data, actor: context.actor })
-  })
+  .handler(async (): Promise<RootAnswer> => controllerOwned('registry.clone_workspace'))
 
 /**
  * Run one of an app's scheduled tasks now, rather than at its next elapse.
@@ -325,10 +289,7 @@ export const runTaskNow = adminFn
       withMessage(obj({ name: appNameField, task: taskIdField }), 'expected an app and a task'),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { runAppTaskNow } = await import('../lib/apps/tasks')
-    return runAppTaskNow(await context.ctx(), { ...data, actor: context.actor })
-  })
+  .handler(async (): Promise<RootAnswer> => controllerOwned('registry.run_task_now'))
 
 // ── off-box sites (core/offbox/) ────────────────────────────────────────────
 
@@ -337,17 +298,10 @@ const offboxId = withMessage(obj({ id: str }), 'expected a site id')
 /** One discovered site, from the cached list; null when no platform lists it. */
 export const fetchOffboxSite = readFn
   .validator(asValidator(offboxId))
-  .handler(async ({ data, context }) => {
-    const [{ findExternalApp }, { siteIcon }] = await Promise.all([
-      import('../core/offbox'),
-      import('../host/app-icon'),
-    ])
-    const site = await findExternalApp(await context.ctx(), data.id)
-    // The same probe the list draws its icon with, and the same hour-long cache.
-    return site === null
-      ? null
-      : { ...site, hasIcon: (await siteIcon(site.id, site.host)) !== null }
-  })
+  .handler(
+    async (): Promise<(ExternalApp & { hasIcon: boolean }) | null> =>
+      controllerOwned('registry.offbox_site'),
+  )
 
 /**
  * The detail page's own read of one site — its platform asked afresh: the
@@ -356,7 +310,4 @@ export const fetchOffboxSite = readFn
  */
 export const fetchOffboxDetail = readFn
   .validator(asValidator(offboxId))
-  .handler(async ({ data, context }) => {
-    const { offboxDetail } = await import('../core/offbox')
-    return (await offboxDetail(await context.ctx(), data.id))?.detail ?? null
-  })
+  .handler(async (): Promise<OffboxDetail | null> => controllerOwned('offbox.get'))

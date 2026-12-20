@@ -50,11 +50,11 @@ export const fetchRailBadgesFn = readFn.handler(async ({ context }) => {
  * way to arrive somewhere, and the page it opens reads the rest.
  */
 export const fetchPaletteFn = readFn.handler(async ({ context }) => {
-  const [{ listAppNames }, { listNodes }] = await Promise.all([
-    import('../lib/repo/apps'),
+  const [{ registeredAppNames }, { listNodes }] = await Promise.all([
+    import('../host/registered-apps'),
     import('../lib/repo/nodes'),
   ])
-  const [apps, nodes] = await Promise.all([listAppNames(), listNodes(await context.ctx())])
+  const [apps, nodes] = await Promise.all([registeredAppNames(), listNodes(await context.ctx())])
   return {
     apps,
     machines: nodes.filter((n) => n.state === 'approved').map((n) => ({ id: n.id, name: n.name })),

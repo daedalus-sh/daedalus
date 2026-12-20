@@ -403,6 +403,8 @@ impl Worker {
             "deploy scheduler inputs unavailable"
         );
         open()?.owned_apps()?;
+        // The workspace icon export, the deploy platform's other loop (6.8.6).
+        super::served::start_export();
         let mut worker = Self {
             stop: Arc::new(AtomicBool::new(false)),
             workers: vec![],

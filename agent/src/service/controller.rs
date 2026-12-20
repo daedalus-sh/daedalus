@@ -173,8 +173,8 @@ impl ControllerDoors {
                     .context("starting update recovery")?;
             }
         }
-        // The deploy platform's passive copy, where nix configured one
-        // (deploy.rs, wave 6.8.2): in the same store, after its validation.
+        // The door to the deploy ledger, under the Rust writer (deploy.rs):
+        // in the same store, after its validation.
         let deploy = super::deploy::start(ready);
         // Who owns the machines, converged to the switch (wave 6.3.4).
         let machines = super::machines_owner::start();
