@@ -510,9 +510,10 @@ fn run_verb(
 async fn decide(id: &'static str, input: Value) -> Reply {
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let api = super::machines::api().ok_or(OpError::Failed)?;
-    let answer = tokio::task::spawn_blocking(move || run_decision(id, input, &grant, api))
-        .await
-        .map_err(|_| OpError::Failed)?;
+    let answer =
+        tokio::task::spawn_blocking(move || run_decision(id, input, &grant, &grant.request, api))
+            .await
+            .map_err(|_| OpError::Failed)?;
     match answer {
         Ok(Ok(value)) => output(&value),
         // Node's refusal, thrown: its empty 500, logged by its name alone.
@@ -525,11 +526,13 @@ async fn decide(id: &'static str, input: Value) -> Reply {
 }
 
 /// Ok(Err(())) is a refusal the plan throws, as Node's validator or handler
-/// does; Err is a decision that could not be run.
+/// does; Err is a decision that could not be run. `key` is the run's key:
+/// the request's id, or that id and a part for one write of several.
 fn run_decision(
     id: &'static str,
     input: Value,
     grant: &Grant,
+    key: &str,
     api: Arc<Api>,
 ) -> Result<std::result::Result<Value, ()>> {
     let actor = grant.actor.as_deref().context("the grant names no actor")?;
@@ -560,7 +563,7 @@ fn run_decision(
             principal: actor,
             operation: id,
             target: &target,
-            key: &grant.request,
+            key,
             intent: &intent,
         },
         by: actor,
@@ -578,6 +581,82 @@ fn run_decision(
         Work::Decision(plan),
         &mut live,
     )?))
+}
+
+// ── a model's placement (nodes/placement.rs, wave 6.6.6) ────────────────────
+
+/// One model's entry on one machine's provider, as `machine.policy` writes
+/// it: the store's current `providers`, this model's entry replaced (None
+/// drops it), the rest as they are. Each write of a placement is its own
+/// run, keyed by the request's id and `part`, so a repeated request is
+/// refused and no part runs twice. Answers the entry it replaced, for the
+/// placement to put back if a later part fails; Ok(Err(())) is a refusal.
+pub(super) fn write_model_policy(
+    grant: &Grant,
+    api: Arc<Api>,
+    part: &str,
+    machine: &str,
+    kind: &str,
+    model: &str,
+    entry: Option<Value>,
+) -> Result<std::result::Result<Option<Value>, ()>> {
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let store = Store::open(std::path::Path::new(&file))?;
+    let all = store.machines()?;
+    let image = all
+        .iter()
+        .find(|i| text(i, "id") == Some(machine))
+        .context("no such machine")?;
+    let mut providers = image
+        .get("policy")
+        .and_then(|p| p.get("providers"))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    drop(store);
+    let provider = providers
+        .entry(kind.to_owned())
+        .or_insert_with(|| json!({}));
+    let provider = provider
+        .as_object_mut()
+        .context("a provider that is not an object")?;
+    let models = provider
+        .entry("models".to_owned())
+        .or_insert_with(|| json!({}));
+    let models = models
+        .as_object_mut()
+        .context("models that are not an object")?;
+    let before = match entry {
+        Some(e) => models.insert(model.to_owned(), e),
+        None => models.remove(model),
+    };
+    let input = json!({"id": machine, "set": {"providers": providers}});
+    let key = format!("{}#{part}", grant.request);
+    Ok(
+        match run_decision("machine.policy", input, grant, &key, api)? {
+            Ok(v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(before),
+            _ => Err(()),
+        },
+    )
+}
+
+/// This box's subgen, offered or not under `alias`, as the box's provider
+/// page saves it (`nodes.save_box_providers`), keyed as above.
+pub(super) fn write_box_subgen(
+    grant: &Grant,
+    api: Arc<Api>,
+    part: &str,
+    offer: bool,
+    alias: &str,
+) -> Result<std::result::Result<(), ()>> {
+    let key = format!("{}#{part}", grant.request);
+    let input = json!({"subgen": {"offer": offer, "alias": alias}});
+    Ok(
+        match run_decision("nodes.save_box_providers", input, grant, &key, api)? {
+            Ok(v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(()),
+            _ => Err(()),
+        },
+    )
 }
 
 /// The machine an operation names.

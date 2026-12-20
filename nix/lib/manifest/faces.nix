@@ -117,7 +117,8 @@ let
         inherit (s) label type;
         value = plain s (settingOf id n);
       }) (def.settings or { });
-      setup = def.setup or [ ];
+      # The generic page lists each step's words; the catalog shows the rest.
+      setup = map (s: s.text) (def.setup or [ ]);
     };
   page =
     id: def: key: p:

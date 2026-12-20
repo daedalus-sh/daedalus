@@ -19,6 +19,12 @@ let
     path: kind: v:
     if predicates ? ${kind} then
       require path (predicates.${kind} v)
+    else if lib.hasPrefix "list:" kind then
+      # An ordered list of records, each checked as its kind at its index.
+      require path (builtins.isList v)
+      && lib.all (
+        i: validate "${path}.${toString i}" (lib.removePrefix "list:" kind) (builtins.elemAt v i)
+      ) (lib.range 0 (builtins.length v - 1))
     else if !builtins.isAttrs v then
       fail path "expected object"
     else if lib.hasPrefix "map:" kind then
@@ -240,6 +246,32 @@ let
       )
       && require p (s.reach == "home" && s.signIn == "box" && pathOK s.healthPath)
     );
+    # Setup the operator does by hand, in order (wave 6.6.6): each step says
+    # what to do, where (an https link, or a path on one of the module's own
+    # services, resolved to its host at export), the plain values to enter,
+    # and how it is known done: the vault file it returns (`slot`, under the
+    # module's own vault folder) or, outside the box's sight, how to verify
+    # it (`verify`). Never a secret value, a script or markup.
+    assert lib.all (
+      i:
+      let
+        s = builtins.elemAt m.setup i;
+        at = "root.setup.${toString i}";
+      in
+      require "${at}.id" (lib.count (o: o.id == s.id) m.setup == 1)
+      && require "${at}.text" (builtins.match "[^<>]{1,400}" s.text != null)
+      && require "${at}.url" (
+        !(s ? url) || (!(s ? service) && builtins.match "https://[^[:space:]<>\"]+" s.url != null)
+      )
+      && require "${at}.service" (!(s ? service) || m.services ? ${s.service})
+      && require "${at}.path" (!(s ? path) || (s ? service && pathOK s.path && !lib.hasInfix "//" s.path))
+      && require "${at}.slot" (
+        !(s ? slot) || builtins.match "[a-zA-Z0-9][a-zA-Z0-9._-]*\\.sops" s.slot != null
+      )
+      && require "${at}.verify" (
+        (s ? slot || s ? verify) && (!(s ? verify) || builtins.match "[^<>]{1,400}" s.verify != null)
+      )
+    ) (lib.range 0 (builtins.length m.setup - 1));
     # A page the module fronts: `<category>/<key>` in the control plane's
     # rail. Its owner places it (order) and names what dots it (probes); a
     # module that only shares it joins, and says nothing about its look. The

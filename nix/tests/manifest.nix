@@ -401,4 +401,146 @@ assert
       "a"
       "b"
     ];
+# Setup steps (6.6.6): an ordered list of records, a link only of its own
+# or on one of the module's services, done by its vault file or a check.
+assert (builtins.elemAt speed.setup 0).id == "schedule";
+assert reject {
+  setup = [ { id = "a"; } ];
+};
+assert reject {
+  setup = [
+    {
+      id = "a";
+      text = "Do it.";
+    }
+  ];
+};
+assert reject {
+  setup = [
+    {
+      id = "a";
+      text = "Open it.";
+      url = "http://example.com/";
+      verify = "It opens.";
+    }
+  ];
+};
+assert reject {
+  setup = [
+    {
+      id = "a";
+      text = "Paste it.";
+      slot = "../env.sops";
+    }
+  ];
+};
+assert reject {
+  setup = {
+    a.text = "Not a list.";
+  };
+};
+# The catalog (6.6.6): apps, connectors and packages, on or off; a need met
+# by a running provider; a vault slot provided or missing, never its value;
+# a service link only while the module runs; what removal keeps.
+assert
+  let
+    view = import ../lib/manifest/catalog-view.nix { inherit lib; };
+    step = {
+      id = "key";
+      text = "Create a key.";
+      slot = "env.sops";
+    };
+    out =
+      on: has:
+      (view {
+        definitions = {
+          gw = {
+            name = "Gateway";
+            icon = "gw";
+            kind = "infrastructure";
+            provides.ai-gateway = "gw";
+          };
+          tracker = {
+            name = "Tracker";
+            icon = "tracker";
+            kind = "feature";
+            form = "connector";
+            needs.gateway = {
+              role = "ai-gateway";
+              version = 1;
+              missing = "block";
+              reason = "Served through the gateway.";
+            };
+            setup = [ step ];
+          };
+          web = {
+            name = "Web";
+            icon = "web";
+            kind = "app";
+            setup = [
+              {
+                id = "open";
+                text = "Open it.";
+                service = "web";
+                path = "/settings";
+                values.minute = "7";
+                verify = "It says 7.";
+              }
+            ];
+          };
+          plumbing = {
+            name = "Plumbing";
+            icon = "p";
+            kind = "feature";
+          };
+        };
+        enabled = id: id != "web" || on;
+        webApps.web.hostname = "web.example.org";
+        vaultHas = id: slot: has && id == "tracker" && slot == "env.sops";
+        inventory.web = {
+          runs.web = { };
+          state = [ "web" ];
+          databases = [ "web" ];
+          secretSlots = [ ];
+          unitContributions = [ "podman-web" ];
+        };
+      }).data.entries;
+    live = out true true;
+    off = out false false;
+  in
+  lib.attrNames live == [
+    "tracker"
+    "web"
+  ]
+  && live.tracker.form == "connector"
+  &&
+    live.tracker.needs == [
+      {
+        need = "gateway";
+        kind = "role";
+        target = "ai-gateway";
+        by = "gw";
+        missing = "block";
+        reason = "Served through the gateway.";
+        met = true;
+      }
+    ]
+  && (builtins.head live.tracker.setup).state == "provided"
+  && (builtins.head off.tracker.setup).state == "missing"
+  && (builtins.head live.web.setup).url == "https://web.example.org/settings"
+  && (builtins.head off.web.setup).url == null
+  && (builtins.head off.web.setup).state == "manual"
+  && (builtins.head live.web.setup).values == { minute = "7"; }
+  && !off.web.enabled
+  &&
+    live.web.retained == {
+      state = [ "web" ];
+      databases = [ "web" ];
+      slots = [ ];
+    }
+  &&
+    live.web.impact == {
+      runs = [ "web" ];
+      units = [ ];
+    };
 pkgs.runCommand "manifest-contract" { } "touch $out"

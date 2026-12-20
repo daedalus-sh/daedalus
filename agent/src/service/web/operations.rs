@@ -339,6 +339,15 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("roles.list", super::infrastructure::roles_entry),
     ("accounts.list", super::infrastructure::accounts_entry),
     ("network.effective", super::connectivity::effective_entry),
+    // The catalog and Settings › Features (wave 6.6.6).
+    ("catalog.list", super::infrastructure::catalog::list_entry),
+    ("setup.steps", super::infrastructure::catalog::steps_entry),
+    ("placement.get", super::nodes::placement::get_entry),
+    ("placement.assign", super::nodes::placement::assign_entry),
+    (
+        "placement.withdraw",
+        super::nodes::placement::withdraw_entry,
+    ),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

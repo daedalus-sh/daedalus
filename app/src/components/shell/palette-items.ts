@@ -39,6 +39,7 @@ const SETTINGS_TABS: readonly [id: string, label: string, keywords: string][] = 
   ['integrations', 'Integrations', 'cloudflare github vercel token mcp'],
   ['repository', 'Site', 'repository config git'],
   ['machines', 'Machines', 'nodes agent policy'],
+  ['features', 'Features', 'model alias placement lemonade runners santree claude games'],
   ['modules', 'Modules', 'catalog enable stacks'],
   ['appearance', 'Appearance', 'theme preset colour color'],
   ['developer', 'Developer', 'engine override'],
@@ -67,6 +68,14 @@ export function buildItems(
       icon: 'plus',
       keywords: 'create new app deploy',
       action: { kind: 'go', to: { to: '/apps/new' } },
+    },
+    {
+      id: 'catalog',
+      group: 'Pages',
+      label: 'Catalog',
+      icon: 'catalog',
+      keywords: 'install remove app connector package setup',
+      action: { kind: 'go', to: { to: '/catalog' } },
     },
   ]
 

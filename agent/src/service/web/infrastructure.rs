@@ -13,6 +13,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin};
 
+/// The catalog, from its own export (wave 6.6.6).
+pub(super) mod catalog;
+
 const LIMIT: u64 = 1024 * 1024;
 
 #[derive(Deserialize)]

@@ -13,6 +13,7 @@ import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
+import { fetchPlacement } from '../server/placement'
 import { fetchApplyStatus } from '../server/registry'
 import {
   fetchBoxSettings,
@@ -60,7 +61,8 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 // The tabs are the ten subjects a box has, in the order a first visit
 // reads them: what it is called, how it is reached, who may sign in, what it talks to, where
 // its configuration lives, what else it lists, which other machines it
-// trusts and what it asks of them, which catalog modules it runs, how it
+// trusts and what it asks of them, what each may offer and which serves each
+// model (Features, wave 6.6.6), which catalog modules it runs, how it
 // looks, and how it is driven.
 
 const TABS = [
@@ -70,6 +72,7 @@ const TABS = [
   { id: 'integrations', label: 'Integrations' },
   { id: 'repository', label: 'Site' },
   { id: 'machines', label: 'Machines' },
+  { id: 'features', label: 'Features' },
   { id: 'infrastructure', label: 'Infrastructure' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'modules', label: 'Modules' },
@@ -173,10 +176,17 @@ export const Route = createFileRoute('/settings')({
       // One table read plus a LAN probe of every machine, which can take
       // seconds when one is asleep: streamed, behind a skeleton the first
       // time and in place after.
-      machines: deps.tab === 'machines' ? fetchMachinesFn() : null,
+      machines: deps.tab === 'machines' || deps.tab === 'features' ? fetchMachinesFn() : null,
+      // The controller's placement read (wave 6.6.6): it asks every machine's
+      // providers and the gateway, so it streams, and only for its tab. Null
+      // from Node, which the tab says.
+      placement: deps.tab === 'features' ? fetchPlacement() : null,
       // Four export reads and the site draft, for the tab that lists the switches.
       modules:
-        deps.tab === 'modules' || deps.tab === 'infrastructure' || deps.tab === 'network'
+        deps.tab === 'modules' ||
+        deps.tab === 'infrastructure' ||
+        deps.tab === 'network' ||
+        deps.tab === 'features'
           ? fetchModuleSwitches()
           : null,
       // The controller's effective network record (wave 6.6.5): null from Node,

@@ -273,6 +273,49 @@ fn context_for(model: &Model, reading: &Reading, held: Option<&Held>) -> Option<
     Some((n("max_input_tokens")? + n("max_output_tokens")?) as i64)
 }
 
+/// One model a provider reported, under the alias the plan would give it
+/// and whether the plan would offer it (wave 6.6.6: the placement view lists
+/// every offer, served or not). The same naming as `plan`: an alias the
+/// operator typed stays; two plain names that coincide fall back to the id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Offer {
+    pub model: String,
+    pub alias: String,
+    pub offer: bool,
+    pub downloaded: bool,
+}
+
+pub fn offers(reading: &Reading, policies: Option<&Policies>) -> Vec<Offer> {
+    let mut chosen: HashMap<String, usize> = HashMap::new();
+    for model in &reading.models {
+        let r = resolve(policies, model);
+        if r.offer {
+            *chosen.entry(r.alias).or_default() += 1;
+        }
+    }
+    reading
+        .models
+        .iter()
+        .map(|model| {
+            let r = resolve(policies, model);
+            let explicit = policies
+                .and_then(|p| p.get(&model.id))
+                .is_some_and(|p| p.alias.is_some());
+            let alias = if !explicit && chosen.get(&r.alias).copied().unwrap_or(0) > 1 {
+                model.id.to_lowercase()
+            } else {
+                r.alias
+            };
+            Offer {
+                model: model.id.clone(),
+                alias,
+                offer: r.offer,
+                downloaded: model.downloaded,
+            }
+        })
+        .collect()
+}
+
 fn key(node: &str, kind: &str, id: &str) -> String {
     format!("{node}/{kind}/{id}")
 }

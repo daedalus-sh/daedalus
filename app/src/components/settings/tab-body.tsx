@@ -7,11 +7,13 @@ import type { ModuleSwitch } from '../../lib/module-switch'
 import type { ThemeChoice } from '../../lib/theme'
 import type { NetworkDraft, NetworkEffective } from '../../server/connectivity'
 import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
+import type { Placement } from '../../server/placement'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
 import { useAction } from '../use-action'
 import { Appearance } from './appearance'
 import { Developer } from './developer'
+import { Features } from './features'
 import { General } from './general'
 import type { GithubAppProps } from './github-app'
 import { Accounts, Infrastructure } from './infrastructure'
@@ -21,6 +23,7 @@ import { Modules } from './modules'
 import { Network } from './network'
 import { NetworkSections } from './network-routes'
 import { Repository } from './repository'
+import { NOTE_SHOWN } from './shared'
 import { SignIn } from './sign-in'
 
 // The body of the Settings tab that is showing, drawn from what the route's
@@ -45,6 +48,7 @@ type SettingsTabData = {
   roles: Roles | null
   accounts: AccountsData | null
   net: Promise<NetworkEffective | null> | null
+  placement: Promise<Placement | null> | null
 }
 
 /**
@@ -172,6 +176,42 @@ export function SettingsTabBody({
           fallback={<BoardsSkeleton spans={[12, 12, 12]} />}
         >
           {(d) => <Machines d={d} />}
+        </GuardedAwait>
+      )}
+      {tab === 'features' && data.placement !== null && data.modules !== null && (
+        <GuardedAwait
+          resetKey={tab}
+          slot="placement"
+          promise={data.placement}
+          fallback={<BoardsSkeleton spans={[12, 12]} />}
+        >
+          {(placement) =>
+            placement === null ? (
+              <p className={NOTE_SHOWN}>
+                Features are read by the controller, which does not serve them yet on this box.
+              </p>
+            ) : (
+              data.modules !== null && (
+                <GuardedAwait
+                  resetKey={tab}
+                  slot="modules"
+                  promise={data.modules}
+                  fallback={<BoardsSkeleton spans={[12, 12]} />}
+                >
+                  {(rows) => (
+                    <MaybeAwait
+                      resetKey={tab}
+                      slot="machines"
+                      promise={data.machines}
+                      render={(machines) => (
+                        <Features placement={placement} switches={rows} machines={machines} />
+                      )}
+                    />
+                  )}
+                </GuardedAwait>
+              )
+            )
+          }
         </GuardedAwait>
       )}
       {tab === 'appearance' && (

@@ -32,6 +32,41 @@ fn chooses_the_routes_node_chooses() {
     }
 }
 
+/// The placement view (`offers`) names each model as `plan` does: every
+/// route a recorded case chooses is an offer under the same alias.
+#[test]
+fn offers_name_models_as_the_plan_does() {
+    let cases: Vec<Recorded> =
+        serde_json::from_str(include_str!("recorded.json")).expect("recorded.json");
+    for case in cases {
+        let policies = |p: &Provider| {
+            case.policies
+                .get(&format!("{}/{}", p.machine, p.kind))
+                .cloned()
+        };
+        let chosen = plan(&case.readings, &policies, &case.existing);
+        for d in &chosen.desired {
+            let read = case
+                .readings
+                .iter()
+                .find(|r| r.provider.machine == d.machine && r.provider.kind == d.kind)
+                .expect("the reading of a chosen route");
+            let model = d.route["model_info"]["daedalus"]["id"]
+                .as_str()
+                .expect("an id");
+            let alias = d.route["model_name"].as_str().expect("an alias");
+            let found = offers(&read.reading, policies(&read.provider).as_ref());
+            assert!(
+                found
+                    .iter()
+                    .any(|o| o.model == model && o.alias == alias && o.offer),
+                "{}: {alias}",
+                case.name
+            );
+        }
+    }
+}
+
 #[test]
 fn default_alias_drops_the_packaging_words() {
     for (id, alias) in [

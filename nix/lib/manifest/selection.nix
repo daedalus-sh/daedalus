@@ -121,6 +121,13 @@ let
         ++ usersOf (options.sops.templates or { }) a.templates;
     }) config.fleet.accounts;
   };
+  # The catalog: what can be installed, its needs and setup (catalog-view.nix).
+  catalog = import ./catalog-view.nix { inherit lib; } {
+    inherit definitions inventory;
+    enabled = id: config.fleet.modules.${id}.enable or false;
+    webApps = lib.mapAttrs (_: w: { inherit (w) hostname; }) config.fleet.webApps;
+    vaultHas = id: slot: builtins.pathExists (config.fleet.site.moduleVault + "/${id}/${slot}");
+  };
   resolved = import ./resolve.nix { inherit lib; } {
     inherit selected roles;
     definitions = lib.attrValues definitions;
@@ -144,6 +151,11 @@ in
   config.fleet.export.domains.infrastructure = {
     schemaVersion = 1;
     inherit (infrastructure) data;
+  };
+  # Apps, connectors and packages, on or off (wave 6.6.6).
+  config.fleet.export.domains.catalog = {
+    schemaVersion = 1;
+    inherit (catalog) data;
   };
   # How System › Updates groups and draws each module's pins: the module's
   # name and mark unless its `updates` says otherwise, and the module whose

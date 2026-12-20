@@ -91,7 +91,7 @@ async fn sync_once() -> Summary {
     };
     let export = std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(PathBuf::from);
     let (readings, policies) = match inputs(export.as_deref(), now as f64).await {
-        Ok(read) => read,
+        Ok(read) => (read.reads, read.policies),
         Err(e) => return Summary::failed(now, e),
     };
     let run = tokio::task::spawn_blocking(move || {
@@ -154,12 +154,19 @@ async fn subgen_answered(base: String) -> bool {
     .unwrap_or(false)
 }
 
+/// What the sync reads, and when each machine last reported its providers
+/// (the placement view, nodes/placement.rs, shows that).
+pub(super) struct Inputs {
+    pub(super) reads: Vec<Read>,
+    /// By `machine/kind`.
+    pub(super) policies: HashMap<String, Policies>,
+    /// `received_at` of each machine's `nodes.providers`, by machine id.
+    pub(super) received: HashMap<String, String>,
+}
+
 /// `readFleetProviders` and `policiesOf`: the readings, this box first,
 /// then the machines in the copy's order; the policies by `machine/kind`.
-async fn inputs(
-    export: Option<&Path>,
-    now: f64,
-) -> Result<(Vec<Read>, HashMap<String, Policies>), String> {
+pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, String> {
     fn failed(what: &'static str) -> impl Fn(OpError) -> String {
         move |_| format!("{what} could not be read")
     }
@@ -170,6 +177,7 @@ async fn inputs(
     let domain = lan_domain(export).await;
     let mut reads = vec![];
     let mut policies = HashMap::new();
+    let mut received_at = HashMap::new();
     if tv {
         let subgen = box_policy.as_ref().and_then(|p| p.get("subgen"));
         let base = subgen_base(export).await?;
@@ -204,8 +212,11 @@ async fn inputs(
             .as_ref()
             .ok()
             .and_then(|a| a.get("received_at"))
-            .and_then(Value::as_str)
-            .and_then(date_parse);
+            .and_then(Value::as_str);
+        if let Some(at) = received {
+            received_at.insert(n.id.clone(), at.to_owned());
+        }
+        let received = received.and_then(date_parse);
         for (kind, default_port) in NODE_PROVIDER_KINDS {
             let p = policy.pointer(&format!("/providers/{kind}"));
             let port = p
@@ -226,18 +237,22 @@ async fn inputs(
             reads.push(Read { provider, reading });
         }
     }
-    Ok((reads, policies))
+    Ok(Inputs {
+        reads,
+        policies,
+        received: received_at,
+    })
 }
 
 /// LiteLLM's model table over HTTP (`litellmClient`).
-struct Http {
+pub(super) struct Http {
     base: String,
     key: String,
     timeout: Duration,
 }
 
 impl Http {
-    fn from_env() -> Option<Self> {
+    pub(super) fn from_env() -> Option<Self> {
         let base = std::env::var("DAEDALUS_GATEWAY_URL")
             .ok()
             .filter(|b| !b.is_empty())?;

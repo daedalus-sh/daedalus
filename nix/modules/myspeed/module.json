@@ -66,6 +66,16 @@
       "allowPublic": true
     }
   },
+  "setup": [
+    {
+      "id": "schedule",
+      "text": "Open MySpeed and move its speed test off the top of the hour: a test saturates the uplink for a minute or two, and other jobs on the box run on the hour.",
+      "service": "web",
+      "path": "/",
+      "values": {"cron": "7 * * * *"},
+      "verify": "MySpeed’s settings show a test schedule whose minute is not 0."
+    }
+  ],
   "faces": {"pages": {
     "speed": {"category": "network", "order": 80, "view": "generic"}
   }}

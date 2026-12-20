@@ -19,7 +19,10 @@ import { ApplyBar } from './apply-bar'
 // loader, and two bars would stack.
 
 const ownsBar = (path: string) =>
-  path === '/apps' || path.startsWith('/apps/') || path.startsWith('/settings')
+  path === '/apps' ||
+  path.startsWith('/apps/') ||
+  path === '/catalog' ||
+  path.startsWith('/settings')
 
 export function PendingApplyBar() {
   const router = useRouter()

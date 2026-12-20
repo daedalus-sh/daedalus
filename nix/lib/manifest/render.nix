@@ -44,7 +44,8 @@ assert lib.assertMsg (
   && builtins.attrNames m.settings == [ web.groups ]
   && m.secrets == { }
   && m.parts == [ ]
-  && m.setup == [ ]
+  # Steps are shown, not run; a vault slot would be a secret this shape has none of.
+  && lib.all (s: !(s ? slot)) m.setup
   && m.provides == { }
   && !(m ? agent)
   &&

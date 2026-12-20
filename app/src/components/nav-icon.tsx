@@ -17,6 +17,8 @@
  */
 export type NavIconName =
   | 'apps'
+  // The catalog (routes/catalog.tsx), the one shell page that is not a module.
+  | 'catalog'
   | 'ai'
   | 'media'
   | 'home'
@@ -57,6 +59,14 @@ const PATHS: Record<NavIconName, React.ReactNode> = {
       <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
       <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
       <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+    </>
+  ),
+  // A shelf of three rows: what the box can install.
+  catalog: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
+      <path d="M3.5 9.2h17M3.5 14.8h17" />
+      <path d="M7 6.4h3M7 12h3M7 17.6h3" />
     </>
   ),
   // A spark, the one shape that reads as "model" at 18px.

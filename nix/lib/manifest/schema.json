@@ -36,7 +36,7 @@
     "services": "map:service",
     "provides": "map:string",
     "secrets": "map:secret",
-    "setup": "list",
+    "setup": "list:setupStep",
     "native": "native",
     "scrape": "scrape",
     "reads": "map:read",
@@ -61,7 +61,8 @@
     "native": {"requires": "map:string", "state": "list", "databases": "list", "slots": "list", "registrations": "list", "units": "list", "timers": "list", "routes": "map:route", "listeners": "map:listener"},
     "route": {"run": "id", "port": "integer", "probe": "string", "auth": "string", "reach": "string"},
     "listener": {"exit": "id", "probe": "string"},
-    "read": {"operation": "string", "binding": "string", "path": "string", "slot": "string", "inputs": "list", "fields": "list", "adapter": "string"}
+    "read": {"operation": "string", "binding": "string", "path": "string", "slot": "string", "inputs": "list", "fields": "list", "adapter": "string"},
+    "setupStep": {"id": "id", "text": "string", "url": "string", "service": "id", "path": "string", "values": "map:literal", "slot": "string", "verify": "string"}
   },
   "required": {
     "manifest": ["version", "id", "kind", "name", "icon"],
@@ -80,7 +81,8 @@
     "read": ["operation", "binding", "path", "fields"],
     "page": ["category"],
     "action": ["label", "verb", "confirm"],
-    "release": ["repo"]
+    "release": ["repo"],
+    "setupStep": ["id", "text"]
   },
   "effects": ["build", "credentials", "database", "devices", "gateway", "hostNetwork", "jobs", "namespace", "session", "storage", "game", "identity"]
 }

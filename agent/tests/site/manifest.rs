@@ -46,6 +46,15 @@ fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
         "integer" => v.as_i64().is_some(),
         "value" => true,
         "list" => v.as_array().is_some_and(|l| l.iter().all(Value::is_string)),
+        _ if kind.starts_with("list:") => {
+            let Some(items) = v.as_array() else {
+                bail!("{path}")
+            };
+            for (i, x) in items.iter().enumerate() {
+                validate(s, &kind["list:".len()..], &format!("{path}.{i}"), x)?;
+            }
+            true
+        }
         _ => {
             let Some(map) = v.as_object() else {
                 bail!("{path}")
@@ -267,7 +276,127 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             "root.services.{key}"
         );
     }
+    // Setup steps (wave 6.6.6), as default.nix checks them.
+    let steps = m["setup"].as_array().unwrap();
+    let plain = |v: &Value| {
+        v.as_str()
+            .is_some_and(|t| (1..=400).contains(&t.chars().count()) && !t.contains(['<', '>']))
+    };
+    for (i, st) in steps.iter().enumerate() {
+        let at = format!("root.setup.{i}");
+        ensure!(
+            steps.iter().filter(|o| o["id"] == st["id"]).count() == 1,
+            "{at}.id"
+        );
+        ensure!(plain(&st["text"]), "{at}.text");
+        ensure!(
+            st.get("url").is_none_or(|u| st.get("service").is_none()
+                && u.as_str()
+                    .and_then(|u| u.strip_prefix("https://"))
+                    .is_some_and(|rest| !rest.is_empty()
+                        && !rest.contains(|c: char| c.is_whitespace() || "<>\"".contains(c)))),
+            "{at}.url"
+        );
+        ensure!(
+            st.get("service")
+                .is_none_or(|v| m["services"].get(v.as_str().unwrap()).is_some()),
+            "{at}.service"
+        );
+        ensure!(
+            st.get("path").is_none_or(|p| st.get("service").is_some()
+                && path(p)
+                && !p.as_str().unwrap().contains("//")),
+            "{at}.path"
+        );
+        ensure!(
+            st.get("slot").is_none_or(|v| v
+                .as_str()
+                .and_then(|s| s.strip_suffix(".sops"))
+                .is_some_and(
+                    |n| n.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                        && n.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+                )),
+            "{at}.slot"
+        );
+        ensure!(
+            (st.get("slot").is_some() || st.get("verify").is_some())
+                && st.get("verify").is_none_or(plain),
+            "{at}.verify"
+        );
+    }
     Ok(m)
+}
+
+#[test]
+fn setup_steps_are_ordered_records_with_a_completion_check() {
+    let speed: Value =
+        serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json")).unwrap();
+    let facts = read("myspeed", speed.clone()).unwrap();
+    assert_eq!(facts["setup"][0]["id"], "schedule");
+    for (step, bad) in [
+        (json!({"id": "a"}), "root.setup.0.text"),
+        (json!({"id": "a", "text": "x"}), "root.setup.0.verify"),
+        (
+            json!({"id": "a", "text": "<b>x</b>", "verify": "v"}),
+            "root.setup.0.text",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "url": "http://x"}),
+            "root.setup.0.url",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "url": "https://x", "service": "web"}),
+            "root.setup.0.url",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "service": "nope"}),
+            "root.setup.0.service",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "path": "/a"}),
+            "root.setup.0.path",
+        ),
+        (
+            json!({"id": "a", "text": "x", "slot": "../env.sops"}),
+            "root.setup.0.slot",
+        ),
+        (
+            json!({"id": "a", "text": "x", "slot": "env"}),
+            "root.setup.0.slot",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "values": {"k": 1}}),
+            "root.setup.0.values.k",
+        ),
+        (
+            json!({"id": "a", "text": "x", "verify": "v", "secret": "s"}),
+            "root.setup.0.secret",
+        ),
+    ] {
+        let mut input = speed.clone();
+        input["setup"] = json!([step]);
+        assert_eq!(
+            read("myspeed", input).unwrap_err().to_string(),
+            bad,
+            "{step}"
+        );
+    }
+    let mut twice = speed.clone();
+    twice["setup"] = json!([
+        {"id": "a", "text": "x", "verify": "v"},
+        {"id": "a", "text": "y", "verify": "v"}
+    ]);
+    assert_eq!(
+        read("myspeed", twice).unwrap_err().to_string(),
+        "root.setup.0.id"
+    );
+    let mut good = speed;
+    good["setup"] = json!([
+        {"id": "a", "text": "x", "service": "web", "path": "/settings", "verify": "v"},
+        {"id": "b", "text": "y", "url": "https://example.com/k", "values": {"name": "box"}, "slot": "env.sops"}
+    ]);
+    assert!(read("myspeed", good).is_ok());
 }
 
 #[test]

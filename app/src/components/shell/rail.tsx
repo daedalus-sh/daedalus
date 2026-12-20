@@ -143,8 +143,9 @@ function RailHead({
 }
 
 /**
- * Apps, then one row per module this box runs. Apps is the management
- * surface; every module below it is a read-only view of one subject area.
+ * Apps and the Catalog, then one row per module this box runs. Those two are
+ * the management surfaces; every module below them is a read-only view of one
+ * subject area.
  */
 function DirectoryNav({ modules, badges }: { modules: ModuleManifest[]; badges: RailBadges }) {
   return (
@@ -157,6 +158,15 @@ function DirectoryNav({ modules, badges }: { modules: ModuleManifest[]; badges: 
       >
         <NavIcon name="apps" />
         <span className={NAV_LABEL}>Apps</span>
+      </Link>
+      <Link
+        to="/catalog"
+        className={NAV_ITEM}
+        activeProps={{ className: NAV_ITEM_ACTIVE }}
+        data-label="Catalog"
+      >
+        <NavIcon name="catalog" />
+        <span className={NAV_LABEL}>Catalog</span>
       </Link>
 
       {sections(modules).map(([name, rows]) => (
