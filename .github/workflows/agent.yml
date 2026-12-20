@@ -102,6 +102,15 @@ jobs:
       - name: Toolchain on the PATH (macOS)
         if: runner.os == 'macOS'
         run: dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
+      # macOS keeps $TMPDIR behind a symlink (/var -> /private/var), and the
+      # controller's stores open SQLite with NOFOLLOW, so a test store under
+      # it is refused. Give the tests a temporary directory with no symlink.
+      - name: Temporary directory without a symlink (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          tmp="$(cd "$RUNNER_TEMP" && pwd -P)/tmp"
+          mkdir -p "$tmp"
+          echo "TMPDIR=$tmp" >>"$GITHUB_ENV"
       # rust-toolchain.toml and rust-version name the same release, so every
       # build here is the MSRV build.
       - name: The toolchain is rust-version
