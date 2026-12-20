@@ -24,6 +24,14 @@
 
 let
   tokenFile = "${config.fleet.machineState}/litellm/daedalus-mcp.env";
+  # 6.9.5 step 1: every MCP route goes through the controller when the host
+  # has its private route; otherwise the app still answers.
+  door =
+    path:
+    if config.fleet.daedalus.privateWeb then
+      "https://${config.fleet.webApps.daedalus.hostname}${path}"
+    else
+      "http://app-daedalus:3000${path}";
   containers = [
     "podman-app-daedalus.service"
     "podman-litellm.service"
@@ -52,13 +60,9 @@ in
     fleet.daedalus.mcpTokens.gatewayTokenFile = tokenFile;
 
     fleet.services.connectors.Daedalus = {
-      # Use the private controller route so the gateway and LAN callers share
-      # the same request checks. The game endpoints migrate separately.
-      url =
-        if config.fleet.daedalus.privateWeb then
-          "https://${config.fleet.webApps.daedalus.hostname}/mcp"
-        else
-          "http://app-daedalus:3000/mcp";
+      # The private controller route, so the gateway and LAN callers share
+      # the same request checks.
+      url = door "/mcp";
       authType = "bearer_token";
       authValue = "os.environ/MCP_GATEWAY_TOKEN";
       description = "daedalus: this box's apps, builds, deploys, image pins and health";
@@ -70,7 +74,7 @@ in
     # separate, read-only set of tools (app/src/host/mcp/league.ts in the
     # engine), so the connector that holds it can change nothing on the box.
     fleet.services.connectors.League = {
-      url = "http://app-daedalus:3000/mcp/league";
+      url = door "/mcp/league";
       authType = "bearer_token";
       authValue = "os.environ/MCP_GATEWAY_TOKEN";
       description = "League of Legends: the live game, the shop's sums, champion select and past games, read from the player's own client";
@@ -81,7 +85,7 @@ in
     # The same for Age of Empires II (app/src/host/mcp/aoe.ts): read from the
     # recording the game writes on the player's own machine.
     fleet.services.connectors.AgeOfEmpires = {
-      url = "http://app-daedalus:3000/mcp/aoe";
+      url = door "/mcp/aoe";
       authType = "bearer_token";
       authValue = "os.environ/MCP_GATEWAY_TOKEN";
       description = "Age of Empires II: the game being played (ages, armies, economy, alerts) and past games, read from the player's own recordings";
