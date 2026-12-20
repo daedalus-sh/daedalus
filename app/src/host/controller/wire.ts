@@ -451,7 +451,13 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   'controller.rotate': controllerInfo,
   'nodes.write_file': reads<Methods['nodes.write_file'][1]>()(
     obj({
-      outcome: oneOf({ committed: true, unchanged: true, stale: true, refused: true }),
+      outcome: oneOf({
+        committed: true,
+        unchanged: true,
+        stale: true,
+        binding_stale: true,
+        refused: true,
+      }),
       commit: nstr,
       sha256: nstr,
       fields: arrayOf(str),

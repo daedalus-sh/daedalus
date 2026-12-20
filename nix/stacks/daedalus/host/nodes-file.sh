@@ -63,8 +63,10 @@ BASE="$(jq -r .base "$PAYLOAD")"
 ACTOR="$(jq -r .actor "$PAYLOAD")"
 SUMMARY="$(jq -r '.summary // "" | if . == "" then "update" else . end' "$PAYLOAD" | head -c 400)"
 [ "$(digest <"$NEW")" = "$SHA" ] || refuse "the file is not the digest it was planned with"
-jq -e '.schemaVersion == 1 and (.nodes | type) == "array"' "$NEW" >/dev/null 2>&1 ||
-  refuse "the file is not a v1 nodes document"
+# Schema 1, the machines; schema 2 (Daedalus 1.0 wave 6.6.6), the same and the
+# model bindings. What a binding holds is the controller's to check.
+jq -e '(.nodes | type) == "array" and ((.schemaVersion == 1 and has("bindings") == false) or (.schemaVersion == 2 and (.bindings | type) == "object"))' "$NEW" >/dev/null 2>&1 ||
+  refuse "the file is not a v1 or v2 nodes document"
 
 # --- 1. the checkout --------------------------------------------------------
 TOP="$(site_toplevel)"

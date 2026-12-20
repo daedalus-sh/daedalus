@@ -1,6 +1,6 @@
 {
-  "_why": "Example value, like the app in apps.json: two machines that joined the box, one offering a model server. An Apply rewrites this file from the nodes approved on the control plane, so these two go on the first one. It is also the sample the nodes reader is held to: the app's vitest parses it and re-renders it (app/src/host/contract/site-files.test.ts), and nix flake check evaluates the example host with these nodes in fleet.nodes.",
-  "schemaVersion": 1,
+  "_why": "Example value, like the app in apps.json: two machines that joined the box, one offering a model server, and one model alias bound to it. An Apply rewrites this file from the nodes approved on the control plane and the bindings Settings › Features assigned, so these go on the first one. It is also the sample the nodes reader is held to: the app's vitest parses it and re-renders it (app/src/host/contract/site-files.test.ts), and nix flake check evaluates the example host with these nodes in fleet.nodes and this binding in fleet.nodeBindings.",
+  "schemaVersion": 2,
   "nodes": [
     {
       "id": "07122fc9eb01b748",
@@ -18,5 +18,13 @@
         }
       }
     }
-  ]
+  ],
+  "bindings": {
+    "chat": {
+      "machine": "a2272f1b0bdac468",
+      "kind": "lemonade",
+      "model": "Qwen3-8B-GGUF",
+      "revision": 1
+    }
+  }
 }

@@ -347,6 +347,7 @@ async fn sync_nodes_file(actor: &str) {
             rows,
             base,
             actor: actor.to_owned(),
+            bind: None,
         }))
         .await;
         match answer {

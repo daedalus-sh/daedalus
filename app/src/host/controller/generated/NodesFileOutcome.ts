@@ -2,7 +2,9 @@
 
 /**
  * How a `nodes.write_file` ended. `stale`: the committed file is not the
- * base, read it and the rows again. `refused`: nothing was written; the
- * detail says why (an unreadable file, a dirty checkout, the lock).
+ * base, read it and the rows again. `binding_stale`: the binding is not at
+ * the revision the change was chosen from; nothing was written.
+ * `refused`: nothing was written; the detail says why (an unreadable
+ * file, a dirty checkout, the lock).
  */
-export type NodesFileOutcome = "committed" | "unchanged" | "stale" | "refused";
+export type NodesFileOutcome = "committed" | "unchanged" | "stale" | "binding_stale" | "refused";

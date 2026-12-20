@@ -74,7 +74,10 @@ describe('example-host/site', () => {
           Object.entries(n.providers).map(([k, p]) => [k, { port: p.port, offer: true }]),
         ),
       })),
+      doc.bindings,
     )
+    // The bindings the example declares are carried by the render (schema 2).
+    expect(Object.keys(doc.bindings).length).toBeGreaterThan(0)
     expect(parseNodesFile(JSON.parse(rendered))).toEqual(doc)
   })
 })

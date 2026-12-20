@@ -42,6 +42,7 @@ use super::reports::{date_parse, number, parse, stringify, J};
 use crate::api::wire::{ApiRequest, NodeGet, NodeId};
 use crate::ipc::rpc::{ApiError, ErrorCode};
 use daedalus_controller_core::nodes_file::slug;
+use daedalus_controller_core::render::nodes::{self as render_nodes, Bindings};
 use daedalus_store::history::read::{Field, Reader};
 use daedalus_store::history::Table;
 use serde::Deserialize;
@@ -954,8 +955,19 @@ fn wanted(rows: &[NodeRec]) -> Vec<Wanted> {
         .collect()
 }
 
-/// `renderNodesFile`.
-fn render(wanted: &[Wanted]) -> String {
+/// `renderNodesFile`: schema 2, with the committed bindings carried.
+fn render(wanted: &[Wanted], bindings: &Bindings) -> String {
+    render_as(wanted, Some(bindings))
+}
+
+/// The same machines as an engine before 6.6.6 wrote them (schema 1, no
+/// bindings): taken as the table until the controller's next write
+/// migrates the file.
+fn render_v1(wanted: &[Wanted]) -> String {
+    render_as(wanted, None)
+}
+
+fn render_as(wanted: &[Wanted], bindings: Option<&Bindings>) -> String {
     let mut sorted: Vec<&Wanted> = wanted.iter().collect();
     sorted.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
     let nodes = sorted
@@ -983,15 +995,35 @@ fn render(wanted: &[Wanted]) -> String {
             ])
         })
         .collect();
+    let mut doc = vec![
+        (
+            "schemaVersion",
+            J::Num(if bindings.is_some() { 2.0 } else { 1.0 }),
+        ),
+        ("nodes", J::Arr(nodes)),
+    ];
+    if let Some(bindings) = bindings {
+        // Sorted by alias (a BTreeMap; aliases are ASCII, so UTF-16 order is
+        // the same), each in the order the controller writes it.
+        let bound = bindings
+            .iter()
+            .map(|(alias, b)| {
+                let machine = b.machine.as_deref().map_or(J::Null, jstr);
+                (
+                    s16(alias),
+                    obj(vec![
+                        ("machine", machine),
+                        ("kind", jstr(&b.kind)),
+                        ("model", jstr(&b.model)),
+                        ("revision", J::Num(b.revision as f64)),
+                    ]),
+                )
+            })
+            .collect();
+        doc.push(("bindings", J::Obj(bound)));
+    }
     let mut out = String::new();
-    pretty(
-        &mut out,
-        &obj(vec![
-            ("schemaVersion", J::Num(1.0)),
-            ("nodes", J::Arr(nodes)),
-        ]),
-        "",
-    );
+    pretty(&mut out, &obj(doc), "");
     out.push('\n');
     out
 }
@@ -1002,6 +1034,9 @@ struct Export {
     core: bool,
     sha256: Option<String>,
     nodes: J,
+    /// The bindings the running generation was built with (nodes.nix;
+    /// absent: none).
+    bindings: Bindings,
 }
 fn nodes_export(v: Option<&Value>) -> Option<Export> {
     let o = v?.as_object()?;
@@ -1028,10 +1063,17 @@ fn nodes_export(v: Option<&Value>) -> Option<Export> {
             (sha, nodes)
         }
     };
+    // A key this reader cannot type is no bindings: never a reason to lose
+    // the writer.
+    let bindings = o
+        .get("bindings")
+        .and_then(|b| serde_json::from_value(b.clone()).ok())
+        .unwrap_or_default();
     Some(Export {
         core,
         sha256,
         nodes,
+        bindings,
     })
 }
 
@@ -1074,8 +1116,41 @@ fn parse_nodes_file(raw: &J) -> Option<Vec<FileNode>> {
         };
         out.push((id, name, kinds));
     }
-    if member(f, "schemaVersion") != Some(&J::Num(1.0)) {
-        return None;
+    // Schema 1 holds no bindings, schema 2 always does (lib/nodes-file.ts
+    // `parseNodesFile`): each an alias of the gateway's form naming a machine
+    // of the file, "box" or none, with a revision of at least 1.
+    let bindings = match member(f, "bindings") {
+        None | Some(J::Null) => None,
+        Some(J::Obj(b)) => Some(b),
+        Some(_) => return None,
+    };
+    match (member(f, "schemaVersion"), bindings) {
+        (Some(J::Num(v)), None) if *v == 1.0 => {}
+        (Some(J::Num(v)), Some(b)) if *v == 2.0 => {
+            for (alias, b) in b {
+                let J::Obj(b) = b else { return None };
+                let machine = match member(b, "machine") {
+                    Some(J::Null) => None,
+                    Some(J::Str(_)) => Some(text(member(b, "machine"))?),
+                    _ => return None,
+                };
+                let revision = match member(b, "revision") {
+                    Some(r @ J::Num(n)) if int(Some(r)) => *n,
+                    _ => return None,
+                };
+                text(member(b, "kind"))?;
+                text(member(b, "model"))?;
+                let known =
+                    |m: &String| m == render_nodes::BOX || out.iter().any(|(id, _, _)| id == m);
+                if !render_nodes::alias(&String::from_utf16_lossy(alias))
+                    || revision < 1.0
+                    || !machine.as_ref().is_none_or(known)
+                {
+                    return None;
+                }
+            }
+        }
+        _ => return None,
     }
     let label = |s: &str| {
         let b = s.as_bytes();
@@ -1107,12 +1182,24 @@ fn change(
     committed: Result<Option<String>, ()>,
 ) -> Option<Vec<String>> {
     let wanted = wanted(rows);
-    let text = render(&wanted);
     let Ok(committed) = committed else {
         return Some(vec![UNREADABLE.into()]);
     };
-    let as_table =
-        committed.as_deref() == Some(text.as_str()) || (committed.is_none() && wanted.is_empty());
+    let ids = Value::Array(
+        wanted
+            .iter()
+            .map(|n| serde_json::json!({"id": n.id}))
+            .collect(),
+    );
+    let held = committed
+        .as_deref()
+        .and_then(|t| render_nodes::bindings_of(t.as_bytes()))
+        .unwrap_or_default();
+    let bindings = render_nodes::carry(&held, &ids);
+    let text = render(&wanted, &bindings);
+    let as_table = committed.as_deref() == Some(text.as_str())
+        || committed.as_deref() == Some(render_v1(&wanted).as_str())
+        || (committed.is_none() && wanted.is_empty());
     let before_nodes = if export.core {
         if !as_table {
             return Some(vec![NOT_YET.into()]);
@@ -1199,6 +1286,27 @@ fn change(
             fields.push(format!("{was_name} left"));
         }
     }
+    if export.core {
+        // The bindings against the ones the running generation was built
+        // with, in the controller's words.
+        let now: Vec<(&str, String)> = wanted
+            .iter()
+            .filter_map(|n| match &n.name {
+                J::Str(s) => Some((n.id.as_str(), String::from_utf16_lossy(s))),
+                _ => None,
+            })
+            .collect();
+        let mut names: std::collections::BTreeMap<&str, &str> = map
+            .iter()
+            .map(|(id, n, _)| (id.as_str(), n.as_str()))
+            .collect();
+        names.extend(now.iter().map(|(id, n)| (*id, n.as_str())));
+        fields.extend(render_nodes::binding_fields(
+            &export.bindings,
+            &bindings,
+            &names,
+        ));
+    }
     if fields.is_empty() {
         fields.push(format!("{} nodes", wanted.len()));
     }
@@ -1216,6 +1324,7 @@ pub(super) async fn nodes_change(env: &Env, value: Value) -> Reply {
         core: false,
         sha256: None,
         nodes: J::Arr(vec![]),
+        bindings: Bindings::new(),
     });
     let rows = rows().await?;
     let committed = match tokio::fs::read(site.join("nodes.json")).await {
@@ -1797,6 +1906,36 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_nodes_file_reads_at_schema_1_or_2_with_its_bindings_checked() {
+        let read = |t: &str| parse_nodes_file(&parse(t).unwrap()).map(|n| n.len());
+        let node = r#"{"id":"a1","name":"pc","os":"linux","providers":{"lemonade":{"port":1}}}"#;
+        let bound = |b: &str| format!(r#"{{"schemaVersion":2,"nodes":[{node}],"bindings":{b}}}"#);
+        let chat = |m: &str, r: &str| {
+            format!(r#"{{"chat":{{"machine":{m},"kind":"lemonade","model":"q","revision":{r}}}}}"#)
+        };
+        assert_eq!(
+            read(&format!(r#"{{"schemaVersion":1,"nodes":[{node}]}}"#)),
+            Some(1)
+        );
+        assert_eq!(read(&bound("{}")), Some(1));
+        for m in [r#""a1""#, r#""box""#, "null"] {
+            assert_eq!(read(&bound(&chat(m, "2"))), Some(1), "{m}");
+        }
+        for bad in [
+            r#"{"schemaVersion":1,"nodes":[],"bindings":{}}"#.to_owned(),
+            r#"{"schemaVersion":2,"nodes":[]}"#.to_owned(),
+            r#"{"schemaVersion":3,"nodes":[],"bindings":{}}"#.to_owned(),
+            bound(&chat(r#""b2""#, "1")),
+            bound(&chat(r#""a1""#, "0")),
+            bound(&chat("1", "1")),
+            bound(r#"{"Chat":{"machine":null,"kind":"k","model":"m","revision":1}}"#),
+            bound(r#"{"chat":{"machine":null,"model":"m","revision":1}}"#),
+        ] {
+            assert_eq!(read(&bad), None, "{bad}");
+        }
     }
 
     #[test]

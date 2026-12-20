@@ -74,7 +74,7 @@ async function attempt(
   if (committed === null) throw new Error('site/nodes.json cannot be read')
   // The rows AFTER the base: see the header.
   const { fileRows, nodesForFile } = await import('../lib/repo/nodes')
-  const { renderNodesFile } = await import('../lib/nodes-file')
+  const { bindingsOfNodesFile, renderNodesFile } = await import('../lib/nodes-file')
   const rows: NodesTableRow[] = (await fileRows()).map((r) => ({
     id: r.id,
     state: r.state,
@@ -83,7 +83,8 @@ async function attempt(
     policy: r.policy as Record<string, unknown> | null,
   }))
   const wanted = await nodesForFile()
-  const text = renderNodesFile(wanted)
+  // The bindings ride along as committed: the controller carries them too.
+  const text = renderNodesFile(wanted, bindingsOfNodesFile(committed.text))
   if (committed.text === text || (committed.text === null && wanted.length === 0)) {
     return { answer: null, skipped: true }
   }
@@ -115,8 +116,9 @@ async function run(ctx: Pick<Ctx, 'controller'>, actor: string): Promise<NodesFi
         a.fields.length > 0 ? ` (${a.fields.join(', ')})` : ''
       }${a.outcome === 'committed' || a.outcome === 'unchanged' ? '' : `: ${a.detail}`}`,
     )
-    // Flagged, never written: schema v1 carries no model bindings, so the
-    // assignments themselves stay in the table as they are.
+    // Flagged, never written: a binding is recorded by placement.assign
+    // alone, so a conflict between two machines' claims stays the
+    // operator's to settle in Settings › Features.
     for (const c of a.conflicts) {
       console.warn(
         `nodes-file: alias ${c.alias} is claimed by ${c.claims

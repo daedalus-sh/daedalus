@@ -78,7 +78,7 @@
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
-//! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock: `committed`, `unchanged`, `stale` (the file is not `base`) or `refused` | `nodes.file` |
+//! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock, with one model binding changed when `bind` names it: `committed`, `unchanged`, `stale` (the file is not `base`), `binding_stale` (the binding is not at `bind.expected`) or `refused` | `nodes.file` |
 //! | `enrollment.device` | `DeviceDecision`: current grant for one authenticated phone operation | `controller` |
 //! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
 //! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
@@ -1265,8 +1265,16 @@ impl Api {
                 ))
             }
         };
-        let plan = match nodes_file::plan(&table, committed.as_deref(), &p.base) {
+        let bind = p.bind.as_ref().map(nodes_file::Bind::from);
+        let plan = match nodes_file::plan_bind(&table, bind.as_ref(), committed.as_deref(), &p.base)
+        {
             Ok(plan) => plan,
+            Err(Refusal::BindingStale) => {
+                return Ok(answer(
+                    O::BindingStale,
+                    "the binding changed since it was read; nothing was written",
+                ))
+            }
             Err(Refusal::Invalid) => return Err(bad("the rows do not render a valid nodes.json")),
             Err(Refusal::Committed) => {
                 return Ok(answer(
@@ -1843,6 +1851,15 @@ mod tests {
         let same = ask(&sha);
         assert_eq!(same["outcome"], "unchanged");
         assert!(same["run"].is_null());
+        // A binding chosen from a revision the file does not hold: refused
+        // before any run (the file has no binding for `chat`, revision 0).
+        let bind = serde_json::json!({"rows": rows, "base": sha, "actor": "admin",
+            "bind": {"alias": "chat", "expected": 1, "machine": "00000000000000a1",
+                "kind": "lemonade", "model": "Qwen3-8B-GGUF"}});
+        let stale: Value =
+            serde_json::from_str(ask_api(&api, "nodes.write_file", bind).unwrap().get()).unwrap();
+        assert_eq!(stale["outcome"], "binding_stale", "{stale}");
+        assert!(stale["run"].is_null());
         // A base older than the file: stale before any run.
         assert_eq!(ask("absent")["outcome"], "stale");
         // A file this engine cannot read is never replaced.

@@ -211,6 +211,7 @@
         tunnel-ingress = import ./nix/tests/tunnel-ingress.nix { inherit pkgs; };
         manifest = import ./nix/tests/manifest.nix { inherit pkgs; };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
+        node-bindings = import ./nix/tests/node-bindings.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
 
         # example-host/ — a stranger's smallest host — EVALUATED as written:

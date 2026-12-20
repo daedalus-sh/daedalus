@@ -11,4 +11,10 @@ export type NodesWriteFileParams = { rows: Array<NodesTableRow>, base: string,
 /**
  * Who made the change, for the commit.
  */
-actor: string, };
+actor: string, 
+/**
+ * One model binding to change in the same commit (`placement.assign`,
+ * `placement.withdraw`, wave 6.6.6); absent, the committed bindings
+ * are carried as they are.
+ */
+bind?: { alias: string, expected: number, machine: string | null, kind: string, model: string, }, };

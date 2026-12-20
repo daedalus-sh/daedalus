@@ -20,6 +20,15 @@
 # uptime monitor probes it, the log bridge scrapes it. None of those owns
 # the machine, which is why the option is the platform's.
 #
+# Since schema 2 (Daedalus 1.0 wave 6.6.6) the file also holds the model
+# bindings, read into `fleet.nodeBindings`: which machine the operator
+# assigned each model alias to (Settings › Features, `placement.assign`),
+# with the revision the next reassignment must name. The control plane is
+# their writer; nothing in nix routes by them yet (the gateway routes what
+# each machine's policy offers), so they are declared, checked
+# (lib/nodes-lib.nix) and handed back in the `nodes` export, which is how
+# the page tells a binding that waits for an Apply.
+#
 # No MAC address and no IP address in it, on purpose. A device inventory is
 # not for a git history, private or not (the household's DHCP reservations
 # are sops ciphertext for the same reason), and an address that the DHCP
@@ -108,6 +117,46 @@ in
       '';
     };
 
+    nodeBindings = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            machine = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              description = "The machine that serves the alias: a node's id in `fleet.nodes`, `box` for this box's own provider, or null when no machine does (withdrawn, or its machine left).";
+            };
+            kind = lib.mkOption {
+              type = lib.types.str;
+              example = "lemonade";
+              description = "The provider kind it is served from.";
+            };
+            model = lib.mkOption {
+              type = lib.types.str;
+              description = "The model id, as the provider names it.";
+            };
+            revision = lib.mkOption {
+              type = lib.types.ints.positive;
+              description = "The binding's stored revision: an assignment names it, and every change moves it on by one.";
+            };
+          };
+        }
+      );
+      default = { };
+      example = {
+        chat = {
+          machine = "a2272f1b0bdac468";
+          kind = "lemonade";
+          model = "Qwen3-8B-GGUF";
+          revision = 1;
+        };
+      };
+      description = ''
+        The model bindings, by alias, from `site/nodes.json` (schema 2,
+        platform/site.nix): which machine serves each alias, as the operator
+        assigned it. Written by the control plane only.
+      '';
+    };
+
     # Read-only views for the consumers, so each does not re-derive the
     # naming rule.
     nodeHost = lib.mkOption {
@@ -132,6 +181,14 @@ in
   # the option is declared, rather than from the resolver: a box can carry
   # nodes without running pi-hole.
   config.fleet.export.domains.network.data.lanDomain = cfg.lanDomain;
+
+  # The bindings this generation was built with, beside the nodes export's
+  # `built` (stacks/daedalus/daedalus-nodes.nix): a stored binding that is
+  # not this one waits for an Apply. None, no key: a generation before 6.6.6
+  # had none either.
+  config.fleet.export.domains.nodes.data = lib.mkIf (cfg.nodeBindings != { }) {
+    bindings = cfg.nodeBindings;
+  };
 
   # A provider with a window of its own (Lemonade's web UI) is published per
   # node that offers it, as `<kind>-<name>.<baseDomain>`: HTTPS on the LAN

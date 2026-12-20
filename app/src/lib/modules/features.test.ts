@@ -38,7 +38,9 @@ const offer = (m: string, over: Partial<AliasView['offers'][number]> = {}) => ({
 })
 const view = (over: Partial<AliasView>): AliasView => ({
   alias: 'qwen3-8b',
-  revision: 'r',
+  revision: 0,
+  binding: null,
+  pending: false,
   chosen: null,
   active: null,
   conflict: null,

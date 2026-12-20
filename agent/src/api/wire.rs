@@ -861,11 +861,47 @@ pub struct NodesWriteFile {
     pub base: String,
     /// Who made the change, for the commit.
     pub actor: String,
+    /// One model binding to change in the same commit (`placement.assign`,
+    /// `placement.withdraw`, wave 6.6.6); absent, the committed bindings
+    /// are carried as they are.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional, inline))]
+    pub bind: Option<NodesBind>,
+}
+
+/// A binding change: `alias` served by `machine`'s `kind` provider and
+/// `model` (machine null: withdrawn), chosen from the binding at revision
+/// `expected` (0: the alias had none). The committed file's revision must
+/// be `expected`, or the write answers `binding_stale`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodesBind {
+    pub alias: String,
+    pub expected: u64,
+    pub machine: Option<String>,
+    pub kind: String,
+    pub model: String,
+}
+
+#[cfg(feature = "controller")]
+impl From<&NodesBind> for daedalus_controller_core::nodes_file::Bind {
+    fn from(b: &NodesBind) -> Self {
+        Self {
+            alias: b.alias.clone(),
+            expected: b.expected,
+            machine: b.machine.clone(),
+            kind: b.kind.clone(),
+            model: b.model.clone(),
+        }
+    }
 }
 
 /// How a `nodes.write_file` ended. `stale`: the committed file is not the
-/// base, read it and the rows again. `refused`: nothing was written; the
-/// detail says why (an unreadable file, a dirty checkout, the lock).
+/// base, read it and the rows again. `binding_stale`: the binding is not at
+/// the revision the change was chosen from; nothing was written.
+/// `refused`: nothing was written; the detail says why (an unreadable
+/// file, a dirty checkout, the lock).
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -873,6 +909,7 @@ pub enum NodesFileOutcome {
     Committed,
     Unchanged,
     Stale,
+    BindingStale,
     Refused,
 }
 

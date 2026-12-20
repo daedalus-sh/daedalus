@@ -2,7 +2,34 @@
  "empty": {
   "table": [],
   "rows": [],
-  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": []\n}\n"
+  "bytes": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [],\n  \"bindings\": {}\n}\n",
+  "bindings": {
+   "stt": {
+    "machine": "box",
+    "kind": "subgen",
+    "model": "large-v3",
+    "revision": 1
+   },
+   "chat": {
+    "machine": "00000000000000f2",
+    "kind": "lemonade",
+    "model": "m",
+    "revision": 4
+   },
+   "tts": {
+    "machine": null,
+    "kind": "lemonade",
+    "model": "kokoro",
+    "revision": 2
+   },
+   "gone": {
+    "machine": "00000000000000ff",
+    "kind": "lemonade",
+    "model": "x",
+    "revision": 7
+   }
+  },
+  "bound": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [],\n  \"bindings\": {\n    \"chat\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"m\",\n      \"revision\": 5\n    },\n    \"gone\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"x\",\n      \"revision\": 8\n    },\n    \"stt\": {\n      \"machine\": \"box\",\n      \"kind\": \"subgen\",\n      \"model\": \"large-v3\",\n      \"revision\": 1\n    },\n    \"tts\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"kokoro\",\n      \"revision\": 2\n    }\n  }\n}\n"
  },
  "hostnames": {
   "table": [
@@ -117,7 +144,34 @@
     }
    }
   ],
-  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"0000000000000001\",\n      \"name\": \"alexs-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000002\",\n      \"name\": \"bobs-pc\",\n      \"os\": \"windows\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000003\",\n      \"name\": \"n-c-d-host\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000004\",\n      \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000005\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000006\",\n      \"name\": \"macbook-pro-de-alex\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+  "bytes": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"0000000000000001\",\n      \"name\": \"alexs-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000002\",\n      \"name\": \"bobs-pc\",\n      \"os\": \"windows\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000003\",\n      \"name\": \"n-c-d-host\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000004\",\n      \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000005\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000006\",\n      \"name\": \"macbook-pro-de-alex\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {}\n}\n",
+  "bindings": {
+   "stt": {
+    "machine": "box",
+    "kind": "subgen",
+    "model": "large-v3",
+    "revision": 1
+   },
+   "chat": {
+    "machine": "00000000000000f2",
+    "kind": "lemonade",
+    "model": "m",
+    "revision": 4
+   },
+   "tts": {
+    "machine": null,
+    "kind": "lemonade",
+    "model": "kokoro",
+    "revision": 2
+   },
+   "gone": {
+    "machine": "00000000000000ff",
+    "kind": "lemonade",
+    "model": "x",
+    "revision": 7
+   }
+  },
+  "bound": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"0000000000000001\",\n      \"name\": \"alexs-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000002\",\n      \"name\": \"bobs-pc\",\n      \"os\": \"windows\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000003\",\n      \"name\": \"n-c-d-host\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000004\",\n      \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000005\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"0000000000000006\",\n      \"name\": \"macbook-pro-de-alex\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {\n    \"chat\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"m\",\n      \"revision\": 5\n    },\n    \"gone\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"x\",\n      \"revision\": 8\n    },\n    \"stt\": {\n      \"machine\": \"box\",\n      \"kind\": \"subgen\",\n      \"model\": \"large-v3\",\n      \"revision\": 1\n    },\n    \"tts\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"kokoro\",\n      \"revision\": 2\n    }\n  }\n}\n"
  },
  "states": {
   "table": [
@@ -170,7 +224,34 @@
     }
    }
   ],
-  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"000000000000000e\",\n      \"name\": \"kept\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+  "bytes": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"000000000000000e\",\n      \"name\": \"kept\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {}\n}\n",
+  "bindings": {
+   "stt": {
+    "machine": "box",
+    "kind": "subgen",
+    "model": "large-v3",
+    "revision": 1
+   },
+   "chat": {
+    "machine": "00000000000000f2",
+    "kind": "lemonade",
+    "model": "m",
+    "revision": 4
+   },
+   "tts": {
+    "machine": null,
+    "kind": "lemonade",
+    "model": "kokoro",
+    "revision": 2
+   },
+   "gone": {
+    "machine": "00000000000000ff",
+    "kind": "lemonade",
+    "model": "x",
+    "revision": 7
+   }
+  },
+  "bound": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"000000000000000e\",\n      \"name\": \"kept\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {\n    \"chat\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"m\",\n      \"revision\": 5\n    },\n    \"gone\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"x\",\n      \"revision\": 8\n    },\n    \"stt\": {\n      \"machine\": \"box\",\n      \"kind\": \"subgen\",\n      \"model\": \"large-v3\",\n      \"revision\": 1\n    },\n    \"tts\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"kokoro\",\n      \"revision\": 2\n    }\n  }\n}\n"
  },
  "policies": {
   "table": [
@@ -310,6 +391,33 @@
     }
    }
   ],
-  "bytes": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"00000000000000f1\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f2\",\n      \"name\": \"desk\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 14000\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f3\",\n      \"name\": \"quiet\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f4\",\n      \"name\": \"other\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f5\",\n      \"name\": \"nulls\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n"
+  "bytes": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"00000000000000f1\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f2\",\n      \"name\": \"desk\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 14000\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f3\",\n      \"name\": \"quiet\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f4\",\n      \"name\": \"other\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f5\",\n      \"name\": \"nulls\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {}\n}\n",
+  "bindings": {
+   "stt": {
+    "machine": "box",
+    "kind": "subgen",
+    "model": "large-v3",
+    "revision": 1
+   },
+   "chat": {
+    "machine": "00000000000000f2",
+    "kind": "lemonade",
+    "model": "m",
+    "revision": 4
+   },
+   "tts": {
+    "machine": null,
+    "kind": "lemonade",
+    "model": "kokoro",
+    "revision": 2
+   },
+   "gone": {
+    "machine": "00000000000000ff",
+    "kind": "lemonade",
+    "model": "x",
+    "revision": 7
+   }
+  },
+  "bound": "{\n  \"schemaVersion\": 2,\n  \"nodes\": [\n    {\n      \"id\": \"00000000000000f1\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f2\",\n      \"name\": \"desk\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 14000\n        }\n      }\n    },\n    {\n      \"id\": \"00000000000000f3\",\n      \"name\": \"quiet\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f4\",\n      \"name\": \"other\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"00000000000000f5\",\n      \"name\": \"nulls\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ],\n  \"bindings\": {\n    \"chat\": {\n      \"machine\": \"00000000000000f2\",\n      \"kind\": \"lemonade\",\n      \"model\": \"m\",\n      \"revision\": 4\n    },\n    \"gone\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"x\",\n      \"revision\": 8\n    },\n    \"stt\": {\n      \"machine\": \"box\",\n      \"kind\": \"subgen\",\n      \"model\": \"large-v3\",\n      \"revision\": 1\n    },\n    \"tts\": {\n      \"machine\": null,\n      \"kind\": \"lemonade\",\n      \"model\": \"kokoro\",\n      \"revision\": 2\n    }\n  }\n}\n"
  }
 }

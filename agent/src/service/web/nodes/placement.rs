@@ -14,16 +14,23 @@
 //!   reassigns: a second offer of the same name is shown, not served; a
 //!   machine that comes back after a move stays unassigned, because the
 //!   move switched its offer off in its policy, which a late report cannot
-//!   change. An assignment names the revision it was chosen from, and is
-//!   refused if the alias changed since. It checks the chosen machine first:
+//!   change. The assignment itself is stored: `site/nodes.json` holds each
+//!   alias's binding (machine, kind, model, revision; specs/1-site-files.md),
+//!   committed by the controller's nodes-file writer in the same way as
+//!   every other change to that file, so it rides the next Apply. An
+//!   assignment names the stored revision it was chosen from, and is refused
+//!   if the binding moved since. It checks the chosen machine first:
 //!   its model reported, its model hosting on, its local policy not refusing
 //!   providers. Enabling a feature never moves an alias, and assigning one
 //!   never enables a feature.
 //!
-//! The writes are the machine decisions that exist (`machine.policy`, and
-//! `nodes.save_box_providers` for this box's subgen), one run per machine,
-//! each keyed by the request's id and its part. A part that fails puts the
-//! earlier ones back and says whether that worked. The gateway sync is
+//! The writes: first the binding (`nodes.write_file` with `bind`, which
+//! checks the revision against the committed file and commits under the
+//! rebuild lock), then the machine decisions that exist (`machine.policy`,
+//! and `nodes.save_box_providers` for this box's subgen), one run per
+//! machine, each keyed by the request's id and its part. A part that fails
+//! puts the earlier ones back, the binding included (as a new revision:
+//! one is never reused), and says whether that worked. The gateway sync is
 //! asked to run straight after; it reports what it did on its own.
 use super::super::feeds::snapshot;
 use super::super::machine_writes::{write_box_subgen, write_model_policy, Grant, GRANT};
@@ -32,13 +39,14 @@ use super::super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::box_providers::value_of;
 use super::gateway::{inputs, Http, Inputs};
 use super::{light, rows};
-use crate::api::wire::ApiRequest;
+use crate::api::wire::{ApiRequest, NodesBind, NodesTableRow, NodesWriteFile};
 use crate::controller::api::Api;
 use crate::controller::decisions::exec::gateway as slot;
 use daedalus_controller_core::litellm::{offers, Gateway, Policies, Row, Summary};
+use daedalus_controller_core::nodes_file::base_of;
+use daedalus_controller_core::render::nodes::{bindings_of, Binding, Bindings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,6 +56,8 @@ use std::{future::Future, pin::Pin};
 const GATEWAY_MODULE: &str = "litellm";
 /// The modules export (`ctx.modules`), id → running.
 const MODULES: &str = "modules.json";
+/// The nodes export and site file: the bindings built and stored.
+const NODES: &str = "nodes.json";
 
 /// One feature on the Features tab (model.md, "Features").
 struct Feature {
@@ -202,8 +212,14 @@ struct OfferOut {
 #[serde(rename_all = "camelCase")]
 struct AliasOut {
     alias: String,
-    /// What an assignment must name: the alias as this read saw it.
-    revision: String,
+    /// What an assignment must name: the stored binding's revision, 0 when
+    /// site/nodes.json holds none for the alias.
+    revision: u64,
+    /// The stored binding (site/nodes.json), if one.
+    binding: Option<Binding>,
+    /// The stored binding is not the one the running generation was built
+    /// with: it waits for an Apply.
+    pending: bool,
     /// The offer the plan serves it from, if one.
     chosen: Option<Target>,
     /// What the gateway routes it to now, if anything.
@@ -242,6 +258,45 @@ struct Seen {
     /// Machine id → its node summary (`nodes.list`).
     nodes: HashMap<String, Value>,
     modules: Map<String, Value>,
+    /// The bindings site/nodes.json holds; None when it cannot be read
+    /// (then nothing is assigned).
+    bindings: Option<Bindings>,
+    /// The bindings the running generation was built with (the export).
+    built: Bindings,
+}
+
+/// The site checkout the controller writes (`DAEDALUS_CONTROLLER_SITE`).
+fn site_dir() -> Option<PathBuf> {
+    std::env::var_os("DAEDALUS_CONTROLLER_SITE")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+}
+
+/// The committed file's bindings: none for no file, None for one that
+/// cannot be read or is not a document this engine reads.
+async fn stored_bindings() -> Option<Bindings> {
+    let dir = site_dir()?;
+    match tokio::fs::read(dir.join(NODES)).await {
+        Ok(bytes) => bindings_of(&bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Bindings::new()),
+        Err(_) => None,
+    }
+}
+
+async fn built_bindings(export: Option<&Path>) -> Bindings {
+    let Some(dir) = export else {
+        return Bindings::new();
+    };
+    snapshot(&dir.join(NODES), None, |data| {
+        Some(
+            data?
+                .get("bindings")
+                .and_then(|b| serde_json::from_value(b.clone()).ok())
+                .unwrap_or_default(),
+        )
+    })
+    .await
+    .unwrap_or_default()
 }
 
 async fn modules(export: Option<&Path>) -> Map<String, Value> {
@@ -293,6 +348,8 @@ async fn seen(ctx: &Context) -> Result<Seen, OpError> {
         configured,
         nodes: nodes_list().await,
         modules: modules(export.as_deref()).await,
+        bindings: stored_bindings().await,
+        built: built_bindings(export.as_deref()).await,
     })
 }
 
@@ -424,20 +481,12 @@ fn all_offers(seen: &Seen) -> Vec<(String, OfferOut)> {
     out
 }
 
-/// The hash an assignment must name: what was chosen, what is active and
-/// every offer, as this read saw them.
-fn revision(
-    alias: &str,
-    chosen: &Option<Target>,
-    active: &Option<Active>,
-    offers: &[OfferOut],
-) -> String {
-    let bytes = serde_json::to_vec(&json!({
-        "alias": alias, "chosen": chosen, "active": active, "offers": offers,
-    }))
-    .unwrap_or_default();
-    let digest = Sha256::digest(bytes);
-    digest[..8].iter().map(|b| format!("{b:02x}")).collect()
+/// The alias's stored binding and its revision (0: none), and whether it
+/// waits for an Apply.
+fn stored(seen: &Seen, alias: &str) -> (u64, Option<Binding>, bool) {
+    let binding = seen.bindings.as_ref().and_then(|b| b.get(alias)).cloned();
+    let pending = binding.as_ref() != seen.built.get(alias);
+    (binding.as_ref().map_or(0, |b| b.revision), binding, pending)
 }
 
 fn aliases(seen: &Seen) -> Vec<AliasOut> {
@@ -454,6 +503,7 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
             .filter(|r| r.tag.is_some())
             .map(|r| r.model_name.clone()),
     );
+    names.extend(seen.bindings.iter().flat_map(|b| b.keys().cloned()));
     names
         .into_iter()
         .map(|alias| {
@@ -491,8 +541,11 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
                 .filter(|(a, _)| *a == alias)
                 .map(|(_, o)| o.clone())
                 .collect();
+            let (revision, binding, pending) = stored(seen, &alias);
             AliasOut {
-                revision: revision(&alias, &chosen, &active, &mine),
+                revision,
+                binding,
+                pending,
                 alias,
                 chosen,
                 active,
@@ -510,7 +563,9 @@ fn alias_view(seen: &Seen, alias: &str) -> AliasOut {
         .find(|a| a.alias == alias)
         .unwrap_or_else(|| AliasOut {
             alias: alias.to_owned(),
-            revision: revision(alias, &None, &None, &[]),
+            revision: 0,
+            binding: None,
+            pending: false,
             chosen: None,
             active: None,
             conflict: None,
@@ -550,14 +605,14 @@ struct AssignIn {
     machine: String,
     kind: String,
     model: String,
-    revision: String,
+    revision: u64,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WithdrawIn {
     alias: String,
-    revision: String,
+    revision: u64,
 }
 
 fn refuse(reason: &str) -> Reply {
@@ -706,6 +761,8 @@ fn authority() -> Result<(Grant, Arc<Api>), OpError> {
     Ok((grant, api().ok_or(OpError::Failed)?))
 }
 
+const STALE: &str = "This alias changed since the page read it. Reload and choose again.";
+
 fn outcome(result: Result<(), bool>) -> Reply {
     match result {
         Ok(()) => {
@@ -740,15 +797,26 @@ fn withdrawal(seen: &Seen, t: &Target) -> (Target, Value) {
     (t.clone(), entry_with(seen, t, &[("offer", json!(false))]))
 }
 
+/// The binding can be read and is at the revision the page chose from.
+fn current(seen: &Seen, view: &AliasOut, revision: u64) -> Result<(), &'static str> {
+    if seen.bindings.is_none() {
+        return Err(
+            "site/nodes.json cannot be read, so no assignment can be recorded. Check the file.",
+        );
+    }
+    if view.revision != revision {
+        return Err(STALE);
+    }
+    Ok(())
+}
+
 fn assign_plan(
     seen: &Seen,
     a: &AssignIn,
     alias: &str,
 ) -> Result<Vec<(Target, Value)>, &'static str> {
     let view = alias_view(seen, alias);
-    if view.revision != a.revision {
-        return Err("This alias changed since the page read it. Reload and choose again.");
-    }
+    current(seen, &view, a.revision)?;
     let target = Target {
         machine: a.machine.clone(),
         kind: a.kind.clone(),
@@ -796,6 +864,141 @@ fn assign_plan(
     Ok(writes)
 }
 
+/// The binding change for `alias`, chosen from `expected`: to `to`, or
+/// withdrawn (kind and model kept from what it served).
+fn bind_of(alias: &str, expected: u64, to: Option<&Target>, was: Option<&Binding>) -> NodesBind {
+    let (kind, model) = match (to, was) {
+        (Some(t), _) => (t.kind.clone(), t.model.clone()),
+        (None, Some(b)) => (b.kind.clone(), b.model.clone()),
+        (None, None) => (String::new(), String::new()),
+    };
+    NodesBind {
+        alias: alias.to_owned(),
+        expected,
+        machine: to.map(|t| t.machine.clone()),
+        kind,
+        model,
+    }
+}
+
+/// How recording a binding ended.
+#[derive(Debug, PartialEq, Eq)]
+enum Recorded {
+    /// Committed (or already the file): the revision it now holds.
+    Done(u64),
+    /// The binding moved since the page read it.
+    Moved,
+    /// Not written; why, in the operator's words.
+    Failed(String),
+}
+
+/// The table's rows as `nodes.write_file` takes them.
+fn table_rows(rows: Vec<super::NodeRec>) -> Vec<NodesTableRow> {
+    rows.into_iter()
+        .map(|r| NodesTableRow {
+            id: r.id,
+            state: r.state,
+            os: r.os,
+            hostname: r.hostname,
+            policy: serde_json::from_str(&super::super::reports::stringify(Some(&r.policy)))
+                .unwrap_or(Value::Null),
+        })
+        .collect()
+}
+
+/// Record `bind` in site/nodes.json through the controller's nodes-file
+/// writer, which checks the revision and commits under the rebuild lock:
+/// the same writer and commit as any other change to that file, so the
+/// binding rides the next Apply. Three tries while another write lands.
+async fn record(actor: &str, bind: NodesBind) -> Result<Recorded, OpError> {
+    let Some(site) = site_dir() else {
+        return Ok(Recorded::Failed(
+            "The controller is not told where site/ is.".into(),
+        ));
+    };
+    let next = bind.expected + u64::from(bind.machine.is_some() || bind.expected > 0);
+    for _ in 0..3 {
+        let committed = match tokio::fs::read(site.join(NODES)).await {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return Ok(Recorded::Failed("site/nodes.json cannot be read.".into())),
+        };
+        let base = base_of(committed.as_deref());
+        let rows = table_rows(rows().await?);
+        let answer = call(ApiRequest::NodesWriteFile(NodesWriteFile {
+            rows,
+            base,
+            actor: actor.to_owned(),
+            bind: Some(bind.clone()),
+        }))
+        .await?;
+        let Ok(raw) = answer else {
+            return Ok(Recorded::Failed("The controller refused the write.".into()));
+        };
+        let v: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
+        match v["outcome"].as_str() {
+            Some("committed" | "unchanged") => return Ok(Recorded::Done(next)),
+            Some("binding_stale") => return Ok(Recorded::Moved),
+            Some("stale") => continue,
+            _ => {
+                let detail = v["detail"].as_str().unwrap_or("not written");
+                return Ok(Recorded::Failed(format!(
+                    "The assignment could not be recorded in site/nodes.json: {detail}."
+                )));
+            }
+        }
+    }
+    Ok(Recorded::Failed(
+        "site/nodes.json kept changing; nothing was recorded. Try again.".into(),
+    ))
+}
+
+/// Record the binding, then run the machine writes; a failed write puts the
+/// binding back (as its next revision) along with the writes.
+async fn bind_and_write(
+    seen: Seen,
+    alias: &str,
+    bind: NodesBind,
+    writes: Vec<(Target, Value)>,
+) -> Reply {
+    let (grant, api) = authority()?;
+    let actor = grant.actor.clone().unwrap_or_else(|| "daedalus".into());
+    let was = seen.bindings.as_ref().and_then(|b| b.get(alias)).cloned();
+    let (kind, model) = (bind.kind.clone(), bind.model.clone());
+    let revision = match record(&actor, bind).await? {
+        Recorded::Done(r) => r,
+        Recorded::Moved => return refuse(STALE),
+        Recorded::Failed(why) => return refuse(&why),
+    };
+    let result = tokio::task::spawn_blocking(move || run_all(&seen, writes, &grant, &api))
+        .await
+        .map_err(|_| OpError::Failed)?;
+    let result = match result {
+        Ok(()) => Ok(()),
+        Err(restored) => {
+            let back = match &was {
+                Some(b) => NodesBind {
+                    alias: alias.to_owned(),
+                    expected: revision,
+                    machine: b.machine.clone(),
+                    kind: b.kind.clone(),
+                    model: b.model.clone(),
+                },
+                None => NodesBind {
+                    alias: alias.to_owned(),
+                    expected: revision,
+                    machine: None,
+                    kind,
+                    model,
+                },
+            };
+            let unbound = matches!(record(&actor, back).await?, Recorded::Done(_));
+            Err(restored && unbound)
+        }
+    };
+    outcome(result)
+}
+
 pub(in super::super) fn assign_entry(
     ctx: &Context,
     value: Value,
@@ -812,7 +1015,13 @@ pub(in super::super) fn assign_entry(
             kind: a.kind.clone(),
             model: a.model.clone(),
         };
+        let bound_here = view.binding.as_ref().is_some_and(|b| {
+            b.machine.as_deref() == Some(a.machine.as_str())
+                && b.kind == a.kind
+                && b.model == a.model
+        });
         if view.revision == a.revision
+            && bound_here
             && view.chosen.as_ref() == Some(&target)
             && holders(&view, Some(&target)).is_empty()
         {
@@ -822,11 +1031,8 @@ pub(in super::super) fn assign_entry(
             Ok(w) => w,
             Err(reason) => return refuse(reason),
         };
-        let (grant, api) = authority()?;
-        let result = tokio::task::spawn_blocking(move || run_all(&seen, writes, &grant, &api))
-            .await
-            .map_err(|_| OpError::Failed)?;
-        outcome(result)
+        let bind = bind_of(&alias, a.revision, Some(&target), None);
+        bind_and_write(seen, &alias, bind, writes).await
     })
 }
 
@@ -841,21 +1047,19 @@ pub(in super::super) fn withdraw_entry(
         };
         let seen = seen(ctx).await?;
         let view = alias_view(&seen, &alias);
-        if view.revision != w.revision {
-            return refuse("This alias changed since the page read it. Reload and choose again.");
+        if let Err(reason) = current(&seen, &view, w.revision) {
+            return refuse(reason);
         }
         let writes: Vec<_> = holders(&view, None)
             .iter()
             .map(|t| withdrawal(&seen, t))
             .collect();
-        if writes.is_empty() {
+        let unbound = view.binding.as_ref().is_none_or(|b| b.machine.is_none());
+        if writes.is_empty() && unbound {
             return output(&json!({"ok": true, "already": true}));
         }
-        let (grant, api) = authority()?;
-        let result = tokio::task::spawn_blocking(move || run_all(&seen, writes, &grant, &api))
-            .await
-            .map_err(|_| OpError::Failed)?;
-        outcome(result)
+        let bind = bind_of(&alias, w.revision, None, view.binding.as_ref());
+        bind_and_write(seen, &alias, bind, writes).await
     })
 }
 
@@ -911,6 +1115,8 @@ mod tests {
                     "policy_refused": [], "commands_refused": []}}}),
             )]),
             modules: Map::new(),
+            bindings: Some(Bindings::new()),
+            built: Bindings::new(),
         }
     }
 
@@ -978,23 +1184,24 @@ mod tests {
             vec![held("qwen3-8b", "a", M)],
         );
         let rev = alias_view(&seen, "qwen3-8b").revision;
-        let ask = |machine: &str, revision: &str| AssignIn {
+        assert_eq!(rev, 0);
+        let ask = |machine: &str, revision: u64| AssignIn {
             alias: "qwen3-8b".into(),
             machine: machine.into(),
             kind: "lemonade".into(),
             model: M.into(),
-            revision: revision.into(),
+            revision,
         };
-        let writes = assign_plan(&seen, &ask("c", &rev), "qwen3-8b").unwrap();
+        let writes = assign_plan(&seen, &ask("c", rev), "qwen3-8b").unwrap();
         // a and b switched off (b's offer would serve it too), c on, last.
         let machines: Vec<_> = writes.iter().map(|(t, _)| t.machine.as_str()).collect();
         assert_eq!(machines, ["a", "b", "c"]);
         assert_eq!(writes[0].1, json!({"offer": false, "mode": "chat"}));
         assert_eq!(writes[2].1, json!({"alias": "qwen3-8b", "offer": true}));
         // A stale revision, a refusing machine, a model not reported.
-        assert!(assign_plan(&seen, &ask("c", "0000"), "qwen3-8b").is_err());
-        assert!(assign_plan(&seen, &ask("b", &rev), "qwen3-8b").is_err());
-        let mut other = ask("c", &rev);
+        assert!(assign_plan(&seen, &ask("c", 7), "qwen3-8b").is_err());
+        assert!(assign_plan(&seen, &ask("b", rev), "qwen3-8b").is_err());
+        let mut other = ask("c", rev);
         other.model = "gone".into();
         assert!(assign_plan(&seen, &other, "qwen3-8b").is_err());
     }
@@ -1057,5 +1264,76 @@ mod tests {
         assert!(refuses(Some(&said), &["league", "aoe"]));
         assert_eq!(checked_alias(" Qwen "), Some("qwen".into()));
         assert_eq!(checked_alias("no spaces"), None);
+    }
+
+    #[test]
+    fn the_view_reads_the_stored_binding_and_its_pending_apply() {
+        let mut seen = seen_of(
+            vec![read("a", true, &[M]), read("c", true, &[M])],
+            &[],
+            vec![],
+        );
+        let stored = Binding {
+            machine: Some("c".into()),
+            kind: "lemonade".into(),
+            model: M.into(),
+            revision: 4,
+        };
+        seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), stored.clone())]));
+        let v = alias_view(&seen, "qwen3-8b");
+        assert_eq!(
+            (v.revision, v.binding.as_ref(), v.pending),
+            (4, Some(&stored), true)
+        );
+        // Built with it: no longer pending.
+        seen.built = seen.bindings.clone().unwrap();
+        assert!(!alias_view(&seen, "qwen3-8b").pending);
+        // A withdrawn alias no offer names is still listed, with its record.
+        let gone = Binding {
+            machine: None,
+            ..stored.clone()
+        };
+        seen.bindings = Some(Bindings::from([("old".to_owned(), gone)]));
+        let names: Vec<_> = aliases(&seen).into_iter().map(|a| a.alias).collect();
+        assert!(names.contains(&"old".to_owned()));
+        // The page must name the stored revision; an unreadable file
+        // assigns nothing.
+        let ask = |revision| AssignIn {
+            alias: "qwen3-8b".into(),
+            machine: "a".into(),
+            kind: "lemonade".into(),
+            model: M.into(),
+            revision,
+        };
+        seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), stored)]));
+        assert_eq!(assign_plan(&seen, &ask(3), "qwen3-8b").unwrap_err(), STALE);
+        assert!(assign_plan(&seen, &ask(4), "qwen3-8b").is_ok());
+        seen.bindings = None;
+        assert!(assign_plan(&seen, &ask(4), "qwen3-8b").is_err());
+    }
+
+    #[test]
+    fn a_bind_names_the_target_or_keeps_what_it_served() {
+        let t = Target {
+            machine: "c".into(),
+            kind: "lemonade".into(),
+            model: M.into(),
+        };
+        let b = bind_of("chat", 2, Some(&t), None);
+        assert_eq!(
+            (b.machine.as_deref(), b.expected, b.kind.as_str()),
+            (Some("c"), 2, "lemonade")
+        );
+        let was = Binding {
+            machine: Some("c".into()),
+            kind: "subgen".into(),
+            model: "whisper".into(),
+            revision: 2,
+        };
+        let w = bind_of("stt", 2, None, Some(&was));
+        assert_eq!(
+            (w.machine, w.kind.as_str(), w.model.as_str()),
+            (None, "subgen", "whisper")
+        );
     }
 }

@@ -78,6 +78,17 @@ export function AliasRow({
         )}
       </div>
       <dl className="m-0 grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1 text-[0.8rem]">
+        <dt className="text-muted-foreground">Assigned</dt>
+        <dd className="m-0">
+          {view.binding === null ? (
+            <span className={CELL_QUIET}>never</span>
+          ) : view.binding.machine === null ? (
+            <span className={CELL_QUIET}>withdrawn</span>
+          ) : (
+            targetWords({ ...view.binding, machine: view.binding.machine }, names)
+          )}
+          {view.pending && <span className={CELL_QUIET}>, in effect after the next Apply</span>}
+        </dd>
         <dt className="text-muted-foreground">Chosen machine</dt>
         <dd className="m-0">
           {view.chosen === null ? (

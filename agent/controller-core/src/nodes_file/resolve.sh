@@ -21,7 +21,13 @@ const source = readFileSync('/w/app/src/lib/repo/nodes.ts', 'utf8')
 const start = source.indexOf('export async function nodesForFile()')
 assert.ok(start >= 0)
 const end = source.indexOf('\n}\n', start)
-const query = "await db.select().from(nodes).where(eq(nodes.state, 'approved'))"
+// Both reads of the approved rows (the controller's, Node's own table) are the
+// one swapped line.
+const query = [
+  "machinesAtController()",
+  "    ? (await everyNode()).filter((n) => n.state === 'approved')",
+  "    : await db.select().from(nodes).where(eq(nodes.state, 'approved'))",
+].join("\n")
 const body = source.slice(start, end + 3)
 assert.ok(body.includes(query))
 writeFileSync(
@@ -72,11 +78,20 @@ const cases: Record<string, any[]> = {
     row('f5', { hostname: 'nulls', policy: { name: null, providers: { lemonade: { port: null, offer: null } } } }),
   ],
 }
+// Bindings as an assignment left them, carried over each case's machines: one
+// on a machine of the case (policies), one on this box, one withdrawn and one
+// on a machine that is not there (unassigned, its revision moved on).
+const bindings = {
+  stt: { machine: "box", kind: "subgen", model: "large-v3", revision: 1 },
+  chat: { machine: "00000000000000f2", kind: "lemonade", model: "m", revision: 4 },
+  tts: { machine: null, kind: "lemonade", model: "kokoro", revision: 2 },
+  gone: { machine: "00000000000000ff", kind: "lemonade", model: "x", revision: 7 },
+}
 const out: Record<string, unknown> = {}
 for (const [name, table] of Object.entries(cases)) {
   setRows(table)
   const rows = await nodesForFile()
-  out[name] = { table, rows, bytes: renderNodesFile(rows) }
+  out[name] = { table, rows, bytes: renderNodesFile(rows), bindings, bound: renderNodesFile(rows, bindings) }
 }
 process.stdout.write(JSON.stringify(out, null, 1) + '\n')
 TS

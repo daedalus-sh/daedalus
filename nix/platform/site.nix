@@ -56,14 +56,15 @@ let
   # site.json as the module sees it.
   siteDoc = builtins.fromJSON (builtins.readFile "${cfg.site.source}/site.json");
 
-  # site/nodes.json — the approved nodes, as an Apply writes them
-  # (platform/nodes.nix says what is in it and why so little). Optional: a
-  # box with no nodes has no file. One schema version so far; a document from a newer control
-  # plane fails here by name rather than as a missing attribute.
+  # site/nodes.json — the approved nodes and, since schema 2, the model
+  # bindings, as the controller writes them (platform/nodes.nix says what is
+  # in it and why so little; lib/nodes-lib.nix reads it). Optional: a box
+  # with no nodes has no file. A document from a newer control plane fails
+  # here by name rather than as a missing attribute.
   nodesFile = "${cfg.site.source}/nodes.json";
   nodesDoc =
     if builtins.pathExists nodesFile then builtins.fromJSON (builtins.readFile nodesFile) else null;
-  nodesSchemaVersions = [ 1 ];
+  nodesRead = import ./lib/nodes-lib.nix { inherit lib; } nodesDoc;
 
   imageLock = "${cfg.site.source}/images.lock.json";
 
@@ -548,16 +549,11 @@ in
 
         site.hiddenProjects = siteHidden;
 
-        # The fields are picked by name so a key the control plane adds later
-        # cannot fail the submodule's type check before this module learns it.
-        nodes = map (n: {
-          inherit (n)
-            id
-            name
-            os
-            ;
-          providers = lib.mapAttrs (_: p: { inherit (p) port; }) (n.providers or { });
-        }) (if nodesDoc == null then [ ] else nodesDoc.nodes);
+        # The fields are picked by name (lib/nodes-lib.nix) so a key the
+        # control plane adds later cannot fail the submodule's type check
+        # before this module learns it.
+        inherit (nodesRead) nodes;
+        nodeBindings = nodesRead.bindings;
         inherit (siteDoc.identity) baseDomain;
         inherit (siteDoc.network) lanIp;
         inherit (siteDoc.network) wanHost;
@@ -690,12 +686,10 @@ in
             message = "site.json github.app.ownerId (${toString cfg.github.app.ownerId}) is not fleet.github.expectedOwnerId (${toString cfg.github.expectedOwnerId}): the GitHub App must belong to the account this box trusts. If the account really changed, change fleet.github.expectedOwnerId in the host config deliberately.";
           }
         ]
-        ++ lib.optional (nodesDoc != null) {
-          assertion = lib.elem (nodesDoc.schemaVersion or null) nodesSchemaVersions;
-          message = "site/nodes.json declares schemaVersion ${
-            builtins.toJSON (nodesDoc.schemaVersion or null)
-          }, but this engine understands ${builtins.toJSON nodesSchemaVersions}.";
-        };
+        ++ map (message: {
+          assertion = false;
+          inherit message;
+        }) nodesRead.errors;
     }
   ];
 }

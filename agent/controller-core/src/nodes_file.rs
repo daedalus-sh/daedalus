@@ -14,11 +14,16 @@
 //! read for its digest (the base) and for the words of a change, and a file
 //! that cannot be read is never replaced.
 //!
-//! Model assignments stay in each node's policy, which this file does not
-//! carry (schema v1 has no bindings). An explicit alias that two offered
+//! Model assignments are each node's policy (the offer that serves an
+//! alias). Since schema 2 (wave 6.6.6) the file also holds the bindings:
+//! the record of which machine the operator assigned each alias to, with
+//! its stored revision (`render::nodes::Binding`). Every write carries the
+//! committed bindings; only `placement.assign` and `placement.withdraw`
+//! change one (`Bind`), naming the revision they read. A schema 1 file is
+//! migrated by the next write. An explicit alias that two offered
 //! models claim is reported as a conflict and the file is still written:
 //! the gateway sync decides routes, and the conflict is for the operator.
-use crate::render::nodes::{preview, render};
+use crate::render::nodes::{self, preview, render, render_with, Binding, Bindings};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -214,22 +219,100 @@ pub enum Refusal {
     Committed,
     /// The caller's base is not the committed file: read again.
     Stale,
+    /// The binding is not at the revision the change was chosen from.
+    BindingStale,
+}
+
+/// One binding to change in the same write: `alias` to `machine`'s `kind`
+/// provider and `model` (machine None: a withdrawal), chosen from the
+/// binding at `expected` (0: the alias had none).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bind {
+    pub alias: String,
+    pub expected: u64,
+    pub machine: Option<String>,
+    pub kind: String,
+    pub model: String,
+}
+
+/// The bindings with `bind` applied: the alias's revision moves on by one
+/// from the one it names. Err when that is not the alias's revision now.
+pub fn bound(held: &Bindings, bind: &Bind) -> Result<Bindings, Refusal> {
+    let now = held.get(&bind.alias).map_or(0, |b| b.revision);
+    if now != bind.expected {
+        return Err(Refusal::BindingStale);
+    }
+    let mut out = held.clone();
+    if bind.machine.is_none() && now == 0 {
+        // Nothing to withdraw: the alias was never bound.
+        return Ok(out);
+    }
+    let revision = now.checked_add(1).ok_or(Refusal::Invalid)?;
+    out.insert(
+        bind.alias.clone(),
+        Binding {
+            machine: bind.machine.clone(),
+            kind: bind.kind.clone(),
+            model: bind.model.clone(),
+            revision,
+        },
+    );
+    Ok(out)
 }
 
 /// Plan a write of the table's file over `committed` (None: confirmed
 /// absent). `base` is what the caller read; the root verb checks it again
-/// under the lock, so this is only the early answer.
+/// under the lock, so this is only the early answer. The committed file's
+/// bindings are carried.
 pub fn plan(table: &Value, committed: Option<&[u8]>, base: &str) -> Result<Plan, Refusal> {
+    plan_bind(table, None, committed, base)
+}
+
+/// The same, changing one binding in the same commit (`placement.assign`,
+/// `placement.withdraw`). The revision is checked against the committed
+/// file read here; the base the root verb checks again under the lock
+/// covers a write that lands in between.
+pub fn plan_bind(
+    table: &Value,
+    bind: Option<&Bind>,
+    committed: Option<&[u8]>,
+    base: &str,
+) -> Result<Plan, Refusal> {
     if !valid_base(base) {
         return Err(Refusal::Invalid);
     }
     let rows = resolve(table).ok_or(Refusal::Invalid)?;
-    let bytes = render(&rows).ok_or(Refusal::Invalid)?;
+    // The rows must render on their own: bad rows are the caller's error,
+    // whatever the file holds.
+    render(&rows).ok_or(Refusal::Invalid)?;
     let now = base_of(committed);
     if base != now {
         return Err(Refusal::Stale);
     }
-    let p = preview(&rows, committed).ok_or(Refusal::Committed)?;
+    let held = match committed {
+        None => Bindings::new(),
+        Some(bytes) => nodes::bindings_of(bytes).ok_or(Refusal::Committed)?,
+    };
+    let held = match bind {
+        None => held,
+        Some(b) => {
+            // Bound to a machine the rows do not hold: refused, never
+            // carried into an unassigned binding.
+            let known = |m: &str| {
+                m == nodes::BOX
+                    || rows
+                        .as_array()
+                        .is_some_and(|r| r.iter().any(|n| n["id"] == m))
+            };
+            if b.machine.as_deref().is_some_and(|m| !known(m)) {
+                return Err(Refusal::Invalid);
+            }
+            bound(&held, b)?
+        }
+    };
+    let bindings = nodes::carry(&held, &rows);
+    let bytes = render_with(&rows, &bindings).ok_or(Refusal::Invalid)?;
+    let p = nodes::preview_with(&rows, &bindings, committed).ok_or(Refusal::Committed)?;
     let bytes = String::from_utf8(bytes).map_err(|_| Refusal::Invalid)?;
     // `preview` calls an absent file and no machines unchanged (nix reads
     // no file as no nodes); there is then nothing to write either.
@@ -293,7 +376,7 @@ impl Report {
 pub enum CompareError {
     /// The table's rows do not resolve or render.
     Table,
-    /// The file cannot be read as a v1 nodes document.
+    /// The file cannot be read as a schema 1 or 2 nodes document.
     File,
 }
 
@@ -325,7 +408,8 @@ fn entries(doc: &Value) -> Option<BTreeMap<String, Entry>> {
 /// the proof before 6.3.3 and the check after every policy write.
 pub fn compare_table(table: &Value, file: Option<&[u8]>) -> Result<Report, CompareError> {
     let rows = resolve(table).ok_or(CompareError::Table)?;
-    let bytes = render(&rows).ok_or(CompareError::Table)?;
+    let held = file.and_then(nodes::bindings_of).unwrap_or_default();
+    let bytes = render_with(&rows, &nodes::carry(&held, &rows)).ok_or(CompareError::Table)?;
     let want = entries(&serde_json::from_slice(&bytes).map_err(|_| CompareError::Table)?)
         .ok_or(CompareError::Table)?;
     let have = match file {
@@ -379,7 +463,7 @@ pub fn compare_table(table: &Value, file: Option<&[u8]>) -> Result<Report, Compa
         }
     }
     let bytes_equal = match file {
-        Some(f) => f == bytes.as_slice(),
+        Some(f) => f == bytes.as_slice() || nodes::same_as_table(&rows, f),
         // No file and no machines: what nix reads either way.
         None => want.is_empty(),
     };

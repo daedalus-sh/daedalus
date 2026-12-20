@@ -92,7 +92,8 @@ document!(Pin {
 });
 document!(Storage {managed_by:String,version:u32,arc_max_bytes:u64,datasets:Map<Object>,replications:Map<Object>,roots:Map<String>});
 document!(Network {managed_by:String,version:u32,allocations:Object,overrides:Object,exits:Map<Object>});
-document!(Nodes {schema_version:u32,nodes:Vec<Node>});
+// Schema 2 (wave 6.6.6) adds the model bindings; schema 1 has none.
+document!(Nodes {schema_version:u32,nodes:Vec<Node>,bindings:Option<Map<Value>>});
 #[derive(Deserialize)]
 pub struct Node {
     pub id: String,
@@ -161,7 +162,10 @@ impl Catalog {
         let applied: Apps = read(export_dir, "applied.json")?;
         ensure!(
             site.schema_version == 1
-                && nodes.schema_version == 1
+                && matches!(
+                    (nodes.schema_version, &nodes.bindings),
+                    (1, None) | (2, Some(_))
+                )
                 && apps.schema_version == 2
                 && applied.schema_version == 2,
             "unsupported legacy schema"

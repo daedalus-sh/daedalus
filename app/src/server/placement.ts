@@ -1,4 +1,5 @@
-import { asValidator, obj, str, withMessage } from '../lib/contract/decode'
+import { asValidator, int, obj, str, withMessage } from '../lib/contract/decode'
+import type { NodesBinding } from '../lib/nodes-file'
 import { adminFn, readFn } from './fn'
 
 // Settings › Features (wave 6.6.6): what each machine may offer, what it
@@ -68,8 +69,15 @@ export type Offer = Target & {
 
 export type AliasView = {
   alias: string
-  /** What an assignment names: the alias as this read saw it. */
-  revision: string
+  /**
+   * What an assignment names: the stored binding's revision in
+   * site/nodes.json, 0 when the file holds none for the alias.
+   */
+  revision: number
+  /** The stored binding (site/nodes.json), if one; machine null once withdrawn. */
+  binding: NodesBinding | null
+  /** The stored binding is not the one the running generation was built with. */
+  pending: boolean
   chosen: Target | null
   active: { target: Target | null; upstream: string } | null
   conflict: string | null
@@ -115,7 +123,7 @@ export const assignPlacementFn = adminFn
   .validator(
     asValidator(
       withMessage(
-        obj({ alias: str, machine: str, kind: str, model: str, revision: str }),
+        obj({ alias: str, machine: str, kind: str, model: str, revision: int }),
         'expected { alias, machine, kind, model, revision }',
       ),
     ),
@@ -125,6 +133,6 @@ export const assignPlacementFn = adminFn
 /** Stop serving `alias` from every machine that offers it. */
 export const withdrawPlacementFn = adminFn
   .validator(
-    asValidator(withMessage(obj({ alias: str, revision: str }), 'expected { alias, revision }')),
+    asValidator(withMessage(obj({ alias: str, revision: int }), 'expected { alias, revision }')),
   )
   .handler(async (): Promise<PlacementAnswer> => NOT_HERE)

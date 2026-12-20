@@ -223,7 +223,9 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
   const { join } = await import('node:path')
   const { env } = await import('./env')
   const { nodesForFile } = await import('../lib/repo/nodes')
-  const { parseNodesFile, renderNodesFile } = await import('../lib/nodes-file')
+  const { bindingsOfNodesFile, parseNodesFile, renderNodesFile, renderNodesFileV1 } = await import(
+    '../lib/nodes-file'
+  )
   const { nodesExport } = await import('./contract/domains/nodes')
 
   const exported = await nodesExport()
@@ -234,7 +236,6 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
       ? { core: { sha256: exported.built.sha256, nodes: exported.built.nodes as unknown } }
       : {}
   const wanted = await nodesForFile()
-  const text = renderNodesFile(wanted)
   // Every legacy registry Apply includes nodes.json, even for unrelated edits.
   // Keep the preview usable but never give the writer replacement bytes
   // when we cannot understand the file it would overwrite.
@@ -248,6 +249,9 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
       return blocked('Cannot read nodes.json. Check file access before applying.')
     }
   }
+  // The model bindings are the controller's (placement.assign): carried
+  // from the committed file, never decided here.
+  const text = renderNodesFile(wanted, bindingsOfNodesFile(committedText))
   capture?.({
     rows: wanted,
     nodes: committedText === null ? 'missing' : { read: committedText },
@@ -256,7 +260,12 @@ export async function nodesChange(capture?: (input: MachineSnapshot) => void): P
   // No file and no machines say the same thing to nix (platform/site.nix
   // reads the file only when it exists), so a box that never enrolled one
   // is not forever one Apply behind.
-  const asTable = committedText === text || (committedText === null && wanted.length === 0)
+  // A schema 1 file of the same machines is the table too, until the
+  // controller's next write migrates it.
+  const asTable =
+    committedText === text ||
+    committedText === renderNodesFileV1(wanted) ||
+    (committedText === null && wanted.length === 0)
 
   // What the change is measured from: the committed file (legacy), or the
   // built one (core).
