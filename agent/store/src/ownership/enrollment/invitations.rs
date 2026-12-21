@@ -20,13 +20,17 @@ pub struct Reservation<'a> {
 
 pub(super) fn ready(tx: &Connection, f: Fence) -> Result<()> {
     active(tx, f)?;
-    for area in ["people", "invitations", "enrollment_grants"] {
+    // People 2 only adds the optional Pocket ID links beside the people.
+    for (area, newest) in [("people", 2), ("invitations", 1), ("enrollment_grants", 1)] {
         ensure!(
-            tx.query_row(
-                "SELECT max(version) FROM migrations WHERE area=?",
-                [area],
-                |r| r.get::<_, Option<i64>>(0)
-            )? == Some(1),
+            matches!(
+                tx.query_row(
+                    "SELECT max(version) FROM migrations WHERE area=?",
+                    [area],
+                    |r| r.get::<_, Option<i64>>(0)
+                )?,
+                Some(v) if (1..=newest).contains(&v)
+            ),
             "incompatible invitation store"
         );
     }

@@ -15,7 +15,12 @@
 //! header: never a header an auth proxy sets (healthchecks logs in whoever
 //! `X-Forwarded-Email` names), which is what the bridge would otherwise let
 //! this reader claim.
+//!
+//! One door writes: Pocket ID's admin API for one account, the Profile
+//! page's (`daedalus_queries::services::account`), a fixed method and path
+//! per operation and the account the controller names, checked here again.
 use super::outbound::{self, Credential};
+use daedalus_queries::services::account::{self, Op};
 use daedalus_queries::services::{Read, Service, BODY, REPLY};
 use std::{io, path::Path, time::Duration};
 use tokio::{
@@ -29,6 +34,9 @@ pub(super) const SOCKET: &str = "/run/queries/services.sock";
 /// controller's 5 s for a filled input, and well inside the listener's 8 s,
 /// so a service that never answers is logged here rather than cut silently.
 const ANSWER: Duration = Duration::from_secs(4);
+/// What a connection may take, the account door's ladder included
+/// (1 s, 2.5 s and 10 s for a read): the fixed reads stay inside [`ANSWER`].
+const CONNECTION: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
 struct Binding {
@@ -107,7 +115,7 @@ fn binding() -> io::Result<Binding> {
 
 pub(super) fn daemon() -> io::Result<()> {
     let binding = std::sync::Arc::new(binding()?);
-    super::listener::listen(SOCKET, 4, Duration::from_secs(8), move |client| {
+    super::listener::listen(SOCKET, 4, CONNECTION, move |client| {
         let binding = binding.clone();
         async move {
             let at = binding.clone();
@@ -139,6 +147,10 @@ async fn serve(
     }
     let mut frame = [0; 16];
     client.read_exact(&mut frame).await?;
+    if let Some(op) = Op::decode(frame) {
+        let reply = account_door(&mut client, op, binding.pocket_id.as_deref(), POCKET_ID).await?;
+        return client.write_all(&reply.encode_for(op)).await;
+    }
     let Some(read) = Read::decode(frame) else {
         return Ok(());
     };
@@ -191,6 +203,88 @@ async fn answer(read: Read, binding: &Binding, address: Option<String>) -> Vec<u
         (None, _) => None,
     };
     read.project(body.as_deref())
+}
+
+/// Pocket ID on the reader's bridge.
+const POCKET_ID: &str = "http://pocket-id:1411";
+
+/// The account door: the request after its frame, Pocket ID asked as the
+/// app asked it, and what came back. A request that is not one of the
+/// door's is answered with nothing at all.
+async fn account_door(
+    client: &mut UnixStream,
+    op: Op,
+    key: Option<&str>,
+    base: &str,
+) -> io::Result<account::Reply> {
+    let mut len = [0; 4];
+    client.read_exact(&mut len).await?;
+    let len = u32::from_be_bytes(len) as usize;
+    if len > account::REQUEST {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut payload = vec![0; len];
+    client.read_exact(&mut payload).await?;
+    let request = account::Request::decode(op, &payload)
+        .ok_or(io::Error::from(io::ErrorKind::InvalidData))?;
+    let Some(key) = key.map(str::to_owned) else {
+        return Ok(account::Reply::NoKey);
+    };
+    let base = base.to_owned();
+    let reply = tokio::task::spawn_blocking(move || ask_pocket_id(&base, &key, &request))
+        .await
+        .unwrap_or(account::Reply::Silent);
+    if reply == account::Reply::Silent {
+        eprintln!("services: account {op:?}: no answer from Pocket ID");
+    }
+    Ok(reply)
+}
+
+/// One request on the app's attempts: a read again on a rising budget while
+/// nothing answers, a write once. No redirect is followed.
+fn ask_pocket_id(base: &str, key: &str, request: &account::Request) -> account::Reply {
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let url = format!("{base}{}", request.op.path(&request.id));
+    let form = request
+        .content_type
+        .map(|kind| account::picture_form(kind, &request.body));
+    for ms in request.op.attempts() {
+        let call = agent
+            .request(request.op.method(), &url)
+            .timeout(Duration::from_millis(*ms))
+            .set("X-API-KEY", key);
+        let sent = match (request.op, &form) {
+            (Op::Save, _) => call
+                .set("Content-Type", "application/json")
+                .send_bytes(&request.body),
+            (Op::PictureSave, Some((kind, body))) => {
+                call.set("Content-Type", kind).send_bytes(body)
+            }
+            _ => call.call(),
+        };
+        let response = match sent {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(ureq::Error::Transport(_)) => continue,
+        };
+        let status = response.status();
+        // The picture read carries the content type Pocket ID gave first.
+        let mut body = match request.op {
+            Op::Picture => {
+                format!("{}\n", response.header("Content-Type").unwrap_or_default()).into_bytes()
+            }
+            _ => Vec::new(),
+        };
+        let read = std::io::Read::read_to_end(
+            &mut std::io::Read::take(response.into_reader(), request.op.body_cap() as u64 + 1),
+            &mut body,
+        );
+        // A cut-off body is retried like a stalled connection.
+        if read.is_err() {
+            continue;
+        }
+        return account::Reply::Answered { status, body };
+    }
+    account::Reply::Silent
 }
 
 /// Logs a read the service did not answer: the read and the address only,
@@ -408,6 +502,208 @@ mod tests {
         assert_eq!(key(&dir, "empty"), None);
         assert_eq!(key(&dir, "missing"), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A Pocket ID stand-in: answers each connection with the next of
+    /// `answers` (None: closes it unanswered), and hands back every request
+    /// it saw, head and body.
+    fn pocket_id(
+        answers: Vec<Option<(u16, &'static str)>>,
+    ) -> (String, std::sync::mpsc::Receiver<Vec<u8>>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for answer in answers {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut seen = Vec::new();
+                let mut buf = [0; 65536];
+                // The head, then as many body bytes as it announced.
+                loop {
+                    let n = socket.read(&mut buf).unwrap();
+                    seen.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&seen).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let length = text[..end]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length: ")
+                                    .map(|v| v.trim().parse::<usize>().unwrap())
+                            })
+                            .unwrap_or(0);
+                        if seen.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                tx.send(seen).unwrap();
+                if let Some((status, body)) = answer {
+                    let _ = socket.write_all(
+                        format!(
+                            "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    );
+                }
+            }
+        });
+        (base, rx)
+    }
+
+    async fn door(
+        op: Op,
+        request: account::Request,
+        key: Option<&str>,
+        base: &str,
+    ) -> io::Result<account::Reply> {
+        let (mut core, mut reader) = UnixStream::pair().unwrap();
+        core.write_all(&request.encode().unwrap()).await.unwrap();
+        account_door(&mut reader, op, key, base).await
+    }
+    fn get(id: &str) -> account::Request {
+        account::Request {
+            op: Op::Get,
+            id: id.into(),
+            body: vec![],
+            content_type: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_account_door_sends_the_fixed_request_and_its_key_alone() {
+        const ID: &str = "3f1c2b9e-0d4a-4c8e-9b1f-6a7d5e2c4b10";
+        let (base, seen) = pocket_id(vec![Some((200, r#"{"id":"x"}"#))]);
+        let reply = door(Op::Get, get(ID), Some("pid-key"), &base)
+            .await
+            .unwrap();
+        assert_eq!(
+            reply,
+            account::Reply::Answered {
+                status: 200,
+                body: br#"{"id":"x"}"#.to_vec()
+            }
+        );
+        let head = String::from_utf8(seen.recv().unwrap()).unwrap();
+        assert!(
+            head.starts_with(&format!("GET /api/admin/users/{ID} HTTP/1.1\r\n")),
+            "{head}"
+        );
+        let lower = head.to_ascii_lowercase();
+        assert!(lower.contains("x-api-key: pid-key\r\n"));
+        assert!(!lower.contains("x-forwarded-"));
+        // A save is one PUT of the body as given.
+        let (base, seen) = pocket_id(vec![Some((200, "{}"))]);
+        let save = account::Request {
+            op: Op::Save,
+            id: ID.into(),
+            body: br#"{"username":"ana"}"#.to_vec(),
+            content_type: None,
+        };
+        door(Op::Save, save, Some("pid-key"), &base).await.unwrap();
+        let sent = String::from_utf8(seen.recv().unwrap()).unwrap();
+        assert!(sent.starts_with(&format!("PUT /api/admin/users/{ID} HTTP/1.1\r\n")));
+        assert!(sent
+            .to_ascii_lowercase()
+            .contains("content-type: application/json\r\n"));
+        assert!(sent.ends_with(r#"{"username":"ana"}"#));
+        // A picture is a form; a reset a DELETE.
+        let (base, seen) = pocket_id(vec![Some((204, "")), Some((204, ""))]);
+        let picture = account::Request {
+            op: Op::PictureSave,
+            id: ID.into(),
+            body: b"PNGBYTES".to_vec(),
+            content_type: Some("image/png"),
+        };
+        door(Op::PictureSave, picture, Some("k"), &base)
+            .await
+            .unwrap();
+        let sent = String::from_utf8(seen.recv().unwrap()).unwrap();
+        assert!(sent.starts_with(&format!(
+            "PUT /api/admin/users/{ID}/profile-picture HTTP/1.1\r\n"
+        )));
+        assert!(sent
+            .contains("filename=\"picture.png\"\r\nContent-Type: image/png\r\n\r\nPNGBYTES\r\n"));
+        let reset = account::Request {
+            op: Op::PictureReset,
+            ..get(ID)
+        };
+        door(Op::PictureReset, reset, Some("k"), &base)
+            .await
+            .unwrap();
+        let sent = String::from_utf8(seen.recv().unwrap()).unwrap();
+        assert!(sent.starts_with(&format!(
+            "DELETE /api/admin/users/{ID}/profile-picture HTTP/1.1\r\n"
+        )));
+        // The picture itself: a GET of the public path, with the key alone;
+        // its answer leads with the content type Pocket ID gave (none here).
+        let (base, seen) = pocket_id(vec![Some((200, "PNGBYTES"))]);
+        let picture = account::Request {
+            op: Op::Picture,
+            ..get(ID)
+        };
+        let reply = door(Op::Picture, picture, Some("k"), &base).await.unwrap();
+        assert_eq!(
+            reply,
+            account::Reply::Answered {
+                status: 200,
+                body: b"\nPNGBYTES".to_vec()
+            }
+        );
+        let sent = String::from_utf8(seen.recv().unwrap()).unwrap();
+        assert!(sent.starts_with(&format!(
+            "GET /api/users/{ID}/profile-picture.png HTTP/1.1\r\n"
+        )));
+        assert!(sent.to_ascii_lowercase().contains("x-api-key: k\r\n"));
+    }
+
+    #[tokio::test]
+    async fn a_read_tries_again_a_write_never_and_no_key_dials_nothing() {
+        // The first two connections close unanswered: the third answers.
+        let (base, seen) = pocket_id(vec![None, None, Some((404, r#"{"detail":"no"}"#))]);
+        let reply = door(Op::Get, get("abc"), Some("k"), &base).await.unwrap();
+        assert_eq!(
+            reply,
+            account::Reply::Answered {
+                status: 404,
+                body: br#"{"detail":"no"}"#.to_vec()
+            }
+        );
+        assert_eq!(seen.try_iter().count(), 3);
+        let (base, seen) = pocket_id(vec![None, Some((200, "{}"))]);
+        let save = account::Request {
+            op: Op::Save,
+            id: "abc".into(),
+            body: b"{}".to_vec(),
+            content_type: None,
+        };
+        assert_eq!(
+            door(Op::Save, save, Some("k"), &base).await.unwrap(),
+            account::Reply::Silent
+        );
+        assert!(!seen.recv().unwrap().is_empty());
+        assert!(seen.try_recv().is_err(), "one attempt only");
+        assert_eq!(
+            door(Op::Get, get("abc"), None, "http://127.0.0.1:9")
+                .await
+                .unwrap(),
+            account::Reply::NoKey
+        );
+        // A request the door does not send is no request at all.
+        let (mut core, mut reader) = UnixStream::pair().unwrap();
+        let mut bad = 4u32.to_be_bytes().to_vec();
+        bad.extend_from_slice(b"../x");
+        core.write_all(&bad).await.unwrap();
+        assert!(
+            account_door(&mut reader, Op::Get, Some("k"), "http://127.0.0.1:9")
+                .await
+                .is_err()
+        );
     }
 
     fn own_uid() -> u32 {

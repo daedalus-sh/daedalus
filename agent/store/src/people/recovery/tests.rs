@@ -45,7 +45,7 @@ fn a_version_one_store_upgrades_and_an_empty_one_stays_empty() {
     assert!(db.people_owner_exists().is_err(), "no recovery area yet");
     db.people_upgrade().unwrap();
     db.people_upgrade().unwrap();
-    assert_eq!(schema(&db.0).unwrap(), Some(1), "people stays at 1");
+    assert_eq!(schema(&db.0).unwrap(), Some(2), "people 1 gains the links");
     assert_eq!(version(&db.0, "recovery").unwrap(), Some(1));
     assert!(db.people_owner_exists().unwrap());
     assert_eq!(db.recovery_status("ana", 0).unwrap().key_made_at, None);

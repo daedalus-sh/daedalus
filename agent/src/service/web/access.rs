@@ -22,6 +22,8 @@
 //! | `POST /access/api/people/add`    | owner: `{username, password, role}`                 |
 //! | `POST /access/api/people/role`   | owner: `{username, role}`, effective at once        |
 //! | `POST /access/api/people/revoke` | owner: `{username}`, ends every session of theirs   |
+//! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
+//! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
 //! The recovery key and the console code have their own endpoints beside
 //! these (recovery.rs, wave 6.4.4); the setup's answer also carries the
@@ -127,7 +129,10 @@ fn refused(r: &Refusal) -> Response<Body> {
         Refusal::Credentials => StatusCode::UNAUTHORIZED,
         Refusal::Code | Refusal::Forbidden => StatusCode::FORBIDDEN,
         Refusal::OwnerExists | Refusal::UsernameTaken | Refusal::LastOwner => StatusCode::CONFLICT,
-        Refusal::InvalidUsername | Refusal::WeakPassword => StatusCode::BAD_REQUEST,
+        Refusal::InvalidUsername | Refusal::WeakPassword | Refusal::InvalidSubject => {
+            StatusCode::BAD_REQUEST
+        }
+        Refusal::SubjectTaken => StatusCode::CONFLICT,
         Refusal::NotFound => StatusCode::NOT_FOUND,
     };
     fail(status, r.code(), r.sentence())
@@ -247,6 +252,22 @@ impl Gate {
         }
     }
 
+    /// The Pocket ID account linked to this request's person, for the
+    /// Profile operations (site/profile.rs). The store is asked only for
+    /// them, and never Pocket ID: a link is a row, so an IdP that is down
+    /// changes nothing here.
+    pub(super) async fn pocket_id_of(&self, headers: &HeaderMap) -> super::site::Who {
+        use super::site::Who;
+        let (Some(people), Some(me)) = (self.people.clone(), self.principal(headers).await) else {
+            return Who::Nobody;
+        };
+        match blocking(move || people.link_of(&me.person)).await {
+            Ok(Some(link)) => Who::Linked(link.subject),
+            Ok(None) => Who::Unlinked,
+            Err(_) => Who::Unknown,
+        }
+    }
+
     pub(super) async fn handle(&self, parts: Parts, body: Incoming) -> Result<Response<Body>> {
         #[cfg(target_os = "linux")]
         if enrollment::owns(parts.uri.path()) {
@@ -283,17 +304,29 @@ impl Gate {
                 let Some(me) = self.principal(&parts.headers).await else {
                     return Ok(signed_out());
                 };
-                let listed = blocking(move || people.list(&me, now())).await?;
+                let listed = blocking(move || {
+                    Ok(match people.list(&me, now())? {
+                        Ok(listed) => Ok((listed, people.links(&me)?.unwrap_or_default())),
+                        Err(r) => Err(r),
+                    })
+                })
+                .await?;
                 Ok(match listed {
-                    Ok(listed) => {
+                    Ok((listed, links)) => {
                         let people: Vec<Value> = listed
                             .into_iter()
                             .map(|(p, sessions)| {
+                                let link = links.iter().find(|(u, _)| *u == p.username);
                                 json!({
                                     "username": p.username,
                                     "role": p.role.name(),
                                     "disabled": p.disabled,
                                     "sessions": sessions,
+                                    "pocketId": link.map(|(_, l)| json!({
+                                        "subject": l.subject,
+                                        "linkedAt": l.linked_at,
+                                        "linkedBy": l.linked_by,
+                                    })),
                                 })
                             })
                             .collect();
@@ -376,6 +409,27 @@ impl Gate {
                 res.headers_mut()
                     .insert(header::SET_COOKIE, self.cookie(None)?);
                 Ok(res)
+            }
+            ("people/pocket-id" | "people/pocket-id/unlink", _, true) => {
+                let form = match self.form(&parts.headers, body).await {
+                    Ok(f) => f,
+                    Err(res) => return Ok(res),
+                };
+                let Some(me) = self.principal(&parts.headers).await else {
+                    return Ok(signed_out());
+                };
+                let user = field(&form, "username");
+                let outcome = if path == "people/pocket-id" {
+                    // Pasted from Pocket ID's admin page: the spaces around it go.
+                    let subject = field(&form, "subject").trim().to_owned();
+                    blocking(move || people.link(&me, &user, &subject, now())).await?
+                } else {
+                    blocking(move || people.unlink(&me, &user, now())).await?
+                };
+                Ok(match outcome {
+                    Ok(()) => reply(StatusCode::OK, &json!({ "ok": true })),
+                    Err(r) => refused(&r),
+                })
             }
             ("people/add" | "people/role" | "people/revoke", _, true) => {
                 let form = match self.form(&parts.headers, body).await {

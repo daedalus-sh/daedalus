@@ -272,3 +272,52 @@ fn restoring_before_a_role_change_or_signout_is_quarantined() {
     assert!(guarded(&file).unwrap().check(&token, 8).unwrap().is_none());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Only an owner links, by an account id of the right shape; anyone may
+/// drop their own link; a person with none is unchanged.
+#[test]
+fn pocket_id_links_are_an_owners_explicit_act() {
+    let (p, dir) = people("links");
+    let code = p.mint_setup_code(0).unwrap().unwrap();
+    let (_, ana) = p.setup(&code, "ana", PW, 0).unwrap().unwrap();
+    let ben = |p: &People| p.sign_in("ben", PW, 1).unwrap().unwrap().1;
+    p.add(&ana, "ben", Role::Member, PW, 1).unwrap().unwrap();
+    let ben = ben(&p);
+    assert_eq!(p.link_of(&ben.person).unwrap(), None);
+    let id = "3f1c2b9e-0d4a-4c8e-9b1f-6a7d5e2c4b10";
+    // A member cannot claim an account, their own or the owner's.
+    assert_eq!(
+        p.link(&ben, "ben", id, 2).unwrap().unwrap_err(),
+        Refusal::Forbidden
+    );
+    assert_eq!(p.links(&ben).unwrap().unwrap_err(), Refusal::Forbidden);
+    for bad in ["", "a/b", "../x", "id with space", &"a".repeat(65), "a%2Fb"] {
+        assert_eq!(
+            p.link(&ana, "ana", bad, 2).unwrap().unwrap_err(),
+            Refusal::InvalidSubject,
+            "{bad}"
+        );
+    }
+    p.link(&ana, "ana", id, 2).unwrap().unwrap();
+    assert_eq!(
+        p.link(&ana, "ben", id, 3).unwrap().unwrap_err(),
+        Refusal::SubjectTaken
+    );
+    p.link(&ana, "ben", "ben-account", 3).unwrap().unwrap();
+    assert_eq!(p.link_of(&ana.person).unwrap().unwrap().subject, id);
+    assert_eq!(p.links(&ana).unwrap().unwrap().len(), 2);
+    // Ben drops his own, never Ana's.
+    assert_eq!(
+        p.unlink(&ben, "ana", 4).unwrap().unwrap_err(),
+        Refusal::Forbidden
+    );
+    p.unlink(&ben, "ben", 4).unwrap().unwrap();
+    assert_eq!(p.link_of(&ben.person).unwrap(), None);
+    assert_eq!(
+        p.unlink(&ana, "nobody", 5).unwrap().unwrap_err(),
+        Refusal::NotFound
+    );
+    // Signing in never needed it.
+    assert!(p.sign_in("ben", PW, 6).unwrap().is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}

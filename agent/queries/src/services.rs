@@ -13,6 +13,8 @@
 use crate::host::{keep, Shape, Shape::*};
 use serde_json::Value;
 
+pub mod account;
+
 /// The reply crossing the reader's socket, at most.
 pub const REPLY: usize = 1024 * 1024;
 /// One service's answer, at most.

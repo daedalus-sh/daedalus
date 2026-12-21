@@ -1,9 +1,9 @@
 //! People, their browser sessions, the first-owner setup code, the recovery
 //! key and the console code (people/recovery.rs, wave 6.4.4) and the record
-//! of every grant and revocation (spec 5, D6). Area `people`, version 1, and
-//! beside it area `recovery`, version 1: its own area, so the stores that pin
-//! `people` at 1 (the invitations) are untouched and an older agent reads a
-//! store that has it.
+//! of every grant and revocation (spec 5, D6). Area `people`, version 2
+//! (version 1 plus the optional Pocket ID links), and beside it area
+//! `recovery`, version 1: its own area, so the people schema and the
+//! invitations that check it are untouched by it.
 //!
 //! The schema exists only once browser sign-in is switched on: opening the
 //! store never creates it (`people_enable` does, explicitly). Every secret
@@ -16,6 +16,13 @@
 //! next check. No call takes a peer uid, an address or another sign-in's
 //! identity: holding the host's store file (the setup code) or a password is
 //! the only way to a person.
+//!
+//! **Pocket ID links** (version 2). A person may be linked to one Pocket ID
+//! account, by that account's id (its OIDC subject), never by a name or an
+//! email: the one thing the Profile page needs to know whose IdP account to
+//! edit. The link is optional and its own table, so a person with none, and
+//! a site with no Pocket ID at all, is unchanged; and it is set and removed
+//! only as an explicit act, recorded beside every grant.
 use super::*;
 use rusqlite::{params, OptionalExtension, Transaction};
 
@@ -97,7 +104,24 @@ pub enum Change {
     UsernameTaken,
 }
 
-const SCHEMA: i64 = 1;
+/// A person's link to one Pocket ID account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// The account's id: Pocket ID's user id, the OIDC `sub`.
+    pub subject: String,
+    pub linked_at: i64,
+    /// Who made it: the owner, or the person themself.
+    pub linked_by: String,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Linking {
+    Done,
+    NotFound,
+    /// Another person is linked to that account already.
+    SubjectTaken,
+}
+
+const SCHEMA: i64 = 2;
 const RECOVERY: i64 = 1;
 fn version(db: &Connection, area: &str) -> Result<Option<i64>> {
     Ok(db.query_row(
@@ -162,15 +186,21 @@ fn insert_session(
 }
 
 impl Store {
-    /// The recovery tables (empty) on a store that already has people, and
-    /// nothing on one that has none: a guarded open upgrades before it asks
-    /// for the owner, without creating either area.
+    /// The Pocket ID links and the recovery tables (empty) on a store that
+    /// already has people, and nothing on one that has none: a guarded open
+    /// upgrades before it asks for the owner, without creating either area.
     pub fn people_upgrade(&mut self) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if schema(&tx)? == Some(SCHEMA) {
-            recovery_ensure(&tx)?;
+        match schema(&tx)? {
+            // Version 1 gains the Pocket ID links; nothing in it changes.
+            Some(1) => {
+                tx.execute_batch(include_str!("people-2.sql"))?;
+                recovery_ensure(&tx)?;
+            }
+            Some(SCHEMA) => recovery_ensure(&tx)?,
+            _ => (),
         }
         tx.commit()?;
         Ok(())
@@ -184,6 +214,12 @@ impl Store {
         match schema(&tx)? {
             None => {
                 tx.execute_batch(include_str!("people.sql"))?;
+                tx.execute_batch(include_str!("people-2.sql"))?;
+                recovery_ensure(&tx)?;
+            }
+            // Version 1 gains the Pocket ID links; nothing in it changes.
+            Some(1) => {
+                tx.execute_batch(include_str!("people-2.sql"))?;
                 recovery_ensure(&tx)?;
             }
             Some(SCHEMA) => recovery_ensure(&tx)?,
@@ -505,6 +541,105 @@ impl Store {
         event(&tx, now, Some(actor), "revoked-sessions", username)?;
         tx.commit()?;
         Ok(Some(n))
+    }
+
+    /// One person's Pocket ID link, by their id.
+    pub fn pocket_id_link(&mut self, person: i64) -> Result<Option<Link>> {
+        let tx = self.people_tx()?;
+        let row = tx
+            .query_row(
+                "SELECT subject,linked_at,linked_by FROM pocket_id_links WHERE person=?",
+                [person],
+                |r| {
+                    Ok(Link {
+                        subject: r.get(0)?,
+                        linked_at: r.get(1)?,
+                        linked_by: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    /// Every link, by username.
+    pub fn pocket_id_links(&mut self) -> Result<Vec<(String, Link)>> {
+        let tx = self.people_tx()?;
+        let mut stmt = tx.prepare(
+            "SELECT p.username,l.subject,l.linked_at,l.linked_by
+             FROM pocket_id_links l JOIN people p ON p.id=l.person ORDER BY p.username",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    Link {
+                        subject: r.get(1)?,
+                        linked_at: r.get(2)?,
+                        linked_by: r.get(3)?,
+                    },
+                ))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Links `username` to the account `subject`, replacing a link they had.
+    /// Refused when another person holds that account: one account, one
+    /// person, or a member could edit the owner's.
+    pub fn pocket_id_set(
+        &mut self,
+        actor: &str,
+        username: &str,
+        subject: &str,
+        now: i64,
+    ) -> Result<Linking> {
+        let tx = self.people_tx()?;
+        let id: Option<i64> = tx
+            .query_row("SELECT id FROM people WHERE username=?", [username], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(id) = id else {
+            return Ok(Linking::NotFound);
+        };
+        let holder: Option<i64> = tx
+            .query_row(
+                "SELECT person FROM pocket_id_links WHERE subject=?",
+                [subject],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if holder.is_some_and(|h| h != id) {
+            return Ok(Linking::SubjectTaken);
+        }
+        tx.execute(
+            "INSERT INTO pocket_id_links(person,subject,linked_at,linked_by) VALUES(?,?,?,?)
+             ON CONFLICT(person) DO UPDATE SET subject=excluded.subject,
+               linked_at=excluded.linked_at, linked_by=excluded.linked_by",
+            params![id, subject, now, actor],
+        )?;
+        event(&tx, now, Some(actor), "pocket-id-linked", username)?;
+        tx.commit()?;
+        Ok(Linking::Done)
+    }
+
+    /// Removes `username`'s link. Done when they had none, too.
+    pub fn pocket_id_unset(&mut self, actor: &str, username: &str, now: i64) -> Result<Linking> {
+        let tx = self.people_tx()?;
+        let id: Option<i64> = tx
+            .query_row("SELECT id FROM people WHERE username=?", [username], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(id) = id else {
+            return Ok(Linking::NotFound);
+        };
+        if tx.execute("DELETE FROM pocket_id_links WHERE person=?", [id])? > 0 {
+            event(&tx, now, Some(actor), "pocket-id-unlinked", username)?;
+        }
+        tx.commit()?;
+        Ok(Linking::Done)
     }
 
     /// The record, newest first.

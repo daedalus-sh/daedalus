@@ -43,7 +43,27 @@ export type Session =
       limits: Limits
     }
 
-export type Person = { username: string; role: Role; disabled: boolean; sessions: number }
+/**
+ * The Pocket ID account an owner linked to a person, by its id: what
+ * Settings › Profile edits for them. Optional; null for none.
+ */
+export type PocketIdLink = { subject: string; linkedAt: number; linkedBy: string }
+
+export type Person = {
+  username: string
+  role: Role
+  disabled: boolean
+  sessions: number
+  pocketId: PocketIdLink | null
+}
+
+const linkOf = (v: unknown): PocketIdLink | null =>
+  isRecord(v) &&
+  typeof v.subject === 'string' &&
+  typeof v.linkedAt === 'number' &&
+  typeof v.linkedBy === 'string'
+    ? { subject: v.subject, linkedAt: v.linkedAt, linkedBy: v.linkedBy }
+    : null
 
 /** A refusal in the shape `useAction` shows (lib/result.ts). */
 export type Refused = { ok: false; reason: string; error: string }
@@ -138,6 +158,7 @@ export async function people(): Promise<Person[] | Refused> {
             role: p.role,
             disabled: p.disabled === true,
             sessions: typeof p.sessions === 'number' ? p.sessions : 0,
+            pocketId: linkOf(p.pocketId),
           },
         ]
       : [],

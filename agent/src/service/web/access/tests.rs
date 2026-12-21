@@ -496,12 +496,93 @@ async fn owners_manage_people() {
     assert_eq!(
         body(res).await["people"],
         json!([
-            {"username": "ana", "role": "owner", "disabled": false, "sessions": 1},
-            {"username": "ben", "role": "member", "disabled": false, "sessions": 0},
+            {"username": "ana", "role": "owner", "disabled": false, "sessions": 1, "pocketId": null},
+            {"username": "ben", "role": "member", "disabled": false, "sessions": 0, "pocketId": null},
         ])
     );
     let (ben_token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
     let ben = format!("{COOKIE_SECURE}={}", ben_token.as_str());
+    // A Pocket ID account is linked by an owner, by its id alone, and shown.
+    let link = |user: &str, subject: &str| json!({"username": user, "subject": subject});
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ben),
+            "/access/api/people/pocket-id",
+            link("ben", "b-1")
+        )
+        .await,
+        (403, json!("forbidden"))
+    );
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ana),
+            "/access/api/people/pocket-id",
+            link("ben", "no spaces")
+        )
+        .await,
+        (400, json!("invalid-subject"))
+    );
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ana),
+            "/access/api/people/pocket-id",
+            link("zed", "z-1")
+        )
+        .await,
+        (404, json!("not-found"))
+    );
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ana),
+            "/access/api/people/pocket-id",
+            link("ben", " b-1 ")
+        )
+        .await,
+        (200, Value::Null)
+    );
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ana),
+            "/access/api/people/pocket-id",
+            link("ana", "b-1")
+        )
+        .await,
+        (409, json!("subject-taken"))
+    );
+    let res = send(web.clone(), get(HOST, "/access/api/people", Some(&ana))).await;
+    let listed = body(res).await["people"].clone();
+    assert_eq!(listed[0]["pocketId"], Value::Null);
+    assert_eq!(listed[1]["pocketId"]["subject"], "b-1");
+    assert_eq!(listed[1]["pocketId"]["linkedBy"], "ana");
+    // The person removes their own link; nobody else's.
+    let unlink = |user: &str| json!({"username": user});
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ben),
+            "/access/api/people/pocket-id/unlink",
+            unlink("ana")
+        )
+        .await,
+        (403, json!("forbidden"))
+    );
+    assert_eq!(
+        outcome(
+            web,
+            Some(&ben),
+            "/access/api/people/pocket-id/unlink",
+            unlink("ben")
+        )
+        .await,
+        (200, Value::Null)
+    );
+    let res = send(web.clone(), get(HOST, "/access/api/people", Some(&ana))).await;
+    assert_eq!(body(res).await["people"][1]["pocketId"], Value::Null);
     // A member sees and changes nobody.
     let res = send(web.clone(), get(HOST, "/access/api/people", Some(&ben))).await;
     assert_eq!(res.status(), 403);

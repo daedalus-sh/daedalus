@@ -393,6 +393,18 @@ impl Web {
                 return deploy::served::serve(self, headers, reader, image).await;
             }
         }
+        // The signed-in person's Pocket ID picture, for a session of the
+        // controller's: the account its people store links to them
+        // (site/profile.rs). A request without one goes to Node as before.
+        if resource && parts.method == hyper::Method::GET && path == "/api/profile-picture" {
+            if let Some(gate) = &self.access {
+                let who = gate.pocket_id_of(headers).await;
+                if who != site::Who::Nobody {
+                    legacy_calls::record(legacy_calls::OWN, "profile-picture");
+                    return Ok(site::profile_picture(&self.handlers, &who).await);
+                }
+            }
+        }
         // A native-app view whose inputs the controller fills or compares
         // (`daily/views.rs`).
         let view = if resource {
@@ -563,9 +575,19 @@ impl Web {
                         access::Decision::Allowed { actor } => {
                             // Its owner is the grant, as Node's would be.
                             let grant = machine_writes::Grant::own(actor, &msg.request_id);
+                            // The Profile operations' account: the person's
+                            // Pocket ID link, looked up for them alone.
+                            let who = if site::PROFILE_OPERATIONS.contains(&id) {
+                                gate.pocket_id_of(headers).await
+                            } else {
+                                site::Who::Nobody
+                            };
                             let selection = Self::composed(&self.metrics, &msg);
                             return machine_writes::GRANT
-                                .scope(grant, self.answer(msg, selection))
+                                .scope(
+                                    grant,
+                                    site::PROFILE_WHO.scope(who, self.answer(msg, selection)),
+                                )
                                 .await;
                         }
                     }

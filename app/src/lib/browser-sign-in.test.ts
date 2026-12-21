@@ -112,13 +112,27 @@ describe('a POST', () => {
     vi.stubGlobal('fetch', async () =>
       answer(200, {
         people: [
-          { username: 'ana', role: 'owner', disabled: false, sessions: 2 },
+          {
+            username: 'ana',
+            role: 'owner',
+            disabled: false,
+            sessions: 2,
+            pocketId: { subject: 'id-1', linkedAt: 5, linkedBy: 'ana' },
+          },
+          { username: 'ben', role: 'member', pocketId: { subject: 1 } },
           { username: 'odd', role: 'root' },
         ],
       }),
     )
     expect(await people()).toEqual([
-      { username: 'ana', role: 'owner', disabled: false, sessions: 2 },
+      {
+        username: 'ana',
+        role: 'owner',
+        disabled: false,
+        sessions: 2,
+        pocketId: { subject: 'id-1', linkedAt: 5, linkedBy: 'ana' },
+      },
+      { username: 'ben', role: 'member', disabled: false, sessions: 0, pocketId: null },
     ])
     vi.stubGlobal('fetch', async () =>
       answer(403, { error: 'forbidden', message: 'Only an owner can do that.' }),

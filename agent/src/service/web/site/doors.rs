@@ -365,6 +365,19 @@ async fn base(export: Option<&Path>, app: &str) -> String {
     format!("https://{}", hostname.as_deref().unwrap_or(app))
 }
 
+/// One web app's hostname as `publishingFacts` gives it, or None: the
+/// export missing, not decoding, or naming no such app.
+pub(super) async fn web_app_hostname(export: Option<&Path>, app: &str) -> Option<String> {
+    let dir = export?;
+    super::super::feeds::snapshot(&dir.join("publishing.json"), Some(&[1.0]), |v| {
+        web_app_hostnames(v?)
+    })
+    .await?
+    .into_iter()
+    .find(|(name, _)| name == app)
+    .map(|(_, host)| host)
+}
+
 /// `publishingFacts`'s `shape` (host/contract/domains/publishing.ts), whole:
 /// a member that does not decode refuses the file. The hostnames by web app.
 fn web_app_hostnames(v: &Value) -> Option<Vec<(String, String)>> {

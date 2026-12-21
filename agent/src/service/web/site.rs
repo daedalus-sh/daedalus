@@ -19,6 +19,7 @@
 mod doors;
 mod enroll;
 mod network_edit;
+mod profile;
 mod shell;
 mod switches;
 mod tokens;
@@ -33,6 +34,11 @@ pub(super) use doors::{
 };
 pub(super) use enroll::{add_phone_entry, confirm_enroll_entry, enroll_page_entry};
 pub(super) use network_edit::{network_draft_entry, save_network_edit_entry};
+pub(super) use profile::{
+    account_entry, operator_entry, profile_entry, profile_picture, reset_profile_picture_entry,
+    save_profile_entry, upload_profile_picture_entry, Who, OPERATIONS as PROFILE_OPERATIONS,
+    WHO as PROFILE_WHO,
+};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Map, Value};
 pub(super) use shell::{

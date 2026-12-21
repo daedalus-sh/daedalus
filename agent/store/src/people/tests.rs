@@ -25,8 +25,11 @@ fn the_schema_waits_for_the_switch() {
     db.people_enable().unwrap();
     db.people_enable().unwrap();
     assert!(!db.people_owner_exists().unwrap());
-    db.0.execute("UPDATE migrations SET version=2 WHERE area='people'", [])
-        .unwrap();
+    db.0.execute(
+        "INSERT INTO migrations(area,version) VALUES('people',3)",
+        [],
+    )
+    .unwrap();
     assert!(db.people_enable().is_err());
     assert!(db.people_owner_exists().is_err());
     std::fs::remove_dir_all(dir).unwrap();
@@ -131,5 +134,104 @@ fn sessions_end_by_time_idleness_revocation_and_role() {
         .unwrap();
     assert!(check(&mut db, 4, 12).is_none());
     assert!(!db.session_open(ben, &[3; 32], 12, T).unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_version_one_store_gains_the_links_and_keeps_its_people() {
+    let (mut db, dir) = store("v1");
+    db.0.execute_batch(include_str!("../people.sql")).unwrap();
+    db.0.execute(
+        "INSERT INTO people(username,role,password,created_at) VALUES('ana','owner',?,1)",
+        [HASH],
+    )
+    .unwrap();
+    db.people_enable().unwrap();
+    assert_eq!(schema(&db.0).unwrap(), Some(2));
+    assert!(db.people_owner_exists().unwrap());
+    assert!(db.pocket_id_links().unwrap().is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_pocket_id_account_links_one_person_by_its_id() {
+    let (mut db, dir) = store("links");
+    db.people_enable().unwrap();
+    db.setup_code_mint(&[1; 32], 0, 600).unwrap();
+    db.setup_first_owner(&[1; 32], "ana", HASH, &[7; 32], 0, T)
+        .unwrap();
+    db.person_add("ana", "ben", Role::Member, HASH, 1).unwrap();
+    let ana = db.person_credential("ana").unwrap().unwrap().person.id;
+    assert_eq!(db.pocket_id_link(ana).unwrap(), None, "none by default");
+    assert_eq!(
+        db.pocket_id_set("ana", "ana", "sub-a", 2).unwrap(),
+        Linking::Done
+    );
+    // One account, one person.
+    assert_eq!(
+        db.pocket_id_set("ana", "ben", "sub-a", 3).unwrap(),
+        Linking::SubjectTaken
+    );
+    assert_eq!(
+        db.pocket_id_set("ana", "nobody", "sub-b", 3).unwrap(),
+        Linking::NotFound
+    );
+    // Relinking replaces, and the same account again is no conflict.
+    assert_eq!(
+        db.pocket_id_set("ana", "ana", "sub-c", 4).unwrap(),
+        Linking::Done
+    );
+    assert_eq!(
+        db.pocket_id_set("ana", "ana", "sub-c", 5).unwrap(),
+        Linking::Done
+    );
+    assert_eq!(
+        db.pocket_id_link(ana).unwrap(),
+        Some(Link {
+            subject: "sub-c".into(),
+            linked_at: 5,
+            linked_by: "ana".into()
+        })
+    );
+    assert_eq!(
+        db.pocket_id_set("ana", "ben", "sub-a", 6).unwrap(),
+        Linking::Done,
+        "freed by the relink"
+    );
+    let listed: Vec<_> = db
+        .pocket_id_links()
+        .unwrap()
+        .into_iter()
+        .map(|(u, l)| (u, l.subject))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("ana".into(), "sub-c".into()),
+            ("ben".into(), "sub-a".into())
+        ]
+    );
+    assert_eq!(db.pocket_id_unset("ana", "ana", 7).unwrap(), Linking::Done);
+    assert_eq!(db.pocket_id_unset("ana", "ana", 8).unwrap(), Linking::Done);
+    assert_eq!(
+        db.pocket_id_unset("ana", "nobody", 8).unwrap(),
+        Linking::NotFound
+    );
+    assert_eq!(db.pocket_id_link(ana).unwrap(), None);
+    let kinds: Vec<_> = db
+        .access_events(4)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "pocket-id-unlinked",
+            "pocket-id-linked",
+            "pocket-id-linked",
+            "pocket-id-linked"
+        ]
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }

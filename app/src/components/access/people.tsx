@@ -83,6 +83,7 @@ export function People({ onChanged }: { onChanged: () => void }) {
               >
                 End sessions
               </Button>
+              <PocketIdLinkRow person={p} busy={busy} act={act} />
             </div>
           ))}
         </div>
@@ -91,6 +92,74 @@ export function People({ onChanged }: { onChanged: () => void }) {
       {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
       <AddPerson busy={busy} add={act} />
     </section>
+  )
+}
+
+// The one dependency a person may carry on Pocket ID: the account Settings ›
+// Profile edits for them, linked by its id (never matched by a name or an
+// email). Without one they use everything else, and Profile says so.
+function PocketIdLinkRow({
+  person,
+  busy,
+  act,
+}: {
+  person: Person
+  busy: boolean
+  act: (path: string, body: Record<string, string>, said: string) => void
+}) {
+  const id = useId()
+  const [subject, setSubject] = useState('')
+  const link = person.pocketId
+  if (link !== null) {
+    return (
+      <span className="flex basis-full items-center gap-2">
+        <span className={ROW_SIDE}>
+          Pocket ID account <Mono>{link.subject}</Mono>, linked by {link.linkedBy}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            act(
+              'people/pocket-id/unlink',
+              { username: person.username },
+              `${person.username} has no Pocket ID account linked now.`,
+            )
+          }
+        >
+          Unlink
+        </Button>
+      </span>
+    )
+  }
+  return (
+    <form
+      className="flex basis-full items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        act(
+          'people/pocket-id',
+          { username: person.username, subject },
+          `Linked ${person.username} to that Pocket ID account.`,
+        )
+        setSubject('')
+      }}
+    >
+      <label className={ROW_SIDE} htmlFor={id}>
+        No Pocket ID account linked. Its id, from Pocket ID's Users page:
+      </label>
+      <Input
+        id={id}
+        value={subject}
+        autoComplete="off"
+        className="w-[22rem]"
+        onChange={(e) => setSubject(e.target.value)}
+      />
+      <Button type="submit" variant="outline" size="sm" disabled={busy || subject.trim() === ''}>
+        Link
+      </Button>
+    </form>
   )
 }
 

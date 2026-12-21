@@ -32,8 +32,8 @@ use argon2::password_hash::{rand_core::OsRng as SaltRng, PasswordHash, SaltStrin
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use daedalus_controller_core::operations::Access;
-use daedalus_store::people::{Change, Setup, Timing};
-pub use daedalus_store::people::{Person, Role};
+use daedalus_store::people::{Change, Linking, Setup, Timing};
+pub use daedalus_store::people::{Link, Person, Role};
 use daedalus_store::Store;
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
@@ -168,6 +168,10 @@ pub enum Refusal {
     NotFound,
     /// The caller's own role does not allow it.
     Forbidden,
+    /// Not the shape of a Pocket ID account id.
+    InvalidSubject,
+    /// Another person is linked to that Pocket ID account.
+    SubjectTaken,
 }
 impl Refusal {
     /// The word a client branches on; `sentence` is what a person reads.
@@ -182,6 +186,8 @@ impl Refusal {
             Self::LastOwner => "last-owner",
             Self::NotFound => "not-found",
             Self::Forbidden => "forbidden",
+            Self::InvalidSubject => "invalid-subject",
+            Self::SubjectTaken => "subject-taken",
         }
     }
     pub fn sentence(&self) -> &'static str {
@@ -195,6 +201,8 @@ impl Refusal {
             Self::LastOwner => "The site would have no owner left, so nothing was changed.",
             Self::NotFound => "There is no such person.",
             Self::Forbidden => "Only an owner can do that.",
+            Self::InvalidSubject => "A Pocket ID account id is the id Pocket ID shows for the account: 1 to 64 letters, digits or dashes.",
+            Self::SubjectTaken => "Another person is linked to that Pocket ID account.",
         }
     }
 }
@@ -441,6 +449,77 @@ impl People {
         Ok(self
             .access(true, |s| s.person_revoke_sessions(actor, username, now))?
             .ok_or(Refusal::NotFound))
+    }
+
+    // ── Pocket ID links ──────────────────────────────────────────────────
+    //
+    // The one dependency on Pocket ID a person can carry: which account the
+    // Profile page edits for them. Explicit and by the account's id, never
+    // matched by a name or an email, and only an owner sets one: a typed id
+    // proves nothing about who holds the account, so a person linking
+    // themself could claim the owner's. Removing one is safe for anyone to
+    // do to themself: it only takes the Profile page's account away.
+
+    /// Everyone's link, for an owner's list: username → link.
+    pub fn links(&self, actor: &Principal) -> Result<Result<Vec<(String, Link)>, Refusal>> {
+        if let Err(r) = self.owner(actor) {
+            return Ok(Err(r));
+        }
+        Ok(Ok(self.access(false, |s| s.pocket_id_links())?))
+    }
+
+    /// The person's own link, for the Profile operations: none without one.
+    pub fn link_of(&self, person: &Person) -> Result<Option<Link>> {
+        self.access(false, |s| s.pocket_id_link(person.id))
+    }
+
+    /// An owner links `username` to the Pocket ID account `subject`.
+    pub fn link(
+        &self,
+        actor: &Principal,
+        username: &str,
+        subject: &str,
+        now: i64,
+    ) -> Result<Result<(), Refusal>> {
+        let actor = match self.owner(actor) {
+            Ok(a) => a,
+            Err(r) => return Ok(Err(r)),
+        };
+        if !valid_subject(subject) {
+            return Ok(Err(Refusal::InvalidSubject));
+        }
+        Ok(linking(self.access(true, |s| {
+            s.pocket_id_set(actor, username, subject, now)
+        })?))
+    }
+
+    /// Removes `username`'s link: an owner's act, or the person's own.
+    pub fn unlink(
+        &self,
+        actor: &Principal,
+        username: &str,
+        now: i64,
+    ) -> Result<Result<(), Refusal>> {
+        let me = actor.person.username.as_str();
+        if actor.person.role != Role::Owner && me != username {
+            return Ok(Err(Refusal::Forbidden));
+        }
+        Ok(linking(
+            self.access(true, |s| s.pocket_id_unset(me, username, now))?,
+        ))
+    }
+}
+
+/// A Pocket ID account id: what Pocket ID names a user by (a UUID today),
+/// 1 to 64 letters, digits or dashes, so it goes into a URL path as it is.
+pub fn valid_subject(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+fn linking(change: Linking) -> Result<(), Refusal> {
+    match change {
+        Linking::Done => Ok(()),
+        Linking::NotFound => Err(Refusal::NotFound),
+        Linking::SubjectTaken => Err(Refusal::SubjectTaken),
     }
 }
 fn principal(person: Person, last_seen: i64, expires_at: i64) -> Principal {

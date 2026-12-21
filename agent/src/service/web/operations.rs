@@ -416,6 +416,20 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("t3code.restart_t3_code", super::site::restart_t3_code_entry),
     ("tab_status.tab_status", super::site::tab_status_entry),
+    // Settings › Profile (stream L, 2026-12-21): the signed-in person's linked
+    // Pocket ID account, through the services reader (site/profile.rs).
+    ("profile.account", super::site::account_entry),
+    ("profile.operator", super::site::operator_entry),
+    ("profile.profile", super::site::profile_entry),
+    (
+        "profile.reset_profile_picture",
+        super::site::reset_profile_picture_entry,
+    ),
+    ("profile.save_profile", super::site::save_profile_entry),
+    (
+        "profile.upload_profile_picture",
+        super::site::upload_profile_picture_entry,
+    ),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
