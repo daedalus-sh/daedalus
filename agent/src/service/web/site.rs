@@ -213,21 +213,239 @@ pub(super) fn engine_override_entry(_: &Context, input: Value) -> Boxed<'_> {
     })
 }
 
-/// A document as the app's decoder orders it: the renderer writes the
-/// decoder's shape (render::site), so its bytes, less the two notes it heads
-/// the file with, are the decoded document in its key order.
+/// A document as the app's decoder answers it (host/contract/domains/
+/// site-doc.ts `decodeSiteDocument`): only the keys its shape names, in its
+/// order, every absent `optional` filled with its default. Not the renderer's
+/// bytes: those drop a block while it is blank (`oidc`, `developer`,
+/// `modules` and its maps), and the decoder keeps it. None for a document
+/// the decoder refuses.
 fn ordered(doc: &Value) -> Option<J> {
-    let bytes = daedalus_controller_core::render::site(doc)?;
-    let J::Obj(fields) = reports::parse(std::str::from_utf8(&bytes).ok()?)? else {
+    if !daedalus_controller_core::render::decodes(doc) {
         return None;
-    };
-    let skip: [Vec<u16>; 2] = ["_generated", "_why"].map(|k| k.encode_utf16().collect());
-    Some(J::Obj(
-        fields
-            .into_iter()
-            .filter(|(k, _)| !skip.contains(k))
-            .collect(),
-    ))
+    }
+    // A value as `JSON.parse` would hand it on, past the decoder's check.
+    fn plain(v: &Value) -> J {
+        match v {
+            Value::Null => J::Null,
+            Value::Bool(b) => J::Bool(*b),
+            Value::Number(n) => J::Num(n.as_f64().unwrap_or(0.0)),
+            Value::String(s) => jstr(s),
+            Value::Array(a) => J::Arr(a.iter().map(plain).collect()),
+            Value::Object(o) => J::Obj(
+                o.iter()
+                    .map(|(k, v)| (k.encode_utf16().collect(), plain(v)))
+                    .collect(),
+            ),
+        }
+    }
+    // `obj(shape)`: each named key, in the shape's order. A key the shape
+    // says is `optional` takes its default when absent.
+    fn shape(v: &Value, keys: &[(&str, Option<J>)]) -> J {
+        J::Obj(
+            keys.iter()
+                .map(|(k, default)| {
+                    let value = match (v.get(*k), default) {
+                        (Some(x), _) => plain(x),
+                        (None, Some(d)) => d.clone(),
+                        (None, None) => J::Null,
+                    };
+                    (k.encode_utf16().collect(), value)
+                })
+                .collect(),
+        )
+    }
+    // `recordOf(d)`: every entry, in the order JavaScript enumerates an
+    // object's keys (canonical array indices first, the rest as held).
+    fn record(v: Option<&Value>, each: impl Fn(&Value) -> J) -> J {
+        let Some(Value::Object(o)) = v else {
+            return J::Obj(vec![]);
+        };
+        let index = |k: &str| {
+            k.parse::<u32>()
+                .ok()
+                .filter(|n| *n != u32::MAX && n.to_string() == k)
+        };
+        let mut entries: Vec<(&String, &Value)> = o.iter().collect();
+        entries.sort_by_key(|(k, _)| index(k).map_or((1, 0), |n| (0, n)));
+        J::Obj(
+            entries
+                .into_iter()
+                .map(|(k, v)| (k.encode_utf16().collect(), each(v)))
+                .collect(),
+        )
+    }
+    let blank = Value::Object(Map::new());
+    let at = |k: &str| doc.get(k).unwrap_or(&blank);
+    let empty = || Some(jstr(""));
+    let identity = at("identity");
+    let network = at("network");
+    let modules = at("modules");
+    let github = at("github");
+    let mut fields = vec![
+        ("schemaVersion", J::Num(1.0)),
+        (
+            "identity",
+            jobj(vec![
+                ("hostname", plain(&identity["hostname"])),
+                ("baseDomain", plain(&identity["baseDomain"])),
+                (
+                    "controlPlane",
+                    identity.get("controlPlane").map_or(jstr(""), plain),
+                ),
+                (
+                    "controlPlanePrevious",
+                    identity.get("controlPlanePrevious").map_or(J::Null, plain),
+                ),
+                ("timezone", plain(&identity["timezone"])),
+                ("owner", plain(&identity["owner"])),
+                (
+                    "operator",
+                    shape(&identity["operator"], &[("user", None), ("group", None)]),
+                ),
+            ]),
+        ),
+        (
+            "network",
+            jobj(vec![
+                ("lanIp", plain(&network["lanIp"])),
+                ("interface", plain(&network["interface"])),
+                ("gateway", plain(&network["gateway"])),
+                ("wanHost", plain(&network["wanHost"])),
+                (
+                    "ddns",
+                    shape(&network["ddns"], &[("host", None), ("interval", None)]),
+                ),
+                (
+                    "dhcp",
+                    shape(
+                        &network["dhcp"],
+                        &[
+                            ("active", None),
+                            ("router", None),
+                            ("start", None),
+                            ("end", None),
+                            ("leaseTime", None),
+                        ],
+                    ),
+                ),
+                ("dnsUpstreams", plain(&network["dnsUpstreams"])),
+                (
+                    "dailyResetAt",
+                    network.get("dailyResetAt").map_or(jstr(""), plain),
+                ),
+            ]),
+        ),
+        (
+            "mail",
+            shape(at("mail"), &[("sender", None), ("alertTo", None)]),
+        ),
+        (
+            "cloudflare",
+            shape(
+                at("cloudflare"),
+                &[("accountId", None), ("zoneId", None), ("tunnelId", None)],
+            ),
+        ),
+    ];
+    // Absent stays absent: `undefined`, which JSON.stringify leaves out.
+    if let Some(auth) = doc.get("auth").filter(|a| a.is_object()) {
+        fields.push(("auth", shape(auth, &[("localLogin", Some(J::Bool(false)))])));
+    }
+    fields.extend([
+        (
+            "oidc",
+            shape(
+                at("oidc"),
+                &[
+                    ("issuer", empty()),
+                    ("clientId", empty()),
+                    ("name", empty()),
+                ],
+            ),
+        ),
+        (
+            "developer",
+            shape(at("developer"), &[("engineOverride", Some(J::Bool(false)))]),
+        ),
+        (
+            "commits",
+            shape(at("commits"), &[("author", Some(jstr("box")))]),
+        ),
+        (
+            "modules",
+            jobj(vec![
+                ("enabled", record(modules.get("enabled"), plain)),
+                (
+                    "web",
+                    record(modules.get("web"), |w| {
+                        shape(w, &[("label", Some(J::Null)), ("public", Some(J::Null))])
+                    }),
+                ),
+                (
+                    "players",
+                    record(modules.get("players"), |roster| {
+                        J::Arr(
+                            roster
+                                .as_array()
+                                .map(Vec::as_slice)
+                                .unwrap_or_default()
+                                .iter()
+                                .map(|p| {
+                                    shape(
+                                        p,
+                                        &[
+                                            ("name", None),
+                                            ("uuid", None),
+                                            ("op", Some(J::Bool(false))),
+                                        ],
+                                    )
+                                })
+                                .collect(),
+                        )
+                    }),
+                ),
+                (
+                    "hiddenProjects",
+                    record(modules.get("hiddenProjects"), plain),
+                ),
+            ]),
+        ),
+        (
+            "github",
+            jobj(vec![
+                (
+                    "app",
+                    match github.get("app") {
+                        Some(app @ Value::Object(_)) => shape(
+                            app,
+                            &[
+                                ("id", None),
+                                ("slug", None),
+                                ("clientId", None),
+                                ("htmlUrl", None),
+                                ("owner", None),
+                                ("ownerId", None),
+                            ],
+                        ),
+                        _ => J::Null,
+                    },
+                ),
+                (
+                    "trustedAccounts",
+                    J::Arr(
+                        github["trustedAccounts"]
+                            .as_array()
+                            .map(Vec::as_slice)
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|a| shape(a, &[("login", None), ("id", None)]))
+                            .collect(),
+                    ),
+                ),
+            ]),
+        ),
+    ]);
+    Some(jobj(fields))
 }
 
 /// `SiteEdit` as the app answers it (core/site/index.ts).
@@ -517,13 +735,22 @@ pub(super) fn theme_entry(_: &Context, input: Value) -> Boxed<'_> {
         .ok()
         .flatten()
         .filter(theme_choice);
-        let theme = read.unwrap_or_else(default_theme);
-        // Written as `{ presetId, scheme }` only: that order.
-        raw_text(format!(
-            "{{\"presetId\":{},\"scheme\":{}}}",
-            serde_json::to_string(&theme["presetId"]).map_err(|_| OpError::Failed)?,
-            serde_json::to_string(&theme["scheme"]).map_err(|_| OpError::Failed)?
-        ))
+        let stored = read.is_some();
+        raw_text(theme_text(&read.unwrap_or_else(default_theme), stored)?)
+    })
+}
+
+/// The choice as `fetchTheme` answers it. A stored one is the app's
+/// `settings` row, a Postgres jsonb value, which hands its keys back
+/// shortest first: `{ scheme, presetId }`. The default is `DEFAULT_THEME`'s
+/// literal, `{ presetId, scheme }`.
+fn theme_text(theme: &Value, stored: bool) -> Result<String, OpError> {
+    let preset = serde_json::to_string(&theme["presetId"]).map_err(|_| OpError::Failed)?;
+    let scheme = serde_json::to_string(&theme["scheme"]).map_err(|_| OpError::Failed)?;
+    Ok(if stored {
+        format!("{{\"scheme\":{scheme},\"presetId\":{preset}}}")
+    } else {
+        format!("{{\"presetId\":{preset},\"scheme\":{scheme}}}")
     })
 }
 
@@ -926,6 +1153,61 @@ mod tests {
         assert!(theme_choice(&json!({"presetId": "x", "scheme": "dark"})));
         assert!(!theme_choice(&json!({"presetId": "x", "scheme": "dim"})));
         assert!(!theme_choice(&json!({"scheme": "dark"})));
+    }
+
+    #[test]
+    fn a_theme_answers_in_the_order_the_app_reads_it() {
+        let choice = json!({"presetId": "slate", "scheme": "light"});
+        // The app's row is jsonb, which hands keys back shortest first.
+        assert_eq!(
+            theme_text(&choice, true).unwrap(),
+            r#"{"scheme":"light","presetId":"slate"}"#
+        );
+        // No row: DEFAULT_THEME's literal.
+        assert_eq!(
+            theme_text(&default_theme(), false).unwrap(),
+            r#"{"presetId":"terracotta","scheme":"dark"}"#
+        );
+    }
+
+    #[test]
+    fn a_site_document_answers_as_the_apps_decoder() {
+        let doc = json!({
+            "schemaVersion": 1,
+            "identity": {"owner": "o", "hostname": "h", "baseDomain": "example.org",
+                "timezone": "UTC", "operator": {"group": "g", "user": "u"}},
+            "network": {"lanIp": "192.0.2.2", "interface": null, "gateway": null,
+                "wanHost": "w.example.org", "ddns": {"host": "w", "interval": "5m"},
+                "dhcp": {"active": false, "router": "r", "start": "s", "end": "e", "leaseTime": "1h"},
+                "dnsUpstreams": ["8.8.8.8"]},
+            "mail": {"sender": "a@example.org", "alertTo": "b@example.org"},
+            "cloudflare": {"accountId": "a", "zoneId": "z", "tunnelId": "t"},
+            "commits": {"author": "operator"},
+            "modules": {"enabled": {"b": true, "a": false}, "players": {"minecraft": [{"uuid": "1", "name": "n"}]}},
+            "unknown": true
+        });
+        // Every block the decoder fills is there, blank or not, in its
+        // shape's order; `auth` stays absent; an unknown key is dropped.
+        assert_eq!(
+            reports::stringify(Some(&ordered(&doc).unwrap())),
+            concat!(
+                r#"{"schemaVersion":1,"identity":{"hostname":"h","baseDomain":"example.org","controlPlane":"","controlPlanePrevious":null,"timezone":"UTC","owner":"o","operator":{"user":"u","group":"g"}},"#,
+                r#""network":{"lanIp":"192.0.2.2","interface":null,"gateway":null,"wanHost":"w.example.org","ddns":{"host":"w","interval":"5m"},"dhcp":{"active":false,"router":"r","start":"s","end":"e","leaseTime":"1h"},"dnsUpstreams":["8.8.8.8"],"dailyResetAt":""},"#,
+                r#""mail":{"sender":"a@example.org","alertTo":"b@example.org"},"cloudflare":{"accountId":"a","zoneId":"z","tunnelId":"t"},"#,
+                r#""oidc":{"issuer":"","clientId":"","name":""},"developer":{"engineOverride":false},"commits":{"author":"operator"},"#,
+                r#""modules":{"enabled":{"a":false,"b":true},"web":{},"players":{"minecraft":[{"name":"n","uuid":"1","op":false}]},"hiddenProjects":{}},"#,
+                r#""github":{"app":null,"trustedAccounts":[]}}"#
+            )
+        );
+        let mut with_auth = doc.clone();
+        with_auth["auth"] = json!({});
+        let text = reports::stringify(Some(&ordered(&with_auth).unwrap()));
+        assert!(
+            text.contains(r#""tunnelId":"t"},"auth":{"localLogin":false},"oidc":"#),
+            "{text}"
+        );
+        // One the decoder refuses is no document.
+        assert!(ordered(&json!({"schemaVersion": 1})).is_none());
     }
 
     #[test]

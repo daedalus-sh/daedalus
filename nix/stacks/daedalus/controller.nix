@@ -1654,7 +1654,12 @@ in
             lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
           )
         )
-        ++ lib.mapAttrsToList (name: value: "DAEDALUS_SETTINGS_${name}=${value}") settingsFacts
+        # Quoted as NixOS quotes `environment` (toJSON): unquoted, systemd
+        # splits Environment= at whitespace, and OIDC_PROVIDER_NAME = "Pocket
+        # ID" reached the controller as "Pocket".
+        ++ lib.mapAttrsToList (
+          name: value: builtins.toJSON "DAEDALUS_SETTINGS_${name}=${value}"
+        ) settingsFacts
         ++ lib.optionals servicesReader [
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"

@@ -81,10 +81,11 @@ fn snapshot(
     let (Some(raw), Ok(stat)) = (files::text(path), std::fs::metadata(path)) else {
         return (None, Meta::missing(None, None));
     };
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(&raw) else {
+    // In the file's own key order, as `JSON.parse` keeps it: a record the
+    // decoder copies through (`appSecrets`, `localPins`) answers in it.
+    let Ok(document) = serde_json::from_str::<J>(&raw) else {
         return (None, Meta::missing(Some("unparseable JSON"), None));
     };
-    let document = J::from(&document);
     let mut generated_at = None;
     let payload = match document.get("daedalusExport") {
         None => Some(&document),
@@ -611,6 +612,25 @@ mod tests {
                 .error
                 .as_deref(),
             Some("unparseable JSON")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_snapshot_keeps_the_files_key_order() {
+        // The app's `JSON.parse` keeps the file's order, and `recordOf`
+        // copies it through: appSecrets answers by app and by key as written,
+        // never sorted (the 2026-12-21 comparison: appSecrets.<app> key order).
+        let dir = std::env::temp_dir().join(format!("box-settings-order-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("repo.json");
+        std::fs::write(&file, r#"{"daedalusExport":1,"schemaVersion":8,"generatedAt":"2026-12-20T10:00:00.000Z","data":{"site":{"files":{},"appSecrets":{"plutus":{"OIDC_EMAILS":{"setAt":"a"},"BINANCE_API_KEY":{"setAt":"b"}},"anansi":{"TICKTICK_CLIENT_ID":{"setAt":"c"},"INVITE_CODE":{"rev":"r","setAt":"d"}}}}}}"#).unwrap();
+        let (data, meta) = snapshot(Some(&file), &[7., 8.], None, |d| repo_facts(Some(d)));
+        assert!(meta.available);
+        let facts = data.unwrap().compact();
+        assert!(
+            facts.contains(r#""appSecrets":{"plutus":{"OIDC_EMAILS":{"setAt":"a","actor":"","rev":""},"BINANCE_API_KEY":{"setAt":"b","actor":"","rev":""}},"anansi":{"TICKTICK_CLIENT_ID":{"setAt":"c","actor":"","rev":""},"INVITE_CODE":{"setAt":"d","actor":"","rev":"r"}}}"#),
+            "{facts}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
