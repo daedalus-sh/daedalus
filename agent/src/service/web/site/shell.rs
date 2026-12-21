@@ -246,7 +246,7 @@ async fn tunnels(export: Option<&Path>) -> Value {
 
 /// `vpnEgress` (lib/contract/vpn-egress.ts): each row's shape and its
 /// control endpoint, which the app refuses the whole export over.
-fn vpn_rows(v: Option<&Value>) -> Option<Vec<Value>> {
+pub(super) fn vpn_rows(v: Option<&Value>) -> Option<Vec<Value>> {
     let Some(v) = v else {
         return Some(vec![]);
     };
@@ -537,9 +537,78 @@ pub(in crate::service::web) fn rail_badges_entry(ctx: &Context, input: Value) ->
     })
 }
 
+/// `tab_status.tab_status` (server/tab-status.ts `fetchTabStatus`): one
+/// module's dots. The app's handler gathers the facts for its manifest as
+/// declared (`tabStatuses([spec])`: every tab, `off` only where the manifest
+/// says so, not the active filter the rail uses) and the status reader renders
+/// them (daily/status.rs), so this hands the same facts to the same renderer.
+/// `{ module }` naming a module of the manifests, alone, or the app's 500:
+/// an unknown id fails its validator, another member its status selection.
+pub(in crate::service::web) fn tab_status_entry(ctx: &Context, input: Value) -> Boxed<'_> {
+    Box::pin(async move {
+        let Some(spec) = tab_status_spec(&input) else {
+            return Err(OpError::Invalid);
+        };
+        let (modules, vpn) = status_modules(std::slice::from_ref(spec));
+        let tunnels = if vpn {
+            tunnels(ctx.export.as_deref()).await
+        } else {
+            Value::Array(vec![])
+        };
+        let facts = serde_json::json!({
+            "kind": "dots-",
+            "modules": modules,
+            "vpn": tunnels,
+            "produced": {},
+        });
+        let dots = super::super::daily::tab_status(input, facts)
+            .await
+            .map_err(|error| {
+                tracing::warn!(error = format!("{error:#}"), "tab status");
+                OpError::Failed
+            })?;
+        output(&dots)
+    })
+}
+/// The manifest `{ module }` names (`moduleIdField`, `moduleById`), when it
+/// is the only member (`selectStatus`'s `dots-`).
+fn tab_status_spec(input: &Value) -> Option<&'static J> {
+    let o = input.as_object()?;
+    let id = o.get("module")?.as_str()?;
+    let spec = manifests()
+        .iter()
+        .find(|m| matches!(m.get("id"), Some(J::String(s)) if s == id))?;
+    (o.len() == 1).then_some(spec)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_tab_status_names_one_module_alone() {
+        let spec = tab_status_spec(&json!({"module": "system"})).expect("system");
+        assert!(matches!(spec.get("id"), Some(J::String(s)) if s == "system"));
+        // The app's validator: an unknown id, a non-string, a missing or an
+        // extra member is its 500.
+        for bad in [
+            json!({"module": "no-such-module"}),
+            json!({"module": 1}),
+            json!({}),
+            json!({"module": "system", "tab": "x"}),
+            json!(["system"]),
+        ] {
+            assert!(tab_status_spec(&bad).is_none(), "{bad}");
+        }
+        // Every manifest is admitted, as moduleById admits it.
+        for m in manifests() {
+            let Some(J::String(id)) = m.get("id") else {
+                continue;
+            };
+            assert!(tab_status_spec(&json!({"module": id})).is_some(), "{id}");
+        }
+    }
 
     #[test]
     fn the_manifests_parse_in_rail_order() {

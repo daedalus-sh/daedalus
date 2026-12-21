@@ -159,6 +159,8 @@ let
         null
       else if signIn id then
         "a sign-in operation stays with the app"
+      else if builtins.elem id enrollmentDoors && appEnrolls then
+        "the app still runs enrollment on this host (DAEDALUS_ENROLLMENT_OWNER unset or legacy, with wg-easy bound): the controller answers this only once enrollment is not the app's"
       else if !(builtins.elem id handled) then
         "has no Rust handler (agent/controller-core/catalog/rust-handlers.json)"
       else if
@@ -229,6 +231,43 @@ let
     in
     lib.optional (path != null) "${builtins.elemAt pair 0}=${path}"
   ) (builtins.filter (id: files ? ${id}) (builtins.attrNames moved));
+  # A setting the app reads from a stack's dashboard contribution
+  # (`fleet.dashboard.<id>.env`), as the app sees it: empty is unset. Null
+  # when no enabled stack sets it.
+  dashboardValue =
+    name:
+    let
+      value = lib.findFirst (v: v != null) null (map (d: d.env.${name} or null) dashboard);
+    in
+    if value == "" then null else value;
+  # The app's enrollment settings, for the two enrollment doors
+  # (agent/src/service/web/site/enroll.rs): whether wg-easy is bound, and
+  # who writes enrollment (host/legacy-enrollment.ts). The controller's
+  # variable -> the app's.
+  enrollmentSettings = {
+    DAEDALUS_CONTROLLER_WG_EASY_URL = "WG_EASY_URL";
+    DAEDALUS_CONTROLLER_WG_EASY_CREDENTIALS = "WG_EASY_CREDENTIALS";
+    DAEDALUS_CONTROLLER_ENROLLMENT_OWNER = "DAEDALUS_ENROLLMENT_OWNER";
+  };
+  enrollmentDoors = [
+    "enroll.confirm_enroll"
+    "nodes.add_phone"
+  ];
+  # The app runs its own enrollment flow here: wg-easy bound, and no owner
+  # or the app's (`enrollmentOwner` reads both as `legacy`). That flow writes
+  # the app's tables; the controller cannot answer for it.
+  appEnrolls =
+    dashboardValue "WG_EASY_URL" != null
+    && dashboardValue "WG_EASY_CREDENTIALS" != null
+    && builtins.elem (dashboardValue "DAEDALUS_ENROLLMENT_OWNER") [
+      null
+      "legacy"
+      "legacy-returned"
+    ];
+  # Handed over only while one of the doors runs in Rust.
+  enrollmentEnv = lib.optionalAttrs (lib.any (id: moved ? ${id}) enrollmentDoors) (
+    lib.filterAttrs (_: v: v != null) (lib.mapAttrs (_: dashboardValue) enrollmentSettings)
+  );
 in
 {
   options.fleet.daedalus.dispatch = lib.mkOption {
@@ -287,6 +326,7 @@ in
     systemd.services.daedalus-controller.environment = {
       DAEDALUS_GIT = lib.getExe pkgs.git;
     }
+    // enrollmentEnv
     // lib.optionalAttrs (inactive != [ ]) {
       DAEDALUS_DISPATCH_INACTIVE = builtins.toJSON inactive;
     };

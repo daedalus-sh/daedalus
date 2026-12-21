@@ -769,14 +769,18 @@ pub fn check_daily(args: &[String]) -> Result<()> {
 }
 
 /// The deploy platform's reads whose metrics the controller fills
-/// (`direct`'s roster, app and webhook targets). At `both` and `rust` they
-/// are selected too, so both sides answer `pending` and the comparison never
-/// races two metric reads; every other operation selects at `legacy` alone.
-pub(super) const DEPLOY_COMPOSED: [&str; 4] = [
+/// (`direct`'s roster, app and webhook targets), and the two registry tabs
+/// (its registry targets; the handler answers the app's skeleton,
+/// site/doors.rs). At `both` and `rust` they are selected too, so both
+/// sides answer `pending` and the comparison never races two metric reads;
+/// every other operation selects at `legacy` alone.
+pub(super) const DEPLOY_COMPOSED: [&str; 6] = [
     "apps.list",
     "apps.get",
     "registry.app_tab",
     "builds.builder_tab",
+    "registry.images_tab",
+    "registry.packages_tab",
 ];
 
 /// Would this read be selected, so its reply leaves the metrics pending?
@@ -820,6 +824,22 @@ pub(super) async fn rail_badges(facts: Value) -> Result<Value> {
         revision: String::new(),
         request_id: String::new(),
         input: Value::Null,
+    };
+    let selected = Selection::new(&Inputs::configured(), &msg).context("missing status")?;
+    let (path, target) = selected.direct.context("missing status reader")?;
+    target.populate(facts, path, selected.query).await
+}
+
+/// `tab_status.tab_status` served by the controller (site/shell.rs): one
+/// module's facts, rendered by the same status reader under the same
+/// selection (`{ module }`, alone) Node's reply was.
+pub(super) async fn tab_status(input: Value, facts: Value) -> Result<Value> {
+    let msg = Envelope {
+        id: "tab_status.tab_status".into(),
+        version: 1,
+        revision: String::new(),
+        request_id: String::new(),
+        input,
     };
     let selected = Selection::new(&Inputs::configured(), &msg).context("missing status")?;
     let (path, target) = selected.direct.context("missing status reader")?;

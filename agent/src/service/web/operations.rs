@@ -397,6 +397,25 @@ const HANDLERS: &[(&str, Handler)] = &[
         "placement.withdraw",
         super::nodes::placement::withdraw_entry,
     ),
+    // The doors the app answered last (stream G, 2026-12-21): site/doors.rs,
+    // site/enroll.rs, site/network_edit.rs and the module page's dots.
+    ("enroll.confirm_enroll", super::site::confirm_enroll_entry),
+    ("enroll.enroll_page", super::site::enroll_page_entry),
+    ("modules.probe_health", super::site::probe_health_entry),
+    ("network.draft", super::site::network_draft_entry),
+    (
+        "network.save_network_edit",
+        super::site::save_network_edit_entry,
+    ),
+    ("nodes.add_phone", super::site::add_phone_entry),
+    ("registry.images_tab", super::site::images_tab_entry),
+    ("registry.packages_tab", super::site::packages_tab_entry),
+    (
+        "settings.test_oidc_issuer",
+        super::site::test_oidc_issuer_entry,
+    ),
+    ("t3code.restart_t3_code", super::site::restart_t3_code_entry),
+    ("tab_status.tab_status", super::site::tab_status_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {

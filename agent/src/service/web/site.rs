@@ -16,6 +16,9 @@
 //! answered so, and the empty 500 where its handler threw (a save the decoder
 //! or a rule refused answers that way in the app too, and the page shows the
 //! thrown message it never receives: so the 500 is all there is to match).
+mod doors;
+mod enroll;
+mod network_edit;
 mod shell;
 mod switches;
 mod tokens;
@@ -24,9 +27,17 @@ use super::operations::{input, output, read_bounded, Context, OpError, Reply};
 use super::reports::{self, J};
 use crate::api::wire::ApiRequest;
 use crate::controller::api::apply::site_edit::{SaveChecks, SaveError, SiteEdit};
+pub(super) use doors::{
+    images_tab_entry, packages_tab_entry, probe_health_entry, restart_t3_code_entry,
+    test_oidc_issuer_entry,
+};
+pub(super) use enroll::{add_phone_entry, confirm_enroll_entry, enroll_page_entry};
+pub(super) use network_edit::{network_draft_entry, save_network_edit_entry};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Map, Value};
-pub(super) use shell::{active_modules_entry, palette_entry, rail_badges_entry, shell_entry};
+pub(super) use shell::{
+    active_modules_entry, palette_entry, rail_badges_entry, shell_entry, tab_status_entry,
+};
 use std::{future::Future, pin::Pin};
 pub(super) use switches::{
     module_switch_entry, module_switches_entry, set_module_enabled_entry, set_module_web_entry,

@@ -303,7 +303,6 @@
                     fleet.daedalus.dispatch = nixpkgs.lib.mkForce {
                       # Its app handler is gone (6.5.6): no way back to it.
                       "apply" = "node";
-                      "enroll.enroll_page" = "rust";
                       # Known to the catalog, its module off here: inactive.
                       "gaming.factorio.metrics" = "rust";
                       "identity.login" = "rust";
@@ -317,6 +316,8 @@
                       "settings.timezones" = "rust";
                       # Its app handler is gone (6.1.6): no rollback to it.
                       "t3code.t3_restart_confirm" = "both";
+                      # A browser operation with no Rust handler yet.
+                      "tab.read" = "rust";
                       # Its app handler is gone (6.7.7): no way back to it.
                       "updates.image_update_status" = "both";
                       "viewer.loki" = "both";
@@ -392,13 +393,13 @@
           assert
             map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
               "site/dispatch.json operations.apply: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.enroll.enroll_page: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.mcp.engine.update: the app no longer serves MCP (6.9.5): rust is its only owner."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
               "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
+              "site/dispatch.json operations.tab.read: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
             ];
