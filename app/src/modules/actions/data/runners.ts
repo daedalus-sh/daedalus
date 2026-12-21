@@ -167,14 +167,12 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
     { allNodeRows },
     { netNameOf },
     { machineLabels, parallelOf },
-    { lastPass },
   ] = await Promise.all([
     import('../../../host/runners/github'),
     import('../../../lib/repo/runners'),
     import('../../../lib/repo/nodes'),
     import('../../../lib/nodes-file'),
     import('../../../lib/runners'),
-    import('../../../core/runners/dispatch'),
   ])
   const [rows, queued, runs, jobs] = await Promise.all([
     allNodeRows().catch(() => []),
@@ -261,16 +259,13 @@ async function loadHere(ctx: Ctx, now: number): Promise<RunnersHere> {
       minutes: taken.reduce((s, j) => s + minutesOf(j), 0),
       longest,
     },
-    pass: await passHere(lastPass),
+    pass: await passHere(),
   }
 }
 
-/** The last pass: the controller's once it owns the machines (wave 6.3.4). */
-async function passHere(
-  own: () => { at: string | null; notes: string[] },
-): Promise<{ at: string | null; notes: string[] }> {
-  const { machinesAtController, machinesWrite } = await import('../../../host/machines-door')
-  if (!machinesAtController()) return own()
+/** The last pass: the controller runs it (agent/src/service/web/runners.rs). */
+async function passHere(): Promise<{ at: string | null; notes: string[] }> {
+  const { machinesWrite } = await import('../../../host/machines-door')
   const v = await machinesWrite('runner_notes', {}).catch(() => null)
   const r = v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {}
   return {

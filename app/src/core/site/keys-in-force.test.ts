@@ -20,7 +20,7 @@ vi.mock('../../host/contract/domains/apply', () => ({
   moduleKeysInSite: async () => h.writer === 'legacy',
 }))
 vi.mock('../../lib/repo/settings', () => ({
-  SETTING_KEYS: { siteCommit: 'site.commit', siteDraft: 'site.draft' },
+  SETTING_KEYS: { siteCommit: 'site.commit' },
 }))
 
 const committed: SiteDocument = {
@@ -89,23 +89,24 @@ const STALE: SiteDocument = {
   },
 }
 
-function fakeCtx(): { ctx: Ctx; store: Map<string, unknown> } {
-  const store = new Map<string, unknown>()
+function fakeCtx(): { ctx: Ctx; draft: { document: string | null } } {
+  // The controller's draft store (`site.draft.*`), as JSON text in memory.
+  const draft = { document: null as string | null, revision: 0 }
   const ctx = {
-    store: {
-      read: async <T>(key: string, guard: (v: unknown) => v is T): Promise<T | undefined> => {
-        const v = store.get(key)
-        return v !== undefined && guard(v) ? v : undefined
-      },
-      write: async (key: string, value: unknown): Promise<void> => {
-        store.set(key, JSON.parse(JSON.stringify(value)))
-      },
-      delete: async (key: string): Promise<void> => {
-        store.delete(key)
+    controller: {
+      call: async (m: string, p?: { expected: number; document: string | null }) => {
+        if (m === 'site.draft.read') return { owner: 'store', ...draft }
+        if (m === 'site.draft.write' && p !== undefined) {
+          if (p.expected !== draft.revision) return { outcome: 'conflict', owner: 'store' }
+          draft.revision += 1
+          draft.document = p.document
+          return { outcome: 'written', owner: 'store', revision: draft.revision }
+        }
+        throw new Error(`unexpected ${m}`)
       },
     },
   } as unknown as Ctx
-  return { ctx, store }
+  return { ctx, draft }
 }
 
 let dir = ''
@@ -129,28 +130,28 @@ beforeEach(() => {
 
 describe('a draft holding the keys a migrating Apply moved', () => {
   it('is no change, so no bar', async () => {
-    const { ctx, store } = fakeCtx()
-    store.set('site.draft', STALE)
+    const { ctx, draft } = fakeCtx()
+    draft.document = JSON.stringify(STALE)
     const edit = await siteEdit(ctx)
     expect(edit.changes).toEqual([])
     expect(edit.moduleChanges).toEqual([])
   })
 
   it('is dropped by the next save that leaves nothing differing', async () => {
-    const { ctx, store } = fakeCtx()
-    store.set('site.draft', STALE)
+    const { ctx, draft } = fakeCtx()
+    draft.document = JSON.stringify(STALE)
     // An edit put back to the committed value: nothing differs, so the
     // draft goes, keys and all.
     await saveSiteEdit(ctx, { 'mail.alertTo': 'b@example.test' })
-    expect(store.has('site.draft')).toBe(true)
+    expect(draft.document).not.toBeNull()
     const edit = await saveSiteEdit(ctx, { 'mail.alertTo': committed.mail.alertTo })
     expect(edit.changes).toEqual([])
-    expect(store.has('site.draft')).toBe(false)
+    expect(draft.document).toBeNull()
   })
 
   it('still shows a value that differs from the files', async () => {
-    const { ctx, store } = fakeCtx()
-    store.set('site.draft', {
+    const { ctx, draft } = fakeCtx()
+    draft.document = JSON.stringify({
       ...STALE,
       modules: { ...STALE.modules, enabled: { ...STALE.modules.enabled, n8n: true } },
     })
@@ -160,8 +161,8 @@ describe('a draft holding the keys a migrating Apply moved', () => {
   })
 
   it('still shows the cog putting a moved value back to the host’s word', async () => {
-    const { ctx, store } = fakeCtx()
-    store.set('site.draft', {
+    const { ctx, draft } = fakeCtx()
+    draft.document = JSON.stringify({
       ...STALE,
       modules: { ...STALE.modules, web: { n8n: { label: null, public: null } } },
     })
@@ -172,8 +173,8 @@ describe('a draft holding the keys a migrating Apply moved', () => {
 
   it('is compared as written while site.json holds the keys', async () => {
     h.writer = 'legacy'
-    const { ctx, store } = fakeCtx()
-    store.set('site.draft', STALE)
+    const { ctx, draft } = fakeCtx()
+    draft.document = JSON.stringify(STALE)
     const edit = await siteEdit(ctx)
     expect(edit.changes).toEqual(['modules.enabled', 'modules.web', 'modules.players'])
   })

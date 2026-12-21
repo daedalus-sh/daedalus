@@ -457,14 +457,10 @@ export function controller(): ControllerClient {
     slot.client = createControllerClient({
       path,
       client: clientName(),
-      // Every (re)connection hands the controller the desired set again: it
-      // keeps nothing across its own restart (./nodes.ts).
-      onConnect: (c) => {
-        void import('./nodes').then((m) => m.syncDesired({ controller: c }))
-      },
-      // A machine that logged out asks to be forgotten, its tunnel with it;
-      // one whose user changed a setting from its menu bar asks for it
-      // (core/nodes.ts `applyNodePolicyRequest`).
+      // The game frames and pictures a machine sends. Since 6.3.6 the
+      // controller hands itself the desired set, on its own restart too, and
+      // acts on a machine's log-out and settings request itself
+      // (agent/src/service/machines_owner/tail.rs): the app reads neither.
       onEvent: (event) => {
         const id = event.p.id
         // A League frame from a machine (core/league/ingest.ts): kept in order there.
@@ -489,17 +485,7 @@ export function controller(): ControllerClient {
           void import('../../core/league/screen')
             .then((m) => m.takePart(id, part))
             .catch(() => undefined)
-          return
         }
-        void Promise.all([import('../../core/nodes'), import('../../core/ctx')])
-          .then(async ([m, c]) =>
-            event.e === 'nodes.left'
-              ? m.forgetNode(await c.makeCtx(), id, { left: true })
-              : m.applyNodePolicyRequest(await c.makeCtx(), id, event.p.changes),
-          )
-          .catch((err: unknown) => {
-            console.warn(`controller: ${event.e} for ${id} was not acted on: ${String(err)}`)
-          })
       },
     })
     slot.path = path

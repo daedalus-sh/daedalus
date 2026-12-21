@@ -1,57 +1,41 @@
+import type { CommandOk } from '../host/controller/generated'
+import { servedByController } from '../host/controller-served'
 import { accessoryNamePatch } from '../lib/agent/accessory'
-import { NODE_COMMANDS, ROTATION_GRACE, ROTATION_GRACES } from '../lib/agent/policy'
+import { NODE_COMMANDS, ROTATION_GRACES } from '../lib/agent/policy'
 import { nodePolicyPatch } from '../lib/agent/policy-patch'
 import { asValidator, is, literal, obj, str, withMessage } from '../lib/contract/decode'
 import { nodeIdField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
+import type { ProviderModel } from '../lib/providers/kinds'
 import { isProviderKind } from '../lib/providers/kinds'
+import type { BoxProviderPolicy, ResolvedModel } from '../lib/providers/policy'
 import { modelPolicies } from '../lib/providers/policy'
+import type { Result } from '../lib/result'
 import { adminFn, readFn } from './fn'
 
-// Server functions behind Settings › Machines: the cards, the decisions about
-// a machine — approve (recorded under who made it), revoke, forget, the
-// policy, the one-shot commands — and the gateway's provider models and sync.
+// Server functions behind Settings › Machines. Since wave 6.3.6 the
+// controller serves every one of them but "Add a phone or tablet", which is
+// 6.4's (./controller-served.ts says what is left of the others): the
+// decisions about a machine, its policy, the one-shot commands, the session
+// host and the gateway's provider models and sync.
 
 const nodeId = asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id'))
 
-/**
- * Approve a machine. A revoked row is trusted again; a key the controller
- * holds pending becomes a row, from its key and its hello. Either way the
- * desired set follows, and the controller upgrades the open connection.
- */
-export const approveNodeFn = adminFn.validator(nodeId).handler(async ({ data, context }) => {
-  const { approveNode, enrollNode } = await import('../core/nodes')
-  const { nodeById } = await import('../lib/repo/nodes')
-  const { isLightOs } = await import('../lib/agent/light')
-  const ctx = await context.ctx()
-  // A revoke deleted a phone's tunnel and token: approval alone brings back neither.
-  if (isLightOs((await nodeById(data.id))?.os)) {
-    throw new Error('Pair the device again with “Add a phone or tablet”.')
-  }
-  if (await approveNode(ctx, data.id, context.actor)) return { ok: true }
-  return {
-    ok: await enrollNode(
-      ctx,
-      await ctx.controller.call('nodes.get', { id: data.id, full: false }),
-      context.actor,
-    ),
-  }
-})
+export const approveNodeFn = adminFn
+  .validator(nodeId)
+  .handler(async (): Promise<{ ok: boolean }> => servedByController('nodes.approve_node'))
 
-export const revokeNodeFn = adminFn.validator(nodeId).handler(async ({ data, context }) => {
-  const { revokeNode } = await import('../core/nodes')
-  return { ok: await revokeNode(await context.ctx(), data.id) }
-})
+export const revokeNodeFn = adminFn
+  .validator(nodeId)
+  .handler(async (): Promise<{ ok: boolean }> => servedByController('nodes.revoke_node'))
 
-export const forgetNodeFn = adminFn.validator(nodeId).handler(async ({ data, context }) => {
-  const { forgetNode } = await import('../core/nodes')
-  return { ok: await forgetNode(await context.ctx(), data.id) }
-})
+export const forgetNodeFn = adminFn
+  .validator(nodeId)
+  .handler(async (): Promise<{ ok: boolean }> => servedByController('nodes.forget_node'))
 
 /**
- * One instruction to one machine, through the controller: the machine
- * acknowledges it at once when connected, or the controller keeps it for
- * the next connection. `claude_update` interrupts nothing; `claude_restart`
- * ends every session on the machine — the page names which it is.
+ * One instruction to one machine: `claude_update` interrupts nothing;
+ * `claude_restart` ends every session on the machine — the page names which.
  */
 export const sendNodeCommandFn = adminFn
   .validator(
@@ -62,40 +46,25 @@ export const sendNodeCommandFn = adminFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { sendNodeCommand } = await import('../core/nodes')
-    const sent = await sendNodeCommand(await context.ctx(), data.id, data.command)
-    if (!sent.ok) throw new Error(sent.reason)
-    return sent.value
-  })
+  .handler(async (): Promise<CommandOk> => servedByController('machine.command'))
 
-/**
- * Rotate the controller's key (`controller.rotate`): a new key at once, both
- * served for the grace, the old one retired after it. Machines re-pin
- * themselves when they next connect. The controller refuses while a rotation runs.
- */
+/** Rotate the controller's key: both served for the grace, the old one retired after it. */
 export const rotateControllerKeyFn = adminFn
   .validator(
     asValidator(
       withMessage(obj({ grace: literal(...ROTATION_GRACES) }), 'expected a grace period'),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const ctx = await context.ctx()
-    const c = await ctx.controller.call('controller.rotate', {
-      grace_secs: ROTATION_GRACE[data.grace].secs,
-    })
-    return { fingerprint: c.fingerprint, retiresAt: c.rotation?.retires_at ?? null }
-  })
+  .handler(
+    async (): Promise<{ fingerprint: string; retiresAt: string | null }> =>
+      servedByController('nodes.rotate_controller_key'),
+  )
 
-/**
- * Settings › Machines' cards: every decided machine with its policy, and the
- * keys waiting at the controller. Read-only, so no gate beyond the page's.
- */
-export const fetchMachinesFn = readFn.handler(async ({ context }) => {
-  const { loadMachines } = await import('../lib/dashboard/machines')
-  return loadMachines(await context.ctx())
-})
+/** Settings › Machines' cards: every decided machine with its policy, and the keys waiting. */
+export const fetchMachinesFn = readFn.handler(
+  async (): Promise<Awaited<ReturnType<typeof import('../lib/dashboard/machines').loadMachines>>> =>
+    servedByController('machine.list'),
+)
 
 /**
  * "Add a phone or tablet" (host/pair.ts `addPhone`): a confined tunnel, a
@@ -117,50 +86,20 @@ export const addPhoneFn = adminFn.handler(async ({ context }) => {
 /** A change to a policy, recorded under who made it (the card's "Last changed by"). */
 export const saveNodePolicyFn = adminFn
   .validator(nodePolicyPatch)
-  .handler(async ({ data, context }) => {
-    const { setNodePolicy } = await import('../core/nodes')
-    // An apply never downgrades (wave 6.3.8): never older than the release
-    // the machine last said it runs (controller/decisions.rs `plan`).
-    if (data.set.agentPin !== undefined) {
-      const { nodeById } = await import('../lib/repo/nodes')
-      const { compareVersions, releaseVersion } = await import('../lib/agent/policy-patch')
-      const runs = releaseVersion((await nodeById(data.id))?.agentVersion.split('+')[0] ?? '')
-      const pin = releaseVersion(data.set.agentPin)
-      if (runs !== null && pin !== null && compareVersions(pin, runs) < 0) {
-        throw new Error(
-          `agentPin ${data.set.agentPin} is older than the release this machine runs: an apply never downgrades`,
-        )
-      }
-    }
-    return {
-      ok: await setNodePolicy(
-        await context.ctx(),
-        data.id,
-        { set: data.set, unset: data.unset },
-        context.actor,
-      ),
-    }
-  })
+  .handler(async (): Promise<{ ok: boolean }> => servedByController('machine.policy'))
 
-/**
- * Name a phone's watch: the one thing about it the box holds (core/nodes.ts
- * `setAccessoryName`). Its own function, not a policy patch: the watch has no
- * policy, and nothing is sent to any machine.
- */
+/** Name a phone's watch: the one thing about it the box holds. */
 export const saveAccessoryNameFn = adminFn
   .validator(accessoryNamePatch)
-  .handler(async ({ data, context }) => {
-    const { setAccessoryName } = await import('../core/nodes')
-    return setAccessoryName(data.phone, data.name, context.actor)
-  })
+  .handler(async (): Promise<Result<true>> => servedByController('nodes.save_accessory_name'))
+
+/** How a santree grant ended. */
+export type SantreeGrant = { ok: true; already: boolean } | { ok: false; reason: string }
 
 /**
  * Turn santree on for a machine: a shell on the box as its operator, who
- * has root through sudo. The admin confirms on a page that shows the
- * machine and its key, and core/nodes.ts `grantSantree` checks the key
- * the page showed against the row.
- * The web switch and a Mac's "santree on the box" both arrive here, through
- * the Machines page's confirmation. Answers once the controller has the set.
+ * has root through sudo, once an admin confirmed it on a page that showed
+ * the machine and its key.
  */
 export const grantSantreeFn = adminFn
   .validator(
@@ -168,42 +107,31 @@ export const grantSantreeFn = adminFn
       withMessage(obj({ id: nodeIdField, fingerprint: str }), 'expected a node id and its key'),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { grantSantree } = await import('../core/nodes')
-    if (data.fingerprint.length > 100) {
-      return { ok: false as const, reason: 'That is not a key.' }
-    }
-    return grantSantree(await context.ctx(), { ...data, by: context.actor })
-  })
+  .handler(async (): Promise<SantreeGrant> => servedByController('nodes.grant_santree'))
 
 /**
  * What an Apply would do about the machines: the fields the bar shows
  * ("gaming-pc offers lemonade"), or none when site/nodes.json already
  * holds what the table would render.
  */
-export const fetchNodesChangeFn = readFn.handler(async (): Promise<string[]> => {
-  const { nodesChange } = await import('../host/apply-flow')
-  const c = await nodesChange()
-  return c.changed ? c.fields : []
-})
+export const fetchNodesChangeFn = readFn.handler(
+  async (): Promise<string[]> => controllerOwned('nodes.nodes_change'),
+)
 
 /* ── the session host ─────────────────────────────────────────────────── */
 
 /** The session host's line, afresh: what the restart's confirm counts. Null on a box without one. */
-export const fetchSessionHostFn = readFn.handler(async ({ context }) => {
-  const { readSessionHost } = await import('../host/session-host')
-  return readSessionHost(await context.ctx())
-})
+export const fetchSessionHostFn = readFn.handler(
+  async (): Promise<Awaited<ReturnType<typeof import('../host/session-host').readSessionHost>>> =>
+    servedByController('nodes.session_host'),
+)
 
-/**
- * Restart the session host (the root helper's `session-host-restart`), which
- * is how a new build takes over. Every live terminal ends; the page names how
- * many before the click. Answers once the unit has finished.
- */
-export const restartSessionHostFn = adminFn.handler(async ({ context }) => {
-  const { restartSessionHost } = await import('../host/session-host')
-  return restartSessionHost(await context.ctx(), { actor: context.actor })
-})
+/** Restart the session host: every live terminal ends; the page names how many first. */
+export const restartSessionHostFn = adminFn.handler(
+  async (): Promise<
+    Awaited<ReturnType<typeof import('../host/session-host').restartSessionHost>>
+  > => servedByController('nodes.restart_session_host'),
+)
 
 /* ── the gateway: providers' models and the sync ──────────────────────── */
 
@@ -217,67 +145,34 @@ const nodeProvider = asValidator(
   ),
 )
 
-/**
- * What a node's provider serves, as its agent last reported it, with each
- * model as the operator's policy leaves it. For the models table on
- * Settings › Machines. Read-only; a node the box does not know answers an
- * empty list.
- */
-export const fetchProviderModelsFn = readFn
-  .validator(nodeProvider)
-  .handler(async ({ data, context }) => {
-    const { fleetProviders } = await import('../host/providers/fleet')
-    const { nodeReading } = await import('../host/providers/read')
-    const { resolveModel } = await import('../lib/providers/policy')
-    const { nodeById } = await import('../lib/repo/nodes')
-    const ctx = await context.ctx()
-    const node = await nodeById(data.id)
-    const provider = (await fleetProviders(ctx)).find(
-      (p) => p.machine === data.id && p.kind === data.kind,
-    )
-    if (provider === undefined || node === undefined) {
-      return { reachable: false, error: 'no provider on this machine', version: null, models: [] }
-    }
-    const reading = nodeReading(
-      provider.kind,
-      provider.base,
-      await ctx.controller
-        .call('nodes.providers', { id: data.id })
-        .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))),
-    )
-    const policies = node.policy?.providers?.[data.kind]?.models
-    return {
-      reachable: reading.reachable,
-      error: reading.error,
-      version: reading.health.version,
-      models: reading.models.map((m) => ({
-        ...m,
-        loaded: reading.health.loaded.some((l) => l.id === m.id),
-        ...resolveModel(policies, m),
-        defaultAlias: resolveModel(undefined, m).alias,
-      })),
-    }
-  })
+/** What a node's provider serves, with each model as the operator's policy leaves it. */
+export const fetchProviderModelsFn = readFn.validator(nodeProvider).handler(
+  async (): Promise<{
+    reachable: boolean
+    error: string | null
+    version: string | null
+    models: (ProviderModel & ResolvedModel & { loaded: boolean; defaultAlias: string })[]
+  }> => servedByController('nodes.provider_models'),
+)
 
 /** The last gateway sync's summary, for the line under the models table. */
-export const fetchGatewaySyncFn = readFn.handler(async ({ context }) => {
-  const { readLastGatewaySync } = await import('../host/gateway-sync')
-  return readLastGatewaySync(await context.ctx())
-})
+export const fetchGatewaySyncFn = readFn.handler(
+  async (): Promise<
+    Awaited<ReturnType<typeof import('../host/gateway-sync').readLastGatewaySync>>
+  > => servedByController('nodes.gateway_sync'),
+)
 
 /** "Sync now": one reconcile, awaited, its summary returned. */
-export const runGatewaySyncFn = adminFn.handler(async ({ context }) => {
-  const { syncGateway } = await import('../host/gateway-sync')
-  return syncGateway(await context.ctx())
-})
+export const runGatewaySyncFn = adminFn.handler(
+  async (): Promise<Awaited<ReturnType<typeof import('../host/gateway-sync').syncGateway>>> =>
+    servedByController('nodes.run_gateway_sync'),
+)
 
 /** This box's own provider policy (subgen): offered or not, and its alias. */
-export const fetchBoxProvidersFn = readFn.handler(async ({ context }) => {
-  const { BOX_PROVIDERS_KEY, isBoxProviderPolicy } = await import('../lib/providers/policy')
-  const ctx = await context.ctx()
-  const policy = (await ctx.store.read(BOX_PROVIDERS_KEY, isBoxProviderPolicy)) ?? {}
-  return { present: ctx.modules.enabled('tv'), policy }
-})
+export const fetchBoxProvidersFn = readFn.handler(
+  async (): Promise<{ present: boolean; policy: BoxProviderPolicy }> =>
+    servedByController('nodes.box_providers'),
+)
 
 const boxProviders = (data: unknown): { subgen: { offer: boolean; alias: string } } => {
   if (typeof data !== 'object' || data === null) throw new Error('expected a policy')
@@ -293,16 +188,4 @@ const boxProviders = (data: unknown): { subgen: { offer: boolean; alias: string 
 
 export const saveBoxProvidersFn = adminFn
   .validator(boxProviders)
-  .handler(async ({ data, context }) => {
-    const { BOX_PROVIDERS_KEY } = await import('../lib/providers/policy')
-    const { requestGatewaySync } = await import('../host/gateway-sync')
-    const ctx = await context.ctx()
-    await ctx.store.write(BOX_PROVIDERS_KEY, {
-      subgen: {
-        offer: data.subgen.offer,
-        models: data.subgen.alias === '' ? {} : { whisper: { alias: data.subgen.alias } },
-      },
-    })
-    requestGatewaySync()
-    return { ok: true }
-  })
+  .handler(async (): Promise<{ ok: boolean }> => servedByController('nodes.save_box_providers'))

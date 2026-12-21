@@ -6,7 +6,7 @@ import type {
   RotationInfo,
   StatusDocument,
 } from '../../host/controller/generated'
-import { type DesiredSync, lastDesiredSync } from '../../host/controller/nodes'
+import type { DesiredSync } from '../../host/controller/nodes'
 import { lanDomain } from '../../host/providers/fleet'
 import { readSessionHost, type SessionHostLine } from '../../host/session-host'
 import { wgEasy } from '../../host/wg-easy'
@@ -156,7 +156,8 @@ export async function loadMachines(ctx: Ctx): Promise<MachinesData> {
   return {
     lanDomain: domain.domain,
     controller: view,
-    sync: lastDesiredSync(),
+    // The controller sends the set and reports its last one (machine.list is rust, 6.3.6).
+    sync: null,
     sessionHost,
     machines,
     listError: seen.error,

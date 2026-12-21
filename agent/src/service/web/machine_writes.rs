@@ -8,14 +8,13 @@
 //! machine's tunnel from Postgres (`node_tunnels`, the app's until 6.4.3)
 //! and the session host from the controller's own API. The plan runs in
 //! decisions/exec.rs. Its effects: the controller's own API for a forwarded
-//! verb and a pending key; everything else is handed back to Node
-//! (`/api/controller/machine-step`, host/machine-steps.ts), after the
-//! registry's journal reached the `nodes` copy, since those steps read it;
-//! with replication stopped (6.3.5) they read the registry through
-//! `machines.rows` instead, and nothing is flushed.
+//! verb and a pending key; the desired set, the DHCP lines, the runner
+//! release, the session host and the `providers.box` setting in
+//! service/machines_owner/tail.rs (6.3.6: the app's step door is gone).
 //!
 //! While the family is Node's, or paused in a handoff, every one of these
 //! fails as the empty 500, as a request to an operation nobody serves.
+use super::super::machines_owner::tail;
 use super::operations::{output, Context, OpError, Reply};
 use crate::api::wire::ApiRequest;
 use crate::controller::api::Api;
@@ -31,9 +30,8 @@ use daedalus_store::{
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
+
 use std::sync::Arc;
-use std::time::Duration;
 
 /// What Node's grant said of this request: who asked, and its id.
 #[derive(Clone, Debug)]
@@ -81,12 +79,6 @@ fn uri_decoded(text: &str) -> Option<String> {
     }
     String::from_utf8(out).ok()
 }
-
-/// How long Node may take over one handed-back step (the gateway sync and
-/// the session host's restart are the long ones).
-const STEP_WAIT: Duration = Duration::from_secs(120);
-const STEP_MAX: usize = 1 << 20;
-const STEP_PATH: &str = "/api/controller/machine-step";
 
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
 
@@ -339,7 +331,6 @@ fn run_provider(
     };
     let mut live = Live {
         api,
-        sql: mirror::Psql::from_env().context("no psql for the machines")?,
         store: file.into(),
         actor: actor.to_owned(),
     };
@@ -495,7 +486,6 @@ fn run_verb(
     };
     let mut live = Live {
         api,
-        sql: mirror::Psql::from_env().context("no psql for the machines")?,
         store: file.into(),
         actor: actor.to_owned(),
     };
@@ -571,7 +561,6 @@ fn run_decision(
     };
     let mut live = Live {
         api,
-        sql,
         store: file.into(),
         actor: actor.to_owned(),
     };
@@ -756,72 +745,34 @@ fn view_of(store: &Store, op: &Decoded, sql: &mut dyn mirror::Sql, api: &Api) ->
 /// The effects, live.
 struct Live {
     api: Arc<Api>,
-    sql: mirror::Psql,
     store: std::path::PathBuf,
     actor: String,
 }
 
-impl Live {
-    /// The journal into `nodes` before Node reads it; nothing once
-    /// replication stopped (6.3.5), when Node reads the registry itself.
-    fn flush(&mut self) -> Result<()> {
-        if !mirror::passive() {
-            return Ok(());
-        }
-        let mut store = Store::open(&self.store)?;
-        while mirror::push(&mut store, &mut self.sql, 256)? > 0 {}
-        Ok(())
-    }
-    /// One step handed back to Node, after the flush; its answer.
-    fn hand(&mut self, step: Value) -> Result<Value> {
-        self.flush()?;
-        post(&step)
-    }
-    /// A step whose failure Node logs and goes past.
-    fn hand_quietly(&mut self, step: Value) {
-        let name = step["step"].clone();
-        if let Err(error) = self.hand(step) {
-            tracing::warn!(step = %name, error = %format!("{error:#}"), "machine step not done");
-        }
+/// A machine that logged out by itself (`nodes.left`): forgotten as the
+/// Forget decision forgets one, as the machine (machines_owner/tail.rs).
+pub(in crate::service) fn forget_as_machine(id: &str) -> Result<Value> {
+    use rand_core::{OsRng, RngCore};
+    let api = super::machines::api().context("no controller API yet")?;
+    let mut key = [0u8; 16];
+    OsRng.fill_bytes(&mut key);
+    let grant = Grant::own(Some(format!("node:{id}")), &hex::encode(key));
+    match run_decision(
+        "nodes.forget_node",
+        json!({ "id": id }),
+        &grant,
+        &grant.request,
+        api,
+    )? {
+        Ok(answer) => Ok(answer),
+        Err(()) => bail!("the forget was refused"),
     }
 }
 
-/// Refresh the complete desired set from the acknowledged passive copy.
-#[cfg(target_os = "linux")]
-pub(in crate::service) fn refresh_desired() -> Result<()> {
-    post(&json!({"step":"sync-now"})).map(drop)
-}
-
-/// One body to Node's step door; its `value`.
-pub(in crate::service::web) fn post(step: &Value) -> Result<Value> {
-    let body = serde_json::to_vec(step)?;
-    let socket = std::env::var_os("DAEDALUS_WEB_LEGACY").context("no app socket")?;
-    let mut s = std::os::unix::net::UnixStream::connect(&socket)?;
-    ensure!(
-        crate::os::peer_uid(&s).is_some() && crate::os::peer_uid(&s) == crate::os::own_uid(),
-        "the app's socket is not served by this agent's user"
-    );
-    s.set_read_timeout(Some(STEP_WAIT))?;
-    s.set_write_timeout(Some(STEP_WAIT))?;
-    s.write_all(
-        format!(
-            "POST {STEP_PATH} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
-            body.len()
-        )
-        .as_bytes(),
-    )?;
-    s.write_all(&body)?;
-    let mut raw = Vec::new();
-    s.take(STEP_MAX as u64 + 1).read_to_end(&mut raw)?;
-    ensure!(raw.len() <= STEP_MAX, "the app's answer is too large");
-    let body = ok_body(&raw).context("the app refused the step")?;
-    let answer: Value = serde_json::from_slice(body)?;
-    Ok(answer.get("value").cloned().unwrap_or(Value::Null))
-}
-
-/// The evidence for a lost answer, live: the session host from the
-/// controller's own API, the rest from Node's tables through its step
-/// door's `inspect`, which reads and never runs the step.
+/// The evidence for a lost answer, live, read and never run again: the
+/// session host from the controller's own API, the gateway from its last
+/// run, a tunnel and the setting through the machines role
+/// (machine-steps.ts `inspectHandedStep`, gone with the app's door).
 struct Evidence {
     api: Option<Arc<Api>>,
 }
@@ -844,7 +795,25 @@ impl exec::Inspect for Evidence {
                 .filter(|s| s.at >= ms)
                 .map(|s| s.error.is_none()));
         }
-        Ok(post(&json!({"inspect": body, "since": ms}))?.as_bool())
+        match body["step"].as_str() {
+            Some("release-tunnel") => {
+                let id = body["id"].as_str().context("a tunnel's machine")?;
+                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
+                Ok(Some(!mirror::has_tunnel(&mut sql, id)?))
+            }
+            Some("write-setting") => {
+                let key = body["key"].as_str().context("a setting's key")?;
+                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
+                Ok(Some(super::super::machines_owner::tail::setting_holds(
+                    &mut sql,
+                    key,
+                    &body["value"],
+                )?))
+            }
+            // A token is read where enrollment is held (the witness's, which
+            // never marks one); a taught name was never readable here.
+            _ => Ok(None),
+        }
     }
 }
 
@@ -878,30 +847,6 @@ pub(in crate::service) fn reconcile_now(store: &std::path::Path) -> Result<usize
     exec::reconcile(&mut store, owner.fence(), &mut evidence)
 }
 
-/// The body of an HTTP/1.x 200 that is not chunked and is as long as it says.
-fn ok_body(raw: &[u8]) -> Option<&[u8]> {
-    let end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(&raw[..end]).ok()?;
-    let body = &raw[end + 4..];
-    let mut lines = head.split("\r\n");
-    let mut words = lines.next()?.split(' ');
-    if !words.next()?.starts_with("HTTP/1.") || words.next()? != "200" {
-        return None;
-    }
-    for line in lines {
-        let (name, value) = line.split_once(':')?;
-        if name.eq_ignore_ascii_case("transfer-encoding") {
-            return None;
-        }
-        if name.eq_ignore_ascii_case("content-length")
-            && value.trim().parse::<usize>().ok()? != body.len()
-        {
-            return None;
-        }
-    }
-    Some(body)
-}
-
 impl Effects for Live {
     fn pending(&mut self, id: &str) -> Result<Option<Image>> {
         let d = self
@@ -915,17 +860,26 @@ impl Effects for Live {
         pending_image(&d).map(Some)
     }
     fn sync_desired(&mut self) -> Result<()> {
-        self.hand(json!({"step": "sync-now"})).map(drop)
+        tail::sync_desired(&self.api, true).map(drop)
     }
     fn after_decision(&mut self) {
-        self.hand_quietly(json!({"step": "after-decision"}));
+        tail::after_decision(&self.api);
     }
     fn request_gateway_sync(&mut self) {
         // Rust runs the sync while it owns the machines (6.3.4).
         exec::gateway::request();
     }
     fn refresh_runner_pins(&mut self) {
-        self.hand_quietly(json!({"step": "refresh-runner-pins"}));
+        match tail::refresh_runner_pins(&self.api) {
+            Ok((_, failed)) => {
+                for (id, reason) in failed {
+                    tracing::warn!(node = %id, %reason, "runners: the release not resolved");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(error = %format!("{error:#}"), "runners: the release not refreshed");
+            }
+        }
     }
     fn forward(&mut self, method: &str, params: &Value) -> Result<Value> {
         let mut o = serde_json::Map::new();
@@ -949,16 +903,13 @@ impl Effects for Live {
                 let summary = exec::gateway::sync_now().context("the gateway sync did not run")?;
                 Ok(serde_json::to_value(summary)?)
             }
-            Step::RestartSessionHost => {
-                let body = exec::in_flight(step, &self.actor).context("a step Node answers")?;
-                self.hand(body)
-            }
+            Step::RestartSessionHost => Ok(tail::restart_session_host(&self.api, &self.actor)),
             other => bail!("{other:?} has no answer"),
         }
     }
     fn delegate(&mut self, step: &Step) -> Result<()> {
-        // The game tables are Rust's while it owns the machines: a taught
-        // name goes into the copy, and on to Postgres with the journal.
+        // The game tables are Rust's (6.3.6: the app's are gone): a
+        // taught name goes into its store.
         if let Step::TeachAoeName { kind, id, name } = step {
             let mut store = Store::open(&self.store)?;
             let owner = store.machines_owner()?.context("no machines owner")?;
@@ -969,22 +920,32 @@ impl Effects for Live {
             let fence = owner.fence();
             return super::games::teach(&mut store, fence, kind, *id, name);
         }
-        let body = match step {
-            Step::DropToken { .. }
-            | Step::ReleaseTunnel { .. }
-            | Step::WriteSetting { .. }
-            | Step::TeachAoeName { .. } => {
-                exec::in_flight(step, &self.actor).context("a step Node does")?
-            }
-            other => bail!("{other:?} is not Node's"),
-        };
-        // `dropNodeToken` and `releaseTunnel` log and go on; the others throw.
         match step {
-            Step::DropToken { .. } | Step::ReleaseTunnel { .. } => {
-                self.hand_quietly(body);
+            // Skipped where the controller holds enrollment (exec.rs): its
+            // cleanup worker drops the token and releases the tunnel. A host
+            // whose enrollment is still the app's legacy one has no writer
+            // for them any more: a machine that left still holding either is
+            // a fault, recorded for the census (`machines-cleanup`), and the
+            // decision's registry part stands.
+            Step::DropToken { id } | Step::ReleaseTunnel { id } => {
+                let what = if matches!(step, Step::DropToken { .. }) {
+                    "token"
+                } else {
+                    "tunnel"
+                };
+                tail::owe_cleanup(&tail::cleanup_owed_file(&self.store), id, what)?;
+                tracing::error!(
+                    node = %id,
+                    step = ?step,
+                    "not done: this host's enrollment is not the controller's; owed (census machines-cleanup)"
+                );
                 Ok(())
             }
-            _ => self.hand(body).map(drop),
+            Step::WriteSetting { key, value } => {
+                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
+                tail::write_setting(&mut sql, key, value)
+            }
+            other => bail!("{other:?} is not a step to delegate"),
         }
     }
 }
@@ -1110,15 +1071,6 @@ mod tests {
         let mut silent = d;
         silent["hello"]["hostname"] = json!("");
         assert!(pending_image(&silent).is_err());
-    }
-
-    #[test]
-    fn only_a_200_of_its_stated_length_is_an_answer() {
-        let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n{\"value\":null}";
-        assert_eq!(ok_body(ok), Some(&b"{\"value\":null}"[..]));
-        assert!(ok_body(b"HTTP/1.1 400 Bad\r\n\r\n").is_none());
-        assert!(ok_body(b"HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\n{}").is_none());
-        assert!(ok_body(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").is_none());
     }
 
     #[test]

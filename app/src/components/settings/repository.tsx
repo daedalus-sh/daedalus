@@ -15,7 +15,8 @@ import { SiteSection } from './site-dir'
 // `site/` is data, not code: what this box is, as JSON, and the document nix
 // defines the site constants from (nix/platform/site.nix). So the interesting
 // row is not the commit; it is whether each file is what this box would write
-// now (core/site siteState compares it with the desired document).
+// now (the controller's `site.site_state` compares it with the desired
+// document).
 //
 // Source control is the operator's. What the host cannot delegate is staging:
 // a flake sees only tracked files, so a file written here and never added

@@ -105,14 +105,6 @@ function parse<S extends z.ZodType>(schema: S, value: unknown, what: string): z.
   throw new ApiFail('bad_request', `${what}: ${issue === undefined ? 'invalid' : first(issue)}`)
 }
 
-/** A flow's outcome as an answer: its value, or its own sentence as a refusal. */
-function started<O extends { ok: true } | { ok: false; code?: string; reason: string }>(
-  outcome: O,
-): Extract<O, { ok: true }> {
-  if (outcome.ok) return outcome as Extract<O, { ok: true }>
-  throw new ApiFail(outcome.code === 'unavailable' ? 'unavailable' : 'refused', outcome.reason)
-}
-
 /**
  * A write the controller serves (`rust` in site/dispatch.json, Daedalus 1.0
  * wave 6.7.7): the app authorizes it and keeps its schema, and a host that
@@ -314,16 +306,16 @@ export const ROUTES: readonly Route[] = [
     (await import('../../pending-apply')).pendingApply(ctx),
   ),
 
+  // The controller plans, approves and starts it (Daedalus 1.0, 6.5.6).
   route('POST', '/apply', {}, async ({ ctx, actor }) => {
-    const { runApply } = await import('../../apply-flow')
-    const o = started(await runApply(ctx, actor))
-    return { id: o.id, changed: o.changed }
+    const r = await ctx.controller.call('apply.run', { actor }, { waitMs: 150_000 })
+    if (r.outcome === 'started' && r.id !== null) return { id: r.id, changed: r.changed }
+    return fail(r.outcome === 'unavailable' ? 'unavailable' : 'refused', r.reason || 'no run id')
   }),
 
   route('POST', '/apply/discard', {}, async ({ ctx, actor }) => {
-    const { discardChanges } = await import('../../apply-flow')
-    const o = await discardChanges(ctx, actor)
-    return o.ok ? o.value : fail('refused', o.reason)
+    const { reason, ...discarded } = await ctx.controller.call('apply.discard', { actor })
+    return reason === null ? discarded : fail('refused', reason)
   }),
 
   /* ── machines ── */

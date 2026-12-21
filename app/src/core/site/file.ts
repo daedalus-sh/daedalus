@@ -70,7 +70,7 @@ export type SiteDocument = {
   }
   mail: { sender: string; alertTo: string }
   /** Identifiers, not credentials — the ids in every dash.cloudflare.com URL.
-      The API token is sealed in the vault (core/settings/cloudflare-token.ts). */
+      The API token is sealed in the vault by the controller (6.5.6). */
   cloudflare: { accountId: string; zoneId: string; tunnelId: string }
   /** Absent means no App, the same as `app: null`. No settings tab edits
       `app`: it is carried from the committed document, and only the

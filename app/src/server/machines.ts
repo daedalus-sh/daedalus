@@ -1,14 +1,16 @@
+import { servedByController } from '../host/controller-served'
 import { asValidator, obj, withMessage } from '../lib/contract/decode'
 import { accessoryIdField, flagField, nodeIdField } from '../lib/contract/fields'
 import { readFn } from './fn'
 
-// The machine picker's list and a node's System page. Read-only.
+// The machine picker's list and a node's System page. Read-only, and served
+// by the controller since wave 6.3.6 (./controller-served.ts).
 
 /** Every approved node: what the pickers on System and Claude offer beside this box. */
-export const fetchMachineNodesFn = readFn.handler(async ({ context }) => {
-  const { listNodes } = await import('../lib/repo/nodes')
-  return (await listNodes(await context.ctx())).filter((n) => n.state === 'approved')
-})
+export const fetchMachineNodesFn = readFn.handler(
+  async (): Promise<import('../lib/repo/nodes').NodeRow[]> =>
+    servedByController('machines.machine_nodes'),
+)
 
 export const fetchNodeSystemFn = readFn
   .validator(
@@ -25,30 +27,27 @@ export const fetchNodeSystemFn = readFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { loadNodeSystem } = await import('../lib/dashboard/node-system')
-    return loadNodeSystem(await context.ctx(), data.id, {
-      board: data.board,
-      browsers: data.browsers,
-      macos: data.macos,
-      ios: data.ios,
-    })
-  })
+  .handler(
+    async (): Promise<
+      Awaited<ReturnType<typeof import('../lib/dashboard/node-system').loadNodeSystem>>
+    > => servedByController('machine.report'),
+  )
 
-/** A phone's watch as the System page draws it (lib/dashboard/accessory-system.ts). */
+/** A phone's watch as the System page draws it. */
 export const fetchAccessorySystemFn = readFn
   .validator(
     asValidator(
       withMessage(obj({ id: accessoryIdField, releases: flagField }), 'expected a watch id'),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { loadAccessorySystem } = await import('../lib/dashboard/accessory-system')
-    return loadAccessorySystem(await context.ctx(), data.id, { releases: data.releases })
-  })
+  .handler(
+    async (): Promise<
+      Awaited<ReturnType<typeof import('../lib/dashboard/accessory-system').loadAccessorySystem>>
+    > => servedByController('machines.accessory_system'),
+  )
 
 /** The strip above the box's own System tabs: its release, kernel and board. */
-export const fetchBoxHeadFn = readFn.handler(async () => {
-  const { loadBoxHead } = await import('../lib/dashboard/box-head')
-  return loadBoxHead()
-})
+export const fetchBoxHeadFn = readFn.handler(
+  async (): Promise<Awaited<ReturnType<typeof import('../lib/dashboard/box-head').loadBoxHead>>> =>
+    servedByController('machines.box_head'),
+)

@@ -2,7 +2,7 @@
 // is typed and the server runs again. What happens to it once it passes is
 // the vault's (lib/vault.ts, core/vault.ts).
 //
-// Client-safe: no node imports. The server half is core/settings/vercel-token.ts.
+// Client-safe: no node imports. The server half is the controller's (agent service/web/site/tokens.rs).
 
 import type { VaultFile } from './vault'
 

@@ -1,4 +1,3 @@
-import type { TokenReplaceOutcome } from '../core/settings/cloudflare-token'
 import type {
   BoxSettings,
   GithubAppApply,
@@ -8,14 +7,13 @@ import type {
   IntegrationStatus,
   ZoneList,
 } from '../core/settings/types'
-import type { VercelTokenOutcome } from '../core/settings/vercel-token'
 import type { TrustOutcome } from '../lib/apps/replies'
 import { asValidator, bool, int, is, obj, optional, str, withMessage } from '../lib/contract/decode'
 import { strMax } from '../lib/contract/fields'
 import { controllerOwned } from '../lib/controller-owned'
 import { isMcpScope, type McpTokenRow } from '../lib/mcp'
 import type { Result } from '../lib/result'
-import { DEFAULT_THEME, isThemeChoice, presetById, type ThemeChoice } from '../lib/theme'
+import { isThemeChoice, presetById, type ThemeChoice } from '../lib/theme'
 import { adminFn, readFn } from './fn'
 
 // Server functions behind Settings: the read-only facts (core/settings), the
@@ -24,17 +22,21 @@ import { adminFn, readFn } from './fn'
 // admins switch. Values in the preference store never reach the site repo and
 // never trigger a rebuild — see the `settings` table comment in
 // host/schema.ts for where that line is drawn.
+//
+// The controller serves the box's facts, the integration checks, the zones,
+// the two token replacements, the timezones and the theme since 6.5.6
+// (agent/src/service/web/site.rs, deploy/site_state/): those keep their
+// validators and their answers' shapes for the browser's calls.
 
-export const fetchBoxSettings = readFn.handler(async ({ context }): Promise<BoxSettings> => {
-  const { readBoxSettings } = await import('../core/settings')
-  return readBoxSettings(await context.ctx())
-})
+type TokenReplaceOutcome = Result<{ id: string; zones: string[] }>
+type VercelTokenOutcome = Result<{ id: string; user: string }>
+
+export const fetchBoxSettings = readFn.handler(
+  async (): Promise<BoxSettings> => controllerOwned('settings.box_settings'),
+)
 
 export const fetchIntegrationStatus = readFn.handler(
-  async ({ context }): Promise<IntegrationStatus> => {
-    const { integrationStatus } = await import('../core/settings/integrations')
-    return integrationStatus(await context.ctx())
-  },
+  async (): Promise<IntegrationStatus> => controllerOwned('settings.integration_status'),
 )
 
 /**
@@ -42,23 +44,20 @@ export const fetchIntegrationStatus = readFn.handler(
  * the domain picker. It asks Cloudflare, so the tab renders its facts first
  * and this streams in behind them.
  */
-export const fetchZones = readFn.handler(async ({ context }): Promise<ZoneList> => {
-  const { listZones } = await import('../core/settings/zones')
-  return listZones(await context.ctx())
-})
+export const fetchZones = readFn.handler(
+  async (): Promise<ZoneList> => controllerOwned('settings.zones'),
+)
 
 /**
  * Settings › Integrations › Cloudflare › Replace token. The token is checked
- * against Cloudflare, encrypted in this container and handed to Apply as
- * ciphertext (core/settings/cloudflare-token.ts); it is never stored, logged
- * or sent back.
+ * against Cloudflare by the controller's reader and handed to Apply as
+ * ciphertext; it is never stored, logged or sent back.
  */
 export const replaceCloudflareTokenFn = adminFn
   .validator(asValidator(withMessage(obj({ token: str }), 'expected a token')))
-  .handler(async ({ data, context }): Promise<TokenReplaceOutcome> => {
-    const { replaceCloudflareToken } = await import('../core/settings/cloudflare-token')
-    return replaceCloudflareToken(await context.ctx(), context.actor, data.token)
-  })
+  .handler(
+    async (): Promise<TokenReplaceOutcome> => controllerOwned('settings.replace_cloudflare_token'),
+  )
 
 /**
  * Settings › Integrations › GitHub › installations: trust the account behind
@@ -79,15 +78,14 @@ export const untrustAccountFn = adminFn
 
 /**
  * Settings › Integrations › Vercel: the token the off-box list reads Vercel
- * with, checked then sealed for site/vault/ (core/settings/vercel-token.ts);
- * never stored, logged or sent back.
+ * with, checked then sealed for site/vault/ by the controller; never
+ * stored, logged or sent back.
  */
 export const replaceVercelTokenFn = adminFn
   .validator(asValidator(withMessage(obj({ token: str }), 'expected a token')))
-  .handler(async ({ data, context }): Promise<VercelTokenOutcome> => {
-    const { replaceVercelToken } = await import('../core/settings/vercel-token')
-    return replaceVercelToken(await context.ctx(), context.actor, data.token)
-  })
+  .handler(
+    async (): Promise<VercelTokenOutcome> => controllerOwned('settings.replace_vercel_token'),
+  )
 
 /**
  * Settings › Integrations › GitHub App (core/settings/github-app.ts). The
@@ -147,23 +145,13 @@ export const githubInstallLandedFn = adminFn.handler(
 )
 
 /** The zone names this system's tzdata carries: the timezone picker's list. */
-export const fetchTimezones = readFn.handler(async (): Promise<string[]> => {
-  const { readTimezones } = await import('../core/settings/timezones')
-  return readTimezones()
-})
+export const fetchTimezones = readFn.handler(
+  async (): Promise<string[]> => controllerOwned('settings.timezones'),
+)
 
-export const fetchTheme = readFn.handler(async ({ context }): Promise<ThemeChoice> => {
-  const { SETTING_KEYS } = await import('../lib/repo/settings')
-  // A control plane that will not render because its theme row is
-  // unreadable is worse than one rendering in the default palette.
-  try {
-    return (
-      (await (await context.ctx()).store.read(SETTING_KEYS.theme, isThemeChoice)) ?? DEFAULT_THEME
-    )
-  } catch {
-    return DEFAULT_THEME
-  }
-})
+export const fetchTheme = readFn.handler(
+  async (): Promise<ThemeChoice> => controllerOwned('settings.theme'),
+)
 
 // Kept as a plain check rather than a decoder: it is two refusals in order,
 // the second (an unknown preset) a lookup no field decoder expresses.
@@ -176,11 +164,7 @@ export const saveTheme = adminFn
     if (presetById(data.presetId).id !== data.presetId) throw new Error('unknown preset')
     return { presetId: data.presetId, scheme: data.scheme }
   })
-  .handler(async ({ data, context }) => {
-    const { SETTING_KEYS } = await import('../lib/repo/settings')
-    await (await context.ctx()).store.write(SETTING_KEYS.theme, data)
-    return data
-  })
+  .handler(async (): Promise<ThemeChoice> => controllerOwned('settings.save_theme'))
 
 // ── Settings › Developer › MCP tokens ──────────────────────────────────────
 //

@@ -76,6 +76,24 @@ impl Reader {
         tx.commit()?;
         Ok(Some((at, out)))
     }
+
+    /// `each` over the registry's rows (ownership/machines.rs), in one read
+    /// and no particular order: the machines as the controller holds them,
+    /// the only copy since 6.3.6. Each is the image Postgres's `nodes` row
+    /// had (`to_jsonb`, column names). A registry never handed over is an
+    /// error, never an empty list.
+    pub fn machines(&mut self, mut each: impl FnMut(&str) -> Result<()>) -> Result<()> {
+        let tx = self.0.transaction()?;
+        {
+            let mut query = tx.prepare("SELECT image FROM machines")?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                each(row.get_ref(0)?.as_str()?)?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 impl View<'_> {

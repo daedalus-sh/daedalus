@@ -106,6 +106,8 @@ api_methods! {
     "site.draft.write" => SiteDraftWrite(SiteDraftWrite): SiteDraftWritten,
     /// One step of moving the draft between the app's setting and the store.
     "site.draft.handoff" => SiteDraftHandoff(SiteDraftHandoff): SiteDraftHandedOff,
+    /// The stored theme, for the app's sign-in page (wave 6.5.6).
+    "preferences.theme" => PreferencesTheme: ThemePreference,
     /// What the next Apply would carry, as the controller plans it (wave 6.5.4).
     "apply.preview" => ApplyPreview: ApplyPreviewed,
     /// The desired site document: the committed one with the draft laid over it.
@@ -1181,6 +1183,25 @@ pub struct ModuleCalled {
     pub value: serde_json::Value,
 }
 
+/// `preferences.theme`: the operator's theme as the controller's store holds
+/// it (wave 6.5.6), for the app's sign-in page, which only the app serves.
+/// Not sensitive, so the app asks for it before anyone has signed in. None
+/// when none is stored.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ThemePreference {
+    pub theme: Option<ThemeChoice>,
+}
+
+/// A theme as Settings › Appearance saves it (app lib/theme.ts `ThemeChoice`).
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeChoice {
+    pub preset_id: String,
+    pub scheme: String,
+}
+
 /// Who owns the site draft (store crate `draft`): the app's setting
 /// (`legacy`), the controller's store, or one of the two pauses between.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -2144,6 +2165,15 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 }],
                 detail: "committed".into(),
                 run: Some("00112233445566ff".into()),
+            }),
+        ),
+        (
+            "preferences.theme",
+            v(&ThemePreference {
+                theme: Some(ThemeChoice {
+                    preset_id: "moss".into(),
+                    scheme: "light".into(),
+                }),
             }),
         ),
         (

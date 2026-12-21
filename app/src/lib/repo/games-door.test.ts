@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Wave 6.3.5, continued: once the controller owns the machines, the game
-// tables' reads ask its `machines.rows` (host/machines-rows.ts) and answer
-// as their SQL did, so the Gaming tab's first paint keeps its shape after
-// replication stops. The controller here answers from a list of images per
+// The game tables' reads ask the controller's `machines.rows`
+// (host/machines-rows.ts) and answer as their SQL did, so the Gaming tab's
+// first paint keeps its shape (wave 6.3.5; the app's tables are gone since
+// 6.3.6). The controller here answers from a list of images per
 // table, applying `only`, `omit` and `sizeOnly` as
 // agent/store/src/history/own.rs `game_rows` does.
 
@@ -12,7 +12,6 @@ const h = vi.hoisted(() => ({
   asks: [] as Record<string, unknown>[],
 }))
 
-vi.mock('../../host/machines-door', () => ({ machinesAtController: () => true }))
 vi.mock('../../host/db', () => ({ db: {} }))
 vi.mock('../../core/ctx', () => ({
   makeCtx: async () => ({

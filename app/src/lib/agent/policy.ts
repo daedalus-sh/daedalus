@@ -87,7 +87,7 @@ export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
         },
       },
       // Said only when on: the switch, how many at once, and the release the
-      // box resolved for this machine (host/runners/release.ts). Without a
+      // box resolved for this machine (machines_owner/tail.rs). Without a
       // pin the machine says it holds no release and starts nothing.
       ...(e.runners
         ? {

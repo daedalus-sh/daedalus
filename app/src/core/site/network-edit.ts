@@ -17,7 +17,7 @@ import {
 // The Network screen's writer (wave 6.6.5): an edit to site/network.json goes
 // into the site draft (./draft-store.ts) beside the site document's fields,
 // and reaches the file with the next Apply, through the same preview, commit
-// and rebuild as every other site edit (host/apply-flow.ts). Nothing here
+// and rebuild as every other site edit (the controller's `apply.run`). Nothing here
 // writes the file.
 //
 // An edit is checked against what the box was built with, the `connectivity`
@@ -288,19 +288,4 @@ export async function saveNetworkEdit(ctx: Ctx, edit: NetworkEdit): Promise<Netw
     }
   }
   throw new Error('the site draft kept changing while this edit was saved; try again')
-}
-
-/** What the Apply reads of the network: the file, the draft's member and the plan. */
-export async function networkApply(ctx: Pick<Ctx, 'controller' | 'store'>): Promise<{
-  file: Committed
-  member: unknown
-  planned: ReturnType<typeof plan>
-}> {
-  const { draftStore } = await import('./draft-store')
-  const [{ value }, file] = await Promise.all([
-    (await draftStore(ctx)).read(),
-    readCommittedNetwork(),
-  ])
-  const member = memberOf(value)
-  return { file, member, planned: plan(file, member) }
 }

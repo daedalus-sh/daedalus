@@ -1,33 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { machinesAtController, observedColumns, standingColumns, standingOf } from './machines-door'
+import { describe, expect, it } from 'vitest'
+import { standingColumns, standingOf } from './machines-door'
 
 describe('machines door', () => {
-  afterEach(() => {
-    delete process.env.DAEDALUS_MACHINES_OWNER
-  })
-
-  it('is the controller only at rust', () => {
-    expect(machinesAtController()).toBe(false)
-    process.env.DAEDALUS_MACHINES_OWNER = 'node'
-    expect(machinesAtController()).toBe(false)
-    process.env.DAEDALUS_MACHINES_OWNER = 'rust'
-    expect(machinesAtController()).toBe(true)
-  })
-
-  it('sends a sighting by the row column names', () => {
-    expect(
-      observedColumns({
-        agentVersion: '2',
-        lanIp: '192.168.0.9',
-        lastSeenAt: new Date('2026-12-18T09:30:00.123Z'),
-      }),
-    ).toEqual({
-      agent_version: '2',
-      lan_ip: '192.168.0.9',
-      last_seen_at: '2026-12-18T09:30:00.123Z',
-    })
-  })
-
   it('carries a standing there and back', () => {
     const s = {
       state: 'revoked' as const,

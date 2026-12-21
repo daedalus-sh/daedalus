@@ -376,7 +376,9 @@ since a file source skips it. The page's Connection board reads the
 **Dispatch** (temporary, until the app is retired at 6.10.1).
 `site/dispatch.json` names, by operation id, who serves each operation
 moving from the app to Rust: `node` (the app; the default for every id it
-omits), `rust` (the controller) or `both` (the app serves, the controller
+omits, but an operation whose app handler is gone,
+`agent/controller-core/catalog/rust-browser.json`, which is `rust` and refuses
+any other value), `rust` (the controller) or `both` (the app serves, the controller
 runs its handler beside it and logs whether the replies match). Its first
 line is `{"managedBy":"daedalus","version":1,`, its one field `operations`,
 its keys sorted; `platform/lib/dispatch-lib.nix` refuses any other form, a
@@ -388,7 +390,7 @@ be a read, since a write would run twice. A tab input (a key of
 `fleet.daedalus.metricInputs`, or `actions.runners.host`) takes `node` or
 `rust`; none has a comparison path yet, so `both` is refused. Any other id is
 refused, which means an input whose module is switched off must leave the
-file first. Anything but `node` needs `privateWeb`. The table reaches the
+file first. The table reaches the
 controller whole, as `DAEDALUS_DISPATCH`, and each `rust` input as its
 `DAEDALUS_<TAG>_SOCKET`; the controller checks the table again at start
 (agent/README.md "Dispatch"). An edit takes effect at the next Apply: until

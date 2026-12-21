@@ -11,6 +11,8 @@ import {
   withMessage,
 } from '../lib/contract/decode'
 import { moduleIdField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
+import type { ModuleSwitch } from '../lib/module-switch'
 import type { ModuleManifest } from '../lib/modules/manifest'
 import { MODULES, resolveModuleTab } from '../lib/modules/registry'
 import { adminFn, readFn } from './fn'
@@ -57,17 +59,9 @@ export const fetchModuleBoards = readFn
  * A branded tab is named here too (`TabSpec.brand`): Email's relay tab after
  * the provider `/export/site.json` says the relay belongs to.
  */
-export const fetchActiveModules = readFn.handler(async ({ context }): Promise<ModuleManifest[]> => {
-  const [{ activeModules }, { siteMail }, { relayProvider }] = await Promise.all([
-    import('../lib/modules/active'),
-    import('../host/contract/domains/site'),
-    import('../lib/mail-providers'),
-  ])
-  const [ctx, mail] = await Promise.all([context.ctx(), siteMail()])
-  return activeModules(MODULES, ctx.modules.state, {
-    'mail-relay': relayProvider(mail?.smtpHost),
-  })
-})
+export const fetchActiveModules = readFn.handler(
+  async (): Promise<ModuleManifest[]> => controllerOwned('modules.active_modules'),
+)
 
 /**
  * The rail's pages by category, on or off, with the modules that front each
@@ -209,27 +203,26 @@ export const runModuleAction = adminFn
 
 /* ── switching a module off, and on ───────────────────────────────────── */
 
-/** Every switch the box declares, with what a move would take (core/site/switches.ts). */
-export const fetchModuleSwitches = readFn.handler(async ({ context }) => {
-  const { moduleSwitches } = await import('../core/site/switches')
-  return moduleSwitches(await context.ctx())
-})
+/**
+ * Every switch the box declares, with what a move would take. The
+ * controller serves the switches since 6.5.6 (agent/src/service/web/site/
+ * switches.rs): these keep their validators and their answers' shapes.
+ */
+export const fetchModuleSwitches = readFn.handler(
+  async (): Promise<ModuleSwitch[]> => controllerOwned('modules.module_switches'),
+)
 
 /** The switches a page's tab fronts, by nix module id. */
 export const fetchModuleSwitchFn = readFn
   .validator(asValidator(withMessage(obj({ ids: arrayOf(str) }), 'expected { ids: string[] }')))
-  .handler(async ({ data, context }) => {
-    const { moduleSwitches } = await import('../core/site/switches')
-    const all = await moduleSwitches(await context.ctx())
-    return all.filter((m) => data.ids.includes(m.id))
-  })
+  .handler(async (): Promise<ModuleSwitch[]> => controllerOwned('modules.module_switch'))
 
 export const setModuleEnabledFn = adminFn
   .validator(asValidator(withMessage(obj({ id: str, enabled: bool }), 'expected { id, enabled }')))
-  .handler(async ({ data, context }) => {
-    const { setModuleEnabled } = await import('../core/site/switches')
-    return setModuleEnabled(await context.ctx(), data.id, data.enabled)
-  })
+  .handler(
+    async (): Promise<{ ok: true } | { ok: false; reason: string }> =>
+      controllerOwned('modules.set_module_enabled'),
+  )
 
 /** An absent field is `undefined` — "leave it" — and null clears the override. */
 const webPatch = withMessage(
@@ -250,8 +243,7 @@ const webPatch = withMessage(
 
 export const setModuleWebFn = adminFn
   .validator(asValidator(webPatch))
-  .handler(async ({ data, context }) => {
-    const { setModuleWeb } = await import('../core/site/switches')
-    const { id, name, ...patch } = data
-    return setModuleWeb(await context.ctx(), id, name, patch)
-  })
+  .handler(
+    async (): Promise<{ ok: true } | { ok: false; reason: string }> =>
+      controllerOwned('modules.set_module_web'),
+  )

@@ -24,10 +24,8 @@ const GITHUB_CALLERS = [
   'src/lib/dashboard/github.ts',
   // The machine reports' browser versions (`machine.report`, the phone).
   'src/lib/dashboard/browser-releases.ts',
-  // Lemonade's notes and installer, and the runner's installer: the provider
-  // and runner pins (6.3).
+  // Lemonade's notes and installer: the provider pins (6.3).
   'src/host/providers/lemonade-release.ts',
-  'src/host/runners/release.ts',
 ]
 
 /** The vendor readers beside GitHub, and the files that may still import one. */
@@ -37,7 +35,6 @@ const VENDOR_READERS = [
   'src/lib/dashboard/ios-releases.ts',
   'src/lib/dashboard/macos-releases.ts',
   'src/host/providers/lemonade-release.ts',
-  'src/host/runners/release.ts',
 ]
 
 const VENDOR_IMPORTERS = [
@@ -45,14 +42,9 @@ const VENDOR_IMPORTERS = [
   'src/lib/dashboard/ios-releases.ts',
   // The machine report (`machine.report`, the phone's machine views).
   'src/lib/dashboard/node-system.ts',
-  // `providers.provider_notes`, Lemonade's update and install (the provider
-  // status and lifecycle), and the runner pins the node flows refresh.
+  // `providers.provider_notes` and Lemonade's update (the provider status).
   'src/server/providers.ts',
   'src/host/providers/status.ts',
-  'src/host/providers/lifecycle.ts',
-  'src/core/nodes.ts',
-  'src/core/runners/dispatch.ts',
-  'src/host/machine-steps.ts',
 ]
 
 /** The removed readers, by name: none may be defined again. */
@@ -83,6 +75,8 @@ const GONE = [
   'src/core/settings/nixos.ts',
   'src/lib/dashboard/postgres.ts',
   'src/lib/dashboard/local-pins.ts',
+  // The runner release, resolved by the feed reader for the controller (6.3.6).
+  'src/host/runners/release.ts',
 ]
 
 const GITHUB_READ = /\b(?:versionGap|commitsSince|releases|githubHeaders)\s*\(/

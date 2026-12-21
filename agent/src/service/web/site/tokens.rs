@@ -160,9 +160,13 @@ fn seal(token: &str, kind: Token) -> Result<String, String> {
     String::from_utf8(encrypted).map_err(|_| failed())
 }
 
-/// The sealed token's own Apply: its run id, or why it was not started.
+/// The sealed token's own Apply: its run id, or why it was not started. It
+/// drops the kept integration checks, which would answer for the old token
+/// (deploy/site_state/integrations.rs `invalidate`).
 async fn publish(actor: String, kind: Token, ciphertext: String) -> Result<String, String> {
-    match api(move |a| a.token_apply(&actor, kind, &ciphertext)).await {
+    let started = api(move |a| a.token_apply(&actor, kind, &ciphertext)).await;
+    crate::service::web::deploy::site_state::invalidate_integrations();
+    match started {
         Ok(Ok(Ok(id))) => Ok(id),
         Ok(Ok(Err(reason))) => Err(reason),
         Ok(Err(e)) => Err(e.msg),

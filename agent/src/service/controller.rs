@@ -188,6 +188,8 @@ impl ControllerDoors {
         // (web/frames.rs).
         super::web::frames::start(&shared.events);
         super::web::games::start(&shared.events);
+        // A machine's own settings request and its log-out (6.3.6).
+        super::machines_owner::tail::start_events(&shared.events);
         // GitHub's runners on the machines, while Rust owns them (6.3.4).
         super::web::runners::live::start();
         let webhook = super::webhook::start(ready)?;

@@ -129,9 +129,54 @@ pub(crate) fn commit_switch() -> Result<bool, ApiError> {
     Ok(read()?.unwrap_or(false))
 }
 
+/// `preferences.theme`: the theme the store holds, for the app's sign-in
+/// page, which only the app serves (a sign-in door never moves). Carried
+/// over first when it never was, as `settings.theme` does; a stored value
+/// that is no theme choice is none. Never written from here.
+pub(crate) fn theme_preference() -> Result<wire::ThemePreference, ApiError> {
+    let read = || -> Result<Option<Value>, ApiError> {
+        open_store()?
+            .preference(Key::Theme)
+            .map_err(|_| unavailable("the controller's preferences cannot be read"))
+    };
+    let stored = match read()? {
+        Some(t) => Some(t),
+        None => {
+            ensure()?;
+            read()?
+        }
+    };
+    Ok(wire::ThemePreference {
+        theme: stored.filter(theme_choice).and_then(|t| choice(&t)),
+    })
+}
+
+fn choice(t: &Value) -> Option<wire::ThemeChoice> {
+    Some(wire::ThemeChoice {
+        preset_id: t["presetId"].as_str()?.to_owned(),
+        scheme: t["scheme"].as_str()?.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stored_theme_answers_as_the_sign_in_page_reads_it() {
+        let t = serde_json::json!({"presetId": "moss", "scheme": "light"});
+        assert!(theme_choice(&t));
+        assert_eq!(
+            choice(&t),
+            Some(wire::ThemeChoice {
+                preset_id: "moss".into(),
+                scheme: "light".into()
+            })
+        );
+        let odd = serde_json::json!({"presetId": "moss", "scheme": "sepia"});
+        assert!(!theme_choice(&odd));
+        assert_eq!(choice(&serde_json::json!({"presetId": 1})), None);
+    }
 
     fn answer(text: &str) -> Result<Vec<(Key, Value)>, ApiError> {
         values(serde_json::from_str(text).unwrap())

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { desiredSet } from '../../host/controller/nodes'
 import type { NodePolicy } from '../../host/schema'
 import {
   accessoryIdOf,
@@ -162,34 +161,16 @@ describe('what the controller hears', () => {
     expect(JSON.stringify(wirePolicy(lightPolicy(policy), names))).not.toContain('Wrist')
     expect(JSON.stringify(wirePolicy(policy, names))).not.toContain('atch')
   })
-
-  it('is one entry per row: a phone with a watch is still one key', () => {
-    const { nodes } = desiredSet(
-      [
-        {
-          id: PHONE,
-          publicKey: 'ab'.repeat(32),
-          state: 'approved',
-          policy: { watchName: 'Wrist' },
-          hostname: 'iPhone',
-          lanIp: null,
-          os: 'ios',
-        },
-      ],
-      { lanDomain: 'lan', baseDomain: 'example.org' },
-    )
-    expect(nodes.map((n) => n.id)).toEqual([PHONE])
-    expect(JSON.stringify(nodes)).not.toMatch(/watch|Wrist/i)
-  })
 })
 
 describe('who can come by a watch', () => {
   // The watch is derived from its phone's row by this one module, so the files
   // that import it are every place a watch can appear. A reader of the nodes
   // table that is not on this list cannot return one: lib/repo/nodes.ts (the
-  // rows, site/nodes.json), host/controller/nodes.ts (the desired set),
-  // host/providers/** (the fleet, the gateway), host/dhcp-hosts.ts (the
-  // names), the runners, the metrics targets, santree.
+  // rows, site/nodes.json), host/providers/** (the fleet, the gateway),
+  // host/dhcp-hosts.ts (the household's MACs), the runners, the metrics
+  // targets, santree. The controller's desired set is built in Rust
+  // (agent/src/controller/roster/desired.rs), which drops the watch.
   const SRC = join(import.meta.dirname, '..', '..')
   const walk = (dir: string, out: string[] = []): string[] => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -211,8 +192,6 @@ describe('who can come by a watch', () => {
       'components/settings/machines/index.tsx',
       'components/settings/machines/light.tsx',
       'components/settings/machines/watch.tsx',
-      // Its name: `setAccessoryName`, which writes one key and syncs nothing.
-      'core/nodes.ts',
       // /api/v1: the path's id, the list and the detail.
       'host/api/v1/handle.ts',
       'host/api/v1/views.ts',

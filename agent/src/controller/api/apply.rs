@@ -8,8 +8,9 @@
 //! renders them (the registry's authority stays the app's until 6.8, and the
 //! bytes must be the ones controller-core renders from those rows, or nothing
 //! is planned), the manifest, the moved secrets, the machines' rows, the
-//! nodes export, the status file, the commit switch, the stamp's facts and
-//! the running document. Bounded, from this agent's own uid only, and
+//! nodes export, the status file, the stamp's facts and the running
+//! document (the commit switch is this controller's own preference,
+//! `site_edit::commit_switch`). Bounded, from this agent's own uid only, and
 //! decoded strictly. Everything else is read here: site.json, nodes.json and
 //! the checkout's HEAD (the base the host rechecks under the rebuild lock),
 //! and the draft from the store, which must own it.
@@ -40,7 +41,7 @@ mod discard;
 mod github;
 pub(super) mod publication;
 pub(crate) mod site_edit;
-pub(crate) use carry::ensure as carry_preferences;
+pub(crate) use carry::{ensure as carry_preferences, theme_preference};
 pub(crate) use github::Token;
 
 /// The helper's verb that writes, commits and rebuilds (host/apply.sh).
@@ -65,10 +66,6 @@ struct Fetched {
     rows: Value,
     nodes: NodesExport,
     status: Status,
-    // Read from this controller's store instead (`site_edit::commit_switch`);
-    // optional so the app can stop sending it (D4, 6.8.6).
-    #[serde(default)]
-    commit: bool,
     facts: Value,
     site: Value,
 }
@@ -147,7 +144,6 @@ fn fetch() -> Result<Fetched, ApiError> {
     let mut fetched: Fetched =
         serde_json::from_slice(body).map_err(|_| unavailable("the app's inputs do not decode"))?;
     publication::project(&mut fetched)?;
-    fetched.commit = site_edit::commit_switch()?;
     Ok(fetched)
 }
 
@@ -353,6 +349,10 @@ struct Gathered {
     /// system's facts, None inside when they cannot be read.
     modules: Option<Option<ModuleFacts>>,
     draft: Option<Value>,
+    /// The model bindings the running generation was built with (the nodes
+    /// export's `bindings`, `{}` when it has none); None when the export
+    /// cannot be read, and a binding change is then only "model bindings".
+    built_bindings: Option<Value>,
     epoch: String,
     /// The phase of an Apply under way, once a status that says `running`
     /// is known not to have ended.
@@ -381,6 +381,7 @@ impl Gathered {
                 WriterName::Core => preview::Writer::Core {
                     built_sha: f.nodes.built.sha256.as_deref(),
                     built: &f.nodes.built.nodes,
+                    built_bindings: self.built_bindings.as_ref(),
                 },
             },
             running: self.running.as_deref(),
@@ -463,6 +464,11 @@ impl Api {
             read,
             modules: self.modules_writer.then(module_facts),
             draft,
+            built_bindings: export_data("nodes.json").map(|d| {
+                d.get("bindings")
+                    .cloned()
+                    .unwrap_or_else(|| Value::Object(Default::default()))
+            }),
             epoch,
             running,
         })
@@ -557,7 +563,12 @@ impl Api {
                 .remove("modules");
         }
         let site = render::site(&desired).ok_or_else(invalid)?;
-        Ok((f.site, f.commit, sha256_hex(&site), sha256_hex(&readme)))
+        Ok((
+            f.site,
+            site_edit::commit_switch()?,
+            sha256_hex(&site),
+            sha256_hex(&readme),
+        ))
     }
 
     /// `apply.run`: reconcile the last operation, plan, write the intent,
@@ -612,13 +623,15 @@ impl Api {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|_| "unknown".into());
         let written_at = written_at();
+        // The commit switch as this plan binds it; rechecked under the lock.
+        let commit = site_edit::commit_switch()?;
         let binding = Binding {
             actor: &p.actor,
             backend_version: crate::VERSION,
             epoch: &g.epoch,
             base: &g.read.base,
             generation: &generation,
-            commit: g.fetched.commit,
+            commit,
             written_at: &written_at,
             facts: &g.fetched.facts,
         };
@@ -657,6 +670,7 @@ impl Api {
             &base,
             &p.actor,
             &g.fetched,
+            commit,
         )?;
         tracing::info!(operation = %operation, "apply: asking the helper");
         let started = self.root_run_as(

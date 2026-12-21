@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { defineFlow, defineGate, type FlowPlan } from './flow'
 
-// host/apply-flow.test.ts proves the lock through a fake controller. What it
-// cannot show is the skeleton's own contract — the ORDER of the steps, and
-// that two flows on one gate take turns — since it has one arrangement of it. The
+// No flow arranges it any more (apply-flow left in wave 6.5.6, the update
+// flows in 6.7.7), so this file alone shows the skeleton's own contract —
+// the ORDER of the steps, and that two flows on one gate take turns. The
 // status and the start are fakes here for that reason: `started` is the list
 // of runs that reached the root helper, and a refusal is only a refusal if it
 // is not on it. The helper refuses a second run while one is under way: the

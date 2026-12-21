@@ -49,8 +49,6 @@ export const SETTING_KEYS = {
   theme: 'ui.theme',
   /** Whether the host commits what it writes under site/ (it always stages). */
   siteCommit: 'site.commit',
-  /** The operator's desired site.json — the editing surface for site values (core/site). */
-  siteDraft: 'site.draft',
   /** An in-flight GitHub App manifest creation — hashed state, actor, owner id, expiry. */
   githubAppCreation: 'github.app.creation',
   /** A created GitHub App whose Apply was refused, kept for "Retry Apply". */

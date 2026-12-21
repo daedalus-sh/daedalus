@@ -32,7 +32,7 @@ const PHASES: readonly string[] = [
 /**
  * "2 apps changed", "The site changed", "1 app and the site changed", "The
  * machines changed". The entries named `site` and `nodes` are the site
- * document and the machines (host/apply-flow.ts), not apps, and counting
+ * document and the machines (the controller's `apply.preview`), not apps, and counting
  * either as one would misstate what the rebuild is for.
  */
 function heading(changed: { name: string }[]): string {

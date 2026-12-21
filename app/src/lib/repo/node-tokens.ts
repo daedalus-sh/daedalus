@@ -1,8 +1,7 @@
 import { eq, sql as expr } from 'drizzle-orm'
 import { db } from '../../host/db'
 import { checkPhone, enrollmentGeneration, enrollmentOwner } from '../../host/legacy-enrollment'
-import { machinesAtController } from '../../host/machines-door'
-import { nodes, nodeTokens } from '../../host/schema'
+import { nodeTokens } from '../../host/schema'
 import { legacy } from './enrollment-handoff'
 import { nodeById } from './nodes'
 
@@ -24,9 +23,8 @@ export async function putNodeToken(nodeId: string, tokenHash: string): Promise<v
 }
 
 /**
- * `findNodeToken`'s row once the controller owns the machines (wave
- * 6.3.5): the token and the gate's phase here, the node from the
- * controller's registry, since `nodes` here is its copy and may stand still.
+ * `findNodeToken`'s row: the token and the gate's phase here, the node from
+ * the controller's registry (wave 6.3.5; the app has no `nodes` since 6.3.6).
  */
 async function tokenAtController(tokenHash: string) {
   const [t] = await db
@@ -66,22 +64,7 @@ export async function findNodeToken(tokenHash: string): Promise<
     }
   | undefined
 > {
-  const [row] = machinesAtController()
-    ? await tokenAtController(tokenHash)
-    : await db
-        .select({
-          tokenHash: nodeTokens.tokenHash,
-          id: nodes.id,
-          state: nodes.state,
-          hostname: nodes.hostname,
-          os: nodes.os,
-          policy: nodes.policy,
-          phase: expr<string>`(SELECT phase FROM enrollment_handoff.gate WHERE singleton AND generation=${enrollmentGeneration()})`,
-        })
-        .from(nodeTokens)
-        .innerJoin(nodes, eq(nodes.id, nodeTokens.nodeId))
-        .where(eq(nodeTokens.tokenHash, tokenHash))
-        .limit(1)
+  const [row] = await tokenAtController(tokenHash)
   if (row === undefined) return undefined
   const { policy, phase, ...rest } = row
   if (phase !== enrollmentOwner() || (phase !== 'legacy' && phase !== 'rust')) return undefined

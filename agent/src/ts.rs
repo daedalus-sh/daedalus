@@ -73,6 +73,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     GatewaySyncAsk::export_all(cfg)?;
     GatewaySynced::export_all(cfg)?;
     SiteDraft::export_all(cfg)?;
+    ThemePreference::export_all(cfg)?;
     SiteDraftWritten::export_all(cfg)?;
     SiteDraftHandedOff::export_all(cfg)?;
     UpdatesQueue::export_all(cfg)?;

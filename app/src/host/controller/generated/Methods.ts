@@ -72,6 +72,7 @@ import type { SiteDraftWritten } from './SiteDraftWritten'
 import type { Subscribed } from './Subscribed'
 import type { SystemInfo } from './SystemInfo'
 import type { TelemetryGet } from './TelemetryGet'
+import type { ThemePreference } from './ThemePreference'
 import type { UpdatesHandedOff } from './UpdatesHandedOff'
 import type { UpdatesHandoffParams } from './UpdatesHandoffParams'
 import type { UpdatesList } from './UpdatesList'
@@ -122,6 +123,7 @@ export type Methods = {
   'site.draft.read': [null, SiteDraft]
   'site.draft.write': [SiteDraftWriteParams, SiteDraftWritten]
   'site.draft.handoff': [SiteDraftHandoffParams, SiteDraftHandedOff]
+  'preferences.theme': [null, ThemePreference]
   'apply.preview': [null, ApplyPreviewed]
   'apply.site': [null, ApplySiteDocument]
   'apply.run': [ApplyRunParams, ApplyRan]

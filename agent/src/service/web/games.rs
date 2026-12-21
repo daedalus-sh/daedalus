@@ -1,12 +1,10 @@
 //! 6.3.4, dormant: the game loop once Rust owns the machines. Node's
 //! ingests of the League and Age of Empires frames (core/league/ingest.ts,
 //! core/aoe/ingest.ts) as one thread on the bus, writing the controller's
-//! copy of the seven game tables (store history/own.rs `write_games`),
-//! whose journal the machines owner sends on to Postgres
-//! (decisions/exec/mirror/games.rs). While Node owns the family, or the
-//! family is paused mid-handoff, a frame is left to Node and the memory of
-//! the games is dropped, so the first frame after a handoff starts afresh
-//! from the copy as Node would after a restart.
+//! seven game tables (store history/own.rs `write_games`), their only copy
+//! since 6.3.6, journalled as every write is. While the family is paused
+//! mid-handoff, a frame is dropped with the memory of the games, so the
+//! first frame after it starts afresh from the store.
 //!
 //! Started only while the machines switch is set
 //! (`DAEDALUS_MACHINES_OWNER`); without it nothing runs.

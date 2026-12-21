@@ -1,6 +1,6 @@
 //! The runner pass on the box: its thread, the [`World`] it runs in (the
 //! controller's store, its own API, the root helper's `runner-github`
-//! verb, Node's step door for the release, the run reader), and the two
+//! verb, the runner release (machines_owner/tail.rs), the run reader), and the two
 //! doors Node calls at `rust`: a delivered job and the last pass's notes.
 use super::{images, pass, record, Job, Judged, Machine, Put, Runner, Slot, World};
 use crate::api::wire::{ApiRequest, NodeId, NodeRunnerStart, NodeRunnerStop, RootRun};
@@ -264,26 +264,17 @@ impl World for Live<'_, '_> {
         .map(drop)
     }
     fn refresh_pins(&mut self) -> Vec<(String, String)> {
-        // Node resolves the release and writes the pins, as the
-        // `RefreshRunnerPins` step at `rust` already has it do: a policy
-        // write it makes goes through `machines.write`.
-        match crate::service::web::machine_writes::post(&json!({"step": "refresh-runner-pins"})) {
-            Ok(v) => v["failed"]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|f| {
-                            Some((
-                                f["id"].as_str()?.to_owned(),
-                                f["reason"].as_str()?.to_owned(),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
+        // The release resolved by the feed reader, each pin written through
+        // the machines door (machines_owner/tail.rs), as a decision's
+        // `RefreshRunnerPins` step does.
+        let refreshed = crate::service::web::machines::api()
+            .ok_or_else(|| anyhow::anyhow!("no controller API yet"))
+            .and_then(|api| crate::service::machines_owner::tail::refresh_runner_pins(&api));
+        match refreshed {
+            Ok((_, failed)) => failed,
             Err(e) => vec![(
                 "the box".into(),
-                format!("the app did not move the release: {e:#}"),
+                format!("the release was not moved: {e:#}"),
             )],
         }
     }

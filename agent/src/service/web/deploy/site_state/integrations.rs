@@ -15,6 +15,12 @@
 //!
 //! One difference, kept: the app served a stale check at once and refreshed it
 //! behind; this asks again on the first read after the five minutes.
+//!
+//! A Settings write that can change the answer (a token replaced, an Apply)
+//! drops the kept checks ([`invalidate`]), and for [`AFTER_WRITE`] after it
+//! every read asks again: the new token reaches its reader only once its
+//! Apply has switched, so a check kept in between would hold the old answer
+//! five minutes more. The five minutes apply only otherwise.
 use super::super::reader::Reader;
 use daedalus_deploy::github_app::TrustedAccount;
 use daedalus_deploy::offbox::{self, OffboxHost};
@@ -25,6 +31,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const TTL: Duration = Duration::from_secs(5 * 60);
+/// How long after a write every read asks again: longer than an Apply runs.
+const AFTER_WRITE: Duration = Duration::from_secs(15 * 60);
 /// A check that threw: asked again within the five minutes.
 const CHECK_FAILED: &str = "the check failed; it is asked again within five minutes";
 
@@ -319,10 +327,29 @@ fn installations(
 /// The checks as last asked: `(when, checkedAt, cloudflare, vercel)`.
 type Checks = (Instant, String, J, J);
 static CHECKS: Mutex<Option<Checks>> = Mutex::new(None);
+/// When the last write that can change the checks' answer happened.
+static WRITTEN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// A Settings write that can change the answer: the kept checks go, and
+/// every read within [`AFTER_WRITE`] asks the providers again.
+pub(in crate::service::web) fn invalidate() {
+    if let Ok(mut c) = CHECKS.lock() {
+        *c = None;
+    }
+    if let Ok(mut w) = WRITTEN.lock() {
+        *w = Some(Instant::now());
+    }
+}
+
+/// Whether a check kept since `at` may answer now.
+fn keep(at: Instant, written: Option<Instant>) -> bool {
+    at.elapsed() < TTL && written.is_none_or(|w| w.elapsed() >= AFTER_WRITE)
+}
 
 async fn checks() -> (String, J, J) {
+    let written = WRITTEN.lock().ok().and_then(|w| *w);
     if let Some((at, when, cf, v)) = CHECKS.lock().ok().and_then(|c| c.clone()) {
-        if at.elapsed() < TTL {
+        if keep(at, written) {
             return (when, cf, v);
         }
     }
@@ -372,6 +399,26 @@ pub(in crate::service::web) async fn integration_status() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// The five minutes keep a check unless a write came in the last
+    /// fifteen; `invalidate` drops what is kept.
+    #[test]
+    fn a_write_drops_the_kept_checks() {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let long_ago = now.checked_sub(Duration::from_secs(20 * 60)).unwrap();
+        let minute_ago = now.checked_sub(Duration::from_secs(60)).unwrap();
+        assert!(super::keep(now, None));
+        assert!(!super::keep(
+            minute_ago.checked_sub(super::TTL).unwrap(),
+            None
+        ));
+        assert!(super::keep(now, Some(long_ago)));
+        assert!(!super::keep(now, Some(minute_ago)));
+        *super::CHECKS.lock().unwrap() = Some((now, String::new(), super::J::Null, super::J::Null));
+        super::invalidate();
+        assert!(super::CHECKS.lock().unwrap().is_none());
+        assert!(super::WRITTEN.lock().unwrap().is_some());
+    }
     use super::*;
     use serde_json::json;
 

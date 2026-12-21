@@ -1,12 +1,10 @@
-import { ensureRunners, stopRunners } from '../core/runners/dispatch'
 import { reportEnvOnce } from './env'
-import { ensureGatewaySync, stopGatewaySync } from './gateway-sync'
 
 // The process's own work, the part no request asks for: the environment's
-// startup report, the gateway sync's five-minute run, the runners'
-// dispatcher (core/runners/dispatch.ts), the controller link's minute, expired
-// pairing cleanup and the break-glass login's setup token. The build scheduler
-// and the workspace icon export are the controller's since 6.8.6.
+// startup report, the minute's expired pairing cleanup and the break-glass
+// login's setup token. The build scheduler and the workspace icon export are
+// the controller's since 6.8.6; the gateway sync, the runners' dispatcher and
+// the controller link's minute since 6.3.6.
 //
 // `start()` runs once per process, when it is ready to serve: from server.mjs
 // once the listener is up (through src/server.ts, the bundle's entry), and in
@@ -15,7 +13,7 @@ import { ensureGatewaySync, stopGatewaySync } from './gateway-sync'
 // shutdown. Both are idempotent; the started flag sits on globalThis because
 // Vite re-evaluates this file on a save while the process lives on.
 
-/** The controller link's cadence: re-dial a controller that restarted, keep the machines' last-known facts. */
+/** The pairing sweep's cadence. Since 6.3.6 the controller keeps its own link facts (machines_owner/tail.rs). */
 export const CONTROLLER_LINK_EVERY_MS = 60_000
 
 const SLOT = Symbol.for('daedalus.background')
@@ -30,13 +28,6 @@ function sweepExpired(): void {
     .catch(() => console.warn('pair: maintenance unavailable'))
 }
 
-/** One controller tick (host/controller/nodes.ts). Never throws, never awaited by anything that serves. */
-function controllerLink(): void {
-  void Promise.all([import('./controller/nodes'), import('../core/ctx')])
-    .then(async ([m, c]) => m.ensureControllerLink(await c.makeCtx()))
-    .catch(() => undefined)
-}
-
 /**
  * Start the background work. A required environment variable that is missing
  * throws here, before anything starts: the process should not serve on it.
@@ -44,15 +35,11 @@ function controllerLink(): void {
 export function start(): void {
   if (holder[SLOT] !== undefined) return
   reportEnvOnce()
-  ensureGatewaySync()
-  ensureRunners()
   const link = setInterval(() => {
-    controllerLink()
     sweepExpired()
   }, CONTROLLER_LINK_EVERY_MS)
   link.unref()
   holder[SLOT] = { link }
-  controllerLink()
   // Minted and printed only while site.json turns the login on and no admin exists.
   void import('../core/local-login').then((m) => m.announceSetupTokenOnce()).catch(() => {})
 }
@@ -63,6 +50,4 @@ export function stop(): void {
   if (slot === undefined) return
   delete holder[SLOT]
   clearInterval(slot.link)
-  stopGatewaySync()
-  stopRunners()
 }

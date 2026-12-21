@@ -225,18 +225,32 @@ vi.mock('../../../lib/repo/nodes', async (importOriginal) => ({
   },
   listNodes: async () => value('ops', 'machines.machine_nodes'),
 }))
-vi.mock('../../apply-flow', () => ({
-  runApply: async (_ctx: unknown, actor: string) => flow('apply', {}, { actor, started: true }),
-  discardChanges: async () => {
-    h.writes++
-    return value('ops', 'apply.discard')
-  },
-}))
 
 /** The controller the routes call, answering from the case's operations. */
 const ctx = {
   controller: {
-    call: async (method: string) => {
+    call: async (method: string, p?: { actor?: string }) => {
+      // The Apply and its discard: the controller's answers, from the case's
+      // flow and operation (Daedalus 1.0, 6.5.6).
+      if (method === 'apply.run') {
+        const a = (await flow('apply', {}, { actor: p?.actor })) as {
+          ok?: false
+          code?: string
+          reason?: string
+          id?: string
+          changed?: unknown[]
+        }
+        return a.ok === false
+          ? { outcome: a.code, id: null, operation: null, changed: [], reason: a.reason }
+          : { outcome: 'started', id: a.id, operation: null, changed: a.changed, reason: '' }
+      }
+      if (method === 'apply.discard') {
+        h.writes++
+        const v = value('ops', 'apply.discard') as
+          | { ok: true; value: Record<string, unknown> }
+          | { ok: false; reason: string }
+        return v.ok ? { ...v.value, reason: null } : { discarded: [], kept: [], reason: v.reason }
+      }
       if (method === 'system.info' || method === 'claude.status' || method === 'claude.roster') {
         h.touched++
         const v = h.sources.api?.[method] as { $error?: { code: string; message: string } }

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../core/ctx'
 import type { SyncSummary } from './gateway-sync'
 
-// Wave 6.3.4 (dormant): once the controller owns the machines, this process
-// never runs the sync. It asks the controller's `gateway.sync`, so LiteLLM's
-// model list has one writer.
+// The controller runs the sync (wave 6.3.4); this process only asks its
+// `gateway.sync`, so LiteLLM's model list has one writer.
 
 const asked: unknown[][] = []
 let answer: () => Promise<{ summary: SyncSummary | null }> = async () => ({ summary: null })
@@ -27,25 +26,20 @@ const summary: SyncSummary = {
   skipped: [],
   error: null,
 }
-// The local run would read the rest; at the controller it must not.
+// Nothing but the controller may be read.
 const ctx = new Proxy({} as Ctx, {
   get: (_, k) => {
     if (k === 'controller') return controller
-    throw new Error('the local sync ran')
+    throw new Error('the sync read more than the controller')
   },
 })
 
 beforeEach(() => {
-  vi.stubEnv('DAEDALUS_MACHINES_OWNER', 'rust')
   asked.length = 0
   answer = async () => ({ summary })
 })
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.useRealTimers()
-})
 
-describe('the gateway sync while the controller owns the machines', () => {
+describe('the gateway sync, at the controller', () => {
   it('"sync now" asks the controller and waits past its five minutes', async () => {
     const { syncGateway } = await import('./gateway-sync')
     expect(await syncGateway(ctx)).toEqual(summary)
@@ -64,13 +58,12 @@ describe('the gateway sync while the controller owns the machines', () => {
     expect(failed.created).toEqual([])
   })
 
-  it('a request goes to the controller at once, and no timer starts here', async () => {
-    vi.useFakeTimers()
-    const { ensureGatewaySync, requestGatewaySync } = await import('./gateway-sync')
+  it('a request goes to the controller at once', async () => {
+    const { requestGatewaySync } = await import('./gateway-sync')
     requestGatewaySync()
-    ensureGatewaySync()
-    await vi.runAllTimersAsync()
-    expect(asked).toEqual([['gateway.sync', { mode: 'request' }, undefined]])
+    await vi.waitFor(() =>
+      expect(asked).toEqual([['gateway.sync', { mode: 'request' }, undefined]]),
+    )
   })
 
   it('the last summary is the controller’s; one it cannot give reads as none', async () => {
@@ -81,12 +74,5 @@ describe('the gateway sync while the controller owns the machines', () => {
       throw new Error('down')
     }
     expect(await readLastGatewaySync(ctx)).toBeNull()
-  })
-
-  it('at node, the last summary stays this process’s own', async () => {
-    vi.stubEnv('DAEDALUS_MACHINES_OWNER', 'node')
-    const { readLastGatewaySync } = await import('./gateway-sync')
-    expect(await readLastGatewaySync(ctx)).toBeNull()
-    expect(asked).toEqual([])
   })
 })

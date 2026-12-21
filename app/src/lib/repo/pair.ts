@@ -1,8 +1,8 @@
 import { and, eq, isNull, lt } from 'drizzle-orm'
 import { db } from '../../host/db'
-import { machinesAtController, machinesWrite } from '../../host/machines-door'
+import { machinesWrite } from '../../host/machines-door'
 import type { PairStore, TicketRow } from '../../host/pair'
-import { nodePairTickets, nodes, nodeTunnels } from '../../host/schema'
+import { nodePairTickets, nodeTunnels } from '../../host/schema'
 import { enrollStore } from './enroll'
 import { legacy } from './enrollment-handoff'
 import { nodeById } from './nodes'
@@ -27,38 +27,19 @@ export const pairStore: PairStore = {
   setTunnel: enrollStore.setTunnel,
   deleteTunnel: enrollStore.deleteTunnel,
 
-  osOf: async (id) => {
-    // The controller's registry once it owns the machines (wave 6.3.5).
-    const [n] = machinesAtController()
-      ? [await nodeById(id)]
-      : await db.select({ os: nodes.os }).from(nodes).where(eq(nodes.id, id)).limit(1)
-    return n?.os ?? null
-  },
+  // The controller's registry (wave 6.3.5; its alone since 6.3.6).
+  osOf: async (id) => (await nodeById(id))?.os ?? null,
 
+  // The row is the controller's write (host/machines-door.ts).
   setFacts: async (id, f) => {
-    // Once the controller owns the machines, the row is its write
-    // (host/machines-door.ts).
-    if (machinesAtController()) {
-      await machinesWrite('pair_facts', {
-        id,
-        hostname: f.hostname,
-        os: f.os,
-        arch: f.arch,
-        version: f.version,
-        device: f.device,
-      })
-      return
-    }
-    await db
-      .update(nodes)
-      .set({
-        hostname: f.hostname,
-        os: f.os,
-        arch: f.arch,
-        agentVersion: f.version,
-        device: f.device,
-      })
-      .where(eq(nodes.id, id))
+    await machinesWrite('pair_facts', {
+      id,
+      hostname: f.hostname,
+      os: f.os,
+      arch: f.arch,
+      version: f.version,
+      device: f.device,
+    })
   },
 
   putTicket: async (row) => {

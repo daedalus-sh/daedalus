@@ -113,35 +113,26 @@ export function readJob(payload: unknown, accounts: ReadonlyMap<number, string>)
   }
 }
 
-/** Record a job and wake the dispatcher; the runner that took it is named on its row. */
+/**
+ * Record a job: the controller's runner pass owns the rows (wave 6.3.4), so
+ * it records the job and wakes itself (agent/src/service/web/runners.rs).
+ */
 export async function recordJob(job: JobDelivery): Promise<void> {
-  const { machinesAtController, machinesWrite } = await import('../../host/machines-door')
-  if (machinesAtController()) {
-    // Wave 6.3.4: the controller's runner pass owns the rows; it records
-    // the job and wakes itself (agent/src/service/web/runners.rs).
-    const when = (d: Date | null): string | null => (d === null ? null : d.toISOString())
-    await machinesWrite('runner_job', {
-      id: job.id,
-      repo: job.repo,
-      run_id: job.runId,
-      name: job.name,
-      workflow: job.workflow,
-      labels: job.labels,
-      status: job.status,
-      conclusion: job.conclusion,
-      runner_name: job.runnerName,
-      html_url: job.htmlUrl,
-      queued_at: job.queuedAt.toISOString(),
-      started_at: when(job.startedAt),
-      completed_at: when(job.completedAt),
-    })
-    return
-  }
-  const repo = await import('../../lib/repo/runners')
-  await repo.putJob(job)
-  if (job.runnerName !== null && job.status !== 'queued') {
-    await repo.assignJob(job.runnerName, job.id)
-  }
-  const { wakeRunners } = await import('./dispatch')
-  wakeRunners()
+  const { machinesWrite } = await import('../../host/machines-door')
+  const when = (d: Date | null): string | null => (d === null ? null : d.toISOString())
+  await machinesWrite('runner_job', {
+    id: job.id,
+    repo: job.repo,
+    run_id: job.runId,
+    name: job.name,
+    workflow: job.workflow,
+    labels: job.labels,
+    status: job.status,
+    conclusion: job.conclusion,
+    runner_name: job.runnerName,
+    html_url: job.htmlUrl,
+    queued_at: job.queuedAt.toISOString(),
+    started_at: when(job.startedAt),
+    completed_at: when(job.completedAt),
+  })
 }

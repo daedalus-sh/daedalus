@@ -88,6 +88,7 @@
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
+//! | `preferences.theme` | `ThemePreference`: the stored theme `{presetId, scheme}` or null, for the app's sign-in page (wave 6.5.6, apply/carry.rs) | `site.draft` |
 //! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): the app's `applyPreview` `{changed, site, blocked}` | `site.draft` |
 //! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
 //! | `apply.discard` | `ApplyDiscarded`: discard pending edits as `{actor}`, only with the Rust registry writer | `apply.runner` and `site.draft` |
@@ -211,7 +212,7 @@ pub const NODES_FILE_VERB: &str = "nodes-file";
 /// controller's `runner_jobs` and a pass woken; `runner_notes`, what the last
 /// pass said, for the Runners tab.
 fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiError> {
-    use crate::controller::decisions::exec::{door, mirror};
+    use crate::controller::decisions::exec::door;
     use daedalus_store::{ownership::Executor, Store};
     use rand_core::{OsRng, RngCore};
     const RUNNERS: [&str; 2] = ["runner_job", "runner_notes"];
@@ -252,25 +253,6 @@ fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiEr
     } else {
         door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?
     };
-    // Node reads the copy straight after; the owner's loop catches up on
-    // what this could not push. With replication stopped (6.3.5) Node
-    // reads `machines.rows` instead, and the journal waits for the way back.
-    if !mirror::passive() {
-        return Ok(wire::MachinesWritten { value });
-    }
-    match mirror::Psql::from_env() {
-        Some(mut sql) => loop {
-            match mirror::push(&mut store, &mut sql, 256) {
-                Ok(0) => break,
-                Ok(_) => {}
-                Err(e) => {
-                    tracing::warn!(error = %format!("{e:#}"), "the nodes copy is behind a write");
-                    break;
-                }
-            }
-        },
-        None => tracing::warn!("no psql for the machines: the nodes copy is behind a write"),
-    }
     Ok(wire::MachinesWritten { value })
 }
 
@@ -784,6 +766,11 @@ impl Api {
             R::SiteDraftHandoff(p) => {
                 self.has(Capability::SiteDraft)?;
                 to_value(&draft::handoff(p)?)
+            }
+            // Not sensitive: the sign-in page draws with it.
+            R::PreferencesTheme => {
+                self.has(Capability::SiteDraft)?;
+                to_value(&apply::theme_preference()?)
             }
             // Reads, beside the app's own Apply too: only the draft must be
             // the store's, since they plan from it.

@@ -1,19 +1,20 @@
-//! 6.3.4: who owns the machines family, converged every few seconds to what
-//! the switch says (`fleet.daedalus.machinesOwner`, decisions/exec/mirror.rs
-//! `converge`). `rust`: the first tick hands the family over from a snapshot
-//! of Postgres's `nodes`, and every tick after sends the registry's journal
-//! on to that table, now the passive copy, unless replication was stopped
-//! (`DAEDALUS_MACHINES_PASSIVE=off`, wave 6.3.5: the journal then waits in
-//! the store, and Node reads the registry through `machines.rows`).
-//! `node`: the way back, at the latest checkpoint, once; after it nothing
-//! is done. Unset: nothing at all, not even a read (the default, before the
-//! first handoff).
+//! 6.3.4: the machines family's owner, converged every few seconds
+//! (decisions/exec/mirror.rs `converge`). Since 6.3.6 the owner is Rust on
+//! every host (`DAEDALUS_MACHINES_OWNER=rust`, which nix always sets): the
+//! first tick of a fresh host enrolls the family and hands it to Rust from
+//! an empty registry, a crash half way through a handoff is finished, and
+//! every tick after settles the journals, which no copy reads any more.
+//! Unset: nothing at all, not even a read (a host without the control
+//! plane's database).
 //!
-//! A handoff that fails half way leaves the family paused, neither side
-//! writing, and the next tick finishes it; the failure is logged once per
-//! distinct error, and again when it clears.
-use crate::controller::decisions::exec::mirror::{self, Psql};
-use daedalus_store::{ownership::Executor, Store};
+//! Each tick also sends the desired set when the registry moved it and, once
+//! a minute, keeps what the link saw of each machine (machines_owner/tail.rs).
+//!
+//! A failure is logged once per distinct error, and again when it clears.
+pub(in crate::service) mod tail;
+
+use crate::controller::decisions::exec::mirror;
+use daedalus_store::Store;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -23,32 +24,24 @@ use std::time::Duration;
 const TICK: Duration = Duration::from_secs(2);
 
 struct Config {
-    want: Executor,
     store: PathBuf,
-    psql: Psql,
-    /// Whether the Rust owner feeds the copy (`mirror::passive`, 6.3.5).
-    passive: bool,
 }
 
 impl Config {
     fn from_env() -> Option<Self> {
         let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-        let want = match var("DAEDALUS_MACHINES_OWNER")?.to_str()? {
-            "rust" => Executor::Rust,
-            "node" => Executor::Legacy,
+        match var("DAEDALUS_MACHINES_OWNER")?.to_str()? {
+            "rust" => {}
             other => {
                 tracing::error!(
                     owner = other,
-                    "DAEDALUS_MACHINES_OWNER is neither rust nor node"
+                    "DAEDALUS_MACHINES_OWNER is not rust: since 6.3.6 the machines are the controller's alone"
                 );
                 return None;
             }
-        };
+        }
         Some(Self {
-            want,
             store: var("DAEDALUS_CONTROLLER_STORE")?.into(),
-            psql: Psql::from_env()?,
-            passive: mirror::passive(),
         })
     }
 }
@@ -66,7 +59,7 @@ pub(super) fn start() -> Option<Held> {
     let flag = Arc::clone(&stop);
     let thread = std::thread::Builder::new()
         .name("machines-owner".into())
-        .spawn(move || run(config, &flag))
+        .spawn(move || run(&config, &flag))
         .map_err(|error| tracing::error!(%error, "machines owner thread"))
         .ok();
     Some(Held { stop, thread })
@@ -82,20 +75,16 @@ impl Drop for Held {
     }
 }
 
-fn run(mut config: Config, stop: &AtomicBool) {
-    tracing::info!(
-        want = ?config.want,
-        passive = config.passive,
-        "machines owner converging"
-    );
+fn run(config: &Config, stop: &AtomicBool) {
+    tracing::info!("machines owner converging");
     let mut last: Option<String> = None;
     let mut store: Option<Store> = None;
     let mut doubt: Option<String> = None;
     #[cfg(target_os = "linux")]
     let mut refreshed = 0;
+    let mut ticks = tail::Ticks::default();
     while !stop.load(Ordering::Relaxed) {
-        // Runs in doubt first: a handoff back waits on them, and only
-        // evidence settles one.
+        // Runs in doubt first: only evidence settles one.
         match super::web::machine_writes::reconcile_now(&config.store) {
             Ok(settled) => {
                 doubt = None;
@@ -116,31 +105,32 @@ fn run(mut config: Config, stop: &AtomicBool) {
                 store = Some(Store::open(&config.store)?);
             }
             let s = store.as_mut().expect("opened above");
-            let sent = mirror::converge(s, config.want, &mut config.psql, config.passive)?;
             #[cfg(target_os = "linux")]
-            if config.want == Executor::Rust && s.has_enrollment_witness()? {
-                // Stopped (6.3.5), Node reads the registry, not the copy:
-                // the journal's head says a join landed.
-                let mirrored = if config.passive {
-                    s.mirrored_join(refreshed)?
-                } else {
-                    s.journalled_join(refreshed)?
-                };
-                refresh(
-                    &mut refreshed,
-                    mirrored,
-                    super::web::machine_writes::refresh_desired,
-                )?;
+            let joined = if s.has_enrollment_witness()? {
+                // The journal's head, read before it is settled: whether a
+                // join landed since the last refresh.
+                Some(s.journalled_join(refreshed)?)
+            } else {
+                None
+            };
+            let settled = mirror::converge(s)?;
+            #[cfg(target_os = "linux")]
+            if let Some(joined) = joined {
+                refresh(&mut refreshed, joined, || {
+                    let api = super::web::machines::api()
+                        .ok_or_else(|| anyhow::anyhow!("no controller API yet"))?;
+                    tail::sync_desired(&api, true).map(drop)
+                })?;
             }
-            Ok(sent)
+            Ok(settled)
         })();
         match turn {
-            Ok(sent) => {
+            Ok(settled) => {
                 if last.take().is_some() {
                     tracing::info!("machines owner converged again");
                 }
-                if sent > 0 {
-                    tracing::debug!(sent, "machines journal sent to the copy");
+                if settled > 0 {
+                    tracing::debug!(settled, "machines journal settled");
                 }
             }
             Err(error) => {
@@ -153,11 +143,15 @@ fn run(mut config: Config, stop: &AtomicBool) {
                 store = None;
             }
         }
+        // The desired set when it moved, and the minute's observation (tail.rs).
+        if let Some(api) = super::web::machines::api() {
+            tail::tick(&api, &mut ticks);
+        }
         std::thread::park_timeout(TICK);
     }
 }
 
-/// Re-read the passive copy only after the join reached it. A controller
+/// Re-read the desired set only after a join landed in the journal. A controller
 /// restart repeats this idempotent sync; it never repeats a machine write.
 #[cfg(target_os = "linux")]
 fn refresh(

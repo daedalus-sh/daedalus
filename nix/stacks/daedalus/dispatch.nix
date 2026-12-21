@@ -5,10 +5,14 @@
 # kinds of id share the table:
 #
 #   a browser operation (agent/controller-core/catalog/browser.json)
-#     node  the app serves it (the default for every id the file omits)
+#     node  the app serves it (the default for every id the file omits, but
+#           those in agent/controller-core/catalog/rust-browser.json)
 #     rust  the controller's handler serves it, after the app grants the
 #           request (agent/README.md "Dispatch"); needs a Rust handler
-#           (agent/controller-core/catalog/rust-handlers.json)
+#           (agent/controller-core/catalog/rust-handlers.json). The only
+#           owner, and the default when the file omits the id, of an
+#           operation whose app handler is gone
+#           (agent/controller-core/catalog/rust-browser.json)
 #     both  the app still serves it; the controller runs its handler beside
 #           it on the same input and logs whether the two replies match.
 #           Needs a handler, and a read or a write that only plans
@@ -96,9 +100,13 @@ let
     builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json
   );
   # The browser operations whose app handler is gone: only `rust` serves
-  # them, as `node` or `both` would hand the call to a handler that throws
+  # them, as `node` or `both` would hand the call to a handler that throws or refuses
   # (6.1.6: the service reports and the T3 restart check; 6.2.4: the Updates
-  # notes; 6.7.7: the update reads and writes).
+  # notes; 6.5.6: the site, settings and Apply operations; 6.7.7: the update
+  # reads and writes; 6.8.6: the deploy, registry and settings operations;
+  # 6.9.5: the Settings › MCP tokens operations),
+  # and an id the file omits is `rust` (the controller defaults it too:
+  # controller-core operations.rs).
   rustOnlyOps = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-browser.json
   );
@@ -169,7 +177,10 @@ let
     else
       "unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json";
   refused = lib.filterAttrs (_: why: why != null) (lib.mapAttrs refusal table);
-  moved = lib.filterAttrs (_: value: value != "node") table;
+  # The table in force: the file, and `rust` for every operation whose app
+  # handler is gone that the file omits.
+  owners = lib.genAttrs rustOnlyOps (_: "rust") // table;
+  moved = lib.filterAttrs (_: value: value != "node") owners;
 
   # The host path of a file the app reads through a stack's dashboard
   # contribution (`fleet.dashboard.<id>`: an env var naming a path inside one
@@ -237,8 +248,23 @@ in
       Who serves each operation during the move to Rust: operation id →
       `node`, `both` or `rust`. Defined from the host's `site/dispatch.json`
       by `platform/site.nix`; set it there, not here. An id it omits stays
-      with the app. See `nix/stacks/daedalus/dispatch.nix` for what each
-      value means and needs. Anything but `node` needs `privateWeb`.
+      with the app, unless the app's handler for it is gone
+      (`agent/controller-core/catalog/rust-browser.json`): that one is
+      `rust`. `fleet.daedalus.dispatchOwners` is the table in force. See
+      `nix/stacks/daedalus/dispatch.nix` for what each value means and needs.
+    '';
+  };
+  options.fleet.daedalus.dispatchOwners = lib.mkOption {
+    type = lib.types.attrsOf lib.types.str;
+    readOnly = true;
+    default = owners;
+    defaultText = lib.literalMD "`fleet.daedalus.dispatch`, with `rust` for each id of `agent/controller-core/catalog/rust-browser.json` it omits";
+    description = ''
+      The owner in force of each operation the host names or the engine
+      gives to Rust: `fleet.daedalus.dispatch`, with `rust` for every
+      operation whose app handler is gone that the file omits. What a stack
+      reads to ask whether Rust serves an operation; an id absent here is the
+      app's.
     '';
   };
 
@@ -248,12 +274,6 @@ in
         assertion = false;
         message = "site/dispatch.json operations.${id}: ${why}.";
       }) refused
-      ++ [
-        {
-          assertion = moved == { } || config.fleet.daedalus.privateWeb;
-          message = "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them.";
-        }
-      ]
       ++ lib.mapAttrsToList (id: tag: {
         assertion = false;
         message = "fleet.daedalus.metricInputs.${id} = \"${tag}\" is not in agent/controller-core/catalog/inputs.json: add it there with the same tag.";
@@ -270,11 +290,9 @@ in
     // lib.optionalAttrs (inactive != [ ]) {
       DAEDALUS_DISPATCH_INACTIVE = builtins.toJSON inactive;
     };
-    systemd.services.daedalus-controller.serviceConfig.Environment = lib.mkIf (table != { }) (
-      [
-        (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
-      ]
-      ++ fileEnv
-    );
+    # The file's table as committed; the controller adds the defaults itself.
+    systemd.services.daedalus-controller.serviceConfig.Environment =
+      lib.optional (table != { }) (builtins.toJSON "DAEDALUS_DISPATCH=${builtins.toJSON table}")
+      ++ fileEnv;
   };
 }

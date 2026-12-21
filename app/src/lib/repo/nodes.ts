@@ -1,38 +1,31 @@
-import { and, asc, eq, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Ctx } from '../../core/ctx'
 import type { NodeSummary, Summary } from '../../host/controller/generated'
-import type { DecidedRow, NodeRead } from '../../host/controller/nodes'
-import { db } from '../../host/db'
+import type { NodeRead } from '../../host/controller/nodes'
 import { householdMacs } from '../../host/dhcp-hosts'
 import { fingerprintOf } from '../../host/enroll'
-import { machinesAtController, machinesWrite, observedColumns } from '../../host/machines-door'
 import { controllerRows } from '../../host/machines-rows'
-import { type NodePolicy, type NodeState, nodes } from '../../host/schema'
+import { nodes } from '../../host/machines-shapes'
+import type { NodePolicy, NodeState } from '../../host/schema'
 import { type DeviceFacts, isLightOs, keptDeviceFacts } from '../agent/light'
 import type { NodeForFile } from '../nodes-file'
 import { netNameOf } from '../nodes-file'
 import { DEFAULT_PORT, NODE_PROVIDER_KINDS, type ProviderKind } from '../providers/kinds'
 
-// The nodes table: the machines the box has decided about, and what it asks
-// of each. A row is born when an admin approves a key the controller holds
-// pending (`insertEnrolled`), and carries the decision, the policy Settings ›
-// Machines sets, and the machine's last-known facts — kept from what the
-// controller observed (`writeObserved`), because the controller forgets
-// everything when it restarts and the DHCP lines and the pages
-// still need an address and a name. Whether a machine is connected, and its
-// Claude summary, are the controller's word, joined in on every read.
+// The machines the box has decided about, and what it asks of each: the
+// controller's rows since wave 6.3.4, and its alone since 6.3.6 (the app's
+// `nodes` table is gone; host/machines-shapes.ts keeps its shape, which is
+// the shape the controller answers in). A row carries the decision, the
+// policy Settings › Machines sets, and the machine's last-known facts.
+// Whether a machine is connected, and its Claude summary, are the
+// controller's word, joined in on every read.
 //
-// This file is the rows: what a decision, a policy save or a sighting WRITES.
-// What follows each — the desired-state sync, the gateway, the DHCP lines, a
-// tunnel released — is core/nodes.ts.
+// The app writes none of it: a sighting, a machine's own policy request and
+// a phone's device facts are the controller's to keep (6.3.6,
+// agent/src/service/machines_owner/tail.rs).
 
-/**
- * Every row of `nodes`: the controller's registry once it owns the
- * machines (host/machines-rows.ts, wave 6.3.5), whose copy here may stand
- * still; the table otherwise.
- */
+/** Every row, from the controller's registry (host/machines-rows.ts). */
 async function everyNode(): Promise<(typeof nodes.$inferSelect)[]> {
-  return machinesAtController() ? controllerRows('nodes', nodes) : db.select().from(nodes)
+  return controllerRows('nodes', nodes)
 }
 
 const byJoined = (a: typeof nodes.$inferSelect, b: typeof nodes.$inferSelect): number =>
@@ -140,6 +133,7 @@ async function seenById(ctx: Pick<Ctx, 'controller'>): Promise<Map<string, NodeS
 }
 
 /**
+/**
  * Every decided machine, with the controller's word joined in. `seen` is the
  * controller's list when the caller has already asked for it (null: it could
  * not be read); left out, it is asked here.
@@ -152,9 +146,7 @@ export async function listNodes(
   // whose pills swap places between two loads because one machine spoke a
   // second later reads as a race, not as a list.
   const [all, household, byId] = await Promise.all([
-    machinesAtController()
-      ? everyNode().then((all) => all.sort(byJoined))
-      : db.select().from(nodes).orderBy(asc(nodes.firstSeenAt), asc(nodes.id)),
+    everyNode().then((all) => all.sort(byJoined)),
     householdMacs(),
     seen === undefined ? seenById(ctx) : seen === null ? null : new Map(seen.map((s) => [s.id, s])),
   ])
@@ -177,212 +169,16 @@ export async function getNode(id: string, read: NodeRead): Promise<NodeRow | nul
 export type NodeRecord = typeof nodes.$inferSelect
 
 export async function nodeById(id: string): Promise<NodeRecord | undefined> {
-  if (machinesAtController()) return (await everyNode()).find((n) => n.id === id)
-  const [n] = await db.select().from(nodes).where(eq(nodes.id, id)).limit(1)
-  return n
+  return (await everyNode()).find((n) => n.id === id)
 }
 
 export async function allNodeRows(): Promise<NodeRecord[]> {
   return everyNode()
 }
 
-/** What the controller's desired set is built from (host/controller/nodes.ts `desiredSet`). */
-export async function decidedRows(): Promise<DecidedRow[]> {
-  if (machinesAtController()) {
-    return (await everyNode()).map((n) => ({
-      id: n.id,
-      publicKey: n.publicKey,
-      state: n.state,
-      policy: n.policy,
-      hostname: n.hostname,
-      lanIp: n.lanIp,
-      os: n.os,
-    }))
-  }
-  return db
-    .select({
-      id: nodes.id,
-      publicKey: nodes.publicKey,
-      state: nodes.state,
-      policy: nodes.policy,
-      hostname: nodes.hostname,
-      lanIp: nodes.lanIp,
-      os: nodes.os,
-    })
-    .from(nodes)
-}
-
-/**
- * The hostname of another approved machine already called `name` on the
- * network, or null. Only the rows whose label is `name`, or who have none and
- * so go by their hostname's slug, are read.
- */
-export async function netNameTakenBy(name: string, exceptId: string): Promise<string | null> {
-  // The controller's rows are filtered here: the same candidates, and the
-  // name on the network decides below either way.
-  const candidates = machinesAtController()
-    ? (await everyNode()).filter((n) => n.id !== exceptId && n.state === 'approved')
-    : await db
-        .select()
-        .from(nodes)
-        .where(
-          and(
-            ne(nodes.id, exceptId),
-            eq(nodes.state, 'approved'),
-            or(sql`${nodes.policy}->>'name' = ${name}`, sql`${nodes.policy}->>'name' IS NULL`),
-          ),
-        )
-  // A phone has no name on the network: nothing gives it a lease line.
-  return candidates.find((n) => !isLightOs(n.os) && netNameOf(n) === name)?.hostname ?? null
-}
-
-/**
- * One change to a policy, by key: the keys in `set` take their values, the
- * keys in `unset` go back to the agent's defaults, and every other key is
- * left as it is in the row. A key's value is replaced whole (`providers`,
- * `hardware` included). Every writer patches — the page, a machine asking
- * from its menu bar, the santree grant — so two of them changing different
- * keys at once never undo each other: per key, the last writer wins.
- */
-export type PolicyPatch = { set: NodePolicy; unset: readonly (keyof NodePolicy)[] }
-
-/** The SQL a patch writes: `(policy - unset…) || set`, the row's other keys kept. */
-export function policyPatchSql(p: PolicyPatch): SQL {
-  const removed = p.unset.map((k) => sql` - ${k}::text`)
-  return sql`(${nodes.policy}${sql.join(removed, sql``)}) || ${JSON.stringify(p.set)}::jsonb`
-}
-
-/** The columns a patch writes: the policy, and who changed it when. */
-function patched(p: PolicyPatch, by: string) {
-  return { policy: policyPatchSql(p), policyChangedBy: by, policyChangedAt: new Date() }
-}
-
-/** Who a change asked for from the machine itself is recorded under. */
-export const byNode = (id: string): string => `node:${id}`
-
-/** Patch a row's policy, recorded under `by`. True when the id named a row. */
-export async function writePolicy(id: string, p: PolicyPatch, by: string): Promise<boolean> {
-  const updated = await db
-    .update(nodes)
-    .set(patched(p, by))
-    .where(eq(nodes.id, id))
-    .returning({ id: nodes.id })
-  return updated.length > 0
-}
-
-/**
- * Write the keys a machine asked for into its own row, as the machine — only
- * an approved row, and only when it does not hold them already. The row
- * written, or undefined when nothing changed.
- */
-export async function writePolicyRequest(
-  id: string,
-  set: NodePolicy,
-): Promise<{ id: string; hostname: string; policy: NodePolicy | null } | undefined> {
-  if (machinesAtController()) {
-    const row = await machinesWrite('policy_request', { id, set })
-    return row === null
-      ? undefined
-      : (row as { id: string; hostname: string; policy: NodePolicy | null })
-  }
-  const [changed] = await db
-    .update(nodes)
-    .set(patched({ set, unset: [] }, byNode(id)))
-    .where(
-      and(
-        eq(nodes.id, id),
-        eq(nodes.state, 'approved'),
-        sql`NOT (${nodes.policy} @> ${JSON.stringify(set)}::jsonb)`,
-      ),
-    )
-    .returning({ id: nodes.id, hostname: nodes.hostname, policy: nodes.policy })
-  return changed
-}
-
-/** santree on, only while the row is approved and still holds `publicKey`. */
-export async function writeSantreeOn(id: string, publicKey: string, by: string): Promise<boolean> {
-  const changed = await db
-    .update(nodes)
-    .set(patched({ set: { santree: true }, unset: [] }, by))
-    .where(and(eq(nodes.id, id), eq(nodes.state, 'approved'), eq(nodes.publicKey, publicKey)))
-    .returning({ id: nodes.id })
-  return changed.length > 0
-}
-
-export async function setApproved(id: string, by: string): Promise<boolean> {
-  const updated = await db
-    .update(nodes)
-    .set({ state: 'approved', approvedAt: new Date(), approvedBy: by, revokedAt: null })
-    .where(eq(nodes.id, id))
-    .returning({ id: nodes.id })
-  return updated.length > 0
-}
-
-/** A new approved row for a key the controller held pending; false when the key has one. */
-export async function insertEnrolled(
-  v: {
-    id: string
-    publicKey: string
-    hostname: string
-    os: string
-    arch: string
-    agentVersion: string
-    mac: string | null
-    lanIp: string | null
-  },
-  by: string,
-): Promise<boolean> {
-  const now = new Date()
-  const made = await db
-    .insert(nodes)
-    .values({
-      ...v,
-      state: 'approved',
-      firstSeenAt: now,
-      lastSeenAt: now,
-      approvedAt: now,
-      approvedBy: by,
-    })
-    .onConflictDoNothing()
-    .returning({ id: nodes.id })
-  return made.length > 0
-}
-
-export async function setRevoked(id: string): Promise<boolean> {
-  const updated = await db
-    .update(nodes)
-    .set({ state: 'revoked', revokedAt: new Date() })
-    .where(eq(nodes.id, id))
-    .returning({ id: nodes.id })
-  return updated.length > 0
-}
-
-export async function deleteNode(id: string): Promise<boolean> {
-  const gone = await db.delete(nodes).where(eq(nodes.id, id)).returning({ id: nodes.id })
-  return gone.length > 0
-}
-
-/** The columns a sighting moved, per row (host/controller/nodes.ts `observedFacts`), in one transaction. */
-export async function writeObserved(
-  moved: readonly { id: string; facts: Partial<NodeRecord> }[],
-): Promise<void> {
-  if (moved.length === 0) return
-  if (machinesAtController()) {
-    await machinesWrite('observed', {
-      rows: moved.map((m) => ({ id: m.id, facts: observedColumns(m.facts) })),
-    })
-    return
-  }
-  await db.transaction(async (tx) => {
-    for (const m of moved) await tx.update(nodes).set(m.facts).where(eq(nodes.id, m.id))
-  })
-}
-
 /** What an Apply writes to site/nodes.json: the approved nodes, resolved (lib/nodes-file.ts). */
 export async function nodesForFile(): Promise<NodeForFile[]> {
-  const all = machinesAtController()
-    ? (await everyNode()).filter((n) => n.state === 'approved')
-    : await db.select().from(nodes).where(eq(nodes.state, 'approved'))
+  const all = (await everyNode()).filter((n) => n.state === 'approved')
   // Nothing nix builds reads a phone: no name on the network, no provider.
   return all
     .filter((n) => !isLightOs(n.os))
@@ -400,31 +196,11 @@ export async function nodesForFile(): Promise<NodeForFile[]> {
  * nothing else. The controller resolves them exactly as `nodesForFile` does.
  */
 export async function fileRows() {
-  if (machinesAtController()) {
-    return (await everyNode()).map((n) => ({
-      id: n.id,
-      state: n.state,
-      os: n.os,
-      hostname: n.hostname,
-      policy: n.policy,
-    }))
-  }
-  return db
-    .select({
-      id: nodes.id,
-      state: nodes.state,
-      os: nodes.os,
-      hostname: nodes.hostname,
-      policy: nodes.policy,
-    })
-    .from(nodes)
-}
-
-/** Keep what a light node last said about itself (lib/agent/light.ts). */
-export async function writeDevice(id: string, device: DeviceFacts): Promise<void> {
-  if (machinesAtController()) {
-    await machinesWrite('device', { id, device })
-    return
-  }
-  await db.update(nodes).set({ device }).where(eq(nodes.id, id))
+  return (await everyNode()).map((n) => ({
+    id: n.id,
+    state: n.state,
+    os: n.os,
+    hostname: n.hostname,
+    policy: n.policy,
+  }))
 }

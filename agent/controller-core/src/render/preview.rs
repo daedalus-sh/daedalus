@@ -134,10 +134,13 @@ pub enum Writer<'a> {
     Legacy,
     /// The controller commits it (wave 6.3.3). An Apply measures the file
     /// against the one the running generation was built from: its digest
-    /// (None when there was none) and its machines, as the export holds them.
+    /// (None when there was none), its machines and its model bindings (None
+    /// when not known: a binding change is then only "model bindings"), as
+    /// the export holds them.
     Core {
         built_sha: Option<&'a str>,
         built: &'a Value,
+        built_bindings: Option<&'a Value>,
     },
 }
 
@@ -325,13 +328,17 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             nodes::Invalid::Desired => None,
             nodes::Invalid::Committed => Some(INVALID),
         }),
-        Writer::Core { built_sha, built } => {
-            nodes::compare_built(input.machines, file, built_sha, built).map_err(|e| match e {
+        Writer::Core {
+            built_sha,
+            built,
+            built_bindings,
+        } => nodes::compare_built(input.machines, file, built_sha, built, built_bindings).map_err(
+            |e| match e {
                 nodes::Core::Desired => None,
                 nodes::Core::Pending => Some(PENDING),
                 nodes::Core::Built => Some(INVALID),
-            })
-        }
+            },
+        ),
     };
     let warning = match comparison {
         Err(None) => return None,

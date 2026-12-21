@@ -40,7 +40,7 @@ import {
 export type RailBodyProps = {
   modules: ModuleManifest[]
   app: AppRailContext | null
-  /** A dot per module row, by module id (host/rail-badges.ts); empty until the shell has asked. */
+  /** A dot per module row, by module id (the controller's `shell.rail_badges`); empty until the shell has asked. */
   badges: RailBadges
   path: string
   account: Promise<Account | null>
@@ -234,7 +234,7 @@ function FleetNav({
  * the route disagreed the moment a tab was renamed. `data-label` is what the
  * collapsed rail's tooltip says. The icon is keyed by the module id.
  *
- * `badge` is the module's word about itself (host/rail-badges.ts): the pulse
+ * `badge` is the module's word about itself (the controller's `shell.rail_badges`): the pulse
  * dot the machine pills use, at the row's end — over the icon's corner when
  * the rail is collapsed — with its sentence in the tooltip and for a reader.
  */

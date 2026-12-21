@@ -4,16 +4,16 @@ import { env } from '../../env'
 import { readSnapshot } from '../snapshot'
 
 // /export/apply.json — who plans and starts an Apply (nix/stacks/daedalus/
-// daedalus-site.nix, `fleet.daedalus.applyOwner`).
+// daedalus-site.nix). Since 6.5.6 always `rust`, with the writer `core`;
+// `node` and `legacy` are what a generation older than this domain reads as.
 //
-// `node`: this app (host/apply-flow.ts), as before Daedalus 1.0.
 // `rust` (wave 6.5.4): the controller's `apply.*`. The doors keep their own
 // answers' shapes and ask the controller for the preview, the desired site
 // document and the run; the controller reads what this app still owns (the
 // registry) through one read (host/apply-inputs.ts). A generation older than
 // this domain is `node`.
 //
-// `modules.writer` (wave 6.5.5, `fleet.daedalus.modulesWriter`): `core` when
+// `modules.writer` (wave 6.5.5): `core` when
 // the controller's Apply writes the module keys (switches, rosters, hidden
 // projects, labels, reach) to modules.json and network.json, so site.json no
 // longer holds them and this app renders it without the member. Absent is

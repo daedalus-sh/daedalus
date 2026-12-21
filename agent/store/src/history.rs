@@ -51,6 +51,11 @@ impl Table {
         Self::RunnerJobs,
         Self::Runners,
     ];
+    /// What the follower still reads from PostgreSQL (6.3.6): the
+    /// allowlisted `settings` rows alone. The nine tables Rust owns are
+    /// the store's own, and Postgres's `nodes` is gone, the registry
+    /// (ownership/machines.rs) being the machines' only copy.
+    pub const FOLLOWED: [Table; 1] = [Self::Settings];
     /// The source table's name, as PostgreSQL and the change stream spell it.
     pub fn name(self) -> &'static str {
         self.spec().0
@@ -186,6 +191,23 @@ impl Store {
         Ok(Some(at))
     }
 
+    /// Forget the rows of a table the follower no longer reads (6.3.6:
+    /// `nodes`), so the copy holds what its source still has. Neither an
+    /// owned table nor a followed one; nothing before the first seed.
+    /// Answers how many rows went.
+    pub fn retire_history(&mut self, table: Table) -> Result<usize> {
+        ensure!(
+            !table.owned() && !Table::FOLLOWED.contains(&table),
+            "not a retired history table"
+        );
+        if self.history_checkpoint()?.is_none() {
+            return Ok(0);
+        }
+        Ok(self.0.execute(
+            "DELETE FROM game_history_rows WHERE source=?",
+            [table.name()],
+        )?)
+    }
     /// One initialization per replica. Loading a snapshot cannot overwrite an
     /// existing replica. The supplied data must already be materialized.
     pub fn seed_history(&mut self, at: Checkpoint, rows: &[Change<'_>]) -> Result<()> {
@@ -420,6 +442,34 @@ mod tests {
         for v in [r#"{"key":"github.app"}"#, r#"{"key":null}"#, r#"{}"#] {
             assert!(Settings.key(&serde_json::from_str(v)?).is_err());
         }
+        Ok(())
+    }
+    #[test]
+    fn a_retired_table_leaves_the_copy_and_the_rest_stays() -> Result<()> {
+        let dir = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("retire-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let mut db = Store::open(&dir.join("retire.sqlite"))?;
+        assert_eq!(db.retire_history(Table::Nodes)?, 0);
+        let at = Checkpoint {
+            epoch: [4; 16],
+            position: 1,
+        };
+        let up = |table, json| Change {
+            table,
+            json,
+            delete: false,
+        };
+        let settings = up(Table::Settings, r#"{"key":"providers.box","value":{}}"#);
+        db.seed_history(at, &[up(Table::Nodes, r#"{"id":"n1"}"#), settings])?;
+        assert!(db.retire_history(Table::Settings).is_err());
+        assert!(db.retire_history(Table::LeagueGames).is_err());
+        assert_eq!(db.retire_history(Table::Nodes)?, 1);
+        assert_eq!(db.retire_history(Table::Nodes)?, 0);
+        let settings = up(Table::Settings, r#"{"key":"providers.box","value":{}}"#);
+        assert!(db.compare_history(at, &[settings])?);
+        std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
     #[test]

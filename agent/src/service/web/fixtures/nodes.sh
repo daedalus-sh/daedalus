@@ -48,7 +48,6 @@ const byParent: Record<string, Record<string, string>> = {
     '../../host/dhcp-hosts': 'export const householdMacs=async()=>globalThis.__household()',
   },
   '/lib/dashboard/machines.ts': {
-    '../../host/controller/nodes': 'export const lastDesiredSync=()=>globalThis.__sync',
     '../../host/providers/fleet':
       'export const lanDomain=async()=>({domain:globalThis.__lanDomain,assumed:false})',
     '../../host/wg-easy': 'export const wgEasy=()=>globalThis.__wg',
@@ -226,7 +225,6 @@ g.__db = { select: () => new Query() }
 played.sort(bySeen)
 const dhcp = "# household\n  AA:bb:cc:00:11:22, phone ,10.0.0.9\n\n01:02:03:04:05:06,set:x\ndhcp-host=de:ad:be:ef:00:02\n#de:ad:be:ef:00:01\n"
 g.__household = async () => macsOf(dhcp)
-g.__sync = { at: '2026-12-17T00:00:00.000Z', sent: [], skipped: [], answer: null, error: null }
 
 // ── the controller ───────────────────────────────────────────────────────
 type Answer = { ok: string } | { err: [string, string] }

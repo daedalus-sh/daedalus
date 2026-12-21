@@ -38,6 +38,14 @@
     linger = true;
   };
 
+  # The control plane: its image built on this box from the engine rev the
+  # lock names, and served through the controller's private web door, which
+  # the site, the settings and the Apply need (Daedalus 1.0 wave 6.5.6).
+  fleet.daedalus = {
+    source = "local";
+    privateWeb = true;
+  };
+
   # `identity.hostname` in site/site.json must match (asserted).
   networking.hostName = "box";
 

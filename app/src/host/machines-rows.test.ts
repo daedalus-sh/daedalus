@@ -1,7 +1,7 @@
 import { getTableColumns } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { fromImage } from './machines-rows'
-import { nodes, runnerJobs, runners } from './schema'
+import { nodes, runnerJobs, runners } from './machines-shapes'
 
 // The images the controller answers are `to_jsonb(row)` of Postgres's rows
 // (agent/src/controller/api/mod.rs `machines.rows`): column names,

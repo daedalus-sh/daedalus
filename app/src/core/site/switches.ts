@@ -1,12 +1,15 @@
 import { arrayOf, bool, nullable, obj, optional, recordOf, str } from '../../lib/contract/decode'
-import { type ModuleSwitch, structuralWhy, type WebOverride } from '../../lib/module-switch'
+import type { ModuleSwitch, WebOverride } from '../../lib/module-switch'
 import type { Ctx } from '../ctx'
-import { saveSiteEdit, siteEdit } from './index'
+import { siteEdit } from './index'
 import { movedFiles, movedWeb } from './keys-in-force'
 
 export { movedWeb } from './keys-in-force'
 
-// Switching a module off from its page — and back on.
+// What switching a module off from its page — and back on — would take with
+// it. The switch itself is the controller's since 6.5.6
+// (`modules.set_module_enabled`, `modules.set_module_web`, agent
+// service/web/site/switches.rs).
 //
 // A stack's switch is `fleet.modules.<id>.enable`, and the only thing the
 // control plane may write is site.json: `modules.enabled.<id>` becomes that
@@ -161,106 +164,4 @@ export async function logStacks(ctx: Ctx): Promise<Record<string, string[]>> {
     fallback: { structural: [], why: {}, stacks: {} },
   })
   return switches.data.stacks
-}
-
-async function moduleSwitch(ctx: Ctx, id: string): Promise<ModuleSwitch | null> {
-  return (await moduleSwitches(ctx)).find((m) => m.id === id) ?? null
-}
-
-/**
- * Move one switch in the site draft. Refused, with the reason, for an id the
- * box does not declare and for a structural one; putting a switch back to
- * what the host's own files say removes it from the document, so the file
- * carries only what the operator moved.
- */
-export async function setModuleEnabled(
-  ctx: Ctx,
-  id: string,
-  enabled: boolean,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const all = await moduleSwitches(ctx)
-  const m = all.find((x) => x.id === id)
-  if (m === undefined) return { ok: false, reason: `this box declares no module named ${id}` }
-  if (m.structural && !enabled) {
-    return { ok: false, reason: `${id} stays on: ${structuralWhy(m)}` }
-  }
-  const edit = await siteEdit(ctx)
-  const next = { ...edit.desired.modules.enabled }
-  // The running value is the host's word only while the document is silent;
-  // once it speaks, "back to what it was" is an explicit value again.
-  const committedSays = edit.committed?.modules.enabled[id]
-  if (committedSays === undefined && enabled === m.running) delete next[id]
-  else next[id] = enabled
-  await saveSiteEdit(ctx, { 'modules.enabled': next })
-  return { ok: true }
-}
-
-/**
- * Move where one of a module's hostnames answers, or whether the tunnel
- * carries it, in the site draft. A field left undefined is not touched; null
- * puts it back to the host's word. The label is checked the way an app's
- * hostname is (lib/hostname.ts): one label under the base domain, not one
- * something else on the box already answers at, not a reserved one. A value
- * that equals what the box already publishes, with the committed document
- * silent on it, is the host's word again and leaves the document.
- */
-export async function setModuleWeb(
-  ctx: Ctx,
-  id: string,
-  name: string,
-  patch: { label?: string | null; public?: boolean | null },
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const m = await moduleSwitch(ctx, id)
-  if (m === null) return { ok: false, reason: `this box declares no module named ${id}` }
-  const w = m.web.find((x) => x.name === name)
-  if (w === undefined) return { ok: false, reason: `${id} publishes no hostname named ${name}` }
-
-  const next: WebOverride = { ...w.desired }
-  if (patch.label !== undefined) {
-    const label = patch.label?.trim().toLowerCase() ?? null
-    if (label !== null && label !== '') {
-      const { hostnameError } = await import('../../lib/hostname')
-      const own = [w.hostname, ...w.aliases]
-      const published = await publishedNames(ctx)
-      const taken = published.takenHostnames.filter((h) => !own.includes(h))
-      const why = hostnameError(
-        ctx.site,
-        `${label}.${ctx.site.baseDomain}`,
-        taken,
-        published.reservedLabels,
-      )
-      if (why !== null) return { ok: false, reason: why }
-    }
-    next.label = label === null || label === '' ? null : label
-    if (next.label === w.label && w.committed.label === null) next.label = null
-  }
-  if (patch.public !== undefined) {
-    next.public = patch.public
-    if (next.public === w.public && w.committed.public === null) next.public = null
-  }
-
-  const edit = await siteEdit(ctx)
-  const web = { ...edit.desired.modules.web }
-  // Under the controller's writer (wave 6.5.5) a value the moved files hold
-  // leaves them only on a null the draft names: dropping the entry would be
-  // no edit at all, and the Apply would keep the value.
-  const { moduleKeysInSite } = await import('../../host/contract/domains/apply')
-  const held = w.committed.label !== null || w.committed.public !== null
-  if (next.label === null && next.public === null && (!held || (await moduleKeysInSite())))
-    delete web[name]
-  else web[name] = next
-  await saveSiteEdit(ctx, { 'modules.web': web })
-  return { ok: true }
-}
-
-/** The hostnames the box publishes, and the labels it reserves. */
-async function publishedNames(
-  ctx: Ctx,
-): Promise<{ takenHostnames: string[]; reservedLabels: Record<string, string> }> {
-  const publishing = await ctx.snapshot({
-    path: ctx.exportPath('publishing.json'),
-    decoder: publishingDecoder,
-    fallback: { webApps: {}, takenHostnames: [], reservedLabels: {} },
-  })
-  return publishing.data
 }

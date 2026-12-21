@@ -14,14 +14,6 @@ const note = (name: string) => () => {
   h.calls.push(name)
 }
 
-vi.mock('../core/runners/dispatch', () => ({
-  ensureRunners: note('ensureRunners'),
-  stopRunners: note('stopRunners'),
-}))
-vi.mock('./gateway-sync', () => ({
-  ensureGatewaySync: note('ensureGatewaySync'),
-  stopGatewaySync: note('stopGatewaySync'),
-}))
 vi.mock('./pair', () => ({ sweepTickets: note('sweepTickets') }))
 vi.mock('../lib/repo/pair', () => ({ pairStore: {} }))
 vi.mock('./wg-easy', () => ({ wgEasy: () => null }))
@@ -31,12 +23,6 @@ vi.mock('./env', () => ({
     if (h.envFatal) throw new Error('DATABASE_URL is required')
   },
 }))
-vi.mock('./controller/nodes', () => ({
-  ensureControllerLink: async () => {
-    h.calls.push('ensureControllerLink')
-  },
-}))
-vi.mock('../core/ctx', () => ({ makeCtx: async () => ({}) }))
 vi.mock('../core/local-login', () => ({
   announceSetupTokenOnce: async () => {
     h.calls.push('announceSetupTokenOnce')
@@ -71,23 +57,17 @@ describe('the background work', () => {
     start()
     start()
     await vi.advanceTimersByTimeAsync(0)
-    for (const name of [
-      'reportEnvOnce',
-      'ensureGatewaySync',
-      'ensureControllerLink',
-      'announceSetupTokenOnce',
-    ]) {
+    for (const name of ['reportEnvOnce', 'announceSetupTokenOnce']) {
       expect(count(name), name).toBe(1)
     }
     expect(vi.getTimerCount()).toBe(1)
   })
 
-  it('keeps the controller link on its minute', async () => {
+  it('keeps the pairing sweep on its minute', async () => {
     const { CONTROLLER_LINK_EVERY_MS, start } = await import('./background')
     start()
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(CONTROLLER_LINK_EVERY_MS * 3)
-    expect(count('ensureControllerLink')).toBe(4)
     expect(count('sweepTickets')).toBe(3)
   })
 
@@ -96,9 +76,6 @@ describe('the background work', () => {
     start()
     stop()
     stop()
-    for (const name of ['stopGatewaySync', 'stopRunners']) {
-      expect(count(name), name).toBe(1)
-    }
     expect(vi.getTimerCount()).toBe(0)
     expect(g[SLOT]).toBeUndefined()
   })
@@ -114,7 +91,7 @@ describe('the background work', () => {
     start()
     stop()
     start()
-    expect(count('ensureGatewaySync')).toBe(2)
+    expect(count('reportEnvOnce')).toBe(2)
     expect(vi.getTimerCount()).toBe(1)
   })
 
@@ -124,7 +101,7 @@ describe('the background work', () => {
     vi.resetModules()
     const again = await import('./background')
     again.start()
-    expect(count('ensureGatewaySync')).toBe(1)
+    expect(count('reportEnvOnce')).toBe(1)
     again.stop()
     expect(vi.getTimerCount()).toBe(0)
   })

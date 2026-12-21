@@ -21,7 +21,9 @@
 //! pending, and why. Ids and owners only: never an input, a value or a
 //! comparison's payload.
 use super::*;
-use daedalus_controller_core::operations::{parse_dispatch, Dispatch, DispatchTable};
+use daedalus_controller_core::operations::{
+    default_dispatch, parse_dispatch, rust_only, Dispatch, DispatchTable, RUST_BROWSER,
+};
 use hyper::http::request::Parts;
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -118,7 +120,10 @@ impl State {
             .chain(current.table.keys())
             .chain(requested.keys())
         {
-            let asked = requested.get(id).copied().unwrap_or(Dispatch::Node);
+            let asked = requested
+                .get(id)
+                .copied()
+                .unwrap_or_else(|| default_dispatch(id));
             let browser = catalog.lookup(&Endpoint::Browser, id).is_some()
                 || id
                     .strip_prefix("mcp.")
@@ -134,7 +139,11 @@ impl State {
                 {
                     asked
                 } else {
-                    current.table.get(id).copied().unwrap_or(Dispatch::Node)
+                    current
+                        .table
+                        .get(id)
+                        .copied()
+                        .unwrap_or_else(|| default_dispatch(id))
                 };
             table.insert(id.clone(), live);
         }
@@ -339,18 +348,26 @@ pub(super) fn view(web: &Web) -> View {
     let mut ids: BTreeSet<&String> = live.table.keys().collect();
     ids.extend(table.iter().flat_map(|t| t.keys()));
     ids.extend(state.inactive.iter());
+    // The operations whose app handler is gone are listed even when the file
+    // leaves them out: the controller serves them all the same.
+    let only: Vec<String> = serde_json::from_str(RUST_BROWSER).unwrap_or_default();
+    ids.extend(only.iter());
     let operations = ids
         .into_iter()
         .map(|id| {
             let listed = live.table.get(id).copied();
-            let effective = listed.unwrap_or(Dispatch::Node);
-            let requested = table.map(|t| t.get(id).copied().unwrap_or(Dispatch::Node));
+            let effective = listed.unwrap_or_else(|| default_dispatch(id));
+            let requested =
+                table.map(|t| t.get(id).copied().unwrap_or_else(|| default_dispatch(id)));
             let inactive = state.inactive.contains(id);
             let pending = !inactive && requested.is_some_and(|r| r != effective);
             let operation = live.catalog.lookup(&Endpoint::Browser, id).is_some();
             let mut reason = match (effective, operation) {
                 _ if inactive => "No enabled module provides this input: kept in \
                      site/dispatch.json, not applied."
+                    .to_owned(),
+                _ if listed.is_none() && rust_only(id) => "Not in site/dispatch.json: the app's \
+                     handler is gone, so the controller's Rust handler serves it."
                     .to_owned(),
                 _ if listed.is_none() => "Not in site/dispatch.json: the app serves it.".to_owned(),
                 (Dispatch::Node, true) => "The app serves it.".into(),

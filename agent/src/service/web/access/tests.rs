@@ -702,12 +702,12 @@ async fn operations_follow_the_role_now() {
     let (guest_token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
     let guest_cookie = format!("{COOKIE_SECURE}={}", guest_token.as_str());
     let both = format!("authjs.session-token=x; {ana_cookie}");
-    let res = send(web.clone(), operation("apps.list", Some(&both), &[])).await;
+    let res = send(web.clone(), operation("roles.list", Some(&both), &[])).await;
     assert_eq!(res.status(), 401);
-    let res = send(web.clone(), operation("apps.list", Some(&ana_cookie), &[])).await;
+    let res = send(web.clone(), operation("roles.list", Some(&ana_cookie), &[])).await;
     assert_eq!(res.status(), 401);
     let guest_both = format!("authjs.session-token=y; {guest_cookie}");
-    let res = send(web.clone(), operation("apps.list", Some(&guest_both), &[])).await;
+    let res = send(web.clone(), operation("roles.list", Some(&guest_both), &[])).await;
     assert_eq!(
         res.status(),
         401,

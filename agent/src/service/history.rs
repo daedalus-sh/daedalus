@@ -1,11 +1,13 @@
-//! The passive mirror of area 6.3's history (wave 6.3.2). Node's eight
-//! tables and its allowlisted `settings` rows stay the authority in
-//! PostgreSQL; the capture nix installs beside them
-//! (nix/stacks/daedalus/assets/history-capture.sql) queues every
-//! committed change in commit order, and this thread follows that queue
-//! into the controller's store, one committed transaction at a time.
+//! The passive mirror of area 6.3's history (wave 6.3.2). Since 6.3.6 it
+//! follows the app's allowlisted `settings` rows alone (`Table::FOLLOWED`):
+//! the game and runner tables are the store's own, and the registry is the
+//! machines' only copy, their Postgres tables gone. The capture nix
+//! installs beside `settings` (nix/stacks/daedalus/assets/history-capture.sql)
+//! queues every committed change in commit order, and this thread follows
+//! that queue into the controller's store, one committed transaction at a
+//! time.
 //!
-//! It never writes to PostgreSQL and nothing reads the copy yet. The store
+//! It never writes to PostgreSQL. The store
 //! (daedalus-store `history`) accepts only position N+1 of the epoch it
 //! holds, so a duplicate or a skipped transaction is refused at the
 //! checkpoint; only the source's positive answer (the batch is no longer
@@ -236,6 +238,15 @@ fn pause(stop: &AtomicBool, wait: Duration) {
 }
 
 fn follow(mut store: Store, config: &Config, stop: &AtomicBool) {
+    // 6.3.6: Postgres's `nodes` is gone, and the registry is the machines'
+    // only copy; what the copy held of it goes (`retire_history`).
+    match store.retire_history(Table::Nodes) {
+        Ok(0) => {}
+        Ok(gone) => tracing::info!(gone, "history mirror forgot the old nodes copy"),
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"), "history mirror kept the old nodes copy")
+        }
+    }
     let mut status = Status {
         state: "starting",
         ..Status::default()
@@ -501,7 +512,7 @@ fn uuid(epoch: &[u8; 16]) -> String {
 /// Every captured table in one scan: a `name` and an `image` per row,
 /// `settings` through the view of its captured keys.
 fn scan() -> String {
-    Table::ALL
+    Table::FOLLOWED
         .iter()
         .map(|t| {
             let (n, r) = (t.name(), t.relation());
@@ -610,10 +621,14 @@ mod tests {
     }
 
     #[test]
-    fn the_scan_names_every_table_once() {
+    fn the_scan_names_every_followed_table_once() {
         let scan = scan();
         for t in Table::ALL {
-            assert_eq!(scan.matches(&format!("FROM {} t", t.relation())).count(), 1);
+            let followed = usize::from(Table::FOLLOWED.contains(&t));
+            assert_eq!(
+                scan.matches(&format!("FROM {} t", t.relation())).count(),
+                followed
+            );
             assert_eq!(Table::from_name(t.name()), Some(t));
         }
         assert_eq!(Table::from_name("node_tokens"), None);

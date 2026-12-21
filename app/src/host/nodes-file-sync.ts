@@ -14,7 +14,7 @@ import type { NodesTableRow } from './controller/generated/NodesTableRow'
 // (controller-core `nodes_file`) and the root helper commits that one path
 // under the rebuild lock (nix/stacks/daedalus/host/nodes-file.sh). Nothing is
 // rebuilt: the next Apply does, because the file moved since the running
-// generation (host/apply-flow.ts `nodesChange`).
+// generation (the controller's `apply.preview`).
 //
 // The order is the protocol: `base`, the sha256 of the committed file, is
 // read BEFORE the rows. Under the lock the helper checks HEAD's file is still
@@ -150,21 +150,6 @@ export function syncNodesFile(
   s.queued = q
   s.tail = q.catch(() => undefined)
   return q
-}
-
-/**
- * A sync, not awaited, and only when the controller is the writer: for every
- * change to the nodes table (host/controller/nodes.ts runs it after each
- * desired-set sync, core/nodes.ts when a machine's name or OS moved).
- */
-export function requestNodesFileSync(ctx: Pick<Ctx, 'controller'>): void {
-  void (async () => {
-    const { nodesExport } = await import('./contract/domains/nodes')
-    if ((await nodesExport()).writer !== 'core') return
-    await syncNodesFile(ctx)
-  })().catch((e: unknown) => {
-    console.warn(`nodes-file: no sync: ${e instanceof Error ? e.message : String(e)}`)
-  })
 }
 
 export function lastNodesFileSync(): NodesFileSync | null {

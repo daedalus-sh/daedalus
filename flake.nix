@@ -275,7 +275,7 @@
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;
             # A local controller can select readers on a machine without
-            # monitoring. Keep the unmodified published host check below.
+            # monitoring.
             unmonitored =
               (host.extendModules {
                 modules = [
@@ -289,7 +289,7 @@
                         "viewer.loki" = "rust";
                         "diagnostics.search.loki" = "rust";
                         "diagnostics.errors.loki" = "rust";
-                        "settings.timezones" = "both";
+                        "roles.list" = "both";
                       };
                     };
                   }
@@ -301,6 +301,8 @@
                 modules = [
                   {
                     fleet.daedalus.dispatch = nixpkgs.lib.mkForce {
+                      # Its app handler is gone (6.5.6): no way back to it.
+                      "apply" = "node";
                       "enroll.enroll_page" = "rust";
                       # Known to the catalog, its module off here: inactive.
                       "gaming.factorio.metrics" = "rust";
@@ -375,16 +377,21 @@
           # The whole table, one variable, as the controller parses it.
           assert
             map builtins.fromJSON dispatchEnv == [
-              ''DAEDALUS_DISPATCH={"diagnostics.errors.loki":"rust","diagnostics.search.loki":"rust","network.proxy.daily":"rust","settings.timezones":"both","viewer.loki":"rust"}''
+              ''DAEDALUS_DISPATCH={"diagnostics.errors.loki":"rust","diagnostics.search.loki":"rust","network.proxy.daily":"rust","roles.list":"both","viewer.loki":"rust"}''
             ];
-          # The example's sample (every id at node) evaluates on the published host.
-          assert builtins.all (owner: owner == "node") (
-            builtins.attrValues host.config.fleet.daedalus.dispatch
+          # The example's sample evaluates: its one row is `rust`, the only owner
+          # of an operation whose app handler is gone, and every such operation
+          # it leaves out is `rust` too; anything else it omits stays the app's.
+          assert host.config.fleet.daedalus.dispatch == { "settings.timezones" = "rust"; };
+          assert builtins.all (id: host.config.fleet.daedalus.dispatchOwners.${id} == "rust") (
+            builtins.fromJSON (builtins.readFile ./agent/controller-core/catalog/rust-browser.json)
           );
-          assert host.config.fleet.daedalus.dispatch != { };
+          assert host.config.fleet.daedalus.dispatchOwners.apply == "rust";
+          assert !(host.config.fleet.daedalus.dispatchOwners ? "roles.list");
           # What the engine cannot serve is refused, each id by its path.
           assert
             map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
+              "site/dispatch.json operations.apply: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.enroll.enroll_page: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.mcp.engine.update: the app no longer serves MCP (6.9.5): rust is its only owner."
@@ -394,7 +401,6 @@
               "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
-              "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
             ];
           # An input whose module is off is kept, warned about and flagged, never refused.
           assert builtins.elem

@@ -19,9 +19,9 @@ import { gate } from './request-gate'
 // agent/src/controller/api/apply.rs `fetch`.
 const APPLY_INPUTS =
   'GET /api/controller/apply-inputs HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n'
-// agent/src/service/web/machine_writes.rs, around STEP_PATH.
-const machineStep = (body: string) =>
-  `POST /api/controller/machine-step HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
+// A POST to one of the controller's paths.
+const post = (path: string, body: string) =>
+  `POST /api/controller/${path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
 
 const INPUTS = { version: 1, apps: [] }
 
@@ -109,14 +109,14 @@ describe('the controller’s requests on its socket', () => {
 
   it('allows a publication fence POST only on the private socket', async () => {
     const path = await listen(true)
-    const raw = await exchange(path, machineStep('{}').replace('machine-step', 'apply-inputs'))
+    const raw = await exchange(path, post('apply-inputs', '{}'))
     expect(raw.split('\r\n')[0]).toMatch(/ 200 /)
   })
 
-  it('hands a machine step back', async () => {
+  it('no longer opens the machine-step path, gone with 6.3.6', async () => {
     const path = await listen(true)
-    const raw = await exchange(path, machineStep('{"id":"aoe.name"}'))
-    expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.[01] 200 /)
+    const raw = await exchange(path, post('machine-step', '{"id":"aoe.name"}'))
+    expect(raw.split('\r\n')[0]).toMatch(/ 403 /)
   })
 
   it('is refused anywhere else on the socket: another path, another method', async () => {
@@ -133,12 +133,8 @@ describe('the controller’s requests on its socket', () => {
   it('is refused off the socket: the same bytes from a shared bridge', async () => {
     const path = await listen(false)
     expect((await exchange(path, APPLY_INPUTS)).split('\r\n')[0]).toMatch(/ 403 /)
-    expect(
-      (await exchange(path, machineStep('{}').replace('machine-step', 'apply-inputs'))).split(
-        '\r\n',
-      )[0],
-    ).toMatch(/ 403 /)
-    expect((await exchange(path, machineStep('{}'))).split('\r\n')[0]).toMatch(/ 403 /)
+    expect((await exchange(path, post('apply-inputs', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
+    expect((await exchange(path, post('machine-step', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
   })
 })
 

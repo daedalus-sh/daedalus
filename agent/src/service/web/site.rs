@@ -146,7 +146,10 @@ pub(super) fn apply_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::operations::ignored(input);
         let actor = actor()?;
-        let flow = super::mcp::apply_flow(ctx, actor).await?;
+        let flow = super::mcp::apply_flow(ctx, actor).await;
+        // An Apply may change what Settings › Integrations answers.
+        super::deploy::site_state::invalidate_integrations();
+        let flow = flow?;
         match flow {
             super::mcp::Flow::Value(v) => raw_j(&ok_with(vec![("value", v)])),
             super::mcp::Flow::Refused(_, reason) => raw_j(&not_ok(&reason)),

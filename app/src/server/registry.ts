@@ -1,3 +1,5 @@
+import type { ApplyStatus } from '../host/apply'
+import type { PendingApply } from '../host/pending-apply'
 import { isAccessWindow } from '../lib/access-window'
 import type {
   AppDetailData,
@@ -28,13 +30,13 @@ import { adminFn, readFn } from './fn'
 // ── the deploy platform is the controller's (6.8.6) ───────────────────────
 //
 // Seventeen of these are the deploy platform's (apps, their tabs, the create
-// form, secrets, tasks, deploys, off-box sites): the controller serves them
-// (agent/src/service/web/deploy) and the app keeps only their request, their
-// gate and their reply type (lib/controller-owned.ts, lib/apps/replies.ts).
-// The rest (the registry tabs and the Apply bar) still hand their work to the
-// module that owns the subject, each through its own `await import()`:
-// `src/server/**` may hold no static value import of a module that needs the
-// machine (server/fn.ts says why).
+// form, secrets, tasks, deploys, off-box sites) and four are the Apply bar's
+// (6.5.6): the controller serves them (agent/src/service/web/deploy and
+// site) and the app keeps only their request, their gate and their reply type
+// (lib/controller-owned.ts, lib/apps/replies.ts). The rest (the registry tabs)
+// still hand their work to the module that owns the subject, each through its
+// own `await import()`: `src/server/**` may hold no static value import of a
+// module that needs the machine (server/fn.ts says why).
 //
 // ── why the function names and this filename cannot move ──────────────────
 //
@@ -171,44 +173,31 @@ export const saveApp = adminFn
   )
   .handler(async (): Promise<{ ok: true }> => controllerOwned('registry.save_app'))
 
-/**
- * Publish an apply request — an adapter over host/apply-flow.ts, which owns
- * the whole check-and-write. The commit is recorded under `context.actor`
- * (server/fn.ts).
- */
+// The Apply: its plan, its start, its Discard and its status. The controller
+// serves all four since 6.5.6 (agent/src/controller/api/apply.rs, the verb
+// driven by apply_run.rs): these keep their answers' shapes for the
+// browser's calls.
+
+/** Publish an apply request, recorded under the operator who pressed it. */
 export const applyRegistry = adminFn.handler(
-  // The outcome's `code` stops here: it exists for the MCP `apply` tool, whose
-  // machine caller branches on it, and the button has nothing to do with it
-  // but read the sentence.
-  async ({
-    context,
-  }): Promise<Result<{ id: string; changed: { name: string; fields: string[] }[] }>> => {
-    const { runApply } = await import('../host/apply-flow')
-    const outcome = await runApply(await context.ctx(), context.actor)
-    return outcome.ok
-      ? { ok: true, value: { id: outcome.id, changed: outcome.changed } }
-      : { ok: false, reason: outcome.reason }
-  },
+  async (): Promise<Result<{ id: string; changed: { name: string; fields: string[] }[] }>> =>
+    controllerOwned('apply'),
 )
 
-/** The Apply bar's Discard: everything pending back to the last Apply (host/apply-flow.ts). */
+/** The Apply bar's Discard: everything pending back to the last Apply. */
 export const discardPending = adminFn.handler(
-  async ({ context }): Promise<Result<{ discarded: string[]; kept: string[] }>> => {
-    const { discardChanges } = await import('../host/apply-flow')
-    return discardChanges(await context.ctx(), context.actor)
-  },
+  async (): Promise<Result<{ discarded: string[]; kept: string[] }>> =>
+    controllerOwned('apply.discard'),
 )
 
-export const fetchApplyStatus = readFn.handler(async ({ context }) => {
-  const { readApplyStatus } = await import('../host/apply')
-  return readApplyStatus(await context.ctx())
-})
+export const fetchApplyStatus = readFn.handler(
+  async (): Promise<ApplyStatus> => controllerOwned('apply.status'),
+)
 
-/** Everything the next Apply would do, for the bar every page draws (host/pending-apply.ts). */
-export const fetchPendingApply = readFn.handler(async ({ context }) => {
-  const { pendingApply } = await import('../host/pending-apply')
-  return pendingApply(await context.ctx())
-})
+/** Everything the next Apply would do, for the bar every page draws. */
+export const fetchPendingApply = readFn.handler(
+  async (): Promise<PendingApply> => controllerOwned('apply.preview'),
+)
 
 export const triggerDeploy = adminFn
   // The one server function here whose request is the bare name rather than a

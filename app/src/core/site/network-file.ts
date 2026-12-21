@@ -10,8 +10,8 @@
 //
 // Mirrors agent/controller-core/src/apply/network.rs: the same desired body,
 // the same words on the bar, the same bytes (the managed form: the header
-// line, then `jq -S` of the body). The two are compared on every Apply
-// (host/apply-comparison.ts).
+// line, then `jq -S` of the body). Since 6.5.6 the controller alone renders
+// it for an Apply; this copy reads the draft for the Network screen.
 
 export const MEMBER = 'networkFile'
 export const NAME = 'network'

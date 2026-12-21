@@ -1,4 +1,5 @@
-import type { ActionOutcome, SessionAction } from '../host/controller/generated'
+import type { ActionOutcome, Methods, SessionAction } from '../host/controller/generated'
+import { servedByController } from '../host/controller-served'
 import type { ClaudeCodeUpdateStatus, PinOutcome } from '../host/update-status'
 import {
   asValidator,
@@ -13,31 +14,20 @@ import { nodeIdField } from '../lib/contract/fields'
 import { adminFn, readFn } from './fn'
 
 // Server functions behind the Claude tab: a node's report, Remote Control's
-// restart, the per-session actions and this box's Claude Code pin. The box's
-// own report is a System tab, loaded by fetchModuleBoards like the others.
+// restart, the per-session actions and this box's Claude Code pin. The first
+// four are served by the controller since wave 6.3.6 (./controller-served.ts),
+// the pin since 6.7.7. The box's own report is a System tab, loaded by
+// fetchModuleBoards like the others.
 
-/**
- * Restart the Remote Control server, through the controller (`claude.restart`).
- *
- * Answers as soon as the controller has queued it for its session, which
- * restarts the `daedalus-claude-rc` unit with its next report. `unavailable`
- * when the controller runs no Remote Control or no session reports — the
- * page says so beside the button.
- */
-export const restartClaudeFn = adminFn.handler(async ({ context }) => {
-  const ctx = await context.ctx()
-  return ctx.controller.call('claude.restart')
-})
+/** Restart the Remote Control server: queued for its session, answered at once. */
+export const restartClaudeFn = adminFn.handler(
+  async (): Promise<Methods['claude.restart'][1]> => servedByController('claude.restart'),
+)
 
 /**
  * One verb on one Claude Code session — `resume`, `stop` or `remove` — on the
- * box (`node` null: the controller's `claude.session`) or on a machine
- * (`nodes.claude_session`). Answers the request id at once; the machine's
- * roster reports the outcome under it (`fetchClaudeActionFn`).
- *
- * The selector is the whole request: no path, no directory, no flag. Its
- * shape is checked by the controller, the machine and its session, which
- * also decide whether anything answers to it (agent/src/claude/sessions/).
+ * box (`node` null) or on a machine. Answers the request id at once; the
+ * machine's roster reports the outcome under it (`fetchClaudeActionFn`).
  */
 export const claudeSessionFn = adminFn
   .validator(
@@ -52,21 +42,12 @@ export const claudeSessionFn = adminFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const ctx = await context.ctx()
-    return data.node === null
-      ? ctx.controller.call('claude.session', { action: data.action, id: data.session })
-      : ctx.controller.call('nodes.claude_session', {
-          id: data.node,
-          action: data.action,
-          session: data.session,
-        })
-  })
+  .handler(
+    async (): Promise<Methods['claude.session'][1] | Methods['nodes.claude_session'][1]> =>
+      servedByController('claude.session'),
+  )
 
-/**
- * How one verb request went (`actions.get`: the roster's `actions`, read by
- * the controller) — or null while the roster does not list it yet.
- */
+/** How one verb request went — or null while the roster does not list it yet. */
 export const fetchClaudeActionFn = readFn
   .validator(
     asValidator(
@@ -76,21 +57,16 @@ export const fetchClaudeActionFn = readFn
       ),
     ),
   )
-  .handler(async ({ data, context }): Promise<ActionOutcome | null> => {
-    const ctx = await context.ctx()
-    return ctx.controller.call('actions.get', {
-      ...(data.node === null ? {} : { node: data.node }),
-      request: data.request,
-    })
-  })
+  .handler(async (): Promise<ActionOutcome | null> => servedByController('claude.action'))
 
 /** The Claude page for one node: its row and its live status page. */
 export const fetchNodeClaudeFn = readFn
   .validator(asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id')))
-  .handler(async ({ data, context }) => {
-    const { loadNodeClaude } = await import('../lib/dashboard/node-claude')
-    return loadNodeClaude(await context.ctx(), data.id)
-  })
+  .handler(
+    async (): Promise<
+      Awaited<ReturnType<typeof import('../lib/dashboard/node-claude').loadNodeClaude>>
+    > => servedByController('claude.node_claude'),
+  )
 
 /* ── moving this box's Claude Code pin ────────────────────────────────── */
 

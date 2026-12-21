@@ -1,81 +1,48 @@
-import { getRequestHeader } from '@tanstack/react-start/server'
 import type { SiteEdit, SiteField, SiteState } from '../core/site'
 import { asValidator, bool, is, withMessage } from '../lib/contract/decode'
+import { controllerOwned } from '../lib/controller-owned'
 import { isRecord } from '../lib/is-record'
 import type { Site } from '../lib/site'
 import { adminFn, readFn } from './fn'
 
 // Server functions behind Settings › Site: the directory's state against what
 // this box would write, the commit switch, and the edits an Apply carries.
-//
-// The state is deferred and fetched only for the tab that shows it: it
-// renders site.json to hash it, which the page's other tabs do not need.
+// The controller serves every one since 6.5.6 (agent/src/service/web/site.rs
+// and site/, the draft in its store): these keep their validators and their
+// answers' shapes for the browser's calls.
 
-/**
- * The box's identity, for the browser. The root loader awaits it (through
- * server/shell.ts), so it is in
- * the server-rendered HTML and `useSite()` never renders a placeholder first.
- */
-export const fetchSite = readFn.handler(async (): Promise<Site> => {
-  const { readSite } = await import('../host/site')
-  return readSite()
-})
+/** The box's identity, for the browser. */
+export const fetchSite = readFn.handler(async (): Promise<Site> => controllerOwned('site.get'))
 
-export const fetchSiteState = readFn.handler(async ({ context }): Promise<SiteState> => {
-  const { siteState } = await import('../core/site')
-  return siteState(await context.ctx())
-})
+export const fetchSiteState = readFn.handler(
+  async (): Promise<SiteState> => controllerOwned('site.site_state'),
+)
 
 /** Whether the host commits after every write. Staging is never optional. */
 export const setSiteCommit = adminFn
   .validator(asValidator(withMessage(bool, 'expected a boolean')))
-  .handler(async ({ data, context }) => {
-    const { writeSiteCommit } = await import('../core/site')
-    await writeSiteCommit(await context.ctx(), data)
-    return data
-  })
+  .handler(async (): Promise<boolean> => controllerOwned('site.set_site_commit'))
 
 /** Committed, desired and the difference — the editable tabs render from this. */
-export const fetchSiteEdit = readFn.handler(async ({ context }): Promise<SiteEdit> => {
-  const { siteEdit } = await import('../core/site')
-  return siteEdit(await context.ctx())
-})
+export const fetchSiteEdit = readFn.handler(
+  async (): Promise<SiteEdit> => controllerOwned('site.site_edit'),
+)
 
 /**
  * Any plain object, passed through as it arrived: the patch is decoded as a
- * WHOLE document by core/site, not field by field here.
+ * WHOLE document by the controller, not field by field here.
  */
 const sitePatch = withMessage(
   is((v: unknown): v is Partial<Record<SiteField, unknown>> => isRecord(v), 'a patch object'),
   'expected a patch object',
 )
 
-/**
- * Record an edit to the desired document. Validated as a WHOLE document by
- * the decoder (core/site), so a value of the wrong type is refused rather
- * than stored; the field list is closed — only what nix sources from
- * site.json may be edited here.
- */
+/** Record an edit to the desired document. */
 export const saveSiteEditFn = adminFn
   .validator(asValidator(sitePatch))
-  .handler(async ({ data, context }): Promise<SiteEdit> => {
-    const { saveSiteEdit } = await import('../core/site')
-    // The address this request reached the box at — traefik passes the Host
-    // through. Retiring the control plane's old address is only accepted from
-    // the new one (core/site refuseUnknown).
-    const raw = getRequestHeader('x-forwarded-host') ?? getRequestHeader('host') ?? ''
-    const requestHost = raw.split(',')[0]?.trim().replace(/:\d+$/, '') || null
-    return saveSiteEdit(await context.ctx(), data, { requestHost })
-  })
+  .handler(async (): Promise<SiteEdit> => controllerOwned('site.save_site_edit'))
 
-/**
- * Whether the engine override is on in the COMMITTED site.json — the value
- * the host agents read. For the banner the shell draws on every page:
- * part of server/shell.ts's answer, so it is in the server's HTML like the theme. A
- * pending edit is not an override yet; the Developer tab shows that one.
- */
-export const fetchEngineOverride = readFn.handler(async (): Promise<boolean> => {
-  const { readCommittedSite } = await import('../host/contract/domains/site-doc')
-  const site = await readCommittedSite()
-  return site.ok && site.value.doc.developer.engineOverride
-})
+/** Whether the engine override is on in the COMMITTED site.json. */
+export const fetchEngineOverride = readFn.handler(
+  async (): Promise<boolean> => controllerOwned('site.engine_override'),
+)

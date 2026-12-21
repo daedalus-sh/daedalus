@@ -344,7 +344,7 @@ let
   # TXT record with it (agent/queries/src/cloudflare/candidate.rs).
   cloudflareOps =
     cf.zoneId != ""
-    && lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
+    && lib.any (id: (config.fleet.daedalus.dispatchOwners.${id} or "node") != "node") [
       "settings.integration_status"
       "settings.replace_cloudflare_token"
     ];
@@ -448,7 +448,7 @@ let
       "updates.pending"
       "report.daily"
     ]
-    || lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
+    || lib.any (id: (config.fleet.daedalus.dispatchOwners.${id} or "node") != "node") [
       "updates.changelog"
       "updates.nixos_release"
     ];
@@ -629,24 +629,17 @@ let
       # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
       nodes_file = true;
     }
-    // lib.optionalAttrs (config.fleet.daedalus.siteDraft != "off") {
-      # Where the site draft lives (daedalus-site.nix): `site.draft.*`,
-      # also under `settings`, so the app can take a draft the store holds back.
-      site_draft = true;
-    }
     // {
+      # The site draft, the Apply and the module keys' writer (daedalus-site.nix,
+      # wave 6.5.6): the controller holds the draft (`site.draft.*`), plans
+      # and starts every Apply (`apply.*`) and writes the module keys to their
+      # own files, never site.json.
+      site_draft = true;
+      apply_runner = true;
+      modules_writer = true;
       # The update family in the store (updates-plan.nix): `updates.*`, and
       # the update verbs admitted there; their status files are read here.
       updates.verbs_dir = verbsDir;
-    }
-    // lib.optionalAttrs (config.fleet.daedalus.applyOwner == "rust") {
-      # Who plans and starts an Apply (daedalus-site.nix): `apply.*`.
-      apply_runner = true;
-    }
-    // lib.optionalAttrs (config.fleet.daedalus.modulesWriter == "core") {
-      # Where an Apply writes the module keys (daedalus-site.nix): their own
-      # files, never site.json.
-      modules_writer = true;
     }
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).

@@ -1,5 +1,5 @@
 {"managedBy":"daedalus","version":1,
   "operations": {
-    "settings.timezones": "node"
+    "settings.timezones": "rust"
   }
 }

@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../core/ctx'
 import { type NodeForFile, renderNodesFile } from '../lib/nodes-file'
 
-// site/nodes.json with the controller as its writer (wave 6.3.3): the Apply
-// hands the table to the controller first and never carries the file; the
-// bar measures the committed file against the built one; a file that is not
-// the table blocks the Apply. The controller here is a fake that "commits" by
-// writing the site dir, as the helper's commit would; nodes-file.sh and its
-// lock are tested against real git in nix/tests/host-scripts.
+// site/nodes.json with the controller as its writer (wave 6.3.3): the table
+// goes to the controller, which commits it (the Apply that follows and the
+// bar's comparison are the controller's own since 6.5.6). The controller
+// here is a fake that "commits" by writing the site dir, as the helper's
+// commit would; nodes-file.sh and its lock are tested against real git in
+// nix/tests/host-scripts.
 
 const h = vi.hoisted(() => ({
   writer: 'core' as 'legacy' | 'core',
@@ -22,37 +22,11 @@ const h = vi.hoisted(() => ({
 vi.mock('./contract/domains/nodes', () => ({
   nodesExport: async () => ({ writer: h.writer, built: h.built }),
 }))
-vi.mock('../lib/repo/apps', () => ({ listApps: async () => [] }))
-vi.mock('../lib/apps/manifest-map', () => ({
-  driftOf: () => [],
-  toRegistryExport: () => ({ schemaVersion: 3, apps: {} }),
-}))
-vi.mock('./nix-manifest', () => ({ manifestEntries: async () => [] }))
-vi.mock('./contract/domains/apps', () => ({
-  nixApps: async () => ({
-    available: false,
-    data: { nixManaged: {}, operatorSecretApps: [], operatorSecretHashes: {} },
-  }),
-}))
 vi.mock('../lib/repo/nodes', () => ({
   nodesForFile: async () => h.wanted,
   fileRows: async () =>
     h.wanted.map((n) => ({ id: n.id, state: 'approved', os: n.os, hostname: n.name, policy: {} })),
 }))
-vi.mock('../core/ctx', () => ({ makeCtx: async () => ({}) }))
-// No network.json and no network edit: the file is neither read nor written.
-vi.mock('../core/site/network-edit', () => ({
-  networkApply: async () => ({ file: { kind: 'missing' }, member: undefined, planned: null }),
-}))
-vi.mock('../core/site', () => ({
-  siteEdit: async () => ({ changes: [], render: { after: '{}\n' } }),
-  renderSiteMeta: async () => ({ 'README.md': '# site\n', 'daedalus.json': '{}\n' }),
-}))
-vi.mock('../lib/repo/settings', () => ({
-  readSetting: async () => false,
-  SETTING_KEYS: { siteCommit: 'site.commit' },
-}))
-
 const node = (id: string, name: string, offer: boolean): NodeForFile => ({
   id,
   name,
@@ -130,39 +104,10 @@ afterEach(async () => {
 
 async function fresh() {
   vi.resetModules()
-  return { flow: await import('./apply-flow'), sync: await import('./nodes-file-sync') }
+  return { sync: await import('./nodes-file-sync') }
 }
 
-const applies = () => calls.filter((c) => c.m === 'root.run' && c.p.verb === 'apply')
-const filesOf = (n: number) =>
-  Object.keys(
-    (JSON.parse(String(applies()[n]?.p.payload)) as { files: Record<string, string> }).files,
-  ).sort()
-
 describe('the controller as the writer of nodes.json', () => {
-  it('blocks the bar while the committed file is not the table', async () => {
-    const { flow } = await fresh()
-    const c = await flow.nodesChange()
-    expect(c.text).toBeNull()
-    expect(c.fields.join(' ')).toContain('does not hold the machines yet')
-  })
-
-  it('syncs before an Apply, which carries no nodes.json and names the change from the built file', async () => {
-    const { flow } = await fresh()
-    const base = sha(renderNodesFile([node('00000000000000f1', 'gaming-pc', false)]))
-    const out = await flow.runApply(ctx, 'santiago')
-    expect(out).toMatchObject({
-      ok: true,
-      changed: [{ name: 'nodes', fields: ['gaming-pc offers lemonade'] }],
-    })
-    const write = calls.find((c) => c.m === 'nodes.write_file')
-    expect(write?.p).toMatchObject({ base, actor: 'santiago' })
-    expect(write?.p.rows).toEqual([
-      { id: '00000000000000f1', state: 'approved', os: 'linux', hostname: 'gaming-pc', policy: {} },
-    ])
-    expect(filesOf(0)).toEqual(['README.md', 'apps.json', 'daedalus.json'])
-  })
-
   it('reads the base again when another commit landed', async () => {
     writes = ['stale', 'commit']
     const { sync } = await fresh()
@@ -173,26 +118,8 @@ describe('the controller as the writer of nodes.json', () => {
 
   it('asks nothing when the committed file is already the table', async () => {
     await writeFile(join(site, 'nodes.json'), renderNodesFile(h.wanted))
-    const { sync, flow } = await fresh()
+    const { sync } = await fresh()
     expect((await sync.syncNodesFile(ctx)).skipped).toBe(true)
     expect(calls).toEqual([])
-    // Built from it too: nothing for the machines on the bar.
-    h.built = { sha256: sha(renderNodesFile(h.wanted)), nodes: [] }
-    expect((await flow.nodesChange()).changed).toBe(false)
-  })
-
-  it('refuses an Apply when the controller could not commit the table', async () => {
-    writes = ['fail']
-    const { flow } = await fresh()
-    expect(await flow.runApply(ctx, 'santiago')).toMatchObject({ ok: false, code: 'unavailable' })
-    expect(applies()).toEqual([])
-  })
-
-  it('leaves the legacy writer as it was: the Apply carries nodes.json, nothing is synced', async () => {
-    h.writer = 'legacy'
-    const { flow } = await fresh()
-    await flow.runApply(ctx, 'santiago')
-    expect(calls.some((c) => c.m === 'nodes.write_file')).toBe(false)
-    expect(filesOf(0)).toContain('nodes.json')
   })
 })

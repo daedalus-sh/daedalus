@@ -165,6 +165,7 @@ fn a_plan_carries_the_apps_files_and_binds_them() {
             Writer::Core {
                 built_sha: None,
                 built: &f.built,
+                built_bindings: None,
             },
             false,
         ),
@@ -263,7 +264,7 @@ fn refusals_are_the_apps() {
     let built = json!([]);
     assert_eq!(
         plan(
-            &pending.inputs(Writer::Core { built_sha: None, built: &built }, None),
+            &pending.inputs(Writer::Core { built_sha: None, built: &built, built_bindings: None }, None),
             &binding("op", &b, &facts, true)
         )
         .err(),
@@ -282,7 +283,14 @@ fn the_core_writer_measures_from_the_built_file() {
     let sha = crate::nodes_file::sha256_hex(&text);
     let inputs = |built_sha, built| Inputs {
         nodes_file: NodesFile::Read(&text),
-        ..f.inputs(Writer::Core { built_sha, built }, None)
+        ..f.inputs(
+            Writer::Core {
+                built_sha,
+                built,
+                built_bindings: None,
+            },
+            None,
+        )
     };
     // Built from these bytes: nothing.
     let built = json!([{"id":"0000000000000000","name":"desktop","os":"linux","providers":{}}]);

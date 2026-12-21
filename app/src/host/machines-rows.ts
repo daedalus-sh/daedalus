@@ -1,17 +1,14 @@
 import { type Column, getTableColumns, type Table } from 'drizzle-orm'
 import type { MachineRowsTable } from './controller/generated'
 
-// Wave 6.3.5: once the controller owns the machines (`machinesAtController`,
-// host/machines-door.ts), the app reads their rows from it, never from
-// Postgres. `nodes`, `runners` and `runner_jobs` there are the controller's
-// passive copy, and with replication stopped (`fleet.daedalus.
-// machinesPassive = false`) that copy stands still. The controller's
-// `machines.rows` answers the registry's rows as the images the copy is fed
-// (`to_jsonb(row)`: Postgres column names, timestamps as text); this turns
-// each into the row Drizzle would have read, by the table's own columns
-// (`getTableColumns`), so every repository read keeps its shape. The
-// repository functions filter and order them as their SQL did. Removed with
-// the tables in 6.3.6.
+// The controller owns the machines (wave 6.3.4), and the app reads their
+// rows from it (6.3.5); since 6.3.6 the app has no tables of its own for
+// them. The controller's `machines.rows` answers the registry's rows as
+// images (Postgres column names, timestamps as text, as `to_jsonb(row)` gave
+// them); this turns each into the row Drizzle would have read, by the
+// shape's own columns (host/machines-shapes.ts, `getTableColumns`), so every
+// repository read keeps its shape. The repository functions filter and
+// order them as their SQL did.
 
 /** A column's value as its driver mapping reads it: jsonb as it stands (already parsed), null as null. */
 function fromColumn(column: Column, value: unknown): unknown {

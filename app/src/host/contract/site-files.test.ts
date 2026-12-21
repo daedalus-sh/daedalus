@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { renderSiteFile } from '../../core/site/file'
 import { REGISTRY_SCHEMA_VERSION } from '../../lib/contract/version'
 import { NODES_SCHEMA_VERSION, parseNodesFile, renderNodesFile } from '../../lib/nodes-file'
-import { renderRegistryFile } from '../../lib/registry-file'
 import { decodeRegistryFile } from '../nix-manifest'
 import { decodeSiteDocument } from './domains/site-doc'
 
@@ -51,13 +50,12 @@ describe('example-host/site', () => {
     expect(decodeSiteDocument(JSON.parse(renderSiteFile(doc)))).toEqual(doc)
   })
 
-  it('apps.json decodes at the current version and survives the next Apply’s render', () => {
+  it('apps.json decodes at the current version', () => {
     const raw = parse('apps.json')
     expect(raw.schemaVersion).toBe(REGISTRY_SCHEMA_VERSION)
     const registry = decodeRegistryFile(raw)
     expect(registry.schemaVersion).toBe(REGISTRY_SCHEMA_VERSION)
     expect(Object.keys(registry.apps).length).toBeGreaterThan(0)
-    expect(decodeRegistryFile(JSON.parse(renderRegistryFile(registry)))).toEqual(registry)
   })
 
   it('nodes.json decodes at the current version and survives the next Apply’s render', () => {

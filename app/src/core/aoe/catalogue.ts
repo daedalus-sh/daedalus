@@ -5,7 +5,7 @@
 //
 // Over them lie the names the player taught (aoe_names): an id neither
 // dataset knows is shown as "tech 906" until someone says what it is
-// (teach(), from the page or the aoe.name tool), and from then on as that,
+// (the controller's `aoe.name`, from the page or the tool), and from then on as that,
 // in every game, old ones included. A taught name wins over a fetched one.
 
 import { NAME_KINDS, type NameKind, type Names, NO_NAMES } from '../../lib/aoe/analysis'
@@ -96,13 +96,6 @@ export async function names(): Promise<Names> {
     ...base,
     ...(Object.fromEntries(NAME_KINDS.map((k) => [k, over(k)])) as Pick<Names, NameKind>),
   }
-}
-
-/** Say what an id is (an empty name forgets it); every reading after uses it. */
-export async function teach(kind: NameKind, id: number, name: string): Promise<void> {
-  const { putName } = await import('../../lib/repo/aoe')
-  await putName(kind, id, name.trim())
-  slot().taught = null
 }
 
 /** The names taught so far, newest first. */

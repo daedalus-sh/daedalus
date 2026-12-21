@@ -3,7 +3,7 @@ import type { ModuleManifest } from '../lib/modules/manifest'
 
 // Whether each tab's subject is answering — the dots on a module page's tab
 // row (server/tab-status.ts) and, rolled up per module, the rail's dots
-// (host/rail-badges.ts). The controller reads them (`shell.status.metrics`):
+// (the controller's `shell.rail_badges`). The controller reads them (`shell.status.metrics`):
 // this hands it the manifests, and it fills the answer in.
 
 /** Tab id → is its subject answering. `null` = nothing probes it. */

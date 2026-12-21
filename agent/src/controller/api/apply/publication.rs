@@ -182,6 +182,7 @@ impl Lease {
         self.register_digest.as_ref().map(|_| self.id.clone())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn planned(
         owner: Option<Owner>,
         id: &str,
@@ -190,6 +191,7 @@ impl Lease {
         base: &str,
         actor: &str,
         before: &Fetched,
+        commit: bool,
     ) -> Result<Option<Self>, ApiError> {
         let Some(owner) = owner else {
             store
@@ -205,12 +207,14 @@ impl Lease {
             owner.gate(id, "finish")?;
             return Err(blocked());
         }
-        // A plan read before the lock was taken cannot authorize a newer registry.
+        // A plan read before the lock was taken cannot authorize a newer
+        // registry, or a commit switch turned since (the store's, bound into
+        // the plan).
         match fetch() {
             Ok(after)
                 if before.registry == after.registry
                     && before.records == after.records
-                    && before.commit == after.commit =>
+                    && site_edit::commit_switch().ok() == Some(commit) =>
             {
                 Ok(Some(Self {
                     owner,
@@ -393,7 +397,7 @@ impl Api {
 
     pub(crate) fn registration_commit(&self) -> Result<bool, ApiError> {
         self.has(Capability::Root)?;
-        Ok(fetch()?.commit)
+        site_edit::commit_switch()
     }
 
     /// The deploy adapter passes only an approved typed registration. Rebuild
@@ -432,7 +436,7 @@ impl Api {
                 || !text.starts_with(render::registry::MANAGED)
                 || !file.changed
                 || file.text != input.apps_json
-                || input.commit != Value::Bool(fetch()?.commit)
+                || input.commit != Value::Bool(site_edit::commit_switch()?)
             {
                 return Err(blocked());
             }

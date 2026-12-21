@@ -128,9 +128,11 @@ pub fn compare(snapshot: &str) -> Result<(), Difference> {
         },
         writer: match &input.core {
             None => preview::Writer::Legacy,
+            // The app's inputs carry no bindings: compared as unknown.
             Some(built) => preview::Writer::Core {
                 built_sha: built.sha256.as_deref(),
                 built: &built.nodes,
+                built_bindings: None,
             },
         },
         running: input.running.as_deref(),

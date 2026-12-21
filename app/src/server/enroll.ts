@@ -72,7 +72,7 @@ export const confirmEnrollFn = adminFn
     const { confirmEnroll } = await import('../host/enroll')
     const { enrollStore } = await import('../lib/repo/enroll')
     const { wgEasy } = await import('../host/wg-easy')
-    const { syncDesired } = await import('../host/controller/nodes')
+    const { controllerSet } = await import('../host/controller/nodes')
     const { siteIdentity } = await import('../host/contract/domains/site')
     const wg = wgEasy()
     if (wg === null) {
@@ -88,7 +88,7 @@ export const confirmEnrollFn = adminFn
         store: enrollStore,
         wg,
         systemInfo: () => ctx.controller.call('system.info'),
-        sync: () => syncDesired(ctx),
+        sync: () => controllerSet(ctx),
         lanIp: (await siteIdentity()).data.lanIp,
         hostAlias: ctx.env('WG_EASY_HOST_ALIAS') ?? '',
         sessionHostPort: Number(ctx.env('SESSION_HOST_PORT')),

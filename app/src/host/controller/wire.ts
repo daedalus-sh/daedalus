@@ -528,6 +528,11 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   'site.draft.handoff': reads<Methods['site.draft.handoff'][1]>()(
     obj({ owner: draftOwner, generation: int, revision: int }),
   ),
+  // The stored theme, for the sign-in page (wave 6.5.6, server/shell.ts
+  // fetchLoginShell): lib/theme.ts checks the choice itself.
+  'preferences.theme': reads<Methods['preferences.theme'][1]>()(
+    obj({ theme: nullable(obj({ presetId: str, scheme: str })) }),
+  ),
   'apply.preview': reads<Methods['apply.preview'][1]>()(
     obj({ changed: arrayOf(applyChange), site: arrayOf(str), blocked: nstr }),
   ),

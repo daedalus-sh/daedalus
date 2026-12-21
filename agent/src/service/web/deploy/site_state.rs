@@ -10,7 +10,9 @@ use daedalus_deploy::ojson::OJson as J;
 mod box_settings;
 mod integrations;
 pub(in crate::service::web) use box_settings::relay_host;
-pub(in crate::service::web) use integrations::integration_status;
+pub(in crate::service::web) use integrations::{
+    integration_status, invalidate as invalidate_integrations,
+};
 
 const STATUS: &[&str] = &[
     "absent",

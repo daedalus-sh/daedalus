@@ -13,8 +13,9 @@ import { env } from './env'
 // apps.json from its ledger, so this answer carries neither. The rest is what
 // `currentChanges` reads beside the site document: the manifest, the moved
 // secrets, the machines' rows and the nodes export; then the status file as
-// the host wrote it, the commit switch, the stamp's facts and the running
-// document (for a box with no committed site.json). Never the draft or
+// the host wrote it, the stamp's facts and the running document (for a box
+// with no committed site.json). The commit switch is the controller's own
+// (its store's preference), so it is not here. Never the draft or
 // site.json: the controller reads those itself. Nothing secret: the rows
 // carry environment variables' names and values exactly as apps.json does.
 
@@ -33,7 +34,6 @@ export type ApplyInputs = {
     operation: string | null
     commit: string | null
   }
-  commit: boolean
   facts: unknown
   site: unknown
 }
@@ -64,7 +64,7 @@ async function rawStatus(): Promise<ApplyInputs['status']> {
 export async function applyInputs(): Promise<ApplyInputs> {
   const { registryFormat } = await import('./site-registry')
   const { manifestEntries } = await import('./nix-manifest')
-  const { secretChanges, commitSwitch } = await import('./apply-flow')
+  const { secretChanges } = await import('./secret-changes')
   const { nodesForFile } = await import('../lib/repo/nodes')
   const { nodesExport } = await import('./contract/domains/nodes')
   const { makeCtx } = await import('../core/ctx')
@@ -72,13 +72,12 @@ export async function applyInputs(): Promise<ApplyInputs> {
 
   const { managed } = await registryFormat()
   if (!managed) throw new Error('Rust deployment requires a managed registry')
-  const [manifest, moved, rows, exported, status, commit, facts, site] = await Promise.all([
+  const [manifest, moved, rows, exported, status, facts, site] = await Promise.all([
     manifestEntries(),
     secretChanges(),
     nodesForFile(),
     nodesExport(),
     rawStatus(),
-    commitSwitch(),
     siteStampFacts(),
     makeCtx().then(runningSite),
   ])
@@ -95,7 +94,6 @@ export async function applyInputs(): Promise<ApplyInputs> {
       built: { sha256: exported.built.sha256, nodes: exported.built.nodes },
     },
     status,
-    commit,
     facts,
     site,
   }

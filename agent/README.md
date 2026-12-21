@@ -932,7 +932,9 @@ the same request cannot fetch the input twice.
 The private web front (`src/service/web/`) routes every browser operation
 the catalog lists, on its two channels: the browser's `POST
 /operations/<id>` and the reader's `GET`. By default the app serves all of
-them. Until the app is retired (6.10.1) the host's `site/dispatch.json`
+them but those whose app handler is gone (`controller-core/catalog/rust-browser.json`),
+which the controller serves whatever the table says: `Catalog::load` starts
+them at `rust`, and `assign` refuses `node` or `both` for them. Until the app is retired (6.10.1) the host's `site/dispatch.json`
 says who serves each one that is moving: `node`, `both` or `rust` (the file,
 and what the evaluation refuses: nix/README.md, "The controller"). The
 applied table reaches the controller whole as `DAEDALUS_DISPATCH`, one JSON

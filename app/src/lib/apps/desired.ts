@@ -2,13 +2,11 @@ import { createHash } from 'node:crypto'
 import { validateBuildSettings } from '../build-settings'
 import { isSecret } from '../env-groups'
 import { isRecord } from '../is-record'
-import { renderRegistryFile } from '../registry-file'
-import type { AppRecord } from '../repo/apps'
-import { toRegistryExport } from './manifest-map'
 
-// Apply and registration keep using the same legacy exporter through the
-// handoff. An explicit migration selects the managed envelope. A writer must
-// never silently convert a site, downgrade the document or read a vault.
+// The managed envelope of site/apps.json, as the controller writes it from its
+// ledger at every Apply (6.8.6: Node exports nothing). This module only reads
+// it: a committed file must be the exact canonical bytes, with no credential
+// beyond the public settings the host approved, before an Apply plans on it.
 const HEADER = '{"managedBy":"daedalus","version":1,\n'
 
 export type PublicClientSettings = Record<string, Record<string, string>>
@@ -19,28 +17,6 @@ function permits(policy: PublicClientSettings, app: string, key: string, value: 
   const pins = Object.hasOwn(policy, app) ? policy[app] : undefined
   if (!pins || !Object.hasOwn(pins, key)) return !isSecret(key)
   return value !== '' && createHash('sha256').update(value, 'utf8').digest('hex') === pins[key]
-}
-
-export function buildOf(row: AppRecord, policy: PublicClientSettings = {}) {
-  const build = {
-    buildOnBox: row.buildOnBox,
-    buildStrategy: row.buildStrategy,
-    buildPublish: row.buildPublish,
-    railpackEnv: row.railpackEnv,
-  }
-  if (!row.managedInNix) {
-    if (
-      row.sourceMode !== 'registry' ||
-      row.envVars.some((e) => !permits(policy, row.name, e.key, e.value))
-    )
-      throw new Error('apps.sourceMode or apps.env is unsafe to export')
-    try {
-      validateBuildSettings({ app: row.name, ...build })
-    } catch {
-      throw new Error('Invalid apps.build settings')
-    }
-  }
-  return build
 }
 
 // Sorting before JSON.stringify alone would reorder integer-like map keys.
@@ -120,35 +96,4 @@ export function managedRegistry(text: string, policy: PublicClientSettings = {})
     }
   }
   return true
-}
-
-export function exportRegistry(
-  rows: AppRecord[],
-  managed: boolean,
-  policy: PublicClientSettings = {},
-) {
-  const legacy = toRegistryExport(rows)
-  if (!managed) return legacy
-  const entries = rows
-    .filter((r) => !r.managedInNix)
-    .map((row) => {
-      const declaration = legacy.apps[row.name]
-      if (!declaration) throw new Error('Missing apps entry')
-      return [
-        row.name,
-        {
-          ...declaration,
-          sourceMode: row.sourceMode,
-          build: buildOf(row, policy),
-          variables: { optionalBundle: `vault/apps/${row.name}-env.sops` },
-        },
-      ] as const
-    })
-  const apps = Object.fromEntries(entries)
-  if (Object.keys(apps).length !== entries.length) throw new Error('Duplicate apps ID')
-  return { schemaVersion: legacy.schemaVersion, apps }
-}
-
-export function renderExport(exported: Parameters<typeof renderRegistryFile>[0], managed: boolean) {
-  return managed ? managedText(exported.apps) : renderRegistryFile(exported)
 }

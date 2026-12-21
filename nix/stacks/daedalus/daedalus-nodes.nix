@@ -31,7 +31,7 @@ let
 
   # The committed file as this generation reads it (platform/site.nix), for
   # the Apply bar: with the controller as the writer a policy change is a
-  # commit, and it runs only after a rebuild (app host/apply-flow.ts).
+  # commit, and it runs only after a rebuild (agent/controller-core/src/apply).
   nodesFile = "${config.fleet.site.source}/nodes.json";
   builtNodes =
     if builtins.pathExists nodesFile then
@@ -140,17 +140,11 @@ let
     };
     text = builtins.readFile ./assets/history-capture.sh;
   };
-
-  # Who owns the machines (wave 6.3.4, the option below). At `rust` the
-  # controller's store is the authority and `nodes` its passive copy, fed
-  # with a role of its own that may write that table alone; at `node`, after
-  # a handoff, the same role carries the way back.
+  # Who owns the machines (wave 6.3.4, the option below): the controller,
+  # on every host since 6.3.6, its store their only copy. The role it once
+  # wrote the passive copy with only reads the app's `node_tunnels` now.
   machinesOwner = config.fleet.daedalus.machinesOwner;
   machinesRust = machinesOwner == "rust";
-  machinesHanded = machinesOwner != null;
-  # Whether the controller still feeds `nodes` and the game tables (wave
-  # 6.3.5, the option below).
-  machinesPassive = config.fleet.daedalus.machinesPassive;
   machinesRole = "daedalus_machines";
   machinesDir = "${config.fleet.machineState}/controller-machines";
   machinesPassFile = "${machinesDir}/pgpass";
@@ -162,7 +156,7 @@ let
       pkgs.gnugrep
     ];
     runtimeEnv = {
-      MODE = if machinesHanded then "install" else "remove";
+      MODE = "install";
       DB = "daedalus";
       ROLE = machinesRole;
       PASSFILE = machinesPassFile;
@@ -174,57 +168,31 @@ in
 {
   options.fleet.daedalus.historyMirror.enable = lib.mkOption {
     type = lib.types.bool;
-    default = false;
+    default = true;
     description = ''
-      Capture every change to the app's game tables (League and Age of
-      Empires) into a bounded, ordered queue on the shared cluster, and keep
-      a passive copy of that history in the controller's store, compared
-      with the source at its checkpoint. Postgres stays the authority. Off
+      Capture every change to the app's allowlisted `settings` rows
+      (`providers.box`) into a bounded, ordered queue on the shared
+      cluster, and keep a passive copy of them in the controller's store,
+      compared with the source at its checkpoint; the same store holds the
+      game and runner history, which since 6.3.6 is its own. On by default:
+      the controller owns the machines on every host and needs it. Off
       removes the capture.
     '';
   };
 
   options.fleet.daedalus.machinesOwner = lib.mkOption {
-    type = lib.types.nullOr (
-      lib.types.enum [
-        "node"
-        "rust"
-      ]
-    );
-    default = null;
+    type = lib.types.enum [ "rust" ];
+    default = "rust";
     description = ''
-      Who owns the machines (Daedalus 1.0 wave 6.3.4). Unset (the default):
-      the app's `nodes` table is the authority, as before, and the controller
-      reads nothing of it. `rust`: the controller's store is, from a snapshot
-      of the table taken at the handoff, its writes journalled in order into
-      `nodes` as a passive copy (through the `daedalus_machines` role, which
-      may write that table and the seven game tables alone) until 6.3.5; the
-      game history is then the controller's too, its journal fed the same
-      way. Needs `historyMirror.enable`. `node`: the way back, at the
-      latest checkpoint; the role stays so the controller can hand the
-      family back, and the option is unset once the controller's log shows
-      it did. Needs `nodesWriter = "core"` at `rust`. Run the wave's
-      preflight (runner queue empty, no install running) before either
-      move. `node_tokens` and `node_tunnels` stay the app's until 6.4.3.
-    '';
-  };
-
-  options.fleet.daedalus.machinesPassive = lib.mkOption {
-    type = lib.types.bool;
-    default = true;
-    description = ''
-      Whether the controller keeps feeding the passive copy while it owns
-      the machines (Daedalus 1.0 wave 6.3.5). `true` (the default): its
-      journal goes on into `nodes`, the game tables and the runner tables, as
-      since 6.3.4. `false`: replication stops. The journal stays whole in the
-      controller's store and the app reads the machines' rows from the
-      controller (`machines.rows`), never from the frozen copy. Legal only at
-      `machinesOwner = "rust"`. The way back is `true` first: the copy
-      catches up on every change since the stop, in order, and only then may
-      the owner go back to `node`. The writer role stays either way, since
-      the controller reads the app's `node_tunnels` with it and the way back
-      needs it; the history capture stays too, since it carries the app's
-      `providers.box` setting to the controller.
+      Who owns the machines (Daedalus 1.0 wave 6.3.4): the controller, its
+      store the only copy of the registry, the game history and the runner
+      tables. Since 6.3.6 there is no other value: the app's `nodes`, game
+      and runner tables are gone, and with them the passive copy and the way
+      back to `node` (a pre-6.3.6 snapshot and dump are that way back). A
+      fresh host's controller enrolls the family and owns it from an empty
+      registry; a host whose family Node still owns must hand it to Rust
+      with a pre-6.3.6 engine first. `node_tokens` and `node_tunnels` stay
+      the app's until 6.4.3. Needs `historyMirror.enable`.
     '';
   };
 
@@ -256,44 +224,30 @@ in
   };
 
   options.fleet.daedalus.nodesWriter = lib.mkOption {
-    type = lib.types.enum [
-      "legacy"
-      "core"
-    ];
-    default = "legacy";
+    type = lib.types.enum [ "core" ];
+    default = "core";
     description = ''
-      Who writes `site/nodes.json`. `legacy`: every Apply renders it from the
-      app's nodes table and writes it with the rest. `core` (Daedalus 1.0 wave
-      6.3.3): the controller renders it on every policy change and the root
-      helper's `nodes-file` verb commits that one path under the rebuild
-      lock, at once; an Apply never writes it, and rebuilds when it moved
-      since the running generation. Switch back to `legacy` together with the
-      file as the table renders it: the two are never on at once.
+      Who writes `site/nodes.json`: the controller (Daedalus 1.0 wave
+      6.3.3), which renders it on every policy change, the root helper's
+      `nodes-file` verb committing that one path under the rebuild lock, at
+      once; an Apply never writes it, and rebuilds when it moved since the
+      running generation. `legacy` (every Apply rendering it from the app's
+      nodes table) went with that table in 6.3.6.
     '';
   };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
-      # Wave 6.3.4's writer role, converged both ways like the capture:
-      # unset (the default) removes the role's login, a no-op until the
-      # switch was ever set.
+      # Wave 6.3.4's role, which since 6.3.6 only reads `node_tunnels`.
       (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
         assertions = [
           {
-            assertion = machinesRust -> writer == "core";
-            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.nodesWriter = \"core\": an Apply must not render nodes.json from the passive copy.";
-          }
-          {
-            assertion = !machinesPassive -> machinesRust;
-            message = "fleet.daedalus.machinesPassive = false needs fleet.daedalus.machinesOwner = \"rust\": only the controller's copy can stop, and the way back to node needs it on.";
-          }
-          {
             assertion = machinesRust -> mirror;
-            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.historyMirror.enable: the controller hands the game tables over from its copy of them.";
+            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.historyMirror.enable: the controller's store holds the game history beside the copy of the app's settings it follows.";
           }
         ];
         systemd.services.daedalus-machines-writer = {
-          description = "Converge the role the controller writes the machines' copy with";
+          description = "Converge the role the controller reads the app's node_tunnels with";
           requires = [ "podman-pg.service" ];
           after = [
             "podman-pg.service"
@@ -321,10 +275,10 @@ in
         fleet.daedalus.viewer.units = [ "daedalus-machines-writer" ];
       })
 
-      # The controller's half, whenever the switch is set: who owns the
-      # machines, and the psql child that feeds the copy or hands it back
-      # (the history mirror's TLS door).
-      (lib.mkIf (machinesHanded && config.fleet.modules.app-db.enable && historyDb != null) {
+      # The controller's half: who owns the machines, and the psql child
+      # that reads `node_tunnels` and writes `providers.box` through the
+      # role's one function (the history mirror's TLS door).
+      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
         # At `rust` the app writes no row of `nodes`: its own writes (a
         # sighting, a policy request, device facts, a log-in's or a
         # pairing's row) go to the controller's `machines.write`
@@ -332,18 +286,29 @@ in
         fleet.dashboard.machines-owner.env = lib.mkIf machinesRust {
           DAEDALUS_MACHINES_OWNER = "rust";
         };
+        # A machine that left still holding its token or tunnel is a fault:
+        # where the controller does not hold enrollment, nothing removes
+        # them, and it lists each beside its store (machines_owner/tail.rs).
+        fleet.census.checks.machines-cleanup = {
+          description = "No machine that left still holds an enrollment token or tunnel";
+          command = config.fleet.census.mkCheck "machines-cleanup" [ pkgs.jq ] {
+            OWED = "${config.fleet.machineState}/controller/machines-cleanup-owed.json";
+          } ./assets/census-machines-cleanup.sh;
+        };
         systemd.services.daedalus-controller = {
           wants = [ "daedalus-machines-writer.service" ];
           after = [ "daedalus-machines-writer.service" ];
           environment = {
             DAEDALUS_MACHINES_OWNER = machinesOwner;
-            DAEDALUS_MACHINES_PASSIVE = lib.mkIf (!machinesPassive) "off";
             DAEDALUS_GATEWAY_URL = lib.mkIf (
               config.fleet.daedalus.gatewayUrl != null
             ) config.fleet.daedalus.gatewayUrl;
             DAEDALUS_GATEWAY_KEY_FILE = lib.mkIf (
               config.fleet.daedalus.gatewayKeyFile != null
             ) config.fleet.daedalus.gatewayKeyFile;
+            # The DHCP lines the host keeps from the last `nodes-dhcp`
+            # (root's, 0644): handed over again only when they differ.
+            DAEDALUS_NODES_DHCP_KEPT = "${verbsDir}/nodes-dhcp-hosts";
             DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
             DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
             DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [

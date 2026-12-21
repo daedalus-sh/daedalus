@@ -1,13 +1,12 @@
-//! 6.3.4, dormant: one decision run for real once Rust owns the family
-//! `machines`. Nothing calls it while `fleet.daedalus.machinesOwner` is
-//! `node` (the default).
+//! 6.3.4: one decision run for real, Rust owning the family `machines`
+//! (on every host since 6.3.6).
 //!
 //! The registry is the store's (daedalus_store::ownership::machines): the
-//! authority, its writes journalled for the Postgres copy. Everything else
+//! only copy, every write journalled. Everything else
 //! is an effect, behind `Effects`, run in the plan's order outside any
-//! transaction: the controller's own API, the root verbs, and the steps on
-//! tables Node keeps until their own wave (`node_tokens` and `node_tunnels`
-//! until 6.4.3, the settings row, the AoE names), which it asks Node to do.
+//! transaction: the controller's own API, the root verbs, the AoE names in
+//! the store, the settings row through the machines role, and the token and
+//! tunnel the enrollment cleanup owns (skipped here where it holds them).
 //!
 //! A run is admitted under the caller's request key and begun before its
 //! first write or effect. An effect that fails without an answer leaves the
@@ -46,7 +45,7 @@ pub trait Effects {
     /// The root helper's `session-host-restart`, or the gateway sync: its
     /// answer.
     fn answer(&mut self, step: &Step) -> Result<Value>;
-    /// A step on a table Node keeps, done by Node.
+    /// A step outside the registry: a setting, a token, a tunnel, a name.
     fn delegate(&mut self, step: &Step) -> Result<()>;
 }
 
@@ -358,9 +357,8 @@ fn one_step(
     })
 }
 
-/// The body of a step done outside this process, as Node's step door
-/// reads it (app/src/host/machine-steps.ts): what a lost answer is
-/// inspected by. None for a registry write, a call into the controller's
+/// The body of a step done outside the store, marked ahead of it: what a
+/// lost answer is inspected by (service/web/machine_writes.rs `Evidence`). None for a registry write, a call into the controller's
 /// own API (either answers), and the steps only asked for, never awaited.
 pub fn in_flight(step: &Step, actor: &str) -> Option<Value> {
     Some(match step {

@@ -1,6 +1,6 @@
 import { pairStore } from '../lib/repo/pair'
 import { siteIdentity } from './contract/domains/site'
-import { syncDesired } from './controller/nodes'
+import { controllerSet } from './controller/nodes'
 import { env } from './env'
 import { mintNodeToken } from './node-tokens'
 import type { PairDeps } from './pair'
@@ -21,7 +21,7 @@ export async function pairDeps(): Promise<PairDeps | null> {
     store: pairStore,
     wg,
     systemInfo: () => ctx.controller.call('system.info'),
-    sync: () => syncDesired(ctx),
+    sync: () => controllerSet(ctx),
     mintToken: mintNodeToken,
     lanIp: site.lanIp,
     hostAlias: env.get('WG_EASY_HOST_ALIAS') ?? '',

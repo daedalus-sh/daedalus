@@ -3,14 +3,11 @@ import { type Decoder, literal, nullable, obj, optional, str } from '../lib/cont
 import { REBOOT_REQUIRED } from '../lib/reboot-required'
 import { defineRootVerb } from './root-verb'
 
-// The app half of Apply: the root helper's `apply` verb (host/root-verb.ts
-// has the mechanics).
-//
-// Everything privileged happens on the host: `daedalus-apply@<run>` writes
-// the payload's files under site/, stages (and on the operator's switch,
-// commits) them and runs nixos-rebuild (nix/stacks/daedalus/host/apply.sh).
-// This container cannot rebuild anything and holds no credential that would
-// let it; the names the host will write are its own list, never the payload's.
+// What this app still reads of Apply: the status of the root helper's `apply`
+// verb (host/root-verb.ts has the mechanics). The controller plans, approves
+// and starts every Apply (controller/api/apply.rs, wave 6.5.4), and
+// `daedalus-apply@<run>` does the privileged part (`daedalus-agent apply-run`
+// over nix/stacks/daedalus/host/apply-run.sh, 6.5.6).
 
 export type ApplyState = 'idle' | 'running' | 'done' | 'failed'
 
@@ -77,66 +74,4 @@ async function notBootedSince(iso: string | null): Promise<boolean> {
   } catch {
     return true
   }
-}
-
-/**
- * The payload of an apply request: the exact bytes to land under site/,
- * rendered in this container (lib/registry-file.ts, core/site/file.ts) so the
- * host agent never manipulates JSON — it writes each file verbatim. Keyed by
- * file name, but the names the host will write are fixed in the agent
- * (apply.sh's MANAGED), never taken from the map.
- */
-export type ApplyFiles = {
-  'apps.json'?: string
-  /** The machines that joined, as nix reads them (lib/nodes-file.ts). Rides every Apply like apps.json. */
-  'nodes.json'?: string
-  'site.json'?: string
-  /** The draft's network edits laid over the committed file (core/site/network-file.ts). */
-  'network.json'?: string
-  /** The directory's README, rendered from the document (core/site/file.ts). Rides every Apply. */
-  'README.md'?: string
-  /** The provenance stamp (core/site/file.ts): who wrote this directory, with
-      which engine, when. Rides every Apply, and never decides its subject. */
-  'daedalus.json'?: string
-} & Partial<
-  /** Ciphertext only — sealed in this container (core/vault.ts). */
-  Record<import('../lib/vault').VaultFile, string>
->
-
-/** Start an Apply: the files and what to record, as one payload; its id, or why it did not start. */
-export function startApply(
-  ctx: Pick<Ctx, 'controller'>,
-  input: {
-    files: ApplyFiles
-    summary: string
-    actor: string
-    /** The operator's switch: commit what was written under site/ (staging is not optional). */
-    commit: boolean
-  },
-) {
-  return verb.start(
-    ctx,
-    JSON.stringify({
-      actor: input.actor,
-      summary: input.summary,
-      commit: input.commit,
-      files: input.files,
-    }),
-  )
-}
-
-/** Human-readable one-liner for the commit message. */
-export function summarise(changed: { name: string; fields: string[] }[]): string {
-  if (changed.length === 0) return 'no-op re-export'
-  if (changed.length === 1) {
-    const only = changed[0]
-    if (!only) return 'update app registry'
-    // The host prefixes the subject with what it wrote (`site:`, `nodes:`,
-    // `apps:`), so a site- or nodes-only change names its fields and nothing else.
-    if (only.name === 'site') return only.fields.join(', ')
-    if (only.name === 'nodes') return only.fields.join(', ')
-    if (only.name === 'network') return only.fields.join(', ')
-    return `${only.name}: ${only.fields.join(', ')}`
-  }
-  return `${String(changed.length)} apps updated (${changed.map((c) => c.name).join(', ')})`
 }

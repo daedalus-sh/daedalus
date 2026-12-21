@@ -2,9 +2,11 @@
 -- Applied by daedalus-history-capture (history.nix) as the cluster's
 -- superuser on every start; every statement is idempotent. Never by hand.
 --
--- Node's tables of area 6.3 (the seven game tables, `nodes`, the two
--- runner tables and the allowlisted `settings` rows) stay authoritative
--- and untouched; this adds a `history` schema beside them.
+-- Since 6.3.6 the one table captured is `settings`, its allowlisted rows
+-- (`providers.box`): the game, runner and `nodes` tables are gone, the
+-- controller's store holding them. `settings` stays authoritative and
+-- untouched; this adds a `history` schema beside it, and takes away the
+-- triggers and the frames view the dropped tables had.
 -- Every write to a captured table takes one
 -- writer lock (history.head), so committed transactions get consecutive
 -- positions in commit order, and each committed transaction leaves one
@@ -175,16 +177,6 @@ BEGIN
     END IF;
     IF keep_new THEN
         image_new := to_jsonb(NEW);
-        -- A frame carries its body's stored size, the figure Node's
-        -- frameKeys sums (`pg_column_size`): the copy holds the text alone.
-        -- Read back from the table (`league_frames_n` is unique), because
-        -- NEW's body is already detoasted here: a body stored out of line
-        -- measures its in-memory size, not the stored one the view reads.
-        IF TG_TABLE_NAME = 'league_frames' THEN
-            image_new := image_new || jsonb_build_object('body_bytes',
-                (SELECT pg_column_size(f.body) FROM public.league_frames f
-                 WHERE f.game_id = NEW.game_id AND f.n = NEW.n));
-        END IF;
         image_bytes := octet_length(image_new::text);
         IF image_bytes > 8388608 THEN
             DELETE FROM history.batch WHERE position = p;
@@ -195,16 +187,6 @@ BEGIN
     -- change needs a tombstone for the old key.
     IF keep_old THEN
         CASE TG_TABLE_NAME
-            WHEN 'league_games' THEN old_key := jsonb_build_object('game_id', OLD.game_id);
-            WHEN 'league_frames' THEN old_key := jsonb_build_object('game_id', OLD.game_id, 'n', OLD.n);
-            WHEN 'league_latest' THEN old_key := jsonb_build_object('node_id', OLD.node_id, 'kind', OLD.kind, 'key', OLD.key);
-            WHEN 'aoe_clients' THEN old_key := jsonb_build_object('node_id', OLD.node_id);
-            WHEN 'aoe_names' THEN old_key := jsonb_build_object('kind', OLD.kind, 'id', OLD.id);
-            WHEN 'aoe_games' THEN old_key := jsonb_build_object('key', OLD.key);
-            WHEN 'aoe_ops' THEN old_key := jsonb_build_object('key', OLD.key, 'first', OLD.first);
-            WHEN 'nodes' THEN old_key := jsonb_build_object('id', OLD.id);
-            WHEN 'runner_jobs' THEN old_key := jsonb_build_object('id', OLD.id);
-            WHEN 'runners' THEN old_key := jsonb_build_object('name', OLD.name);
             WHEN 'settings' THEN old_key := jsonb_build_object('key', OLD.key);
         END CASE;
         IF image_new @> old_key THEN
@@ -289,17 +271,23 @@ DECLARE
     name text;
     added boolean := false;
 BEGIN
-    -- The frames as the reader snapshots them, each with its body's stored
-    -- size as history.record() writes it. New, it is a new image shape: the
-    -- epoch rotates once so the copy reseeds with it. Replaced at every
-    -- start; the size comes first so a column the app adds goes after it.
-    added := added OR to_regclass('history.league_frames') IS NULL;
-    CREATE OR REPLACE VIEW history.league_frames AS
-        SELECT pg_column_size(f.body) AS body_bytes, f.* FROM public.league_frames f;
-    REVOKE ALL ON history.league_frames FROM PUBLIC;
+    -- 6.3.6: the frames view went with the game tables; on a cluster that
+    -- still has them (the app's migration not yet run), so do their
+    -- triggers, so nothing is captured from a table about to go. Dropping
+    -- them allocates no position: the copy needs no new epoch, and the
+    -- follower forgets the `nodes` rows it held (`retire_history`).
+    DROP VIEW IF EXISTS history.league_frames;
     FOREACH name IN ARRAY ARRAY['league_games', 'league_frames', 'league_latest',
                                 'aoe_clients', 'aoe_names', 'aoe_games', 'aoe_ops', 'nodes',
-                                'settings', 'runner_jobs', 'runners']
+                                'runner_jobs', 'runners']
+    LOOP
+        IF to_regclass(format('public.%I', name)) IS NOT NULL THEN
+            EXECUTE format('DROP TRIGGER IF EXISTS history_truncate ON public.%I', name);
+            EXECUTE format('DROP TRIGGER IF EXISTS history_lock ON public.%I', name);
+            EXECUTE format('DROP TRIGGER IF EXISTS history_record ON public.%I', name);
+        END IF;
+    END LOOP;
+    FOREACH name IN ARRAY ARRAY['settings']
     LOOP
         added := added OR NOT EXISTS (SELECT 1 FROM pg_trigger
             WHERE tgrelid = format('public.%I', name)::regclass AND tgname = 'history_record');

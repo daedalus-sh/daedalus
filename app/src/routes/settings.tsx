@@ -46,8 +46,8 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 // Appearance is deliberately the second kind, which is why it saves on
 // click with no Apply bar. Machines
 // saves on click too, but a machine's id, name, OS and providers also reach
-// nix as site/nodes.json at the next Apply (host/apply-flow.ts
-// nodesChange). Machines is also where the other machines are SHOWN — what
+// nix as site/nodes.json at the next Apply (the controller's
+// `apply.run`). Machines is also where the other machines are SHOWN — what
 // each one is, whether it answers, whether the box trusts it — because the
 // decision about a machine and the policy sent to it are one story, and
 // splitting it across a dashboard tab and a settings tab meant reading both.

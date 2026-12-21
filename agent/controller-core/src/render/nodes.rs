@@ -511,13 +511,16 @@ pub(super) enum Core {
 /// committed file must BE the table rendered (with its own bindings, or as
 /// schema 1 bytes until the controller's next write migrates it), and the
 /// change is measured from the file the running generation was built from
-/// (`built_sha`, the export's digest, None when there was none, and its
-/// machines). Mirrors the app's `nodesChange` with writer `core`.
+/// (`built_sha`, the export's digest, None when there was none, its
+/// machines, and its model bindings: None when not known, which names a
+/// binding change only as "model bindings"). Mirrors the app's `nodesChange`
+/// with writer `core`.
 pub(super) fn compare_built(
     rows: &Value,
     committed: Option<&[u8]>,
     built_sha: Option<&str>,
     built: &Value,
+    built_bindings: Option<&Value>,
 ) -> Result<Preview, Core> {
     let wanted = Document::desired(rows, &carried(rows, committed)).ok_or(Core::Desired)?;
     let text =
@@ -536,13 +539,17 @@ pub(super) fn compare_built(
     let doc = serde_json::to_vec(&serde_json::json!({"schemaVersion": 1, "nodes": built}))
         .map_err(|_| Core::Built)?;
     let before = parse(&doc).ok_or(Core::Built)?;
+    let bindings = built_bindings
+        .map(|b| serde_json::from_value::<Bindings>(b.clone()))
+        .transpose()
+        .map_err(|_| Core::Built)?;
     Ok(fields(
         wanted,
         text,
         Before {
             schema: 2,
             nodes: before.nodes,
-            bindings: None,
+            bindings,
         },
     ))
 }
@@ -714,6 +721,37 @@ mod tests {
         // Until then the controller's measure takes the schema 1 bytes as
         // the table.
         let built = json!([]);
-        assert!(compare_built(&input, Some(&v1), None, &built).is_ok());
+        assert!(compare_built(&input, Some(&v1), None, &built, None).is_ok());
+    }
+    #[test]
+    fn the_built_bindings_name_a_binding_change_by_alias() {
+        let input = rows();
+        let gpu = Some("aaaaaaaaaaaaaaaa");
+        let committed = Document::desired(&input, &bound(gpu, 1))
+            .unwrap()
+            .bytes()
+            .unwrap();
+        // Built from the same machines, before the binding was stored.
+        let built = serde_json::from_slice::<Value>(&committed).unwrap()["nodes"].clone();
+        let none = json!({});
+        let p = compare_built(&input, Some(&committed), Some("older"), &built, Some(&none));
+        let p = p.unwrap();
+        assert!(p.changed);
+        assert_eq!(p.fields, ["chat served from gpu-1"]);
+        // Withdrawn since the build: named too.
+        let was = serde_json::to_value(bound(gpu, 1)).unwrap();
+        let withdrawn = Document::desired(&input, &bound(None, 2))
+            .unwrap()
+            .bytes()
+            .unwrap();
+        let p = compare_built(&input, Some(&withdrawn), Some("older"), &built, Some(&was));
+        assert_eq!(p.unwrap().fields, ["chat unassigned"]);
+        // A generation whose bindings are not known: the generic word.
+        let p = compare_built(&input, Some(&committed), Some("older"), &built, None);
+        assert_eq!(p.unwrap().fields, ["model bindings"]);
+        // Bindings the export cannot hold are refused, as its machines are.
+        let bad = json!({"chat": {"machine": 1}});
+        let p = compare_built(&input, Some(&committed), Some("older"), &built, Some(&bad));
+        assert!(matches!(p, Err(Core::Built)));
     }
 }

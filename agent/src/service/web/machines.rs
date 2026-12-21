@@ -68,7 +68,7 @@ tokio::task_local! {
 
 /// The controller's API itself, for a caller already on a blocking thread
 /// (`machine_writes`): none before `provide`, or on a build without it.
-pub(super) fn api() -> Option<Arc<Api>> {
+pub(in crate::service) fn api() -> Option<Arc<Api>> {
     SOURCES.get().and_then(|s| s.api.clone())
 }
 

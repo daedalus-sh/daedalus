@@ -1,5 +1,7 @@
-//! Convert only the link-facing subset. This is a passive plan. The
-//! enrollment decision, export policy and display names stay separate.
+//! The link-facing subset of a machine's stored policy: the set
+//! `nodes.set_desired` takes. Since 6.3.6 the controller sends it to itself
+//! from the registry (service/machines_owner/tail.rs); the enrollment
+//! decision, export policy and display names stay separate.
 use super::{slug, Decision, Record};
 use crate::{
     api::wire::{DesiredNode, DesiredPolicy, DesiredState, NodeKind, SetDesired},
@@ -190,12 +192,21 @@ pub fn plan(
     lan: &str,
     base: &str,
 ) -> Result<Vec<DesiredEntry>, &'static str> {
+    desired_entries(set(records, lan, base)?).map_err(|_| "invalid desired set")
+}
+
+/// The set `nodes.set_desired` takes, as the controller sends it to itself
+/// since 6.3.6 (service/machines_owner/tail.rs): every row, sorted by id,
+/// and only once the whole set passes the same checks as `plan`.
+pub fn set(records: Vec<Record>, lan: &str, base: &str) -> Result<SetDesired, &'static str> {
     let mut nodes = records
         .into_iter()
         .map(|r| node(r, lan, base))
         .collect::<Result<Vec<_>, _>>()?;
     nodes.sort_by(|a, b| a.id.cmp(&b.id));
-    desired_entries(SetDesired { nodes }).map_err(|_| "invalid desired set")
+    let set = SetDesired { nodes };
+    desired_entries(set.clone()).map_err(|_| "invalid desired set")?;
+    Ok(set)
 }
 #[cfg(test)]
 mod tests {

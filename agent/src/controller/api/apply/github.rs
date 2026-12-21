@@ -276,8 +276,9 @@ impl Api {
         if let Some(doc) = doc {
             files["site.json"] = text(render::site(&doc))?.into();
         }
+        let commit = site_edit::commit_switch()?;
         let operation = crate::util::mint_id();
-        let payload=json!({"actor":actor,"summary":summary,"files":files,"commit":g.fetched.commit,"base":g.read.base,"operation":operation}).to_string();
+        let payload=json!({"actor":actor,"summary":summary,"files":files,"commit":commit,"base":g.read.base,"operation":operation}).to_string();
         let digest = Sha256::digest(payload.as_bytes()).into();
         let base = serde_json::to_string(&g.read.base).map_err(|_| refused())?;
         let lease = publication::Lease::planned(
@@ -288,6 +289,7 @@ impl Api {
             &base,
             actor,
             &g.fetched,
+            commit,
         )?;
         let answer = self.root_run_as(
             wire::RootRun {

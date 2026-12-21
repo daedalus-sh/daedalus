@@ -47,6 +47,26 @@ pub const PLANNED_WRITES: &str = include_str!("../catalog/planned-writes.json");
 /// rows `phone.<operation>` (`src/service/web/phone.rs` `HANDLED`, which a
 /// test holds equal to this file); the evaluation checks the table against it.
 pub const RUST_PHONE: &str = include_str!("../catalog/rust-phone.json");
+/// The browser operations whose app handler is gone (the removal waves
+/// 6.1.6, 6.5.6 and 6.8.6): only the controller serves them. An id here that
+/// a host's `site/dispatch.json` leaves out is `rust`, not `node`, and
+/// `node` or `both` is refused (`nix/stacks/daedalus/dispatch.nix` refuses
+/// them at evaluation too). Each has a Rust handler (a test holds this file
+/// inside `rust-handlers.json`).
+pub const RUST_BROWSER: &str = include_str!("../catalog/rust-browser.json");
+/// Whether `id` is a browser operation only the controller serves.
+pub fn rust_only(id: &str) -> bool {
+    serde_json::from_str::<Vec<String>>(RUST_BROWSER).is_ok_and(|ids| ids.iter().any(|i| i == id))
+}
+/// Who serves `id` when the host's table leaves it out: the app, except an
+/// operation whose app handler is gone.
+pub fn default_dispatch(id: &str) -> Dispatch {
+    if rust_only(id) {
+        Dispatch::Rust
+    } else {
+        Dispatch::Node
+    }
+}
 /// Whether `id` is a write that only plans beside the app's, so may run at
 /// `both`.
 pub fn planned_write(id: &str) -> bool {
@@ -236,6 +256,22 @@ impl Catalog {
         if catalog.access.keys().ne(catalog.modes.keys()) {
             return Err("operation permissions incomplete".into());
         }
+        // An operation whose app handler is gone is the controller's from
+        // the start: a table that leaves it out does not hand it back.
+        let only: Vec<String> = serde_json::from_str(RUST_BROWSER).map_err(|e| e.to_string())?;
+        let browser = catalog
+            .rows
+            .get_mut(&Endpoint::Browser)
+            .ok_or("no browser operations")?;
+        for id in only {
+            let row = browser
+                .get_mut(&id)
+                .ok_or_else(|| format!("rust-only {id} is not a browser operation"))?;
+            if row.policy == Policy::SignIn {
+                return Err(format!("sign-in operation {id} cannot be rust-only"));
+            }
+            row.owner = Owner::Rust;
+        }
         Ok(catalog)
     }
     fn add(
@@ -298,8 +334,9 @@ impl Catalog {
     }
     /// Applies the dispatch table to the browser channels, and each
     /// `mcp.<tool>` row to that MCP tool. Fails closed: a
-    /// sign-in door, an operation or tool with no handler, an MCP tool at
-    /// anything but `rust` (6.9.5), a write at `both` or a
+    /// sign-in door, an operation or tool with no handler, an MCP tool or an
+    /// operation whose app handler is gone (catalog/rust-browser.json) at
+    /// anything but `rust`, a write at `both` or a
     /// tab input at `both` with no comparison path refuses the whole
     /// table, and nothing is reassigned. An id that is not a browser
     /// operation is a tab input: the controller fills it through its query
@@ -361,6 +398,9 @@ impl Catalog {
                 }
                 continue;
             };
+            if rust_only(id) && *dispatch != Dispatch::Rust {
+                return Err(format!("{id}: the app no longer serves this operation"));
+            }
             let owner = match dispatch {
                 Dispatch::Node => continue,
                 Dispatch::Rust => Owner::Rust,
@@ -488,10 +528,77 @@ mod tests {
             tool: "aoe.name".into(),
         };
         assert!(catalog.lookup(&mcp, "aoe.name").is_none());
-        for table in catalog.rows.values() {
-            for adapter in table.values() {
-                assert_eq!(adapter.owner, Owner::Legacy);
+        // Before any table: the app's, but an operation whose app handler
+        // is gone, which is the controller's.
+        for (endpoint, table) in &catalog.rows {
+            for (id, adapter) in table {
+                let expected = if *endpoint == Endpoint::Browser && rust_only(id) {
+                    Owner::Rust
+                } else {
+                    Owner::Legacy
+                };
+                assert_eq!(adapter.owner, expected, "{id}");
             }
+        }
+    }
+    /// An operation whose app handler is gone (catalog/rust-browser.json) is
+    /// `rust` when the table leaves it out, and refused at `node` or `both`;
+    /// each has a Rust handler and none is a sign-in door.
+    #[test]
+    fn a_rust_only_operation_defaults_to_rust() {
+        let only: Vec<String> = serde_json::from_str(RUST_BROWSER).unwrap();
+        let handled: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
+        assert!(only.len() >= 88);
+        let mut sorted = only.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted, only, "rust-browser.json is sorted and unique");
+        let catalog = Catalog::load().unwrap();
+        for id in &only {
+            assert!(handled.contains(id), "{id} has no Rust handler");
+            let row = catalog.lookup(&Endpoint::Browser, id).unwrap();
+            assert_ne!(row.policy, Policy::SignIn, "{id}");
+            assert_eq!(row.owner, Owner::Rust, "{id}");
+            assert_eq!(default_dispatch(id), Dispatch::Rust);
+        }
+        assert!(!rust_only("shell.login_shell") && !rust_only("roles.list"));
+        assert_eq!(default_dispatch("roles.list"), Dispatch::Node);
+        // The example host's table: one row, and the rest by default.
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(
+                &parse_dispatch(r#"{"settings.timezones":"rust"}"#).unwrap(),
+                |id| handled.iter().any(|h| h == id),
+            )
+            .unwrap();
+        for id in ["settings.timezones", "apply", "site.get", "apps.list"] {
+            let row = catalog.lookup(&Endpoint::Browser, id).unwrap();
+            assert_eq!(row.owner, Owner::Rust, "{id}");
+        }
+        let roles = catalog.lookup(&Endpoint::Browser, "roles.list").unwrap();
+        assert_eq!(roles.owner, Owner::Legacy);
+        // The empty table hands none of them back.
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(&parse_dispatch("").unwrap(), |_| false)
+            .unwrap();
+        assert_eq!(
+            catalog.lookup(&Endpoint::Browser, "apply").unwrap().owner,
+            Owner::Rust
+        );
+        for raw in [
+            r#"{"apply":"node"}"#,
+            r#"{"site.get":"both"}"#,
+            r#"{"settings.timezones":"node"}"#,
+        ] {
+            let mut catalog = Catalog::load().unwrap();
+            let error = catalog
+                .assign(&parse_dispatch(raw).unwrap(), |_| true)
+                .unwrap_err();
+            assert!(
+                error.ends_with(": the app no longer serves this operation"),
+                "{raw}: {error}"
+            );
         }
     }
     #[test]
@@ -651,57 +758,57 @@ mod tests {
         let mut catalog = Catalog::load().unwrap();
         catalog
             .assign(
-                &parse_dispatch(r#"{"build.cancel":"both"}"#).unwrap(),
+                &parse_dispatch(r#"{"modules.action_run":"both"}"#).unwrap(),
                 |_| true,
             )
             .unwrap();
-        let row = catalog.lookup(&Endpoint::Browser, "build.cancel").unwrap();
+        let row = catalog
+            .lookup(&Endpoint::Browser, "modules.action_run")
+            .unwrap();
         assert_eq!(row.owner, Owner::Compare);
-        assert!(planned_write("build.cancel") && !planned_write("apply"));
+        assert!(planned_write("modules.action_run") && !planned_write("apply"));
     }
     #[test]
     fn dispatch_fails_closed() {
         let handled = |id: &str| {
             matches!(
                 id,
-                "settings.timezones" | "identity.login" | "apply" | "apps.list"
+                "roles.list" | "identity.login" | "machine.policy" | "accounts.list"
             )
         };
         let table = |raw: &str| parse_dispatch(raw).unwrap();
         for (raw, error) in [
             (
-                r#"{"apply.preview":"rust"}"#,
-                "no Rust handler for apply.preview",
+                r#"{"catalog.list":"rust"}"#,
+                "no Rust handler for catalog.list",
             ),
             (
                 r#"{"identity.login":"both"}"#,
                 "sign-in operation identity.login stays legacy",
             ),
             (
-                r#"{"apply":"both"}"#,
-                "write apply cannot run beside the app",
+                r#"{"machine.policy":"both"}"#,
+                "write machine.policy cannot run beside the app",
             ),
             (
                 r#"{"system.memory.metrics":"both"}"#,
                 "no comparison path for input system.memory.metrics",
             ),
             (
-                r#"{"settings.timezones":"rust","apply.preview":"both"}"#,
-                "no Rust handler for apply.preview",
+                r#"{"roles.list":"rust","catalog.list":"both"}"#,
+                "no Rust handler for catalog.list",
             ),
         ] {
             let mut catalog = Catalog::load().unwrap();
             assert_eq!(catalog.assign(&table(raw), handled).unwrap_err(), error);
-            let timezones = catalog
-                .lookup(&Endpoint::Browser, "settings.timezones")
-                .unwrap();
-            assert_eq!(timezones.owner, Owner::Legacy, "partial assignment");
+            let roles = catalog.lookup(&Endpoint::Browser, "roles.list").unwrap();
+            assert_eq!(roles.owner, Owner::Legacy, "partial assignment");
         }
         let mut catalog = Catalog::load().unwrap();
         catalog
             .assign(
                 &table(
-                    r#"{"settings.timezones":"rust","apps.list":"both","apply":"node","system.memory.metrics":"rust","system.disks.metrics":"node"}"#,
+                    r#"{"roles.list":"rust","accounts.list":"both","machine.policy":"node","system.memory.metrics":"rust","system.disks.metrics":"node"}"#,
                 ),
                 handled,
             )
@@ -709,8 +816,9 @@ mod tests {
         for (endpoint, rows) in &catalog.rows {
             for (id, adapter) in rows {
                 let expected = match (endpoint, id.as_str()) {
-                    (Endpoint::Browser, "settings.timezones") => Owner::Rust,
-                    (Endpoint::Browser, "apps.list") => Owner::Compare,
+                    (Endpoint::Browser, "roles.list") => Owner::Rust,
+                    (Endpoint::Browser, "accounts.list") => Owner::Compare,
+                    (Endpoint::Browser, id) if rust_only(id) => Owner::Rust,
                     _ => Owner::Legacy,
                 };
                 assert_eq!(adapter.owner, expected, "{id}");
@@ -735,7 +843,7 @@ mod tests {
             let raw = serde_json::to_string(
                 &exported
                     .iter()
-                    .filter(|id| owner == "rust" || !write(id))
+                    .filter(|id| owner == "rust" || !(write(id) || rust_only(id)))
                     .map(|id| (id.clone(), owner))
                     .collect::<BTreeMap<_, _>>(),
             )

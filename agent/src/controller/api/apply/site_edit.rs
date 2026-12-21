@@ -285,7 +285,7 @@ fn module_field(f: &str) -> bool {
 /// Whether the commit switch is on (`site.commit`, false when never set):
 /// what every Apply commits by (apply.rs `fetch`). The controller's since
 /// wave 6.5.6 (`site.set_site_commit`), carried once from the app's row
-/// (apply/carry.rs); the copy the app's inputs still carry is never read.
+/// (apply/carry.rs); the app's inputs no longer carry it.
 pub(crate) fn commit_switch() -> Result<bool, ApiError> {
     super::carry::commit_switch()
 }

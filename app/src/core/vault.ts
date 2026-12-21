@@ -21,9 +21,10 @@ import {
 // /site/.sops.yaml are all it takes: the container holds no age identity, so
 // it can write a secret and never read one back, and what it hands the root
 // helper only ever carries ciphertext. Every secret the UI sets
-// goes through here: the Cloudflare token (core/settings/cloudflare-token.ts)
-// and the GitHub App's key (core/settings/github-app.ts) then go to Apply as
-// their own change (host/apply-flow.ts runSecretApply); an app's secret
+// goes through here but the two API tokens (Cloudflare and Vercel), which the
+// controller checks and seals since 6.5.6 (agent service/web/site/tokens.rs):
+// the GitHub App's key (core/settings/github-app.ts) goes to Apply as its own
+// change; an app's secret
 // (lib/apps/secrets.ts) goes to the root helper's `secret-set` instead
 // (sealAppSecret).
 

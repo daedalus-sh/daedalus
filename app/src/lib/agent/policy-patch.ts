@@ -2,7 +2,7 @@ import type { NodePolicy } from '../../host/schema'
 import { nodeIdField } from '../contract/fields'
 import { CHOSEN_KINDS, isChosenPart, isFinish } from '../hardware/catalog'
 import { NODE_NAME_RE } from '../nodes-file'
-import { isProviderKind, type ProviderKind } from '../providers/kinds'
+import { isProviderKind } from '../providers/kinds'
 import { checkPin as providerPin } from '../providers/lemonade-release'
 import { modelPolicies } from '../providers/policy'
 import { MAX_PARALLEL } from '../runners'
@@ -226,35 +226,4 @@ function checkedPolicy(o: Record<string, unknown>): NodePolicy {
     }
   }
   return policy
-}
-
-/** The provider keys the install and power flows own (host/providers/lifecycle.ts). */
-const LIFECYCLE_KEYS = ['pin', 'wanted', 'alwaysOn'] as const
-
-/**
- * A providers value about to be stored, with each kind's lifecycle keys the
- * patch leaves out kept from the row: Settings › Machines saves a whole
- * providers object from what its page last loaded, and an install or a
- * power change since must not be undone by a port edit. Pure; the writer
- * (core/nodes.ts `setNodePolicy`) reads the row and calls it.
- */
-export function keepLifecycle(
-  stored: NodePolicy['providers'],
-  set: NodePolicy['providers'],
-): NodePolicy['providers'] {
-  if (set === undefined || stored === undefined) return set
-  const out: NonNullable<NodePolicy['providers']> = { ...set }
-  for (const kind of Object.keys(set) as ProviderKind[]) {
-    const was = stored[kind]
-    const next = set[kind]
-    if (was === undefined || next === undefined) continue
-    const kept = Object.fromEntries(
-      LIFECYCLE_KEYS.filter((k) => next[k] === undefined && was[k] !== undefined).map((k) => [
-        k,
-        was[k],
-      ]),
-    )
-    out[kind] = { ...next, ...kept }
-  }
-  return out
 }

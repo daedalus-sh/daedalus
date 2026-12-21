@@ -712,7 +712,6 @@ mod tests {
         let changes: Vec<Change<'_>> = images
             .iter()
             .map(|json| (Table::LeagueLatest, json))
-            .chain(nodes.iter().map(|json| (Table::Nodes, json)))
             .chain(games.iter().map(|json| (Table::LeagueGames, json)))
             .chain(frames.iter().map(|json| (Table::LeagueFrames, json)))
             .map(|(table, json)| Change {
@@ -721,8 +720,8 @@ mod tests {
                 delete: false,
             })
             .collect();
-        daedalus_store::Store::open(&file)
-            .unwrap()
+        let mut store = daedalus_store::Store::open(&file).unwrap();
+        store
             .seed_history(
                 Checkpoint {
                     epoch: [3; 16],
@@ -731,6 +730,10 @@ mod tests {
                 &changes,
             )
             .unwrap();
+        // The machines' names are the registry's (6.3.6).
+        let names: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &names).unwrap();
+        drop(store);
         for line in f["lines"].as_array().unwrap() {
             feed(line.as_str().unwrap());
         }
@@ -835,12 +838,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("frames-aoe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("core.sqlite");
+        let nodes: Vec<String> = f["images"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.as_str().unwrap().to_owned())
+            .collect();
         let images: Vec<(Table, String)> = [
             ("aoe_clients", Table::AoeClients),
             ("aoe_games", Table::AoeGames),
             ("aoe_ops", Table::AoeOps),
             ("aoe_names", Table::AoeNames),
-            ("nodes", Table::Nodes),
         ]
         .into_iter()
         .flat_map(|(name, table)| {
@@ -859,8 +867,8 @@ mod tests {
                 delete: false,
             })
             .collect();
-        daedalus_store::Store::open(&file)
-            .unwrap()
+        let mut store = daedalus_store::Store::open(&file).unwrap();
+        store
             .seed_history(
                 Checkpoint {
                     epoch: [3; 16],
@@ -869,6 +877,10 @@ mod tests {
                 &changes,
             )
             .unwrap();
+        // The machines' names are the registry's (6.3.6).
+        let names: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &names).unwrap();
+        drop(store);
         for line in f["lines"].as_array().unwrap() {
             feed(line.as_str().unwrap());
         }

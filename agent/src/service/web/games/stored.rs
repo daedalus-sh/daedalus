@@ -1,9 +1,9 @@
 //! 6.3.5: a League frame's stored size, computed when the game loop writes
-//! it. Postgres's `pg_column_size(body)` is what `league.match` reports as
-//! each key's `bytes` (lib/repo/league.ts `frameKeys`); the mirror used to
-//! ask Postgres for it after sending a frame (`frame_bytes`). Once
-//! replication stops (`fleet.daedalus.machinesPassive = false`) nothing is
-//! sent, so the controller works it out the way Postgres stores the row:
+//! it. Postgres's `pg_column_size(body)` was what `league.match` reports as
+//! each key's `bytes`; the mirror used to ask Postgres for it after sending a
+//! frame (`frame_bytes`). Replication stopped in 6.3.5 and the app's table
+//! went in 6.3.6, so the controller works it out the way Postgres stored the
+//! row, and the figure stays the one the page has always shown:
 //!
 //! - the body's `jsonb` binary form (src/backend/utils/adt/jsonb_util.c
 //!   `convertToJsonb`): a container header, one JEntry per element (an

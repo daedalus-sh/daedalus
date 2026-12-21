@@ -223,20 +223,32 @@ fn dispatch_refuses_to_start() {
     // An input is the query socket's business, not a route's.
     assign_dispatch(&mut catalog, r#"{"system.memory.metrics":"rust"}"#).unwrap();
     // Both browser channels stay routed after the move, either way.
-    assign_dispatch(&mut catalog, r#"{"settings.timezones":"both"}"#).unwrap();
-    assign_dispatch(&mut catalog, r#"{"settings.timezones":"rust"}"#).unwrap();
+    assign_dispatch(&mut catalog, r#"{"machines.box_head":"both"}"#).unwrap();
+    assign_dispatch(&mut catalog, r#"{"machines.box_head":"rust"}"#).unwrap();
     for (method, route) in [
-        (Method::POST, Route::Operation("settings.timezones")),
-        (Method::GET, Route::Reader("settings.timezones")),
+        (Method::POST, Route::Operation("machines.box_head")),
+        (Method::GET, Route::Reader("machines.box_head")),
     ] {
         assert_eq!(
-            routes::route(&catalog, &method, "/operations/settings.timezones"),
+            routes::route(&catalog, &method, "/operations/machines.box_head"),
             route
         );
     }
 }
 
 const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
+
+/// The reply the controller's handler gives `machines.box_head` in the
+/// fixture, enveloped as the browser receives it. The read moves between
+/// owners in these tests: its app handler still exists, unlike those listed
+/// in `rust-browser.json`.
+async fn box_head_reply(web: &Web) -> String {
+    let handler = operations::handler("machines.box_head").unwrap();
+    let value = handler(&web.handlers, serde_json::Value::Null)
+        .await
+        .unwrap();
+    String::from_utf8(operations::envelope(REQUEST_ID, &value).unwrap()).unwrap()
+}
 
 /// One request through `Web::handle`, as the browser (POST) or the reader
 /// (GET with the reader token).
@@ -332,19 +344,13 @@ fn grant(nonce: Option<String>) -> Response<Body> {
 #[tokio::test]
 async fn authorize_only_round_trip() {
     let socket = env::temp_dir().join(format!("authorize-{}.sock", std::process::id()));
-    let web = rust_fixture(socket.clone(), r#"{"settings.timezones":"rust"}"#);
-    let expected: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures/timezones.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let web = rust_fixture(socket.clone(), r#"{"machines.box_head":"rust"}"#);
+    let expected = box_head_reply(&web).await;
 
     // Node down: nothing ran, the browser sees the adapter's 502.
     let _ = std::fs::remove_file(&socket);
     assert_eq!(
-        call(web.clone(), "settings.timezones", false, &[])
+        call(web.clone(), "machines.box_head", false, &[])
             .await
             .status(),
         502
@@ -353,21 +359,18 @@ async fn authorize_only_round_trip() {
     // Granted, on both channels: the handler's reply, byte for byte Node's.
     let node = fake_node(&socket, grant);
     for reader in [false, true] {
-        let res = call(web.clone(), "settings.timezones", reader, &[]).await;
+        let res = call(web.clone(), "machines.box_head", reader, &[]).await;
         assert_eq!(res.status(), 200);
         assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
         assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
         assert!(!res.headers().contains_key(AUTHORIZE_ONLY));
         let body = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(
-            body,
-            expected["zone.tab"]["reply"].as_str().unwrap().as_bytes()
-        );
+        assert_eq!(body, expected.as_bytes());
     }
     let seen = node.await.unwrap();
     assert_eq!(seen.len(), 2);
     for (i, (path, nonce, required)) in seen.iter().enumerate() {
-        assert_eq!(path, "/api/controller/settings.timezones");
+        assert_eq!(path, "/api/controller/machines.box_head");
         let nonce = nonce.as_deref().unwrap();
         assert!(nonce.len() == 32 && nonce.bytes().all(|c| c.is_ascii_hexdigit()));
         // The operation channel names the role; the reader channel has none.
@@ -383,7 +386,7 @@ async fn authorize_only_round_trip() {
         (500, |_| refuse(StatusCode::INTERNAL_SERVER_ERROR)),
     ] {
         let node = fake_node(&socket, answer);
-        let res = call(web.clone(), "settings.timezones", false, &[]).await;
+        let res = call(web.clone(), "machines.box_head", false, &[]).await;
         assert_eq!(res.status(), status);
         assert!(res
             .into_body()
@@ -418,7 +421,7 @@ async fn authorize_only_round_trip() {
         },
     ] {
         let node = fake_node(&socket, answer);
-        let res = call(web.clone(), "settings.timezones", false, &[]).await;
+        let res = call(web.clone(), "machines.box_head", false, &[]).await;
         assert_eq!(res.status(), 502);
         node.await.unwrap();
     }
@@ -435,7 +438,7 @@ async fn authorize_only_round_trip() {
     });
     let res = call(
         web.clone(),
-        "apps.list",
+        "roles.list",
         false,
         &[(AUTHORIZE_ONLY, &"a".repeat(32))],
     )
@@ -455,17 +458,11 @@ async fn authorize_only_round_trip() {
 #[tokio::test]
 async fn both_serves_node_and_compares_after() {
     let socket = env::temp_dir().join(format!("compare-{}.sock", std::process::id()));
-    let web = rust_fixture(socket.clone(), r#"{"settings.timezones":"both"}"#);
+    let web = rust_fixture(socket.clone(), r#"{"machines.box_head":"both"}"#);
+    static REPLY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let _ = REPLY.set(box_head_reply(&web).await);
     fn reply() -> String {
-        let fixture: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("src/service/web/fixtures/timezones.json"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        fixture["zone.tab"]["reply"].as_str().unwrap().to_owned()
+        REPLY.get().unwrap().clone()
     }
     let node = fake_node(&socket, |nonce| {
         assert!(nonce.is_none(), "a compared operation asks for no grant");
@@ -476,7 +473,7 @@ async fn both_serves_node_and_compares_after() {
             .unwrap()
     });
     for reader in [false, true] {
-        let res = call(web.clone(), "settings.timezones", reader, &[]).await;
+        let res = call(web.clone(), "machines.box_head", reader, &[]).await;
         assert_eq!(res.status(), 200);
         let body = res.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(body, reply().as_bytes());
@@ -485,7 +482,7 @@ async fn both_serves_node_and_compares_after() {
     // A refusal is Node's, as sent.
     let node = fake_node(&socket, |_| refuse(StatusCode::FORBIDDEN));
     assert_eq!(
-        call(web.clone(), "settings.timezones", false, &[])
+        call(web.clone(), "machines.box_head", false, &[])
             .await
             .status(),
         403
@@ -508,7 +505,7 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     );
     let web = rust_fixture(
         env::temp_dir().join("absent-node.sock"),
-        r#"{"settings.timezones":"both","system.memory.metrics":"rust"}"#,
+        r#"{"machines.box_head":"both","system.memory.metrics":"rust"}"#,
     );
     let file = |ops: &str| {
         Some(format!(r#"{{"managedBy":"daedalus","version":1,"operations":{ops}}}"#).into_bytes())
@@ -522,27 +519,41 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     // A browser operation moves live; an input waits for the Apply.
     web.dispatch
         .reload(
-            file(r#"{"settings.timezones":"rust","system.memory.metrics":"node","apps.list":"node"}"#),
+            file(r#"{"machines.box_head":"rust","system.memory.metrics":"node","roles.list":"node"}"#),
             |_| true,
         )
         .unwrap();
-    assert_eq!(owner(&web, "settings.timezones"), Owner::Rust);
+    assert_eq!(owner(&web, "machines.box_head"), Owner::Rust);
     let view = serde_json::to_value(dispatch::view(&web)).unwrap();
     assert_eq!(view["version"], 1);
     assert_eq!(view["requestedError"], serde_json::Value::Null);
     assert_eq!(view["reloadError"], serde_json::Value::Null);
-    let rows = view["operations"].as_array().unwrap();
+    // Every operation whose app handler is gone is listed, rust though the
+    // file leaves it out.
+    let all = view["operations"].as_array().unwrap();
+    let apply = all.iter().find(|r| r["id"] == "apply").unwrap();
+    assert_eq!(apply["effective"], "rust");
+    assert_eq!(apply["requested"], "rust");
+    assert_eq!(apply["pending"], false);
+    assert!(apply["reason"]
+        .as_str()
+        .unwrap()
+        .contains("the app's handler is gone"));
+    let rows: Vec<_> = all
+        .iter()
+        .filter(|r| !daedalus_controller_core::operations::rust_only(r["id"].as_str().unwrap()))
+        .collect();
     let ids: Vec<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(
         ids,
-        ["apps.list", "settings.timezones", "system.memory.metrics"]
+        ["machines.box_head", "roles.list", "system.memory.metrics"]
     );
-    assert_eq!(rows[0]["effective"], "node");
-    assert_eq!(rows[0]["pending"], false);
-    assert_eq!(rows[0]["reason"], "The app serves it.");
-    assert_eq!(rows[1]["effective"], "rust");
-    assert_eq!(rows[1]["requested"], "rust");
+    assert_eq!(rows[1]["effective"], "node");
     assert_eq!(rows[1]["pending"], false);
+    assert_eq!(rows[1]["reason"], "The app serves it.");
+    assert_eq!(rows[0]["effective"], "rust");
+    assert_eq!(rows[0]["requested"], "rust");
+    assert_eq!(rows[0]["pending"], false);
     assert_eq!(rows[2]["effective"], "rust");
     assert_eq!(rows[2]["requested"], "node");
     assert_eq!(rows[2]["pending"], true);
@@ -557,19 +568,19 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
 
     // A handler whose part the generation lacks waits too.
     web.dispatch
-        .reload(file(r#"{"settings.timezones":"node"}"#), |_| true)
+        .reload(file(r#"{"machines.box_head":"node"}"#), |_| true)
         .unwrap();
-    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    assert_eq!(owner(&web, "machines.box_head"), Owner::Legacy);
     web.dispatch
-        .reload(file(r#"{"settings.timezones":"both"}"#), |_| false)
+        .reload(file(r#"{"machines.box_head":"both"}"#), |_| false)
         .unwrap();
-    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    assert_eq!(owner(&web, "machines.box_head"), Owner::Legacy);
     let view = serde_json::to_value(dispatch::view(&web)).unwrap();
     let row = view["operations"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["id"] == "settings.timezones")
+        .find(|r| r["id"] == "machines.box_head")
         .unwrap();
     assert_eq!(row["pending"], true);
     assert!(row["reason"]
@@ -592,13 +603,13 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
     ] {
         let e = web.dispatch.reload(bytes, |_| true).unwrap_err();
         assert!(e.contains(error), "{e}");
-        assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+        assert_eq!(owner(&web, "machines.box_head"), Owner::Legacy);
         let view = serde_json::to_value(dispatch::view(&web)).unwrap();
         assert!(view["reloadError"].as_str().unwrap().contains(error));
     }
     // No file is the empty table: every operation back with the app.
     web.dispatch.reload(None, |_| true).unwrap();
-    assert_eq!(owner(&web, "settings.timezones"), Owner::Legacy);
+    assert_eq!(owner(&web, "machines.box_head"), Owner::Legacy);
     let view = serde_json::to_value(dispatch::view(&web)).unwrap();
     assert_eq!(view["reloadError"], serde_json::Value::Null);
 
@@ -612,17 +623,17 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
         ..Arc::into_inner(fixture(env::temp_dir().join("absent-node.sock"))).unwrap()
     });
     let view = serde_json::to_value(dispatch::view(&inactive)).unwrap();
-    assert_eq!(view["operations"][0]["inactive"], true);
-    assert_eq!(view["operations"][0]["pending"], false);
+    assert_eq!(view_row(&view, "gaming.factorio.metrics")["inactive"], true);
+    assert_eq!(view_row(&view, "gaming.factorio.metrics")["pending"], false);
 
     // The file's form, as the watcher parses it.
     assert!(dispatch::requested(None).unwrap().is_empty());
     assert_eq!(
         dispatch::requested(Some(
-            b"{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\n    \"settings.timezones\": \"rust\"\n  }\n}\n"
+            b"{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\n    \"machines.box_head\": \"rust\"\n  }\n}\n"
         ))
         .unwrap(),
-        parse_dispatch(r#"{"settings.timezones":"rust"}"#).unwrap()
+        parse_dispatch(r#"{"machines.box_head":"rust"}"#).unwrap()
     );
     for bad in [
         r#"{"managedBy":"daedalus","version":2,"operations":{}}"#,
@@ -690,7 +701,7 @@ async fn dispatch_follows_the_commit_not_the_working_file() {
         std::fs::write(
             site.join("dispatch.json"),
             format!(
-                "{{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {{\n    \"settings.timezones\": \"{owner}\"\n  }}\n}}\n"
+                "{{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {{\n    \"machines.box_head\": \"{owner}\"\n  }}\n}}\n"
             ),
         )
         .unwrap()
@@ -708,27 +719,37 @@ async fn dispatch_follows_the_commit_not_the_working_file() {
         ..Arc::into_inner(fixture(env::temp_dir().join("absent-node.sock"))).unwrap()
     });
     dispatch::poll(&web, git).await;
-    assert_eq!(web.owner("settings.timezones"), Owner::Legacy);
+    assert_eq!(web.owner("machines.box_head"), Owner::Legacy);
 
     // Committed: live at the next poll.
     run(&["add", "site/dispatch.json"]);
     run(&["commit", "-q", "-m", "two"]);
     dispatch::poll(&web, git).await;
-    assert_eq!(web.owner("settings.timezones"), Owner::Rust);
+    assert_eq!(web.owner("machines.box_head"), Owner::Rust);
 
     // Edited, not committed: the committed table stays.
     write("node");
     dispatch::poll(&web, git).await;
-    assert_eq!(web.owner("settings.timezones"), Owner::Rust);
+    assert_eq!(web.owner("machines.box_head"), Owner::Rust);
     let view = serde_json::to_value(dispatch::view(&web)).unwrap();
-    assert_eq!(view["operations"][0]["requested"], "rust");
+    assert_eq!(view_row(&view, "machines.box_head")["requested"], "rust");
 
     // Committed: back with the app.
     run(&["commit", "-q", "-am", "three"]);
     dispatch::poll(&web, git).await;
-    assert_eq!(web.owner("settings.timezones"), Owner::Legacy);
+    assert_eq!(web.owner("machines.box_head"), Owner::Legacy);
 
     // No git answer (not a repository): nothing changes, nothing is guessed.
     assert_eq!(dispatch::committed(git, &env::temp_dir()), None);
     std::fs::remove_dir_all(repo).unwrap();
+}
+
+/// The dispatch view's row for `id`.
+fn view_row<'a>(view: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    view["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap()
 }

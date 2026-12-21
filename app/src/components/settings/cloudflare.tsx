@@ -86,7 +86,7 @@ export function Token({
   )
 }
 
-/** Replacing the Cloudflare token (core/settings/cloudflare-token.ts). */
+/** Replacing the Cloudflare token (the controller's `settings.replace_cloudflare_token`). */
 export function ReplaceToken() {
   return (
     <TokenForm

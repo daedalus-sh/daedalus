@@ -1,17 +1,13 @@
-import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { RepoFacts } from '../../host/contract/domains/repo'
 import type { Ctx } from '../ctx'
-import { saveSiteEdit, siteEdit, siteState } from './'
+import { saveSiteEdit, siteEdit } from './'
 import { renderSiteFile, type SiteDocument } from './file'
 
 // The GitHub block rides every path that renders site.json: the edit the
-// Settings tabs and the Apply bar read (siteEdit, whose render.after is what
-// host/apply-flow.ts sends), a saved edit,
-// and its in-sync digest (siteState). No settings tab knows the block, so each
+// Settings tabs read (siteEdit) and a saved edit. No settings tab knows the block, so each
 // of these must carry it from the committed file. A path that dropped it would
 // commit a site.json without the App, and the next rebuild would lose it.
 
@@ -51,7 +47,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../settings', () => ({ readBoxSettings: async () => h.box }))
 vi.mock('../../lib/repo/settings', () => ({
-  SETTING_KEYS: { siteCommit: 'site.commit', siteDraft: 'site.draft' },
+  SETTING_KEYS: { siteCommit: 'site.commit' },
 }))
 
 const committed: SiteDocument = {
@@ -102,26 +98,24 @@ const committed: SiteDocument = {
 
 const COMMITTED_BYTES = renderSiteFile(committed)
 
-/** The preferences store, as JSON in memory. Postgres stores it as jsonb, which
-    keeps the values but not the key order, so the key order must come from
-    the committed base. */
-function fakeCtx(): { ctx: Ctx; store: Map<string, unknown> } {
-  const store = new Map<string, unknown>()
+/** The controller's draft store (`site.draft.*`), as JSON text in memory. */
+function fakeCtx(): { ctx: Ctx; draft: { document: string | null } } {
+  const draft = { document: null as string | null, revision: 0 }
   const ctx = {
-    store: {
-      read: async <T>(key: string, guard: (v: unknown) => v is T): Promise<T | undefined> => {
-        const v = store.get(key)
-        return v !== undefined && guard(v) ? v : undefined
-      },
-      write: async (key: string, value: unknown): Promise<void> => {
-        store.set(key, JSON.parse(JSON.stringify(value)))
-      },
-      delete: async (key: string): Promise<void> => {
-        store.delete(key)
+    controller: {
+      call: async (m: string, p?: { expected: number; document: string | null }) => {
+        if (m === 'site.draft.read') return { owner: 'store', ...draft }
+        if (m === 'site.draft.write' && p !== undefined) {
+          if (p.expected !== draft.revision) return { outcome: 'conflict', owner: 'store' }
+          draft.revision += 1
+          draft.document = p.document
+          return { outcome: 'written', owner: 'store', revision: draft.revision }
+        }
+        throw new Error(`unexpected ${m}`)
       },
     },
   } as unknown as Ctx
-  return { ctx, store }
+  return { ctx, draft }
 }
 
 let dir = ''
@@ -160,9 +154,9 @@ describe('the github block through the site edit paths', () => {
   })
 
   it('comes from the committed file, never from a stored draft', async () => {
-    const { ctx, store } = fakeCtx()
+    const { ctx, draft } = fakeCtx()
     // A draft saved before the App existed: its github block is stale.
-    store.set('site.draft', {
+    draft.document = JSON.stringify({
       ...committed,
       mail: { ...committed.mail, alertTo: 'b@example.test' },
       github: { app: null },
@@ -171,27 +165,5 @@ describe('the github block through the site edit paths', () => {
     expect(edit.changes).toEqual(['mail.alertTo'])
     expect(edit.desired.github).toEqual(committed.github)
     expect(edit.render.after).toContain('"slug": "box-daedalus"')
-  })
-
-  it('leaves the Site tab reporting a committed file with an App as current', async () => {
-    const { ctx } = fakeCtx()
-    const sha256 = createHash('sha256').update(COMMITTED_BYTES, 'utf8').digest('hex')
-    const facts = {
-      site: {
-        path: '/site',
-        exists: true,
-        toplevel: '/repo',
-        inThisRepo: true,
-        files: {
-          'site.json': { status: 'clean', sha256 },
-          'apps.json': { status: 'clean', sha256: null },
-          'nodes.json': { status: 'clean', sha256: null },
-          'README.md': { status: 'clean', sha256: null },
-          'daedalus.json': { status: 'clean', sha256: null },
-        },
-      },
-    } as unknown as RepoFacts
-    const state = await siteState(ctx, facts)
-    expect(state.files[0]).toEqual({ name: 'site.json', status: 'clean', current: true })
   })
 })

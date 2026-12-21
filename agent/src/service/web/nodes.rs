@@ -43,8 +43,7 @@ use crate::api::wire::{ApiRequest, NodeGet, NodeId};
 use crate::ipc::rpc::{ApiError, ErrorCode};
 use daedalus_controller_core::nodes_file::slug;
 use daedalus_controller_core::render::nodes::{self as render_nodes, Bindings};
-use daedalus_store::history::read::{Field, Reader};
-use daedalus_store::history::Table;
+use daedalus_store::history::read::Reader;
 use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 use sha2::{Digest, Sha256};
@@ -174,22 +173,18 @@ impl NodeRec {
     }
 }
 
-/// Every row of the copy, in `listNodes`' order. A copy the mirror has not
-/// seeded yet is a failure, never an empty table.
+/// Every machine of the registry, in `listNodes`' order. A registry never
+/// handed over is a failure, never an empty table. (Until 6.3.6 this read
+/// the history copy of Postgres's `nodes`, which stood still once 6.3.5
+/// stopped replication.)
 pub(super) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
-    let read = reader.read(|view| {
-        let mut rows = vec![];
-        view.rows(Table::Nodes, &[Field::Json("$")], |v| {
-            let image = v[0].as_deref().ok_or_else(|| anyhow::anyhow!("nodes"))?;
+    let mut rows = vec![];
+    reader
+        .machines(|image| {
             rows.push(NodeRec::of_image(image).ok_or_else(|| anyhow::anyhow!("nodes"))?);
             Ok(())
-        })?;
-        Ok(rows)
-    });
-    let mut rows = match read {
-        Ok(Some((_, rows))) => rows,
-        _ => return Err(OpError::Failed),
-    };
+        })
+        .map_err(|_| OpError::Failed)?;
     rows.sort_by(|a, b| {
         a.first_seen
             .0
@@ -592,7 +587,7 @@ async fn controller_view() -> Result<J, OpError> {
 
 /// `lanDomain` (host/providers/fleet.ts) over `networkFacts`: the export's
 /// `lanDomain`, `lan` when it is empty or the file does not decode.
-pub(super) async fn lan_domain(export: Option<&std::path::Path>) -> String {
+pub(in crate::service) async fn lan_domain(export: Option<&std::path::Path>) -> String {
     let decoded = match export {
         Some(dir) => snapshot(&dir.join("network.json"), Some(&[1.0]), network_facts).await,
         None => None,
@@ -747,8 +742,13 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
     reply(&obj(vec![
         ("lanDomain", jstr(&domain)),
         ("controller", view),
-        // Node's record of its own last desired-set call (own_fields).
-        ("sync", J::Null),
+        // The controller's last desired set and its answer (6.3.6: it sends
+        // the set itself, machines_owner/tail.rs).
+        (
+            "sync",
+            parse(&crate::service::machines_owner::tail::last_sync().to_string())
+                .unwrap_or(J::Null),
+        ),
         ("sessionHost", session),
         ("machines", J::Arr(cards)),
         ("listError", list_error),
@@ -1388,9 +1388,9 @@ pub(super) fn box_head_entry(ctx: &super::operations::Context, v: Value) -> Entr
 /// - `lastSeenAgo`, on every machine row (`machines.machine_nodes`,
 ///   `machine.list`, `claude.node_claude`): seconds from the row's last
 ///   sighting to the moment that side read it, on its own clock.
-/// - `machine.list` `sync`: Node's record of its own last call that handed
-///   the controller the desired set (`lastDesiredSync`), kept in Node's
-///   memory; the controller holds no such record of a caller.
+/// - `machine.list` `sync`: the last desired set this process sent and its
+///   answer, kept in its memory (machines_owner/tail.rs `last_sync`); since
+///   6.3.6 Node sends none and answers null.
 ///
 /// - `machine.report` `cpuSpark` and `metricsState`: at `both` Node reads the
 ///   box's Prometheus itself; the controller answers as Node does when it
@@ -1730,7 +1730,7 @@ mod tests {
     use super::super::machines::{Fake, FAKE};
     use super::super::operations::envelope;
     use super::*;
-    use daedalus_store::history::{Change, Checkpoint};
+    use daedalus_store::history::Checkpoint;
     use std::path::Path;
 
     fn fixture() -> Value {
@@ -1807,24 +1807,21 @@ mod tests {
             .iter()
             .map(|i| i.as_str().unwrap())
             .collect();
-        let changes: Vec<Change<'_>> = images
-            .iter()
-            .map(|json| Change {
-                table: Table::Nodes,
-                json,
-                delete: false,
-            })
-            .collect();
-        daedalus_store::Store::open(&file)
-            .unwrap()
+        // The machines are the registry's (6.3.6): the history copy holds
+        // none of them.
+        let mut store = daedalus_store::Store::open(&file).unwrap();
+        store
             .seed_history(
                 Checkpoint {
                     epoch: [2; 16],
                     position: 1,
                 },
-                &changes,
+                &[],
             )
             .unwrap();
+        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &images)
+            .unwrap();
+        drop(store);
         let dhcp = dir.join("hosts");
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();
 
@@ -1898,8 +1895,20 @@ mod tests {
                 &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
             )
             .unwrap();
+            // The fixture is Node reading Postgres's `nodes` (jsonb's key
+            // order inside `policy` and `device`); the registry keeps each
+            // image as serde writes it (keys sorted), and both sides read
+            // the registry since 6.3.5. An object's key order means
+            // nothing, so a row may differ in it alone.
+            let sorted = |b: &[u8]| {
+                serde_json::from_slice::<Value>(b)
+                    .and_then(|v| serde_json::to_vec(&v))
+                    .unwrap_or_default()
+            };
             assert!(
-                rust == node || own_fields(op, &rust, node),
+                rust == node
+                    || own_fields(op, &rust, node)
+                    || own_fields(op, &sorted(&rust), &sorted(node)),
                 "{op} {name}\nrust {}\nnode {}",
                 String::from_utf8_lossy(&rust),
                 String::from_utf8_lossy(node),

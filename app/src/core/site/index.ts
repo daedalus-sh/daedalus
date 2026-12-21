@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { RepoFacts, SiteDir, SiteFile, SiteFileStatus } from '../../host/contract/domains/repo'
+import type { SiteDir, SiteFileStatus } from '../../host/contract/domains/repo'
 import { repoFacts } from '../../host/contract/domains/repo'
 import { siteIdentity } from '../../host/contract/domains/site'
 import { decodeSiteDocument, readCommittedSite } from '../../host/contract/domains/site-doc'
@@ -15,8 +14,6 @@ import { readBoxSettings } from '../settings'
 import {
   COMMIT_AUTHORS,
   renderSiteFile,
-  renderSiteReadme,
-  renderSiteStamp,
   type SiteDocument,
   type SiteStamp,
   siteDocument,
@@ -43,7 +40,7 @@ import { inForce, moduleLists, readModulesFile } from './module-settings'
 // Three files are reported without a comparison: apps.json and nodes.json,
 // which are not rendered here at all (only an Apply writes them, from their
 // tables), and daedalus.json, which is rendered here but carries a timestamp
-// — see siteState. Server-only.
+// — the controller's `site.site_state` compares them (6.5.6). Server-only.
 
 export type SiteFileView = {
   name: 'site.json' | 'apps.json' | 'nodes.json' | 'README.md' | 'daedalus.json'
@@ -131,22 +128,6 @@ export type SiteEdit = {
   render: { before: string | null; after: string }
 }
 
-function sha256(body: string): string {
-  return createHash('sha256').update(body, 'utf8').digest('hex')
-}
-
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
-
-async function readSiteCommit(ctx: Ctx): Promise<boolean> {
-  const { SETTING_KEYS } = await import('../../lib/repo/settings')
-  return (await ctx.store.read(SETTING_KEYS.siteCommit, isBool)) ?? false
-}
-
-export async function writeSiteCommit(ctx: Ctx, value: boolean): Promise<void> {
-  const { SETTING_KEYS } = await import('../../lib/repo/settings')
-  await ctx.store.write(SETTING_KEYS.siteCommit, value)
-}
-
 const isDoc = (v: unknown): v is SiteDocument => {
   try {
     decodeSiteDocument(v)
@@ -164,7 +145,7 @@ const isDoc = (v: unknown): v is SiteDocument => {
  * throw until the draft was dropped.
  */
 async function readDraft(ctx: Ctx): Promise<SiteDocument | null> {
-  // Wherever the host keeps it (./draft-store.ts): the setting or the store.
+  // In the controller's store (./draft-store.ts).
   const { draftStore } = await import('./draft-store')
   const { value } = await (await draftStore(ctx)).read()
   return isDoc(value) ? decodeSiteDocument(value) : null
@@ -576,29 +557,6 @@ async function engineFacts(): Promise<SiteStamp['engine']> {
 }
 
 /**
- * The two files every Apply carries whatever else it writes: the README,
- * rendered from `doc` (the document the Apply leaves committed), and the
- * provenance stamp.
- *
- * The stamp's `config.revision` is the configuration repository's HEAD as it
- * stands BEFORE this write — the commit these files were rendered against.
- * The commit this write creates cannot be in its own stamp.
- */
-export async function renderSiteMeta(
-  doc: SiteDocument,
-  actor: string,
-): Promise<{ 'README.md': string; 'daedalus.json': string }> {
-  return {
-    'README.md': renderSiteReadme(doc),
-    'daedalus.json': renderSiteStamp({
-      writtenAt: new Date().toISOString(),
-      writtenBy: { actor, door: 'apply' },
-      ...(await siteStampFacts()),
-    }),
-  }
-}
-
-/**
  * What the stamp says beside who wrote it and when: the engine, the
  * configuration's HEAD before the write, the NixOS version. The controller's
  * Apply (wave 6.5.4) stamps with these too (host/apply-inputs.ts).
@@ -609,42 +567,5 @@ export async function siteStampFacts() {
     engine,
     config: { revision: nonEmpty(fresh(repo)?.head?.rev) },
     nixos: { version: nonEmpty(fresh(identity)?.nixos.version) },
-  }
-}
-
-export async function siteState(ctx: Ctx, facts?: RepoFacts): Promise<SiteState> {
-  const dir = (facts ?? (await repoFacts()).data).site
-  const { desired } = await siteEdit(ctx)
-  const { moduleKeysInSite } = await import('../../host/contract/domains/apply')
-  const withModules = await moduleKeysInSite()
-  const compare = (f: SiteFile, bytes: string): boolean | null =>
-    f.sha256 === null ? null : f.sha256 === sha256(bytes)
-  const files = dir.files
-  return {
-    dir,
-    files: [
-      {
-        name: 'site.json',
-        status: files['site.json'].status,
-        current: compare(files['site.json'], renderSiteFile(desired, { withModules })),
-      },
-      { name: 'apps.json', status: files['apps.json'].status, current: null },
-      // Rendered by an Apply from the nodes table, like apps.json; the
-      // Apply bar is what compares it (host/apply-flow.ts nodesChange).
-      { name: 'nodes.json', status: files['nodes.json'].status, current: null },
-      {
-        name: 'README.md',
-        status: files['README.md'].status,
-        current: compare(files['README.md'], renderSiteReadme(desired)),
-      },
-      // Never compared, like apps.json, but for a different reason:
-      // apps.json is not rendered here at all; daedalus.json IS, and still
-      // cannot be compared: it carries `writtenAt`, so the
-      // bytes this box would write now differ from the committed ones by
-      // construction and "differs" would be the permanent answer. A digest
-      // that is always red says nothing.
-      { name: 'daedalus.json', status: files['daedalus.json'].status, current: null },
-    ],
-    commit: await readSiteCommit(ctx),
   }
 }

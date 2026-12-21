@@ -2,12 +2,11 @@ import { eq, lt, or } from 'drizzle-orm'
 import { db } from '../../host/db'
 import type { EnrollStore, NodeStanding } from '../../host/enroll'
 import {
-  machinesAtController,
   machinesWrite,
   standingOf as standingAnswered,
   standingColumns,
 } from '../../host/machines-door'
-import { enrollCodes, nodes, nodeTunnels } from '../../host/schema'
+import { enrollCodes, nodeTunnels } from '../../host/schema'
 import { legacy } from './enrollment-handoff'
 import { nodeById } from './nodes'
 
@@ -27,10 +26,8 @@ const standingOf = (n: {
 })
 
 async function standing(id: string): Promise<NodeStanding | null> {
-  // The controller's registry once it owns the machines (wave 6.3.5).
-  const [n] = machinesAtController()
-    ? [await nodeById(id)]
-    : await db.select().from(nodes).where(eq(nodes.id, id)).limit(1)
+  // The controller's registry (wave 6.3.5; its alone since 6.3.6).
+  const n = await nodeById(id)
   return n === undefined ? null : standingOf(n)
 }
 
@@ -38,61 +35,23 @@ export const enrollStore: EnrollStore = {
   legacy,
   standing,
 
-  // Once the controller owns the machines, the node's row is its write;
-  // the tunnel and the code stay here (host/machines-door.ts).
-  approve: async (r) => {
-    if (machinesAtController()) {
-      return standingAnswered(
-        await machinesWrite('approve', {
-          id: r.id,
-          public_key: r.publicKey,
-          hostname: r.hostname,
-          os: r.os,
-          arch: r.arch,
-          agent_version: r.agentVersion,
-          by: r.by,
-        }),
-      )
-    }
-    return db.transaction(async (tx) => {
-      const [n] = await tx.select().from(nodes).where(eq(nodes.id, r.id)).limit(1).for('update')
-      const now = new Date()
-      if (n !== undefined) {
-        await tx
-          .update(nodes)
-          .set({ state: 'approved', approvedAt: now, approvedBy: r.by, revokedAt: null })
-          .where(eq(nodes.id, r.id))
-        return standingOf(n)
-      }
-      // A new row carries the page's facts until the machine's first hello
-      // replaces them (lib/repo/nodes.ts recordObserved).
-      await tx.insert(nodes).values({
+  // The node's row is the controller's write; the tunnel and the code stay
+  // here (host/machines-door.ts).
+  approve: async (r) =>
+    standingAnswered(
+      await machinesWrite('approve', {
         id: r.id,
-        publicKey: r.publicKey,
-        state: 'approved',
+        public_key: r.publicKey,
         hostname: r.hostname,
         os: r.os,
         arch: r.arch,
-        agentVersion: r.agentVersion,
-        firstSeenAt: now,
-        lastSeenAt: now,
-        approvedAt: now,
-        approvedBy: r.by,
-      })
-      return null
-    })
-  },
+        agent_version: r.agentVersion,
+        by: r.by,
+      }),
+    ),
 
   restore: async (id, prior) => {
-    if (machinesAtController()) {
-      await machinesWrite('restore', { id, prior: prior === null ? null : standingColumns(prior) })
-      return
-    }
-    if (prior === null) {
-      await db.delete(nodes).where(eq(nodes.id, id))
-      return
-    }
-    await db.update(nodes).set(prior).where(eq(nodes.id, id))
+    await machinesWrite('restore', { id, prior: prior === null ? null : standingColumns(prior) })
   },
 
   tunnelOf: async (id) => {
