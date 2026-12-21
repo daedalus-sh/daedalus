@@ -113,6 +113,8 @@ pub struct ControllerDoors {
     _webhook: Option<super::webhook::Server>,
     _machines: Option<super::machines_owner::Held>,
     _web: Option<super::web::Server>,
+    // Last, so its clean stop is written once every door above has closed.
+    _legacy_calls: Option<super::legacy_calls::Guard>,
 }
 
 impl ControllerDoors {
@@ -130,6 +132,9 @@ impl ControllerDoors {
         workers: &mut super::Workers,
     ) -> Result<Self> {
         let role = shared.role;
+        // What still reaches Node, counted from before the first door opens
+        // (wave 6.10.1, legacy_calls.rs).
+        let legacy_calls = super::legacy_calls::start();
         let api = if role.api_socket {
             Some(crate::controller::api::serve(cfg, Arc::clone(shared))?)
         } else {
@@ -247,6 +252,7 @@ impl ControllerDoors {
             _webhook: webhook,
             _machines: machines,
             _web: web,
+            _legacy_calls: legacy_calls,
         })
     }
 }

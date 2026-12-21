@@ -146,6 +146,7 @@ async fn legacy_admits(web: &Web, h: &HeaderMap, reader_request: bool) -> bool {
             .body(Full::new(Bytes::new()))
             .ok()?;
         *req.headers_mut() = identity;
+        crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "image");
         let socket = UnixStream::connect(&legacy).await.ok()?;
         if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
             return None;

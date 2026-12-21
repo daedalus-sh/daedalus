@@ -24,6 +24,7 @@ pub(crate) mod runners;
 mod site;
 mod tabs;
 mod viewer;
+use crate::service::legacy_calls;
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::{
     parse_dispatch, Catalog, DispatchTable, Endpoint, Owner,
@@ -345,11 +346,26 @@ impl Web {
             .as_ref()
             .filter(|_| access::owns(parts.uri.path()))
         {
+            let class = legacy_calls::classify(parts.uri.path());
+            legacy_calls::record(legacy_calls::OWN, class);
             return gate.handle(parts, body).await;
         }
         let headers = &parts.headers;
         let path = parts.uri.path();
         let route = route(&self.catalog, &parts.method, path);
+        // The health route is the agent's (6.10.1): the census, gatus and
+        // the edge's container check read it, and none may wait on Node.
+        if path == "/api/healthz" && matches!(route, Route::Resource) {
+            legacy_calls::record(legacy_calls::OWN, "healthz");
+            return Ok(self.health().await);
+        }
+        // What this request is called if it reaches Node (legacy_calls.rs).
+        let class = match &route {
+            Route::Bootstrap => "bootstrap".to_owned(),
+            Route::Reader(id) => format!("read:{id}"),
+            Route::Operation(id) => format!("operation:{id}"),
+            _ => legacy_calls::classify(path).to_owned(),
+        };
         // The networkless browser uses the existing GET-only reader credential.
         // A proxied browser never participates, even if it sends reader headers.
         let reader = parts.method == hyper::Method::GET
@@ -373,6 +389,7 @@ impl Web {
         // (6.8.6): deploy/served.rs gates them as Node's request gate did.
         if resource && parts.method == hyper::Method::GET {
             if let Some(image) = deploy::served::route(path) {
+                legacy_calls::record(legacy_calls::OWN, legacy_calls::classify(path));
                 return deploy::served::serve(self, headers, reader, image).await;
             }
         }
@@ -392,6 +409,7 @@ impl Web {
                 if path == "/settings/github/callback"
                     && std::env::var("DAEDALUS_DEPLOY_GENERATION").as_deref() == Ok("rust") =>
             {
+                legacy_calls::record(legacy_calls::OWN, "github-callback");
                 return deploy::writes::github_live::callback(
                     self,
                     headers,
@@ -403,6 +421,7 @@ impl Web {
             // the store proves the token (mcp/gate.rs) and every request is
             // answered here, the SDK's refusals included (mcp/door.rs).
             Route::Resource if mcp::endpoint(path) => {
+                legacy_calls::record(legacy_calls::OWN, legacy_calls::classify(path));
                 if parts.method != hyper::Method::POST {
                     return Ok(mcp::not_post());
                 }
@@ -662,6 +681,16 @@ impl Web {
             Some(msg) => deploy::writes::before(&msg.id).await,
             None => None,
         };
+        // Counted before the dial: a call Node refuses or never answers was
+        // still sent to it.
+        let (kind, class) = match &phone_call {
+            Some((Some(_), call)) => (legacy_calls::AUTHORIZE, format!("v1:{}", call.op)),
+            Some((None, call)) => (legacy_calls::COMPARE, format!("v1:{}", call.op)),
+            None if rust.is_some() => (legacy_calls::AUTHORIZE, class),
+            None if compare.is_some() => (legacy_calls::COMPARE, class),
+            None => (legacy_calls::FORWARD, class),
+        };
+        legacy_calls::record(kind, &class);
         let socket = UnixStream::connect(&self.legacy).await?;
         ensure!(
             Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
@@ -719,6 +748,36 @@ impl Web {
         let response = daily::views::compose(view, response).await?;
         let response = daily::compose(selection, response).await?;
         daily::compare::compose(compared.0, compared.1, response).await
+    }
+    /// `/api/healthz`, answered here (6.10.1): 200 `{"status":"ok"}` while
+    /// this front serves and the controller's store is readable, 503 with the
+    /// reason otherwise. A status word and nothing else, unauthenticated, as
+    /// Node's was; it starts nothing and asks Node nothing.
+    async fn health(&self) -> Response<Body> {
+        let ok = match env::var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from) {
+            Some(path) => tokio::task::spawn_blocking(move || {
+                std::fs::File::open(&path)
+                    .and_then(|f| f.metadata())
+                    .is_ok_and(|m| m.is_file())
+            })
+            .await
+            .unwrap_or(false),
+            None => true,
+        };
+        let (status, word) = if ok {
+            (StatusCode::OK, "ok")
+        } else {
+            (StatusCode::SERVICE_UNAVAILABLE, "store_unavailable")
+        };
+        let body = format!("{{\"status\":\"{word}\"}}");
+        Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_LENGTH, body.len())
+            .header(header::CACHE_CONTROL, "no-store")
+            .header("x-content-type-options", "nosniff")
+            .body(full(body))
+            .unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR))
     }
     /// One read of the table in force: a request asks once.
     fn owner(&self, id: &str) -> Owner {

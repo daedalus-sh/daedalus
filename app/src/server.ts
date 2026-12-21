@@ -27,6 +27,7 @@ const app = createServerEntry({
 })
 
 export { start as startBackground, stop as stopBackground } from './host/background'
+export { countRequest, startLegacyCalls, stopLegacyCalls } from './host/legacy-calls'
 export { closeDb } from './lib/repo/pool'
 
 export default app

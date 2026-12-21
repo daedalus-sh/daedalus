@@ -19,6 +19,8 @@ mod edge;
 mod history;
 mod hold;
 #[cfg(feature = "controller")]
+pub mod legacy_calls;
+#[cfg(feature = "controller")]
 mod machines_owner;
 mod node;
 mod probation;

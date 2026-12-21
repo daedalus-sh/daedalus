@@ -76,6 +76,7 @@ pub(super) async fn administrator(legacy: PathBuf, headers: HeaderMap) -> Option
         *req.headers_mut() = headers;
         req.headers_mut()
             .insert("x-controller-viewer", check.parse().ok()?);
+        crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "viewer");
         let socket = UnixStream::connect(&legacy).await.ok()?;
         if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
             return None;

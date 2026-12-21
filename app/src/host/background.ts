@@ -1,4 +1,5 @@
 import { reportEnvOnce } from './env'
+import { countCall } from './legacy-calls'
 
 // The process's own work, the part no request asks for: the environment's
 // startup report, the minute's expired pairing cleanup and the break-glass
@@ -23,6 +24,7 @@ const holder = globalThis as unknown as Record<symbol, Slot | undefined>
 // Keep cleanup independent of page traffic. Concurrent Add and maintenance
 // share a sweep by store, and a failed attempt waits for the next minute.
 function sweepExpired(): void {
+  countCall('job', 'pair-sweep')
   void Promise.all([import('./pair'), import('../lib/repo/pair'), import('./wg-easy')])
     .then(([pair, repo, wg]) => pair.sweepTickets({ store: repo.pairStore, wg: wg.wgEasy() }))
     .catch(() => console.warn('pair: maintenance unavailable'))
@@ -40,6 +42,7 @@ export function start(): void {
   }, CONTROLLER_LINK_EVERY_MS)
   link.unref()
   holder[SLOT] = { link }
+  countCall('job', 'setup-token')
   // Minted and printed only while site.json turns the login on and no admin exists.
   void import('../core/local-login').then((m) => m.announceSetupTokenOnce()).catch(() => {})
 }

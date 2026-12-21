@@ -357,6 +357,7 @@ async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) ->
 async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<String> {
     let nonce = fresh();
     request.headers_mut().insert(CONFIRM, nonce.parse()?);
+    crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "diagnostics");
     let socket = UnixStream::connect(path).await?;
     ensure!(
         Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),

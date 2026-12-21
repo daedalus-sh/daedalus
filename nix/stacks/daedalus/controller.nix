@@ -26,6 +26,7 @@ let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     controllerDir
     controllerDataDir
+    legacyCallsDir
     claudeUnit
     imageDir
     rootSocket
@@ -1624,6 +1625,8 @@ in
           # serving the metrics reader's (adapterUids).
           "DAEDALUS_EDGE_UID=${toString edgeUser.host}"
           "DAEDALUS_CONTROLLER_STORE=${storeDir}/core.sqlite"
+          # Its ledger of what still reaches Node, beside the app's (6.10.1).
+          "DAEDALUS_LEGACY_CALLS=${legacyCallsDir}"
           "DAEDALUS_CONTROLLER_SITE=${config.fleet.config.repo}/site"
           "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
           "HOME=${config.fleet.operator.home}"
@@ -1727,6 +1730,7 @@ in
           controllerDir
           edgeDir
           storeDir
+          legacyCallsDir
         ]
         ++ lib.optional directHook hookDir
         ++ lib.optional privateWeb webDir;

@@ -142,11 +142,26 @@ const started = performance.now()
 await runMigrations()
 const migrated = performance.now()
 
-const [{ default: app, controllerFetch, startBackground, stopBackground, closeDb }, files] =
-  await Promise.all([
-    import(SERVER_ENTRY),
-    process.env.CONTROLLER_API_ONLY === '1' ? new Map() : indexClient(),
-  ])
+const [
+  {
+    default: app,
+    controllerFetch,
+    startBackground,
+    stopBackground,
+    closeDb,
+    countRequest,
+    startLegacyCalls,
+    stopLegacyCalls,
+  },
+  files,
+] = await Promise.all([
+  import(SERVER_ENTRY),
+  process.env.CONTROLLER_API_ONLY === '1' ? new Map() : indexClient(),
+])
+
+// What still reaches this process, counted from before either listener opens
+// (src/host/legacy-calls.ts, wave 6.10.1).
+startLegacyCalls()
 
 // The adapter is optional. A broken private endpoint must never take
 // down the existing listener or block recovery.
@@ -161,7 +176,12 @@ if (socket) {
       if (!stale.isSocket() || stale.uid !== process.getuid()) throw Error('unsafe legacy path')
       await unlink(socket)
     }
-    legacy = createServer(toNodeHandler(controllerFetch))
+    legacy = createServer(
+      toNodeHandler((request) => {
+        countRequest('socket', request)
+        return controllerFetch(request)
+      }),
+    )
     legacy.on('error', () => console.error('[daedalus] legacy socket unavailable'))
     legacy.listen(socket, () => {
       chmod(socket, 0o600).catch(() => legacy.close())
@@ -188,12 +208,19 @@ const server = serve({
         // A malformed escape names no file; the app answers it.
       }
       const entry = files.get(decoded)
-      if (entry !== undefined) return staticResponse(request, entry, decoded)
+      if (entry !== undefined) {
+        countRequest('tcp', request, 'static')
+        return staticResponse(request, entry, decoded)
+      }
       // A hashed name that is not in this build is a tab from the previous
       // one. It gets a bare 404, not the app's whole not-found page rendered
       // as a script.
-      if (decoded.startsWith('/assets/')) return new Response('Not Found', { status: 404 })
+      if (decoded.startsWith('/assets/')) {
+        countRequest('tcp', request, 'static')
+        return new Response('Not Found', { status: 404 })
+      }
     }
+    countRequest('tcp', request)
     return app.fetch(request)
   },
   error(error) {
@@ -238,6 +265,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     force.unref()
     stopBackground()
     legacy?.close()
+    stopLegacyCalls()
     server
       .close()
       .then(() => closeDb())

@@ -15,6 +15,7 @@ let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     verbsDir
     boardsDir
+    legacyCallsDir
     haveGithubApp
     githubTokenDir
     runnerJitDir
@@ -150,6 +151,8 @@ in
             SITE_PATH = "/site";
             # The controller's local API (controller.nix), mounted below.
             CONTROLLER_SOCKET = "/controller/api.sock";
+            # Where it counts what it still receives (host/legacy-calls.ts).
+            LEGACY_CALLS_FILE = "/legacy-calls/node.json";
             CONTROLLER_WEB_LEGACY = lib.optionalString config.fleet.daedalus.privateWeb "/controller/legacy.sock";
             CONTROLLER_API_ONLY = lib.optionalString config.fleet.daedalus.privateWeb "1";
             # How the ddns job is set up, read from the service definition so
@@ -175,6 +178,9 @@ in
         # What this app writes for the operator's readers, never root's: the
         # vendor pages a host job reads.
         "${boardsDir}:/boards"
+        # Its ledger of the calls it still receives (6.10.1), read by the
+        # controller beside its own: written here, by this app alone.
+        "${legacyCallsDir}:/legacy-calls"
         # Last deploy result per app (`<digest> ok|failed`), written by
         # app-<name>-deploy.service.
         "/var/lib/app-deploy:/deploy-state:ro"

@@ -169,7 +169,11 @@ pub(in crate::service) fn start(ready: bool) -> Result<Option<Server>> {
             let result: Result<()> = rt.block_on(async move {
                 let listener = tokio::net::UnixListener::from_std(listener)?;
                 let probe=writer.clone();
-                let delivery = move |e| writer.deliver(e);
+                let delivery = move |e| {
+                    // The webhook's ingress is the agent's (6.8.6): counted as answered here.
+                    crate::service::legacy_calls::record(crate::service::legacy_calls::OWN, "github-webhook");
+                    writer.deliver(e)
+                };
                 tokio::select! {_=&mut done=>Ok(()),r=serve(listener,peer,delivery,move||probe.ready())=>r}
             });
             if result.is_err() {
