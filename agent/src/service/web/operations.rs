@@ -77,6 +77,44 @@ fn absolute(name: &str) -> Option<PathBuf> {
 const HANDLERS: &[(&str, Handler)] = &[
     // The deploy platform (card 6.8): beside Node, from the passive copy.
     ("apply.discard", super::deploy::writes::discard_entry),
+    // The site and the Apply bar (card 6.5, wave 6.5.6): the controller
+    // holds the draft, plans the Apply and keeps the preferences.
+    ("apply.status", super::site::status_entry),
+    ("apply.preview", super::site::preview_entry),
+    ("apply", super::site::apply_entry),
+    ("site.get", super::site::site_entry),
+    ("site.engine_override", super::site::engine_override_entry),
+    ("site.site_state", super::site::site_state_entry),
+    ("site.site_edit", super::site::site_edit_entry),
+    ("site.save_site_edit", super::site::save_site_edit_entry),
+    ("site.set_site_commit", super::site::set_site_commit_entry),
+    ("settings.box_settings", super::site::box_settings_entry),
+    ("settings.theme", super::site::theme_entry),
+    ("settings.save_theme", super::site::save_theme_entry),
+    ("settings.zones", super::site::zones_entry),
+    (
+        "settings.integration_status",
+        super::site::integration_status_entry,
+    ),
+    (
+        "settings.replace_cloudflare_token",
+        super::site::replace_cloudflare_entry,
+    ),
+    (
+        "settings.replace_vercel_token",
+        super::site::replace_vercel_entry,
+    ),
+    ("shell.controller_link", super::site::controller_link_entry),
+    ("shell.shell", super::site::shell_entry),
+    ("shell.palette", super::site::palette_entry),
+    ("shell.rail_badges", super::site::rail_badges_entry),
+    ("players.add_player", super::site::add_player_entry),
+    ("players.remove_player", super::site::remove_player_entry),
+    ("players.set_player_op", super::site::set_player_op_entry),
+    (
+        "t3code.set_t3_project_shown",
+        super::site::set_project_shown_entry,
+    ),
     ("builds.list", super::deploy::builds_list_entry),
     ("builds.builder_now", super::deploy::builder_now_entry),
     ("builds.build_app", super::deploy::build_app_entry),
@@ -332,6 +370,17 @@ const HANDLERS: &[(&str, Handler)] = &[
         "nodes.gateway_sync",
         super::machine_writes::gateway_sync_entry,
     ),
+    ("modules.active_modules", super::site::active_modules_entry),
+    (
+        "modules.module_switches",
+        super::site::module_switches_entry,
+    ),
+    ("modules.module_switch", super::site::module_switch_entry),
+    (
+        "modules.set_module_enabled",
+        super::site::set_module_enabled_entry,
+    ),
+    ("modules.set_module_web", super::site::set_module_web_entry),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
@@ -723,7 +772,8 @@ mod tests {
         let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
         let ids: Vec<_> = HANDLERS.iter().map(|(id, _)| id.to_string()).collect();
         assert_eq!(ids, exported);
-        assert!(handler("apply").is_none());
+        assert!(handler("apply").is_some());
+        assert!(handler("site.site_commit").is_none());
     }
 
     /// Expected values are Node's own: `fixtures/timezones.json` is written by

@@ -301,7 +301,7 @@
                 modules = [
                   {
                     fleet.daedalus.dispatch = nixpkgs.lib.mkForce {
-                      "apply" = "rust";
+                      "enroll.enroll_page" = "rust";
                       # Known to the catalog, its module off here: inactive.
                       "gaming.factorio.metrics" = "rust";
                       "identity.login" = "rust";
@@ -383,7 +383,7 @@
           # What the engine cannot serve is refused, each id by its path.
           assert
             map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
-              "site/dispatch.json operations.apply: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
+              "site/dispatch.json operations.enroll.enroll_page: has no Rust handler (agent/controller-core/catalog/rust-handlers.json)."
               "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.mcp.engine.update: the app no longer serves MCP (6.9.5): rust is its only owner."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."

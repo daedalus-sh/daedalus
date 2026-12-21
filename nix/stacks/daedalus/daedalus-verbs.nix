@@ -273,7 +273,7 @@ in
       }
 
       # The Apply: the root helper's `apply`, the rendered files and what to
-      # record its payload (host/apply.sh). Root, because only root can
+      # record its payload (host/apply-run.sh, driven by agent controller/apply_run.rs). Root, because only root can
       # `nixos-rebuild switch`. mkRootVerb's `restartIfChanged = false` is
       # load-bearing: VAULT_APP_SECRETS is derived from apps.json, so an Apply
       # that adds an app moves this unit's ExecStart, and a switch that

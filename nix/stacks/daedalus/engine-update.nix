@@ -21,7 +21,7 @@
 #                     and site.json live. The override it refuses on is read
 #                     from site.json at run time, never from nix (nix does not
 #                     read that key; an Apply that sets it is already governed
-#                     by it — host/apply.sh).
+#                     by it — agent controller/apply_run.rs).
 #   CONTROL_PLANE_HOST, HEALTH_PATH
 #                     fleet.apps.daedalus — the address and health path the
 #                     control plane publishes, which is what "came back" is

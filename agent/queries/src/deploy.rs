@@ -23,6 +23,8 @@
 //! "unreachable"|"invalid-path"|"quota"|"malformed"|null, "retryAfterMs":
 //! <ms>|null, "digest": <docker-content-digest>|null, "json": <a JSON
 //! answer>|null, "bytes": <base64 of an icon's body>|null}`.
+pub mod candidate;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -65,6 +67,11 @@ pub enum Ask {
     Vercel {
         path: String,
     },
+    /// Settings › Integrations › Vercel › Replace token: the candidate,
+    /// checked with its own GETs (candidate.rs) and never kept.
+    VercelCandidate {
+        token: candidate::Candidate,
+    },
     /// Status only. Never follow redirects or read a blob for image discovery.
     ManifestHead {
         path: String,
@@ -91,6 +98,7 @@ impl Ask {
             Ask::Installations => true,
             Ask::GithubAnonymous { path } | Ask::GithubOwner { path, .. } => anonymous_path(path),
             Ask::Vercel { path } => vercel_path(path),
+            Ask::VercelCandidate { token } => candidate::shape_error(&token.0).is_none(),
             Ask::ManifestHead { path } => manifest_head(path),
             Ask::Registry { path } => registry_path(path),
             Ask::Icon { app, host, path } => {
@@ -303,6 +311,8 @@ pub fn vercel_path(path: &str) -> bool {
     let parts: Vec<&str> = p[1..].split('/').collect();
     let shape = match parts.as_slice() {
         ["v2", "user"] | ["v2", "teams"] | ["v10", "projects"] | ["v6", "deployments"] => true,
+        // The token describing itself (Settings › Integrations: its expiry).
+        ["v5", "user", "tokens", "current"] => true,
         ["v2", "teams", id] | ["v9", "projects", id] | ["v6", "domains", id, "config"] => {
             segment(id)
         }
@@ -455,6 +465,7 @@ mod tests {
             "/v9/projects/prj_1/domains",
             "/v6/domains/example.com/config",
             "/v6/deployments?projectId=prj_1&limit=1&target=production",
+            "/v5/user/tokens/current",
         ] {
             assert!(vercel_path(ok), "{ok}");
         }

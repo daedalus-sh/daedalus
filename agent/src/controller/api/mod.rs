@@ -155,7 +155,7 @@
 //! not read fills its queue (`EVENT_QUEUE`) and loses the events after
 //! that, never the connection. Everything else is read when it is wanted.
 
-mod apply;
+pub(crate) mod apply;
 mod builds;
 mod calls;
 pub mod conn;

@@ -12,6 +12,8 @@
 //! "malformed"|"timeout"|"unreachable"|"token"|null, "value": <the answer cut
 //! to the fields the app reads>|null}`. `"token"` is the reader holding no
 //! token, which the app says as "No Cloudflare API token in this container".
+pub mod candidate;
+
 use crate::host::{keep, Shape, Shape::*};
 use serde_json::{json, Value};
 
@@ -34,14 +36,23 @@ pub enum Read {
     Tunnel,
     /// `accounts/<account>/cfd_tunnel/<tunnel>/configurations`: the ingress rules.
     Ingress,
+    /// `zones?per_page=50`: every zone the token can see, Settings › General's
+    /// domain list (core/settings/zones.ts). Needs no bound id.
+    Zones,
+    /// `user/tokens/verify`: the token's own status and expiry, Settings ›
+    /// Integrations' check of it (core/settings/integrations.ts). Needs no
+    /// bound id.
+    Verify,
 }
 
-pub const ALL: [Read; 5] = [
+pub const ALL: [Read; 7] = [
     Read::Zone,
     Read::Records,
     Read::Dnssec,
     Read::Tunnel,
     Read::Ingress,
+    Read::Zones,
+    Read::Verify,
 ];
 
 /// The ids the paths are built from, as nix binds them.
@@ -108,6 +119,8 @@ impl Read {
             Self::Dnssec => b"dnssec",
             Self::Tunnel => b"tunnel",
             Self::Ingress => b"ingress",
+            Self::Zones => b"zones",
+            Self::Verify => b"verify",
         };
         frame[3..3 + name.len()].copy_from_slice(name);
         frame
@@ -132,6 +145,8 @@ impl Read {
             Self::Ingress => {
                 tunnel.map(|(a, t)| format!("{API}/accounts/{a}/cfd_tunnel/{t}/configurations"))
             }
+            Self::Zones => Some(format!("{API}/zones?per_page=50")),
+            Self::Verify => Some(format!("{API}/user/tokens/verify")),
         }
     }
     const fn shape(self) -> Shape {
@@ -139,6 +154,7 @@ impl Read {
             Self::Zone => Obj(&[(
                 "result",
                 Obj(&[
+                    ("name", Str),
                     ("status", Str),
                     ("plan", Obj(&[("name", Str)])),
                     ("created_on", Str),
@@ -148,7 +164,11 @@ impl Read {
             Self::Dnssec => Obj(&[("result", Obj(&[("status", Str)]))]),
             Self::Tunnel => Obj(&[(
                 "result",
-                Obj(&[("status", Str), ("connections", List(&CONNECTION))]),
+                Obj(&[
+                    ("name", Str),
+                    ("status", Str),
+                    ("connections", List(&CONNECTION)),
+                ]),
             )]),
             Self::Ingress => Obj(&[(
                 "result",
@@ -160,6 +180,18 @@ impl Read {
                     )]),
                 )]),
             )]),
+            Self::Zones => Obj(&[
+                ("success", Bool),
+                (
+                    "result",
+                    List(&Obj(&[("id", Str), ("name", Str), ("status", Opt(&Str))])),
+                ),
+            ]),
+            Self::Verify => Obj(&[
+                ("success", Bool),
+                ("result", Obj(&[("status", Str), ("expires_on", Opt(&Str))])),
+                ("errors", First(&Obj(&[("message", Prose)]))),
+            ]),
         }
     }
     /// The reply for this read's outcome. An answer that is not JSON is

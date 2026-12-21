@@ -4,7 +4,7 @@
 # plans the next one. Reads only.
 #
 # The payload is `{operation, base}`: the operation's sixteen-hex id, which
-# host/apply.sh writes into its commit as a `Daedalus-Operation:` trailer,
+# the Apply (agent controller/apply_run.rs) writes into its commit as a `Daedalus-Operation:` trailer,
 # and the base the plan was read against (`{head, files}`). Under the rebuild
 # lock, so no Apply is half-way through its commit, the commits after the
 # base are searched for the trailer:
@@ -15,7 +15,7 @@
 #                    `built` when the running generation's configuration
 #                    revision holds it
 #   two or more      `absent`: the run committed and its rollback committed
-#                    the restore (host/apply.sh `rollback`)
+#                    the restore (agent controller/apply_run.rs, its rollback)
 #
 # The last word is the controller's to read (apply.rs `reconciled`).
 

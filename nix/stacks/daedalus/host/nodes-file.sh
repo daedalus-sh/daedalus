@@ -3,7 +3,7 @@
 # `nodes.write_file` (agent src/controller/api/), which renders the bytes from
 # the app's nodes table with controller-core and refuses this verb to
 # `root.run`. No rebuild: what nix reads from the file takes the next Apply,
-# which rebuilds when the file moved since the running generation (apply.sh).
+# which rebuilds when the file moved since the running generation (the Apply, agent controller/apply_run.rs).
 #
 # The payload is `{actor, summary, base, sha256, file}`: the bytes, their
 # digest, and `base`, the digest of the committed file the app read before it

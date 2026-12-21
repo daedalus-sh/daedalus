@@ -5,7 +5,7 @@
 pub(in crate::service::web) mod github_live;
 mod owned;
 pub(in crate::service) mod registry_live;
-mod secret;
+pub(in crate::service::web) mod secret;
 use std::cell::RefCell;
 use std::time::Duration;
 

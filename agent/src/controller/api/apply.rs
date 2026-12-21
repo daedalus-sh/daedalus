@@ -35,9 +35,13 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::*;
+mod carry;
 mod discard;
 mod github;
 pub(super) mod publication;
+pub(crate) mod site_edit;
+pub(crate) use carry::ensure as carry_preferences;
+pub(crate) use github::Token;
 
 /// The helper's verb that writes, commits and rebuilds (host/apply.sh).
 pub const APPLY_VERB: &str = "apply";
@@ -61,6 +65,9 @@ struct Fetched {
     rows: Value,
     nodes: NodesExport,
     status: Status,
+    // Read from this controller's store instead (`site_edit::commit_switch`);
+    // optional so the app can stop sending it (D4, 6.8.6).
+    #[serde(default)]
     commit: bool,
     facts: Value,
     site: Value,
@@ -140,6 +147,7 @@ fn fetch() -> Result<Fetched, ApiError> {
     let mut fetched: Fetched =
         serde_json::from_slice(body).map_err(|_| unavailable("the app's inputs do not decode"))?;
     publication::project(&mut fetched)?;
+    fetched.commit = site_edit::commit_switch()?;
     Ok(fetched)
 }
 
@@ -172,6 +180,8 @@ fn body(raw: &[u8]) -> Option<&[u8]> {
 /// base.
 struct SiteRead {
     committed: Option<Value>,
+    /// site.json as read, for the edit's "before" (site_edit.rs).
+    site_bytes: Option<Vec<u8>>,
     nodes: Result<Option<Vec<u8>>, ()>,
     /// `modules.json`, for the rosters and hidden lists in force where
     /// site.json is silent (`preview::Snapshot::modules`). None when it is
@@ -216,6 +226,7 @@ fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
         }
     }
     let committed = site_bytes
+        .clone()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(render::decodes);
     let modules = modules_file
@@ -225,6 +236,7 @@ fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     Ok(SiteRead {
         committed,
+        site_bytes,
         nodes,
         modules,
         network,

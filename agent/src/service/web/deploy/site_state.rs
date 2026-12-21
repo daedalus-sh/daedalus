@@ -7,6 +7,11 @@ use super::{
 use crate::controller::api::Api;
 use daedalus_deploy::ojson::OJson as J;
 
+mod box_settings;
+mod integrations;
+pub(in crate::service::web) use box_settings::relay_host;
+pub(in crate::service::web) use integrations::integration_status;
+
 const STATUS: &[&str] = &[
     "absent",
     "untracked",
@@ -150,6 +155,122 @@ fn directory(data: &J) -> Option<J> {
     dir.push(("appSecrets".into(), history(site.get("appSecrets"))?));
     Some(J::Object(dir))
 }
+/// `optional(num, 0)`.
+fn num0(v: Option<&J>) -> Option<J> {
+    match v {
+        None => Some(J::int(0)),
+        Some(n @ J::Number(_)) => Some(n.clone()),
+        _ => None,
+    }
+}
+/// `optional(nullable(obj(...)), null)`, the object read by `each`.
+fn nullable_obj(v: Option<&J>, each: impl Fn(&J) -> Option<J>) -> Option<J> {
+    match v {
+        None | Some(J::Null) => Some(J::Null),
+        Some(v) => each(v),
+    }
+}
+/// `repoFacts().data`: the repository decoder (host/contract/domains/repo.ts
+/// `shape`), every default filled in and its key order kept. None when the
+/// payload does not decode, which the app reads as `NO_REPO`.
+pub(super) fn repo_facts(data: Option<&J>) -> Option<J> {
+    const COMMIT: Shape = &[
+        ("rev", F::S),
+        ("subject", F::OS("")),
+        ("committedAt", F::OS("")),
+    ];
+    const ENGINE: Shape = &[
+        ("rev", F::S),
+        ("lastModified", F::Ons),
+        ("type", F::OS("")),
+        ("url", F::Ons),
+        ("ref", F::Ons),
+    ];
+    const SINCE: Shape = &[("rev", F::S), ("committedAt", F::S)];
+    let blank = empty();
+    let data = data.unwrap_or(&blank);
+    let J::Object(_) = data else { return None };
+    let tree = match data.get("tree") {
+        None => J::obj(vec![("modified", J::int(0)), ("untracked", J::int(0))]),
+        Some(t @ J::Object(_)) => J::obj(vec![
+            ("modified", num0(t.get("modified"))?),
+            ("untracked", num0(t.get("untracked"))?),
+        ]),
+        Some(_) => return None,
+    };
+    let upstream = nullable_obj(data.get("upstream"), |u| {
+        let J::Object(_) = u else { return None };
+        Some(J::obj(vec![
+            ("ref", files::field(F::S, u.get("ref"))?),
+            ("ahead", num0(u.get("ahead"))?),
+            ("behind", num0(u.get("behind"))?),
+        ]))
+    })?;
+    let pins = match data.get("localPins") {
+        None => empty(),
+        Some(J::Object(pins)) => {
+            let mut out = vec![];
+            for (name, pin) in pins {
+                let J::Object(_) = pin else { return None };
+                out.push((
+                    name.clone(),
+                    J::obj(vec![
+                        ("path", files::field(F::S, pin.get("path"))?),
+                        ("version", files::field(F::S, pin.get("version"))?),
+                        ("sources", files::field(F::Oas, pin.get("sources"))?),
+                        (
+                            "state",
+                            files::field(
+                                F::L(&["read", "unread", "unaskable", "no-since"]),
+                                pin.get("state"),
+                            )?,
+                        ),
+                        (
+                            "since",
+                            nullable_obj(pin.get("since"), |s| files::obj(s, SINCE))?,
+                        ),
+                        (
+                            "commits",
+                            files::field(
+                                F::Oao(&[("rev", F::S), ("committedAt", F::S), ("subject", F::S)]),
+                                pin.get("commits"),
+                            )?,
+                        ),
+                    ]),
+                ));
+            }
+            J::Object(out)
+        }
+        Some(_) => return None,
+    };
+    Some(J::obj(vec![
+        ("path", files::field(F::OS(""), data.get("path"))?),
+        ("remote", files::field(F::Ons, data.get("remote"))?),
+        ("branch", files::field(F::Ons, data.get("branch"))?),
+        (
+            "head",
+            nullable_obj(data.get("head"), |c| files::obj(c, COMMIT))?,
+        ),
+        ("tree", tree),
+        ("upstream", upstream),
+        (
+            "lastApply",
+            nullable_obj(data.get("lastApply"), |c| files::obj(c, COMMIT))?,
+        ),
+        ("site", directory(data)?),
+        (
+            "engine",
+            nullable_obj(data.get("engine"), |e| files::obj(e, ENGINE))?,
+        ),
+        ("localPins", pins),
+    ]))
+}
+
+/// `NO_REPO`, for an export that is missing or does not decode.
+pub(super) fn no_repo() -> J {
+    repo_facts(None).unwrap_or(J::Null)
+}
+
 fn state(repo: Option<&J>, commit: bool, site: &str, readme: &str) -> Option<J> {
     let dir = repo.and_then(directory).or_else(|| directory(&empty()))?;
     let entries = dir.get("files")?;
@@ -254,6 +375,21 @@ fn document(source: &J) -> Option<J> {
             ]),
         ),
     ]))
+}
+
+/// `settings.box_settings` (`fetchBoxSettings`): site_state/box_settings.rs.
+pub(in crate::service::web) async fn box_settings() -> String {
+    let status = super::reads::apply_status().await;
+    box_settings::answer(box_settings::read_inputs(status)).compact()
+}
+
+/// `site.site_state` (`fetchSiteState` → `siteState`): the directory's
+/// state against what this box would write, the same `state` the MCP
+/// site.get answers.
+pub(in crate::service::web) fn site_state(api: &Api) -> Option<String> {
+    let repo = files::snapshot(files::path("DAEDALUS_DEPLOY_REPO_FACTS"), &[7., 8.]);
+    let (_, commit, site, readme) = api.mcp_site_snapshot().ok()?;
+    Some(state(repo.as_ref(), commit, &site, &readme)?.compact())
 }
 
 pub(in crate::service::web) fn read(api: &Api) -> Option<String> {

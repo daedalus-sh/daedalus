@@ -18,7 +18,7 @@
 #   - its entries that are not awaiting are exactly the file's entries that
 #     are not awaiting (compared as JSON values: key order is not a change).
 #
-# Like apply.sh it writes the bytes it was handed, and every write and git
+# Like the Apply it writes the bytes it was handed, and every write and git
 # call runs as the operator (host/site-lib.sh). It takes the rebuild lock
 # too: it commits to the configuration repository, and that lock is the one
 # every committer and rebuilder there holds.

@@ -30,7 +30,7 @@ let
     ;
 
   # The site-vault paths an Apply is allowed to write an operator secret to:
-  # one per app in the committed registry. This is apply.sh's MANAGED list for
+  # one per app in the committed registry. This is the Apply adapter's list (agent controller/apply_run.rs `managed`) for
   # `vault/apps/`, and it is a LIST rather than a pattern on purpose — the
   # names an Apply may write are fixed host-side, because a name that came
   # from the container is a path traversal with extra steps. Nix spells them out
@@ -48,7 +48,7 @@ let
   # The apps whose operator-secrets file the secret-set verb may write: the
   # same committed registry `vaultAppSecrets` above is built from, as bare
   # NAMES. One list, two shapes, because the two agents want different things
-  # from it — apply.sh matches a payload key against a path, secret-set.sh
+  # from it — the Apply matches a payload key against a path, secret-set.sh
   # builds the path itself from a name it has matched.
   #
   # This is the security control on that verb (host/secret-set.sh), exactly as
@@ -127,8 +127,12 @@ let
     ];
   };
 
+  # Read by the Rust adapter (agent controller/apply_run.rs, Daedalus 1.0
+  # wave 6.5.6), with host/apply-run.sh doing one effect per call.
   applyScript = mkAgent {
     name = "daedalus-apply";
+    # SC2016: the effects and replies are jq programs, as in imageRunScript.
+    excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
       pkgs.git
@@ -156,12 +160,6 @@ let
         # site_engine_override): nix's fact, never the document's.
         ENGINE_CLONE = engineRoot;
         VAULT_APP_SECRETS = vaultAppSecrets;
-        # `core`: nodes.json is the nodes-file verb's, never an Apply's
-        # (daedalus-nodes.nix).
-        NODES_WRITER = config.fleet.daedalus.nodesWriter;
-        # `core`: modules.json is a file an Apply writes, beside site.json
-        # (daedalus-site.nix, wave 6.5.5).
-        MODULES_WRITER = config.fleet.daedalus.modulesWriter;
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
       };
@@ -169,7 +167,7 @@ let
       ./host/lib.sh
       ./host/grafana-lib.sh
       ./host/site-lib.sh
-      ./host/apply.sh
+      ./host/apply-run.sh
     ];
   };
 

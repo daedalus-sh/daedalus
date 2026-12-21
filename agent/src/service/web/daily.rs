@@ -784,6 +784,21 @@ pub(super) async fn mcp_roster(id: &str, input: Value, data: Value) -> Result<Va
     target.populate(data, path, selected.query).await
 }
 
+/// `shell.rail_badges` served by the controller (site/shell.rs): the facts
+/// the app's handler handed over, rendered by the same status reader.
+pub(super) async fn rail_badges(facts: Value) -> Result<Value> {
+    let msg = Envelope {
+        id: "shell.rail_badges".into(),
+        version: 1,
+        revision: String::new(),
+        request_id: String::new(),
+        input: Value::Null,
+    };
+    let selected = Selection::new(&Inputs::configured(), &msg).context("missing status")?;
+    let (path, target) = selected.direct.context("missing status reader")?;
+    target.populate(facts, path, selected.query).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

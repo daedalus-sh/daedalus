@@ -73,7 +73,7 @@ EOF
     ahead=${counts##*	}
   fi
 
-  # The most recent commit the apply agent made. apply.sh writes this exact
+  # The most recent commit the apply agent made. The Apply (site-lib.sh site_commit) writes this exact
   # trailer into every commit it authors — in both repositories — so matching
   # it is how "last Apply" is distinguished from a hand commit that happens to
   # touch the same file.

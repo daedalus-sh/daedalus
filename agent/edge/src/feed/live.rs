@@ -28,6 +28,7 @@ mod actions;
 mod gap;
 mod grant;
 mod nixos;
+mod player;
 mod swr;
 #[cfg(test)]
 mod tests;
@@ -76,9 +77,11 @@ pub(super) enum Provider {
     Session,
     /// crafthead: a roster account's face.
     Crafthead,
+    /// Mojang's profile lookup: a roster name to its account.
+    Profile,
 }
 impl Provider {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -97,6 +100,7 @@ impl Provider {
         Self::Riot,
         Self::Session,
         Self::Crafthead,
+        Self::Profile,
     ];
     fn hosts(self) -> &'static [&'static str] {
         match self {
@@ -125,6 +129,8 @@ impl Provider {
             Self::Riot => &["ddragon.leagueoflegends.com"],
             Self::Session => &["sessionserver.mojang.com"],
             Self::Crafthead => &["crafthead.net"],
+            // The profile lookup alone (`player.rs`): a name to its account.
+            Self::Profile => &["api.mojang.com"],
         }
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
@@ -153,6 +159,8 @@ impl Provider {
             // cold roster is one each, and the session server rations reads
             // per address.
             Self::Session | Self::Crafthead => 120,
+            // One read per name an operator adds to a roster.
+            Self::Profile => 60,
         }
     }
     fn of(url: &str) -> Option<Self> {
@@ -439,6 +447,7 @@ impl Live {
             Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
             Request::Installer(query) => serde_json::to_vec(&self.installer(&query).ok()?),
             Request::Actions => serde_json::to_vec(&self.actions().ok()?),
+            Request::Player(query) => serde_json::to_vec(&self.player(&query).ok()?),
         }
         .ok()?;
         (reply.len() <= MAX_REPLY).then_some(reply)

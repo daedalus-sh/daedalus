@@ -22,6 +22,8 @@ export function openControllerRequest(path: string, method: string) {
     onControllerSocket() &&
     ((method === 'GET' &&
       (path === '/api/controller/bootstrap' ||
+        // The controller's one carry of its preferences (6.5.6).
+        path === '/api/controller/preferences' ||
         // The controller's own read for its Apply (host/apply-inputs.ts).
         path === '/api/controller/apply-inputs')) ||
       (method === 'POST' &&

@@ -286,6 +286,41 @@ let
   cloudflareBinding = "/run/daedalus-cloudflare-binding";
   cloudflareUser = adapter "cloudflare";
   cf = config.fleet.cloudflare;
+  # Settings › Box (`settings.box_settings`, agent/src/service/web/deploy/
+  # site_state/box_settings.rs): the facts nix gives the app's own process,
+  # from the same definitions (container.nix, modules/apps, modules/
+  # cloudflared), as DAEDALUS_SETTINGS_<the app's name>. Blank ones are left
+  # out, as the app reads a blank value as unset. OIDC_BOX_SECRET says only
+  # that the box's own native client exists, whose secret the app is handed;
+  # no secret reaches the controller.
+  settingsFacts =
+    let
+      app = config.fleet.apps.daedalus;
+      host = if app.hostname != null then app.hostname else "daedalus.${config.fleet.baseDomain}";
+      publicUrl = "https://${host}";
+      dashboardEnv = lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard);
+    in
+    lib.filterAttrs (_: v: v != "") (
+      {
+        PUBLIC_URL = publicUrl;
+        DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
+        DDNS_INTERVAL = config.services.ddclient.interval;
+        CF_ZONE_ID = cf.zoneId;
+        CF_ACCOUNT_ID = dashboardEnv.CF_ACCOUNT_ID or "";
+        CF_TUNNEL_ID = dashboardEnv.CF_TUNNEL_ID or "";
+        AUTH_OIDC_ISSUER = config.fleet.oidc.issuer;
+        AUTH_OIDC_CLIENT_ID = config.fleet.oidc.clientId;
+        AUTH_OIDC_NAME = config.fleet.oidc.name;
+      }
+      // lib.optionalAttrs (app.auth.mode == "native") {
+        OIDC_ISSUER_URL = config.fleet.sso.issuerUrl;
+        OIDC_CLIENT_ID = "daedalus";
+        OIDC_REDIRECT_URI = "${publicUrl}/api/auth/callback/pocket-id";
+        OIDC_PROVIDER_NAME = "Pocket ID";
+        OIDC_BOX_SECRET = "1";
+      }
+      // lib.optionalAttrs (config.fleet.daedalus.source == "dev") { DEV = "1"; }
+    );
   readsCloudflare =
     input:
     builtins.elem (sourceOf input) [
@@ -303,7 +338,17 @@ let
       else
         cf.zoneId != ""
     );
-  cloudflareReader = lib.any cloudflareReachable activeInputs;
+  # Settings › Integrations and the Cloudflare token door ask the reader too
+  # (6.5.6): its token verify, zone and tunnel reads, and the candidate
+  # check, which verifies a pasted token and lists, creates and deletes one
+  # TXT record with it (agent/queries/src/cloudflare/candidate.rs).
+  cloudflareOps =
+    cf.zoneId != ""
+    && lib.any (id: (config.fleet.daedalus.dispatch.${id} or "node") != "node") [
+      "settings.integration_status"
+      "settings.replace_cloudflare_token"
+    ];
+  cloudflareReader = lib.any cloudflareReachable activeInputs || cloudflareOps;
   # The run reader (agent/edge/src/runners.rs), for the controller's runner
   # pass while Rust owns the machines (wave 6.3.4): what started a workflow
   # run, the one GET it may send, with the installation token of the run's
@@ -1609,11 +1654,21 @@ in
             lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
           )
         )
+        ++ lib.mapAttrsToList (name: value: "DAEDALUS_SETTINGS_${name}=${value}") settingsFacts
         ++ lib.optionals servicesReader [
           "DAEDALUS_SERVICES_UID=${toString servicesUser.host}"
           "DAEDALUS_SERVICES_SOCKET=${servicesDir}/services.sock"
         ]
-        ++ lib.optional cloudflareReader "DAEDALUS_CLOUDFLARE_UID=${toString cloudflareUser.host}"
+        ++ lib.optionals cloudflareReader [
+          "DAEDALUS_CLOUDFLARE_UID=${toString cloudflareUser.host}"
+          # The Cloudflare reader itself, for Settings › General's zone list
+          # (settings.zones, agent/src/service/web/site.rs).
+          "DAEDALUS_CLOUDFLARE_SOCKET=${cloudflareDir}/cloudflare.sock"
+        ]
+        # Where site.get's Grafana link points (fleet.dashboard.monitoring).
+        ++ lib.optional (
+          config.fleet.dashboard ? monitoring
+        ) "DAEDALUS_DEPLOY_GRAFANA_URL=${config.fleet.dashboard.monitoring.env.GRAFANA_URL}"
         ++ lib.optionals runnersReader [
           "DAEDALUS_RUNNER_READER=${runnersDir}/runners.sock"
           "DAEDALUS_RUNNERS_UID=${toString runnersUser.host}"

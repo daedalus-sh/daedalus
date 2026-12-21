@@ -36,6 +36,41 @@ pub enum Request {
     /// grant (`edge/src/feed/live/actions.rs`). No parameter: the host names
     /// the repositories beside the grant, never the controller.
     Actions,
+    /// A Java name to the account Mojang says it is (a game server's roster,
+    /// `players.add_player`): `api.mojang.com`'s profile lookup and
+    /// nothing else. The reply is a [`PlayerLookup`]; none when Mojang did
+    /// not answer.
+    Player(PlayerQuery),
+}
+
+/// The name to look up: Mojang's rule for a Java name, 1 to 16 letters,
+/// digits or underscores, checked before anything is sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayerQuery {
+    pub name: String,
+}
+impl PlayerQuery {
+    pub fn valid(&self) -> bool {
+        (1..=16).contains(&self.name.len())
+            && self
+                .name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }
+}
+
+/// What Mojang said of a name (core/site/players.ts `lookupMojang`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum PlayerLookup {
+    /// The account, with the spelling Mojang keeps and its dashed,
+    /// lower-case id.
+    Found { name: String, uuid: String },
+    /// A 404 or a 204: no account is called that.
+    NoAccount,
+    /// A 200 that is not an account.
+    NotAnAccount,
 }
 
 /// The installer a machine would be pinned to: `resolveRunnerRelease(os, arch)`

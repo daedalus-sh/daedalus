@@ -59,6 +59,10 @@ fn main() {
         "maintenance-update" => daedalus_agent::controller::image_update::maintenance::run(rest),
         #[cfg(feature = "controller")]
         "planned-restart" => daedalus_agent::controller::image_update::restart::run(rest),
+        // The Apply's NixOS adapter (wave 6.5.6): root's unit, through
+        // host/apply-run.sh, never a person.
+        #[cfg(feature = "controller")]
+        "apply-run" => daedalus_agent::controller::apply_run::run(rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts

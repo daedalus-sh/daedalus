@@ -156,7 +156,11 @@ fn answers_what_node_answers() {
         match request {
             Request::Notes(_) => notes += 1,
             Request::Nixos(_) => nixos += 1,
-            Request::Vendor(_) | Request::Gap(_) | Request::Installer(_) | Request::Actions => {
+            Request::Vendor(_)
+            | Request::Gap(_)
+            | Request::Installer(_)
+            | Request::Actions
+            | Request::Player(_) => {
                 unreachable!("not in feeds.json")
             }
         }

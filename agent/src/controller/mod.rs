@@ -7,6 +7,7 @@
 
 pub mod actions_watched;
 pub mod api;
+pub mod apply_run;
 #[cfg(target_os = "linux")]
 pub mod authority;
 pub mod decisions;

@@ -6,6 +6,25 @@ use daedalus_deploy::github_app::{self, SiteGithub, TrustedAccount};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+/// The integration tokens a secret Apply replaces (app lib/cloudflare-token.ts,
+/// lib/vercel-token.ts: their file and their name).
+// The browser doors are settings.replace_{cloudflare,vercel}_token
+// (service/web/site/tokens.rs): the candidate is checked by the edge reader
+// that holds the current token, then sealed and handed here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Token {
+    Cloudflare,
+    Vercel,
+}
+impl Token {
+    pub(crate) fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Cloudflare => ("vault/cloudflare-api-token.sops", "cloudflare-api-token"),
+            Self::Vercel => ("vault/vercel-api-token.sops", "vercel-api-token"),
+        }
+    }
+}
+
 fn refused() -> ApiError {
     unavailable("GitHub settings could not be applied")
 }
@@ -152,15 +171,72 @@ impl Api {
         prior: &SiteGithub,
         new: Option<&SiteGithub>,
     ) -> Result<Result<String, String>, ApiError> {
+        let pins = Self::deploy_recipients().map_err(|_| refused())?;
+        if !daedalus_controller_core::vault::github_envelope(ciphertext.as_bytes(), &pins) {
+            return Err(refused());
+        }
+        self.secret_apply(
+            actor,
+            "replace github-app",
+            ("vault/github-app.sops", ciphertext),
+            |committed| {
+                if github(committed).as_ref() != Some(prior) {
+                    return Ok(Err("The committed GitHub App changed. Try again.".into()));
+                }
+                let Some(site) = new else { return Ok(Ok(None)) };
+                let mut doc = committed.clone();
+                let app = site.app.as_ref().ok_or_else(refused)?;
+                if site.trusted_accounts != prior.trusted_accounts
+                    || github_app::trusted_accounts_error(&site.trusted_accounts, Some(app))
+                        .is_some()
+                {
+                    return Err(refused());
+                }
+                doc["github"] = json!({"app":app,"trustedAccounts":site.trusted_accounts});
+                Ok(Ok(Some(doc)))
+            },
+        )
+    }
+
+    /// An integration token replaced as its own Apply (Settings ›
+    /// Integrations › Cloudflare or Vercel), sealed for the vault by the
+    /// caller and checked again here, where only ciphertext crosses.
+    pub(crate) fn token_apply(
+        &self,
+        actor: &str,
+        token: Token,
+        ciphertext: &str,
+    ) -> Result<Result<String, String>, ApiError> {
+        let pins = Self::deploy_recipients().map_err(|_| refused())?;
+        if !daedalus_controller_core::vault::app_envelope(ciphertext.as_bytes(), &pins) {
+            return Err(refused());
+        }
+        let (file, name) = token.names();
+        self.secret_apply(
+            actor,
+            &format!("replace {name}"),
+            (file, ciphertext),
+            |_| Ok(Ok(None)),
+        )
+    }
+
+    /// A secret replaced as its own Apply (Settings › Integrations): the
+    /// sealed file, README.md and the stamp, and site.json when the secret's
+    /// identity lives in the document. Refused while other changes wait, so
+    /// the commit is the secret alone. `site` sees the committed document and
+    /// answers the document to write beside the secret, none, or a refusal.
+    pub(crate) fn secret_apply(
+        &self,
+        actor: &str,
+        summary: &str,
+        (file, ciphertext): (&str, &str),
+        site: impl FnOnce(&Value) -> Result<Result<Option<Value>, String>, ApiError>,
+    ) -> Result<Result<String, String>, ApiError> {
         self.has(Capability::Root)?;
         self.has(Capability::ApplyRunner)?;
         let _guard = publication::lock()?;
         let owner = publication::Owner::configured()?.ok_or_else(refused)?;
         owner.fence().ok_or_else(refused)?;
-        let pins = Self::deploy_recipients().map_err(|_| refused())?;
-        if !daedalus_controller_core::vault::github_envelope(ciphertext.as_bytes(), &pins) {
-            return Err(refused());
-        }
         let mut store = open_store()?;
         let g = self.gather(&store)?;
         if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
@@ -178,9 +254,10 @@ impl Api {
             return Ok(Err(reason));
         }
         let committed = g.read.committed.as_ref().ok_or_else(refused)?;
-        if github(committed).as_ref() != Some(prior) {
-            return Ok(Err("The committed GitHub App changed. Try again.".into()));
-        }
+        let doc = match site(committed)? {
+            Ok(doc) => doc,
+            Err(reason) => return Ok(Err(reason)),
+        };
         let text = |v: Option<Vec<u8>>| {
             v.and_then(|bytes| String::from_utf8(bytes).ok())
                 .ok_or_else(refused)
@@ -192,23 +269,15 @@ impl Api {
         facts["writtenAt"] = written_at().into();
         facts["writtenBy"] = json!({"actor":actor,"door":"apply"});
         let mut files = json!({
-            "vault/github-app.sops":ciphertext,
             "README.md":text(render::readme(&preview.desired))?,
             "daedalus.json":text(render::stamp(&facts))?,
         });
-        if let Some(site) = new {
-            let mut doc = committed.clone();
-            let app = site.app.as_ref().ok_or_else(refused)?;
-            if site.trusted_accounts != prior.trusted_accounts
-                || github_app::trusted_accounts_error(&site.trusted_accounts, Some(app)).is_some()
-            {
-                return Err(refused());
-            }
-            doc["github"] = json!({"app":app,"trustedAccounts":site.trusted_accounts});
+        files[file] = ciphertext.into();
+        if let Some(doc) = doc {
             files["site.json"] = text(render::site(&doc))?.into();
         }
         let operation = crate::util::mint_id();
-        let payload=json!({"actor":actor,"summary":"replace github-app","files":files,"commit":g.fetched.commit,"base":g.read.base,"operation":operation}).to_string();
+        let payload=json!({"actor":actor,"summary":summary,"files":files,"commit":g.fetched.commit,"base":g.read.base,"operation":operation}).to_string();
         let digest = Sha256::digest(payload.as_bytes()).into();
         let base = serde_json::to_string(&g.read.base).map_err(|_| refused())?;
         let lease = publication::Lease::planned(
@@ -252,6 +321,7 @@ mod tests {
                 "cloudflare":{"accountId":"","zoneId":"","tunnelId":""},
                 "github":{"app":{"id":1,"slug":"sample","clientId":"example","htmlUrl":"https://github.com/apps/sample","owner":"operator","ownerId":1}}
             })),
+            site_bytes: None,
             nodes: Ok(None),
             modules: None,
             network: Ok(None),

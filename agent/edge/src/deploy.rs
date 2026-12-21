@@ -23,6 +23,7 @@
 //! - The registry anonymously: its access control gives anonymous pull-only.
 //! - Icons over the apps network (`http://app-<name>:3000`) or an off-box
 //!   site's public `https://<host>`.
+use daedalus_queries::deploy::candidate as vercel_candidate;
 use daedalus_queries::deploy::{Answer, Ask, BODY, FRAME, GITHUB, ICON_BODY, REPLY, VERCEL};
 use serde_json::Value;
 use std::{
@@ -221,7 +222,9 @@ pub(super) fn daemon() -> io::Result<()> {
     if reader.vercel.is_none() {
         eprintln!("no Vercel token bound: every Vercel read answers so");
     }
-    super::listener::listen(SOCKET, 8, Duration::from_secs(10), move |client| {
+    // 20 s: a Vercel candidate check asks the scopes and then each scope's
+    // projects, at TIME apiece; every other ask finishes well inside it.
+    super::listener::listen(SOCKET, 8, Duration::from_secs(20), move |client| {
         let reader = reader.clone();
         async move { serve(client, reader).await }
     })
@@ -417,6 +420,33 @@ fn gh_answer(got: Got, now: i64) -> Answer {
     }
 }
 
+/// A candidate Vercel token's GETs (Settings › Integrations › Vercel ›
+/// Replace token), with the candidate as the bearer and nothing kept.
+struct VercelCalls<'a> {
+    base: &'a str,
+    token: &'a str,
+}
+impl vercel_candidate::Provider for VercelCalls<'_> {
+    fn get(&mut self, path: &str) -> vercel_candidate::Got {
+        if !daedalus_queries::deploy::vercel_path(path) {
+            return Err(None);
+        }
+        let a = json_answer(get(
+            &format!("{}{path}", self.base),
+            "application/json",
+            Some(self.token),
+            false,
+            BODY,
+            self.base.starts_with("https://"),
+        ));
+        match (a.status, a.error, a.json) {
+            (Some(s), None, Some(json)) if (200..300).contains(&s) => Ok(json),
+            (Some(s), None, _) if !(200..300).contains(&s) => Err(Some(s)),
+            _ => Err(None),
+        }
+    }
+}
+
 fn now_ms() -> i64 {
     (now_s() * 1000) as i64
 }
@@ -489,6 +519,21 @@ impl Reader {
                     b.vercel.starts_with("https://"),
                 )),
             },
+            Ask::VercelCandidate { token } => {
+                let token = token.0.trim();
+                let outcome = if self.vercel.as_deref() == Some(token) {
+                    Err("That is the token the box already uses.".to_owned())
+                } else {
+                    vercel_candidate::check(&mut VercelCalls {
+                        base: &b.vercel,
+                        token,
+                    })
+                };
+                Answer {
+                    json: Some(vercel_candidate::reply(&outcome)),
+                    ..Default::default()
+                }
+            }
             Ask::ManifestHead { path } => {
                 let Some(base) = &b.registry else {
                     return Answer::failed("unreachable");
@@ -790,6 +835,37 @@ mod tests {
             let name = line.split(':').next().unwrap().to_ascii_lowercase();
             assert!(SENT.contains(&name.as_str()), "{name}");
         }
+    }
+
+    /// A candidate Vercel token is read with as itself, the box's token never
+    /// sent, and the reply names the outcome and never the candidate.
+    #[tokio::test]
+    async fn a_vercel_candidate_is_checked_as_itself() {
+        let d = dir("vc");
+        let candidate = "c".repeat(24);
+        let (base, heads) = upstream(3, 401, "", "{}");
+        let frame = Ask::VercelCandidate {
+            token: vercel_candidate::Candidate(candidate.clone()),
+        }
+        .frame();
+        let reply = exchange(reader(d.clone(), &base), frame).await;
+        assert!(!String::from_utf8_lossy(&reply).contains(&candidate));
+        let a: Answer = serde_json::from_slice(&reply).unwrap();
+        assert_eq!(
+            a.json,
+            Some(serde_json::json!({"ok": false,
+                "reason": "Not applied: Vercel does not recognise the token (expired or revoked?)."}))
+        );
+        for _ in 0..3 {
+            let head = heads.recv().unwrap();
+            assert!(head.contains(&format!("Authorization: Bearer {candidate}\r\n")));
+            assert!(!head.contains("vercel_tok"));
+        }
+        // A candidate of no token's shape is no ask at all.
+        let short = Ask::VercelCandidate {
+            token: vercel_candidate::Candidate("short".into()),
+        };
+        assert_eq!(Ask::decode(&short.frame()), None);
     }
 
     #[tokio::test]

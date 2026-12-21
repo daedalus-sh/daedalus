@@ -85,8 +85,13 @@ check "the commit holds the named file" '[ "$(git -C "$R" show --name-only --for
 check "the other staged file is still staged, uncommitted" \
   '[ "$(git -C "$R" diff --cached --name-only)" = "site/apps.json" ]'
 
-# ── 3. an Apply whose build fails never switches ──────────────────────────
-echo "# apply: build failure"
+# ── 3. the Apply's steps: each does what it is told, and answers ──────────
+# The decisions are the adapter's (agent controller/apply_run.rs, its tests);
+# host/apply-run.sh acts, one effect per call. These run the real steps
+# against a temp repository: a write is backed up and put back by name, a
+# failed build answers with the log's tail, and the facts the base check
+# reads are the file's digest and HEAD.
+echo "# apply: the steps"
 R="$T/conf"
 mkdir -p "$R/site"
 git init -q "$R"
@@ -98,9 +103,7 @@ echo "{ edited = true; }" >"$R/other.nix"
 head_before="$(git -C "$R" rev-parse HEAD)"
 A="$T/apply2"
 mkdir -p "$A" "$T/prev"
-mkdir -p "$A/creds"
-jq -n '{id: "bbbb2", verb: "apply", selectors: {}, payload: ({commit: true, summary: "test", actor: "test", files: {"apps.json": "{\"apps\":\"new\"}\n"}} | tojson)}' \
-  >"$A/creds/request"
+printf '%s' '{"files":{"apps.json":"{\"apps\":\"new\"}\n"}}' >"$A/payload"
 
 stub nixos-rebuild <<'EOF'
 echo "$1" >>"$CALLS"
@@ -109,33 +112,32 @@ EOF
 export CALLS="$T/rebuild-calls"
 : >"$CALLS"
 
-agent "$T/apply.sh" "VAULT_APP_SECRETS=()" lib.sh site-lib.sh apply.sh
-rc=0
-CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" PREV_DIR="$T/prev" FLAKE="$R" SITE_DIR="$R/site" ENGINE_CLONE="$T/none" \
-  LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply.sh" >"$T/apply.out" 2>&1 || rc=$?
-check "the Apply fails" '[ "$rc" -ne 0 ]'
-check "at building" 'jq -e ".state == \"failed\" and .phase == \"building\"" "$A/apply-status.json" >/dev/null'
+agent "$T/apply-run.sh" "VAULT_APP_SECRETS=(); quiet_begin() { :; }; quiet_end() { :; }" lib.sh site-lib.sh apply-run.sh
+# $1 the effect; the reply is printed.
+step() {
+  VERBS_DIR="$A" PREV_DIR="$T/prev" FLAKE="$R" SITE_DIR="$R/site" ENGINE_CLONE="$T/none" PAYLOAD="$A/payload" \
+    REQ_ID=bbbb2 STARTED_AT=now bash "$T/apply-run.sh" --step <<<"$1" 2>>"$T/apply.out"
+}
+facts="$(step '{"step":"facts"}')"
+check "facts: HEAD, the digest of each base file, apps.json's bytes" \
+  '[ "$(jq -r .value.head <<<"$facts")" = "$head_before" ] && [ "$(jq -r ".value.digests[\"apps.json\"]" <<<"$facts")" = "$(sha256sum <"$R/site/apps.json" | cut -d" " -f1)" ] && [ "$(jq -r ".value.digests[\"site.json\"]" <<<"$facts")" = absent ] && [ "$(jq -r .value.apps <<<"$facts")" = "{\"apps\":\"old\"}" ]'
+check "backup, then put the payload's bytes" \
+  '[ "$(step "{\"step\":\"backup\",\"name\":\"apps.json\"}")" = "{\"reply\":\"ok\"}" ] && [ "$(step "{\"step\":\"put\",\"name\":\"apps.json\"}")" = "{\"reply\":\"ok\"}" ] && [ "$(cat "$R/site/apps.json")" = "{\"apps\":\"new\"}" ]'
+check "stage, and the changes say the file moved" \
+  '[ "$(step "{\"step\":\"stage\",\"names\":[\"apps.json\"]}")" = "{\"reply\":\"ok\"}" ] && step "{\"step\":\"changes\",\"names\":[\"apps.json\"]}" | jq -e ".value.unchanged == false and .value.toplevel != \"\"" >/dev/null'
+step '{"step":"log-reset"}' >/dev/null
+built="$(step '{"step":"rebuild","action":"build","override":false}')"
+check "a failed build answers err with the log's tail" \
+  'jq -e ".reply == \"err\" and (.value | contains(\"the build failed\"))" <<<"$built" >/dev/null'
 check "nixos-rebuild only ever built" '[ "$(cat "$CALLS")" = build ]'
+step '{"step":"restore","name":"apps.json"}' >/dev/null
 check "nothing was committed" '[ "$(git -C "$R" rev-parse HEAD)" = "$head_before" ]'
 check "apps.json is back, index and work tree" \
   '[ "$(cat "$R/site/apps.json")" = "{\"apps\":\"old\"}" ] && git -C "$R" diff --quiet HEAD -- site'
 check "the unrelated edit is untouched" '[ "$(cat "$R/other.nix")" = "{ edited = true; }" ]'
-
-# The registry is now in the base. A hand edit without a commit and an old
-# exporter at a new HEAD are both refused before backup or build.
-: >"$CALLS"
-for reason in digest format; do
-  if [ "$reason" = digest ]; then
-    jq -n '{id:"c1", verb:"apply", selectors:{},payload:({operation:"abcdef0123456789",base:{files:{"apps.json":("0"*64)}},files:{"apps.json":"{}"}}|tojson)}' >"$A/creds/request"
-  else
-    jq -n '{id:"c2", verb:"apply", selectors:{},payload:({files:{"apps.json":({managedBy:"daedalus",version:1,apps:{}}|tojson)}}|tojson)}' >"$A/creds/request"
-  fi
-  rc=0
-  CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" PREV_DIR="$T/prev" FLAKE="$R" SITE_DIR="$R/site" ENGINE_CLONE="$T/none" \
-    LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply.sh" >"$T/apply.out" 2>&1 || rc=$?
-  check "a stale apps.json $reason refuses the Apply before any write" \
-    '[ "$rc" -ne 0 ] && [ ! -s "$CALLS" ] && jq -e ".state == \"failed\" and .phase == \"validating\" and (.error | contains(\"apps.json\"))" "$A/apply-status.json" >/dev/null && git -C "$R" diff --quiet HEAD -- site'
-done
+check "the engine override is off without the key, and no clone is named" \
+  '[ "$(step "{\"step\":\"override\"}")" = "{\"reply\":\"value\",\"value\":{\"on\":false,\"clone\":false}}" ]'
+check "an unknown step is no answer" '! step "{\"step\":\"rm\"}" >/dev/null'
 
 # ── 4. as_operator under a unit that already runs as the operator ─────────
 # Not root, so nothing to drop: the command runs as it is, setpriv never
@@ -406,28 +408,26 @@ nf_run "$V2" "$(sha "$V1")"
 check "a pin update in between: the policy commits, the pin stays" \
   'said "^done committed" && [ "$(git -C "$N" show HEAD:site/images.lock.json | jq -r .images.pg.tag)" = 17.2 ] && [ "$(git -C "$N" log -2 --format=%s | tail -1)" = "images: pg 17.2" ]'
 
-# A stale Apply: a draft rendered before the last two policy edits, so its
-# nodes.json is the old one. With the controller as the writer the Apply
-# never writes it: the newer revision survives, and the rest of the draft
-# lands.
-stub nixos-rebuild <<'EOF'
-echo "$1" >>"$CALLS"
-EOF
-: >"$CALLS"
+# An Apply between two policy edits: it never writes nodes.json (the
+# adapter's list has no such name, apply_run.rs), so it commits apps.json
+# alone, through the commit step, and the newer revision survives.
 AN="$T/applynodes"
-mkdir -p "$AN/creds"
-jq -n --rawfile n "$V3" '{id: "an1", verb: "apply", selectors: {}, payload: ({commit: true, summary: "iris: lab", actor: "test", files: {"apps.json": "{\"schemaVersion\":2,\"apps\":{\"iris\":{\"stage\":\"lab\"}}}\n", "nodes.json": $n}} | tojson)}' \
-  >"$AN/creds/request"
-agent "$T/apply-core.sh" 'VAULT_APP_SECRETS=() NODES_WRITER=core; quiet_begin() { :; }; quiet_end() { :; }' lib.sh site-lib.sh apply.sh
+mkdir -p "$AN"
+printf '%s' '{"files":{"apps.json":"{\"schemaVersion\":2,\"apps\":{\"iris\":{\"stage\":\"lab\"}}}\n"}}' >"$AN/payload"
+nstep() {
+  VERBS_DIR="$AN" PREV_DIR="$NP" FLAKE="$N" SITE_DIR="$N/site" ENGINE_CLONE="$T/none" PAYLOAD="$AN/payload" \
+    REQ_ID=an1 STARTED_AT=now bash "$T/apply-run.sh" --step <<<"$1" 2>>"$T/apply-core.out"
+}
 newest="$(committed_sha)"
 h3="$(git -C "$N" rev-parse HEAD)"
-rc=0
-CREDENTIALS_DIRECTORY="$AN/creds" VERBS_DIR="$AN" PREV_DIR="$NP" FLAKE="$N" SITE_DIR="$N/site" ENGINE_CLONE="$T/none" \
-  LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-core.sh" >"$T/apply-core.out" 2>&1 || rc=$?
-check "a stale Apply completes, saying the payload's nodes.json was not written" \
-  '[ "$rc" -eq 0 ] && jq -e ".state == \"done\" and .phase == \"complete\"" "$AN/apply-status.json" >/dev/null && grep -q "nodes.json in the payload is not written" "$T/apply-core.out"'
+nstep '{"step":"backup","name":"apps.json"}' >/dev/null
+nstep '{"step":"put","name":"apps.json"}' >/dev/null
+nstep '{"step":"stage","names":["apps.json"]}' >/dev/null
+sha_reply="$(nstep '{"step":"commit","subject":"apps: iris: lab","actor":"test","names":["apps.json"],"trailer":"Daedalus-Operation: 00000000000000aa"}')"
+check "the commit step answers the short hash" \
+  '[ "$(jq -r .value <<<"$sha_reply")" = "$(git -C "$N" rev-parse --short HEAD)" ]'
 check "the newer policy revision survives; the Apply's commit holds apps.json alone" \
-  '[ "$(committed_sha)" = "$newest" ] && cmp -s "$N/site/nodes.json" "$V2" && [ "$(git -C "$N" diff --name-only "$h3" HEAD)" = site/apps.json ] && [ "$(git -C "$N" log -1 --format=%s)" = "apps: iris: lab" ]'
+  '[ "$(committed_sha)" = "$newest" ] && cmp -s "$N/site/nodes.json" "$V2" && [ "$(git -C "$N" diff --name-only "$h3" HEAD)" = site/apps.json ] && [ "$(git -C "$N" log -1 --format=%s)" = "apps: iris: lab" ] && git -C "$N" log -1 --format=%B | grep -qx "Daedalus-Operation: 00000000000000aa"'
 # And the policy edit that comes after it still has its base.
 ha="$(git -C "$N" rev-parse HEAD)"
 nf_run "$V4" "$newest"
@@ -786,10 +786,10 @@ check "deploy-grant asks GitHub at most once a minute, the facts republished" \
   '[ -z "$(dg_trace throttled)" ] && dg_clean throttled && [ "$(cat "$T/dg-throttled/rc")" = 0 ] &&
    dg_file throttled ".grants[0].token==\"old-secret\" and .owner.document.installationId==99"'
 
-# ── 16. the controller's Apply: its base, its operation, its reconcile ─────
-# Wave 6.5.4 (agent controller/api/apply.rs): an Apply the controller planned
-# carries an operation and the base it read. A base that moved is refused
-# before a byte is written; a commit carries the operation as a trailer, and
+# ── 16. the controller's Apply: its trailer, and its reconcile ─────────────
+# Wave 6.5.4 (agent controller/api/apply.rs): every Apply is an operation the
+# controller planned. Its base and its id are the adapter's to check
+# (apply_run.rs); the commit step writes the operation as a trailer, and
 # apply-reconcile finds it again by that alone.
 echo "# apply: the controller's operation"
 stub daedalus-agent <<'EOF'
@@ -798,30 +798,18 @@ printf '%s %s\n' "$2" "$3" >>"$LOGGED"
 printf '%s\n' "$3"
 EOF
 : >"$LOGGED"
-stub nixos-rebuild <<'EOF'
-echo "$1" >>"$CALLS"
-EOF
-: >"$CALLS"
 O="$T/opconf"
-mkdir -p "$O/site" "$T/opprev"
+mkdir -p "$O/site" "$T/opprev" "$T/op"
 git init -q "$O"
 echo '{"a":1}' >"$O/site/site.json"
 git -C "$O" add -A
 git -C "$O" commit -qm init
 op_head="$(git -C "$O" rev-parse HEAD)"
-op_site="$(sha256sum <"$O/site/site.json" | cut -d' ' -f1)"
-agent "$T/apply-op.sh" 'VAULT_APP_SECRETS=(); quiet_begin() { :; }; quiet_end() { :; }' lib.sh site-lib.sh apply.sh
 agent "$T/reconcile.sh" 'set -euo pipefail' lib.sh site-lib.sh apply-reconcile.sh
-# $1 the run, $2 the operation, $3 the base.
-op_apply() {
-  local A="$T/op-$1"
-  mkdir -p "$A/creds"
-  jq -n --arg id "$1" --arg op "$2" --argjson base "$3" \
-    '{id: $id, verb: "apply", selectors: {}, payload: ({commit: true, summary: "timezone", actor: "test", operation: $op, base: $base, files: {"site.json": "{\"a\":2}\n"}} | tojson)}' \
-    >"$A/creds/request"
-  op_rc=0
-  CREDENTIALS_DIRECTORY="$A/creds" VERBS_DIR="$A" PREV_DIR="$T/opprev" FLAKE="$O" SITE_DIR="$O/site" ENGINE_CLONE="$T/none" \
-    LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-op.sh" >"$T/apply-op.out" 2>&1 || op_rc=$?
+printf '%s' '{"files":{"site.json":"{\"a\":2}\n"}}' >"$T/op/payload"
+ostep() {
+  VERBS_DIR="$T/op" PREV_DIR="$T/opprev" FLAKE="$O" SITE_DIR="$O/site" ENGINE_CLONE="$T/none" PAYLOAD="$T/op/payload" \
+    REQ_ID=op2 STARTED_AT=now bash "$T/apply-run.sh" --step <<<"$1" 2>>"$T/apply-op.out"
 }
 # $1 the operation, $2 the base's head; the last word lands in $LOGGED.
 op_reconcile() {
@@ -834,18 +822,15 @@ op_reconcile() {
     SITE_LOCK="$T/site.lock" bash "$T/reconcile.sh" >"$T/reconcile.out" 2>&1
 }
 OP1=0123456789abcdef
-op_apply op1 "$OP1" "$(jq -nc --arg h "$op_head" '{head: $h, files: {"site.json": ("0" * 64)}}')"
-check "a moved base is refused before anything is written" \
-  '[ "$op_rc" -ne 0 ] && jq -e ".state == \"failed\" and .phase == \"validating\" and (.error | startswith(\"stale: site/site.json changed\")) and .operation == \"$OP1\"" "$T/op-op1/apply-status.json" >/dev/null && [ "$(git -C "$O" rev-parse HEAD)" = "$op_head" ] && [ "$(cat "$O/site/site.json")" = "{\"a\":1}" ] && [ ! -s "$CALLS" ]'
-op_apply op1b "$OP1" "$(jq -nc --arg h "$(printf 'f%.0s' {1..40})" --arg s "$op_site" '{head: $h, files: {"site.json": $s}}')"
-check "a moved HEAD is refused too" \
-  '[ "$op_rc" -ne 0 ] && jq -e ".error | startswith(\"stale: the checkout\")" "$T/op-op1b/apply-status.json" >/dev/null && [ "$(git -C "$O" rev-parse HEAD)" = "$op_head" ]'
 op_reconcile "$OP1" "$op_head"
 check "an operation that wrote nothing reconciles absent" 'grep -qx "done absent" "$LOGGED"'
 OP2=fedcba9876543210
-op_apply op2 "$OP2" "$(jq -nc --arg h "$op_head" --arg s "$op_site" '{head: $h, files: {"site.json": $s, "nodes.json": "absent"}}')"
-check "the base holds: the Apply commits with the operation's trailer" \
-  '[ "$op_rc" -eq 0 ] && jq -e ".state == \"done\" and .operation == \"$OP2\"" "$T/op-op2/apply-status.json" >/dev/null && git -C "$O" log -1 --format=%B | grep -qx "Daedalus-Operation: $OP2" && [ "$(cat "$O/site/site.json")" = "{\"a\":2}" ]'
+ostep '{"step":"backup","name":"site.json"}' >/dev/null
+ostep '{"step":"put","name":"site.json"}' >/dev/null
+ostep '{"step":"stage","names":["site.json"]}' >/dev/null
+ostep "$(jq -nc --arg t "Daedalus-Operation: $OP2" '{step: "commit", subject: "site: timezone", actor: "test", names: ["site.json"], trailer: $t}')" >/dev/null
+check "the commit carries the operation's trailer" \
+  'git -C "$O" log -1 --format=%B | grep -qx "Daedalus-Operation: $OP2" && [ "$(cat "$O/site/site.json")" = "{\"a\":2}" ]'
 op_commit="$(git -C "$O" rev-parse HEAD)"
 op_reconcile "$OP2" "$op_head"
 check "reconcile finds the commit by its trailer; no generation built from it runs here" \
@@ -858,13 +843,10 @@ op_reconcile "$OP2" "$op_head"
 check "a commit and its rollback's reconcile absent" 'grep -qx "done absent" "$LOGGED"'
 op_reconcile "not-an-op" "$op_head"
 check "reconcile refuses a payload with no operation" 'grep -q "^refused the payload names no operation" "$LOGGED"'
-mkdir -p "$T/op-plain/creds"
-jq -n '{id: "plain", verb: "apply", selectors: {}, payload: ({commit: true, summary: "s", actor: "test", files: {"site.json": "{\"a\":3}\n"}} | tojson)}' >"$T/op-plain/creds/request"
-rc=0
-CREDENTIALS_DIRECTORY="$T/op-plain/creds" VERBS_DIR="$T/op-plain" PREV_DIR="$T/opprev" FLAKE="$O" SITE_DIR="$O/site" ENGINE_CLONE="$T/none" \
-  LOCKFILE="$T/rebuild.lock" SITE_LOCK="$T/site.lock" bash "$T/apply-op.sh" >"$T/apply-op.out" 2>&1 || rc=$?
-check "the app's own Apply carries no operation and no trailer" \
-  '[ "$rc" -eq 0 ] && jq -e ".operation == \"\"" "$T/op-plain/apply-status.json" >/dev/null && ! git -C "$O" log -1 --format=%B | grep -q Daedalus-Operation'
+printf '%s' '{"state":"failed","phase":"validating","error":"stale","commit":"","operation":"fedcba9876543210"}' |
+  VERBS_DIR="$T/op" REQ_ID=op2 STARTED_AT=then bash "$T/apply-run.sh" --status
+check "the status is written in the page's shape" \
+  'jq -e "keys_unsorted == [\"id\",\"state\",\"phase\",\"error\",\"startedAt\",\"finishedAt\",\"commit\",\"operation\"] and .id == \"op2\" and .startedAt == \"then\"" "$T/op/apply-status.json" >/dev/null'
 
 
 if [ "$fails" -ne 0 ]; then

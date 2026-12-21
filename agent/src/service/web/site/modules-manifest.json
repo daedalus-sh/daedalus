@@ -1,0 +1,819 @@
+[
+  {
+    "id": "ai",
+    "label": "AI",
+    "lede": "The machines that provide models, the gateway that publishes them, and what calls it.",
+    "order": 10,
+    "section": "Services",
+    "boardSpans": [
+      12,
+      12,
+      12,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "providers",
+        "label": "Providers",
+        "probe": "lemonade",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "gateway",
+        "label": "Gateway",
+        "probe": "litellm",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "nix": "litellm"
+      },
+      {
+        "id": "consumers",
+        "label": "Consumers",
+        "probe": "open-webui",
+        "boardSpans": [
+          12,
+          12,
+          12
+        ],
+        "head": false,
+        "nix": [
+          "open-webui",
+          "n8n",
+          "hermes-agent"
+        ]
+      },
+      {
+        "id": "hermes-agent",
+        "label": "Hermes Agent",
+        "probe": "hermes-agent",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "nix": "hermes-agent"
+      }
+    ],
+    "aliases": {
+      "lemonade": "providers",
+      "litellm": "gateway",
+      "open-webui": "consumers",
+      "n8n": "consumers"
+    }
+  },
+  {
+    "id": "media",
+    "label": "Media",
+    "lede": "Two libraries, the log of what was read and watched, and the chain that fills them.",
+    "order": 20,
+    "section": "Services",
+    "boardSpans": [
+      12,
+      12,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "jellyfin",
+        "label": "Jellyfin",
+        "probe": "jellyfin",
+        "boardSpans": [
+          12,
+          12,
+          12
+        ],
+        "nix": "tv"
+      },
+      {
+        "id": "calibre",
+        "label": "Calibre",
+        "probe": "calibre-web",
+        "boardSpans": [
+          12,
+          12,
+          12
+        ],
+        "nix": "calibre-web"
+      },
+      {
+        "id": "ryot",
+        "label": "Ryot",
+        "probe": "ryot",
+        "boardSpans": [
+          12,
+          12,
+          12
+        ],
+        "nix": "ryot"
+      },
+      {
+        "id": "wanted",
+        "label": "Wanted",
+        "probes": [
+          "seerr",
+          "sonarr",
+          "radarr",
+          "bazarr"
+        ],
+        "boardSpans": [
+          12,
+          6,
+          6,
+          12
+        ],
+        "dividerBefore": true,
+        "nix": [
+          "tv",
+          "seerr",
+          "recyclarr"
+        ]
+      },
+      {
+        "id": "indexer",
+        "label": "Indexer",
+        "probe": "prowlarr",
+        "boardSpans": [
+          12,
+          12,
+          12
+        ],
+        "nix": [
+          "tv",
+          "downloads"
+        ]
+      },
+      {
+        "id": "downloaders",
+        "label": "Downloaders",
+        "probes": [
+          "qbittorrent",
+          "nzbget",
+          "metube",
+          "shelfmark"
+        ],
+        "boardSpans": [
+          8,
+          4,
+          12,
+          4,
+          8
+        ],
+        "nix": [
+          "tv",
+          "metube",
+          "shelfmark",
+          "downloads"
+        ]
+      },
+      {
+        "id": "cleanup",
+        "label": "Cleanup",
+        "probe": "cleanuparr",
+        "boardSpans": [
+          12,
+          12
+        ],
+        "nix": [
+          "cleanuparr",
+          "janitorr"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "home",
+    "label": "Home",
+    "lede": "What the house shares, and what one person keeps here.",
+    "order": 30,
+    "section": "Services",
+    "boardSpans": [
+      8,
+      4,
+      4,
+      8
+    ],
+    "tabs": [
+      {
+        "id": "house",
+        "label": "House",
+        "probe": "home-assistant",
+        "boardSpans": [
+          8,
+          4,
+          4,
+          8
+        ],
+        "nix": "home-assistant"
+      },
+      {
+        "id": "photos",
+        "label": "Photos",
+        "probe": "immich",
+        "boardSpans": [
+          8,
+          4,
+          12,
+          12
+        ],
+        "nix": "immich"
+      },
+      {
+        "id": "files",
+        "label": "Files",
+        "probe": "nextcloud",
+        "boardSpans": [
+          12,
+          4,
+          4,
+          4
+        ],
+        "nix": "nextcloud"
+      },
+      {
+        "id": "signin",
+        "label": "Sign-in",
+        "probe": "pocket-id",
+        "boardSpans": [
+          12,
+          4,
+          4,
+          4,
+          12
+        ],
+        "nix": "pocket-id"
+      },
+      {
+        "id": "tools",
+        "label": "Tools",
+        "probe": "stirling-pdf",
+        "boardSpans": [
+          12,
+          12
+        ],
+        "nix": "stirling-pdf"
+      }
+    ]
+  },
+  {
+    "id": "health",
+    "label": "Health",
+    "lede": "One person’s record, and the services that feed what they eat and how they train.",
+    "order": 35,
+    "section": "Services",
+    "boardSpans": [
+      12,
+      12,
+      12,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "record",
+        "label": "Record",
+        "probes": [
+          "getbased",
+          "getbased-relay",
+          "getbased-rag",
+          "getbased-library"
+        ],
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "nix": "getbased"
+      },
+      {
+        "id": "pantry",
+        "label": "Pantry",
+        "probe": "grocy",
+        "boardSpans": [
+          8,
+          4,
+          12,
+          12
+        ],
+        "nix": "grocy"
+      }
+    ]
+  },
+  {
+    "id": "gaming",
+    "label": "Gaming",
+    "lede": "The game servers: which build each one runs, and whether the people on the sofa can still join.",
+    "order": 40,
+    "section": "Services",
+    "boardSpans": [
+      6,
+      6,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "factorio",
+        "label": "Factorio",
+        "probe": "factorio-admin",
+        "nix": "factorio"
+      },
+      {
+        "id": "minecraft",
+        "label": "Minecraft",
+        "nix": "minecraft",
+        "health": "minecraft-ping"
+      },
+      {
+        "id": "league",
+        "label": "League of Legends",
+        "boardSpans": [
+          6,
+          6,
+          12,
+          12
+        ]
+      },
+      {
+        "id": "aoe",
+        "label": "Age of Empires",
+        "boardSpans": [
+          12,
+          6,
+          6,
+          12
+        ]
+      }
+    ]
+  },
+  {
+    "id": "network",
+    "label": "Network",
+    "lede": "Everything between a packet and this box: the link, the ways in, the proxy, the resolver.",
+    "order": 50,
+    "section": "Infrastructure",
+    "boardSpans": [
+      12,
+      12,
+      8,
+      4
+    ],
+    "tabs": [
+      {
+        "id": "general",
+        "label": "General",
+        "boardSpans": [
+          8,
+          4,
+          4,
+          8
+        ],
+        "head": false,
+        "health": "uplink"
+      },
+      {
+        "id": "wireguard",
+        "label": "Coming in",
+        "probe": "wg-easy",
+        "boardSpans": [
+          8,
+          4,
+          12
+        ],
+        "nix": [
+          "wg-easy",
+          "cloudflared"
+        ]
+      },
+      {
+        "id": "proxy",
+        "label": "Proxy",
+        "probe": "traefik-dashboard",
+        "boardSpans": [
+          12,
+          8,
+          4
+        ],
+        "nix": "traefik"
+      },
+      {
+        "id": "dns",
+        "label": "DNS",
+        "probe": "pihole",
+        "boardSpans": [
+          8,
+          4,
+          8,
+          4
+        ],
+        "nix": "pihole"
+      },
+      {
+        "id": "dhcp",
+        "label": "DHCP",
+        "probe": "pihole",
+        "boardSpans": [
+          6,
+          6,
+          12
+        ],
+        "nix": "pihole"
+      },
+      {
+        "id": "outbound",
+        "label": "Going out",
+        "health": "vpn-egress",
+        "boardSpans": [
+          8,
+          4,
+          12
+        ],
+        "nix": "downloads"
+      },
+      {
+        "id": "intercept",
+        "label": "Intercept",
+        "health": "intercept",
+        "boardSpans": [
+          8,
+          4,
+          12
+        ],
+        "nix": "intercept"
+      }
+    ]
+  },
+  {
+    "id": "communications",
+    "label": "Communications",
+    "lede": "Every way messages cross the box: the relay its alerts leave through, and the mailboxes and chats it bridges.",
+    "order": 55,
+    "section": "Infrastructure",
+    "boardSpans": [
+      12,
+      12,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "relay",
+        "label": "Relay",
+        "icon": "mail",
+        "brand": "mail-relay",
+        "head": false,
+        "boardSpans": [
+          12,
+          12,
+          12
+        ]
+      },
+      {
+        "id": "proton",
+        "label": "Proton Mail",
+        "logo": "/icon-proton-mail.svg",
+        "nix": "proton-bridge",
+        "boardSpans": [
+          8,
+          4,
+          12,
+          12
+        ]
+      },
+      {
+        "id": "matrix",
+        "label": "Matrix",
+        "logo": "/icon-matrix.svg",
+        "nix": "matrix",
+        "boardSpans": [
+          6,
+          6,
+          12
+        ]
+      }
+    ],
+    "aliases": {
+      "overview": "relay"
+    }
+  },
+  {
+    "id": "system",
+    "label": "System",
+    "lede": "This box, or another machine on the network: what it runs on, what it stores, how it is doing.",
+    "order": 60,
+    "boardSpans": [
+      8,
+      4,
+      4,
+      4,
+      4,
+      8,
+      4
+    ],
+    "machinePicker": true,
+    "tabs": [
+      {
+        "id": "host",
+        "label": "Host",
+        "boardSpans": [
+          8,
+          4,
+          4,
+          4,
+          4,
+          8,
+          4
+        ],
+        "head": false
+      },
+      {
+        "id": "memory",
+        "label": "Memory",
+        "boardSpans": [
+          8,
+          4,
+          8,
+          4
+        ],
+        "head": false
+      },
+      {
+        "id": "disks",
+        "label": "Disks",
+        "boardSpans": [
+          12,
+          4,
+          4,
+          4
+        ],
+        "head": false
+      },
+      {
+        "id": "pools",
+        "label": "Pools",
+        "boardSpans": [
+          6,
+          6,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "build",
+        "label": "Build",
+        "boardSpans": [
+          4,
+          4,
+          4,
+          6,
+          6,
+          4,
+          8
+        ],
+        "head": false
+      },
+      {
+        "id": "board",
+        "label": "Motherboard",
+        "boardSpans": [
+          4,
+          8,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "updates",
+        "label": "Updates",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "backups",
+        "label": "Backups",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "claude",
+        "label": "Claude",
+        "boardSpans": [
+          4,
+          8,
+          12,
+          6,
+          6
+        ]
+      },
+      {
+        "id": "shotter",
+        "label": "Shotter",
+        "boardSpans": [
+          4,
+          8,
+          12
+        ]
+      },
+      {
+        "id": "t3code",
+        "label": "T3 Code",
+        "boardSpans": [
+          12,
+          12,
+          12,
+          6,
+          6,
+          12
+        ],
+        "nix": "t3code"
+      }
+    ]
+  },
+  {
+    "id": "database",
+    "label": "Data",
+    "lede": "Where the apps on this box keep their state: one Postgres cluster and one object store, every app a tenant of each.",
+    "order": 65,
+    "section": "Infrastructure",
+    "boardSpans": [
+      8,
+      4,
+      12
+    ],
+    "tabs": [
+      {
+        "id": "postgres",
+        "label": "Postgres",
+        "boardSpans": [
+          8,
+          4,
+          12
+        ],
+        "nix": "app-db"
+      },
+      {
+        "id": "garage",
+        "label": "Object storage",
+        "boardSpans": [
+          8,
+          4,
+          12
+        ],
+        "nix": "garage"
+      }
+    ]
+  },
+  {
+    "id": "actions",
+    "label": "Actions",
+    "lede": "Every workflow run across the repositories this box knows, and the runners it could lend them.",
+    "order": 68,
+    "section": "Infrastructure",
+    "boardSpans": [
+      8,
+      4,
+      12,
+      6,
+      6
+    ],
+    "tabs": [
+      {
+        "id": "runs",
+        "label": "Runs",
+        "boardSpans": [
+          8,
+          4,
+          12,
+          6,
+          6
+        ],
+        "head": false
+      },
+      {
+        "id": "workflows",
+        "label": "Workflows",
+        "boardSpans": [
+          4,
+          8,
+          12
+        ],
+        "head": false
+      },
+      {
+        "id": "minutes",
+        "label": "Minutes",
+        "boardSpans": [
+          8,
+          4,
+          6,
+          6
+        ],
+        "head": false
+      },
+      {
+        "id": "runners",
+        "label": "Runners",
+        "boardSpans": [
+          12,
+          4,
+          4,
+          4
+        ],
+        "head": false
+      }
+    ]
+  },
+  {
+    "id": "monitoring",
+    "label": "Monitoring",
+    "lede": "The watchers, and whether each would still tell you.",
+    "order": 70,
+    "section": "Infrastructure",
+    "boardSpans": [
+      8,
+      4,
+      4,
+      8
+    ],
+    "tabs": [
+      {
+        "id": "alerts",
+        "label": "Alerts",
+        "probe": "grafana",
+        "boardSpans": [
+          8,
+          4,
+          4,
+          8
+        ],
+        "nix": "monitoring"
+      },
+      {
+        "id": "probes",
+        "label": "Probes",
+        "probe": "gatus",
+        "boardSpans": [
+          6,
+          6,
+          4,
+          8
+        ],
+        "nix": "gatus"
+      },
+      {
+        "id": "metrics",
+        "label": "Metrics",
+        "probe": "prometheus",
+        "boardSpans": [
+          8,
+          4,
+          8,
+          4
+        ],
+        "nix": "monitoring"
+      },
+      {
+        "id": "logs",
+        "label": "Logs",
+        "health": "log-pipeline",
+        "boardSpans": [
+          8,
+          4,
+          4,
+          8
+        ],
+        "nix": "logging"
+      },
+      {
+        "id": "jobs",
+        "label": "Jobs",
+        "probe": "healthchecks",
+        "boardSpans": [
+          12,
+          6,
+          6
+        ],
+        "nix": "healthchecks"
+      }
+    ]
+  }
+]

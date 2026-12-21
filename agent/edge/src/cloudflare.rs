@@ -12,6 +12,7 @@
 //! the token as a bearer credential and nothing a caller names. HTTPS only,
 //! no proxy, no redirect, a bounded time and body. Only the controller may
 //! ask, one fixed frame a connection.
+use daedalus_queries::cloudflare::candidate::{self, Call, Got, Provider};
 use daedalus_queries::cloudflare::{Ids, Outcome, Read, BODY, HOST, REPLY};
 use std::{io, io::Read as _, path::Path, sync::Arc, time::Duration};
 use tokio::{
@@ -22,6 +23,16 @@ use tokio::{
 pub(super) const SOCKET: &str = "/run/queries/cloudflare.sock";
 /// One read's time, all of it: within the controller's five seconds a fill.
 const TIME: Duration = Duration::from_secs(4);
+/// A candidate's write (the check record's creation and removal): a
+/// little longer, as the app gives its writes, and never retried.
+const WRITE_TIME: Duration = Duration::from_secs(5);
+/// A candidate's read. Its five calls (three reads, two writes) end within
+/// 19 s, inside the connection's [`BUDGET`] and the controller's 25 s a
+/// browser operation.
+const CANDIDATE_READ: Duration = Duration::from_secs(3);
+/// How long one connection may hold its slot: a read takes [`TIME`], a
+/// candidate's check its five calls.
+const BUDGET: Duration = Duration::from_secs(21);
 /// The request headers the reader sends, and no other: `host`, what the
 /// client always sets, and the token. `accept-encoding` is ureq's own when
 /// its gzip feature is on, which a build of the whole workspace turns on.
@@ -78,7 +89,7 @@ pub(super) fn daemon() -> io::Result<()> {
         eprintln!("no Cloudflare token bound: every read answers so");
     }
     let base = format!("https://{HOST}");
-    super::listener::listen(SOCKET, 4, Duration::from_secs(8), move |client| {
+    super::listener::listen(SOCKET, 4, BUDGET, move |client| {
         let binding = binding.clone();
         let base = base.clone();
         async move { serve(client, binding, base, true).await }
@@ -96,6 +107,9 @@ async fn serve(
     }
     let mut frame = [0; 16];
     client.read_exact(&mut frame).await?;
+    if frame == candidate::FRAME {
+        return check_candidate(client, binding, base, https_only).await;
+    }
     let Some(read) = Read::decode(frame) else {
         return Ok(());
     };
@@ -159,6 +173,98 @@ fn get(base: &str, path: &str, token: &str, https_only: bool) -> Outcome {
             Outcome::Timeout
         }
         Err(_) => Outcome::Unreachable,
+    }
+}
+
+/// Settings › Integrations › Cloudflare › Replace token: the candidate that
+/// follows the frame, checked as the app checks it
+/// (`daedalus_queries::cloudflare::candidate`). It is held for these calls
+/// alone and dropped with them: never stored, logged or answered. The box's
+/// own token is only compared with it, never sent.
+async fn check_candidate(
+    mut client: UnixStream,
+    binding: Arc<Binding>,
+    base: String,
+    https_only: bool,
+) -> io::Result<()> {
+    let mut raw = Vec::new();
+    (&mut client)
+        .take(candidate::MAX_TOKEN as u64 + 2)
+        .read_to_end(&mut raw)
+        .await?;
+    let outcome = match std::str::from_utf8(&raw).map(str::trim) {
+        Ok(token) if raw.len() <= candidate::MAX_TOKEN + 1 => {
+            if let Some(shape) = candidate::shape_error(token) {
+                Err(shape.to_owned())
+            } else if binding.token.as_deref() == Some(token) {
+                Err("That is the token the box already uses.".to_owned())
+            } else {
+                let token = token.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    let mut calls = Calls {
+                        base,
+                        token,
+                        https_only,
+                    };
+                    candidate::check(&mut calls, &binding.ids)
+                })
+                .await
+                .unwrap_or_else(|_| Err("Cloudflare did not answer; nothing was changed.".into()))
+            }
+        }
+        _ => Err("that does not look like a Cloudflare API token.".to_owned()),
+    };
+    client.write_all(&candidate::reply(&outcome)).await
+}
+
+/// The candidate's calls: the one host, its fixed paths, the candidate as
+/// the bearer, one attempt each.
+struct Calls {
+    base: String,
+    token: String,
+    https_only: bool,
+}
+impl Provider for Calls {
+    fn call(&mut self, call: Call) -> Got {
+        let agent = ureq::AgentBuilder::new()
+            .https_only(self.https_only)
+            .try_proxy_from_env(false)
+            .redirects(0)
+            .timeout(if call.writes() {
+                WRITE_TIME
+            } else {
+                CANDIDATE_READ
+            })
+            .build();
+        let url = format!("{}{}", self.base, call.path());
+        let request = agent
+            .request(call.method(), &url)
+            .set("Authorization", &format!("Bearer {}", self.token));
+        let response = match call.body() {
+            Some(body) => request
+                .set("Content-Type", "application/json")
+                .send_string(body),
+            None => request.call(),
+        };
+        let response = match response {
+            Ok(r) => r,
+            Err(ureq::Error::Status(status, _)) => return Got::Status(status),
+            Err(ureq::Error::Transport(_)) => return Got::Nothing,
+        };
+        if !(200..300).contains(&response.status()) {
+            return Got::Status(response.status());
+        }
+        let mut body = Vec::new();
+        match response
+            .into_reader()
+            .take(BODY as u64 + 1)
+            .read_to_end(&mut body)
+        {
+            Ok(_) if body.len() <= BODY => {
+                serde_json::from_slice(&body).map_or(Got::Nothing, Got::Json)
+            }
+            _ => Got::Nothing,
+        }
     }
 }
 
@@ -242,6 +348,58 @@ mod tests {
         core.read_to_end(&mut reply).await.unwrap();
         job.await.unwrap().unwrap();
         serde_json::from_slice(&reply).unwrap()
+    }
+
+    async fn candidate_exchange(binding: Binding, token: &str, base: String) -> Value {
+        let (mut core, reader) = UnixStream::pair().unwrap();
+        let job = tokio::spawn(serve(reader, Arc::new(binding), base, false));
+        core.write_all(&candidate::FRAME).await.unwrap();
+        core.write_all(token.as_bytes()).await.unwrap();
+        core.shutdown().await.unwrap();
+        let mut reply = Vec::new();
+        core.read_to_end(&mut reply).await.unwrap();
+        job.await.unwrap().unwrap();
+        let text = String::from_utf8(reply).unwrap();
+        assert!(
+            !text.contains(token.trim()) || token.trim().is_empty(),
+            "{text}"
+        );
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// A candidate is checked with itself as the bearer, never with the
+    /// box's token, and never comes back in the answer.
+    #[tokio::test]
+    async fn a_candidate_is_checked_as_itself_and_never_answered() {
+        let own = "b".repeat(40);
+        let binding = || Binding {
+            token: Some(own.clone()),
+            ..bound()
+        };
+        let reply = candidate_exchange(binding(), &own, "http://127.0.0.1:9".into()).await;
+        assert_eq!(
+            reply,
+            json!({"ok": false, "reason": "That is the token the box already uses."})
+        );
+        let reply = candidate_exchange(binding(), "short", "http://127.0.0.1:9".into()).await;
+        assert_eq!(
+            reply["reason"],
+            json!("that does not look like a Cloudflare API token.")
+        );
+        let candidate = "c".repeat(40);
+        let (base, head) = upstream(401, "{}");
+        let reply = candidate_exchange(binding(), &format!("{candidate}\n"), base).await;
+        assert_eq!(
+            reply,
+            json!({"ok": false, "reason": "Cloudflare does not recognise this token."})
+        );
+        let head = head.recv().unwrap().to_ascii_lowercase();
+        assert!(
+            head.starts_with("get /client/v4/user/tokens/verify http/1.1"),
+            "{head}"
+        );
+        assert!(head.contains(&format!("authorization: bearer {candidate}")));
+        assert!(!head.contains(&own));
     }
 
     /// Every read is a GET of its fixed path carrying the token and nothing

@@ -21,6 +21,7 @@ mod phone;
 mod reports;
 mod routes;
 pub(crate) mod runners;
+mod site;
 mod tabs;
 mod viewer;
 use anyhow::{ensure, Context, Result};
@@ -167,6 +168,7 @@ impl Server {
             .spawn(move || {
                 runtime.block_on(async move {
                     tokio::spawn(dispatch::watch(web.clone()));
+                    tokio::spawn(site::carry_on_start());
                     let slots = Arc::new(Semaphore::new(64));
                     loop {
                         let accepted = tokio::select! {_=&mut done =>break, a=listener.accept()=>a};

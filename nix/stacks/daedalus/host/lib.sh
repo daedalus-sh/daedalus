@@ -273,7 +273,7 @@ reboot_note() {
 #
 # site.json's `developer.engineOverride`: `true` to build from the engine
 # clone on this box, anything else for the pinned engine. Nix never reads the
-# key; the agents that rebuild or move a pin do, at run time — apply.sh builds
+# key; the agents that rebuild or move a pin do, at run time — the Apply builds
 # from the clone (`--override-input`, lock untouched) and activates with
 # `test` rather than `switch`; image-update.sh, engine-update.sh,
 # version-update.sh and claude-code-update.sh refuse, because a pin moved
@@ -283,7 +283,7 @@ reboot_note() {
 # A switch, never a path. The document is written by the app, and whatever
 # the app names, root evaluates as nix: a path in it once let an admin session
 # (or anything that could forge one) point root's build at a tree it wrote.
-# Which clone is the engine clone is nix's fact (apply.sh's ENGINE_CLONE), not
+# Which clone is the engine clone is nix's fact (the Apply's ENGINE_CLONE), not
 # the document's.
 #
 # Prints `on`, or nothing: no site.json, an unreadable one, a missing key, or

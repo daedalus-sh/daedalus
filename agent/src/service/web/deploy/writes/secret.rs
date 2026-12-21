@@ -69,7 +69,7 @@ fn seal(name: &str, value: &str) -> Result<String, verbs::RootAnswer> {
     String::from_utf8(out).map_err(|_| bad())
 }
 
-pub(super) fn encrypt(
+pub(in crate::service::web) fn encrypt(
     mut command: Command,
     value: &str,
     timeout: Duration,
