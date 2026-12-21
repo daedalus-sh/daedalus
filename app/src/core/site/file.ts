@@ -75,7 +75,7 @@ export type SiteDocument = {
   /** Absent means no App, the same as `app: null`. No settings tab edits
       `app`: it is carried from the committed document, and only the
       App-creation callback writes a new one. `trustedAccounts` is edited from
-      Settings › Integrations (core/site/trusted-accounts.ts). */
+      Settings › Accounts (core/site/trusted-accounts.ts). */
   github?: { app: SiteGithubApp | null; trustedAccounts: SiteTrustedAccount[] }
   /**
    * The break-glass local login (core/local-login.ts). Absent means off, and

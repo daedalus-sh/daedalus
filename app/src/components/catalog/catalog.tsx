@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ModuleSwitch } from '../../lib/module-switch'
+import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import {
   installPreview,
   packageDiff,
@@ -12,6 +12,7 @@ import {
 import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../server/catalog'
 import { fetchSetupSteps } from '../../server/catalog'
 import { setModuleEnabledFn } from '../../server/modules'
+import { ServiceSettingsButton } from '../service-settings'
 import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from '../settings/shared'
 import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'
@@ -25,7 +26,10 @@ import { InstallTile, needWords, PackageTile, RemoveTile } from './tiles'
 // enter, and how it is known done: the vault file it returns, or what to
 // check), and before it is installed or removed, what that takes. Install
 // and remove are the module switch that already exists, into the draft,
-// landed by Apply; removal keeps what the entry stored, and says what.
+// landed by Apply; removal keeps what the entry stored, and says what. The
+// cog on each entry is a service page's (components/service-settings.tsx):
+// where its hostnames answer and whether the tunnel carries them, as the old
+// Settings › Modules had it (wave 6.6.7).
 
 const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
 
@@ -166,13 +170,18 @@ function EntryRow({
         {desired !== running && (
           <Chip tone="warn">{desired ? 'installed after Apply' : 'removed after Apply'}</Chip>
         )}
-        {structural && <Chip tone="info">always on</Chip>}
+        {structural && (
+          <span title={structuralWhy(switches.find((s) => s.id === id) ?? {})}>
+            <Chip tone="info">always on</Chip>
+          </span>
+        )}
         {progress.total > 0 && (
           <Chip tone={progress.next === null ? 'ok' : 'info'}>
             setup {String(progress.done)}/{String(progress.total)}
           </Chip>
         )}
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex items-center gap-2">
+          {!pkg && <ServiceSettingsButton ids={[id]} size="xs" />}
           <Button size="sm" variant="ghost" onClick={toggleSetup}>
             {open ? 'Hide setup' : 'Setup'}
           </Button>

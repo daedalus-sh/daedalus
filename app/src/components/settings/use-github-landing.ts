@@ -46,7 +46,7 @@ export function useGithubLanding(
     if (search.github === undefined && search.reason === undefined && !landed) return
     void router.navigate({
       to: '/settings',
-      search: { tab: landed ? 'integrations' : search.tab },
+      search: { tab: landed ? 'accounts' : search.tab },
       replace: true,
     })
   }, [search.github, search.reason, search.tab, landed, router])

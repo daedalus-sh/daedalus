@@ -1,4 +1,4 @@
-//! Settings › Integrations › GitHub App and its trusted accounts: the nine
+//! Settings › Accounts › GitHub App and its trusted accounts: the nine
 //! `settings.*` operations of card 6.8 and the `GET /settings/github/callback`
 //! route (app/src/core/settings/github-app.ts, core/site/trusted-accounts.ts,
 //! lib/github-app.ts, server/settings.ts).
@@ -455,7 +455,7 @@ pub fn build_manifest(name: &str, base_domain: &str, control_plane_host: &str) -
             active: true,
         },
         redirect_url: format!("{origin}/settings/github/callback"),
-        setup_url: format!("{origin}/settings?tab=integrations"),
+        setup_url: format!("{origin}/settings?tab=accounts"),
         setup_on_update: true,
         public: false,
         default_permissions: Permissions {
@@ -1082,12 +1082,12 @@ pub fn short_reason(reason: &str) -> String {
 /// Relative, from a fixed set of codes: never built from the request.
 pub fn callback_location(f: &Finish) -> String {
     match f {
-        Finish::Created { .. } => "/settings?tab=integrations&github=created".into(),
+        Finish::Created { .. } => "/settings?tab=accounts&github=created".into(),
         Finish::Pending { code, .. } => {
-            format!("/settings?tab=integrations&github=pending&reason={code}")
+            format!("/settings?tab=accounts&github=pending&reason={code}")
         }
         Finish::Failed { code, .. } => {
-            format!("/settings?tab=integrations&github=failed&reason={code}")
+            format!("/settings?tab=accounts&github=failed&reason={code}")
         }
     }
 }

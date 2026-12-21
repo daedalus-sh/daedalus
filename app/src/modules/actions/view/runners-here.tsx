@@ -12,7 +12,7 @@ import { Ext, SampleRows } from './shared'
 
 /** The step that is missing, when one is. Nothing when runners can start. */
 export function SetupBoard({ here }: { here: RunnersHere }) {
-  const settings = (label: string, tab: 'integrations' | 'machines') => (
+  const settings = (label: string, tab: 'accounts' | 'machines') => (
     <Link to="/settings" search={{ tab }} className="text-primary">
       {label}
     </Link>
@@ -22,7 +22,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
       <Board title="Set up runners" icon="panels" span={12} aside={<Chip tone="warn">no App</Chip>}>
         <p className="m-0 text-[0.8rem] leading-[1.5]">
           Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
-          {settings('Settings › Integrations', 'integrations')}.
+          {settings('Settings › Accounts', 'accounts')}.
         </p>
       </Board>
     )

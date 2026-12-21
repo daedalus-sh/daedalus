@@ -1,7 +1,9 @@
 import type { BoxSettings, IntegrationStatus } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
 import { mailAddressError } from '../../lib/site-fields'
+import type { Accounts as AccountsData } from '../../server/infrastructure'
 import { Ago, When } from '../ago'
+import { CELL_QUIET } from '../table'
 import { Identified, ReplaceToken, Token } from './cloudflare'
 import { GithubApp, type GithubAppProps } from './github-app'
 import { Installations } from './installations'
@@ -20,14 +22,19 @@ import {
 import { SiteText, SiteUnwritten } from './site-fields'
 import { Vercel } from './vercel'
 
-// The Integrations tab's frame: four sections of facts, in the order a
-// request travels — the edge, the source of the code, the mail that reports on
-// it, and the two services on this box worth a link.
+// Settings › Accounts (waves 6.6.4 and 6.6.7): each third-party account the
+// box holds a credential for, what uses it, and the form that replaces it.
+// The old Settings › Integrations was folded in here by 6.6.7: its four
+// sections are this tab's, in the order a request travels — the edge, the
+// source of the code, the mail that reports on it — and the two services on
+// this box worth a link close it.
 //
-// Two kinds of fact side by side: what is CONFIGURED (ids and whether a
-// credential is present — known at once, from env) and whether it WORKS
+// Three kinds of fact side by side: what is CONFIGURED (ids and whether a
+// credential is present — known at once, from env), what USES each account
+// (the controller's `accounts.list`, read from where the box's files use its
+// secret, null while the controller does not answer), and whether it WORKS
 // (asked of the service — deferred, cached five minutes). `status` is null
-// while the second kind is in flight, and each live cell draws a skeleton
+// while the last kind is in flight, and each live cell draws a skeleton
 // rather than the section waiting as a whole.
 //
 // The two mail addresses are the only editable rows: nix sources them from
@@ -35,21 +42,37 @@ import { Vercel } from './vercel'
 // configuration, the tokens live in the secret tree. The GitHub App is created
 // from here, but what it writes goes through its own Apply.
 //
-// The machinery behind the two credentials lives beside this file, one module
-// per thing that can be changed: ./cloudflare (the token), ./github-app (the
-// App, from creation to installation) and ./github-paste-key (its recovery
-// form). What stays here is the layout.
+// The machinery behind the credentials lives beside this file, one module per
+// thing that can be changed: ./cloudflare (the token), ./github-app (the App,
+// from creation to installation), ./github-paste-key (its recovery form) and
+// ./vercel (its token). What stays here is the layout.
 
 export type { GithubAppProps }
 
-export function Integrations({
+/** What on this box uses one account: its modules and stacks, never its value. */
+function UsedBy({ accounts, id }: { accounts: AccountsData | null; id: string }) {
+  if (accounts === null) return <Pending />
+  const users = accounts.accounts[id]?.users ?? []
+  if (users.length === 0) return <span className={CELL_QUIET}>nothing on this box</span>
+  return (
+    <span className="flex flex-wrap gap-2 text-[0.8rem]">
+      {users.map((u) => (
+        <Mono key={u}>{u}</Mono>
+      ))}
+    </span>
+  )
+}
+
+export function Accounts({
   settings,
   status,
+  accounts,
   edit,
   github,
 }: {
   settings: BoxSettings['integrations']
   status: IntegrationStatus | null
+  accounts: AccountsData | null
   edit: SiteEdit
   github: GithubAppProps
 }) {
@@ -94,6 +117,7 @@ export function Integrations({
               />
             ),
           },
+          { k: 'Used by', v: <UsedBy accounts={accounts} id="cloudflare" /> },
         ]}
       >
         <ReplaceToken />
@@ -120,6 +144,7 @@ export function Integrations({
                 <ExtLink href={`https://github.com/${gh.owner}`}>{gh.owner}</ExtLink>
               ),
           },
+          { k: 'Used by', v: <UsedBy accounts={accounts} id="github" /> },
         ]}
         body={
           status === null ? (
@@ -141,7 +166,10 @@ export function Integrations({
       <Vercel
         configured={settings.vercel.tokenConfigured}
         status={status === null ? null : status.vercel}
+        usedBy={<UsedBy accounts={accounts} id="vercel" />}
       />
+
+      <OtherAccounts accounts={accounts} />
 
       <Section
         title="Mail relay"
@@ -217,12 +245,43 @@ export function Integrations({
         ]}
       />
 
-      {status !== null && (
-        <p className="m-0 -mt-7 text-[0.75rem] text-muted-foreground">
-          Checked <Ago at={status.checkedAt} />; each service is asked at most every five minutes.
-        </p>
-      )}
+      <p className={NOTE}>
+        An account is a credential in the vault, never a module: nothing switches it on. What uses
+        it is read from where the box's files use its secret. Its value is never shown.
+        {status !== null && (
+          <>
+            {' '}
+            Checked <Ago at={status.checkedAt} />; each service is asked at most every five minutes.
+          </>
+        )}
+      </p>
     </div>
+  )
+}
+
+/** The accounts drawn above with their own forms. */
+const KNOWN = new Set(['cloudflare', 'github', 'vercel'])
+
+/**
+ * Any other account the host's files declare (`fleet.accounts`): its name and
+ * what uses it. Its credential is a vault file, replaced the way the host's
+ * own files say; this tab has no form for it.
+ */
+function OtherAccounts({ accounts }: { accounts: AccountsData | null }) {
+  if (accounts === null) return null
+  const ids = Object.keys(accounts.accounts)
+    .filter((id) => !KNOWN.has(id))
+    .sort()
+  if (ids.length === 0) return null
+  return (
+    <Section
+      title="Other accounts"
+      description="The other third-party accounts this box holds a credential for, and what uses each."
+      rows={ids.map((id) => ({
+        k: accounts.accounts[id]?.label ?? id,
+        v: <UsedBy accounts={accounts} id={id} />,
+      }))}
+    />
   )
 }
 

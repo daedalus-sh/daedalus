@@ -186,8 +186,8 @@ export function Wizard({ options }: { options: Options }) {
             <AlertDescription>
               {options.error} Nothing is listed below — this is the whole list being missing, not a
               short one. Try again once GitHub answers; the App’s installation is on{' '}
-              <Link to="/settings" search={{ tab: 'integrations' }}>
-                Settings › Integrations
+              <Link to="/settings" search={{ tab: 'accounts' }}>
+                Settings › Accounts
               </Link>
               .
             </AlertDescription>

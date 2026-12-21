@@ -9,7 +9,7 @@ import { saveSiteEdit, siteEdit } from './index'
 // installation, mints read-only tokens only for the accounts listed here
 // (site.json `github.trustedAccounts`, rendered by nix as the minter's
 // TRUSTED_ACCOUNT_IDS), and publishes the rest as `untrusted` without one —
-// which is how an installation shows up on Settings › Integrations asking to
+// which is how an installation shows up on Settings › Accounts asking to
 // be trusted. Trusting is picking one of THOSE: an account is only ever added
 // from an installation GitHub reported, by its numeric id, so a typo or a
 // renamed login can never grant anything. Every change is a site edit and

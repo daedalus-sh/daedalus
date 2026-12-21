@@ -20,7 +20,7 @@ import {
   Unset,
 } from './shared'
 
-// The Cloudflare half of Settings › Integrations: the cells that say what the
+// The Cloudflare section of Settings › Accounts: the cells that say what the
 // box is configured with and whether the token can still read it, and the one
 // form that replaces the token.
 //

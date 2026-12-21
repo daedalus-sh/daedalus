@@ -41,7 +41,7 @@
       label = "Cloudflare";
       secrets = [ "cloudflare-api-token" ];
       templates = [ "cloudflare-api-token.env" ];
-      settings = "integrations";
+      settings = "accounts";
     };
     github = {
       label = "GitHub";
@@ -49,12 +49,12 @@
         "github-app-pem"
         "github-app-webhook-secret"
       ];
-      settings = "integrations";
+      settings = "accounts";
     };
     vercel = {
       label = "Vercel";
       secrets = [ "vercel-api-token" ];
-      settings = "integrations";
+      settings = "accounts";
     };
   };
 }

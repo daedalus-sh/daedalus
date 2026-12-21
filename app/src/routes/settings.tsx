@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { ApplyBar } from '../components/apply-bar'
 import { Measure, PageHead } from '../components/page'
@@ -9,6 +9,7 @@ import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
 import { siteBarFields } from '../lib/module-switch'
+import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
@@ -54,33 +55,44 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 // Two things that look like settings are not on this page, on purpose. The
 // person — the Pocket ID account — is /profile, reached from the account
 // menu: everything here is about the machine, and a person filed among its
-// network and integrations read as one more property of it. And what the
+// network and accounts read as one more property of it. And what the
 // box RUNS — the NixOS release, its support window, the channel — is on
 // System › Updates beside the engine's pin, with the other things that move.
 //
 // The tabs are the ten subjects a box has, in the order a first visit
-// reads them: what it is called, how it is reached, who may sign in, what it talks to, where
-// its configuration lives, what else it lists, which other machines it
-// trusts and what it asks of them, what each may offer and which serves each
-// model (Features, wave 6.6.6), which catalog modules it runs, how it
-// looks, and how it is driven.
+// reads them: what it is called, how it is reached, who may sign in, where
+// its configuration lives, which other machines it trusts and what it asks
+// of them, what each may offer and which serves each model (Features, wave
+// 6.6.6), which roles it fills and who fills them (Infrastructure), which
+// third-party accounts it holds and what uses each (Accounts), how it looks,
+// and how it is driven.
+//
+// The old Modules and Integrations tabs went in wave 6.6.7: a module is
+// installed from /catalog or switched on Infrastructure, and a credential is
+// replaced on Accounts. Their links still work, as spec 7 asks: `?tab=modules`
+// lands on Infrastructure and `?tab=integrations` on Accounts, with the rest
+// of the query kept (the GitHub App's setup and callback URLs carry it).
 
 const TABS = [
   { id: 'general', label: 'General' },
   { id: 'network', label: 'Network' },
   { id: 'sign-in', label: 'Sign-in' },
-  { id: 'integrations', label: 'Integrations' },
   { id: 'repository', label: 'Site' },
   { id: 'machines', label: 'Machines' },
   { id: 'features', label: 'Features' },
   { id: 'infrastructure', label: 'Infrastructure' },
   { id: 'accounts', label: 'Accounts' },
-  { id: 'modules', label: 'Modules' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'developer', label: 'Developer' },
 ] as const
 
 type SettingsTab = (typeof TABS)[number]['id']
+
+/** Where the tabs 6.6.7 removed went. */
+const MOVED: Partial<Record<string, SettingsTab>> = {
+  modules: 'infrastructure',
+  integrations: 'accounts',
+}
 
 function isTab(v: string | undefined): v is SettingsTab {
   return TABS.some((t) => t.id === v)
@@ -132,6 +144,12 @@ export const Route = createFileRoute('/settings')({
     section:
       search.section === 'inbound' || search.section === 'outbound' ? search.section : undefined,
   }),
+  // The tabs 6.6.7 removed, kept as links (spec 7): a bookmark, an old page's
+  // link, and the setup URL a GitHub App created before 6.6.7 registered.
+  beforeLoad: ({ search }) => {
+    const moved = search.tab === undefined ? undefined : MOVED[search.tab]
+    if (moved !== undefined) throw redirect({ to: '/settings', search: { ...search, tab: moved } })
+  },
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   // The facts are awaited: files and one database row, no upstream to wait
   // on. So is the site edit (two file reads and a row) and the apply status,
@@ -144,25 +162,39 @@ export const Route = createFileRoute('/settings')({
   // shows them; so does the machine list, which probes the LAN.
   loader: async ({ deps }) => {
     const general = !isTab(deps.tab) || deps.tab === 'general'
-    const [theme, settings, edit, applyStatus, timezones, githubApp, mcpTokens, roles, accounts] =
-      await Promise.all([
-        known('settings/theme', fetchTheme),
-        known('settings/box', fetchBoxSettings),
-        known('settings/edit', fetchSiteEdit),
-        known('settings/apply', fetchApplyStatus),
-        // A file read; only General has the picker.
-        general ? known('settings/timezones', fetchTimezones) : Promise.resolve<string[]>([]),
-        // Two file reads and a row, for the tab that shows it.
-        deps.tab === 'integrations'
-          ? known('settings/github', fetchGithubAppStatus)
-          : Promise.resolve(null),
-        // One indexed table read, and only for the tab that lists them.
-        deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
-        // The controller's reads of the manifests (wave 6.6.4): null from Node,
-        // which hides both tabs until `roles.list` and `accounts.list` run in Rust.
-        known('settings/roles', fetchRoles),
-        known('settings/accounts', fetchAccounts),
-      ])
+    const [
+      theme,
+      settings,
+      edit,
+      applyStatus,
+      timezones,
+      githubApp,
+      mcpTokens,
+      roles,
+      accounts,
+      catalog,
+    ] = await Promise.all([
+      known('settings/theme', fetchTheme),
+      known('settings/box', fetchBoxSettings),
+      known('settings/edit', fetchSiteEdit),
+      known('settings/apply', fetchApplyStatus),
+      // A file read; only General has the picker.
+      general ? known('settings/timezones', fetchTimezones) : Promise.resolve<string[]>([]),
+      // Two file reads and a row, for the tab that shows it.
+      deps.tab === 'accounts'
+        ? known('settings/github', fetchGithubAppStatus)
+        : Promise.resolve(null),
+      // One indexed table read, and only for the tab that lists them.
+      deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
+      // The controller's reads of the manifests (wave 6.6.4): null from Node,
+      // which hides Infrastructure, and Accounts' "Used by" rows, until
+      // `roles.list` and `accounts.list` run in Rust.
+      known('settings/roles', fetchRoles),
+      known('settings/accounts', fetchAccounts),
+      // The catalog's entries, for Infrastructure's Other modules (what the
+      // catalog does not switch): one export read on the controller.
+      deps.tab === 'infrastructure' ? known('catalog', fetchCatalog) : Promise.resolve(null),
+    ])
     return {
       theme,
       settings,
@@ -173,6 +205,7 @@ export const Route = createFileRoute('/settings')({
       mcpTokens,
       roles,
       accounts,
+      catalog,
       // One table read plus a LAN probe of every machine, which can take
       // seconds when one is asleep: streamed, behind a skeleton the first
       // time and in place after.
@@ -181,12 +214,9 @@ export const Route = createFileRoute('/settings')({
       // providers and the gateway, so it streams, and only for its tab. Null
       // from Node, which the tab says.
       placement: deps.tab === 'features' ? fetchPlacement() : null,
-      // Four export reads and the site draft, for the tab that lists the switches.
+      // Four export reads and the site draft, for the tabs that draw the switches.
       modules:
-        deps.tab === 'modules' ||
-        deps.tab === 'infrastructure' ||
-        deps.tab === 'network' ||
-        deps.tab === 'features'
+        deps.tab === 'infrastructure' || deps.tab === 'network' || deps.tab === 'features'
           ? fetchModuleSwitches()
           : null,
       // The controller's effective network record (wave 6.6.5): null from Node,
@@ -197,7 +227,7 @@ export const Route = createFileRoute('/settings')({
       // The zone list asks Cloudflare, so it streams in behind the tab like the
       // integration checks.
       zones: general ? fetchZones() : null,
-      integrations: deps.tab === 'integrations' ? fetchIntegrationStatus() : null,
+      integrations: deps.tab === 'accounts' ? fetchIntegrationStatus() : null,
       // Deferred for the same reason: it renders site.json to hash it, for the
       // one tab that shows the answer.
       site: deps.tab === 'repository' ? fetchSiteState() : null,
@@ -216,13 +246,9 @@ function SettingsPage() {
       ? [{ name: 'site', fields: siteBarFields(edit.changes, edit.moduleChanges) }]
       : []
   const search = Route.useSearch()
-  // Infrastructure and Accounts are drawn from the controller's reads, and
-  // hidden while those answer nothing (the dispatch still at `node`).
-  const tabs = TABS.filter(
-    (t) =>
-      (t.id !== 'infrastructure' || data.roles !== null) &&
-      (t.id !== 'accounts' || data.accounts !== null),
-  )
+  // Infrastructure is drawn from the controller's read, and hidden while it
+  // answers nothing. Accounts always shows: its credentials are read here.
+  const tabs = TABS.filter((t) => t.id !== 'infrastructure' || data.roles !== null)
   const tab: SettingsTab =
     isTab(search.tab) && tabs.some((t) => t.id === search.tab) ? search.tab : 'general'
   // Held here, above the GuardedAwait in the tab body that remounts the tab

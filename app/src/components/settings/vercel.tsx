@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { VercelStatus } from '../../core/settings/types'
 import { vercelTokenShapeError } from '../../lib/vercel-token'
 import { replaceVercelTokenFn } from '../../server/settings'
@@ -6,16 +7,20 @@ import { Chip } from '../viz'
 import { Token, TokenForm } from './cloudflare'
 import { Pending, Section } from './shared'
 
-// The Vercel half of Settings › Integrations: the token the off-box list
+// The Vercel section of Settings › Accounts: the token the off-box list
 // reads Vercel with (core/offbox/vercel.ts), whether it still works, which
-// scopes it reaches, and the form that sets or replaces it.
+// scopes it reaches, what on the box uses it, and the form that sets or
+// replaces it.
 
 export function Vercel({
   configured,
   status,
+  usedBy,
 }: {
   configured: boolean
   status: VercelStatus | null
+  /** What on this box uses the token (the controller's `accounts.list`), the last row. */
+  usedBy: ReactNode
 }) {
   return (
     <Section
@@ -45,6 +50,7 @@ export function Vercel({
             </span>
           ),
         },
+        { k: 'Used by', v: usedBy },
       ]}
     >
       <TokenForm

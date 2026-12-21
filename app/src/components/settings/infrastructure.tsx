@@ -1,14 +1,16 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { cn } from '../../lib/cn'
-import type { ModuleSwitch } from '../../lib/module-switch'
+import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { providerOf, type SwitchPreview, switchPreview } from '../../lib/modules/infrastructure'
-import type { Accounts as AccountsData, Need, Roles } from '../../server/infrastructure'
+import type { Catalog } from '../../server/catalog'
+import type { Need, Roles } from '../../server/infrastructure'
 import { setModuleEnabledFn } from '../../server/modules'
+import { ServiceSettingsButton } from '../service-settings'
 import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Chip } from '../viz'
+import { OtherModules, otherModules } from './other-modules'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
 
 // Settings › Infrastructure (wave 6.6.4): each role, its provider, its state
@@ -18,6 +20,13 @@ import { Mono, NOTE, SECTIONS, Section } from './shared'
 // would degrade. Only then can it be added to the draft, as the module switch
 // that already exists, landed by Apply. What an Apply actually restarted is
 // the Apply's own report; this is the prediction, and says so.
+//
+// Since wave 6.6.7 the tab also does what the old Settings › Modules did for
+// what no other screen covers. Every role row carries its provider's cog
+// (where its hostnames answer, whether the tunnel carries them) and, when the
+// provider is structural, why it stays. Other modules lists the switches that
+// are neither a role's provider nor a catalog entry. Apps, connectors and
+// packages are installed and removed in the catalog.
 
 const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
 
@@ -102,14 +111,18 @@ function RoleRow({
           <Chip tone="warn">{desired ? 'on after Apply' : 'off after Apply'}</Chip>
         )}
         {role.required && <Chip tone="info">required</Chip>}
-        {sw?.structural === true && <Chip tone="info">always on</Chip>}
+        {sw?.structural === true && (
+          <span title={structuralWhy(sw)}>
+            <Chip tone="info">always on</Chip>
+          </span>
+        )}
+        {found !== null && (
+          <span className="ml-auto">
+            <ServiceSettingsButton ids={[found.id]} size="xs" />
+          </span>
+        )}
         {switchable && asked === null && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto"
-            onClick={() => setAsked(!desired)}
-          >
+          <Button size="sm" variant="outline" onClick={() => setAsked(!desired)}>
             {desired ? 'Switch off…' : 'Switch on…'}
           </Button>
         )}
@@ -144,8 +157,18 @@ function RoleRow({
   )
 }
 
-export function Infrastructure({ roles, switches }: { roles: Roles; switches: ModuleSwitch[] }) {
+export function Infrastructure({
+  roles,
+  switches,
+  catalog,
+}: {
+  roles: Roles
+  switches: ModuleSwitch[]
+  /** The catalog's entries, which /catalog switches; null while the controller does not serve it. */
+  catalog: Catalog | null
+}) {
   const names = Object.keys(roles.roles).sort()
+  const covered = new Set([...Object.keys(roles.modules), ...Object.keys(catalog?.entries ?? {})])
   return (
     <div className={SECTIONS}>
       <Section
@@ -166,56 +189,14 @@ export function Infrastructure({ roles, switches }: { roles: Roles; switches: Mo
           module switch.
         </p>
       </Section>
-    </div>
-  )
-}
-
-export function Accounts({ accounts }: { accounts: AccountsData }) {
-  const ids = Object.keys(accounts.accounts).sort()
-  return (
-    <div className={SECTIONS}>
-      <Section
-        title="Accounts"
-        description="The third-party accounts this box holds a credential for, and what uses each."
-        body={
-          <ul className="m-0 list-none p-0">
-            {ids.map((id) => {
-              const a = accounts.accounts[id]
-              if (a === undefined) return null
-              return (
-                <li key={id} className={cn(ROW)}>
-                  <div className="flex flex-wrap items-center gap-x-3">
-                    <span className="text-foreground">{a.label}</span>
-                    {a.settings !== null && (
-                      <Link
-                        className="ml-auto text-[0.8rem] underline"
-                        to="/settings"
-                        search={{ tab: a.settings }}
-                      >
-                        Replace the credential
-                      </Link>
-                    )}
-                  </div>
-                  {a.users.length === 0 ? (
-                    <span className={CELL_QUIET}>Nothing on this box uses it.</span>
-                  ) : (
-                    <span className="flex flex-wrap gap-2 text-[0.8rem]">
-                      {a.users.map((u) => (
-                        <Mono key={u}>{u}</Mono>
-                      ))}
-                    </span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          An account is a credential in the vault, never a module: nothing switches it on. What uses
-          it is read from where the box's files use its secret. Its value is never shown.
-        </p>
-      </Section>
+      <OtherModules rows={otherModules(switches, covered)} />
+      <p className={NOTE}>
+        Apps, connectors and packages are installed and removed in the{' '}
+        <Link className="underline" to="/catalog">
+          catalog
+        </Link>
+        , with what each needs and the setup it asks for.
+      </p>
     </div>
   )
 }

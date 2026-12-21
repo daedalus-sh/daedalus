@@ -7,11 +7,14 @@ import { CELL_QUIET, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
 import { Chip } from '../viz'
-import { Mono, NOTE, SECTIONS, Section } from './shared'
+import { Mono, NOTE, Section } from './shared'
 
-// Settings › Modules: every switch the box declares, in one table. The same
-// move as the cog on a service's page (components/service-settings.tsx),
-// without the walk there; a structural module is a row that says why it stays.
+// Settings › Infrastructure › Other modules (wave 6.6.7): the switches no
+// other screen holds. An app, connector or package is installed and removed
+// in the catalog, and a role's provider is switched on its role row; what is
+// left (an exporter, a sidecar, a feature with no role) is a row here, with
+// the same cog as a service's page (components/service-settings.tsx). A
+// structural one says why it stays.
 //
 // Read down the columns: the module, where it answers, the cog, the switch.
 // What every row shares — the domain under each hostname, "on" — recedes;
@@ -24,6 +27,14 @@ const GRID =
 const STEP = '@max-[40rem]/table:hidden'
 /** What the stepped-away column holds, drawn under the name instead. */
 const SHOW_STEPPED = '@max-[40rem]/table:block'
+
+/**
+ * The switches neither the catalog nor a role covers. `covered` is every id
+ * one of them already draws: the catalog's entries and the roles' providers.
+ */
+export function otherModules(rows: ModuleSwitch[], covered: ReadonlySet<string>): ModuleSwitch[] {
+  return rows.filter((m) => !covered.has(m.id))
+}
 
 /** `jellyfin.example.com` → `jellyfin` in ink and the shared domain receding. */
 function Host({ name }: { name: string }) {
@@ -93,74 +104,81 @@ function Row({ m }: { m: ModuleSwitch }) {
   )
 }
 
-export function Modules({ rows }: { rows: ModuleSwitch[] }) {
+/** The other modules, switchable and always on. Draws nothing when there are none. */
+export function OtherModules({ rows }: { rows: ModuleSwitch[] }) {
   const structural = rows.filter((m) => m.structural)
   const flippable = rows.filter((m) => !m.structural)
   const moved = rows.filter((m) => m.switched)
   return (
-    <div className={SECTIONS}>
-      <Section
-        title="Services"
-        description="The stacks this box can run or set aside. A switch lands on the next Apply."
-        aside={
-          <>
-            {String(flippable.length)} can be switched · {String(structural.length)} always on
-            {moved.length > 0 && ` · ${String(moved.length)} moved by hand`}
-          </>
-        }
-        body={
-          <ul className="m-0 list-none p-0">
-            <li className={cn(GRID, TABLE_HEAD)}>
-              <span>Module</span>
-              <span className={STEP}>Answers at</span>
-              <span />
-              <span className="text-right">On</span>
-            </li>
-            {flippable.map((m) => (
-              <Row key={m.id} m={m} />
-            ))}
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          A switch is a line in site.json, <Mono>modules.enabled</Mono>, and lands on the next
-          Apply: the stack's containers stop, its hostnames stop answering, its tab stays in the
-          rail greyed, its data stays under the state root. Off is one Apply from on again. The cog
-          holds the rest: where each hostname answers, and whether the tunnel carries it (
-          <Mono>modules.web</Mono>).
-        </p>
-      </Section>
+    <>
+      {flippable.length > 0 && (
+        <Section
+          title="Other modules"
+          description="What the box runs beside its roles and its catalog: exporters, sidecars and features. A switch lands on the next Apply."
+          aside={
+            <>
+              {String(flippable.length)} can be switched
+              {moved.length > 0 && ` · ${String(moved.length)} moved by hand`}
+            </>
+          }
+          body={
+            <ul className="m-0 list-none p-0">
+              <li className={cn(GRID, TABLE_HEAD)}>
+                <span>Module</span>
+                <span className={STEP}>Answers at</span>
+                <span />
+                <span className="text-right">On</span>
+              </li>
+              {flippable.map((m) => (
+                <Row key={m.id} m={m} />
+              ))}
+            </ul>
+          }
+        >
+          <p className={NOTE}>
+            A switch is a line in site.json, <Mono>modules.enabled</Mono>, and lands on the next
+            Apply: the module's containers stop, its hostnames stop answering, its tab stays in the
+            rail greyed, its data stays under the state root. Off is one Apply from on again. The
+            cog holds the rest: where each hostname answers, and whether the tunnel carries it (
+            <Mono>modules.web</Mono>).
+          </p>
+        </Section>
+      )}
 
-      <Section
-        title="Always on"
-        description="What a running box cannot do without, and why each one stays."
-        body={
-          <ul className="m-0 list-none p-0">
-            <li className={cn(GRID, TABLE_HEAD)}>
-              <span>Module</span>
-              <span className={STEP}>Why it stays</span>
-              <span />
-              <span />
-            </li>
-            {structural.map((m) => (
-              <li key={m.id} className={cn(GRID, TABLE_ROW)}>
-                <span title={structuralWhy(m)} className="min-w-0">
-                  <Mono className="block truncate text-foreground">{m.id}</Mono>
-                  <span className={cn(CELL_QUIET, 'hidden', SHOW_STEPPED)}>{structuralWhy(m)}</span>
-                </span>
-                <span className={cn(CELL_QUIET, STEP, 'truncate')}>{structuralWhy(m)}</span>
-                <ServiceSettingsButton ids={[m.id]} size="xs" />
+      {structural.length > 0 && (
+        <Section
+          title="Always on"
+          description="The other modules a running box cannot do without, and why each one stays."
+          body={
+            <ul className="m-0 list-none p-0">
+              <li className={cn(GRID, TABLE_HEAD)}>
+                <span>Module</span>
+                <span className={STEP}>Why it stays</span>
+                <span />
                 <span />
               </li>
-            ))}
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          The engine's spine plus what this host adds in its own files (
-          <Mono>fleet.structuralModules</Mono>). Naming one off in site.json fails the build.
-        </p>
-      </Section>
-    </div>
+              {structural.map((m) => (
+                <li key={m.id} className={cn(GRID, TABLE_ROW)}>
+                  <span title={structuralWhy(m)} className="min-w-0">
+                    <Mono className="block truncate text-foreground">{m.id}</Mono>
+                    <span className={cn(CELL_QUIET, 'hidden', SHOW_STEPPED)}>
+                      {structuralWhy(m)}
+                    </span>
+                  </span>
+                  <span className={cn(CELL_QUIET, STEP, 'truncate')}>{structuralWhy(m)}</span>
+                  <ServiceSettingsButton ids={[m.id]} size="xs" />
+                  <span />
+                </li>
+              ))}
+            </ul>
+          }
+        >
+          <p className={NOTE}>
+            The engine's spine plus what this host adds in its own files (
+            <Mono>fleet.structuralModules</Mono>). Naming one off in site.json fails the build.
+          </p>
+        </Section>
+      )}
+    </>
   )
 }

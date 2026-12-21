@@ -166,7 +166,7 @@ mod tests {
                     "missing": "block", "reason": "No local login.", "via": "sign-in"}],
                 "impact": {"runs": ["pocket-id"], "units": ["pocket-id-clients"]}
             }},
-            "accounts": {"cloudflare": {"label": "Cloudflare", "settings": "integrations",
+            "accounts": {"cloudflare": {"label": "Cloudflare", "settings": "accounts",
                 "users": ["traefik"]}}
         })
     }

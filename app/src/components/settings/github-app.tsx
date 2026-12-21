@@ -28,7 +28,7 @@ import {
   Unset,
 } from './shared'
 
-// The GitHub half of Settings › Integrations: the box's own GitHub App from
+// The GitHub section of Settings › Accounts: the box's own GitHub App from
 // creation through installation.
 //
 // One module because it is one state machine — `GithubAppStatus.state` moves

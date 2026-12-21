@@ -140,7 +140,7 @@ in
     # Accounts besides the owner whose installation of the App the box trusts
     # with a READ-ONLY token (the minter's OTHER_PERMISSIONS) — how an org's
     # Pages sites reach the off-box list. Sourced from site.json
-    # (`github.trustedAccounts`, edited in Settings › Integrations), unlike
+    # (`github.trustedAccounts`, edited in Settings › Accounts), unlike
     # `expectedOwnerId` below, on purpose: the worst a planted entry buys is
     # read access to repositories whose owner installed this App themselves,
     # less than the owner's token the container already holds. Builds,

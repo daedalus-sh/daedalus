@@ -514,8 +514,8 @@ fn two_concurrent_finishes_complete_once() {
     assert_eq!(
         got.iter().map(|g| g.0.as_str()).collect::<Vec<_>>(),
         [
-            "/settings?tab=integrations&github=created",
-            "/settings?tab=integrations&github=failed&reason=state-mismatch",
+            "/settings?tab=accounts&github=created",
+            "/settings?tab=accounts&github=failed&reason=state-mismatch",
         ],
         "{got:?}"
     );
@@ -555,7 +555,7 @@ fn a_stale_hold_is_taken_over() {
     let actor = w["gate"]["value"].as_str().unwrap().to_owned();
     assert_eq!(
         gh::callback(&mut h, Some(&actor), &query),
-        "/settings?tab=integrations&github=created"
+        "/settings?tab=accounts&github=created"
     );
     let l = h.ledger.as_ref().unwrap();
     assert!(!l.holds_lock(gh::FINISH_LOCK, "old").unwrap());
@@ -583,7 +583,7 @@ fn a_superseded_holder_stops() {
     let actor = w["gate"]["value"].as_str().unwrap().to_owned();
     assert_eq!(
         gh::callback(&mut h, Some(&actor), &query),
-        "/settings?tab=integrations&github=failed&reason=unknown"
+        "/settings?tab=accounts&github=failed&reason=unknown"
     );
     assert!(
         h.log[0].contains("a later callback took it over"),

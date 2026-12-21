@@ -31,4 +31,4 @@ the first switch, replace each with real ciphertext:
 
 The site's own vault (`site/vault/cloudflare-api-token.sops`, the Cloudflare
 API token) is created the same way and rotated from the control plane's
-Settings › Integrations afterwards.
+Settings › Accounts afterwards.

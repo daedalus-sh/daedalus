@@ -36,11 +36,11 @@ export type PaletteVerb = 'theme-light' | 'theme-dark' | 'theme-system' | 'toggl
 const SETTINGS_TABS: readonly [id: string, label: string, keywords: string][] = [
   ['general', 'General', 'identity hostname domain timezone'],
   ['network', 'Network', 'dhcp dns lan addresses'],
-  ['integrations', 'Integrations', 'cloudflare github vercel token mcp'],
   ['repository', 'Site', 'repository config git'],
   ['machines', 'Machines', 'nodes agent policy'],
   ['features', 'Features', 'model alias placement lemonade runners santree claude games'],
-  ['modules', 'Modules', 'catalog enable stacks'],
+  ['infrastructure', 'Infrastructure', 'roles modules switch enable stacks exporters'],
+  ['accounts', 'Accounts', 'integrations cloudflare github vercel token mail relay credentials'],
   ['appearance', 'Appearance', 'theme preset colour color'],
   ['developer', 'Developer', 'engine override'],
 ]

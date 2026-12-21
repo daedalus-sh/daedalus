@@ -93,9 +93,9 @@ let
   # site.json `modules.enabled` — the switches the control plane flips.
   #
   # An object, id → bool, holding ONLY the modules the operator moved from
-  # their page ("Switch off" on a service's page, or Settings › Modules): a
-  # module the document does not name keeps whatever the host's own files
-  # say, so an old document changes nothing. A named id becomes a definition
+  # their page ("Switch off" on a service's page, the catalog, or Settings ›
+  # Infrastructure): a module the document does not name keeps whatever the
+  # host's own files say, so an old document changes nothing. A named id becomes a definition
   # of `fleet.modules.<id>.enable` at priority 60 — stronger than the plain
   # definition in `modules.json`, host Nix or a stack default,
   # weaker than a `mkForce` a host writes on purpose. Two things are refused
@@ -112,8 +112,8 @@ let
 
   # site.json `modules.web` — where a module's published hostnames answer
   # and whether the tunnel carries them: the two facts a service's page
-  # lets the operator move beside its switch (the cog on the page, or
-  # Settings › Modules). Keyed by the webApp's name, `fleet.webApps.<name>`,
+  # lets the operator move beside its switch (the cog on the page, in the
+  # catalog, or on Settings › Infrastructure). Keyed by the webApp's name, `fleet.webApps.<name>`,
   # holding only what the operator set. `label` is the one label under the
   # base domain — the hostname becomes `<label>.<baseDomain>`, never a full
   # hostname in the document, because one label is all the wildcard
@@ -617,7 +617,7 @@ in
       };
 
       # The box's ONE Cloudflare API token. Its only home is site/vault/, where
-      # Settings › Integrations writes a replacement: a binary sops file holding
+      # Settings › Accounts writes a replacement: a binary sops file holding
       # the raw value. The one template renders it under lego's variable name
       # CF_DNS_API_TOKEN, the dotenv line every consumer reads (traefik's
       # DNS-01, ddclient, route-sync, daedalus), and each consumer adds its own

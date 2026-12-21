@@ -5,21 +5,21 @@ import type { MachinesData } from '../../lib/dashboard/machines'
 import type { McpTokenRow } from '../../lib/mcp'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import type { ThemeChoice } from '../../lib/theme'
+import type { Catalog } from '../../server/catalog'
 import type { NetworkDraft, NetworkEffective } from '../../server/connectivity'
 import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
 import type { Placement } from '../../server/placement'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
 import { useAction } from '../use-action'
+import { Accounts } from './accounts'
 import { Appearance } from './appearance'
 import { Developer } from './developer'
 import { Features } from './features'
 import { General } from './general'
 import type { GithubAppProps } from './github-app'
-import { Accounts, Infrastructure } from './infrastructure'
-import { Integrations } from './integrations'
+import { Infrastructure } from './infrastructure'
 import { Machines } from './machines'
-import { Modules } from './modules'
 import { Network } from './network'
 import { NetworkSections } from './network-routes'
 import { Repository } from './repository'
@@ -30,8 +30,8 @@ import { SignIn } from './sign-in'
 // loader read. Several tabs have one part that streams in behind the page (the
 // zones, the live integration checks, the site digests): those tabs draw first
 // with that part null, then again once it lands — MaybeAwait is that pattern.
-// Machines and Modules have nothing to draw without theirs, so they wait
-// behind a skeleton instead.
+// Machines and Infrastructure have nothing to draw without theirs, so they
+// wait behind a skeleton instead.
 
 type SettingsTabData = {
   theme: ThemeChoice
@@ -47,6 +47,7 @@ type SettingsTabData = {
   modules: Promise<ModuleSwitch[]> | null
   roles: Roles | null
   accounts: AccountsData | null
+  catalog: Catalog | null
   net: Promise<NetworkEffective | null> | null
   placement: Promise<Placement | null> | null
 }
@@ -124,21 +125,6 @@ export function SettingsTabBody({
         />
       )}
       {tab === 'sign-in' && <SignIn settings={settings} edit={edit} />}
-      {tab === 'integrations' && (
-        <MaybeAwait
-          resetKey={tab}
-          slot="integrations"
-          promise={data.integrations}
-          render={(status) => (
-            <Integrations
-              settings={settings.integrations}
-              status={status}
-              edit={edit}
-              github={github}
-            />
-          )}
-        />
-      )}
       {tab === 'repository' && (
         <MaybeAwait
           resetKey={tab}
@@ -154,19 +140,28 @@ export function SettingsTabBody({
           promise={data.modules}
           fallback={<BoardsSkeleton spans={[12]} />}
         >
-          {(rows) => data.roles !== null && <Infrastructure roles={data.roles} switches={rows} />}
+          {(rows) =>
+            data.roles !== null && (
+              <Infrastructure roles={data.roles} switches={rows} catalog={data.catalog} />
+            )
+          }
         </GuardedAwait>
       )}
-      {tab === 'accounts' && data.accounts !== null && <Accounts accounts={data.accounts} />}
-      {tab === 'modules' && data.modules !== null && (
-        <GuardedAwait
+      {tab === 'accounts' && (
+        <MaybeAwait
           resetKey={tab}
-          slot="modules"
-          promise={data.modules}
-          fallback={<BoardsSkeleton spans={[12, 12]} />}
-        >
-          {(rows) => <Modules rows={rows} />}
-        </GuardedAwait>
+          slot="integrations"
+          promise={data.integrations}
+          render={(status) => (
+            <Accounts
+              settings={settings.integrations}
+              status={status}
+              accounts={data.accounts}
+              edit={edit}
+              github={github}
+            />
+          )}
+        />
       )}
       {tab === 'machines' && data.machines !== null && (
         <GuardedAwait

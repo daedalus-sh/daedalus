@@ -428,16 +428,16 @@ pub(in crate::service::web) async fn callback(
             .ok()
             .and_then(|v| serde_json::from_str::<String>(v.get()).ok())
     } else {
-        Some("/settings?tab=integrations&github=failed&reason=other-actor".into())
+        Some("/settings?tab=accounts&github=failed&reason=other-actor".into())
     };
     redirect(location.as_deref())
 }
 fn redirect(location: Option<&str>) -> Result<Response<web::Body>> {
-    let fallback = "/settings?tab=integrations&github=failed&reason=unknown";
+    let fallback = "/settings?tab=accounts&github=failed&reason=unknown";
     let location = location
         .filter(|s| {
             matches!(
-                s.strip_prefix("/settings?tab=integrations&github="),
+                s.strip_prefix("/settings?tab=accounts&github="),
                 Some(
                     "created"
                         | "pending&reason=apply-refused"
@@ -506,8 +506,8 @@ mod tests {
         for location in [
             None,
             Some("https://example.com/"),
-            Some("/settings?tab=integrations&github=created&code=test"),
-            Some("/settings?tab=integrations&github=created"),
+            Some("/settings?tab=accounts&github=created&code=test"),
+            Some("/settings?tab=accounts&github=created"),
         ] {
             let reply = redirect(location).unwrap();
             assert_eq!(reply.status(), 302);
@@ -520,7 +520,7 @@ mod tests {
             assert!(reply.headers()[header::LOCATION]
                 .to_str()
                 .unwrap()
-                .starts_with("/settings?tab=integrations&github="));
+                .starts_with("/settings?tab=accounts&github="));
         }
     }
 }

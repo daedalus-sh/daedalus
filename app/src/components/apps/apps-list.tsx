@@ -202,8 +202,8 @@ export function AppsList({ data }: { data: ListData }) {
                       {n.state !== 'error' && (
                         <>
                           {' — '}
-                          <Link to="/settings" search={{ tab: 'integrations' }}>
-                            Settings › Integrations
+                          <Link to="/settings" search={{ tab: 'accounts' }}>
+                            Settings › Accounts
                           </Link>
                         </>
                       )}
