@@ -54,7 +54,7 @@ pkgs.stdenvNoCC.mkDerivation (final: {
     inherit (final) pname version;
     src = final.src + "/app";
     fetcherVersion = 4;
-    hash = "sha256-iaTX3ZneybOVH/1nxL9QLz7PaIppc4hTCoEvGOn7GrY=";
+    hash = "sha256-nMPtxLMheAcWPb9FNom7y30FNptFTVQ0GbECcjAsfQM=";
   };
   nativeBuildInputs = [
     nodejs_24
