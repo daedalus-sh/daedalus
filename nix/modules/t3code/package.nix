@@ -26,6 +26,13 @@ let
         inherit rev;
         sha256 = srcHash;
       };
+      # nixpkgs pins the dev host to 127.0.0.1 with a strict replace; upstream
+      # does that itself since 0.1.14, so the line it looks for is gone there.
+      postPatch =
+        builtins.replaceStrings
+          [ "--replace-fail 'const host = explicitHost" ]
+          [ "--replace-quiet 'const host = explicitHost" ]
+          old.postPatch;
       # The recipe derives this from the final src, so only its hash moves.
       pnpmDeps = old.pnpmDeps.overrideAttrs (_: {
         outputHash = pnpmHash;
