@@ -6,9 +6,11 @@
 # those tables are gone, the controller's store being their only copy, and
 # what it was granted on them went with them. MODE=install mints the
 # role's password into PASSFILE (libpq's pgpass format) the first time and
-# grants it a read of `node_tunnels` and the two `providers.box` functions
-# below. MODE=remove takes the login away, drops the functions and the
-# password. Parameters: MODE, DB, ROLE, PASSFILE.
+# grants it a read of `node_tunnels`, the two `providers.box` functions
+# below and (6.10.1) the Apply's publication fence; four connections, the
+# fence's calls beside the tail's and the machine writes'. MODE=remove
+# takes the login away, drops the functions and the password.
+# Parameters: MODE, DB, ROLE, PASSFILE.
 
 umask 077
 psql_db() { podman exec -i pg psql -X -q -U postgres -d "$DB" -tA -v ON_ERROR_STOP=1; }
@@ -47,7 +49,7 @@ if [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | psql_db)" != 1 ]; 
 fi
 # Over stdin, so the password is never on a command line. Read-only now.
 psql_db <<SQL
-ALTER ROLE $ROLE LOGIN PASSWORD '$PASS' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
+ALTER ROLE $ROLE LOGIN PASSWORD '$PASS' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 4;
 ALTER ROLE $ROLE SET default_transaction_read_only = on;
 ALTER ROLE $ROLE SET statement_timeout = '30s';
 ALTER ROLE $ROLE SET idle_in_transaction_session_timeout = '60s';
@@ -83,5 +85,18 @@ END
 REVOKE ALL ON FUNCTION machines_writer.write_box_providers(jsonb), machines_writer.box_providers() FROM PUBLIC;
 GRANT USAGE ON SCHEMA machines_writer TO $ROLE;
 GRANT EXECUTE ON FUNCTION machines_writer.write_box_providers(jsonb), machines_writer.box_providers() TO $ROLE;
+SQL
+# The Apply's publication fence (deploy-gate.sql's `apply_gate`), which the
+# controller calls as this role since wave 6.10.1. deploy-gate.sql grants it
+# when the role already exists; this grants it when the gate came first.
+psql_db <<SQL
+DO \$g\$
+BEGIN
+  IF to_regprocedure('deploy_history.apply_gate(text,bigint,text,uuid)') IS NOT NULL THEN
+    GRANT USAGE ON SCHEMA deploy_history TO $ROLE;
+    GRANT EXECUTE ON FUNCTION deploy_history.apply_gate(text,bigint,text,uuid) TO $ROLE;
+  END IF;
+END
+\$g\$;
 SQL
 echo "machines-writer: converged"

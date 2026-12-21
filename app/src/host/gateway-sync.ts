@@ -1,5 +1,4 @@
 import type { Ctx } from '../core/ctx'
-import { countCall } from './legacy-calls'
 
 // The gateway sync: every offered provider's downloaded models, as LiteLLM
 // routes, through LiteLLM's own model table. The controller runs it (wave
@@ -26,7 +25,7 @@ const NOW_WAIT_MS = 5 * 60_000 + 5_000
 
 async function atController(
   ctx: Pick<Ctx, 'controller'>,
-  mode: 'last' | 'request' | 'now',
+  mode: 'last' | 'now',
 ): Promise<SyncSummary | null> {
   const opts = mode === 'now' ? { waitMs: NOW_WAIT_MS } : undefined
   const { summary } = await ctx.controller.call('gateway.sync', { mode }, opts)
@@ -56,13 +55,4 @@ export async function syncGateway(ctx: Pick<Ctx, 'controller'>): Promise<SyncSum
   } catch (e) {
     return failed(e instanceof Error ? e.message : String(e))
   }
-}
-
-/** A sync soon, asked of the controller. Never throws — a save must not fail because the gateway did. */
-export function requestGatewaySync(): void {
-  countCall('job', 'gateway-sync:controller')
-  void import('../core/ctx')
-    .then(({ makeCtx }) => makeCtx())
-    .then((ctx) => atController(ctx, 'request'))
-    .catch(() => undefined)
 }

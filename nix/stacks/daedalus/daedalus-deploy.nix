@@ -182,6 +182,14 @@ in
           # deploy units' records, the workspaces snapshot and the clones'
           # root, Shotter's pointers.
           DAEDALUS_DEPLOY_VERBS = verbsDir;
+          # The engine version the Apply stamps on its commit (wave 6.10.1;
+          # the app read it from the package.json it runs out of): the
+          # image's, which is this rev's, or in dev mode the checkout's own,
+          # read when the Apply asks, as the app read its /app mount.
+          DAEDALUS_ENGINE_VERSION = (lib.importJSON ../../../app/package.json).version;
+          DAEDALUS_ENGINE_PACKAGE_JSON = lib.mkIf (
+            config.fleet.daedalus.source == "dev"
+          ) "${config.fleet.apps.daedalus.source.path}/package.json";
           DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
           DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
           DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;

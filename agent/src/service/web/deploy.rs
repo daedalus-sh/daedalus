@@ -26,6 +26,7 @@ use std::{future::Future, pin::Pin};
 /// How long a comparison waits for the copy to reach Node's read.
 const CATCH_UP: Duration = Duration::from_secs(1);
 
+mod apply_inputs;
 pub(super) mod builder;
 pub(super) mod create;
 mod files;
@@ -38,6 +39,7 @@ pub(in crate::service) mod scheduler;
 pub(super) mod served;
 mod settlement;
 pub(super) mod site_state;
+pub(crate) use apply_inputs::read as apply_inputs;
 pub(super) mod sites;
 pub(super) mod tab;
 pub(in crate::service) mod writes;

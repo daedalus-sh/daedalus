@@ -75,7 +75,7 @@ let
   # The sha256 of each file as this generation was built from it. A secret
   # written from the page is a commit, not running state; the Apply preview
   # hashes the committed file and lists the app as changed until a rebuild
-  # catches up (app/src/host/secret-changes.ts).
+  # catches up (agent service web/deploy/apply_inputs.rs `secret_changes`).
   operatorSecretHashes = lib.mapAttrs (_: builtins.hashFile "sha256") operatorSecretFiles;
 
   # daedalus's own registry entry — ./self.json, the same entry schema as one

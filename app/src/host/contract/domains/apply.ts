@@ -9,9 +9,9 @@ import { readSnapshot } from '../snapshot'
 //
 // `rust` (wave 6.5.4): the controller's `apply.*`. The doors keep their own
 // answers' shapes and ask the controller for the preview, the desired site
-// document and the run; the controller reads what this app still owns (the
-// registry) through one read (host/apply-inputs.ts). A generation older than
-// this domain is `node`.
+// document and the run; the controller reads its inputs itself since 6.10.1
+// (agent service web/deploy/apply_inputs.rs). A generation older than this
+// domain is `node`.
 //
 // `modules.writer` (wave 6.5.5): `core` when
 // the controller's Apply writes the module keys (switches, rosters, hidden

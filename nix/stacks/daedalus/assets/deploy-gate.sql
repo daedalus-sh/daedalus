@@ -3,8 +3,9 @@
 --
 -- Node's deploy tables, their change capture (6.8.2) and the reverse
 -- transfer's roles are gone: what stays is the owner row the Rust Apply
--- fences on (deploy_history.apply_gate, called by Node's
--- `/api/controller/apply-inputs`) and the activity table its claims live in.
+-- fences on (deploy_history.apply_gate, called by the controller as the
+-- machines role since wave 6.10.1; Node's `/api/controller/apply-inputs`
+-- before) and the activity table its claims live in.
 -- These tables are logged; reinstalling never resets the fence.
 BEGIN;
 SET LOCAL client_min_messages = warning;
@@ -101,9 +102,17 @@ BEGIN
     END IF;
 END $$;
 
--- Only postgres changes the owner row; the app reaches it through the gate.
+-- Only postgres changes the owner row; the controller reaches it through the
+-- gate, as the role its psql child logs in with (machines-writer.sh, which
+-- grants the same two when it makes the role after this ran). Node's role
+-- (`daedalus`) is granted nothing here since 6.10.1.
 REVOKE ALL ON public.deploy_owner,public.deploy_activity,public.deploy_reconciled FROM PUBLIC,daedalus;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA deploy_history FROM PUBLIC;
-GRANT USAGE ON SCHEMA deploy_history TO daedalus;
-GRANT EXECUTE ON FUNCTION deploy_history.apply_gate(text,bigint,text,uuid) TO daedalus;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'daedalus_machines') THEN
+        GRANT USAGE ON SCHEMA deploy_history TO daedalus_machines;
+        GRANT EXECUTE ON FUNCTION deploy_history.apply_gate(text,bigint,text,uuid) TO daedalus_machines;
+    END IF;
+END $$;
 COMMIT;

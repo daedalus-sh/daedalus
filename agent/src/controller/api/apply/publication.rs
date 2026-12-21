@@ -77,13 +77,50 @@ impl Owner {
             generation: self.generation,
         })
     }
+    /// The publication fence on the shared cluster (deploy-gate.sql's
+    /// `apply_gate`), called by this controller through its psql child as
+    /// the machines role (wave 6.10.1; Node's `POST
+    /// /api/controller/apply-inputs` made the same call before). Only the
+    /// operation's id and the action reach SQL, both checked here first.
     pub(super) fn gate(&self, id: &str, action: &str) -> Result<(), ApiError> {
-        let body=serde_json::json!({"id":id,"action":action,"generation":self.generation.to_string(),"owner":if self.epoch.is_some() {"rust"} else {"legacy"}}).to_string();
-        let wire=format!("POST {INPUTS_PATH} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len());
-        if request(wire.as_bytes())? != br#"{"ok":true}"# {
+        let mut sql =
+            crate::controller::decisions::exec::mirror::Psql::from_env().ok_or_else(blocked)?;
+        self.gate_with(&mut sql, id, action)
+    }
+    pub(super) fn gate_with(
+        &self,
+        sql: &mut dyn crate::controller::decisions::exec::mirror::Sql,
+        id: &str,
+        action: &str,
+    ) -> Result<(), ApiError> {
+        sql.run(&self.gate_script(id, action)?)
+            .map(drop)
+            .map_err(|_| blocked())
+    }
+    /// The one script a gate call runs: read write (the role's sessions
+    /// default to read only), read committed, as the function requires, and
+    /// the two limits Node's client set on every session (host/db.ts:
+    /// statement 15 s, idle in a transaction 30 s).
+    pub(super) fn gate_script(&self, id: &str, action: &str) -> Result<String, ApiError> {
+        if id.len() != 16 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return Err(blocked());
         }
-        Ok(())
+        if !matches!(action, "claim" | "check" | "finish" | "release") {
+            return Err(blocked());
+        }
+        let owner = if self.epoch.is_some() {
+            "rust"
+        } else {
+            "legacy"
+        };
+        Ok(format!(
+            "BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE;
+SET LOCAL statement_timeout='15s';
+SET LOCAL idle_in_transaction_session_timeout='30s';
+SELECT deploy_history.apply_gate('{owner}',{}::bigint,'{action}','daeda1a500004000{id}'::uuid);
+COMMIT;",
+            self.generation
+        ))
     }
 }
 fn rows(f: Fence) -> Result<Vec<App>, ApiError> {
@@ -463,6 +500,52 @@ fn registration_payload(input: &apps::RegisterRequest, head: &str, sha256: &str)
 mod tests {
     use super::*;
     use serde_json::json;
+
+    struct Script(Vec<String>, bool);
+    impl crate::controller::decisions::exec::mirror::Sql for Script {
+        fn run(&mut self, script: &str) -> anyhow::Result<Vec<String>> {
+            self.0.push(script.to_owned());
+            anyhow::ensure!(self.1, "apply fenced");
+            Ok(vec![String::new()])
+        }
+    }
+
+    #[test]
+    fn the_gate_is_one_checked_call_on_the_cluster() {
+        let rust = Owner::parse(Some("rust"), Some("3"), Some("deploy-1"))
+            .unwrap()
+            .unwrap();
+        let legacy = Owner::parse(Some("7"), None, None).unwrap().unwrap();
+        let mut sql = Script(Vec::new(), true);
+        rust.gate_with(&mut sql, "0123456789abcdef", "claim")
+            .unwrap();
+        legacy
+            .gate_with(&mut sql, "0123456789abcdef", "release")
+            .unwrap();
+        assert_eq!(
+            sql.0[0],
+            "BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE;
+SET LOCAL statement_timeout='15s';
+SET LOCAL idle_in_transaction_session_timeout='30s';
+SELECT deploy_history.apply_gate('rust',3::bigint,'claim','daeda1a5000040000123456789abcdef'::uuid);
+COMMIT;"
+        );
+        assert!(sql.0[1].contains("apply_gate('legacy',7::bigint,'release',"));
+        // Nothing unchecked reaches SQL, and a refusal is the fence's.
+        for (id, action) in [
+            ("0123456789ABCDEF", "claim"),
+            ("0123456789abcde", "claim"),
+            ("0123456789abcdef'", "claim"),
+            ("0123456789abcdef", "drop"),
+        ] {
+            assert!(rust.gate_with(&mut sql, id, action).is_err());
+        }
+        assert_eq!(sql.0.len(), 2);
+        let mut fenced = Script(Vec::new(), false);
+        assert!(rust
+            .gate_with(&mut fenced, "0123456789abcdef", "check")
+            .is_err());
+    }
 
     #[test]
     fn unconfigured_is_distinct_from_paused_or_incomplete() {

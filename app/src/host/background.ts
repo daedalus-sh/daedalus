@@ -1,5 +1,6 @@
 import { reportEnvOnce } from './env'
 import { countCall } from './legacy-calls'
+import { enrollmentOwner } from './legacy-enrollment'
 
 // The process's own work, the part no request asks for: the environment's
 // startup report, the minute's expired pairing cleanup and the break-glass
@@ -18,11 +19,14 @@ import { countCall } from './legacy-calls'
 export const CONTROLLER_LINK_EVERY_MS = 60_000
 
 const SLOT = Symbol.for('daedalus.background')
-type Slot = { link: ReturnType<typeof setInterval> }
+type Slot = { link: ReturnType<typeof setInterval> | null }
 const holder = globalThis as unknown as Record<symbol, Slot | undefined>
 
 // Keep cleanup independent of page traffic. Concurrent Add and maintenance
 // share a sweep by store, and a failed attempt waits for the next minute.
+// Armed only while Node owns enrollment: under `rust` the controller sweeps
+// its own expired tickets, tokens and peers (agent/src/controller/enrollment/
+// cleanup.rs), and this sweep would find its store paused (wave 6.10.1).
 function sweepExpired(): void {
   countCall('job', 'pair-sweep')
   void Promise.all([import('./pair'), import('../lib/repo/pair'), import('./wg-easy')])
@@ -37,10 +41,9 @@ function sweepExpired(): void {
 export function start(): void {
   if (holder[SLOT] !== undefined) return
   reportEnvOnce()
-  const link = setInterval(() => {
-    sweepExpired()
-  }, CONTROLLER_LINK_EVERY_MS)
-  link.unref()
+  const link =
+    enrollmentOwner() === 'legacy' ? setInterval(sweepExpired, CONTROLLER_LINK_EVERY_MS) : null
+  link?.unref()
   holder[SLOT] = { link }
   countCall('job', 'setup-token')
   // Minted and printed only while site.json turns the login on and no admin exists.
@@ -52,5 +55,5 @@ export function stop(): void {
   const slot = holder[SLOT]
   if (slot === undefined) return
   delete holder[SLOT]
-  clearInterval(slot.link)
+  if (slot.link !== null) clearInterval(slot.link)
 }

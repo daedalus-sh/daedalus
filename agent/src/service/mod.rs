@@ -34,6 +34,8 @@ pub mod webhook;
 #[cfg(feature = "controller")]
 pub use web::daily::check_daily;
 #[cfg(feature = "controller")]
+pub(crate) use web::deploy::apply_inputs;
+#[cfg(feature = "controller")]
 pub(crate) use web::deploy::writes::registry_live::{
     discard_manifest, sealed_keys, site_lock as deploy_site_lock,
 };

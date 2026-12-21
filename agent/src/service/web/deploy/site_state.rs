@@ -10,6 +10,7 @@ use daedalus_deploy::ojson::OJson as J;
 mod box_settings;
 mod integrations;
 pub(in crate::service::web) use box_settings::relay_host;
+pub(super) use box_settings::{site as site_identity, snapshot as timed_snapshot};
 pub(in crate::service::web) use integrations::{
     integration_status, invalidate as invalidate_integrations,
 };
@@ -385,6 +386,101 @@ fn document(source: &J) -> Option<J> {
     ]))
 }
 
+/// `runningSite` (core/site/index.ts: `siteDocument(await readBoxSettings())`,
+/// core/site/file.ts): the document the running box is, from the same
+/// settings Settings shows. The Apply's base where no site.json is committed
+/// (apply_inputs.rs). What the document never reads off a running box (the
+/// sign-in, the override, the switches, the App) is its blank.
+pub(super) fn running_site() -> J {
+    running_site_of(&box_settings::answer(box_settings::read_inputs(J::Null)))
+}
+fn running_site_of(s: &J) -> J {
+    let at = |path: &[&str]| {
+        path.iter()
+            .try_fold(s, |o, k| o.get(k))
+            .cloned()
+            .unwrap_or(J::Null)
+    };
+    J::obj(vec![
+        ("schemaVersion", J::int(1)),
+        (
+            "identity",
+            J::obj(vec![
+                ("hostname", at(&["general", "hostname"])),
+                ("baseDomain", at(&["general", "baseDomain"])),
+                ("controlPlane", at(&["general", "controlPlane", "label"])),
+                (
+                    "controlPlanePrevious",
+                    at(&["general", "controlPlane", "previousLabel"]),
+                ),
+                ("timezone", at(&["general", "timezone"])),
+                ("owner", at(&["general", "owner"])),
+                (
+                    "operator",
+                    J::obj(vec![
+                        ("user", at(&["general", "operator", "user"])),
+                        ("group", at(&["general", "operator", "group"])),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "network",
+            J::obj(vec![
+                ("lanIp", at(&["network", "lanIp"])),
+                ("interface", at(&["network", "interface"])),
+                ("gateway", at(&["network", "gateway"])),
+                ("wanHost", at(&["network", "wanHost"])),
+                ("ddns", at(&["network", "ddns"])),
+                ("dhcp", at(&["network", "dhcp"])),
+                ("dnsUpstreams", at(&["network", "dns", "upstreams"])),
+                ("dailyResetAt", J::str("")),
+            ]),
+        ),
+        ("mail", at(&["integrations", "mail"])),
+        (
+            "cloudflare",
+            J::obj(vec![
+                (
+                    "accountId",
+                    at(&["integrations", "cloudflare", "accountId"]),
+                ),
+                ("zoneId", at(&["integrations", "cloudflare", "zoneId"])),
+                ("tunnelId", at(&["integrations", "cloudflare", "tunnelId"])),
+            ]),
+        ),
+        (
+            "oidc",
+            J::obj(vec![
+                ("issuer", J::str("")),
+                ("clientId", J::str("")),
+                ("name", J::str("")),
+            ]),
+        ),
+        (
+            "developer",
+            J::obj(vec![("engineOverride", J::Bool(false))]),
+        ),
+        ("commits", J::obj(vec![("author", J::str("box"))])),
+        (
+            "modules",
+            J::obj(vec![
+                ("enabled", empty()),
+                ("web", empty()),
+                ("players", empty()),
+                ("hiddenProjects", empty()),
+            ]),
+        ),
+        (
+            "github",
+            J::obj(vec![
+                ("app", J::Null),
+                ("trustedAccounts", J::Array(vec![])),
+            ]),
+        ),
+    ])
+}
+
 /// `settings.box_settings` (`fetchBoxSettings`): site_state/box_settings.rs.
 pub(in crate::service::web) async fn box_settings() -> String {
     let status = super::reads::apply_status().await;
@@ -477,5 +573,35 @@ mod tests {
         set["modules"]["enabled"] = json!({"gatus": false});
         set["github"]["trustedAccounts"] = json!([{"login": "bob", "id": 2}]);
         assert_eq!(document(&ordered(&set)).unwrap().compact(), node);
+    }
+    #[test]
+    fn the_running_document_is_read_off_the_box_settings() {
+        let settings = ordered(&json!({
+            "general": {"hostname": "box", "baseDomain": "example.test", "timezone": "UTC", "owner": "user",
+                "controlPlane": {"label": "cp", "previousLabel": null},
+                "operator": {"user": "user", "group": "users"}},
+            "network": {"lanIp": "192.0.2.1", "interface": "eth0", "gateway": "192.0.2.254", "wanHost": "wan.example.test",
+                "ddns": {"host": "wan", "interval": "5m"},
+                "dhcp": {"active": false, "router": "", "start": "", "end": "", "leaseTime": ""},
+                "dns": {"upstreams": ["8.8.8.8"]}},
+            "integrations": {"mail": {"sender": "s@example.test", "alertTo": "a@example.test"},
+                "cloudflare": {"accountId": "acc", "zoneId": "zone", "tunnelId": "tun", "token": "never"}},
+        }));
+        let doc = running_site_of(&settings);
+        let v = doc.value();
+        assert_eq!(v["identity"]["controlPlane"], "cp");
+        assert!(v["identity"]["controlPlanePrevious"].is_null());
+        assert_eq!(v["network"]["dnsUpstreams"], json!(["8.8.8.8"]));
+        assert_eq!(v["network"]["dailyResetAt"], "");
+        assert_eq!(
+            v["cloudflare"],
+            json!({"accountId": "acc", "zoneId": "zone", "tunnelId": "tun"})
+        );
+        assert_eq!(v["commits"], json!({"author": "box"}));
+        assert!(v["github"]["app"].is_null());
+        // site.get displays it as it displays any running document.
+        let shown = document(&doc).unwrap().value();
+        assert_eq!(shown["identity"]["hostname"], "box");
+        assert_eq!(shown["mail"]["sender"], "s@example.test");
     }
 }

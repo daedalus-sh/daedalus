@@ -58,14 +58,6 @@ describe('the gateway sync, at the controller', () => {
     expect(failed.created).toEqual([])
   })
 
-  it('a request goes to the controller at once', async () => {
-    const { requestGatewaySync } = await import('./gateway-sync')
-    requestGatewaySync()
-    await vi.waitFor(() =>
-      expect(asked).toEqual([['gateway.sync', { mode: 'request' }, undefined]]),
-    )
-  })
-
   it('the last summary is the controller’s; one it cannot give reads as none', async () => {
     const { readLastGatewaySync } = await import('./gateway-sync')
     expect(await readLastGatewaySync(ctx)).toEqual(summary)

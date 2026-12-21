@@ -559,7 +559,7 @@ async function engineFacts(): Promise<SiteStamp['engine']> {
 /**
  * What the stamp says beside who wrote it and when: the engine, the
  * configuration's HEAD before the write, the NixOS version. The controller's
- * Apply (wave 6.5.4) stamps with these too (host/apply-inputs.ts).
+ * Apply (wave 6.5.4) stamps with these too (agent service web/deploy/apply_inputs.rs).
  */
 export async function siteStampFacts() {
   const [engine, repo, identity] = await Promise.all([engineFacts(), repoFacts(), siteIdentity()])

@@ -22,14 +22,12 @@ export function openControllerRequest(path: string, method: string) {
     onControllerSocket() &&
     ((method === 'GET' &&
       (path === '/api/controller/bootstrap' ||
-        // The controller's one carry of its preferences (6.5.6).
-        path === '/api/controller/preferences' ||
-        // The controller's own read for its Apply (host/apply-inputs.ts).
-        path === '/api/controller/apply-inputs')) ||
+        // The controller's one carry of its preferences (6.5.6). Its Apply
+        // reads its inputs and calls its fence itself since 6.10.1.
+        path === '/api/controller/preferences')) ||
       (method === 'POST' &&
-        (path === '/api/controller/apply-inputs' ||
-          (path.startsWith('/api/controller/') &&
-            publicOperation(path.slice('/api/controller/'.length))))))
+        path.startsWith('/api/controller/') &&
+        publicOperation(path.slice('/api/controller/'.length))))
   )
 }
 

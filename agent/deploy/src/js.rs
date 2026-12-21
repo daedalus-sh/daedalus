@@ -27,8 +27,18 @@ pub fn number(n: f64) -> String {
         return "0".into();
     }
     let a = n.abs();
-    if n.fract() == 0.0 && a < 1e21 {
+    if n.fract() == 0.0 && a < 9_007_199_254_740_992.0 {
         return format!("{n:.0}");
+    }
+    if n.fract() == 0.0 && a < 1e21 {
+        // Past 2^53 JavaScript writes the shortest digits that read back as
+        // the same double, then zeros: 2^64 is 18446744073709552000.
+        let s = format!("{a:e}");
+        let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+        let digits: String = m.chars().filter(char::is_ascii_digit).collect();
+        let width = e.parse::<usize>().unwrap_or(0) + 1;
+        let sign = if n < 0.0 { "-" } else { "" };
+        return format!("{sign}{digits:0<width$}");
     }
     if (1e-6..1e21).contains(&a) {
         return format!("{n}");
@@ -122,6 +132,13 @@ mod tests {
         assert_eq!(number(-0.0), "0");
         assert_eq!(number(1.5), "1.5");
         assert_eq!(number(1e21), "1e+21");
+        // Past 2^53, the shortest digits and zeros, as JavaScript writes them.
+        assert_eq!(number(18_446_744_073_709_551_616.0), "18446744073709552000");
+        assert_eq!(
+            number(-123_456_789_012_345_680_000.0),
+            "-123456789012345680000"
+        );
+        assert_eq!(number(9_007_199_254_740_991.0), "9007199254740991");
         assert_eq!(number(1.5e-7), "1.5e-7");
     }
 

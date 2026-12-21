@@ -2,18 +2,19 @@
 //! planned, approved and started by the controller, behind
 //! `fleet.daedalus.applyOwner = "rust"` (the `apply.runner` capability).
 //!
-//! What the app still owns is read from it, once per call, through one
-//! declared read on its socket (`GET /api/controller/apply-inputs`, the
-//! app's host/apply-inputs.ts): the registry's rows and apps.json as it
-//! renders them (the registry's authority stays the app's until 6.8, and the
-//! bytes must be the ones controller-core renders from those rows, or nothing
-//! is planned), the manifest, the moved secrets, the machines' rows, the
-//! nodes export, the status file, the stamp's facts and the running
-//! document (the commit switch is this controller's own preference,
-//! `site_edit::commit_switch`). Bounded, from this agent's own uid only, and
-//! decoded strictly. Everything else is read here: site.json, nodes.json and
-//! the checkout's HEAD (the base the host rechecks under the rebuild lock),
-//! and the draft from the store, which must own it.
+//! What the app once handed over on its socket (`GET
+//! /api/controller/apply-inputs`, until wave 6.10.1) is read by this
+//! controller, once per call (service web/deploy/apply_inputs.rs): the
+//! manifest, the moved secrets, the machines' rows, the nodes export, the
+//! status file, the stamp's facts and the running document, decoded as
+//! strictly as the app's answer was. The registry's rows and apps.json are
+//! the ledger's (apply/publication.rs), whose PostgreSQL fence this
+//! controller calls itself; the commit switch is this controller's own
+//! preference (`site_edit::commit_switch`). The app's socket keeps no call
+//! of the Apply's: only the one-time carry of its preferences. Everything
+//! else is read here: site.json, nodes.json and the checkout's HEAD (the
+//! base the host rechecks under the rebuild lock), and the draft from the
+//! store, which must own it.
 //!
 //! An Apply is one operation (store `apply_ops`): its intent is written,
 //! with the approval's digest, before the helper is asked; the helper's run
@@ -50,8 +51,8 @@ pub const APPLY_VERB: &str = "apply";
 /// (host/apply-reconcile.sh).
 pub const RECONCILE_VERB: &str = "apply-reconcile";
 
-/// The app's read, and how much of it is taken.
-const INPUTS_PATH: &str = "/api/controller/apply-inputs";
+/// How much of an answer is taken from the app's socket (the one-time carry,
+/// apply/carry.rs) or a file.
 const INPUTS_MAX: usize = 4 << 20;
 const INPUTS_WAIT: Duration = Duration::from_secs(20);
 
@@ -133,16 +134,13 @@ fn request(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
     let body = body(&raw).ok_or_else(|| unavailable("the app did not answer its inputs"))?;
     Ok(body.to_vec())
 }
+/// The inputs, read by this controller (service web/deploy/apply_inputs.rs,
+/// wave 6.10.1) where it once asked the app: the same answer, decoded as
+/// strictly.
 fn fetch() -> Result<Fetched, ApiError> {
-    let data = request(
-        format!(
-            "GET {INPUTS_PATH} HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n"
-        )
-        .as_bytes(),
-    )?;
-    let body = data.as_slice();
-    let mut fetched: Fetched =
-        serde_json::from_slice(body).map_err(|_| unavailable("the app's inputs do not decode"))?;
+    let value = crate::service::apply_inputs().map_err(unavailable)?;
+    let mut fetched: Fetched = serde_json::from_value(value)
+        .map_err(|_| unavailable("the Apply's inputs do not decode"))?;
     publication::project(&mut fetched)?;
     Ok(fetched)
 }

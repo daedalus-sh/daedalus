@@ -41,13 +41,17 @@ fn nullable(v: Option<String>) -> J {
 }
 
 /// `SourceMeta`: where a snapshot was read from, and how it went.
-pub(super) struct Meta {
+pub(in crate::service::web::deploy) struct Meta {
     available: bool,
     stale: bool,
     generated_at: Option<String>,
     error: Option<String>,
 }
 impl Meta {
+    /// `fresh`: read, and not older than the reader allows (core/site/index.ts).
+    pub(in crate::service::web::deploy) fn fresh(&self) -> bool {
+        self.available && !self.stale
+    }
     fn j(&self) -> J {
         J::obj(vec![
             ("available", J::Bool(self.available)),
@@ -69,7 +73,7 @@ impl Meta {
 /// `readSnapshot`: the payload decoded by `decode`, or None (the fallback),
 /// with the snapshot's meta. A decode failure's words are this decoder's,
 /// not the app's (`DecodeError`'s path): they only appear on a broken export.
-fn snapshot(
+pub(in crate::service::web::deploy) fn snapshot(
     path: Option<&Path>,
     accept: &[f64],
     max_age_ms: Option<i64>,
@@ -145,7 +149,7 @@ fn snapshot(
 }
 
 /// `siteIdentity`'s decoder, the fields Settings shows, in the app's order.
-fn site(v: &J) -> Option<J> {
+pub(in crate::service::web::deploy) fn site(v: &J) -> Option<J> {
     crate::service::web::feeds::decode_site(Some(&v.value()))?;
     const NIXOS: Shape = &[
         ("version", F::S),

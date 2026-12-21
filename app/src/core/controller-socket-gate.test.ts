@@ -16,14 +16,14 @@ import { gate } from './request-gate'
 // live with the gate answering these 403: the controller sends no proxy
 // proof, and the gate consulted `openControllerRequest` only after the proof.
 
-// agent/src/controller/api/apply.rs `fetch`.
-const APPLY_INPUTS =
-  'GET /api/controller/apply-inputs HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n'
+// agent/src/controller/api/apply/carry.rs `ask`: the one GET left (6.10.1).
+const PREFERENCES =
+  'GET /api/controller/preferences HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n'
 // A POST to one of the controller's paths.
 const post = (path: string, body: string) =>
   `POST /api/controller/${path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
 
-const INPUTS = { version: 1, apps: [] }
+const ANSWER = { theme: null }
 
 // What core/dispatch.ts reads beyond the request: the session (a signed-in
 // admin) and the operation table (one read, one admin write).
@@ -56,7 +56,7 @@ afterEach(async () => {
 /** A listener like server.mjs's: the gate, then what the route answers. */
 async function listen(
   onControllerSocket: boolean,
-  route: (request: Request) => Promise<Response> = async () => Response.json(INPUTS),
+  route: (request: Request) => Promise<Response> = async () => Response.json(ANSWER),
 ): Promise<string> {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const app = async (request: Request) => (await gate(request, async () => false)) ?? route(request)
@@ -100,17 +100,21 @@ function controllerBody(raw: string): string | undefined {
 }
 
 describe('the controller’s requests on its socket', () => {
-  it('reads the Apply’s inputs: a 200 the controller can take, unchunked', async () => {
+  it('reads the preferences carry: a 200 the controller can take, unchunked', async () => {
     const path = await listen(true)
-    const raw = await exchange(path, APPLY_INPUTS)
+    const raw = await exchange(path, PREFERENCES)
     expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.[01] 200 /)
-    expect(JSON.parse(controllerBody(raw) ?? 'null')).toEqual(INPUTS)
+    expect(JSON.parse(controllerBody(raw) ?? 'null')).toEqual(ANSWER)
   })
 
-  it('allows a publication fence POST only on the private socket', async () => {
+  it('no longer opens the Apply’s inputs or its fence, the controller’s own since 6.10.1', async () => {
     const path = await listen(true)
-    const raw = await exchange(path, post('apply-inputs', '{}'))
-    expect(raw.split('\r\n')[0]).toMatch(/ 200 /)
+    for (const raw of [
+      PREFERENCES.replace('/api/controller/preferences', '/api/controller/apply-inputs'),
+      post('apply-inputs', '{}'),
+    ]) {
+      expect((await exchange(path, raw)).split('\r\n')[0]).toMatch(/ 403 /)
+    }
   })
 
   it('no longer opens the machine-step path, gone with 6.3.6', async () => {
@@ -122,9 +126,9 @@ describe('the controller’s requests on its socket', () => {
   it('is refused anywhere else on the socket: another path, another method', async () => {
     const path = await listen(true)
     for (const raw of [
-      APPLY_INPUTS.replace('/api/controller/apply-inputs', '/settings'),
-      APPLY_INPUTS.replace('/api/controller/apply-inputs', '/api/controller/apply-input'),
-      APPLY_INPUTS.replace('GET ', 'DELETE '),
+      PREFERENCES.replace('/api/controller/preferences', '/settings'),
+      PREFERENCES.replace('/api/controller/preferences', '/api/controller/preference'),
+      PREFERENCES.replace('GET ', 'DELETE '),
     ]) {
       expect((await exchange(path, raw)).split('\r\n')[0]).toMatch(/ 403 /)
     }
@@ -132,7 +136,7 @@ describe('the controller’s requests on its socket', () => {
 
   it('is refused off the socket: the same bytes from a shared bridge', async () => {
     const path = await listen(false)
-    expect((await exchange(path, APPLY_INPUTS)).split('\r\n')[0]).toMatch(/ 403 /)
+    expect((await exchange(path, PREFERENCES)).split('\r\n')[0]).toMatch(/ 403 /)
     expect((await exchange(path, post('apply-inputs', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
     expect((await exchange(path, post('machine-step', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
   })

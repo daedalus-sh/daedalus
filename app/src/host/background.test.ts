@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   calls: [] as string[],
   envFatal: false,
+  owner: 'legacy' as 'legacy' | 'rust' | 'paused',
 }))
 
 const note = (name: string) => () => {
@@ -23,6 +24,7 @@ vi.mock('./env', () => ({
     if (h.envFatal) throw new Error('DATABASE_URL is required')
   },
 }))
+vi.mock('./legacy-enrollment', () => ({ enrollmentOwner: () => h.owner }))
 vi.mock('../core/local-login', () => ({
   announceSetupTokenOnce: async () => {
     h.calls.push('announceSetupTokenOnce')
@@ -42,6 +44,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   h.calls = []
   h.envFatal = false
+  h.owner = 'legacy'
 })
 
 afterEach(async () => {
@@ -69,6 +72,15 @@ describe('the background work', () => {
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(CONTROLLER_LINK_EVERY_MS * 3)
     expect(count('sweepTickets')).toBe(3)
+  })
+
+  it('arms no pairing sweep while the controller owns enrollment (6.10.1)', async () => {
+    h.owner = 'rust'
+    const { CONTROLLER_LINK_EVERY_MS, start } = await import('./background')
+    start()
+    await vi.advanceTimersByTimeAsync(CONTROLLER_LINK_EVERY_MS * 3)
+    expect(count('sweepTickets')).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('stops everything once, and leaves no timer', async () => {
