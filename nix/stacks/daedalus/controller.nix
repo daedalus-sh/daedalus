@@ -186,6 +186,12 @@ let
       module = "pocket-id";
       container = "pocket-id";
     };
+    # Home › Sign-in: Pocket ID's clients, accounts, groups, settings and
+    # audit log (inputs/signin.rs).
+    "home.signin.idp" = {
+      module = "pocket-id";
+      container = "pocket-id";
+    };
   };
   # Where each service's key comes from: the dashboard's service keys, or
   # Pocket ID's own env (its STATIC_API_KEY stays in that stack's secret).
@@ -212,7 +218,7 @@ let
     input:
     readsServices input
     && (
-      if input == "network.outbound.exits" then
+      if builtins.elem input exitInputs then
         exitNames != [ ]
       else if input == "network.intercept.state" then
         interceptReader != null
@@ -245,7 +251,12 @@ let
     # daedalus_queries::services::EXITS
     assert lib.assertMsg (lib.length names <= 4) "the services reader reads at most four VPN exits";
     names;
-  readsExits = builtins.elem "network.outbound.exits" activeInputs && exitNames != [ ];
+  # The inputs that read the exits' control servers (daily/inputs/exits.rs).
+  exitInputs = [
+    "network.outbound.exits"
+    "media.downloaders.vpn"
+  ];
+  readsExits = lib.any (i: builtins.elem i activeInputs) exitInputs && exitNames != [ ];
   exitLinks = map (
     e: "${e}-control:ip=${config.fleet.allocations.peer "${e}-control" "controllerReader"}"
   ) exitNames;
@@ -798,6 +809,8 @@ in
       # reader with each one's key (daily/inputs/services.rs), and the
       # proxy's routing table with Pocket ID's clients (inputs/routes.rs).
       "network.proxy.routes" = "PROXY_ROUTES";
+      # Home › Sign-in from Pocket ID's admin lists (inputs/signin.rs).
+      "home.signin.idp" = "SIGNIN_IDP";
       # Grafana's mail contact points (inputs/services.rs).
       "communications.relay.grafana" = "RELAY_GRAFANA";
       # The intercept addon's state (inputs/intercept.rs).

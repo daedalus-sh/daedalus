@@ -1,21 +1,17 @@
-// Media › Downloaders, Shelfmark's slice: the books it is fetching, read
-// through its module's declared call (../calls.nix) over the reader's link
-// into the VPN exit. Here rather than beside the shelf it fills: it is one
-// of the downloaders.
+// Media › Downloaders, Shelfmark's slice: the books it is fetching. Its jobs
+// and counts are the controller's (`media.downloaders.shelfmark`: the modules
+// reader, through the module's declared call in ../calls.nix over the
+// reader's link into the VPN exit): it fills them over what an unanswered
+// read leaves. 6.1.6 removed the page's read. Here rather than beside the
+// shelf it fills: it is one of the downloaders.
 
 import type { ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
 
 export const input = 'media.downloaders.shelfmark'
 
-/** Keyed by state, then by job id; only the title and progress come back. */
-type Status = Record<string, Record<string, { title?: string; progress?: number }>>
-
-export async function load(call: ModuleCall, meta: PageMeta) {
-  const [status, running] = await Promise.all([
-    call('status') as Promise<Status | null>,
-    // Pinned by digest to a moving `:latest`, so only the image's label knows.
-    meta.imageVersion('shelfmark'),
-  ])
+export async function load(_call: ModuleCall, meta: PageMeta) {
+  // Pinned by digest to a moving `:latest`, so only the image's label knows.
+  const running = await meta.imageVersion('shelfmark')
 
   // The controller's feed reader fills the gap (`media.downloaders.feeds`,
   // binding `shelfmark`, whose `notesWhenUnknown` shows what shipped the day
@@ -26,32 +22,18 @@ export async function load(call: ModuleCall, meta: PageMeta) {
     note: 'the release feed did not answer',
   }
 
-  const bucket = (state: string) => Object.values(status?.[state] ?? {})
-
   return {
     available: { shelfmark: true },
     shelfmark: {
       running,
       gap,
-      jobs: ['downloading', 'resolving', 'locating', 'queued', 'error']
-        .flatMap((state) =>
-          bucket(state).map((j) => ({
-            title: j.title ?? 'untitled',
-            state,
-            pct: typeof j.progress === 'number' ? j.progress : null,
-          })),
-        )
-        .slice(0, 12),
-      counts:
-        status === null
-          ? null
-          : {
-              downloading: bucket('downloading').length,
-              queued:
-                bucket('queued').length + bucket('resolving').length + bucket('locating').length,
-              done: bucket('complete').length,
-              errors: bucket('error').length,
-            },
+      jobs: [] as { title: string; state: string; pct: number | null }[],
+      counts: null as {
+        downloading: number
+        queued: number
+        done: number
+        errors: number
+      } | null,
     },
   }
 }

@@ -1,12 +1,9 @@
-import { controllerInput } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
 // The Home module's data half: the household's own things, a tab per service,
 // each answering what version is running, whether that is current, and what
 // the service itself says is wrong. The tab order and the rule on it are
 // ../manifest.ts's; Sign-in's loader is ./signin.ts.
 
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
-import { getJson } from '../../../lib/http'
 import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
 import { manifest } from '../manifest'
 import { type IdpData, loadIdp } from './signin'
@@ -38,21 +35,11 @@ type ToolsData = {
   status: string | null
 }
 
-async function loadTools(ctx: Ctx): Promise<ToolsData> {
-  // While the controller fills `home.tools.stirling` (the modules reader),
-  // Stirling-PDF is not read here: what a failed read gives, which the
-  // controller's fill replaces, gap included.
-  const owned = controllerInput('home.tools.stirling')
-  const body = owned
-    ? null
-    : await getJson<{ version?: string; status?: string }>(
-        `${ctx.hosts.base('stirling-pdf')}/api/v1/info/status`,
-      )
-  const version = body?.version ?? null
-  return {
-    version,
-    // The release gap is the controller's (`home.tools.stirling`): empty here.
-    gap: EMPTY_GAP,
-    status: body?.status ?? null,
-  }
+/**
+ * Stirling-PDF's status and release gap are the controller's
+ * (`home.tools.stirling`, the modules reader): it fills each field this leaves
+ * at its failed-read value. 6.1.6 removed the app's read.
+ */
+async function loadTools(): Promise<ToolsData> {
+  return { version: null, gap: EMPTY_GAP, status: null }
 }

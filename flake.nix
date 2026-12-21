@@ -313,6 +313,8 @@
                       "phone.logs.search" = "rust";
                       "phone.machine.command" = "both";
                       "settings.timezones" = "rust";
+                      # Its app handler is gone (6.1.6): no rollback to it.
+                      "t3code.t3_restart_confirm" = "both";
                       "viewer.loki" = "both";
                     };
                   }
@@ -387,6 +389,7 @@
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
+              "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation (6.1.6): rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
               "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
             ];
@@ -415,7 +418,11 @@
               ''{"managedBy":"daedalus","version":1,"operations":{}}''
               (''{"version":1,"managedBy":"daedalus","operations":{}}'' + "\n")
             ];
-          assert !(unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics);
+          # The proxy's own reads are the controller's alone (6.1.6,
+          # rust-inputs.json): the metrics reader joins for Traefik's API
+          # without monitoring, and the Prometheus and Loki inputs stay disabled.
+          assert unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics;
+          assert builtins.elem "DAEDALUS_TRAEFIK_SOCKET=/run/daedalus-metrics-ipc/metrics.sock" env;
           assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [
             "DAILY"
             "VIEWER"

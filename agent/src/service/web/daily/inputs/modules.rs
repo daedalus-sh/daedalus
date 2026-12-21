@@ -1283,8 +1283,10 @@ mod tests {
     }
 
     /// AI › Gateway's and AI › Providers' reads against Node's loaders
-    /// (`fixtures/routing.json`, written by the app's
-    /// `modules/ai/data/routing-parity.test.ts`): the tab as the app leaves
+    /// (`fixtures/routing.json`, frozen: its recorder, the app's
+    /// `modules/ai/data/routing-parity.test.ts`, went with Node's reads in
+    /// 6.1.6, `git show f5ec0709:app/src/modules/ai/data/routing-parity.test.ts`):
+    /// the tab as the app leaves
     /// it, filled through the reader's own projection of the same replies,
     /// is the tab as Node reads it, whole.
     #[test]

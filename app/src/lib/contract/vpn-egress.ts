@@ -45,22 +45,9 @@ export function vpnEgress(raw: unknown, path: string) {
   return { ...rest, control }
 }
 
-export function controlOrigin(
-  { control }: ReturnType<typeof vpnEgress>,
-  hostOrigin: string,
-): string {
-  return control.via === 'bridge'
-    ? `http://${control.host}:8000`
-    : `${hostOrigin}:${String(control.port)}`
-}
-
 /** A missing or ambiguous tenant has no usable control or metrics source. */
-export function tenantTunnel(
-  exits: ReturnType<typeof vpnEgress>[],
-  tenant: string,
-  hostOrigin: string,
-) {
-  return tunnelOf(exits, [tenant], hostOrigin)
+export function tenantTunnel(exits: ReturnType<typeof vpnEgress>[], tenant: string) {
+  return tunnelOf(exits, [tenant])
 }
 
 /**
@@ -68,17 +55,17 @@ export function tenantTunnel(
  * containers of the modules on it rather than from a container it names. None,
  * or two exits between them, has no usable control or metrics source.
  */
-export function tunnelOf(
-  exits: ReturnType<typeof vpnEgress>[],
-  containers: readonly string[],
-  hostOrigin: string,
-) {
+export function tunnelOf(exits: ReturnType<typeof vpnEgress>[], containers: readonly string[]) {
   const matches = exits.filter((exit) => exit.tenants.some((t) => containers.includes(t)))
   const owner = matches[0]
   if (!owner || matches.length !== 1) return null
   return {
     job: owner.job,
-    origin: controlOrigin(owner, hostOrigin),
+    // The exit the controller's services reader asks for its address and
+    // forwarded port (`media.downloaders.vpn`); the app dials no control
+    // server since 6.1.6.
+    container: owner.container,
+    portForwarding: owner.portForwarding,
     status: `gluetun_vpn_status{job=${JSON.stringify(owner.job)}}`,
   }
 }

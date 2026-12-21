@@ -167,7 +167,7 @@ export type DnsData = {
 
 export async function loadDns(ctx: Ctx): Promise<DnsData> {
   const [resolver, { zone, lanNames, served, box }, admin] = await Promise.all([
-    loadResolver(ctx, ctx.hosts.base('pihole')),
+    loadResolver(ctx),
     loadZone(ctx),
     piholeAdmin(),
   ])

@@ -1,4 +1,4 @@
-import { controllerFills, controllerInput } from '../../../core/bridge'
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { imagePins } from '../../../host/contract/domains/images'
 import { type MonitoredJob, monitoredJobsList } from '../../../host/contract/domains/jobs'
@@ -13,8 +13,7 @@ import {
   imageVersion,
   type RunningVersion,
 } from '../../../lib/dashboard/images'
-import { getJson } from '../../../lib/http'
-import { type LitellmData, loadLitellm } from './litellm'
+import type { LitellmData } from './litellm'
 
 // The Hermes Agent tab: one agent container, read from every side the box
 // already measures. Nothing here talks to the agent itself — it has no
@@ -37,15 +36,6 @@ type KeyPolicy = {
   maxBudget: number | null
   /** Seconds since the gateway last saw the key used. */
   lastActiveAgo: number | null
-}
-
-type GatewayKey = {
-  models?: string[]
-  rpm_limit?: number | null
-  tpm_limit?: number | null
-  max_budget?: number | null
-  last_active?: string | null
-  object_permission?: { mcp_servers?: string[] } | null
 }
 
 export type HermesAgentData = {
@@ -87,17 +77,14 @@ export type HermesAgentData = {
 export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
   // Liveness, the probe, resources and the caller's traffic are the
   // controller's to fill (`ai.hermes-agent.metrics`).
-  const links = new Map<string, string[]>()
-  // While the controller owns the gateway card (`ai.hermes-agent.gateway`),
-  // neither the ledger nor the key is read here: what a refused read gives,
-  // which its fill replaces.
-  const owned = controllerInput('ai.hermes-agent.gateway')
-  const [running, freshness, pins, litellm, key, sso, registry, facts, web] = await Promise.all([
+  // The gateway card (the agent's ledger row and its key's policy) is the
+  // controller's too (`ai.hermes-agent.gateway`, the modules reader with the
+  // gateway's key): it fills what an unanswered read leaves. 6.1.6 removed
+  // the app's reads.
+  const [running, freshness, pins, sso, registry, facts, web] = await Promise.all([
     imageVersion(ID),
     imageFreshness(ID),
     imagePins(),
-    ctx.gateway === null || owned ? Promise.resolve(null) : loadLitellm(ctx, links),
-    owned ? Promise.resolve(null) : keyPolicy(ctx),
     declaredSsoClients(),
     monitoredJobsList(),
     hostFacts(),
@@ -118,11 +105,10 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     ]),
   )
 
-  const caller = litellm?.callers.find((c) => c.name === ID) ?? null
   return {
     ...controllerFills({
       metricsState: 'pending',
-      callerKeys: caller ? (links.get(ID) ?? []) : [],
+      callerKeys: [],
     }),
     url: web,
     version: running.version,
@@ -137,10 +123,10 @@ export async function loadHermesAgent(ctx: Ctx): Promise<HermesAgentData> {
     healthy: null,
     resources: NO_RESOURCES,
     gateway: {
-      configured: owned ? ctx.gateway !== null : litellm?.configured === true,
-      days: litellm?.window.days ?? 0,
-      caller,
-      key,
+      configured: ctx.gateway !== null,
+      days: 0,
+      caller: null,
+      key: null,
     },
     sso: sso.clients.find((c) => c.id === ID) ?? null,
     jobs: mine.map((j) => {
@@ -163,33 +149,4 @@ async function publishedUrl(ctx: Ctx): Promise<string | null> {
   const { publishingFacts } = await import('../../../host/contract/domains/publishing')
   const app = (await publishingFacts()).webApps[ID]
   return app === undefined ? null : ctx.hosts.base(ID)
-}
-
-/**
- * The key's policy, from the gateway's own key table.
- *
- * Filtered by alias on the server (`key_alias`), so this reads one row and the
- * token never leaves the gateway's answer: only the fields above are kept.
- * Null when the gateway is unbound, refuses, or holds no key of that alias.
- */
-async function keyPolicy(ctx: Ctx): Promise<KeyPolicy | null> {
-  const gateway = ctx.gateway
-  if (gateway === null) return null
-  const body = await getJson<{ keys?: GatewayKey[] }>(
-    `${gateway.baseUrl}/key/list?return_full_object=true&size=1&key_alias=${encodeURIComponent(ID)}`,
-    { headers: { Authorization: `Bearer ${gateway.apiKey}` } },
-  )
-  const k = body?.keys?.[0]
-  if (k === undefined) return null
-  return {
-    models: k.models ?? [],
-    mcpServers: k.object_permission?.mcp_servers ?? [],
-    rpmLimit: k.rpm_limit ?? null,
-    tpmLimit: k.tpm_limit ?? null,
-    maxBudget: k.max_budget ?? null,
-    lastActiveAgo:
-      k.last_active == null || Number.isNaN(Date.parse(k.last_active))
-        ? null
-        : (Date.now() - Date.parse(k.last_active)) / 1000,
-  }
 }

@@ -81,9 +81,6 @@ in
   };
   config = lib.mkIf config.fleet.modules.immich.enable {
     fleet.daedalus.metricInputs."home.photos.storage" = "PHOTOS_STORAGE";
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.immich.serviceKeys = [ "IMMICH_API_KEY" ];
 
     # Its next tag is a PostgreSQL major or a vchord move, per the comment on
     # `immichPostgresImage`: a dump/restore or a reindex, never a pin edit.

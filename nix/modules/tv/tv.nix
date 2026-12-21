@@ -83,18 +83,9 @@ in
 
   config = lib.mkIf config.fleet.modules.tv.enable {
     fleet.daedalus.metricInputs."media.jellyfin.storage" = "TV_STORAGE";
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
+    # The indexer comparison reader's Prowlarr key, rendered from the host's
+    # service-keys file (daedalus's dashboard-keys.nix, `daedalus-indexer-key`).
     fleet.daedalus.indexerComparison = config.fleet.modules.downloads.enable;
-    fleet.dashboard.tv.serviceKeys = [
-      "JELLYFIN_API_KEY"
-      "SONARR_API_KEY"
-      "RADARR_API_KEY"
-      "BAZARR_API_KEY"
-      "PROWLARR_API_KEY"
-      "QBT_USER"
-      "QBT_PASS"
-    ];
 
     # Publish tv's tenants on the shared gluetun (stacks/downloads owns the
     # netns + assembles the sorted port union). Every app's own

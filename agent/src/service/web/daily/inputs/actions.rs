@@ -47,7 +47,8 @@ pub(super) const RUNS: &[&str] = &[
     "/publicRepos",
 ];
 
-/// `assembleRuns(collect(), now)`, every field but `budget`.
+/// The Runs tab over the App's collection, every field but `budget`
+/// (`tabs::runs`).
 pub(super) async fn runs(data: &mut Value, _socket: &Path) -> Result<()> {
     let c = collection().await?;
     let tab = tabs::runs(&c.repos, now_ms());
@@ -67,7 +68,7 @@ pub(super) const MINUTES: &[&str] = &[
     "/multipliers",
 ];
 
-/// `assembleMinutes(collect(), now)`.
+/// The Minutes tab over the App's collection (`tabs::minutes`).
 pub(super) async fn minutes(data: &mut Value, _socket: &Path) -> Result<()> {
     let c = collection().await?;
     let tab = tabs::minutes(&c.repos, now_ms()).context("no minutes")?;

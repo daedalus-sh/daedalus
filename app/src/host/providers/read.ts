@@ -220,8 +220,8 @@ export function nodeReading(
 }
 
 /**
- * This box's subgen, from its own `/status`: one model, no catalog. `asked` false (the
- * controller reads `/status` for AI › Providers, `ai.providers.routing`): what an
+ * This box's subgen, from its own `/status`: one model, no catalog. `asked` false (AI ›
+ * Providers, whose answer the controller reads, `ai.providers.routing`): what an
  * unanswered read gives, without the read.
  */
 export async function readSubgen(

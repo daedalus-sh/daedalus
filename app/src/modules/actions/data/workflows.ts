@@ -1,6 +1,4 @@
-import { controllerInput } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { collect, type RepoActions } from './collect'
+import type { RepoActions } from './collect'
 import type { Access, RepoKind } from './github'
 import { cronWords, percentile, type RunnerOs, runSeconds, runsOnOf } from './parse'
 
@@ -140,9 +138,10 @@ export function assembleWorkflows(repos: RepoActions[]): WorkflowsData {
   }
 }
 
-export async function loadWorkflows(ctx: Ctx): Promise<WorkflowsData> {
-  // The controller reads the tab (`actions.workflows.github`), its files from
-  // the host: leave the tab as an empty collection gives it.
-  const own = controllerInput('actions.workflows.github')
-  return assembleWorkflows(own ? [] : await collect(ctx))
+export async function loadWorkflows(): Promise<WorkflowsData> {
+  // The tab is the controller's (`actions.workflows.github`, the App's reads
+  // in Rust, the files from the host): it fills it over what an empty
+  // collection gives. 6.1.6 removed the app's reads; Runners still assembles
+  // its own collection with `assembleWorkflows`.
+  return assembleWorkflows([])
 }

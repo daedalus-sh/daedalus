@@ -1,9 +1,7 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { hostFacts, type JobRun } from '../../../lib/dashboard/host-facts'
 import type { RunningVersion } from '../../../lib/dashboard/images'
-import { getJson } from '../../../lib/http'
 import { UNREAD } from './gap'
 
 // The Jobs tab: healthchecks' roster joined to the monitoredJobs registry and
@@ -75,25 +73,18 @@ type HcCheck = {
 /** One entry of the monitoredJobs registry (`host/contract/domains/jobs.ts`). */
 type RegisteredJob = { unit: string; email: boolean; slug: string | null }
 
-export async function loadJobs(ctx: Ctx): Promise<JobsData> {
+export async function loadJobs(_ctx: Ctx): Promise<JobsData> {
   const { monitoredJobsList } = await import('../../../host/contract/domains/jobs')
   // healthchecks' pin and its release gap are the controller's
   // (`monitoring.jobs.version`, ./gap.ts).
   const running = UNREAD
   const gap = EMPTY_GAP
 
-  const [body, registry, facts] = await Promise.all([
-    // While the controller fills `monitoring.jobs.checks` (its services
-    // reader, with healthchecks' key), the roster is not read here: what a
-    // failed read gives, which the controller's fill replaces.
-    controllerInput('monitoring.jobs.checks')
-      ? Promise.resolve(null)
-      : getJson<{ checks?: HcCheck[] }>(`${ctx.hosts.base('healthchecks')}/api/v1/checks/`, {
-          headers: { 'X-Api-Key': ctx.secret('HEALTHCHECKS_API_KEY') },
-        }),
-    monitoredJobsList(),
-    hostFacts(),
-  ])
+  // The roster is the controller's (`monitoring.jobs.checks`, its services
+  // reader, with healthchecks' key): 6.1.6 removed the app's read and the key,
+  // so `body` is what a failed read gives, which the controller's fill replaces.
+  const body = null as { checks?: HcCheck[] } | null
+  const [registry, facts] = await Promise.all([monitoredJobsList(), hostFacts()])
 
   const now = Date.now()
   const checks = body?.checks

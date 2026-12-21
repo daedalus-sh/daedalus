@@ -1,15 +1,13 @@
-import { hash as fingerprint } from 'node:crypto'
-import type { Ctx, Gateway } from '../../../core/ctx'
+import { controllerFills } from '../../../core/bridge'
+import type { Ctx } from '../../../core/ctx'
 import {
   type CommitGap,
   EMPTY_COMMITS,
   EMPTY_GAP,
   type VersionGap,
-  versionGap,
 } from '../../../lib/dashboard/github'
 import { type ImageFreshness, imageFreshness } from '../../../lib/dashboard/images'
 import { localDay } from '../../../lib/format'
-import { getJson } from '../../../lib/http'
 import { DAYS } from './shared'
 
 /** Requests, failures and tokens over some period. The gateway's one shape. */
@@ -115,198 +113,50 @@ export type Neighbour = {
 
 // ── LiteLLM ────────────────────────────────────────────────────────────────
 
-type DayMetrics = {
-  api_requests?: number
-  total_tokens?: number
-  failed_requests?: number
-  spend?: number
-}
-type Bucket = {
-  metrics?: DayMetrics
-  metadata?: { key_alias?: string | null }
-  /** Only on the model-group buckets: which keys reached this model. */
-  api_key_breakdown?: Record<string, Bucket>
-}
-type Breakdown = Record<string, Bucket> | undefined
-type Day = {
-  date?: string
-  metrics?: DayMetrics
-  breakdown?: {
-    model_groups?: Record<string, Bucket>
-    api_keys?: Record<string, Bucket>
-    endpoints?: Record<string, Bucket>
-    mcp_servers?: Record<string, Bucket>
-  }
-}
-type DailyActivity = { results?: Day[]; metadata?: { has_more?: boolean } }
-
 /**
- * How many ledger ROWS to ask for — not how many days.
- *
- * This is the endpoint's one real trap. `page_size` bounds the underlying
- * spend records, and there is one of those per day PER key PER model, so a day
- * with four callers costs a dozen rows. Passing `page_size = 14` for a
- * fortnight therefore returned the newest three days and reported their totals
- * as the fortnight's — a chart that silently showed a quarter of its window and
- * a "requests in 14d" figure that was out by 3x. Asking for a thousand costs
- * nothing (the response is aggregated per day before it is sent) and `partial`
- * below reports the case where even that was not enough, rather than truncating
- * quietly a second time.
+ * The tab as an unanswered gateway leaves it. The ledger, the key list and
+ * the version are the controller's (`ai.gateway.ledger` on this tab,
+ * `ai.hermes-agent.gateway` for Hermes Agent's card, both through the modules
+ * reader with the gateway's own key): it fills each field this leaves, the
+ * notes on the gateway's own two keys included. 6.1.6 removed the app's reads.
+ * The window's days, the image's freshness and the neighbours stay here.
  */
-const PAGE_SIZE = 1000
-
-/**
- * `owned`: the controller fills the ledger, the key list and the version
- * (`ai.gateway.ledger`, `ai.hermes-agent.gateway`), so none of the three is
- * read here: what failed reads give, which its fill replaces, gap included.
- * The freshness and the neighbours stay this loader's.
- */
-export async function loadLitellm(
-  ctx: Ctx,
-  callerLinks?: Map<string, string[]>,
-  owned = false,
-): Promise<LitellmData> {
+export async function loadLitellm(ctx: Ctx): Promise<LitellmData> {
   const url = ctx.hosts.base('litellm')
-  const gateway = ctx.gateway
-  if (gateway === null) return notConfigured(url)
-  const auth = { headers: { Authorization: `Bearer ${gateway.apiKey}` } }
+  if (ctx.gateway === null) return notConfigured(url)
 
-  // Every day in the window, oldest first — the chart's x axis, independent of
-  // which of them the ledger happens to have a row for. The box's days, not
-  // UTC's: `today` below is what the tab measures its "today" figures against,
-  // and a UTC day rolls over three hours early here — which labels this
-  // evening as tomorrow and leaves the tab saying nothing was served today.
-  const dates = Array.from({ length: DAYS }, (_, i) =>
-    localDay(Date.now() - (DAYS - 1 - i) * 86400_000),
-  )
-  const from = dates[0] ?? ''
-  const today = dates[DAYS - 1] ?? ''
-
-  // The Prometheus half (in-flight requests, latency by caller and by tool,
-  // the gateway's own overhead) is the controller's to fill
-  // (`ai.gateway.metrics`); `callerLinks` is its join key.
-  const [activity, keys, version, freshness] = await Promise.all([
-    owned
-      ? null
-      : getJson<DailyActivity>(
-          `${gateway.baseUrl}/user/daily/activity?start_date=${from}&end_date=${today}` +
-            `&page_size=${String(PAGE_SIZE)}`,
-          auth,
-        ),
-    // Which keys still EXIST, as opposed to which ones have called. The ledger
-    // is history and keys get rotated out of it, so the difference between the
-    // two lists is what turns an unanswerable hash into "this was revoked".
-    //
-    // 100 is the endpoint's hard maximum, not a choice — a larger `size` is a
-    // 422 rather than a clamp. `total_pages` is read below and the revoked
-    // marking is dropped entirely if there is a second page, because a
-    // half-read key list would mark live keys as revoked, and a wrong
-    // accusation is worse here than no annotation.
-    owned
-      ? null
-      : getJson<{ keys?: { token?: string }[]; total_pages?: number }>(
-          `${gateway.baseUrl}/key/list?return_full_object=true&size=100`,
-          auth,
-        ),
-    owned ? null : litellmVersion(gateway, auth),
-    // The pin is a digest on the moving `main-stable`, so alongside "how
-    // many releases behind" there is a second, sharper question only the
-    // registry can answer: has the channel moved on from the pin at all.
-    imageFreshness('litellm'),
-  ])
-
-  // Order is not read off this list — the chart's axis is `dates` and
-  // everything else here is a sum — so it is taken as the API sends it.
-  const days = activity?.results ?? []
-
-  // Laid over the whole window rather than taken as-is. The ledger has no row
-  // at all for a day nothing was served, so using its rows directly puts two
-  // non-adjacent days side by side in a chart whose whole premise is one column
-  // per day — a quiet Sunday disappears and the week looks continuous.
-  const byDate = new Map(days.map((d) => [d.date ?? '', volumeOf(d.metrics)]))
-  const daily = dates.map((date) => ({
-    date,
-    ...(byDate.get(date) ?? { requests: 0, failed: 0, tokens: 0 }),
+  // Every day in the window, oldest first: the chart's x axis. The box's
+  // days, not UTC's, as the fill counts them.
+  const daily = Array.from({ length: DAYS }, (_, i) => ({
+    date: localDay(Date.now() - (DAYS - 1 - i) * 86400_000),
+    requests: 0,
+    failed: 0,
+    tokens: 0,
   }))
-  const total = {
-    ...daily.reduce(
-      (a, d) => ({
-        requests: a.requests + d.requests,
-        failed: a.failed + d.failed,
-        tokens: a.tokens + d.tokens,
-      }),
-      { requests: 0, failed: 0, tokens: 0 },
-    ),
-    days: daily.length,
-  }
-
-  const links = callerLinks ?? new Map<string, string[]>()
-  const { callers, rejected } = callersOf(
-    days,
-    [],
-    [],
-    // `null` means "could not establish which keys are live" — the gateway did
-    // not answer, or answered with more pages than were read. Distinct from an
-    // empty set, which would claim every caller is revoked.
-    keys === null || (keys.total_pages ?? 1) > 1
-      ? null
-      : new Set((keys.keys ?? []).map((k) => k.token ?? '')),
-    links,
-  )
-
-  const mcp = rank(
-    days,
-    (d) => d.breakdown?.mcp_servers,
-    requestsOf,
-    (k) => k,
-    10,
-  ).map((t) => {
-    const [server, ...rest] = t.label.split('/')
-    const tool = rest.join('/')
-    return {
-      server: server ?? '?',
-      tool,
-      calls: t.value,
-      latencyMs: null,
-    }
-  })
+  // The pin is a digest on the moving `main-stable`: whether the channel has
+  // moved on from it is the registry's to say.
+  const freshness = await imageFreshness('litellm')
 
   return {
     url,
     configured: true,
-    // Private response only. Match the final sorted list, excluding rejected callers.
-    ...(callerLinks === undefined
-      ? {
-          metricsState: 'pending' as const,
-          callerLinks: callers.map((c) => links.get(c.name) ?? []),
-        }
-      : {}),
-    version,
-    gap: owned ? EMPTY_GAP : await versionGap('BerriAI/litellm', version),
+    // Private response only: the metrics join, which the ledger fill
+    // replaces with its own callers' links.
+    ...controllerFills({ metricsState: 'pending', callerLinks: [] }),
+    version: null,
+    gap: EMPTY_GAP,
     freshness,
     daily,
-    today: daily.find((d) => d.date === today) ?? null,
-    window: total,
-    partial: activity?.metadata?.has_more === true,
+    today: daily[daily.length - 1] ?? null,
+    window: { requests: 0, failed: 0, tokens: 0, days: daily.length },
+    partial: false,
     inFlight: null,
     overheadMs: null,
-    endpoints: rank(
-      days,
-      (d) => d.breakdown?.endpoints,
-      requestsOf,
-      (k) => k.replace(/^\//, ''),
-    ),
-    callers,
-    rejected,
-    mcp,
-    mcpServers: [
-      ...mcp.reduce(
-        (m, t) => m.set(t.server, (m.get(t.server) ?? 0) + t.calls),
-        new Map<string, number>(),
-      ),
-    ]
-      .map(([name, calls]) => ({ name, calls }))
-      .sort((a, b) => b.calls - a.calls),
+    endpoints: [],
+    callers: [],
+    rejected: { keys: 0, requests: 0, last: null, live: 0 },
+    mcp: [],
+    mcpServers: [],
     neighbours: loadNeighbours(),
   }
 }
@@ -369,234 +219,4 @@ function loadNeighbours(): Neighbour[] {
       build: EMPTY_COMMITS,
     },
   ]
-}
-
-/**
- * The caller list, split at "did this key ever get an answer".
- *
- * They are not the same question and a single ranked list answers neither. By
- * tokens, a key that failed eleven times out of eleven scores zero and never
- * appears; by requests, ten such keys crowd out every caller that works. And
- * they want different treatment anyway: for a working caller you want to know
- * what it costs and how slowly it is served, and for a rejected one the only
- * facts that exist are how many attempts and how recently.
- *
- * Merged by DISPLAY NAME rather than by key hash, because two keys aliased the
- * same thing are one caller as far as anyone reading this is concerned — which
- * is also why the latency sum and count arrive separately and are divided here,
- * after the grouping.
- */
-function callersOf(
-  days: Day[],
-  latSum: { label: string; value: number }[],
-  latCount: { label: string; value: number }[],
-  /** Null when the live-key list could not be established — see the caller. */
-  liveKeys: Set<string> | null,
-  links?: Map<string, string[]>,
-): { callers: Caller[]; rejected: LitellmData['rejected'] } {
-  const sums = new Map(latSum.map((r) => [r.label, r.value]))
-  const counts = new Map(latCount.map((r) => [r.label, r.value]))
-
-  type Acc = Volume & {
-    latSum: number
-    latCount: number
-    models: Set<string>
-    last: string
-    spend: number
-    live: boolean
-  }
-  const byName = new Map<string, Acc>()
-  const seen = new Set<string>()
-
-  for (const d of days) {
-    const date = d.date ?? ''
-    for (const [hash, b] of Object.entries(d.breakdown?.api_keys ?? {})) {
-      const v = volumeOf(b.metrics)
-      if (v.requests === 0) continue
-      const name = callerName(hash, b)
-      const at = byName.get(name) ?? {
-        requests: 0,
-        failed: 0,
-        tokens: 0,
-        latSum: 0,
-        latCount: 0,
-        models: new Set<string>(),
-        last: date,
-        spend: 0,
-        // The two literals are litellm's own credentials rather than rows in
-        // its key table, so they are never "missing" from it — and with no
-        // key list to check against, nothing is called revoked at all.
-        live:
-          liveKeys === null ||
-          hash === 'litellm_proxy_master_key' ||
-          hash === 'litellm-internal-health-check',
-      }
-      // One live hash is enough: a rotated key keeps its alias, so one name
-      // legitimately covers one current key and one that was replaced.
-      if (liveKeys?.has(hash) === true) at.live = true
-      // Prometheus totals are per key, so they may only be added the first time
-      // a hash is seen — a caller active on nine days would otherwise have its
-      // latency counted nine times.
-      if (!seen.has(hash)) {
-        seen.add(hash)
-        if (links) {
-          const keys = links.get(name) ?? []
-          keys.push(fingerprint('sha256', hash))
-          links.set(name, keys)
-        }
-        at.latSum += sums.get(hash) ?? 0
-        at.latCount += counts.get(hash) ?? 0
-      }
-      at.requests += v.requests
-      at.failed += v.failed
-      at.tokens += v.tokens
-      at.spend += b.metrics?.spend ?? 0
-      // The API returns newest first, so the first date a key appears on IS its
-      // most recent — hence `>`, which does not depend on that staying true.
-      if (date > at.last) at.last = date
-      byName.set(name, at)
-    }
-    // Which models a key reached, from the other side of the ledger: the key
-    // breakdown carries no models, but every model group carries its keys.
-    for (const [group, b] of Object.entries(d.breakdown?.model_groups ?? {})) {
-      for (const [hash, kb] of Object.entries(b.api_key_breakdown ?? {})) {
-        byName.get(callerName(hash, kb))?.models.add(group)
-      }
-    }
-  }
-
-  const all = [...byName].map(([name, a]) => ({
-    name,
-    requests: a.requests,
-    failed: a.failed,
-    tokens: a.tokens,
-    latencyMs: a.latCount > 0 ? (a.latSum / a.latCount) * 1000 : null,
-    models: [...a.models].sort(),
-    last: a.last,
-    spend: a.spend,
-    live: a.live,
-    note: NOTES[name] ?? (a.live ? null : GONE),
-  }))
-
-  const dead = all.filter((c) => c.requests === c.failed)
-
-  return {
-    callers: all
-      .filter((c) => c.requests > c.failed)
-      .sort((a, b) => b.requests - a.requests || a.name.localeCompare(b.name)),
-    rejected: {
-      keys: dead.length,
-      requests: dead.reduce((n, c) => n + c.requests, 0),
-      last: dead.reduce<string | null>((at, c) => (at === null || c.last > at ? c.last : at), null),
-      // Nearly always zero, and worth stating separately when it is not: a key
-      // that EXISTS and still fails every call is a different fault from one
-      // that was revoked, and only the first is a problem with the gateway.
-      live: dead.filter((c) => c.live).length,
-    },
-  }
-}
-
-const GONE =
-  'No key with this hash exists on the gateway any more. It was deleted or rotated, which is usually the whole explanation for a caller that succeeded and then failed forever.'
-
-/**
- * What litellm's own two credentials actually are.
- *
- * Both are honest entries in the caller list — they make real inference calls
- * and burn real GPU on a provider machine — and both are unreadable without a
- * sentence. The master key in particular is not one caller: it is the admin
- * credential, and everything configured with it lands in one row.
- */
-const NOTES: Record<string, string> = {
-  'master key':
-    'The admin credential, so this row is every consumer configured with it at once: Open WebUI (chat, RAG embeddings, transcription, speech, images), the pgvector connector, and this dashboard. Giving each its own aliased key is what would split them apart.',
-  'health check':
-    'LiteLLM testing its own deployments. Not a status ping: it sends a real minimal request to each one, which is why it has tokens against it. Triggered on demand, from the admin UI or /health, rather than on a schedule.',
-}
-
-function volumeOf(m: DayMetrics | undefined): Volume {
-  return {
-    // Every attempt, failures included — `successful_requests` is the same
-    // number minus `failed_requests`, so carrying all three would be one fact
-    // stated twice and a chance for them to disagree.
-    requests: m?.api_requests ?? 0,
-    failed: m?.failed_requests ?? 0,
-    tokens: m?.total_tokens ?? 0,
-  }
-}
-
-const requestsOf = (m: DayMetrics): number => m.api_requests ?? 0
-
-/**
- * A virtual key, named.
- *
- * Most callers here carry an alias and are simply that. The rest are the two
- * keys litellm issues itself, which arrive as literal strings rather than
- * hashes and mean something specific — the master key is anything holding the
- * admin credential, the health-check key is the gateway probing its own
- * upstreams — and saying so is the difference between a caller list and a list
- * of hashes. Absent aliases arrive as null AND as the string "None", because
- * litellm stringifies its own Python None on the way out.
- */
-function callerName(hash: string, b: Bucket): string {
-  const alias = b.metadata?.key_alias
-  if (alias !== null && alias !== undefined && alias !== '' && alias !== 'None') return alias
-  if (hash === 'litellm_proxy_master_key') return 'master key'
-  if (hash === 'litellm-internal-health-check') return 'health check'
-  if (hash === '' || hash === 'None') return 'unattributed'
-  return `key ${hash.slice(0, 8)}`
-}
-
-/**
- * LiteLLM's version, from the OpenAPI document it serves.
- *
- * There is no version endpoint and no version header — this was checked
- * against a running 1.94.0 — but the FastAPI schema carries it in `info`, and
- * the flake pins the image by digest against a moving `main-stable` tag, so
- * the tag cannot answer either.
- *
- * That document is 1.2 MB, essentially all of it endpoint schemas, and `info`
- * is the first object in it. So this reads ONE chunk off the response body and
- * hangs up: ~65 KB instead of 1.2 MB, and no JSON parse of the rest.
- */
-async function litellmVersion(gateway: Gateway, init: RequestInit): Promise<string | null> {
-  try {
-    const res = await fetch(`${gateway.baseUrl}/openapi.json`, {
-      ...init,
-      signal: AbortSignal.timeout(4_000),
-    })
-    if (!res.ok || res.body === null) return null
-
-    const reader = res.body.getReader()
-    const first = await reader.read()
-    await reader.cancel()
-    if (first.value === undefined) return null
-
-    const head = new TextDecoder().decode(first.value)
-    return /"info"\s*:\s*\{[\s\S]*?"version"\s*:\s*"([^"]+)"/.exec(head)?.[1] ?? null
-  } catch {
-    return null
-  }
-}
-
-/** Sum a per-day breakdown map into a ranked list, on one chosen metric. */
-function rank(
-  days: Day[],
-  pick: (d: Day) => Breakdown,
-  metric: (m: DayMetrics) => number,
-  label: (k: string, b: Bucket) => string = (k) => k,
-  limit = 6,
-): { label: string; value: number }[] {
-  const totals = new Map<string, number>()
-  for (const d of days) {
-    for (const [k, b] of Object.entries(pick(d) ?? {})) {
-      const name = label(k, b)
-      totals.set(name, (totals.get(name) ?? 0) + metric(b.metrics ?? {}))
-    }
-  }
-  return [...totals]
-    .map(([l, value]) => ({ label: l, value }))
-    .filter((x) => x.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, limit)
 }

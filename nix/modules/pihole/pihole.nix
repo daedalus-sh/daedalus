@@ -166,12 +166,6 @@ in
 
     # What this stack shows the control plane (fleet.dashboard, platform/
     # export.nix):
-    #   - PIHOLE_URL: pi-hole NOT through traefik, bound from the same option
-    #     that tells traefik where to dial. The reads this backs carry device
-    #     identities — hostnames, MAC addresses, what each one looks up — and
-    #     reaching them on the public hostname would mean widening the
-    #     unauthenticated bypass in front of it to match. Off the bridge there
-    #     is nothing to widen: the gate stays exactly where it is.
     #   - PIHOLE_VERSION: the resolver is a NixOS service rather than a pinned
     #     image, so the package IS the running version — and FTL's own
     #     /api/info/version reads /etc/pihole/versions, a file the Docker image
@@ -186,7 +180,6 @@ in
     #     RuntimeDirectory, wiped when the container stops.
     fleet.dashboard.pihole = {
       env = {
-        PIHOLE_URL = config.fleet.webApps.pihole.serviceUrl;
         PIHOLE_VERSION = config.services.pihole-ftl.package.version;
       }
       // lib.optionalAttrs haveReservations { DHCP_HOSTS_PATH = "/dhcp/hosts"; };

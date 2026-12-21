@@ -1,11 +1,12 @@
 //! The services reader's reads: healthchecks' roster, Grafana's ruler and
 //! counts, and Pocket ID's admin lists, each read on the reader's private
-//! bridge with that service's own key (`app/src/modules/monitoring/data/`:
-//! `jobs.ts`, `alerts.ts`; `app/src/core/identity/pocket-id.ts`), and each
-//! VPN exit's control server on its control link (`network/data/outbound.ts`:
-//! the exit address and the forwarded port; no credential), and the
-//! intercept proxy's own state (`network/data/intercept.ts`; no credential,
-//! on a pair bridge with the proxy). A fixed
+//! bridge with that service's own key, and each VPN exit's control server on
+//! its control link (the exit address and the forwarded port; no
+//! credential), and the intercept proxy's own state (no credential, on a pair
+//! bridge with the proxy). The app's readers they replace are gone since
+//! 6.1.6 (`git show f5ec0709:app/src/modules/monitoring/data/jobs.ts`, and
+//! `alerts.ts`, `core/identity/pocket-id.ts`, `network/data/outbound.ts`,
+//! `network/data/intercept.ts`). A fixed
 //! frame per read, a fixed service, path and credential kind, and a closed
 //! projection cut to the fields the app reads. An answer that is missing,
 //! not JSON or of another shape is `null`, as `getJson` gives.

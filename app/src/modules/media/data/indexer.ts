@@ -1,8 +1,5 @@
-import { controllerInput } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
 import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { getJson } from '../../../lib/http'
 import type { ArrData } from './wanted'
 
 /* ── Prowlarr ─────────────────────────────────────────────────────────── */
@@ -26,69 +23,19 @@ export type ProwlarrData = {
   }[]
 }
 
-export async function loadProwlarr(ctx: Ctx): Promise<ProwlarrData> {
-  const base = `${ctx.hosts.service('prowlarr')}/api/v1`
-  const auth = { headers: { 'X-Api-Key': ctx.secret('PROWLARR_API_KEY') } }
-  // The controller reads it when it names 'media.indexer.prowlarr': then every read here is a
-  // failed one, and it fills those fields (all but the release gap).
-  const get: typeof getJson = controllerInput('media.indexer.prowlarr') ? async () => null : getJson
-
-  const [status, health, stats, indexers] = await Promise.all([
-    get<{ version?: string }>(`${base}/system/status`, auth),
-    get<{ type?: string; source?: string; message?: string; wikiUrl?: string }[]>(
-      `${base}/health`,
-      auth,
-    ),
-    get<{
-      indexers?: {
-        indexerName?: string
-        numberOfQueries?: number
-        numberOfGrabs?: number
-        numberOfFailedQueries?: number
-        numberOfFailedGrabs?: number
-        averageResponseTime?: number
-      }[]
-    }>(`${base}/indexerstats`, auth),
-    get<{ name?: string; enable?: boolean; protocol?: string }[]>(`${base}/indexer`, auth),
-  ])
-
-  const version = status?.version ?? null
-  const byName = new Map((indexers ?? []).map((i) => [i.name ?? '', i]))
-
+/**
+ * Prowlarr, as the controller reads it (`media.indexer.prowlarr`, the modules
+ * reader with Prowlarr's own key): it fills every field this leaves at its
+ * failed-read value. 6.1.6 removed the app's reads and the key.
+ */
+export async function loadProwlarr(): Promise<ProwlarrData> {
   return {
-    version,
+    version: null,
     // The release gap is the controller's feed reader's
     // (`media.indexer.feeds`, lib/dashboard/feed-gap.ts).
-    gap: pendingGap(version),
-    health: (health ?? [])
-      .filter((h) => h.type === 'warning' || h.type === 'error')
-      .map((h) => ({
-        level: h.type === 'error' ? ('bad' as const) : ('warn' as const),
-        source: (h.source ?? '').replace(/Check$/, ''),
-        message: h.message ?? '',
-        url: h.wikiUrl ?? null,
-      })),
-    counts: {
-      enabled: indexers === null ? null : indexers.filter((i) => i.enable === true).length,
-      disabled: indexers === null ? null : indexers.filter((i) => i.enable !== true).length,
-    },
-    indexers: (stats?.indexers ?? [])
-      .map((s) => {
-        const name = s.indexerName ?? '?'
-        const meta = byName.get(name)
-        return {
-          name,
-          // An indexer with stats and no entry in the list has been deleted
-          // since those queries were counted; it is not enabled.
-          enabled: meta?.enable === true,
-          protocol: meta?.protocol ?? 'unknown',
-          queries: s.numberOfQueries ?? 0,
-          grabs: s.numberOfGrabs ?? 0,
-          failedQueries: s.numberOfFailedQueries ?? 0,
-          failedGrabs: s.numberOfFailedGrabs ?? 0,
-          responseMs: s.averageResponseTime ?? null,
-        }
-      })
-      .sort((a, b) => b.queries - a.queries),
+    gap: pendingGap(null),
+    health: [],
+    counts: { enabled: null, disabled: null },
+    indexers: [],
   }
 }

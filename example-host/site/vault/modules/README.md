@@ -17,7 +17,7 @@ the first switch, replace each with real ciphertext:
    |---|---|---|
    | `git/github-key.sops` | binary | the private SSH key the box pushes with |
    | `mail/smtp-app-password.sops` | binary | the relay account's password, nothing else |
-   | `daedalus/service-keys.sops` | dotenv | `DASH_<SERVICE>=<key>` per service; may be empty |
+   | `daedalus/service-keys.sops` | dotenv | `<NAME>=<key>` (read by the controller readers) per service; may be empty |
    | `traefik/env.sops` | dotenv | `POCKET_OIDC_COOKIE_SECRET=<32+ random bytes>` |
    | `pocket-id/env.sops` | dotenv | `ENCRYPTION_KEY=<random>` (fixed once set) |
    | `registry/env.sops` | dotenv | `REGISTRY_PROM_PASSWORD=…` |

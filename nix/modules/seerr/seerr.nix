@@ -39,9 +39,6 @@
   };
 
   config = lib.mkIf config.fleet.modules.seerr.enable {
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.seerr.serviceKeys = [ "SEERR_API_KEY" ];
 
     # Multiple modules contribute bridges. Keep the deployed route order.
     fleet.networkRuns.seerr.priority = [

@@ -26,8 +26,6 @@ const GITHUB_CALLERS = [
   // carry their gap (6.1.6) and the feed inputs 6.2.4 added at `both`
   // (media.calibre.feeds, health.record.feeds, ai.consumers.feeds).
   'src/host/modules.ts',
-  // The gateway's ledger gap, `ai.gateway.ledger` at `both` (6.1.6).
-  'src/modules/ai/data/litellm.ts',
   // The machine reports' browser versions (`machine.report`, the phone).
   'src/lib/dashboard/browser-releases.ts',
   // Lemonade's notes and installer, and the runner's installer: the provider

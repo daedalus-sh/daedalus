@@ -288,9 +288,6 @@ in
     description = "Publish it through the tunnel as well as on the LAN.";
   };
   config = lib.mkIf config.fleet.modules.home-assistant.enable {
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.home-assistant.serviceKeys = [ "HASS_API_KEY" ];
 
     fleet.manualPins = lib.mkMerge [
       haImage.pins

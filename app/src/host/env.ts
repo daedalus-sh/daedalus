@@ -67,10 +67,9 @@ type Spec = {
 
 const DAEDALUS = 'stacks/daedalus/daedalus.nix'
 const APPS = 'stacks/apps/apps.nix (every fleet app)'
-const SERVICE_KEYS = `${DAEDALUS} daedalus-dashboard-keys, from service-keys.sops`
 const UNBOUND = 'unbound — an override for tests and a bare checkout'
 
-const dash = (about: string, source = SERVICE_KEYS) =>
+const dash = (about: string, source: string) =>
   ({ kind: 'string', secret: true, about, source, reader: 'host/keys.ts' }) as const
 
 export const SCHEMA = {
@@ -325,16 +324,6 @@ export const SCHEMA = {
     about: 'The image registry’s API. https://<REGISTRY_HOST> when unset.',
     source: 'stacks/registry fleet.dashboard.registry.env',
   },
-  PIHOLE_URL: {
-    kind: 'url',
-    about: 'Pi-hole’s API.',
-    source: 'stacks/pihole fleet.dashboard.pihole.env',
-  },
-  ROUTER_URL: {
-    kind: 'url',
-    about: 'The router’s login page, for the build stamp it carries.',
-    source: DAEDALUS,
-  },
   ROUTER_ADMIN_URL: {
     kind: 'url',
     about: 'The router’s admin UI, as a link for a person.',
@@ -480,11 +469,6 @@ export const SCHEMA = {
     about: 'The intercept proxy’s mitmproxy version: the tag of the pinned image.',
     source: 'stacks/intercept fleet.dashboard.intercept.env',
   },
-  INTERCEPT_API: {
-    kind: 'url',
-    about: 'The intercept addon’s own API (state and metrics), on the monitoring bridge.',
-    source: 'stacks/intercept fleet.dashboard.intercept.env',
-  },
   INTERCEPT_TENANTS: {
     kind: 'string',
     about: 'JSON: the containers nix routes through the proxy, each with its note.',
@@ -571,25 +555,6 @@ export const SCHEMA = {
     'Pocket ID’s admin API key.',
     'stacks/pocket-id fleet.dashboard.pocket-id.envFiles (pocket-id-daedalus-key)',
   ),
-  DASH_JELLYFIN_API_KEY: dash('Jellyfin.'),
-  DASH_SONARR_API_KEY: dash('Sonarr.'),
-  DASH_RADARR_API_KEY: dash('Radarr.'),
-  DASH_BAZARR_API_KEY: dash('Bazarr.'),
-  DASH_PROWLARR_API_KEY: dash('Prowlarr.'),
-  DASH_SEERR_API_KEY: dash('Seerr.'),
-  DASH_QBT_USER: dash('qBittorrent’s WebUI user.'),
-  DASH_QBT_PASS: dash('qBittorrent’s WebUI password.'),
-  DASH_IMMICH_API_KEY: dash('Immich.'),
-  DASH_NEXTCLOUD_KEY: dash('Nextcloud’s serverinfo token.'),
-  DASH_HASS_API_KEY: dash('Home Assistant’s long-lived token.'),
-  DASH_GROCY_API_KEY: dash('Grocy.'),
-  DASH_N8N_API_KEY: dash('n8n.'),
-  DASH_OPENWEBUI_KEY: dash('Open WebUI.'),
-  DASH_CALIBREWEB_USER: dash('Calibre-Web’s user.'),
-  DASH_CALIBREWEB_PASS: dash('Calibre-Web’s password.'),
-  DASH_GRAFANA_USER: dash('Grafana’s break-glass admin.'),
-  DASH_GRAFANA_PASS: dash('Grafana’s break-glass password.'),
-  DASH_HEALTHCHECKS_API_KEY: dash('The dead-man pings’ read key.'),
 } as const satisfies Record<string, Spec>
 
 export type EnvName = keyof typeof SCHEMA
@@ -599,7 +564,7 @@ export type ConfigName = {
   [N in EnvName]: (typeof SCHEMA)[N] extends { secret: true } ? never : N
 }[EnvName]
 
-/** A DASH_* credential, by the name host/keys.ts takes: `JELLYFIN_API_KEY`. */
+/** A DASH_* credential, by the name host/keys.ts takes: `CF_API_TOKEN`. */
 export type SecretName = EnvName extends infer N ? (N extends `DASH_${infer S}` ? S : never) : never
 
 type SpecOf<N extends EnvName> = (typeof SCHEMA)[N]

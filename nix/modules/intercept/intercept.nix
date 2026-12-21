@@ -228,15 +228,14 @@ in
           }
         ];
 
-        # Network › Intercept: the version, where to read the state, and the
-        # tenants nix declared (so the tab lists them with the proxy down).
+        # Network › Intercept: the version and the tenants nix declared (so the
+        # tab lists them with the proxy down). The state is the controller's
+        # (`network.intercept.state`): 6.1.6 took the app off the proxy's API.
         fleet.dashboard.intercept = {
           env = {
             INTERCEPT_VERSION = version;
-            INTERCEPT_API = "http://intercept:${toString apiPort}";
             INTERCEPT_TENANTS = builtins.toJSON tenantNotes;
           };
-          bridges = [ "monitoring" ];
         };
 
         systemd.services.intercept-ca = {

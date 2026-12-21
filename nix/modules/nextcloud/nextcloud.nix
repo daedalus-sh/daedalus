@@ -95,9 +95,6 @@ in
       "nextcloud-cron"
       "nextcloud-image-build"
     ];
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.nextcloud.serviceKeys = [ "NEXTCLOUD_KEY" ];
 
     fleet.manualPins = lib.mkMerge [
       nextcloudImage.pins

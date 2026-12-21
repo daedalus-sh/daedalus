@@ -253,6 +253,9 @@ in
 
           fleet.daedalus.metricInputs = {
             "media.downloaders.metrics" = "DOWNLOADS_METRICS";
+            # The tunnel's country and forwarded port, from its exit's control
+            # server through the services reader (daily/inputs/exits.rs).
+            "media.downloaders.vpn" = "DOWNLOADS_VPN";
             "media.wanted.loki" = "MEDIA_WANTED";
           };
 

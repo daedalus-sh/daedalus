@@ -56,12 +56,6 @@
   };
   config = lib.mkIf config.fleet.modules.calibre-web.enable {
     fleet.daedalus.metricInputs."media.calibre.storage" = "BOOKS_STORAGE";
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.calibre-web.serviceKeys = [
-      "CALIBREWEB_USER"
-      "CALIBREWEB_PASS"
-    ];
 
     fleet.statePaths = {
       # books/ group, beside the downloader — the two halves of one pipeline.

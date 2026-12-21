@@ -52,8 +52,6 @@
       cfg = config.fleet.modules.healthchecks;
     in
     lib.mkIf cfg.enable {
-      # The read-only API key the control plane reads the checks with.
-      fleet.dashboard.healthchecks.serviceKeys = [ "HEALTHCHECKS_API_KEY" ];
 
       # The census asks, with that same key, whether any dead-man check is
       # down (platform/census). Only when the key file exists: it is the

@@ -13,7 +13,6 @@ vi.mock('../../../host/contract/domains/publishing', () => ({
 vi.mock('../../../core/site/switches', () => ({ moduleSwitches: async () => box.modules }))
 vi.mock('../../../lib/dashboard/github', () => ({ EMPTY_GAP: {}, versionGap: async () => ({}) }))
 vi.mock('../../../lib/dashboard/images', () => ({ imageTag: async () => null }))
-vi.mock('../../../lib/http', () => ({ getJson: async () => null }))
 
 beforeEach(() => {
   box.exits = []
@@ -36,16 +35,18 @@ const ctxWith = (on: readonly string[]) =>
     modules: { enabled: (id: string) => on.includes(id) },
   }) as unknown as Ctx
 
-it.each([[['metube']], [['downloads']], [[]]])(
-  'reads only what is on, with %j',
-  async (on: string[]) => {
-    const ctx = ctxWith(on)
-    const data = await loadDownloads(ctx)
-    expect(data.available).toEqual({ metube: on.includes('metube') })
-    expect(data).toMatchObject({ metricsState: 'pending', metricsJob: null, vpn: { up: null } })
-    expect(ctx.prom.scalar).not.toHaveBeenCalled()
-  },
-)
+it.each([[['metube']], [['downloads']], [[]]])('asks no service, with %j', async (on: string[]) => {
+  const ctx = ctxWith(on)
+  const data = await loadDownloads(ctx)
+  expect(data.available).toEqual({ metube: on.includes('metube') })
+  expect(data).toMatchObject({
+    metricsState: 'pending',
+    metricsJob: null,
+    vpnExit: null,
+    vpn: { up: null, country: null, port: null },
+  })
+  expect(ctx.prom.scalar).not.toHaveBeenCalled()
+})
 
 it("finds the tunnel from the containers of the tab's modules, never by name", async () => {
   box.modules = [
@@ -57,11 +58,14 @@ it("finds the tunnel from the containers of the tab's modules, never by name", a
     exporter: '',
     job,
     control: { via: 'host', port: 8000 },
+    portForwarding: job === 'tunnel-a',
     tenants,
   })
   box.exits = [exit('tunnel-a', ['client']), exit('tunnel-b', ['other'])]
+  // The services reader is told which exit to ask, never how to reach it.
   expect(await loadDownloads(ctxWith(['downloads', 'elsewhere']))).toMatchObject({
     metricsJob: 'tunnel-a',
+    vpnExit: { container: 'tunnel-a', portForwarding: true },
   })
   // A module off takes its containers with it.
   expect(await loadDownloads(ctxWith(['elsewhere']))).toMatchObject({ metricsJob: null })

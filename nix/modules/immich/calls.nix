@@ -1,6 +1,6 @@
 # Home › Photos reads Immich through the modules reader (D19): these GETs,
 # with the dashboard's Immich key, and only the fields below come back.
-# The page's reshaping is page/home.photos.data.ts.
+# The controller fills the page with them (`home.photos.immich`).
 {
   fleet.daedalus.calls.immich = {
     services.immich = {

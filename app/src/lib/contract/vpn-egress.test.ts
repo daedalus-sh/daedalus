@@ -1,22 +1,21 @@
 import { expect, it } from 'vitest'
 import { DecodeError, num, obj } from './decode'
-import { controlOrigin, tenantTunnel, vpnEgress } from './vpn-egress'
+import { tenantTunnel, vpnEgress } from './vpn-egress'
 
 const base = { container: 'exit-a', exporter: 'exporter-a', job: 'job', tenants: ['worker'] }
 const endpoint = { version: 2, transport: 'bridge', host: 'exit-a', port: 8000 }
 const legacy = { ...base, controlPort: 8100 }
 const dual = { ...legacy, controlEndpoint: endpoint }
-const origin = (input: unknown) =>
-  controlOrigin(vpnEgress(input, 'exit'), 'http://host.containers.internal')
+const origin = (input: unknown) => vpnEgress(input, 'exit').control
 
 it('keeps the old reader working until both consumers move, including rollback', () => {
   const old = obj({ controlPort: num })
   expect(old(dual, 'exit')).toEqual(old(legacy, 'exit'))
-  expect(origin(legacy)).toBe('http://host.containers.internal:8100')
-  expect(origin(dual)).toBe('http://exit-a:8000')
-  expect(origin({ ...base, controlEndpoint: endpoint })).toBe(origin(dual))
+  expect(origin(legacy)).toEqual({ via: 'host', port: 8100 })
+  expect(origin(dual)).toEqual({ via: 'bridge', host: 'exit-a' })
+  expect(origin({ ...base, controlEndpoint: endpoint })).toEqual(origin(dual))
   expect(vpnEgress(dual, 'exit').tenants).toEqual(['worker'])
-  expect(origin(legacy)).toBe('http://host.containers.internal:8100')
+  expect(origin(legacy)).toEqual({ via: 'host', port: 8100 })
 })
 it('refuses an invalid endpoint even when the legacy port remains', () => {
   for (const patch of [
@@ -37,16 +36,17 @@ it('refuses an invalid endpoint even when the legacy port remains', () => {
   }
 })
 
-it('uses the tenant owner for both the control API and the status series', () => {
+it('names the tenant owner for both the services reader and the status series', () => {
   const a = vpnEgress(dual, 'a')
   const b = vpnEgress({ ...legacy, container: 'other', tenants: ['other'] }, 'b')
-  const lookup = (id: string) => tenantTunnel([b, a], id, 'http://host')
+  const lookup = (id: string) => tenantTunnel([b, a], id)
   expect(lookup('worker')).toEqual({
     job: 'job',
-    origin: 'http://exit-a:8000',
+    container: 'exit-a',
+    portForwarding: false,
     status: 'gluetun_vpn_status{job="job"}',
   })
-  expect(lookup('other')?.origin).toBe('http://host:8100')
+  expect(lookup('other')?.container).toBe('other')
   expect(lookup('missing')).toBeNull()
-  expect(tenantTunnel([a, a], 'worker', 'http://host')).toBeNull()
+  expect(tenantTunnel([a, a], 'worker')).toBeNull()
 })

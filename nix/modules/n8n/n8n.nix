@@ -91,10 +91,6 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.n8n.enable {
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.n8n.serviceKeys = [ "N8N_API_KEY" ];
-
     # Encryption key + OIDC client creds:
     # sops-encrypted env.sops, decrypted to /run/secrets/n8n-env at
     # activation. Edit with `sops env.sops`. The DB password comes from

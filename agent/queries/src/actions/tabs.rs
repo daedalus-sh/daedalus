@@ -390,7 +390,8 @@ fn day_buckets(runs: &[Run<'_>], now: i64) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// `assembleRuns(repos, now)` without `budget`.
+/// The Runs tab without `budget`, as the app's `assembleRuns(repos, now)` built
+/// it before 6.1.6 (`git show f5ec0709:app/src/modules/actions/data/runs.ts`).
 pub fn runs(repos: &[RepoActions], now: i64) -> Value {
     let mut all: Vec<(Run<'_>, &RepoActions)> = repos
         .iter()
@@ -659,7 +660,9 @@ pub fn workflows(repos: &[RepoActions]) -> Option<Value> {
     }))
 }
 
-/// `assembleMinutes(repos, now)`, through `minutes::assemble`: a repository
+/// The Minutes tab, as the app's `assembleMinutes(repos, now)` built it before
+/// 6.1.6 (`git show f5ec0709:app/src/modules/actions/data/minutes.ts`), through
+/// `minutes::assemble`: a repository
 /// whose runs were not readable has no runs page.
 pub fn minutes(repos: &[RepoActions], now: i64) -> Option<Value> {
     let jobs: Vec<BTreeMap<(u64, u32), Value>> = repos

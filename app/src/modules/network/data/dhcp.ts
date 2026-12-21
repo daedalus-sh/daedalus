@@ -1,9 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { type NetworkFacts, networkFacts } from '../../../host/contract/domains/network'
-import { getJson } from '../../../lib/http'
-import { PIHOLE, piholeAdmin, piholeSid } from './shared'
+import { piholeAdmin } from './shared'
 
 /**
  * One thing on the LAN: pi-hole's network table and the declared reservations,
@@ -29,15 +27,6 @@ export type Device = {
   reserved: boolean
 }
 
-type FtlDevice = {
-  hwaddr?: string
-  interface?: string
-  firstSeen?: number
-  lastQuery?: number
-  numQueries?: number
-  ips?: { ip?: string; name?: string | null; lastSeen?: number }[]
-}
-
 /**
  * Everything on the LAN: what the resolver has seen, and what is reserved.
  *
@@ -58,66 +47,22 @@ type FtlDevice = {
  * The loopback row is dropped: it is this box talking to itself, it is the
  * single busiest "device" by two orders of magnitude, and leaving it in makes
  * every real device's share round to zero.
+ *
+ * The controller reads FTL's network table through its host reader
+ * (`network.dhcp.devices`) and merges it with these reservations the same
+ * way; 6.1.6 removed the app's own read, so this leaves every reservation as a
+ * device not seen yet, as a failed read does.
  */
-async function loadDevices(ctx: Ctx, reservations: Dhcp['reservations']): Promise<Device[]> {
-  const base = PIHOLE(ctx)
-  // The controller reads the table through its host reader once it owns it
-  // (`network.dhcp.devices`) and merges it the same way.
-  const own = controllerInput('network.dhcp.devices')
-  const sid = own ? null : await piholeSid(base)
-  const body = own
-    ? null
-    : await getJson<{ devices?: FtlDevice[] }>(
-        `${base}/api/network/devices?max_devices=200&max_addresses=4`,
-        sid === null ? {} : { headers: { sid } },
-      )
-
-  const now = Date.now() / 1000
-  const fixed = new Map(reservations.map((r) => [r.mac.toLowerCase(), r]))
-
-  const seen: Device[] = (body?.devices ?? [])
-    .filter((d) => d.interface !== 'lo')
-    .map((d) => {
-      // One row per device, not per address: a phone that held three leases
-      // over a year is one thing on the network. The newest address is the
-      // one it is reachable at now.
-      const ips = (d.ips ?? []).filter((a) => a.ip !== undefined && !a.ip.includes(':'))
-      const best = [...ips].sort((a, b) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0))[0]
-      const mac = (d.hwaddr ?? '?').toLowerCase()
-      const res = fixed.get(mac)
-      return {
-        // The declared name wins where there is one: it is what this house
-        // calls the thing, while FTL's is whatever the device announced to
-        // DHCP — and half of them announce nothing at all.
-        name:
-          res?.name ??
-          (best?.name !== undefined && best.name !== null && best.name !== '' ? best.name : null),
-        ip: best?.ip ?? '?',
-        mac,
-        queries: d.numQueries ?? 0,
-        lastSeenAgo: now - (d.lastQuery ?? 0),
-        knownForDays: (now - (d.firstSeen ?? now)) / 86400,
-        reserved: res !== undefined,
-      }
-    })
-
-  const known = new Set(seen.map((d) => d.mac))
-  const unseen: Device[] = reservations
-    .filter((r) => !known.has(r.mac.toLowerCase()))
-    .map((r) => ({
-      name: r.name,
-      ip: r.ip,
-      mac: r.mac.toLowerCase(),
-      queries: 0,
-      lastSeenAgo: null,
-      knownForDays: null,
-      reserved: true,
-    }))
-
-  // Never-seen last within their section; otherwise most recent first.
-  return [...seen, ...unseen].sort(
-    (a, b) => (a.lastSeenAgo ?? Infinity) - (b.lastSeenAgo ?? Infinity),
-  )
+function loadDevices(reservations: Dhcp['reservations']): Device[] {
+  return reservations.map((r) => ({
+    name: r.name,
+    ip: r.ip,
+    mac: r.mac.toLowerCase(),
+    queries: 0,
+    lastSeenAgo: null,
+    knownForDays: null,
+    reserved: true,
+  }))
 }
 
 /**
@@ -187,25 +132,13 @@ async function loadReservationLines(ctx: Ctx): Promise<string[] | null> {
 }
 
 export async function loadDhcp(ctx: Ctx): Promise<DhcpData> {
-  const base = PIHOLE(ctx)
-  // The controller reads the counters through its host reader once it owns
-  // them (`network.dhcp.counters`).
-  const own = controllerInput('network.dhcp.counters')
-  const [sid, admin] = await Promise.all([own ? null : piholeSid(base), piholeAdmin()])
-  const metrics = own
-    ? null
-    : await getJson<{
-        metrics?: { dhcp?: { offer?: number; ack?: number; decline?: number; nak?: number } }
-      }>(`${base}/api/info/metrics`, sid === null ? {} : { headers: { sid } })
-
-  const dhcp = dhcpConfig(
-    (await networkFacts()).dhcp,
-    await loadReservationLines(ctx),
-    metrics?.metrics?.dhcp,
-  )
+  // The controller reads the counters through its host reader
+  // (`network.dhcp.counters`): left unread here.
+  const admin = await piholeAdmin()
+  const dhcp = dhcpConfig((await networkFacts()).dhcp, await loadReservationLines(ctx), undefined)
   return {
     dhcp,
-    devices: await loadDevices(ctx, dhcp.reservations),
+    devices: loadDevices(dhcp.reservations),
     version: ctx.env('PIHOLE_VERSION') ?? null,
     admin,
   }

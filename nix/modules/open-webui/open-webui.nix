@@ -104,9 +104,6 @@ in
     description = "Identity-provider groups its sign-in client admits; an empty list admits every account.";
   };
   config = lib.mkIf config.fleet.modules.open-webui.enable {
-    # The read-only credentials the control plane reads this stack with
-    # (site/vault/modules/daedalus/service-keys.sops, rendered by its dashboard-keys unit).
-    fleet.dashboard.open-webui.serviceKeys = [ "OPENWEBUI_KEY" ];
 
     fleet.networkRuns.open-webui.attachments = [
       "app-db"

@@ -1,4 +1,4 @@
-import { controllerFills, controllerInput } from '../../../core/bridge'
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
@@ -96,21 +96,17 @@ type State = {
 
 export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
   const version = ctx.env('INTERCEPT_VERSION') ?? null
-  const api = ctx.env('INTERCEPT_API')
   const declared = parseTenants(ctx.env('INTERCEPT_TENANTS'))
 
   // The controller fills the flows, the failures and each tenant's liveness
   // (`network.intercept.metrics`).
-  // Once the controller owns the addon's state (`network.intercept.state`) it
-  // reads it and merges the tenants itself.
-  const [state, gap] = await Promise.all([
-    api === undefined || controllerInput('network.intercept.state')
-      ? null
-      : ctx.http.getJson<State>(`${api}/api/state`),
-    // The release gap is the controller's feed reader's
-    // (`network.intercept.feeds`, lib/dashboard/feed-gap.ts).
-    version === null ? EMPTY_GAP : pendingGap(version),
-  ])
+  // The controller reads the addon's state (`network.intercept.state`) and
+  // merges the tenants itself: 6.1.6 removed the app's read, so `state` is
+  // the failed read's.
+  const state = null as State | null
+  // The release gap is the controller's feed reader's
+  // (`network.intercept.feeds`, lib/dashboard/feed-gap.ts).
+  const gap = version === null ? EMPTY_GAP : pendingGap(version)
 
   const seen = state?.tenants ?? {}
   const names = [...new Set([...Object.keys(declared), ...Object.keys(seen)])].sort()

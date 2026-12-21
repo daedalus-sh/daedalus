@@ -1,4 +1,4 @@
-import { controllerFills, controllerInput } from '../../../core/bridge'
+import { controllerFills } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { moduleSwitches } from '../../../core/site/switches'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
@@ -6,7 +6,6 @@ import { tunnelOf } from '../../../lib/contract/vpn-egress'
 import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import { getJson } from '../../../lib/http'
 import { nixModulesOf } from '../../../lib/modules/manifest'
 import { manifest } from '../manifest'
 
@@ -60,30 +59,20 @@ async function tabTunnel(ctx: Ctx) {
     .filter((m) => on.has(m.id) && ctx.modules.enabled(m.id))
     .flatMap((m) => m.containers)
   if (containers.length === 0) return null
-  return tunnelOf((await publishingFacts()).vpnEgress, containers, ctx.hosts.hc)
+  return tunnelOf((await publishingFacts()).vpnEgress, containers)
 }
 
 export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
-  const { hosts } = ctx
   const metube = ctx.modules.enabled('metube')
-  const [tunnel, metubeHistory] = await Promise.all([
-    tabTunnel(ctx),
-    // Through traefik on a scoped bypass (`GET /history`, nix/modules/metube):
-    // metube is on traefik-net only, and daedalus is deliberately not. While
-    // the controller fills `media.downloaders.metube` (the modules reader),
-    // it is not read here: what a failed read gives, which the fill replaces.
-    metube && !controllerInput('media.downloaders.metube')
-      ? getJson<{
-          queue?: { title?: string; status?: string }[]
-          pending?: { title?: string }[]
-          done?: { title?: string; status?: string }[]
-        }>(`${hosts.base('metube')}/history`)
-      : null,
-  ])
-  const [vpnIp, vpnPort] = await Promise.all([
-    tunnel ? getJson<{ country?: string }>(`${tunnel.origin}/v1/publicip/ip`) : null,
-    tunnel ? getJson<{ port?: number }>(`${tunnel.origin}/v1/portforward`) : null,
-  ])
+  const tunnel = await tabTunnel(ctx)
+  // MeTube's history is the controller's (`media.downloaders.metube`, the
+  // modules reader): 6.1.6 removed the app's read, so it starts as a failed
+  // read leaves it.
+  const metubeHistory = null as {
+    queue?: { title?: string; status?: string }[]
+    pending?: { title?: string }[]
+    done?: { title?: string; status?: string }[]
+  } | null
 
   const metubeVer = metube ? await imageTag('metube') : null
   // The release gap is the controller's feed reader's
@@ -104,13 +93,17 @@ export async function loadDownloads(ctx: Ctx): Promise<DownloadsData> {
         .reverse()
         .map((d) => ({ title: d.title ?? '?', status: d.status ?? 'finished' })),
     },
-    // The tunnel's liveness is the controller's to fill; `metricsJob` is its
-    // private join key.
-    ...controllerFills({ metricsState: 'pending', metricsJob: tunnel?.job ?? null }),
-    vpn: {
-      up: null,
-      country: vpnIp?.country ?? null,
-      port: vpnPort?.port ?? null,
-    },
+    // The tunnel is the controller's to fill: its liveness from the metrics
+    // reader (`metricsJob`, the join key), its country and forwarded port
+    // from the services reader (`media.downloaders.vpn`, joined on
+    // `vpnExit`). Both keys are private and leave with the fill.
+    ...controllerFills({
+      metricsState: 'pending',
+      metricsJob: tunnel?.job ?? null,
+      vpnExit: tunnel
+        ? { container: tunnel.container, portForwarding: tunnel.portForwarding }
+        : null,
+    }),
+    vpn: { up: null, country: null, port: null },
   }
 }

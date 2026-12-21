@@ -1,12 +1,11 @@
 import type { Ctx } from '../../core/ctx'
-import { arrayOf, bool, decode, nullable, obj, optional, str } from '../../lib/contract/decode'
 import type { ModelMode, ProviderKind } from '../../lib/providers/kinds'
 
 // The gateway's routing table, as LiteLLM answers `/model/info`: every
 // published name, what it forwards to, and — for the routes the sync
-// wrote — which node and provider it came from. Read with the master key
-// the box holds; the page groups routes by machine with this, and the sync
-// reconciles against it.
+// wrote — which node and provider it came from. The controller reads it
+// (`ai.gateway.routes`, `ai.providers.routing`: the modules reader, with the
+// routes' own key) and fills it into the tabs; 6.1.6 removed the app's read.
 
 export type GatewayRoute = {
   /** LiteLLM's id for the row. */
@@ -24,36 +23,7 @@ export type GatewayRoute = {
   daedalus: { node: string; kind: ProviderKind | string; id: string } | null
 }
 
-const routeDecoder = obj({
-  model_name: str,
-  litellm_params: obj({
-    model: optional(str, ''),
-    api_base: optional(nullable(str), null),
-  }),
-  model_info: optional(
-    obj({
-      id: optional(nullable(str), null),
-      mode: optional(nullable(str), null),
-      db_model: optional(bool, false),
-      daedalus: optional(nullable(obj({ node: str, kind: str, id: str })), null),
-    }),
-    { id: null, mode: null, db_model: false, daedalus: null },
-  ),
-})
-
-const infoDecoder = obj({ data: arrayOf(routeDecoder) })
-
 const UNANSWERED = 'the gateway did not answer /model/info'
-
-function hostOf(base: string | null): string | null {
-  if (base === null) return null
-  try {
-    const u = new URL(base)
-    return u.port === '' ? u.hostname : `${u.hostname}:${u.port}`
-  } catch {
-    return base
-  }
-}
 
 export type GatewayRoutes = {
   configured: boolean
@@ -62,38 +32,11 @@ export type GatewayRoutes = {
 }
 
 /**
- * Every route the gateway serves; empty with `configured: false` on a box without one.
- * `asked` false (the controller reads `/model/info` for this tab, `ai.gateway.routes` or
- * `ai.providers.routing`): what an unanswered read gives, without the read.
+ * The table as an unanswered read leaves it, which the controller's fill
+ * replaces; `configured: false` on a box without a gateway, which it keeps.
  */
-export async function gatewayRoutes(ctx: Ctx, asked = true): Promise<GatewayRoutes> {
-  const g = ctx.gateway
-  if (g === null) return { configured: false, routes: [], error: null }
-  if (!asked) return { configured: true, routes: [], error: UNANSWERED }
-  const body = await ctx.http.getJson<unknown>(`${g.baseUrl}/model/info`, {
-    headers: { Authorization: `Bearer ${g.apiKey}` },
-  })
-  if (body === null) return { configured: true, routes: [], error: UNANSWERED }
-  try {
-    const doc = decode(infoDecoder, body)
-    return {
-      configured: true,
-      error: null,
-      routes: doc.data.map((r) => ({
-        id: r.model_info.id,
-        inDb: r.model_info.db_model,
-        alias: r.model_name,
-        upstream: r.litellm_params.model,
-        host: hostOf(r.litellm_params.api_base),
-        mode: r.model_info.mode,
-        daedalus: r.model_info.daedalus,
-      })),
-    }
-  } catch (e) {
-    return {
-      configured: true,
-      routes: [],
-      error: e instanceof Error ? e.message : 'unreadable /model/info',
-    }
-  }
+export function gatewayRoutes(ctx: Pick<Ctx, 'gateway'>): GatewayRoutes {
+  return ctx.gateway === null
+    ? { configured: false, routes: [], error: null }
+    : { configured: true, routes: [], error: UNANSWERED }
 }

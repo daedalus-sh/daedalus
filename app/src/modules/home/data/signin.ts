@@ -3,25 +3,13 @@ import type { Ctx } from '../../../core/ctx'
 //
 // The IdP is the account every person here signs in with, and its audit log is
 // the only place on the box that records a human being doing something. The
-// Pocket ID calls themselves are core/identity/pocket-id — the proxy's page
-// borrows the client list from there too, and a module must not import
-// another module's data. What is here is this tab's reading of them.
+// controller reads Pocket ID and shapes the tab; this is its skeleton.
 
-import {
-  clientHost,
-  forwardAuthClient,
-  idpAuditLog,
-  idpClients,
-  idpGroups,
-  idpSettings,
-  idpUsers,
-  STATIC_KEY_USER_ID,
-} from '../../../core/identity/pocket-id'
 import { declaredSsoClients } from '../../../host/contract/domains/sso'
 import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import { localDay, since } from '../../../lib/format'
+import { localDay } from '../../../lib/format'
 
 /** How far back the activity columns go. A column per day, as on the AI tabs. */
 const DAYS = 14
@@ -173,188 +161,35 @@ export type IdpData = {
  * may not exist.
  */
 export async function loadIdp(ctx: Ctx): Promise<IdpData> {
-  const windowStart = Date.now() - DAYS * 86400_000
   const version = await imageTag('pocket-id')
-
-  const [clients, users, groups, log, settings, gap, declared] = await Promise.all([
-    idpClients(ctx),
-    idpUsers(ctx),
-    idpGroups(ctx),
-    idpAuditLog(ctx, windowStart),
-    idpSettings(ctx),
-    // The release gap is the controller's feed reader's
-    // (`home.signin.feeds`, lib/dashboard/feed-gap.ts).
-    pendingGap(version),
-    declaredSsoClients(),
-  ])
-
-  const recent = log.events
-    .map((e) => ({ ...e, at: Date.parse(e.createdAt ?? '') }))
-    .filter((e) => Number.isFinite(e.at) && e.at >= windowStart)
-
-  const AUTHORIZED = new Set(['CLIENT_AUTHORIZATION', 'NEW_CLIENT_AUTHORIZATION'])
-  const SIGNED_IN = new Set(['SIGN_IN', 'TOKEN_SIGN_IN'])
-
-  // Keyed by client NAME, because the name is all the audit log records. A
-  // client that was renamed therefore reads as unused, which is the honest
-  // answer — its old authorizations belong to a name that no longer exists.
-  //
-  // `opens` keeps the individual events too, capped: they are the drill-down
-  // behind a row, and the eighth one has stopped answering "who has been in
-  // here lately" and started being a log.
-  const used = new Map<string, { n: number; last: number; opens: IdpClient['opens'] }>()
-  for (const e of recent) {
-    const name = e.data?.clientName
-    if (name === undefined || !AUTHORIZED.has(e.event ?? '')) continue
-    const hit = used.get(name) ?? { n: 0, last: 0, opens: [] }
-    if (hit.opens.length < 8) {
-      hit.opens.push({
-        id: e.id ?? `${name}-${String(e.at)}`,
-        ago: since((Date.now() - e.at) / 1000),
-        username: e.username ?? '?',
-        device: (e.device ?? '').trim() || 'unknown device',
-        consent: e.event === 'NEW_CLIENT_AUTHORIZATION',
-      })
-    }
-    used.set(name, { n: hit.n + 1, last: Math.max(hit.last, e.at), opens: hit.opens })
-  }
-
-  // What can authenticate as somebody. A passkey belongs to a device, so the
-  // device string IS the credential — grouped rather than listed, because the
-  // list is a log and the group is an inventory.
-  const devices = new Map<string, { n: number; last: number }>()
-  for (const e of recent) {
-    if (!SIGNED_IN.has(e.event ?? '')) continue
-    const name = (e.device ?? '').trim() || 'unknown device'
-    const hit = devices.get(name) ?? { n: 0, last: 0 }
-    devices.set(name, { n: hit.n + 1, last: Math.max(hit.last, e.at) })
-  }
-
-  const byHost = new Map<string, number>()
-  for (const c of clients) {
-    const host = clientHost(c)
-    if (host !== null) byHost.set(host, (byHost.get(host) ?? 0) + 1)
-  }
-
-  const signIns = new Map<string, { n: number; last: number }>()
-  for (const e of recent) {
-    if (!SIGNED_IN.has(e.event ?? '')) continue
-    const who = e.username ?? ''
-    const hit = signIns.get(who) ?? { n: 0, last: 0 }
-    signIns.set(who, { n: hit.n + 1, last: Math.max(hit.last, e.at) })
-  }
-
-  const byDay = new Map<string, number>()
-  for (let i = DAYS - 1; i >= 0; i--) byDay.set(localDay(Date.now() - i * 86400_000), 0)
-  for (const e of recent) {
-    if (!AUTHORIZED.has(e.event ?? '')) continue
-    const day = localDay(e.at)
-    if (byDay.has(day)) byDay.set(day, (byDay.get(day) ?? 0) + 1)
-  }
-
-  // People, so not the principal behind the static API key.
-  const people = users.filter((u) => u.id !== STATIC_KEY_USER_ID)
-
-  // The diff is only meaningful once BOTH sides answered: an empty export
-  // would read every live client as an orphan, and an empty live list would
-  // read every declaration as unsynced. Either side missing empties the diff
-  // and `available` says why.
-  const bothSides = declared.available && clients.length > 0
-  const declaredIds = new Set(declared.clients.map((c) => c.id))
-  const liveIds = new Set(clients.map((c) => c.id ?? ''))
-  const nix: IdpData['nix'] = {
-    available: declared.available,
-    declared: declared.clients.length,
-    orphans: !bothSides
-      ? []
-      : clients
-          .filter((c) => c.id !== undefined && !declaredIds.has(c.id))
-          .map((c) => ({ id: c.id ?? '?', name: c.name ?? '?' }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-    unsynced: !bothSides
-      ? []
-      : declared.clients
-          .filter((c) => !liveIds.has(c.id))
-          .map((c) => ({ id: c.id, name: c.displayName }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-  }
-
+  const declared = await declaredSsoClients()
+  const days = [
+    ...new Set(
+      Array.from({ length: DAYS }, (_, i) => localDay(Date.now() - (DAYS - 1 - i) * 86400_000)),
+    ),
+  ]
+  // Everything Pocket ID knows is the controller's (`home.signin.idp`,
+  // agent/src/service/web/daily/inputs/signin.rs): the services reader holds
+  // its key, and the fill replaces each field this leaves as an unanswered
+  // read leaves it. 6.1.6 removed the app's reads. The release gap is the
+  // feed reader's (`home.signin.feeds`, lib/dashboard/feed-gap.ts).
   return {
     url: ctx.hosts.base('pocket-id'),
     version,
-    gap,
-    // Ordered by RECENCY, not by volume. The question a registration list
-    // answers is "is this still a thing" — the live ones surface, the stale
-    // ones sink, and the never-opened land at the bottom where they read as
-    // the tail of one list rather than as a sentence somewhere else. Volume
-    // is on the row; it is not what the order is for.
-    clients: clients
-      .map((c) => {
-        const name = c.name ?? '?'
-        const hit = used.get(name)
-        const host = clientHost(c)
-        return {
-          id: c.id ?? name,
-          name,
-          host,
-          used: hit?.n ?? 0,
-          lastAgo: hit === undefined ? null : since((Date.now() - hit.last) / 1000),
-          restricted: c.isGroupRestricted === true,
-          sharesHost: host !== null && (byHost.get(host) ?? 0) > 1,
-          role:
-            host === null || (byHost.get(host) ?? 0) < 2
-              ? null
-              : forwardAuthClient(c, host)
-                ? ('gate' as const)
-                : ('app' as const),
-          opens: hit?.opens ?? [],
-          sortAt: hit?.last ?? 0,
-        }
-      })
-      .sort((a, b) => b.sortAt - a.sortAt || a.name.localeCompare(b.name))
-      .map(({ sortAt: _sortAt, ...c }) => c),
-    users: users
-      .map((u) => {
-        const hit = signIns.get(u.username ?? '')
-        return {
-          username: u.username ?? '?',
-          displayName: u.displayName ?? u.username ?? '?',
-          admin: u.isAdmin === true,
-          disabled: u.disabled === true,
-          service: u.id === STATIC_KEY_USER_ID,
-          groups: (u.userGroups ?? []).map((g) => g.friendlyName ?? g.name ?? '?'),
-          signIns: hit?.n ?? 0,
-          lastSignInAgo: hit === undefined ? null : since((Date.now() - hit.last) / 1000),
-          // Sort key only. Kept off the type so nothing renders it and
-          // reintroduces the clock the strings above exist to avoid.
-          sortAt: hit?.last ?? 0,
-        }
-      })
-      .sort((a, b) => b.sortAt - a.sortAt)
-      .map(({ sortAt: _sortAt, ...u }) => u),
-    groups: groups.map((g) => ({
-      name: g.friendlyName ?? g.name ?? '?',
-      members: g.userCount ?? 0,
-    })),
-    devices: [...devices]
-      .map(([name, d]) => ({
-        name,
-        signIns: d.n,
-        lastAgo: since((Date.now() - d.last) / 1000),
-        sortAt: d.last,
-      }))
-      .sort((a, b) => b.sortAt - a.sortAt)
-      .map(({ sortAt: _sortAt, ...d }) => d),
-    daily: [...byDay].map(([date, authorizations]) => ({ date, authorizations })),
-    window: {
-      days: DAYS,
-      signIns: recent.filter((e) => SIGNED_IN.has(e.event ?? '')).length,
-      authorizations: recent.filter((e) => AUTHORIZED.has(e.event ?? '')).length,
-      consents: recent.filter((e) => e.event === 'NEW_CLIENT_AUTHORIZATION').length,
-      people: people.length,
+    gap: pendingGap(version),
+    clients: [],
+    users: [],
+    groups: [],
+    devices: [],
+    daily: days.map((date) => ({ date, authorizations: 0 })),
+    window: { days: DAYS, signIns: 0, authorizations: 0, consents: 0, people: 0 },
+    signups: null,
+    truncated: false,
+    nix: {
+      available: declared.available,
+      declared: declared.clients.length,
+      orphans: [],
+      unsynced: [],
     },
-    signups: settings.get('allowUserSignups') ?? null,
-    truncated: log.truncated,
-    nix,
   }
 }

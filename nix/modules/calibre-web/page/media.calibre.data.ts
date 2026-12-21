@@ -1,7 +1,9 @@
-// Media › Calibre: the book shelf, read through its module's declared call
-// (../calls.nix). /opds is on calibre-web's forward-auth bypass and takes its
-// own basic auth, which the reader holds. The version is the image's tag; the
-// disk and the metrics are the controller's fills.
+// Media › Calibre: the book shelf. Its counts are the controller's
+// (`media.calibre.stats`: the modules reader, through the module's declared
+// call in ../calls.nix; /opds is on calibre-web's forward-auth bypass and takes
+// its own basic auth, which the reader holds), and so are the disk and the
+// metrics: it fills them over what an unanswered read leaves. 6.1.6 removed
+// the page's read. The version is the image's tag.
 
 import type { ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
 
@@ -10,30 +12,24 @@ export const input = 'media.calibre.stats'
 /** The release gaps on this tab, its own and a joined page's (6.2.4). */
 const FEEDS = 'media.calibre.feeds'
 
-type Stats = { books?: number; authors?: number; categories?: number; series?: number }
-
-export async function load(call: ModuleCall, meta: PageMeta) {
+export async function load(_call: ModuleCall, meta: PageMeta) {
   const version = await meta.imageTag('calibre-web')
-
-  const [stats, gap] = await Promise.all([
-    call('stats') as Promise<Stats | null>,
-    // While the controller holds `media.calibre.feeds` its feed reader fills
-    // the gap (binding `calibre-web`) from the pending one left here.
-    meta.owns(FEEDS)
-      ? { ...meta.emptyGap, installed: version, note: 'the release feed did not answer' }
-      : meta.gap('crocodilestick/Calibre-Web-Automated', version, {
-          tag: '^[Vv]?(\\d+\\.\\d+\\.\\d+)$',
-        }),
-  ])
+  // While the controller holds `media.calibre.feeds` its feed reader fills
+  // the gap (binding `calibre-web`) from the pending one left here.
+  const gap = meta.owns(FEEDS)
+    ? { ...meta.emptyGap, installed: version, note: 'the release feed did not answer' }
+    : await meta.gap('crocodilestick/Calibre-Web-Automated', version, {
+        tag: '^[Vv]?(\\d+\\.\\d+\\.\\d+)$',
+      })
 
   return {
     metricsState: 'pending' as const,
     version,
     gap,
-    books: stats?.books ?? null,
-    authors: stats?.authors ?? null,
-    series: stats?.series ?? null,
-    categories: stats?.categories ?? null,
+    books: null as number | null,
+    authors: null as number | null,
+    series: null as number | null,
+    categories: null as number | null,
     disk: { usedBytes: null, freeBytes: null },
   }
 }

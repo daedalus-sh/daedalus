@@ -9,20 +9,16 @@
 // A loader per registry rather than one for both: they are separate tabs now,
 // and a tab should not wait on the other one's upstream to render.
 //
-// Both are read through traefik on their published hostnames: daedalus sits on
-// a private bridge (auth.isolated), so it cannot dial them by container DNS.
-// The counts that prometheus already scrapes come from prometheus, for the
-// usual reason — it is one round trip for a number the box is collecting
-// anyway.
+// Neither is read here. zot's catalog and Verdaccio's package counts are the
+// controller's (`registry.images.catalog`, `registry.packages.stats`, the
+// modules reader), the scraped counts its metrics reader's and the versions
+// its feed reader's: each fills the fields these leave as a failed read
+// leaves them. 6.1.6 removed the app's reads.
 
-import { controllerInput } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
 import { EMPTY_GAP, type VersionGap } from '../dashboard/github'
 import type { RunningVersion } from '../dashboard/images'
 
-// One shared Verdaccio cache scan takes about six seconds when cold.
-// A short retry restarts the HTTP request while the same scan is running.
-const STATS_ATTEMPTS = [7000]
 type Observed = {
   metricsState?: 'pending' | 'available' | 'unavailable' | 'disabled'
   metricsAsOf?: number
@@ -64,29 +60,12 @@ export type PackagesData = Observed & {
 }
 
 /** What these loaders use of the Ctx. */
-type Reads = Pick<Ctx, 'hosts' | 'http'>
+type Reads = Pick<Ctx, 'hosts'>
 
 export async function loadImages(ctx: Reads): Promise<ImagesData> {
-  const base = ctx.hosts.base
-  // Storage, pulls, pushes and the request rates are the controller's to fill
-  // (`registry-images`), and so are the version and its release gap
-  // (`registry.images.version`, from zot's `zot_info` gauge). The catalog is
-  // its too when it names it (`registry.images.catalog`): then it reads as a
-  // failed read gives, and it fills it.
-  const catalog = controllerInput('registry.images.catalog')
-    ? null
-    : // Anonymous read is deliberately allowed on zot (nix/modules/registry), which is
-      // what lets this work with no credential at all.
-      await ctx.http.getJson<{ repositories?: string[] }>(`${base('registry')}/v2/_catalog`)
-
-  const repos = catalog?.repositories ?? []
-
   return {
-    // `cache/<app>` is the pull-through copy of an upstream base image, not
-    // something built here. Counting them together would report four
-    // repositories for two apps.
-    repositories: repos.filter((r) => !r.startsWith('cache/')),
-    cachedRepos: repos.filter((r) => r.startsWith('cache/')),
+    repositories: [],
+    cachedRepos: [],
     storageBytes: null,
     metricsState: 'pending' as const,
     byRepo: [],
@@ -96,49 +75,26 @@ export async function loadImages(ctx: Reads): Promise<ImagesData> {
     errorsPerHour: null,
     version: null,
     gap: EMPTY_GAP,
-    reachable: catalog !== null,
-    url: base('registry'),
+    reachable: false,
+    url: ctx.hosts.base('registry'),
   }
 }
 
 export async function loadPackages(ctx: Reads): Promise<PackagesData> {
-  const base = ctx.hosts.base
-  const ownStats = controllerInput('registry.packages.stats')
-  const [npm, release] = await Promise.all([
-    // Served by the cached-packages plugin (nix/modules/verdaccio/assets):
-    // verdaccio's own /-/v1/search saturates at that endpoint's 250-result cap
-    // and cannot tell a package published here from one pulled off npmjs.
-    ownStats
-      ? Promise.resolve(null)
-      : ctx.http.getJson<{
-          published?: number
-          cached?: number
-          cachedVersions?: number
-          cachedWithTarball?: number
-          multiVersion?: number
-        }>(`${base('verdaccio')}/-/cached-packages/stats`, {}, STATS_ATTEMPTS),
-    // The pin and its release gap are the controller's
-    // (`registry.packages.version`): the unknown version a failed read gives,
-    // which its fill replaces.
-    {
-      running: { version: null, source: 'unknown' as const, revision: null },
-      gap: EMPTY_GAP,
-    },
-  ])
-
   return {
-    published: npm?.published ?? null,
-    cached: npm?.cached ?? null,
-    versions: npm?.cachedVersions ?? null,
-    withTarball: npm?.cachedWithTarball ?? null,
-    multiVersion: npm?.multiVersion ?? null,
-    // Request and error rates come from traefik, through the controller
-    // (`registry-packages`): verdaccio has no prometheus endpoint (upstream #1815).
+    published: null,
+    cached: null,
+    versions: null,
+    withTarball: null,
+    multiVersion: null,
+    // Verdaccio has no prometheus endpoint (upstream #1815): the rates are
+    // traefik's, through the controller (`registry-packages`).
     requestsPerHour: null,
     errorsPerHour: null,
-    ...release,
+    running: { version: null, source: 'unknown', revision: null },
+    gap: EMPTY_GAP,
     metricsState: 'pending' as const,
-    reachable: npm !== null,
-    url: base('verdaccio'),
+    reachable: false,
+    url: ctx.hosts.base('verdaccio'),
   }
 }

@@ -481,11 +481,6 @@ in
         PROMETHEUS_URL = "http://prometheus:9090";
       };
       bridges = [ "monitoring" ];
-      # A Grafana login the dashboard reads with (the host's service-keys file).
-      serviceKeys = [
-        "GRAFANA_USER"
-        "GRAFANA_PASS"
-      ];
     };
 
     # Persistent textfile-collector dir. Owned by the operator so the rootless

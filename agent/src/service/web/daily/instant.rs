@@ -43,7 +43,10 @@ impl Tab {
                             && data["vpn"]["up"].is_null()
                             && data
                                 .get("metricsJob")
-                                .is_some_and(|v| v.is_null() || v.is_string()),
+                                .is_some_and(|v| v.is_null() || v.is_string())
+                            && data
+                                .get("vpnExit")
+                                .is_some_and(|v| v.is_null() || v.is_object()),
                     Self::Factorio =>
                         data["live"].is_object() && data["live"]["containerUp"].is_null(),
                     Self::Garage => data["buckets"] == json!([]) && data["totals"].is_object(),
@@ -68,6 +71,9 @@ impl Tab {
             "unexpected instant metrics input"
         );
         let job = if matches!(self, Self::Downloads) {
+            // The exit `media.downloaders.vpn` joined on (`inputs/exits.rs`)
+            // is private like the liveness key: both leave here.
+            data.as_object_mut().and_then(|d| d.remove("vpnExit"));
             let job = data
                 .as_object_mut()
                 .and_then(|d| d.remove("metricsJob"))
@@ -121,7 +127,7 @@ mod tests {
     #[tokio::test]
     async fn download_status_never_discloses_its_selector_or_invents_an_owner() {
         for job in [Value::Null, json!("declared")] {
-            let mut data = json!({"metricsState":"pending","metricsJob":job,"vpn":{"up":null,"country":"fixture","port":1234}});
+            let mut data = json!({"metricsState":"pending","metricsJob":job,"vpnExit":{"container":"gluetun","portForwarding":true},"vpn":{"up":null,"country":"fixture","port":1234}});
             Tab::Downloads
                 .populate(
                     &mut data,
@@ -131,6 +137,7 @@ mod tests {
                 .await
                 .unwrap();
             assert!(data.get("metricsJob").is_none());
+            assert!(data.get("vpnExit").is_none());
             assert_eq!(data["metricsState"], "disabled");
             assert_eq!(
                 data["vpn"],

@@ -1,7 +1,8 @@
 // Health › Record: getbased, its relay and the agent tools. getbased keeps
 // every profile in the browser that opened it, so the server side is
-// versions and one health answer: the knowledge base's, read through the
-// module's declared call (../calls.nix). The app and the agents are pinned
+// versions and one health answer: the knowledge base's, which the controller
+// reads through the module's declared call (../calls.nix, `health.record.rag`)
+// and fills over the null left here. 6.1.6 removed the page's read. The app and the agents are pinned
 // by commit, so their update state is commits-since, not a release gap.
 
 import type { ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
@@ -16,7 +17,7 @@ export const input = 'health.record.rag'
 const FEEDS = 'health.record.feeds'
 const PENDING = 'the release feed did not answer'
 
-export async function load(call: ModuleCall, meta: PageMeta) {
+export async function load(_call: ModuleCall, meta: PageMeta) {
   const relayVersion = await meta.imageTag('getbased-relay')
   const ragUrl = meta.base('getbased-rag')
   const fed = meta.owns(FEEDS)
@@ -27,13 +28,12 @@ export async function load(call: ModuleCall, meta: PageMeta) {
       : rev === null
         ? { running: null, builtOn: null, behind: [], note: null }
         : { running: rev, builtOn: null, behind: [], note: PENDING }
-  const [build, relayGap, agentsBuild, ragHealth] = await Promise.all([
+  const [build, relayGap, agentsBuild] = await Promise.all([
     commits('getbased', meta.env('GETBASED_REV') || null),
     fed
       ? { ...meta.emptyGap, installed: relayVersion, note: PENDING }
       : meta.gap('getbased-relay', relayVersion),
     commits('getbased-agents', meta.env('GETBASED_AGENTS_REV') || null),
-    call('health') as Promise<{ rag_ready?: boolean; chunks?: number } | null>,
   ])
   return {
     url: meta.base('getbased'),
@@ -46,10 +46,7 @@ export async function load(call: ModuleCall, meta: PageMeta) {
       rag: {
         version: meta.env('GETBASED_RAG_VERSION') || null,
         url: ragUrl,
-        health:
-          ragHealth === null
-            ? null
-            : { ready: ragHealth.rag_ready === true, chunks: ragHealth.chunks ?? 0 },
+        health: null as { ready: boolean; chunks: number } | null,
       },
       library: {
         version: meta.env('GETBASED_DASHBOARD_VERSION') || null,

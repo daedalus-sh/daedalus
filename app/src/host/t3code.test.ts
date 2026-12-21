@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ControllerClient } from './controller/client'
 import { fakeController } from './controller/fake'
-import { readT3RestartConfirm, restartT3Code } from './t3code'
+import { restartT3Code } from './t3code'
 
 // T3 Code's restart, against fakes: the live controller is never asked
 // anything here, and nothing is restarted.
@@ -45,15 +45,5 @@ describe('restarting T3 Code', () => {
     expect(await restartT3Code({ controller: c }, { actor: 'alice' })).toMatchObject({
       outcome: 'failed',
     })
-  })
-})
-
-describe('the confirm, read afresh', () => {
-  it('does not claim a count on a box that binds no status file', async () => {
-    const ctx = {
-      env: () => undefined,
-      snapshot: () => Promise.reject(new Error('no file is read without a path')),
-    }
-    expect(await readT3RestartConfirm(ctx as never)).toMatch(/is not known right now/)
   })
 })

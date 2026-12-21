@@ -153,66 +153,66 @@ in
         "monitoring.alerts.mcp"
         "monitoring.probes.version"
         "monitoring.logs.alloy"
+        "network.proxy.routes"
+        "network.outbound.exits"
+        "network.intercept.state"
+        "communications.relay.grafana"
+        "health.pantry.grocy"
+        "home.tools.stirling"
+        "media.downloaders.metube"
+        "media.wanted.bazarr"
+        "media.downloaders.nzbget"
+        "media.downloaders.shelfmark"
+        "media.downloaders.qbittorrent"
+        "media.wanted.seerr"
+        "ai.consumers.n8n"
+        "home.house.assistant"
+        "health.record.rag"
+        "home.photos.immich"
+        "home.files.nextcloud"
+        "media.jellyfin.server"
+        "media.calibre.stats"
+        "ai.consumers.open-webui"
+        "ai.gateway.ledger"
+        "ai.gateway.routes"
+        "ai.providers.routing"
+        "ai.hermes-agent.gateway"
+        "network.dns.records"
+        "network.dns.zone"
+        "network.dns.dnssec"
+        "network.general.wan"
+        "network.wireguard.tunnel"
+        "network.wireguard.ingress"
+        "network.proxy.traefik"
+        "network.general.routers"
+        "network.dns.upstreams"
+        "network.dns.summary"
+        "network.dns.ftl"
+        "network.dns.cache"
+        "network.dns.types"
+        "network.dns.history"
+        "network.dns.store"
+        "network.dns.blocking"
+        "network.general.domains"
+        "network.general.clients"
+        "network.general.router"
+        "network.dhcp.counters"
+        "network.dhcp.devices"
+        "network.dns.served"
+        "monitoring.jobs.checks"
+        "monitoring.alerts.grafana"
+        "communications.bridge_report"
+        "communications.matrix_report"
       ] (_: "rust")
-      # Compared inputs and the two status-file reports, beside the app.
+      # Compared inputs, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
-        "network.proxy.routes" = "both";
-        "network.outbound.exits" = "both";
-        "network.intercept.state" = "both";
-        "communications.relay.grafana" = "both";
-        "health.pantry.grocy" = "both";
-        "home.tools.stirling" = "both";
-        "media.downloaders.metube" = "both";
-        "media.wanted.bazarr" = "both";
-        "media.downloaders.nzbget" = "both";
-        "media.downloaders.shelfmark" = "both";
-        "media.downloaders.qbittorrent" = "both";
-        "media.wanted.seerr" = "both";
-        "ai.consumers.n8n" = "both";
-        "home.house.assistant" = "both";
-        "health.record.rag" = "both";
-        "home.photos.immich" = "both";
-        "home.files.nextcloud" = "both";
-        "media.jellyfin.server" = "both";
-        "media.calibre.stats" = "both";
         "media.calibre.feeds" = "both";
         "health.record.feeds" = "both";
         "ai.consumers.feeds" = "both";
         "system.board.feeds" = "both";
-        "ai.consumers.open-webui" = "both";
-        "ai.gateway.ledger" = "both";
-        "ai.gateway.routes" = "both";
-        "ai.providers.routing" = "both";
-        "ai.hermes-agent.gateway" = "both";
-        "network.dns.records" = "both";
-        "network.dns.zone" = "both";
-        "network.dns.dnssec" = "both";
-        "network.general.wan" = "both";
-        "network.wireguard.tunnel" = "both";
-        "network.wireguard.ingress" = "both";
-        "network.proxy.traefik" = "both";
-        "network.general.routers" = "both";
-        "network.dns.upstreams" = "both";
-        "network.dns.summary" = "both";
-        "network.dns.ftl" = "both";
-        "network.dns.cache" = "both";
-        "network.dns.types" = "both";
-        "network.dns.history" = "both";
-        "network.dns.store" = "both";
-        "network.dns.blocking" = "both";
-        "network.general.domains" = "both";
-        "network.general.clients" = "both";
-        "network.general.router" = "both";
-        "network.dhcp.counters" = "both";
-        "network.dhcp.devices" = "both";
-        "network.dns.served" = "both";
-        "monitoring.jobs.checks" = "both";
-        "monitoring.alerts.grafana" = "both";
         "monitoring.logs.build.loki" = "both";
         "monitoring.metrics.version" = "both";
-        "communications.bridge_report" = "both";
-        "communications.matrix_report" = "both";
       };
     # A ledger, as site/network.json would be: the VPN exit, its readers
     # and the listeners that exist only in one.

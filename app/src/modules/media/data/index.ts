@@ -71,18 +71,18 @@ export const load = defineLoader<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
   manifest,
   {
     ryot: (ctx) => loadRyot(ctx),
-    wanted: async (ctx) => {
+    wanted: async () => {
       // All three, because all three are on the page — the switch chooses
       // what is SHOWN, not what is fetched. Seerr and Bazarr are their
       // modules' own pages, on the same switch (D19).
       const [sonarr, radarr, recyclarr] = await Promise.all([
-        loadArr('sonarr', ctx),
-        loadArr('radarr', ctx),
+        loadArr('sonarr'),
+        loadArr('radarr'),
         loadRecyclarr(),
       ])
       return { sonarr, radarr, recyclarr }
     },
-    indexer: (ctx) => loadProwlarr(ctx),
+    indexer: () => loadProwlarr(),
     downloaders: loadDownloads,
     cleanup: loadCleanup,
   },

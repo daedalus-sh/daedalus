@@ -95,6 +95,11 @@ let
   rustOnly = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json
   );
+  # The browser operations whose app handler is gone (6.1.6): only `rust`
+  # serves them; `node` or `both` would hand the call to a handler that throws.
+  rustOnlyOps = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-browser.json
+  );
   isInput = id: inputs ? ${id} || id == "actions.runners.host";
   # An MCP tool, by its row `mcp.<tool>` (waves 6.9.2–6.9.3): [path, tool,
   # operation, mode] from agent/controller-core/catalog/mcp.json.
@@ -138,7 +143,9 @@ let
       else
         null
     else if browser ? ${id} then
-      if value == "node" then
+      if builtins.elem id rustOnlyOps && value != "rust" then
+        "the app no longer serves this operation (6.1.6): rust is its only owner"
+      else if value == "node" then
         null
       else if signIn id then
         "a sign-in operation stays with the app"

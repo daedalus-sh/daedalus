@@ -481,7 +481,7 @@ in
               description = ''
                 Environment the control plane's container carries on this
                 stack's behalf, read by the engine BY NAME
-                (`ctx.env('PIHOLE_URL')`, `CF_TUNNEL_ID`). Two kinds live
+                (`ctx.env('CF_TUNNEL_ID')`). Two kinds live
                 here. Config — an endpoint or an id the app needs to reach
                 the stack — belongs here for good. A pinned version
                 (`*_VERSION`) belongs here only where the image tag is not
@@ -512,19 +512,6 @@ in
                 container (`<host>:<container>:ro`). The DIRECTORY, never a
                 file: every source here is replaced by rename or re-render,
                 and a single-file bind would pin the old inode.
-              '';
-            };
-            serviceKeys = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-              example = [ "GROCY_API_KEY" ];
-              description = ''
-                Keys of the host's service-keys file
-                (`site/vault/modules/daedalus/service-keys.sops`) the control plane
-                reads this stack with: read-only credentials minted in the
-                stack's own UI, each rendered into the container as
-                `DASH_<key>`. A key the file lacks renders empty, and its
-                panel shows no data.
               '';
             };
             bridges = lib.mkOption {

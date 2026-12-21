@@ -1,4 +1,3 @@
-import { controllerInput } from '../../core/bridge'
 import type { Ctx } from '../../core/ctx'
 import { netNameOf } from '../../lib/nodes-file'
 import { type ProviderKind, providerUiHost } from '../../lib/providers/kinds'
@@ -117,9 +116,14 @@ export async function fleetProviders(ctx: Ctx): Promise<FleetProvider[]> {
  * The providers with what each answered: this box's own read directly, a
  * node's from what its agent last reported to the controller — one
  * `nodes.providers` per machine, in parallel.
+ *
+ * `askSubgen` false (AI › Providers, whose subgen answer is the controller's,
+ * `ai.providers.routing`): this box's subgen as an unanswered `/status`
+ * leaves it, without the read. The gateway sync asks.
  */
 export async function readFleetProviders(
   ctx: Ctx,
+  askSubgen = true,
 ): Promise<{ provider: FleetProvider; reading: ProviderReading }[]> {
   const providers = await fleetProviders(ctx)
   const now = Date.now()
@@ -139,7 +143,7 @@ export async function readFleetProviders(
       provider,
       reading:
         provider.machine === 'box'
-          ? await readSubgen(ctx, provider.base, now, !controllerInput('ai.providers.routing'))
+          ? await readSubgen(ctx, provider.base, now, askSubgen)
           : nodeReading(provider.kind, provider.base, await answerOf(provider.machine), now),
     })),
   )

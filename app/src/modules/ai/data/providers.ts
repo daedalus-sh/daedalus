@@ -1,8 +1,7 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { PowerWanted } from '../../../host/controller/generated'
 import { type FleetProvider, readFleetProviders } from '../../../host/providers/fleet'
-import { type GatewayRoute, gatewayRoutes } from '../../../host/providers/gateway'
+import { gatewayRoutes } from '../../../host/providers/gateway'
 import { speaksLifecycle } from '../../../host/providers/lifecycle'
 import type { ProviderDetail, ProviderManaged } from '../../../host/providers/read'
 import { registeredApps } from '../../../host/registered-apps'
@@ -111,29 +110,14 @@ export type ProvidersData = {
   logs: { machine: string; stack: string } | null
 }
 
-function routedBy(routes: GatewayRoute[], p: FleetProvider, id: string): string | null {
-  const host = (() => {
-    try {
-      const u = new URL(p.base)
-      return u.port === '' ? u.hostname : `${u.hostname}:${u.port}`
-    } catch {
-      return p.base
-    }
-  })()
-  const hit = routes.find(
-    (r) =>
-      (r.daedalus !== null && r.daedalus.node === p.machine && r.daedalus.id === id) ||
-      (r.daedalus === null && r.upstream.replace(/^[^/]+\//, '') === id && r.host === host),
-  )
-  return hit?.alias ?? null
-}
-
 export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
   const [read, gateway, apps, nodes] = await Promise.all([
-    readFleetProviders(ctx),
-    // This and subgen's `/status` (readFleetProviders) are the controller's at `rust`
-    // (`ai.providers.routing`).
-    gatewayRoutes(ctx, !controllerInput('ai.providers.routing')),
+    // The routing table and subgen's `/status` are the controller's
+    // (`ai.providers.routing`, the modules reader): it fills each model's
+    // `routed`, the chain's gateway and what answered. 6.1.6 removed the
+    // app's reads.
+    readFleetProviders(ctx, false),
+    gatewayRoutes(ctx),
     registeredApps().catch(() => []),
     listNodes(ctx).catch(() => []),
   ])
@@ -169,7 +153,7 @@ export async function loadProviders(ctx: Ctx): Promise<ProvidersData> {
         mode: r.mode,
         alias: r.alias,
         offerable: provider.offered && r.offer,
-        routed: routedBy(gateway.routes, provider, m.id),
+        routed: null,
         loaded:
           live === undefined
             ? null

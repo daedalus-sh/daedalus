@@ -135,11 +135,8 @@ in
             # The router's retail name, the one fact its login page's build
             # stamp (model, revision, firmware, date) does not carry.
             ROUTER_PRODUCT = config.fleet.daedalus.routerProduct;
-            # Two URLs for one device: the read is a machine fetching an
-            # unauthenticated login page over plain HTTP (the router's
-            # certificate is self-signed, and the page carries no secret); the
-            # link is a person about to type an admin password.
-            ROUTER_URL = "http://${config.fleet.gateway}";
+            # The link a person follows to the router's admin page. The login
+            # page's build stamp is the controller's read (`network.general.router`).
             ROUTER_ADMIN_URL = config.fleet.daedalus.routerAdminUrl;
             # Snapshots the host publishes into the read-only mounts below.
             IMAGE_LABELS_PATH = "/images/labels.json";

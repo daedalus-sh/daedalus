@@ -1,11 +1,8 @@
-import { controllerInput } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { publishingFacts } from '../../../host/contract/domains/publishing'
 import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
 import { imageTag } from '../../../lib/dashboard/images'
-import { getJsonResult, type JsonResult } from '../../../lib/http'
-import { CF_TUNNEL_READ, type CfTunnel, cfReadError } from './shared'
 
 /**
  * One WireGuard peer, as wg-easy's exporter reports it.
@@ -124,54 +121,6 @@ export type InboundData = {
 }
 
 /**
- * The tunnel as Cloudflare sees it.
- *
- * Every connection reports the same origin address and client version — they
- * are four sessions from one cloudflared — so those are read once rather than
- * listed four times. What genuinely varies is the edge datacentre, and the
- * pairing (two connections into each of two colos) is the redundancy actually
- * in place, so that gets counted per colo.
- */
-type TunnelSummary = {
-  status: string | null
-  connections: number | null
-  /** This house's WAN address, as Cloudflare's edge sees it arriving. */
-  originIp: string | null
-  /** Cloudflare's own name for the version cloudflared is running. */
-  clientVersion: string | null
-  /** Edge datacentres the tunnel's connections landed in. */
-  edges: { colo: string; count: number }[]
-  /** How long the oldest connection has been up — a proxy for last reconnect. */
-  heldForSeconds: number | null
-  requestsPerHour: number | null
-}
-
-function summariseTunnel(t: CfTunnel | undefined, requestsPerHour: number | null): TunnelSummary {
-  const conns = t?.connections ?? []
-  const byColo = new Map<string, number>()
-  for (const c of conns) {
-    const colo = c.colo_name ?? '?'
-    byColo.set(colo, (byColo.get(colo) ?? 0) + 1)
-  }
-
-  const opened = conns
-    .map((c) => (c.opened_at === undefined ? NaN : Date.parse(c.opened_at)))
-    .filter((n) => Number.isFinite(n))
-
-  return {
-    status: t?.status ?? null,
-    connections: t === undefined ? null : conns.length,
-    originIp: conns[0]?.origin_ip ?? null,
-    clientVersion: conns[0]?.client_version ?? null,
-    edges: [...byColo].map(([colo, count]) => ({ colo, count })).sort((a, b) => b.count - a.count),
-    // Oldest connection: the newest one may have re-established seconds ago
-    // during a routine edge rotation, which says nothing about stability.
-    heldForSeconds: opened.length === 0 ? null : (Date.now() - Math.min(...opened)) / 1000,
-    requestsPerHour,
-  }
-}
-
-/**
  * All three ways in, whichever one the page is showing.
  *
  * Every route is loaded on every visit and that is deliberate: the switch's
@@ -179,49 +128,19 @@ function summariseTunnel(t: CfTunnel | undefined, requestsPerHour: number | null
  * selected one would be dots nobody could trust. The switch is client-side,
  * so the server could not know which to fetch anyway.
  *
- * The Cloudflare tunnel is fetched ONCE and handed to both consumers. It
- * answers two unrelated questions — is the tunnel healthy, and what is this
- * house's WAN address — and asking twice cost a second of wall clock for the
- * same bytes. `getJson`'s coalescer cannot help: it only shares plain GETs,
- * and this one carries an Authorization header.
+ * Cloudflare's view of the tunnel, its ingress rules and the address the edge
+ * sees this house dial from are the controller's Cloudflare reader's
+ * (`network.wireguard.tunnel`, `network.wireguard.ingress`): it fills each
+ * field this leaves at its failed-read value. 6.1.6 removed the app's reads.
  */
 export async function loadInbound(ctx: Ctx): Promise<InboundData> {
-  // Started, not awaited. Cloudflare's API is the slowest upstream this page
-  // has — a second per call from here — so awaiting it before the fan-out put
-  // that second in front of everything else instead of alongside it. The
-  // PROMISE is handed to both consumers; each awaits it inside its own
-  // Promise.all, so the one request overlaps every other query on the page.
-  const cf = cfTunnel(ctx)
-  const [wireguard, tunnel, ddns] = await Promise.all([
-    loadWireguard(),
-    loadCfTunnel(ctx, cf),
-    loadDdns(ctx, cf),
-  ])
+  const [wireguard, ddns] = await Promise.all([loadWireguard(), loadDdns(ctx)])
   return {
     wireguard,
-    tunnel,
+    tunnel: emptyTunnel(),
     ddns,
     metricsState: 'pending' as const,
   }
-}
-
-type CfTunnelRead = JsonResult<{ result?: CfTunnel }>
-
-/**
- * Cloudflare's view of the tunnel. The one place the WAN address appears.
- * Kept as a result rather than a body so both boards reading it can say WHY
- * it is empty.
- */
-async function cfTunnel(ctx: Ctx): Promise<CfTunnelRead> {
-  // The controller's Cloudflare reader fills every field this read gives once
-  // it owns them (`network.wireguard.tunnel`): left empty, with no error.
-  if (controllerInput('network.wireguard.tunnel')) return { ok: true, value: {} }
-  return getJsonResult<{ result?: CfTunnel }>(
-    `https://api.cloudflare.com/client/v4/accounts/${ctx.env('CF_ACCOUNT_ID') ?? ''}/cfd_tunnel/${
-      ctx.env('CF_TUNNEL_ID') ?? ''
-    }`,
-    { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } },
-  )
 }
 
 // ── WireGuard: the way in ──────────────────────────────────────────────────
@@ -260,78 +179,31 @@ async function loadWireguard(): Promise<WireguardData> {
 // ── Coming in: the Cloudflare tunnel ───────────────────────────────────────
 
 /**
- * The tunnel, from both ends of it.
- *
- * Cloudflare's API knows what the EDGE sees — is the tunnel healthy, how many
- * of its four connections are up, which datacentres they landed in, and the
- * address they arrived from, which is the only place this house's WAN IP is
- * readable at all. cloudflared's own metrics know what the LOCAL end sees —
- * how many requests it forwarded, how many failed, and the QUIC round trip to
- * the edge. Neither can answer the other's half.
+ * The tunnel, from both ends of it: Cloudflare's view of the edge and
+ * cloudflared's own metrics, both the controller's to fill. Every field starts
+ * at the value a failed read leaves.
  */
-async function loadCfTunnel(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<TunnelData> {
-  const account = ctx.env('CF_ACCOUNT_ID') ?? ''
-  const id = ctx.env('CF_TUNNEL_ID') ?? ''
-  const auth = { headers: { Authorization: `Bearer ${ctx.secret('CF_API_TOKEN')}` } }
-
-  // cloudflared's own metrics (requests, errors, in flight, round trip, the
-  // daily series) are the controller's to fill.
-  const [cfRead, config] = await Promise.all([
-    cfP,
-    // The ingress rules, which are the literal answer to "what can be reached
-    // from outside" — generated from every webApp with `exposeRemotely`, so
-    // this is a readback of that decision rather than a restatement of it.
-    // The controller's Cloudflare reader fills them once it owns them
-    // (`network.wireguard.ingress`).
-    controllerInput('network.wireguard.ingress')
-      ? {
-          ok: true as const,
-          value: {} as {
-            result?: { config?: { ingress?: { hostname?: string; service?: string }[] } }
-          },
-        }
-      : getJsonResult<{
-          result?: { config?: { ingress?: { hostname?: string; service?: string }[] } }
-        }>(
-          `https://api.cloudflare.com/client/v4/accounts/${account}/cfd_tunnel/${id}/configurations`,
-          auth,
-        ),
-  ])
-  const rph = null
-
-  const summary = summariseTunnel(cfRead.ok ? cfRead.value.result : undefined, rph)
-  const version = summary.clientVersion
-
+function emptyTunnel(): TunnelData {
   return {
-    version,
+    version: null,
     // The controller fills the release gap (`network.wireguard.tunnel`).
     gap: EMPTY_GAP,
-    status: summary.status,
-    connections: summary.connections,
-    originIp: summary.originIp,
-    edges: summary.edges,
-    heldForSeconds: summary.heldForSeconds,
-    // Already milliseconds — quic-go reports these in ms, and the readings
-    // (3-8, to a Buenos Aires edge from Buenos Aires) are only sane on that
-    // reading. Dividing by anything produced 5 nanoseconds.
+    status: null,
+    connections: null,
+    originIp: null,
+    edges: [],
+    heldForSeconds: null,
     rttMs: null,
-    requestsPerHour: rph,
+    requestsPerHour: null,
     errors: null,
     inFlight: null,
     daily: [],
-    published: (config.ok ? (config.value.result?.config?.ingress ?? []) : [])
-      // The last rule is the catch-all, which has no hostname and is not a
-      // published name — dropping it is what makes this list a list of names.
-      .filter((r) => r.hostname !== undefined && r.hostname !== '')
-      .map((r) => ({ hostname: r.hostname ?? '', service: r.service ?? '' }))
-      .sort((a, b) => a.hostname.localeCompare(b.hostname)),
-    // The prometheus half keeps drawing through this, which is exactly what
-    // made a refused token look like a quiet tunnel; so it is said out loud.
-    cfError: cfReadError(ctx, cfRead, CF_TUNNEL_READ) ?? cfReadError(ctx, config, CF_TUNNEL_READ),
+    published: [],
+    cfError: null,
   }
 }
 
-async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData> {
+async function loadDdns(ctx: Ctx): Promise<DdnsData> {
   const host = ctx.env('DDNS_HOST') ?? ''
   const version = ctx.env('DDCLIENT_VERSION') ?? null
   const interval = /^(\d+)s?$/.exec(ctx.env('DDNS_INTERVAL') ?? '')?.[1]
@@ -339,24 +211,20 @@ async function loadDdns(ctx: Ctx, cfP: Promise<CfTunnelRead>): Promise<DdnsData>
   const needs = (await publishingFacts()).directIngress
 
   // The log-derived half (lookup failures, the change history, the last run)
-  // is the controller's to fill: `logState: 'pending'` marks it.
-  const cf = await cfP
-  // The controller asks 1.1.1.1 through its feed reader and fills the
-  // answer (`network.wireguard.resolved`).
-  const resolved = { ip: null, ttl: null }
-  // The controller's feed reader fills it (`network.wireguard.feeds`).
-  const gap = pendingGap(version)
-
+  // is the controller's to fill: `logState: 'pending'` marks it. So is the
+  // address the edge sees (`network.wireguard.tunnel`) and 1.1.1.1's answer
+  // (`network.wireguard.resolved`, its feed reader).
   const seconds = interval === undefined ? null : Number(interval)
 
   return {
     version,
-    gap,
+    // The controller's feed reader fills it (`network.wireguard.feeds`).
+    gap: pendingGap(version),
     host,
     intervalSeconds: seconds,
-    resolved: resolved.ip,
-    ttl: resolved.ttl,
-    actual: cf.ok ? (cf.value.result?.connections?.[0]?.origin_ip ?? null) : null,
+    resolved: null,
+    ttl: null,
+    actual: null,
     lastRunAt: null,
     nextRunAt: null,
     history: [],

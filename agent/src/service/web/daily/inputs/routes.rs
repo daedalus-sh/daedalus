@@ -26,7 +26,7 @@ pub(super) async fn routes(data: &mut Value, path: &Path) -> Result<()> {
 /// `clientHost`: the host of a client's launch URL, else its first
 /// callback's (`new URL(url).hostname`): the authority after `://`,
 /// without credentials or port, lowercased; none without an authority.
-fn client_host(client: &Value) -> Option<String> {
+pub(super) fn client_host(client: &Value) -> Option<String> {
     let url = client["launchURL"]
         .as_str()
         .or_else(|| client["callbackURLs"][0].as_str())?;
