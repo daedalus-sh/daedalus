@@ -33,6 +33,12 @@ let
           [ "--replace-fail 'const host = explicitHost" ]
           [ "--replace-quiet 'const host = explicitHost" ]
           old.postPatch;
+      # Claude Opus 5.6 and Sonnet 5.6 reached the manifest upstream after
+      # 0.1.14 (pingdotgg/t3code 4c102a8, 2026-12-21), with Opus 5.6 as the
+      # Claude default. Carried for this release alone: a newer one either has
+      # it or is built without it, never half-patched.
+      patches =
+        (old.patches or [ ]) ++ pkgs.lib.optional (version == "0.1.14") ./assets/claude-5-6-models.patch;
       # The recipe derives this from the final src, so only its hash moves.
       pnpmDeps = old.pnpmDeps.overrideAttrs (_: {
         outputHash = pnpmHash;

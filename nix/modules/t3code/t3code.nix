@@ -292,10 +292,12 @@ let
       defaultThreadEnvMode = unlocked "local";
       addProjectBaseDirectory = unlocked projectsRoot;
       # Upstream's own default for Claude. Without one, `t3 thread start`
-      # (and anything scripted on it) has to name a model every time.
+      # (and anything scripted on it) has to name a model every time. Opus 5.6
+      # exists in 0.1.14 only through the patch package.nix carries for that
+      # release, so the default follows the same condition.
       defaultModelSelection = unlocked {
         instanceId = "claudeAgent";
-        model = "claude-opus-5-5";
+        model = if t3Version == "0.1.14" then "claude-opus-5-6" else "claude-opus-5-5";
       };
       # Upstream fetches every repo each 30 s; twenty-odd repos do not need it.
       automaticGitFetchInterval = unlocked 300000;
