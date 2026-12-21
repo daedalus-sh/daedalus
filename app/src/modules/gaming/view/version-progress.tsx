@@ -1,13 +1,13 @@
 import { RebootRequired } from '../../../components/reboot-required'
 import { MONO, NOTE } from '../../../components/tokens'
 import { Alert, AlertDescription, AlertTitle } from '../../../components/ui/alert'
-import type { VersionUpdateStatus } from '../../../host/version-update'
+import type { VersionUpdateStatus } from '../../../host/update-status'
 import { cn } from '../../../lib/cn'
 import { REBOOT_REQUIRED } from '../../../lib/reboot-required'
 
 // What the version boards share: the option rows, the confirm box, and the
-// run as drawn under the button. The host agent is one
-// (host/version-update.ts), so a run of another target is not this tab's to
+// run as drawn under the button. The version update is one
+// (`version-update`, host/update-status.ts), so a run of another target is not this tab's to
 // report. System › T3 Code draws its run with this too.
 
 export const OPTION = cn(

@@ -9,21 +9,6 @@ import { type ApiDeps, handleApiV1, ROUTES } from './handle'
 const token = `ddevice_${'Ab_-09'.repeat(7)}a`
 const id = '0123456789abcdef'
 const digest = createHash('sha256').update(token, 'ascii').digest('hex')
-const dispatched = vi.hoisted(() => vi.fn())
-vi.mock('../../../core/update-queue', () => ({
-  clearQueue: () => dispatched('updates.queue_clear'),
-  unqueueItem: (_: unknown, item: string) => dispatched('updates.queue_remove', item),
-}))
-vi.mock('../../ops', async (original) => ({
-  ...(await original<typeof import('../../ops')>()),
-  enqueue: (_: unknown, add: { container: string }) =>
-    dispatched('updates.queue_add', add.container),
-  runQueue: () => dispatched('updates.queue_run'),
-}))
-vi.mock('../../update-flow', () => ({
-  runImageUpdate: (p: { targets: { container: string }[] }) =>
-    dispatched('image.update', p.targets[0]?.container),
-}))
 
 vi.mock('../../contract/domains/site', () => ({
   siteIdentity: async () => ({ data: { hostname: 'fixture' } }),
@@ -62,7 +47,6 @@ beforeEach(() => {
   calls.length = 0
   vi.stubEnv('DAEDALUS_ENROLLMENT_OWNER', 'rust')
   decision.mockReset().mockReturnValue({ id: null })
-  dispatched.mockReset().mockReturnValue({ ok: true, id: 'ok', targets: [] })
   vi.spyOn(console, 'info').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
@@ -83,20 +67,19 @@ it('checks every single-operation template, including concrete machine ids, befo
 })
 
 it.each([
-  ['/updates/queue', { add: { container: 'db' } }, 'updates.queue_add', ['db']],
-  ['/updates/queue', { remove: 'db' }, 'updates.queue_remove', ['db']],
-  ['/updates/queue', { clear: true }, 'updates.queue_clear', []],
-  ['/updates/run', {}, 'updates.queue_run', []],
-  ['/updates/run', { targets: [{ container: 'db' }] }, 'image.update', ['db']],
+  ['/updates/queue', { add: { container: 'db' } }, 'updates.queue_add'],
+  ['/updates/queue', { remove: 'db' }, 'updates.queue_remove'],
+  ['/updates/queue', { clear: true }, 'updates.queue_clear'],
+  ['/updates/run', {}, 'updates.queue_run'],
+  ['/updates/run', { targets: [{ container: 'db' }] }, 'image.update'],
 ] as const)(
   'checks the exact operation once and rechecks on the next request (%s %j)',
-  async (path, body, operation, args) => {
+  async (path, body, operation) => {
     decision.mockReturnValueOnce({ id })
-    expect((await handleApiV1(request('POST', path, body), deps)).status).toBe(200)
+    // Authorized, then served by the controller (6.7.7): the app answers 503.
+    expect((await handleApiV1(request('POST', path, body), deps)).status).toBe(503)
     expect((await handleApiV1(request('POST', path, body), deps)).status).toBe(401)
     expect(calls).toEqual(Array(2).fill({ method: 'POST', route: `/api/v1${path}`, operation }))
-    expect(dispatched).toHaveBeenCalledTimes(1)
-    expect(dispatched).toHaveBeenCalledWith(operation, ...args)
     expect(console.info).toHaveBeenCalledWith(`[audit] node:${id} (${id}) POST /api/v1${path}`)
   },
 )
@@ -117,7 +100,6 @@ it('rejects ambiguous, malformed and unselected requests before any controller w
     expect((await handleApiV1(request('GET', '/me'), deps)).status).toBe(401)
   }
   expect(calls).toHaveLength(0)
-  expect(dispatched).not.toHaveBeenCalled()
   expect(await identifyNodeToken(token)).toBeNull()
 })
 

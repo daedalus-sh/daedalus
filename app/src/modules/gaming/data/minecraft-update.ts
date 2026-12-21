@@ -16,7 +16,7 @@ import type { CommitGap } from '../../../lib/dashboard/github'
 //               typed confirmation (view/minecraft-update.tsx) — Paper's own
 //               warning is that those can damage a world, and a version bump
 //               converts the world for good.
-//   the host    whether an update is running (host/version-update.ts, read
+//   the host    whether an update is running (host/update-status.ts, read
 //               by minecraft.ts beside this).
 //
 // Mojang's and Paper's answers are the controller's feed reader's

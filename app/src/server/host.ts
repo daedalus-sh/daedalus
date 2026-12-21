@@ -1,3 +1,4 @@
+import type { RebootAnswer } from '../host/update-status'
 import { adminFn } from './fn'
 
 // Server functions that act on the MACHINE rather than on an app.
@@ -8,12 +9,12 @@ import { adminFn } from './fn'
 // caller.
 
 /**
- * Ask the box to restart: the root helper's `reboot`, through the controller
- * (host/power.ts). Answers once the host has decided — refused with its
- * reason (it will not reboot mid-rebuild), or the reboot queued, after which
- * the caller watches /api/healthz for the box going down and coming back.
+ * Ask the box to restart: the root helper's `reboot`. The controller answers
+ * it (Daedalus 1.0 wave 6.7.7, agent web/mcp/browser.rs) once the host has
+ * decided — refused with its reason (it will not reboot mid-rebuild), or the
+ * reboot queued, after which the caller watches /api/healthz for the box
+ * going down and coming back. The app authorizes the call and keeps the type.
  */
-export const requestRebootFn = adminFn.handler(async ({ context }) => {
-  const { requestReboot } = await import('../host/power')
-  return requestReboot(await context.ctx(), { actor: context.actor })
+export const requestRebootFn = adminFn.handler(async (): Promise<RebootAnswer> => {
+  throw new Error('a restart is served by the controller only')
 })

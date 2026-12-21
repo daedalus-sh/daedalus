@@ -1029,9 +1029,10 @@ the app's reply and compares the input's fields. The first two:
 `database.postgres.version` (`pg_static` through the metrics reader's
 `PROMLABEL` frame, then the feed reader's `Vendor` Postgres gap) and
 `database.garage.version` (`garage_build_info`, then the `Gap` of binding
-`garage`). `src/service/web/fixtures/labels.sh` records what the app's
-loaders make of each Prometheus answer; the parity test holds the reader
-and the controller to it.
+`garage`). `src/service/web/fixtures/labels.json` is a golden record of what the
+app's loaders made of each Prometheus answer before 6.0.5 removed them
+(its recorder, `labels.sh`, was retired in 6.2.4); the test holds the
+reader and the controller to it.
 
 `communications.bridge_report` and `communications.matrix_report` read the
 status file each stack writes (Proton Bridge's supervisor, the Matrix

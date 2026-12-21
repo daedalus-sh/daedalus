@@ -485,8 +485,9 @@ in
         serviceConfig = sandbox;
       })
 
-      # The box browser's board snapshots (`machine.report`'s Gigabyte
-      # releases), read beside the app; the app alone asks for a new one.
+      # The box browser's board snapshots (`machine.report`'s and the
+      # Motherboard tab's Gigabyte releases): the controller reads them, and
+      # asks for a page not read yet in their request.json (nodes/system.rs).
       {
         systemd.services.daedalus-controller.environment.DAEDALUS_CONTROLLER_BOARDS =
           config.fleet.daedalus.boardsDir;

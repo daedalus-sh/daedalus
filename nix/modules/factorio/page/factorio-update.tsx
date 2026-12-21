@@ -3,7 +3,7 @@ import { usePolledStatus } from '@daedalus/ui/components/status'
 import { EMPTY, FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
 import { Button } from '@daedalus/ui/components/ui/button'
 import { Board, Chip } from '@daedalus/ui/components/viz'
-import type { VersionUpdateStatus } from '@daedalus/ui/host/version-update'
+import type { VersionUpdateStatus } from '@daedalus/ui/host/update-status'
 import { cn } from '@daedalus/ui/lib/cn'
 import type { FactorioOption } from '@daedalus/ui/modules/gaming/data/factorio'
 import {

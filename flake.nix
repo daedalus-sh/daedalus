@@ -315,6 +315,8 @@
                       "settings.timezones" = "rust";
                       # Its app handler is gone (6.1.6): no rollback to it.
                       "t3code.t3_restart_confirm" = "both";
+                      # Its app handler is gone (6.7.7): no way back to it.
+                      "updates.image_update_status" = "both";
                       "viewer.loki" = "both";
                     };
                   }
@@ -389,7 +391,8 @@
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
-              "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation (6.1.6): rust is its only owner."
+              "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
+              "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
               "site/dispatch.json moves operations to Rust, which needs fleet.daedalus.privateWeb: only the private controller UI routes them."
             ];

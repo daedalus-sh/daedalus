@@ -170,7 +170,7 @@ export async function updatesStatus(ctx: Ctx): Promise<UpdatesStatus> {
 
 export async function updates(ctx: Ctx): Promise<Updates> {
   const { pendingUpdates } = await import('../../ops')
-  const { readQueue } = await import('../../../core/update-queue')
+  const { readQueue } = await import('../../update-status')
   const [p, queue, status] = await Promise.all([
     pendingUpdates(ctx),
     readQueue(ctx),

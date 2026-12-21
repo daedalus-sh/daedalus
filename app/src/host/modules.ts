@@ -1,10 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { controllerInput } from '../core/bridge'
 import type { Ctx } from '../core/ctx'
-import { commitsSince, EMPTY_GAP, type GapOptions, versionGap } from '../lib/dashboard/github'
-import { boxSources, curatedReleaseSource, type ReleaseSource } from '../lib/dashboard/image-repos'
+import { EMPTY_GAP } from '../lib/dashboard/github'
 import { imageFreshness, imageTag, imageVersion } from '../lib/dashboard/images'
-import serviceFeeds from '../lib/feeds.json'
 import { moduleCall } from '../lib/modules/call'
 import { drawnBy } from '../lib/modules/drawn'
 import { facesTabs } from '../lib/modules/faces'
@@ -21,7 +19,6 @@ import {
 } from '../lib/modules/pages'
 import { moduleById } from '../lib/modules/registry'
 import type { ModuleLoader } from '../lib/modules/tabs'
-import { releaseSources } from '../lib/release-sources'
 import { type ConfigName, PUBLIC_VAR } from './env'
 
 // The server half of the module registry: one lazy import per module's
@@ -145,8 +142,6 @@ export async function loadSlice(module: string, data: PageData, ctx: Ctx): Promi
   return data.load(call, pageMeta(ctx, owned))
 }
 
-const SERVICE_SOURCES: Record<string, ReleaseSource> = releaseSources(serviceFeeds)
-
 function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
   return {
     owned,
@@ -162,29 +157,6 @@ function pageMeta(ctx: Ctx, owned: boolean): PageMeta {
       // A module's own variable needs no row (host/env.ts `makeEnv`).
       return ctx.env(name as ConfigName) || null
     },
-    gap: async (source, version, opts) => {
-      const feed = source.includes('/') ? { repo: source } : feedSource(source)
-      const options: GapOptions = { ...feed.opts }
-      if (opts?.tag !== undefined) options.tag = new RegExp(opts.tag)
-      if (opts?.sameMajor !== undefined) options.sameMajor = opts.sameMajor
-      if (opts?.notesWhenUnknown !== undefined) options.notesWhenUnknown = opts.notesWhenUnknown
-      return versionGap(feed.repo, version, options)
-    },
-    commits: async (source, rev, branch) => {
-      const feed: ReleaseSource = source.includes('/') ? { repo: source } : feedSource(source)
-      return commitsSince(feed.repo, rev, branch ?? feed.branch)
-    },
     emptyGap: EMPTY_GAP,
   }
-}
-
-/**
- * A release feed by id: a category module's own, then the services' table, then
- * the bindings the box's modules declare beside themselves. Unknown is a page's
- * mistake.
- */
-function feedSource(id: string): ReleaseSource {
-  const feed = curatedReleaseSource(id) ?? SERVICE_SOURCES[id] ?? boxSources()[id]
-  if (feed === undefined || feed === null) throw new Error(`no release feed ${id}`)
-  return feed
 }

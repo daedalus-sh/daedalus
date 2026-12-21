@@ -54,7 +54,9 @@ pub(super) struct Spec {
     source: &'static str,
     /// Fields that are ages at the moment read (they move between the app's
     /// read and the controller's): at `both`, a number within this many
-    /// units of the app's is the same.
+    /// units of the app's is the same. Two RFC 3339 instants under a move
+    /// (a list's `checkedAt`, each side's own cache fill) are the same within
+    /// this many seconds.
     moves: &'static [(&'static str, f64)],
     fill: Fill,
 }
@@ -1181,6 +1183,20 @@ fn differs(
                 out.push(path.to_owned());
             }
         }
+        // Two instants under a move: seconds apart, within its allowance.
+        // Any other string is equal or not, as `==` says.
+        (Some(Value::String(x)), Some(Value::String(y))) if x != y => {
+            let instant = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();
+            let within = match (allowance(moves, path), instant(x), instant(y)) {
+                (Some(by), Some(x), Some(y)) => {
+                    ((x - y).num_milliseconds() as f64 / 1000.0).abs() <= by
+                }
+                _ => false,
+            };
+            if !within {
+                out.push(path.to_owned());
+            }
+        }
         (Some(Value::Array(x)), Some(Value::Array(y))) if x.len() == y.len() => {
             for (i, (x, y)) in x.iter().zip(y).enumerate() {
                 differs(Some(x), Some(y), &format!("{path}/{i}"), moves, out);
@@ -1451,6 +1467,31 @@ mod tests {
         );
     }
     #[test]
+    fn two_instants_under_a_move_are_seconds_apart() {
+        let node =
+            json!({"releases": {"checkedAt": "2026-12-20T09:00:00.000Z", "running": "7E02v1G"}});
+        let rust =
+            json!({"releases": {"checkedAt": "2026-12-20T20:30:00.000Z", "running": "7E02v1G"}});
+        // Without a move, an instant is a string like any other.
+        assert_eq!(at(&rust, &node, &[]), ["/releases/checkedAt"]);
+        let moves = [("/releases/checkedAt", 12.0 * 3600.0)];
+        assert!(at(&rust, &node, &moves).is_empty());
+        // Beyond the allowance, or a side with no read, is a difference.
+        assert_eq!(
+            at(&rust, &node, &[("/releases/checkedAt", 3600.0)]),
+            ["/releases/checkedAt"]
+        );
+        let none = json!({"releases": {"checkedAt": null, "running": "7E02v1G"}});
+        assert_eq!(at(&rust, &none, &moves), ["/releases/checkedAt"]);
+        // A string that is no instant stays compared as one, move or not.
+        let other =
+            json!({"releases": {"checkedAt": "2026-12-20T09:00:00.000Z", "running": "7E02v1H"}});
+        assert_eq!(
+            at(&other, &node, &[("/releases", 1e9)]),
+            ["/releases/running"]
+        );
+    }
+    #[test]
     fn every_move_lies_inside_a_field() {
         for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
             for (m, _) in spec.moves {
@@ -1653,11 +1694,14 @@ mod tests {
         );
         assert_eq!(pg_version(&[row(&[])]), None);
     }
-    /// `fixtures/labels.json` (`labels.sh`): Node's `version` for each
-    /// recorded answer, against the reader's projection and the controller's
-    /// reading of it. No answer at all is a failed fill: the app's `null`.
+    /// `fixtures/labels.json`, a golden record: what Node's `loadPostgres` and
+    /// `loadGarage` made of each recorded answer, frozen when 6.0.5 removed
+    /// those reads (its recorder was `git show
+    /// 718ca3ba^:agent/src/service/web/fixtures/labels.sh`, retired in 6.2.4).
+    /// The reader's projection and the controller's reading of it must give
+    /// the same `version`. No answer at all is a failed fill: `null`.
     #[test]
-    fn every_recorded_version_matches_node() {
+    fn every_golden_version_is_read() {
         type Read = fn(&[Map<String, Value>]) -> Option<String>;
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../fixtures/labels.json")).unwrap();

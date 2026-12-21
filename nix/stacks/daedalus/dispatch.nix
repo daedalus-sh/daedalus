@@ -95,8 +95,10 @@ let
   rustOnly = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json
   );
-  # The browser operations whose app handler is gone (6.1.6): only `rust`
-  # serves them; `node` or `both` would hand the call to a handler that throws.
+  # The browser operations whose app handler is gone: only `rust` serves
+  # them, as `node` or `both` would hand the call to a handler that throws
+  # (6.1.6: the service reports and the T3 restart check; 6.2.4: the Updates
+  # notes; 6.7.7: the update reads and writes).
   rustOnlyOps = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-browser.json
   );
@@ -144,7 +146,7 @@ let
         null
     else if browser ? ${id} then
       if builtins.elem id rustOnlyOps && value != "rust" then
-        "the app no longer serves this operation (6.1.6): rust is its only owner"
+        "the app no longer serves this operation: rust is its only owner"
       else if value == "node" then
         null
       else if signIn id then

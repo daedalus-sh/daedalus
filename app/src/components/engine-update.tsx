@@ -1,6 +1,6 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { EngineUpdateStatus } from '../host/engine-update'
+import type { EngineUpdateStatus } from '../host/update-status'
 import { cn } from '../lib/cn'
 import { ENGINE_REPO } from '../lib/engine'
 import { DASH } from '../lib/format'

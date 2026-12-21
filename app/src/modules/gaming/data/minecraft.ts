@@ -1,6 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
-import type { ImageUpdateStatus } from '../../../host/image-update'
-import type { VersionUpdateStatus } from '../../../host/version-update'
+import type { ImageUpdateStatus, VersionUpdateStatus } from '../../../host/update-status'
 import type { CommitGap } from '../../../lib/dashboard/github'
 import type { UpdateRow } from '../../../lib/dashboard/update-rows'
 import { type MinecraftUpdate, NO_UPDATE } from './minecraft-update'
@@ -104,8 +103,9 @@ export async function loadMinecraft(ctx: Ctx): Promise<MinecraftData> {
   // The controller reads Mojang's and Paper's feeds (`gaming.minecraft.feeds`):
   // the newest release, Paper's builds and the update are left as a failed
   // read gives them, which its fill replaces.
-  const { readVersionUpdateStatus } = await import('../../../host/version-update')
-  const { readImageUpdateStatus } = await import('../../../host/image-update')
+  const { readImageUpdateStatus, readVersionUpdateStatus } = await import(
+    '../../../host/update-status'
+  )
   const { updateRows } = await import('../../../lib/dashboard/update-rows')
   // mc-monitor's figures (health, players, ping, the reported version, the
   // day's player count) and the log's joins and leaves are the controller's to

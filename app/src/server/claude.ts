@@ -1,4 +1,5 @@
 import type { ActionOutcome, SessionAction } from '../host/controller/generated'
+import type { ClaudeCodeUpdateStatus, PinOutcome } from '../host/update-status'
 import {
   asValidator,
   nullable,
@@ -93,10 +94,13 @@ export const fetchNodeClaudeFn = readFn
 
 /* ── moving this box's Claude Code pin ────────────────────────────────── */
 
-export const fetchClaudeCodeUpdateStatus = readFn.handler(async ({ context }) => {
-  const { readClaudeCodeUpdateStatus } = await import('../host/claude-code-update')
-  return readClaudeCodeUpdateStatus(await context.ctx())
-})
+// Both answered by the controller (6.7.7, agent web/mcp/browser.rs): the
+// app authorizes the call and keeps the reply type the page binds.
+export const fetchClaudeCodeUpdateStatus = readFn.handler(
+  async (): Promise<ClaudeCodeUpdateStatus> => {
+    throw new Error('the Claude Code update status is served by the controller only')
+  },
+)
 
 /**
  * Ask the host to pin the current Claude Code release and rebuild onto it.
@@ -110,7 +114,6 @@ export const fetchClaudeCodeUpdateStatus = readFn.handler(async ({ context }) =>
  * asked for. The rebuild that actually installs it belongs to
  * `fetchEngineUpdateStatus`, which is what the page follows next.
  */
-export const requestClaudeCodeUpdateFn = adminFn.handler(async ({ context }) => {
-  const { runClaudeCodeUpdate } = await import('../host/claude-code-flow')
-  return runClaudeCodeUpdate({ ctx: await context.ctx(), actor: context.actor })
+export const requestClaudeCodeUpdateFn = adminFn.handler(async (): Promise<PinOutcome> => {
+  throw new Error('a Claude Code update is served by the controller only')
 })

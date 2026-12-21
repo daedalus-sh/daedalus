@@ -1,5 +1,5 @@
 import type { Ctx } from '../../../core/ctx'
-import type { VersionUpdateStatus } from '../../../host/version-update'
+import type { VersionUpdateStatus } from '../../../host/update-status'
 import { wanHost } from './shared'
 
 // The Factorio tab: the pinned version against Wube's, the game's own
@@ -85,7 +85,7 @@ const PORT = 34197
 
 export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
   const installed = ctx.env('FACTORIO_VERSION') ?? null
-  const { readVersionUpdateStatus } = await import('../../../host/version-update')
+  const { readVersionUpdateStatus } = await import('../../../host/update-status')
   // The container's liveness and the game's own lines (state, joins, leaves)
   // are the controller's to fill (`gaming.factorio.metrics`, `gaming.activity.loki`).
   const versionStatus = await readVersionUpdateStatus(ctx)

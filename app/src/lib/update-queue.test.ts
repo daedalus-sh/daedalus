@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coveredBy, isQueue, type QueueItem, withItem, withoutItem } from './update-queue'
+import { isQueue, type QueueItem, withItem, withoutItem } from './update-queue'
 
 const item = (container: string, over: Partial<QueueItem> = {}): QueueItem => ({
   container,
@@ -19,12 +19,6 @@ describe('the update queue', () => {
 
   it('drops a pin', () => {
     expect(withoutItem([item('a'), item('b')], 'a').map((i) => i.container)).toEqual(['b'])
-  })
-
-  it('knows a lockstep member is already moved by its primary', () => {
-    const q = [item('immich', { lockstep: ['immich-machine-learning'] })]
-    expect(coveredBy(q, 'immich-machine-learning')).toBe('immich')
-    expect(coveredBy(q, 'sonarr')).toBeNull()
   })
 
   it('reads only a queue it could have written', () => {

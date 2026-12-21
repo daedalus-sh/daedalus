@@ -5,36 +5,28 @@
 // and fills over the null left here. 6.1.6 removed the page's read. The app and the agents are pinned
 // by commit, so their update state is commits-since, not a release gap.
 
-import type { ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
+import type { CommitGap, ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
 
 export const input = 'health.record.rag'
 
 /**
- * The tab's release and commit gaps (6.2.4): while the controller holds this
- * input its feed reader fills each from the pending one left here, which
- * carries only what runs.
+ * The tab's release and commit gaps are the controller's
+ * (`health.record.feeds`): its feed reader fills each from the pending one
+ * left here, which carries only what runs.
  */
-const FEEDS = 'health.record.feeds'
 const PENDING = 'the release feed did not answer'
 
 export async function load(_call: ModuleCall, meta: PageMeta) {
   const relayVersion = await meta.imageTag('getbased-relay')
   const ragUrl = meta.base('getbased-rag')
-  const fed = meta.owns(FEEDS)
-  // No commit to count from is no gap, on both sides (`EMPTY_COMMITS`).
-  const commits = (source: string, rev: string | null) =>
-    !fed
-      ? meta.commits(source, rev)
-      : rev === null
-        ? { running: null, builtOn: null, behind: [], note: null }
-        : { running: rev, builtOn: null, behind: [], note: PENDING }
-  const [build, relayGap, agentsBuild] = await Promise.all([
-    commits('getbased', meta.env('GETBASED_REV') || null),
-    fed
-      ? { ...meta.emptyGap, installed: relayVersion, note: PENDING }
-      : meta.gap('getbased-relay', relayVersion),
-    commits('getbased-agents', meta.env('GETBASED_AGENTS_REV') || null),
-  ])
+  // No commit to count from is no gap (`EMPTY_COMMITS`).
+  const commits = (rev: string | null): CommitGap =>
+    rev === null
+      ? { running: null, builtOn: null, behind: [], note: null }
+      : { running: rev, builtOn: null, behind: [], note: PENDING }
+  const build = commits(meta.env('GETBASED_REV') || null)
+  const relayGap = { ...meta.emptyGap, installed: relayVersion, note: PENDING }
+  const agentsBuild = commits(meta.env('GETBASED_AGENTS_REV') || null)
   return {
     url: meta.base('getbased'),
     // What a device's sync setting must name: the relay as `wss://`.

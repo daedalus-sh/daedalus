@@ -146,38 +146,12 @@ vi.mock('../../ops', () => ({
     if (!Number.isInteger(hours)) throw new Error('hours')
     return { notice: '', content: own('errors') }
   },
-  enqueue: async (
-    _ctx: unknown,
-    input: { container: string; toTag: string | null; typed: string },
-  ) => flow('updates.queue_add', input),
-  runQueue: async (_ctx: unknown, actor: string) =>
-    flow('updates.queue_run', {}, { actor, started: true }),
 }))
 vi.mock('../../../modules/monitoring/data/alerts', () => ({
   loadAlerts: async () => own('alerts'),
 }))
 vi.mock('../../../lib/dashboard/health', () => ({
   loadHealth: async () => value('tools', 'health'),
-}))
-vi.mock('../../update-flow', () => ({
-  runImageUpdate: async (input: {
-    targets: { container: string; toTag?: string }[]
-    confirm: string[]
-    actor: string
-  }) =>
-    flow(
-      'image.update',
-      { targets: input.targets, confirm: input.confirm },
-      { actor: input.actor, started: true },
-    ),
-}))
-vi.mock('../../engine-flow', () => ({
-  runEngineUpdate: async (input: { actor: string }) =>
-    flow('engine.update', {}, { actor: input.actor, started: true }),
-}))
-vi.mock('../../claude-code-flow', () => ({
-  runClaudeCodeUpdate: async (input: { actor: string }) =>
-    flow('claude_code.update', {}, { actor: input.actor, started: true }),
 }))
 vi.mock('../../pending-apply', () => ({
   pendingApply: async () => {
@@ -221,15 +195,12 @@ vi.mock('../../../lib/dashboard/accessory-system', () => ({
 vi.mock('../../../lib/dashboard/node-claude', () => ({
   loadNodeClaude: async () => value('ops', 'claude.node_claude'),
 }))
-vi.mock('../../../core/update-queue', () => ({
+vi.mock('../../update-status', () => ({
   readQueue: async () => {
     h.touched++
     if (h.sources.moving !== undefined) throw new Error(h.sources.moving)
     return h.sources.queue
   },
-  unqueueItem: async (_ctx: unknown, container: string) =>
-    flow('updates.queue_remove', { container }),
-  clearQueue: async () => flow('updates.queue_clear', {}),
 }))
 vi.mock('../../contract/domains/site', () => ({
   siteIdentity: async () => {
@@ -347,6 +318,20 @@ beforeEach(() => {
 // the controller fills it, so the app's half of these is not the fixture's.
 const CONTROLLER_FILLS = new Set(['Claude on the box and a Mac'])
 
+// The update writes the controller alone serves since wave 6.7.7 (agent
+// web/mcp/writes.rs): this side authorizes them and answers nothing else, so
+// a case their flow answers is the controller's to hold (phone.rs's test).
+const CONTROLLER_ONLY = new Set([
+  'image.update',
+  'updates.queue_run',
+  'updates.queue_add',
+  'updates.queue_remove',
+  'updates.queue_clear',
+  'engine.update',
+  'claude_code.update',
+])
+const controllerOnly = (c: Case) => c.sources.flows !== undefined && CONTROLLER_ONLY.has(planned(c))
+
 describe.each(FX.cases)('$name', (c) => {
   beforeEach(() => {
     h.sources = c.sources
@@ -361,6 +346,11 @@ describe.each(FX.cases)('$name', (c) => {
 
   it.skipIf(CONTROLLER_FILLS.has(c.name) || retired(c))('answers as the fixture says', async () => {
     const r = await handleApiV1(req(c), deps())
+    if (controllerOnly(c)) {
+      expect(r.status).toBe(503)
+      expect(h.writes).toBe(0)
+      return
+    }
     expect(r.status).toBe(c.expect.status)
     expect(await r.text()).toBe(JSON.stringify(c.expect.body))
     expect(r.headers.get('cache-control')).toBe('no-store')
@@ -374,6 +364,10 @@ describe.each(FX.cases)('$name', (c) => {
       const r = await runOnControllerSocket(() =>
         handleApiV1(req(c, { 'x-controller-phone-operation': planned(c) }), deps()),
       )
+      if (controllerOnly(c)) {
+        expect(r.status).toBe(503)
+        return
+      }
       expect(r.status).toBe(c.expect.status)
       expect(await r.text()).toBe(JSON.stringify(c.expect.body))
       if (r.status === 200) expect(r.headers.get('x-controller-phone-node')).toBe(nodeHeader)

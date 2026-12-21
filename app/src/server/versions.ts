@@ -1,14 +1,17 @@
+import type { VersionOutcome, VersionUpdateStatus } from '../host/update-status'
 import { asValidator, obj, str, withMessage } from '../lib/contract/decode'
 import { stringMapField } from '../lib/contract/fields'
 import { adminFn, readFn } from './fn'
 
-// The server functions behind a stack's version-update button
-// (host/version-update.ts). Returns once the host's update has started; it
-// reports everything after that through the status file the page polls.
+// The server functions behind a stack's version-update button. The
+// controller answers both (Daedalus 1.0 wave 6.7.7, agent
+// web/mcp/browser.rs): the update starts there, a T3 Code one only with the
+// values the host offered, and the page polls the status file the driver
+// writes. The app authorizes the call; the validator and the reply type stay,
+// as the door it authorizes and the type the page binds.
 
-export const fetchVersionUpdateStatus = readFn.handler(async ({ context }) => {
-  const { readVersionUpdateStatus } = await import('../host/version-update')
-  return readVersionUpdateStatus(await context.ctx())
+export const fetchVersionUpdateStatus = readFn.handler(async (): Promise<VersionUpdateStatus> => {
+  throw new Error('the version update status is served by the controller only')
 })
 
 export const requestVersionUpdateFn = adminFn
@@ -17,20 +20,6 @@ export const requestVersionUpdateFn = adminFn
       withMessage(obj({ target: str, values: stringMapField }), 'expected { target, values }'),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { runVersionUpdate } = await import('../host/version-update')
-    const ctx = await context.ctx()
-    if (data.target === 't3code') {
-      const { confirmedT3Pin } = await import('../lib/dashboard/t3code')
-      const values = await confirmedT3Pin(ctx, data.values)
-      if (values === null) {
-        return {
-          ok: false,
-          code: 'refused',
-          reason: 'Refresh the T3 Code release before updating.',
-        } as const
-      }
-      return runVersionUpdate({ target: data.target, values, ctx, actor: context.actor })
-    }
-    return runVersionUpdate({ ...data, ctx, actor: context.actor })
+  .handler(async (): Promise<VersionOutcome> => {
+    throw new Error('a version update is served by the controller only')
   })

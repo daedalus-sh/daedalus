@@ -113,14 +113,13 @@ function started<O extends { ok: true } | { ok: false; code?: string; reason: st
   throw new ApiFail(outcome.code === 'unavailable' ? 'unavailable' : 'refused', outcome.reason)
 }
 
-/** A function that refuses by throwing a sentence: that sentence, as `refused`. */
-async function orRefuse<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run()
-  } catch (e) {
-    if (e instanceof ApiFail || e instanceof ControllerError) throw e
-    throw new ApiFail('refused', errorText(e))
-  }
+/**
+ * A write the controller serves (`rust` in site/dispatch.json, Daedalus 1.0
+ * wave 6.7.7): the app authorizes it and keeps its schema, and a host that
+ * routes it here is told so.
+ */
+function controllerOnly(what: string): never {
+  throw new ApiFail('unavailable', `${what} is served by the controller only`)
 }
 
 /* ── the routes ───────────────────────────────────────────────────────── */
@@ -285,23 +284,7 @@ export const ROUTES: readonly Route[] = [
             ? 'updates.queue_remove'
             : 'updates.queue_clear',
     },
-    async ({ ctx, body }) => {
-      const { unqueueItem, clearQueue } = await import('../../../core/update-queue')
-      if (body.add !== undefined) {
-        const add = body.add
-        return {
-          queue: await orRefuse(async () =>
-            (await ops()).enqueue(ctx, {
-              container: add.container,
-              toTag: add.toTag ?? null,
-              typed: add.confirm ?? '',
-            }),
-          ),
-        }
-      }
-      if (body.remove !== undefined) return { queue: await unqueueItem(ctx, body.remove) }
-      return { queue: await clearQueue(ctx) }
-    },
+    async () => controllerOnly('the update queue'),
   ),
 
   route(
@@ -318,36 +301,12 @@ export const ROUTES: readonly Route[] = [
         }),
       operation: (body) => (body.targets === undefined ? 'updates.queue_run' : 'image.update'),
     },
-    async ({ ctx, body, actor }) => {
-      if (body.targets === undefined) {
-        const o = started(await orRefuse(async () => (await ops()).runQueue(ctx, actor)))
-        return { id: o.id, targets: o.targets }
-      }
-      const { runImageUpdate } = await import('../../update-flow')
-      const o = started(
-        await runImageUpdate({
-          ctx,
-          targets: body.targets.map((t) => ({
-            container: t.container,
-            ...(t.toTag === undefined ? {} : { toTag: t.toTag }),
-          })),
-          confirm: body.confirm ?? [],
-          actor,
-        }),
-      )
-      return { id: o.id, targets: o.targets }
-    },
+    async () => controllerOnly('an image update'),
   ),
 
-  route('POST', '/updates/engine', {}, async ({ ctx, actor }) => {
-    const { runEngineUpdate } = await import('../../engine-flow')
-    return { id: started(await runEngineUpdate({ ctx, actor })).id }
-  }),
+  route('POST', '/updates/engine', {}, async () => controllerOnly('an engine update')),
 
-  route('POST', '/updates/claude-code', {}, async ({ ctx, actor }) => {
-    const { runClaudeCodeUpdate } = await import('../../claude-code-flow')
-    return { id: started(await runClaudeCodeUpdate({ ctx, actor })).id }
-  }),
+  route('POST', '/updates/claude-code', {}, async () => controllerOnly('a Claude Code update')),
 
   /* ── apply ── */
 

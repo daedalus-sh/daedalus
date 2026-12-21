@@ -1,6 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { ImageUpdateStatus } from '../host/image-update'
+import type { ImageUpdateStatus } from '../host/update-status'
 import { cn } from '../lib/cn'
 import { ceremonyArmed, ceremonyFor } from '../lib/image-ceremony'
 import { REBOOT_REQUIRED } from '../lib/reboot-required'

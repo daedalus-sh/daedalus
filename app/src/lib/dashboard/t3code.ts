@@ -13,7 +13,7 @@
 
 import type { Ctx } from '../../core/ctx'
 import type { SnapshotResult } from '../../host/contract/snapshot'
-import type { VersionUpdateStatus } from '../../host/version-update'
+import type { VersionUpdateStatus } from '../../host/update-status'
 import {
   arrayOf,
   bool,
@@ -315,19 +315,6 @@ export function readingOf(r: SnapshotResult<T3Status | null>, now: number): T3Re
   return { status, stale: !Number.isFinite(at) || now - at > STALE_MS, error: null }
 }
 
-/** Re-read the host offer before dispatch. Never forward a client-supplied map. */
-export async function confirmedT3Pin(
-  ctx: Pick<Ctx, 'env' | 'snapshot'>,
-  request: Record<string, string>,
-): Promise<T3PinValues | null> {
-  const { status, stale } = await readT3Code(ctx)
-  const offer = status?.update
-  if (stale || !offer || offer.current || offer.blocked !== null) return null
-  const supplied = pinValues(request)
-  if (supplied === null || !PIN_FIELDS.every((k) => supplied[k] === offer.values[k])) return null
-  return offer.values
-}
-
 /** The status file, read now. Unbound path: the box mounts none, so there is no reading. */
 export async function readT3Code(ctx: Pick<Ctx, 'env' | 'snapshot'>): Promise<T3Reading> {
   const path = ctx.env('T3CODE_STATUS_FILE')
@@ -365,7 +352,7 @@ export function restartConfirm(r: T3Reading): string {
 const orNull = (s: string | undefined): string | null => (s === undefined || s === '' ? null : s)
 
 export async function loadT3Code(ctx: Ctx): Promise<T3CodeData> {
-  const { readVersionUpdateStatus } = await import('../../host/version-update')
+  const { readVersionUpdateStatus } = await import('../../host/update-status')
   const { hiddenProjects } = await import('../../core/site/hidden-projects')
   const [reading, versionStatus, hidden] = await Promise.all([
     readT3Code(ctx),

@@ -54,8 +54,8 @@ import { QueuePanel } from './queue-panel'
 // can be added to a queue instead of updated, and the queue goes to the host as
 // ONE request: one commit, one build, one switch.
 //
-// The queue is kept on the server (core/update-queue.ts), so the MCP tools and
-// this page look at one list; this state is that list, moved at once on a click
+// The queue is kept in the controller's store (host/update-status.ts reads it),
+// so the MCP tools, the phone and this page look at one list; this state is that list, moved at once on a click
 // and put back by the next load. It is a selection, not a commitment: nothing
 // has been asked of the host until the button is pressed. Each entry was armed in its own row, behind that row's changelog
 // and its ceremony prompt if it has one, and the panel restates every warning

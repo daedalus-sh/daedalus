@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router'
 // Types ONLY: the host module behind this type reads node:fs, so a value
 // import would put that in the browser bundle. The server functions below are
 // the client-safe door to it.
-import type { ClaudeCodeUpdateStatus } from '../../../host/claude-code-update'
+import type { ClaudeCodeUpdateStatus } from '../../../host/update-status'
 import { cn } from '../../../lib/cn'
 import { num, text } from '../../../lib/format'
 import { fetchClaudeCodeUpdateStatus, requestClaudeCodeUpdateFn } from '../../../server/claude'

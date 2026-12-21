@@ -210,7 +210,11 @@ pub(super) const BOARD: Spec = Spec {
     tag: "BOARD_FEEDS",
     fields: &["/releases"],
     source: "feed",
-    moves: &[],
+    // When each side last read MSI's list, each through its own 12-hour
+    // cache (`LIST_CACHE`, the feed reader's `BOARD_TTL`): `machine.report`
+    // masks the same field (web/nodes.rs). A day covers one side refilling a
+    // full TTL after the other.
+    moves: &[("/releases/checkedAt", 24.0 * 3600.0)],
     fill: |data, path| Box::pin(board(data, path)),
 };
 

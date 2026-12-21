@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readSnapshot } from '../../host/contract/snapshot'
-import { confirmedT3Pin, readingOf, readT3Code, restartConfirm, STALE_MS } from './t3code'
+import { readingOf, readT3Code, restartConfirm, STALE_MS } from './t3code'
 
 // The status file the T3 Code stack's helper writes (schema v1), read the way
 // the System page reads it: through the snapshot reader, from a real file.
@@ -216,30 +216,6 @@ describe('the T3 Code status file', () => {
     const update = { version: '0.1.8', current: true, checkedAt: iso(now - 60_000) }
     await writeFile(path, JSON.stringify({ ...full(now), update }))
     expect((await readT3Code(ctx())).status?.update).toEqual(update)
-  })
-
-  it('only submits a fresh, matching and unblocked resolver offer', async () => {
-    const now = Date.now()
-    await writeFile(path, JSON.stringify({ ...full(now), update: ready(now) }))
-    const pin = await confirmedT3Pin(ctx(), VALUES)
-    expect(pin).toEqual(VALUES)
-    expect(pin).not.toBe(VALUES)
-    for (const change of [
-      { version: '0.1.12' },
-      { rev: 'a'.repeat(40) },
-      { srchash: '1'.repeat(52) },
-      { pnpmhash: '0'.repeat(52) },
-      { cargohash: '1'.repeat(52) },
-      { chromeversion: '141.0.7390.38' },
-      { chromehash: '1'.repeat(52) },
-    ]) {
-      expect(await confirmedT3Pin(ctx(), { ...VALUES, ...change })).toBeNull()
-    }
-    expect(await confirmedT3Pin(ctx(), { version: VALUES.version })).toBeNull()
-    await writeFile(path, JSON.stringify({ ...full(now), update: ready(now, { blocked: 'hold' }) }))
-    expect(await confirmedT3Pin(ctx(), VALUES)).toBeNull()
-    await writeFile(path, JSON.stringify({ ...full(now - STALE_MS), update: ready(now) }))
-    expect(await confirmedT3Pin(ctx(), VALUES)).toBeNull()
   })
 
   it('reads a newer release that is ready, with exactly the seven values', async () => {

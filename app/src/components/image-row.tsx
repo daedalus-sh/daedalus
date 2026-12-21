@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from 'lucide-react'
 import { useState } from 'react'
-import type { ImageUpdateStatus } from '../host/image-update'
+import type { ImageUpdateStatus } from '../host/update-status'
 import { cn } from '../lib/cn'
 import type { UpdateRow, UpdateVerdict } from '../lib/dashboard/update-rows'
 import { DASH } from '../lib/format'

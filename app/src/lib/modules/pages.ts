@@ -56,21 +56,14 @@ export type PageView = {
 /** Where a page file was found: the module it lives with, and the tab it serves. */
 export type PageFile = { module: string; category: string; tab: string }
 
+/** A pinned commit's gap, as a page leaves it for the controller to fill. */
+export type { CommitGap }
+
 /** The two files a page has per tab: its view, and optionally its data. */
 export type PageKind = 'page' | 'data'
 
 /** One of the module's declared calls, the module already bound: null when the service did not answer. */
 export type ModuleCall = (call: string, inputs?: Record<string, string>) => Promise<unknown>
-
-/** How a slice reads a version gap beyond the source: the feed's own options ride along. */
-export type PageGapOptions = {
-  /** A regex source: tag → version. */
-  tag?: string
-  /** Keep only releases on the running major. */
-  sameMajor?: boolean
-  /** Show the newest releases even when what is running cannot be named. */
-  notesWhenUnknown?: boolean
-}
 
 /** What a data file is handed beside its calls: the facts no service call gives. */
 export type PageMeta = {
@@ -93,11 +86,7 @@ export type PageMeta = {
    * because a page's payload reaches the browser.
    */
   env(name: string): string | null
-  /** The gap from `version` to a forge repo (`owner/name`) or a release feed id, with the feed's own options. */
-  gap(source: string, version: string | null, opts?: PageGapOptions): Promise<VersionGap>
-  /** The commits from `rev` to the head of a feed's branch, or of `owner/name` (`branch`, default master). */
-  commits(source: string, rev: string | null, branch?: string): Promise<CommitGap>
-  /** The gap that says nothing, for a slice whose controller fills it. */
+  /** The gap that says nothing: the controller's feed reader fills every page's (6.2.4). */
   emptyGap: VersionGap
 }
 

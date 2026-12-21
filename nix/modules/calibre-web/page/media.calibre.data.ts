@@ -9,18 +9,11 @@ import type { ModuleCall, PageMeta } from '@daedalus/ui/lib/modules/pages'
 
 export const input = 'media.calibre.stats'
 
-/** The release gaps on this tab, its own and a joined page's (6.2.4). */
-const FEEDS = 'media.calibre.feeds'
-
 export async function load(_call: ModuleCall, meta: PageMeta) {
   const version = await meta.imageTag('calibre-web')
-  // While the controller holds `media.calibre.feeds` its feed reader fills
-  // the gap (binding `calibre-web`) from the pending one left here.
-  const gap = meta.owns(FEEDS)
-    ? { ...meta.emptyGap, installed: version, note: 'the release feed did not answer' }
-    : await meta.gap('crocodilestick/Calibre-Web-Automated', version, {
-        tag: '^[Vv]?(\\d+\\.\\d+\\.\\d+)$',
-      })
+  // The controller's feed reader fills the gap (`media.calibre.feeds`,
+  // binding `calibre-web`) from the pending one left here.
+  const gap = { ...meta.emptyGap, installed: version, note: 'the release feed did not answer' }
 
   return {
     metricsState: 'pending' as const,

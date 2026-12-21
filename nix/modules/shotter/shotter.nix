@@ -425,7 +425,7 @@ in
       # browser that looks like one, and this stack has the browser. So the
       # Motherboard tab's BIOS list for a Gigabyte board is read HERE:
       # daedalus writes the pages it wants to <boards>/request.json
-      # (`fleet.daedalus.boardsDir`; app/src/lib/dashboard/board-releases.ts),
+      # (`fleet.daedalus.boardsDir`; the controller's agent/src/service/web/nodes/system.rs),
       # this unit reads each with assets/vendor/gigabyte-bios.mjs and copies
       # the result to <boards>/<id>.json, and the tab draws it. A path unit
       # fires on the request, so the first look at a new board answers within a

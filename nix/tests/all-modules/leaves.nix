@@ -203,14 +203,14 @@ in
         "monitoring.alerts.grafana"
         "communications.bridge_report"
         "communications.matrix_report"
+        "system.board.feeds"
+        "media.calibre.feeds"
+        "health.record.feeds"
+        "ai.consumers.feeds"
       ] (_: "rust")
       # Compared inputs, beside the app.
       // {
         "monitoring.metrics.targets" = "both";
-        "media.calibre.feeds" = "both";
-        "health.record.feeds" = "both";
-        "ai.consumers.feeds" = "both";
-        "system.board.feeds" = "both";
         "monitoring.logs.build.loki" = "both";
         "monitoring.metrics.version" = "both";
       };

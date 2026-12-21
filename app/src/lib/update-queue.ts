@@ -1,7 +1,7 @@
 import { isRecord } from './is-record'
 
-// The update queue, as data: the pins someone chose to move together, kept on
-// the server so the Updates tab and the MCP tools are looking at one list.
+// The update queue, as data: the pins someone chose to move together, kept in
+// the controller's store so every door is looking at one list.
 //
 // A queue is a selection, not a commitment: nothing is asked of the host until
 // it is run, and it runs as ONE request, one commit, one build, one switch.
@@ -39,11 +39,3 @@ export const withItem = (queue: readonly QueueItem[], item: QueueItem): QueueIte
 /** The queue without this pin. */
 export const withoutItem = (queue: readonly QueueItem[], container: string): QueueItem[] =>
   queue.filter((q) => q.container !== container)
-
-/**
- * The queued pin that already moves this one, if any. A lockstep member is
- * covered by its primary, and the host refuses the pair.
- */
-export function coveredBy(queue: readonly QueueItem[], container: string): string | null {
-  return queue.find((q) => q.lockstep.includes(container))?.container ?? null
-}

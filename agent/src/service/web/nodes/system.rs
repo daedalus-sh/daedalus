@@ -233,9 +233,9 @@ fn smbios_date(s: Option<&str>) -> Option<String> {
 }
 
 /// `gigabyteReleases(id)`, from the page the box's browser wrote. A page not
-/// read yet is Node's answer without the request it files for the browser
-/// (`requestPage`): at `both` Node files it, and the controller reads the
-/// directory, never writes it.
+/// read yet is asked for (`request_page`, Node's `requestPage`, moved with the
+/// Motherboard's read in 6.2.4): the box's browser job reads each page
+/// `request.json` names, and the next read draws it.
 async fn gigabyte(
     env: &Env,
     product: Option<&str>,
@@ -274,6 +274,12 @@ async fn gigabyte(
     {
         Some((Some(J::Num(v)), Some(J::Arr(rows)))) if *v == 1.0 => rows.clone(),
         _ => {
+            if let Some(dir) = &env.boards {
+                let id = format!("gigabyte-{}", slug.to_lowercase());
+                if let Err(e) = request_page(dir, &id, &url).await {
+                    tracing::warn!(error = %e, page = %id, "board page request not filed");
+                }
+            }
             return none(
                 jstr(&url),
                 "gigabyte.com refuses every plain client, so the box\u{2019}s browser reads the page for it; that job has not answered yet (it runs when a page is asked for, and daily).",
@@ -358,6 +364,47 @@ async fn gigabyte(
         ("note", note),
         ("error", error),
     ])
+}
+
+/// The pages the box's browser job reads (`<boards>/request.json`, version 1):
+/// `{id, url}` each, one per id.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PageRequest {
+    version: u32,
+    pages: Vec<RequestedPage>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RequestedPage {
+    id: String,
+    url: String,
+}
+
+/// Ask the box's job for a page, once: the request is rewritten only when it
+/// changes, through a temporary file and a rename, as the job may read it at
+/// any moment. An unreadable request is no request yet.
+async fn request_page(dir: &std::path::Path, id: &str, url: &str) -> std::io::Result<()> {
+    let path = dir.join("request.json");
+    let mut pages = match tokio::fs::read(&path).await {
+        Ok(bytes) => match serde_json::from_slice::<PageRequest>(&bytes) {
+            Ok(doc) if doc.version == 1 => doc.pages,
+            _ => vec![],
+        },
+        Err(_) => vec![],
+    };
+    if pages.iter().any(|p| p.id == id && p.url == url) {
+        return Ok(());
+    }
+    pages.retain(|p| p.id != id);
+    pages.push(RequestedPage {
+        id: id.to_owned(),
+        url: url.to_owned(),
+    });
+    tokio::fs::create_dir_all(dir).await?;
+    let body = serde_json::to_string_pretty(&PageRequest { version: 1, pages })
+        .map_err(std::io::Error::other)?;
+    let tmp = dir.join("request.json.tmp");
+    tokio::fs::write(&tmp, format!("{body}\n")).await?;
+    tokio::fs::rename(&tmp, &path).await
 }
 
 /// `boardReleases(id)` of a node, from its row.
@@ -763,6 +810,45 @@ mod tests {
         );
         assert_eq!(gigabyte_slug("X570 UD", Some("D1")), "X570-UD");
         assert_eq!(gigabyte_slug("B550V2", Some("F15")), "B550V2-rev-10-11");
+    }
+
+    #[tokio::test]
+    async fn a_page_not_read_yet_is_asked_for_once() {
+        let dir = std::env::temp_dir().join(format!("boards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let env = Env {
+            site: None,
+            export: None,
+            dhcp: None,
+            can_pair: false,
+            feeds: None,
+            boards: Some(dir.clone()),
+        };
+        let answer = gigabyte(&env, Some("B650 AORUS ELITE AX"), Some("FA4"), None).await;
+        assert!(text(prop(Some(&answer), "error")).is_some());
+        let file = || std::fs::read_to_string(dir.join("request.json")).unwrap();
+        let url = "https://www.gigabyte.com/Motherboard/B650-AORUS-ELITE-AX-rev-12/support";
+        let page = serde_json::json!({"id": "gigabyte-b650-aorus-elite-ax-rev-12", "url": url});
+        let doc = || serde_json::from_str::<serde_json::Value>(&file()).unwrap();
+        assert_eq!(doc(), serde_json::json!({"version": 1, "pages": [page]}));
+        assert!(file().ends_with("}\n"));
+        // Asked again: one page, no duplicate.
+        gigabyte(&env, Some("B650 AORUS ELITE AX"), Some("FA4"), None).await;
+        assert_eq!(doc()["pages"].as_array().unwrap().len(), 1);
+        // Another board's page joins the list; a changed url replaces its own.
+        request_page(&dir, "gigabyte-x570-ud", "https://a")
+            .await
+            .unwrap();
+        request_page(&dir, "gigabyte-x570-ud", "https://b")
+            .await
+            .unwrap();
+        assert_eq!(doc()["pages"].as_array().unwrap().len(), 2);
+        assert_eq!(doc()["pages"][0], page);
+        assert_eq!(
+            doc()["pages"][1],
+            serde_json::json!({"id": "gigabyte-x570-ud", "url": "https://b"})
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

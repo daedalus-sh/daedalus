@@ -1,1 +1,1 @@
-["communications.bridge_report","communications.matrix_report","t3code.t3_restart_confirm"]
+["claude.claude_code_update_status","claude_code.update","communications.bridge_report","communications.matrix_report","engine.update","host.request_reboot","image.update","t3code.t3_restart_confirm","updates.changelog","updates.engine_update_status","updates.image_update_status","updates.nixos_release","updates.queue_add","updates.queue_clear","updates.queue_remove","version.update","versions.version_update_status"]

@@ -1,9 +1,7 @@
 // The skeleton every root verb that must refuse a second request while the
-// host is busy shares: a promise chain and a `running` check. Its
-// arrangements are host/apply-flow.ts, host/update-flow.ts (both reachable
-// from a button and an MCP tool), host/engine-flow.ts,
-// host/claude-code-flow.ts and host/version-update.ts (a button each). The
-// steps are
+// host is busy shares: a promise chain and a `running` check. Its one
+// arrangement left is host/apply-flow.ts (the update flows moved to the
+// controller in wave 6.7.7, agent web/mcp/writes.rs). The steps are
 //
 //   check the input → refuse if the host is busy → prepare → start
 //

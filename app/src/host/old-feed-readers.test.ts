@@ -3,7 +3,9 @@
 // `rust-inputs.json` names), and 6.2.4 removed the app's own copies: the
 // tabs leave a pending gap (lib/dashboard/feed-gap.ts) for the controller to
 // fill, and Updates' changelog and NixOS release are answered by the
-// controller alone. This keeps them removed.
+// controller alone. The module pages leave every gap pending as well:
+// pageMeta lost `gap` and `commits` once every page's input was the
+// controller's (6.1.6, 6.2.4). This keeps them removed.
 //
 // The files below are the only ones left calling a GitHub reader or
 // importing a vendor reader, each for a consumer another wave moves. A new
@@ -20,12 +22,6 @@ const SRC = 'src'
 const GITHUB_CALLERS = [
   // The readers themselves.
   'src/lib/dashboard/github.ts',
-  // pageMeta's gap and commits, for a page whose gap input the controller
-  // does not hold: every page gates them (`meta.owned` / `meta.owns`), and
-  // each input is at `both` or Node's on some host: the service inputs that
-  // carry their gap (6.1.6) and the feed inputs 6.2.4 added at `both`
-  // (media.calibre.feeds, health.record.feeds, ai.consumers.feeds).
-  'src/host/modules.ts',
   // The machine reports' browser versions (`machine.report`, the phone).
   'src/lib/dashboard/browser-releases.ts',
   // Lemonade's notes and installer, and the runner's installer: the provider
@@ -49,8 +45,6 @@ const VENDOR_IMPORTERS = [
   'src/lib/dashboard/ios-releases.ts',
   // The machine report (`machine.report`, the phone's machine views).
   'src/lib/dashboard/node-system.ts',
-  // System › Motherboard, while `system.board.feeds` is at `both` (6.2.4).
-  'src/modules/system/data/board.ts',
   // `providers.provider_notes`, Lemonade's update and install (the provider
   // status and lifecycle), and the runner pins the node flows refresh.
   'src/server/providers.ts',
@@ -82,6 +76,7 @@ const REMOVED = [
   'claudeGap',
   'mcpServer',
   'consoleImage',
+  'feedSource',
 ]
 
 const GONE = [
@@ -91,6 +86,29 @@ const GONE = [
 ]
 
 const GITHUB_READ = /\b(?:versionGap|commitsSince|releases|githubHeaders)\s*\(/
+
+/**
+ * The module pages: the engine's, and a host's own when CI names its tree
+ * (`PRIVATE_MODULES`). A page asks pageMeta, never a reader.
+ */
+const PAGE_ROOTS = ['../nix/modules', process.env.PRIVATE_MODULES ?? ''].filter(
+  (d) => d !== '' && existsSync(d),
+)
+
+/** A call of pageMeta's old Node readers, which 6.2.4 removed. */
+const PAGE_READ = /\bmeta\.(?:gap|commits)\s*\(/g
+
+function pageFiles(): string[] {
+  return PAGE_ROOTS.flatMap((root) =>
+    readdirSync(root).flatMap((mod) => {
+      const dir = join(root, mod, 'page')
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+      return readdirSync(dir)
+        .filter((n) => /\.data\.tsx?$/.test(n))
+        .map((n) => join(dir, n))
+    }),
+  )
+}
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -145,5 +163,16 @@ describe('the feed readers 6.2 moved to the controller', () => {
     )
     expect(defining).toEqual([])
     expect(GONE.filter((f) => existsSync(f))).toEqual([])
+  })
+})
+
+describe("the module pages' gaps", () => {
+  it('are left for the controller: no page asks pageMeta for one', () => {
+    const pages = pageFiles()
+    expect(pages.length).toBeGreaterThan(0)
+    const asking = pages.flatMap((f) =>
+      [...code(readFileSync(f, 'utf8')).matchAll(PAGE_READ)].map((m) => `${f}: ${m[0]}`),
+    )
+    expect(asking).toEqual([])
   })
 })

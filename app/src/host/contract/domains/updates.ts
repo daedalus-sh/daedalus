@@ -5,7 +5,6 @@ import {
   bool,
   decode,
   int,
-  literal,
   obj,
   optional,
   recordOf,
@@ -15,40 +14,15 @@ import type { GroupFacts } from '../../../lib/dashboard/service-groups'
 import { env } from '../../env'
 import { readSnapshot } from '../snapshot'
 
-// /export/updates.json — where the update queue lives (nix/stacks/daedalus/
-// updates-plan.nix, `fleet.daedalus.updatesQueue`), and how each module's
-// pins are grouped (nix/lib/manifest/selection.nix, from the modules' own
-// `name`, `icon` and `updates`).
-//
-// `settings`: the app's `updates.queue` setting, as before Daedalus 1.0.
-// `store` (wave 6.7.3): the controller's store, behind `updates.queue.*`; the
-// app moves its queue there on its first read (core/update-queue.ts) and back
-// again when the host asks for `settings`. A generation older than this
-// domain is `settings`.
-
-export type QueueOwnerWanted = 'settings' | 'store'
-
-export type UpdatesExport = { queue: QueueOwnerWanted }
-
-const FALLBACK: UpdatesExport = { queue: 'settings' }
-
-const shape = obj({ queue: optional(literal('settings', 'store'), 'settings') })
+// /export/updates.json — how each module's pins are grouped
+// (nix/lib/manifest/selection.nix, from the modules' own `name`, `icon` and
+// `updates`). Its `queue` field names the controller's store
+// (updates-plan.nix), which the controller reads; since wave 6.7.7 the app
+// holds no queue of its own (host/update-status.ts reads the store's).
 
 const path = () => join(env.get('EXPORT_DIR'), 'updates.json')
 
-export async function updatesExport(): Promise<UpdatesExport> {
-  const r = await readSnapshot({
-    path: path(),
-    decoder: shape,
-    fallback: FALLBACK,
-    acceptVersions: [1],
-  })
-  return r.data
-}
-
-// Read apart from the queue, so a grouping the app cannot read never moves
-// where the queue lives. A generation older than `groups` groups by the
-// engine's own table alone.
+// A generation older than `groups` groups by the engine's own table alone.
 const groups = obj({
   groups: optional(recordOf(obj({ label: str, icon: str, with: absent(str) })), {}),
 })

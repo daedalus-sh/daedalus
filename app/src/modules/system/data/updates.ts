@@ -1,12 +1,16 @@
 import type { Ctx } from '../../../core/ctx'
 import { logStacks } from '../../../core/site/switches'
-import { readQueue } from '../../../core/update-queue'
 import { type EngineLock, repoFacts } from '../../../host/contract/domains/repo'
 import { type NixosFacts, siteIdentity } from '../../../host/contract/domains/site'
 import { readCommittedSite } from '../../../host/contract/domains/site-doc'
 import { updateGroups } from '../../../host/contract/domains/updates'
-import { type EngineUpdateStatus, readEngineUpdateStatus } from '../../../host/engine-update'
-import { type ImageUpdateStatus, readImageUpdateStatus } from '../../../host/image-update'
+import {
+  type EngineUpdateStatus,
+  type ImageUpdateStatus,
+  readEngineUpdateStatus,
+  readImageUpdateStatus,
+  readQueue,
+} from '../../../host/update-status'
 import { readWorkspaces, type Workspace, workspaceFor } from '../../../host/workspaces'
 import { type ServiceGroup, serviceGroups } from '../../../lib/dashboard/service-groups'
 import {
@@ -69,7 +73,7 @@ export type UpdatesData = {
    * already in progress rather than offering to start a second one.
    */
   status: ImageUpdateStatus
-  /** The pins queued to move together (core/update-queue.ts). */
+  /** The pins queued to move together, as the controller's store holds them. */
   queue: QueueItem[]
   /** The engine's own pin — the card above the table. */
   engine: EngineFacts
