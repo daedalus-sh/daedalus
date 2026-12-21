@@ -1,5 +1,9 @@
-//! People, their browser sessions, the first-owner setup code and the record
-//! of every grant and revocation (spec 5, D6). Area `people`, version 1.
+//! People, their browser sessions, the first-owner setup code, the recovery
+//! key and the console code (people/recovery.rs, wave 6.4.4) and the record
+//! of every grant and revocation (spec 5, D6). Area `people`, version 1, and
+//! beside it area `recovery`, version 1: its own area, so the stores that pin
+//! `people` at 1 (the invitations) are untouched and an older agent reads a
+//! store that has it.
 //!
 //! The schema exists only once browser sign-in is switched on: opening the
 //! store never creates it (`people_enable` does, explicitly). Every secret
@@ -94,12 +98,26 @@ pub enum Change {
 }
 
 const SCHEMA: i64 = 1;
-fn schema(db: &Connection) -> Result<Option<i64>> {
+const RECOVERY: i64 = 1;
+fn version(db: &Connection, area: &str) -> Result<Option<i64>> {
     Ok(db.query_row(
-        "SELECT max(version) FROM migrations WHERE area='people'",
-        [],
+        "SELECT max(version) FROM migrations WHERE area=?",
+        [area],
         |r| r.get(0),
     )?)
+}
+fn schema(db: &Connection) -> Result<Option<i64>> {
+    version(db, "people")
+}
+/// The recovery tables on a store that has people: created when absent,
+/// another version refused.
+fn recovery_ensure(tx: &Transaction) -> Result<()> {
+    match version(tx, "recovery")? {
+        None => tx.execute_batch(include_str!("people-recovery.sql"))?,
+        Some(RECOVERY) => (),
+        _ => anyhow::bail!("incompatible recovery schema"),
+    }
+    Ok(())
 }
 fn person_of(r: &rusqlite::Row, at: usize) -> rusqlite::Result<Person> {
     let role: String = r.get(at + 2)?;
@@ -144,6 +162,19 @@ fn insert_session(
 }
 
 impl Store {
+    /// The recovery tables (empty) on a store that already has people, and
+    /// nothing on one that has none: a guarded open upgrades before it asks
+    /// for the owner, without creating either area.
+    pub fn people_upgrade(&mut self) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if schema(&tx)? == Some(SCHEMA) {
+            recovery_ensure(&tx)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
     /// Create the area's tables if absent; refuse another version. Only the
     /// switch that turns browser sign-in on calls this.
     pub fn people_enable(&mut self) -> Result<()> {
@@ -151,8 +182,11 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         match schema(&tx)? {
-            None => tx.execute_batch(include_str!("people.sql"))?,
-            Some(SCHEMA) => (),
+            None => {
+                tx.execute_batch(include_str!("people.sql"))?;
+                recovery_ensure(&tx)?;
+            }
+            Some(SCHEMA) => recovery_ensure(&tx)?,
             _ => anyhow::bail!("incompatible people schema"),
         }
         tx.commit()?;
@@ -163,6 +197,10 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         ensure!(schema(&tx)? == Some(SCHEMA), "people schema absent");
+        ensure!(
+            version(&tx, "recovery")? == Some(RECOVERY),
+            "recovery schema absent"
+        );
         Ok(tx)
     }
 
@@ -429,6 +467,10 @@ impl Store {
             "UPDATE people SET role=? WHERE username=?",
             params![role.name(), username],
         )?;
+        // A recovery key restores an owner: one who is no longer one keeps none.
+        if role != Role::Owner {
+            recovery::end_keys_of(&tx, username, now, "role")?;
+        }
         event(
             &tx,
             now,
@@ -485,5 +527,6 @@ impl Store {
     }
 }
 
+pub mod recovery;
 #[cfg(test)]
 mod tests;

@@ -2,15 +2,18 @@ import { createFileRoute } from '@tanstack/react-router'
 import { KeyRoundIcon } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { AccessCard, FIELD, Off, useSession, Waiting } from '../components/access/frame'
+import { ShownOnce } from '../components/access/shown-once'
 import { ERROR_NOTE, FIELD_LABEL, Mono, NOTE_SHOWN } from '../components/settings/shared'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { useAction } from '../components/use-action'
-import { post } from '../lib/browser-sign-in'
+import { post, recoveryKeyOf } from '../lib/browser-sign-in'
 
 // The first owner of the controller's own sign-in (wave 6.4.2). The proof is
 // a code minted on the host (`daedalus-access-setup`), never this browser's
 // address or another sign-in: whoever can run it there may own the site.
+// The answer carries the owner's first recovery key (wave 6.4.4), shown here
+// once before the account page.
 
 export const Route = createFileRoute('/access/setup')({ component: SetupPage })
 
@@ -50,8 +53,18 @@ function SetupForm() {
   const [code, setCode] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [key, setKey] = useState<string | null>(null)
   const { run, busy, error } = useAction()
 
+  if (key !== null) {
+    return (
+      <ShownOnce
+        value={key}
+        done="Continue to the account"
+        onDone={() => window.location.assign('/access')}
+      />
+    )
+  }
   return (
     <form
       className="flex flex-col gap-4"
@@ -59,9 +72,11 @@ function SetupForm() {
         e.preventDefault()
         run(() => post('setup', { code, username, password }), {
           invalidate: false,
-          onDone: () => {
+          onDone: (v) => {
             setPassword('')
-            window.location.assign('/access')
+            const first = recoveryKeyOf(v)
+            if (first !== null) setKey(first)
+            else window.location.assign('/access')
           },
         })
       }}

@@ -117,6 +117,7 @@ fn print_help() {
          outcome done|refused WORDS\n                       (the box) a root verb's unit says how its run ended (host/lib.sh)\n  \
          check-nodes FILE     (the box) site/nodes.json against the nodes table on stdin, read-only\n  \
          access setup         (the box) a one-time code for the first owner's browser sign-in\n  \
+         access console       (the box) a one-time code that restores an owner (recovery)\n  \
          access grants        (the box) review or change signed grants in an SSH terminal\n  \
          access invite        (the box) invite a machine or device in an SSH terminal\n  \
          version              print the version"
@@ -157,6 +158,10 @@ fn access_cmd(args: &[String]) -> Result<()> {
     #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "grants") {
         return daedalus_agent::controller::enrollment::issuance::manage::run_ssh();
+    }
+    // The console code that restores an owner (wave 6.4.4).
+    if matches!(args, [v] if v == "console") {
+        return daedalus_agent::controller::console_code::run();
     }
     #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "invite") {

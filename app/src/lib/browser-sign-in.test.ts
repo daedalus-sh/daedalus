@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isAccessPage, people, post, readSession, session } from './browser-sign-in'
+import {
+  consolePrints,
+  isAccessPage,
+  people,
+  post,
+  readSession,
+  recovery,
+  recoveryKeyOf,
+  session,
+} from './browser-sign-in'
 
 const answer = (status: number, body: unknown, type = 'application/json') =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), {
@@ -12,11 +21,23 @@ afterEach(() => {
 })
 
 describe('the pages', () => {
-  it('are the three, and nothing under the endpoints', () => {
-    for (const p of ['/access', '/access/', '/access/sign-in', '/access/setup']) {
+  it('are the four, and nothing under the endpoints', () => {
+    for (const p of [
+      '/access',
+      '/access/',
+      '/access/sign-in',
+      '/access/setup',
+      '/access/recover',
+    ]) {
       expect(isAccessPage(p)).toBe(true)
     }
-    for (const p of ['/access/api/session', '/accessx', '/login', '/access/sign-in/x']) {
+    for (const p of [
+      '/access/api/session',
+      '/accessx',
+      '/login',
+      '/access/sign-in/x',
+      '/access/recover/x',
+    ]) {
       expect(isAccessPage(p)).toBe(false)
     }
   })
@@ -103,5 +124,34 @@ describe('a POST', () => {
       answer(403, { error: 'forbidden', message: 'Only an owner can do that.' }),
     )
     expect(await people()).toMatchObject({ ok: false, error: 'forbidden' })
+  })
+})
+
+describe('recovery', () => {
+  it('finds the one key an answer carries, and nothing else', () => {
+    expect(recoveryKeyOf({ recoveryKey: 'ABCDE-FGHJK' })).toBe('ABCDE-FGHJK')
+    expect(recoveryKeyOf({ recoveryKey: null })).toBeNull()
+    expect(recoveryKeyOf({ recoveryKey: '' })).toBeNull()
+    expect(recoveryKeyOf({ ok: false, reason: 'x' })).toBeNull()
+  })
+
+  it('asks whether the box prints a code on its own screen', async () => {
+    vi.stubGlobal('fetch', async () => answer(200, { consolePrint: true }))
+    expect(await consolePrints()).toBe(true)
+    vi.stubGlobal('fetch', async () => answer(200, { consolePrint: false }))
+    expect(await consolePrints()).toBe(false)
+    vi.stubGlobal('fetch', async () => answer(404, '', 'text/plain'))
+    expect(await consolePrints()).toBe(false)
+  })
+
+  it('reads an owner’s recovery and refuses anyone else', async () => {
+    vi.stubGlobal('fetch', async () =>
+      answer(200, { keyMadeAt: 10, consoleUntil: null, consolePrint: true }),
+    )
+    expect(await recovery()).toEqual({ keyMadeAt: 10, consoleUntil: null, consolePrint: true })
+    vi.stubGlobal('fetch', async () =>
+      answer(403, { error: 'forbidden', message: 'Only an owner can do that.' }),
+    )
+    expect(await recovery()).toMatchObject({ ok: false, error: 'forbidden' })
   })
 })

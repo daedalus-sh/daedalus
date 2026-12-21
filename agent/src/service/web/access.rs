@@ -23,6 +23,10 @@
 //! | `POST /access/api/people/role`   | owner: `{username, role}`, effective at once        |
 //! | `POST /access/api/people/revoke` | owner: `{username}`, ends every session of theirs   |
 //!
+//! The recovery key and the console code have their own endpoints beside
+//! these (recovery.rs, wave 6.4.4); the setup's answer also carries the
+//! first owner's recovery key, once.
+//!
 //! A refusal is `{error, message}`: `error` a fixed word, `message` a
 //! sentence for a person. Every POST is same-origin JSON: one `Origin`
 //! equal to the site's, `Sec-Fetch-Site` absent or `same-origin`,
@@ -336,6 +340,7 @@ impl Gate {
                 }
             }
             ("setup", _, true) => {
+                let keys = people.clone();
                 let form = match self.form(&parts.headers, body).await {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
@@ -355,7 +360,8 @@ impl Gate {
                 })
                 .await?;
                 match outcome {
-                    Ok((token, me)) => self.signed_in(&token, &me),
+                    // The first owner's recovery key rides the answer, once.
+                    Ok((token, me)) => self.set_up(&token, &me, keys).await,
                     Err(refusal) => Ok(refused(&refusal)),
                 }
             }
@@ -415,6 +421,10 @@ impl Gate {
                     Ok(()) => reply(StatusCode::OK, &json!({ "ok": true })),
                     Err(r) => refused(&r),
                 })
+            }
+            // The recovery key and the console code (recovery.rs, wave 6.4.4).
+            (p, _, _) if recovery::owns(p) => {
+                self.recovery(&parts, p, get, post, body, people).await
             }
             _ => Ok(fail(
                 StatusCode::NOT_FOUND,
@@ -568,5 +578,6 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 
 #[cfg(target_os = "linux")]
 mod enrollment;
+mod recovery;
 #[cfg(test)]
 mod tests;

@@ -10,6 +10,7 @@ pub mod api;
 pub mod apply_run;
 #[cfg(target_os = "linux")]
 pub mod authority;
+pub mod console_code;
 pub mod decisions;
 pub mod enrollment;
 pub mod image_update;

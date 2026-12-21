@@ -13,7 +13,13 @@ import { isRecord } from './is-record'
 // says `off`, and the pages say so.
 
 /** The pages, open to a visitor with no session (core/request-gate.ts) and drawn in the bare frame. */
-export const ACCESS_PAGES = ['/access', '/access/', '/access/sign-in', '/access/setup'] as const
+export const ACCESS_PAGES = [
+  '/access',
+  '/access/',
+  '/access/sign-in',
+  '/access/setup',
+  '/access/recover',
+] as const
 
 export const isAccessPage = (pathname: string): boolean =>
   (ACCESS_PAGES as readonly string[]).includes(pathname)
@@ -136,4 +142,49 @@ export async function people(): Promise<Person[] | Refused> {
         ]
       : [],
   )
+}
+
+// ── recovery (wave 6.4.4) ────────────────────────────────────────────────
+// The recovery key and the console code: the controller makes, keeps and
+// checks both (agent/people/src/recovery.rs). A key arrives in exactly one
+// answer, under `recoveryKey`; the pages show it once and keep it nowhere.
+
+/** The key an answer carries (a setup, a rotation, a recovery), if any. */
+export const recoveryKeyOf = (v: unknown): string | null =>
+  isRecord(v) && typeof v.recoveryKey === 'string' && v.recoveryKey !== '' ? v.recoveryKey : null
+
+/** Whether this box prints a console code on its own screen when asked. */
+export async function consolePrints(): Promise<boolean> {
+  const res = await fetch(`${API}recover`, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    cache: 'no-store',
+  })
+  const v = await json(res)
+  return res.ok && isRecord(v) && v.consolePrint === true
+}
+
+export type Recovery = {
+  /** Unix seconds the owner's live key was made; null when they hold none. */
+  keyMadeAt: number | null
+  /** Unix seconds an outstanding console code stops working. */
+  consoleUntil: number | null
+  consolePrint: boolean
+}
+
+/** An owner's recovery as it stands; the refusal for anyone else. */
+export async function recovery(): Promise<Recovery | Refused> {
+  const res = await fetch(`${API}recovery`, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    cache: 'no-store',
+  })
+  const v = await json(res)
+  if (!res.ok || !isRecord(v)) return refusal(res.status, v)
+  const at = (x: unknown) => (typeof x === 'number' ? x : null)
+  return {
+    keyMadeAt: at(v.keyMadeAt),
+    consoleUntil: at(v.consoleUntil),
+    consolePrint: v.consolePrint === true,
+  }
 }

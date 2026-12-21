@@ -115,6 +115,7 @@
         "modules-reader.nix"
         "network-view.nix"
         "railpack.nix"
+        "recovery.nix"
         "root-helper.nix"
         "session-host.nix"
         "switch-quiet.nix"

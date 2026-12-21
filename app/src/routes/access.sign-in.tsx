@@ -35,6 +35,9 @@ function SignInPage() {
             </p>
           )}
           <SignInForm />
+          <p className={NOTE_SHOWN}>
+            Lost every device, or the password? <a href="/access/recover">Recover access</a>.
+          </p>
         </>
       )}
     </AccessCard>

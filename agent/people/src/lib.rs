@@ -18,6 +18,10 @@
 //! session, not a paired device or a machine's key. No function here takes
 //! any of them.
 //!
+//! **Recovery** (recovery.rs, wave 6.4.4): an owner's recovery key, shown
+//! once, and a one-time code the box prints on its own console. Each
+//! restores an owner in a fresh browser with no other credential.
+//!
 //! **Sessions** last eight hours at most and end after thirty minutes
 //! unused. Each use is checked against the store: the person's current role
 //! (a reduction applies at the next request), whether they are disabled,
@@ -235,6 +239,9 @@ impl People {
             anyhow::ensure!(file.is_file(), "missing guarded store");
         }
         let mut store = Store::open(file).context("controller store")?;
+        // The recovery tables (wave 6.4.4) join a store that already has
+        // people before the guarded check below reads them.
+        store.people_upgrade()?;
         #[cfg(target_os = "linux")]
         match &authority {
             Some(a) => store.with_current_sessions(a.witness(), a.fence(), |s| {
@@ -451,6 +458,9 @@ fn refusal(change: Change) -> Result<(), Refusal> {
         Change::UsernameTaken => Err(Refusal::UsernameTaken),
     }
 }
+
+mod recovery;
+pub use recovery::{RecoveryRefusal, RecoveryStatus, Restored, CONSOLE_TTL};
 
 #[cfg(test)]
 mod tests;

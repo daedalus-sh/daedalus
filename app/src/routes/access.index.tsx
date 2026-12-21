@@ -3,6 +3,7 @@ import { LogOutIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { AccessCard, Off, useSession, Waiting } from '../components/access/frame'
 import { People } from '../components/access/people'
+import { RecoveryPanel } from '../components/access/recovery'
 import { Until } from '../components/ago'
 import { ERROR_NOTE, Mono, NOTE_SHOWN } from '../components/settings/shared'
 import { Button } from '../components/ui/button'
@@ -10,7 +11,8 @@ import { useAction } from '../components/use-action'
 import { post } from '../lib/browser-sign-in'
 
 // The account on the controller's own sign-in (wave 6.4.2): who this browser
-// is, when its session ends, sign-out, and for an owner everyone else. A
+// is, when its session ends, sign-out, and for an owner everyone else and
+// their own recovery (wave 6.4.4). A
 // browser with no session of the controller's is sent to /access/sign-in.
 
 export const Route = createFileRoute('/access/')({ component: AccountPage })
@@ -53,6 +55,7 @@ function AccountPage() {
           </div>
           {error !== null && <p className={ERROR_NOTE}>{error}</p>}
           {me.role === 'owner' && <People onChanged={reload} />}
+          {me.role === 'owner' && <RecoveryPanel />}
         </>
       )}
     </AccessCard>
