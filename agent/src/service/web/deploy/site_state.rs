@@ -325,15 +325,21 @@ fn document(source: &J) -> Option<J> {
             ]),
         ),
         ("dnsUpstreams", F::Oas),
-        ("dailyResetAt", F::OL(&[""], "")),
     ];
     if source.get("schemaVersion")? != &J::int(1) {
         return None;
     }
+    // `dailyResetAt: ''` whatever the running site says (core/site/file.ts
+    // `siteDocument`): never read, so a set time ("04:00") can no more
+    // refuse the whole document than it changes it.
+    let J::Object(mut network) = files::obj(source.get("network")?, NET)? else {
+        return None;
+    };
+    network.push(("dailyResetAt".into(), J::str("")));
     Some(J::obj(vec![
         ("schemaVersion", J::int(1)),
         ("identity", files::obj(source.get("identity")?, ID)?),
-        ("network", files::obj(source.get("network")?, NET)?),
+        ("network", J::Object(network)),
         (
             "mail",
             files::obj(source.get("mail")?, &[("sender", F::S), ("alertTo", F::S)])?,
@@ -436,5 +442,38 @@ mod tests {
         assert!(displayed["github"]["app"].is_null());
         assert!(displayed["cloudflare"].get("extra").is_none());
         assert!(document(&empty()).is_none());
+    }
+
+    /// Node's `runningSite` (core/site/file.ts `siteDocument`), whole: the
+    /// example host's site (example-host/site/site.json, its documentation
+    /// values), then the same site as a box that set every block the
+    /// document blanks — a reset time, a GitHub App and trusted accounts, a
+    /// sign-in, the override and switches. Node answered both the same way;
+    /// on 2026-12-21 a set `dailyResetAt` was a value the shape refused, so
+    /// the whole read failed.
+    #[test]
+    fn site_get_s_document_is_node_s_running_site_for_the_example_and_a_set_box() {
+        let example = json!({
+            "schemaVersion": 1,
+            "identity": {"hostname": "box", "baseDomain": "example.org", "controlPlane": "daedalus-app", "controlPlanePrevious": null, "timezone": "Etc/UTC", "owner": "alice", "operator": {"user": "alice", "group": "users"}},
+            "network": {"lanIp": "10.0.0.2", "interface": "eth0", "gateway": "10.0.0.1", "wanHost": "box.example.org", "ddns": {"host": "box.example.org", "interval": "300s"}, "dhcp": {"active": false, "router": "10.0.0.1", "start": "10.0.0.100", "end": "10.0.0.200", "leaseTime": "8h"}, "dnsUpstreams": ["192.0.2.53"]},
+            "mail": {"sender": "box@example.org", "alertTo": "alice@example.org"},
+            "cloudflare": {"accountId": "00000000000000000000000000000000", "zoneId": "00000000000000000000000000000000", "tunnelId": "00000000-0000-0000-0000-000000000000"},
+            "auth": {"localLogin": false},
+            "modules": {"web": {"gatus": {"label": "uptime", "public": false}}},
+            "developer": {"engineOverride": false},
+            "github": {"app": {"id": 1, "slug": "box-daedalus", "clientId": "Iv1.0000000000000000", "htmlUrl": "https://github.com/apps/box-daedalus", "owner": "alice", "ownerId": 1}}
+        });
+        let node = r#"{"schemaVersion":1,"identity":{"hostname":"box","baseDomain":"example.org","controlPlane":"daedalus-app","controlPlanePrevious":null,"timezone":"Etc/UTC","owner":"alice","operator":{"user":"alice","group":"users"}},"network":{"lanIp":"10.0.0.2","interface":"eth0","gateway":"10.0.0.1","wanHost":"box.example.org","ddns":{"host":"box.example.org","interval":"300s"},"dhcp":{"active":false,"router":"10.0.0.1","start":"10.0.0.100","end":"10.0.0.200","leaseTime":"8h"},"dnsUpstreams":["192.0.2.53"],"dailyResetAt":""},"mail":{"sender":"box@example.org","alertTo":"alice@example.org"},"cloudflare":{"accountId":"00000000000000000000000000000000","zoneId":"00000000000000000000000000000000","tunnelId":"00000000-0000-0000-0000-000000000000"},"oidc":{"issuer":"","clientId":"","name":""},"developer":{"engineOverride":false},"commits":{"author":"box"},"modules":{"enabled":{},"web":{},"players":{},"hiddenProjects":{}},"github":{"app":null,"trustedAccounts":[]}}"#;
+        assert_eq!(document(&ordered(&example)).unwrap().compact(), node);
+
+        let mut set = example.clone();
+        set["network"]["dailyResetAt"] = json!("04:00");
+        set["oidc"] =
+            json!({"issuer": "https://id.example.org", "clientId": "c", "name": "Pocket ID"});
+        set["developer"]["engineOverride"] = json!(true);
+        set["modules"]["enabled"] = json!({"gatus": false});
+        set["github"]["trustedAccounts"] = json!([{"login": "bob", "id": 2}]);
+        assert_eq!(document(&ordered(&set)).unwrap().compact(), node);
     }
 }

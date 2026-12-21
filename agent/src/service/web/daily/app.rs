@@ -94,13 +94,7 @@ impl Target {
             "unrelated app"
         );
         let (summary, chart) = if overview {
-            ensure!(
-                data["kind"] == "overview"
-                    && data["resources"]
-                        == resources::gauges("app", &Projection::default(), &Lines::new())
-                    && data["dbSize"].is_null(),
-                "unexpected overview"
-            );
+            ensure!(pending_overview(&data), "unexpected overview");
             (Summary::app(time, name, postgres), Chart::App(name))
         } else {
             ensure!(
@@ -309,6 +303,13 @@ async fn vpn(
     data["metricsState"] = json!({"current":current,"history":history});
     Ok(data)
 }
+/// The overview as Node and the controller's handler both leave it: every
+/// figure still the empty one (`NO_RESOURCES`), to be filled here.
+fn pending_overview(data: &Value) -> bool {
+    data["kind"] == "overview"
+        && data["resources"] == resources::gauges("app", &Projection::default(), &Lines::new())
+        && data["dbSize"].is_null()
+}
 fn database(p: &Projection, lines: &Lines) -> Value {
     let ratio = |first, second| {
         let value = p.scalar(first)?;
@@ -396,6 +397,30 @@ mod tests {
         assert_eq!(answer["metricsState"]["current"], "disabled");
         assert!(answer.get("metricsScope").is_none());
         assert!(answer.get("metricsAsOf").is_none());
+    }
+    /// The controller's own `registry.app_tab` answers the overview and the
+    /// database tab with the empty figures these checks expect. On
+    /// 2026-12-21 its gauges were `{value, limit, trend}` where Node's are
+    /// `{used, limit, spark}`: every app overview failed "unexpected
+    /// overview" and the browser saw a bare 502.
+    #[test]
+    fn the_handler_s_empty_figures_are_the_ones_the_composer_fills() {
+        use super::super::super::deploy::tab;
+        let overview = json!({
+            "kind": "overview",
+            "metricsState": "pending",
+            "metricsScope": {"name": "demo", "postgres": true},
+            "resources": tab::no_resources().value(),
+            "dbSize": null,
+        });
+        assert!(pending_overview(&overview));
+        assert_eq!(
+            tab::no_database().value(),
+            database(&Projection::default(), &Lines::new())
+        );
+        let mut node = overview.clone();
+        node["resources"]["cpu"] = json!({"value": null, "limit": null, "trend": []});
+        assert!(!pending_overview(&node));
     }
     #[test]
     fn idle_is_not_zero_percent_and_unlimited_is_not_missing() {

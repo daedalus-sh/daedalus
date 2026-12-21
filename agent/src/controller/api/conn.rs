@@ -13,6 +13,10 @@
 //! which also ends a read blocked on a peer that will never send again: no
 //! peer can pin this function.
 //!
+//! Nothing longer than `MAX_LINE` is written either: the peer holds the same
+//! bound and drops the connection over such a line. An answer that long is
+//! sent as that request's `too_large` error; an event that long is skipped.
+//!
 //! Generic over the transport (`Conn`), so the tests drive it with
 //! in-memory halves on every OS; os `serve_local_socket` hands it a unix
 //! socket.
@@ -53,8 +57,51 @@ impl Out {
         }
     }
 
+    /// A request's answer. One the peer could not read (a line over
+    /// `MAX_LINE`, the bound both ends hold) becomes that request's
+    /// `too_large` error: written as it is, the peer would drop the whole
+    /// connection and every other call on it with it, and this side would
+    /// then meet a broken pipe.
+    fn answer(&self, id: u64, response: &Response) {
+        let line = match serde_json::to_string(response) {
+            Ok(line) => line,
+            Err(e) => {
+                tracing::warn!(error = %e, "api: an answer did not serialise");
+                return;
+            }
+        };
+        if line.len() <= MAX_LINE {
+            return self.line(&line);
+        }
+        tracing::warn!(
+            bytes = line.len(),
+            limit = MAX_LINE,
+            "api: an answer over the line limit was refused, not written"
+        );
+        self.send(&Response::err(
+            Some(id),
+            ApiError::new(
+                ErrorCode::TooLarge,
+                format!(
+                    "the answer is {} bytes; a line is at most {MAX_LINE}",
+                    line.len()
+                ),
+            ),
+        ));
+    }
+
     fn line(&self, line: &str) {
         if self.broken.load(Ordering::Relaxed) {
+            return;
+        }
+        if line.len() > MAX_LINE {
+            // An event the peer could not read: dropped alone, so the
+            // connection and its calls outlive it.
+            tracing::warn!(
+                bytes = line.len(),
+                limit = MAX_LINE,
+                "api: a line over the line limit was not written"
+            );
             return;
         }
         let mut w = self.writer.lock_ok();
@@ -257,7 +304,7 @@ pub fn serve_connection(api: Arc<Api>, conn: Conn) {
                     Ok(v) => Response::raw(id, v),
                     Err(e) => Response::err(Some(id), e),
                 };
-                out_req.send(&response);
+                out_req.answer(id, &response);
                 flight.fetch_sub(1, Ordering::AcqRel);
             });
         match spawned {
@@ -436,6 +483,32 @@ mod tests {
             "{}",
             out[2]
         );
+    }
+
+    /// 2026-12-21: `machines.rows` answered a whole Age of Empires game in one
+    /// line over the limit; Node dropped the connection, and every call on it
+    /// (the game's frames, a nodes-file write) failed with it. Such an answer
+    /// is now that call's `too_large`, and an over-long event is skipped,
+    /// the connection kept either way.
+    #[test]
+    fn an_answer_or_event_over_the_line_limit_never_breaks_the_connection() {
+        let sink = Sink::default();
+        let out = Out {
+            writer: Mutex::new(Box::new(sink.clone())),
+            broken: AtomicBool::new(false),
+            close: Arc::new(|| panic!("the connection must stay open")),
+        };
+        let big = serde_json::value::to_raw_value(&"x".repeat(MAX_LINE)).unwrap();
+        out.answer(7, &Response::raw(7, big));
+        out.line(&"y".repeat(MAX_LINE + 1));
+        let fits = serde_json::value::to_raw_value(&"z".repeat(16)).unwrap();
+        out.answer(8, &Response::raw(8, fits));
+        let lines = sink.lines();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines[0]["id"], 7);
+        assert_eq!(lines[0]["err"]["code"], "too_large");
+        assert_eq!(lines[1], json!({"id": 8, "ok": "z".repeat(16)}));
+        assert!(!out.broken.load(Ordering::Relaxed));
     }
 
     #[test]

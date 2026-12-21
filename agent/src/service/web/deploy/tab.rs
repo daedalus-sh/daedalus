@@ -43,7 +43,13 @@ async fn from_owned_copy<F>(answer: F) -> Reply
 where
     F: FnOnce(Copy) -> Result<OJson, OpError> + Send + 'static,
 {
-    let door = crate::service::deploy::door().ok_or(OpError::Failed)?;
+    // Every refusal says why in the log, never with a value: the tab's
+    // answer can hold the env snapshot's.
+    let failed = |why: &'static str| {
+        tracing::warn!(why, "deploy app tab: no answer");
+        OpError::Failed
+    };
+    let door = crate::service::deploy::door().ok_or_else(|| failed("no deploy copy door"))?;
     let (fresh, value) = tokio::task::spawn_blocking(move || {
         let fresh = door.catch_up(CATCH_UP);
         let copy = door
@@ -52,15 +58,15 @@ where
                 tracing::warn!(error = format!("{error:#}"), "deploy copy read");
                 OpError::Failed
             })?
-            .ok_or(OpError::Failed)?;
+            .ok_or_else(|| failed("the deploy copy is not there yet"))?;
         Ok::<_, OpError>((fresh, answer(copy)?))
     })
     .await
-    .map_err(|_| OpError::Failed)??;
+    .map_err(|_| failed("the copy read panicked"))??;
     if !fresh {
         mark_stale();
     }
-    raw(&value)
+    raw(&value).map_err(|_| failed("the answer is not JSON"))
 }
 
 // ── the env snapshot (host/env-snapshot.ts) ────────────────────────────────
@@ -395,11 +401,22 @@ fn no_access(window: &Value) -> OJson {
 }
 
 fn gauge() -> OJson {
-    // `NO_GAUGE`.
+    // `NO_GAUGE` (lib/apps/metrics.ts): `{ used, limit, spark }`, the shape
+    // the composer checks before it fills the figures (daily/app.rs).
     OJson::obj(vec![
-        ("value", OJson::Null),
+        ("used", OJson::Null),
         ("limit", OJson::Null),
-        ("trend", OJson::Array(Vec::new())),
+        ("spark", OJson::Array(Vec::new())),
+    ])
+}
+
+/// `NO_RESOURCES`: the overview's figures before the controller fills them.
+pub(in crate::service::web) fn no_resources() -> OJson {
+    OJson::obj(vec![
+        ("cpu", gauge()),
+        ("memory", gauge()),
+        ("pids", gauge()),
+        ("oomKills", OJson::Null),
     ])
 }
 
@@ -434,12 +451,7 @@ impl AppTabHost for TabHost {
         self.apps.iter().find(|a| a.name == name).cloned()
     }
     fn no_resources(&mut self) -> OJson {
-        OJson::obj(vec![
-            ("cpu", gauge()),
-            ("memory", gauge()),
-            ("pids", gauge()),
-            ("oomKills", OJson::Null),
-        ])
+        no_resources()
     }
     fn last_deploy_digest(&mut self, name: &str) -> Option<String> {
         files::str_of(files::last_deploy(name).get("digest")).map(str::to_owned)
@@ -462,30 +474,7 @@ impl AppTabHost for TabHost {
         env_snapshot(name, declared, operator_secrets)
     }
     fn no_database(&mut self) -> OJson {
-        let null = || OJson::Null;
-        OJson::obj(vec![
-            ("sizeBytes", null()),
-            ("sizeTrend", OJson::Array(Vec::new())),
-            ("connections", null()),
-            ("maxConnections", null()),
-            ("connectionLimit", null()),
-            ("commitsPerSec", null()),
-            ("rollbacksPerSec", null()),
-            ("rollbackPct", null()),
-            ("cacheHitPct", null()),
-            (
-                "tuples",
-                OJson::obj(vec![
-                    ("fetched", null()),
-                    ("inserted", null()),
-                    ("updated", null()),
-                    ("deleted", null()),
-                ]),
-            ),
-            ("deadlocks", null()),
-            ("tempBytes", null()),
-            ("cluster", OJson::Array(Vec::new())),
-        ])
+        no_database()
     }
     fn tasks(&mut self, name: &str) -> OJson {
         match self.app(name) {
@@ -507,6 +496,34 @@ impl AppTabHost for TabHost {
             ("history", OJson::Array(Vec::new())),
         ])
     }
+}
+
+/// `NO_DATABASE`: the database tab's figures before the controller fills them.
+pub(in crate::service::web) fn no_database() -> OJson {
+    let null = || OJson::Null;
+    OJson::obj(vec![
+        ("sizeBytes", null()),
+        ("sizeTrend", OJson::Array(Vec::new())),
+        ("connections", null()),
+        ("maxConnections", null()),
+        ("connectionLimit", null()),
+        ("commitsPerSec", null()),
+        ("rollbacksPerSec", null()),
+        ("rollbackPct", null()),
+        ("cacheHitPct", null()),
+        (
+            "tuples",
+            OJson::obj(vec![
+                ("fetched", null()),
+                ("inserted", null()),
+                ("updated", null()),
+                ("deleted", null()),
+            ]),
+        ),
+        ("deadlocks", null()),
+        ("tempBytes", null()),
+        ("cluster", OJson::Array(Vec::new())),
+    ])
 }
 
 // ── the handlers ────────────────────────────────────────────────────────────
@@ -531,7 +548,13 @@ pub(in super::super) fn app_tab_entry(_: &Context, input: Value) -> Boxed<'_> {
         };
         let operator_secret_apps = tokio::task::spawn_blocking(super::reads::operator_secret_apps)
             .await
-            .map_err(|_| OpError::Failed)?;
+            .map_err(|_| {
+                tracing::warn!(
+                    why = "the operator-secret apps read panicked",
+                    "deploy app tab: no answer"
+                );
+                OpError::Failed
+            })?;
         from_owned_copy(move |mut copy| {
             let mut host = TabHost {
                 site: site(),

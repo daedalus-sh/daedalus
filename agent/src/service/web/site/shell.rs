@@ -14,7 +14,7 @@
 //! filled Node's facts): this hands that renderer the facts Node's handler
 //! gathered, the active manifests, the VPN tunnels and the AI row's Lemonade
 //! verdict (`lemonadeStatus`, host/providers/status.ts).
-use super::super::deploy::{from_copy, site_state::relay_host};
+use super::super::deploy::{reads::registered_app_names, site_state::relay_host};
 use super::super::machines::call;
 use super::super::nodes::{machine_nodes_entry, rows};
 use super::super::operations::{ignored, output, Context, OpError, Reply};
@@ -160,18 +160,16 @@ pub(in crate::service::web) fn shell_entry(ctx: &Context, input: Value) -> Boxed
 }
 
 /// `shell.palette` (`fetchPaletteFn`): the apps by name and the approved
-/// machines, `{ id, name }`. The names in byte order, which is Postgres's
-/// `ORDER BY name` for the names an app may take (lower-case letters, digits
-/// and hyphens) only under the C collation; see the wave's report.
+/// machines, `{ id, name }`. The apps are Node's `registeredAppNames`: the
+/// APPLIED registry (`/export/applied.json`) in `localeCompare` order, not
+/// the ledger's copy, which also holds an app saved and not yet applied.
 pub(in crate::service::web) fn palette_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);
-        let apps = from_copy(|copy| {
-            let mut names: Vec<String> = copy.apps.iter().map(|a| a.name.clone()).collect();
-            names.sort();
-            Ok(J::Array(names.into_iter().map(J::String).collect()))
-        })
-        .await?;
+        let names = tokio::task::spawn_blocking(registered_app_names)
+            .await
+            .map_err(|_| OpError::Failed)??;
+        let apps = J::Array(names.into_iter().map(J::String).collect()).compact();
         let nodes: Value = serde_json::from_str(machine_nodes_entry(ctx, Value::Null).await?.get())
             .map_err(|_| OpError::Failed)?;
         let machines: Vec<J> = nodes
@@ -187,7 +185,7 @@ pub(in crate::service::web) fn palette_entry(ctx: &Context, input: Value) -> Box
             .collect();
         raw(format!(
             "{{\"apps\":{},\"machines\":{}}}",
-            apps.get(),
+            apps,
             J::Array(machines).compact()
         ))
     })

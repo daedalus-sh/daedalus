@@ -189,6 +189,15 @@ impl Selection {
     fn module(&self) -> &'static str {
         self.inputs.first().map_or("network", |e| e.0.module)
     }
+    /// What this selection fills, for the log: the direct read's prefix, else
+    /// the route's or the inputs' module. Never an input or a value.
+    fn what(&self) -> &'static str {
+        match (&self.direct, &self.route) {
+            (Some((_, target)), _) => target.prefix(),
+            (None, Some(route)) => route.route.module,
+            (None, None) => self.module(),
+        }
+    }
 }
 
 async fn series(socket: PathBuf, grant: Authorized) -> Result<Vec<Value>> {
@@ -218,7 +227,25 @@ async fn bounded_bytes(mut body: Body, limit: usize) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+/// `fill`, with its refusal logged: the caller answers any error as a bare
+/// 502, so this is the one place that can say which check refused. The
+/// messages are the checks' own fixed words and I/O errors, never a value.
 pub(super) async fn compose(
+    selection: Option<Selection>,
+    response: Response<Body>,
+) -> Result<Response<Body>> {
+    let what = selection.as_ref().map(Selection::what);
+    let composed = fill(selection, response).await;
+    if let (Err(error), Some(what)) = (&composed, what) {
+        tracing::warn!(
+            read = what,
+            error = format!("{error:#}"),
+            "a composed read was refused"
+        );
+    }
+    composed
+}
+async fn fill(
     selection: Option<Selection>,
     mut response: Response<Body>,
 ) -> Result<Response<Body>> {

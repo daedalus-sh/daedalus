@@ -209,6 +209,17 @@ pub(super) fn manifest() -> Result<Vec<ManifestEntry>, OpError> {
     Ok(entries)
 }
 
+/// `registeredAppNames` (host/registered-apps.ts): the applied registry's
+/// apps by name, the hand-declared (nix) ones not among them; an app saved
+/// and not yet applied is absent, as from everything the box runs.
+pub(in crate::service::web) fn registered_app_names() -> Result<Vec<String>, OpError> {
+    Ok(manifest()?
+        .into_iter()
+        .filter(|e| !e.managed_in_nix)
+        .map(|e| e.name)
+        .collect())
+}
+
 /// `nixApps()`: the hand-declared apps and the operator-secret apps; the
 /// fallback when the export is missing, an error when it is malformed.
 fn nix_apps() -> Result<(serde_json::Map<String, Value>, Vec<String>), ()> {
