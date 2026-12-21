@@ -230,6 +230,8 @@ fn gateway_without_a_gateway_is_nodes_not_configured() {
 /// fields were checked on the live box (stream T's walk, 2026-12-21) and,
 /// where named, by a test above.
 const ASKS_THE_CONTROLLER: &[&str] = &[
+    "actions.runners",  // the feed reader, machines.rows, nodes.runners
+    "ai.providers",     // the registry, nodes.providers, nodes.get
     "gaming.aoe",       // aoe.now, aoe.history: the agents' frames
     "gaming.factorio",  // version.status
     "gaming.league",    // league.now, league.history
@@ -381,4 +383,247 @@ fn every_tab_answers_nodes_fields() {
         checked + ASKS_THE_CONTROLLER.len(),
         recorded.as_object().unwrap().len()
     );
+}
+
+// ── ai.providers (host/providers/read.ts, modules/ai/data/providers.ts) ────
+
+fn j(text: &str) -> J {
+    parse(text).unwrap()
+}
+
+/// A Lemonade's report as the agent writes it, keys out of Node's order and
+/// one Node's decoder drops (`extra`).
+const LEMONADE: &str = r#"{"port":13305,"kind":"lemonade","version":"9.1.0","running":true,"healthy":true,
+ "loaded":[{"device":"gpu","id":"Gemma-4-12B-it-MTP-GGUF","max_context":8192,"pinned":false,"extra":1}],
+ "models":[{"id":"Gemma-4-12B-it-MTP-GGUF","labels":["tool-calling","vision"],"downloaded":true,"size_gb":7.5,"recipe":"llamacpp"},
+           {"id":"kokoro-v1","labels":["tts"],"downloaded":false,"size_gb":null,"recipe":null}],
+ "downloads":[],"backends":[{"recipe":"llamacpp","backend":"vulkan","version":"b1","url":null}],
+ "figures":[{"model":"kokoro-v1","requests":1,"input_tokens":null,"output_tokens":null,"tps":null,"ttft_ms":null,"device":null,"checkpoint":null},
+            {"model":"Gemma-4-12B-it-MTP-GGUF","requests":2,"input_tokens":3,"output_tokens":4,"tps":5.5,"ttft_ms":6,"device":"gpu","checkpoint":"c"},
+            {"model":"kokoro-v1","requests":7,"input_tokens":null,"output_tokens":null,"tps":null,"ttft_ms":null,"device":null,"checkpoint":null}],
+ "read_at":"2026-12-21T11:59:00Z","error":null,"actions":[],"install":null,"pid":42,"session":1,"owner":"me",
+ "no_user_session":false,"startup":"enabled","wanted":"start","manual_off":false,"lifecycle":null,"extra":true}"#;
+
+fn answer(connected: bool, received: &str, providers: &str) -> J {
+    let raw = format!(
+        r#"{{"received_at":{received},"id":"n1","connected":{connected},"providers":{providers}}}"#
+    );
+    providers::tests_decode(&j(&raw)).unwrap()
+}
+
+#[test]
+fn a_provider_report_decodes_in_nodes_order() {
+    let a = answer(true, r#""2026-12-21T11:59:00Z""#, &format!("[{LEMONADE}]"));
+    let text = text_of(&a);
+    assert!(text.starts_with(r#"{"id":"n1","connected":true,"providers":[{"kind":"lemonade","port":13305,"version":"9.1.0","running":true,"healthy":true,"loaded":[{"id":"Gemma-4-12B-it-MTP-GGUF","device":"gpu","max_context":8192,"pinned":false}],"#), "{text}");
+    assert!(text.ends_with(r#""no_user_session":false,"startup":"enabled","wanted":"start","manual_off":false,"lifecycle":null}],"received_at":"2026-12-21T11:59:00Z"}"#), "{text}");
+    // A value Node's decoder refuses fails the whole answer, as Node's call throws.
+    let bad = LEMONADE.replace(r#""startup":"enabled""#, r#""startup":"sometimes""#);
+    let raw = format!(r#"{{"id":"n1","connected":true,"providers":[{bad}],"received_at":null}}"#);
+    assert!(providers::tests_decode(&j(&raw)).is_none());
+}
+
+#[test]
+fn a_node_reading_follows_nodes_cases() {
+    let now = NOON as f64;
+    let reading =
+        |a: Result<J, String>| text_of(&providers::tests_node_reading("lemonade", a, now));
+    let live = answer(true, r#""2026-12-21T11:59:00Z""#, &format!("[{LEMONADE}]"));
+    let got = reading(Ok(live));
+    assert!(got.starts_with(r#"{"reachable":true,"reported":true,"presence":{"running":true,"version":"9.1.0"},"managed":{"install":null,"pid":42,"session":1,"owner":"me","startup":"enabled","wanted":"start","lifecycle":null,"noUserSession":false,"manualOff":false},"version":"9.1.0","models":[{"id":"Gemma-4-12B-it-MTP-GGUF","labels":["tool-calling","vision"],"mode":"chat","supportsTools":true,"supportsVision":true,"downloaded":true,"sizeGb":7.5,"recipe":"llamacpp"},{"id":"kokoro-v1","labels":["tts"],"mode":"audio_speech","#), "{got}");
+    // `Object.fromEntries`: the first mention places a model, the last one wins.
+    assert!(got.contains(r#""figures":{"kokoro-v1":{"requests":7,"inputTokens":null,"outputTokens":null,"tps":null,"ttftMs":null,"device":null,"checkpoint":null},"Gemma-4-12B-it-MTP-GGUF":{"requests":2,"inputTokens":3,"outputTokens":4,"tps":5.5,"ttftMs":6,"device":"gpu","checkpoint":"c"}}},"error":null}"#), "{got}");
+
+    let silent = |a: Result<J, String>| {
+        let r = providers::tests_node_reading("lemonade", a, now);
+        (
+            text_of(field(&r, "error").unwrap()),
+            text_of(field(&r, "reported").unwrap()),
+            text_of(field(&r, "presence").unwrap()),
+            items(field(&r, "models")).len(),
+            text_of(field(&r, "detail").unwrap()),
+        )
+    };
+    let no_detail = r#"{"downloads":[],"backends":[],"figures":{}}"#.to_owned();
+    assert_eq!(
+        silent(Err("refused".into())),
+        (
+            r#""the controller did not answer: refused""#.into(),
+            "false".into(),
+            "null".into(),
+            0,
+            no_detail.clone()
+        )
+    );
+    assert_eq!(
+        silent(Ok(answer(true, "null", "null"))).0,
+        r#""no report from this machine yet""#
+    );
+    assert_eq!(
+        silent(Ok(answer(true, "null", "[]"))),
+        (
+            r#""the agent finds none on this machine""#.into(),
+            "true".into(),
+            "null".into(),
+            0,
+            no_detail.clone()
+        )
+    );
+    // The last report's presence and catalog stay while it is silent.
+    assert_eq!(
+        silent(Ok(answer(
+            false,
+            r#""2026-12-21T11:59:00Z""#,
+            &format!("[{LEMONADE}]")
+        ))),
+        (
+            r#""the machine is not connected; this is its last report""#.into(),
+            "true".into(),
+            r#"{"running":true,"version":"9.1.0"}"#.into(),
+            2,
+            no_detail.clone()
+        )
+    );
+    // `Math.round` of seven and a half minutes.
+    assert_eq!(
+        silent(Ok(answer(
+            true,
+            r#""2026-12-21T11:52:30Z""#,
+            &format!("[{LEMONADE}]")
+        )))
+        .0,
+        r#""its agent has not reported for 8 minutes""#
+    );
+    let stopped = LEMONADE.replace(r#""running":true"#, r#""running":false"#);
+    assert_eq!(
+        silent(Ok(answer(true, "null", &format!("[{stopped}]")))).0,
+        r#""installed, not running""#
+    );
+    let blind = LEMONADE
+        .replace(r#""error":null"#, r#""error":"catalog: 500""#)
+        .replace(r#""models":[{"id":"Gemma-4-12B-it-MTP-GGUF","labels":["tool-calling","vision"],"downloaded":true,"size_gb":7.5,"recipe":"llamacpp"},
+           {"id":"kokoro-v1","labels":["tts"],"downloaded":false,"size_gb":null,"recipe":null}]"#, r#""models":null"#);
+    assert_eq!(
+        silent(Ok(answer(true, "null", &format!("[{blind}]")))).0,
+        r#""catalog: 500""#
+    );
+}
+
+#[test]
+fn models_take_their_mode_from_labels_and_policy() {
+    let mode = |labels: &str| {
+        let m = providers::tests_model(&j(&format!(
+            r#"{{"id":"m","labels":{labels},"downloaded":true,"size_gb":null,"recipe":null}}"#
+        )));
+        text_of(field(&m, "mode").unwrap())
+    };
+    assert_eq!(mode(r#"["image","edit"]"#), r#""image_generation""#);
+    assert_eq!(mode(r#"["edit"]"#), r#""image_edit""#);
+    assert_eq!(mode(r#"["custom","tool-calling"]"#), r#""chat""#);
+    assert_eq!(mode("[]"), r#""chat""#);
+    assert_eq!(mode(r#"["classification","systemone"]"#), r#""decisions""#);
+    assert_eq!(mode(r#"["embeddings"]"#), r#""embedding""#);
+    assert_eq!(mode(r#"["rerank"]"#), r#""rerank""#);
+    assert_eq!(mode(r#"["transcription"]"#), r#""audio_transcription""#);
+    let gemma =
+        j(r#"{"id":"Gemma-4-12B-it-MTP-GGUF","labels":[],"mode":"chat","downloaded":true}"#);
+    assert_eq!(
+        text_of(&providers::tests_resolve(None, &gemma)),
+        r#"{"alias":"gemma-4-12b","offer":true,"mode":"chat"}"#
+    );
+    let set = j(r#"{"Gemma-4-12B-it-MTP-GGUF":{"alias":"gemma","offer":true,"mode":"embedding"}}"#);
+    assert_eq!(
+        text_of(&providers::tests_resolve(Some(&set), &gemma)),
+        r#"{"alias":"gemma","offer":true,"mode":"embedding"}"#
+    );
+    let off = j(r#"{"Gemma-4-12B-it-MTP-GGUF":{"offer":false}}"#);
+    assert_eq!(
+        text_of(field(&providers::tests_resolve(Some(&off), &gemma), "offer").unwrap()),
+        "false"
+    );
+    let absent =
+        j(r#"{"id":"Gemma-4-12B-it-MTP-GGUF","labels":[],"mode":"chat","downloaded":false}"#);
+    assert_eq!(
+        text_of(field(&providers::tests_resolve(None, &absent), "offer").unwrap()),
+        "false"
+    );
+}
+
+#[test]
+fn the_picker_and_the_log_bridge_pick_as_node() {
+    let m = |machine: &str, kind: &str, offered: bool, reachable: bool| {
+        j(&format!(
+            r#"{{"machine":"{machine}","id":"{machine}:{kind}","kind":"{kind}","offered":{offered},"reachable":{reachable}}}"#
+        ))
+    };
+    let all = [
+        m("box", "subgen", true, false),
+        m("zz", "lemonade", true, false),
+        m("aa", "lemonade", false, true),
+        m("mm", "lemonade", true, false),
+    ];
+    let (pick, logs) = providers::tests_pick(&all);
+    assert_eq!(text_of(&pick), r#""aa:lemonade""#);
+    assert_eq!(text_of(&logs), r#"{"machine":"mm","stack":"lemonade"}"#);
+    let (pick, logs) = providers::tests_pick(&all[..1]);
+    assert_eq!(text_of(&pick), r#""box:subgen""#);
+    assert_eq!(text_of(&logs), "null");
+    assert_eq!(text_of(&providers::tests_pick(&[]).0), "null");
+}
+
+// ── actions.runners (actions/data/runners.ts) ──────────────────────────────
+
+#[test]
+fn runners_demand_counts_hosted_jobs_by_os() {
+    let repos: Vec<daedalus_queries::actions::tabs::RepoActions> = serde_json::from_value(serde_json::json!([
+        {"fullName":"o/a","kind":"app","access":{"runs":"app","workflows":"app"},
+         "runs":{"total_count":2,"workflow_runs":[{"id":1,"attempt":1},{"id":2,"attempt":2}]},
+         "workflows":null,
+         "jobs":[
+            {"run":1,"attempt":1,"page":{"jobs":[
+                {"labels":["ubuntu-latest"],"startedAt":"2026-12-21T11:00:00Z","completedAt":"2026-12-21T11:02:01Z"},
+                {"labels":["self-hosted","macOS"],"startedAt":"2026-12-21T11:00:00Z","completedAt":"2026-12-21T11:30:00Z"},
+                {"labels":["windows-2025"],"startedAt":null,"completedAt":null},
+                {"labels":["macos-15"],"startedAt":"2026-12-21T11:50:00Z","completedAt":null}]}},
+            // An attempt the run no longer names is not its jobs.
+            {"run":2,"attempt":1,"page":{"jobs":[
+                {"labels":["ubuntu-latest"],"startedAt":"2026-12-21T11:00:00Z","completedAt":"2026-12-21T12:00:00Z"}]}}]},
+        // Runs the grant could not read count for nothing.
+        {"fullName":"o/b","kind":"project","access":{"runs":"denied","workflows":"denied"},
+         "runs":null,"workflows":null,"jobs":[]}
+    ]))
+    .unwrap();
+    let d = runners::tests_demand(&repos, NOON as f64);
+    // linux, windows, macos, unknown: (jobs, minutes rounded up per job).
+    assert_eq!(d, [(1.0, 3.0), (0.0, 0.0), (1.0, 10.0), (0.0, 0.0)]);
+}
+
+#[test]
+fn runner_machines_name_their_os_and_arch_as_node() {
+    let label = |arch: &J, os: &str| {
+        let (a, o) = runners::tests_arch_os(arch, os);
+        (text_of(&a), o)
+    };
+    assert_eq!(
+        label(&s("aarch64"), "macos"),
+        (r#""ARM64""#.into(), "macos")
+    );
+    assert_eq!(
+        label(&s("AMD64"), "Windows 11"),
+        (r#""X64""#.into(), "windows")
+    );
+    assert_eq!(
+        label(&s("riscv64"), "Darwin"),
+        (r#""riscv64""#.into(), "macos")
+    );
+    assert_eq!(label(&NULL, "linux"), ("null".into(), "linux"));
+    assert_eq!(
+        label(&s("x86_64"), "freebsd"),
+        (r#""X64""#.into(), "unknown")
+    );
+    assert_eq!(runners::tests_parallel(None), 1.0);
+    assert_eq!(runners::tests_parallel(Some(&n(2.5))), 1.0);
+    assert_eq!(runners::tests_parallel(Some(&n(0.0))), 1.0);
+    assert_eq!(runners::tests_parallel(Some(&n(9.0))), 4.0);
+    assert_eq!(runners::tests_parallel(Some(&n(3.0))), 3.0);
 }

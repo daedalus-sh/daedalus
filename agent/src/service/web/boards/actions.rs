@@ -1,17 +1,17 @@
 //! Actions (app/src/modules/actions/data/): Runs, Workflows and Minutes are
-//! the skeletons the controller's GitHub reads fill (6.1.6). Runners reads
-//! GitHub from Node's own process (`collect`, the anonymous budget and its
-//! cache): not answered here, so it fails closed and its row stays `node`
-//! (the stream's report).
+//! the skeletons the controller's GitHub reads fill (6.1.6). Runners is
+//! answered whole (`runners.rs`): the collection and GitHub's runner lists
+//! come from the feed reader, the runners this box runs from its own store.
 use super::super::operations::OpError;
 use super::{arr, b, n, o, s, Facts, Load, J, NULL};
 
-pub(super) async fn load(_f: &Facts, tab: &str) -> Load {
+pub(super) async fn load(f: &Facts, tab: &str) -> Load {
     let now = super::pages::now_ms();
     match tab {
         "runs" => Ok(runs(now)),
         "workflows" => Ok(workflows()),
         "minutes" => Ok(minutes(now)),
+        "runners" => super::runners::load(f).await,
         _ => Err(OpError::Failed),
     }
 }

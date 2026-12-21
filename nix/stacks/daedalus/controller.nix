@@ -1674,6 +1674,9 @@ in
               DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
               DDNS_INTERVAL = config.services.ddclient.interval;
               DDCLIENT_VERSION = config.services.ddclient.package.version;
+              # `runnersConfigured`: the app container sets RUNNER_JIT_DIR once
+              # the GitHub App exists (container.nix); Actions › Runners reads it.
+              RUNNERS_CONFIGURED = if haveGithubApp then "1" else null;
             }
             // lib.getAttrs (lib.filter (name: boardEnv ? ${name}) [
               "GETBASED_REV"

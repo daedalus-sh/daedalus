@@ -47,6 +47,24 @@ pub(super) fn call(p: wire::ModulesCall) -> Result<wire::ModuleCalled, ApiError>
     })
 }
 
+/// One declared call the controller makes for itself: a host module's
+/// declared page data (`tab.read`, service/web/boards/declared.rs), asked
+/// of the same reader, under the same table, fence and timeouts as
+/// `modules.call`. None where it is not declared or not answered.
+pub(crate) fn declared(
+    module: String,
+    call: String,
+    inputs: std::collections::BTreeMap<String, String>,
+) -> Option<serde_json::Value> {
+    let request = CallRequest {
+        module,
+        call,
+        inputs,
+    };
+    let (_, service, _, _) = table()?.resolve(&request)?;
+    ask(&request, service.on_host)
+}
+
 #[cfg(target_os = "linux")]
 fn ask(request: &CallRequest, on_host: bool) -> Option<serde_json::Value> {
     use std::io::{Read, Write};

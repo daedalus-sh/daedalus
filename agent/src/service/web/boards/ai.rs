@@ -1,9 +1,9 @@
 //! Ai (app/src/modules/ai/data/): the gateway's skeleton (`loadLitellm`,
 //! with the routes and the machines' names), the apps and agents that hold
 //! a gateway key, and Hermes Agent's pins, client and jobs. The figures are
-//! the controller's metric inputs. Providers reads every machine's model
-//! server as Node's `readFleetProviders` does: not answered here yet, so it
-//! fails closed and its row stays `node` (the stream's report).
+//! the controller's metric inputs. Providers is answered whole
+//! (`providers.rs`): every machine's model server read as Node's
+//! `readFleetProviders` reads it.
 use super::super::deploy::builder as deploy;
 use super::super::operations::OpError;
 use super::super::reports::{self, J};
@@ -16,18 +16,19 @@ pub(super) async fn load(f: &Facts, tab: &str) -> Load {
         "gateway" => gateway(f).await,
         "consumers" => consumers(f).await,
         "hermes-agent" => hermes(f).await,
+        "providers" => super::providers::load(f).await,
         _ => Err(OpError::Failed),
     }
 }
 
 const DAYS: i64 = 14;
-const UNANSWERED: &str = "the gateway did not answer /model/info";
+pub(super) const UNANSWERED: &str = "the gateway did not answer /model/info";
 
 /// `ctx.gateway !== null`. The app's pair is LITELLM_BASE_URL and
 /// LITELLM_API_KEY; the controller's is the same gateway's URL and key file
 /// (fleet.daedalus.gatewayUrl/gatewayKeyFile), both set by the module that
 /// runs it. Only their presence is read here, never the key.
-fn configured() -> bool {
+pub(super) fn configured() -> bool {
     let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     set("DAEDALUS_GATEWAY_URL") && set("DAEDALUS_GATEWAY_KEY_FILE")
 }

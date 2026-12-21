@@ -51,7 +51,7 @@ fn mode_of(labels: &[String]) -> &'static str {
 }
 
 /// `defaultAlias(id)`: the id lowercased, without its packaging words.
-pub(super) fn default_alias(id: &str) -> String {
+pub(in crate::service::web) fn default_alias(id: &str) -> String {
     // /-(GGUF|MTP|it|Instruct)(?=-|$)/gi: case folds ASCII alone.
     let c: Vec<char> = id.chars().collect();
     let mut kept = String::new();

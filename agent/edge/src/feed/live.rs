@@ -447,6 +447,7 @@ impl Live {
             Request::Gap(query) => serde_json::to_vec(&self.gap(&query).ok()?),
             Request::Installer(query) => serde_json::to_vec(&self.installer(&query).ok()?),
             Request::Actions => serde_json::to_vec(&self.actions().ok()?),
+            Request::Runners => serde_json::to_vec(&self.runners().ok()?),
             Request::Player(query) => serde_json::to_vec(&self.player(&query).ok()?),
         }
         .ok()?;

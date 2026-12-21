@@ -160,6 +160,7 @@ fn answers_what_node_answers() {
             | Request::Gap(_)
             | Request::Installer(_)
             | Request::Actions
+            | Request::Runners
             | Request::Player(_) => {
                 unreachable!("not in feeds.json")
             }

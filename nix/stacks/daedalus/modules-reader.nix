@@ -529,6 +529,92 @@ let
   dGatewayKeys = lib.subtractLists (map (name: (svc name).gatewayKey) gatewayKeyed) (
     lib.unique (map (s: s.gatewayKey) (builtins.filter (s: s.gatewayKey != null) dContainer))
   );
+  # The slices the modules declare for their pages (`tabs`), by module and
+  # `<category>.<tab>`: the file the controller evaluates them from
+  # (`DAEDALUS_CONTROLLER_PAGE_DATA`, boards/declared.rs), and what each
+  # reads of the env nix hands the app.
+  pageData = lib.filterAttrs (_: tabs: tabs != { }) (
+    lib.mapAttrs (_: d: lib.mapAttrs (_: t: { inherit (t) input data; }) d.tabs) cfg.calls
+  );
+  pageDataFile = pkgs.writeText "daedalus-page-data.json" (builtins.toJSON pageData);
+  isSource = v: builtins.isAttrs v && v != { } && lib.all (lib.hasPrefix "$") (builtins.attrNames v);
+  sourceOps = [
+    "$env"
+    "$imageTag"
+    "$imageVersion"
+    "$pendingGap"
+    "$pendingBuild"
+    "$call"
+  ];
+  # What is wrong with one template, for the assertion below (the
+  # controller refuses the same, and fails the tab closed).
+  templateErrors =
+    module: v:
+    if builtins.isList v then
+      lib.concatMap (templateErrors module) v
+    else if isSource v then
+      let
+        ops = lib.subtractLists [ "$at" "$inputs" ] (builtins.attrNames v);
+        op = lib.head ops;
+      in
+      if builtins.length ops != 1 || !(builtins.elem op sourceOps) then
+        [ "a source names one of ${lib.concatStringsSep ", " sourceOps}: ${builtins.toJSON v}" ]
+      else if v ? "$inputs" && op != "$call" then
+        [ "`$inputs` belongs to a `$call`: ${builtins.toJSON v}" ]
+      else if op == "$call" && !(cfg.calls.${module}.calls ? ${v."$call"}) then
+        [ "`$call` names `${v."$call"}`, which ${module} does not declare in its `calls`" ]
+      else if
+        builtins.elem op [
+          "$pendingGap"
+          "$pendingBuild"
+        ]
+      then
+        templateErrors module v.${op}
+      else
+        [ ]
+    else if builtins.isAttrs v then
+      lib.concatMap (templateErrors module) (builtins.attrValues v)
+    else
+      [ ];
+  envNames =
+    v:
+    if builtins.isList v then
+      lib.concatMap envNames v
+    else if isSource v && v ? "$env" then
+      [ v."$env" ]
+    else if builtins.isAttrs v then
+      lib.concatMap envNames (builtins.attrValues v)
+    else
+      [ ];
+  pageEnv =
+    let
+      boardEnv = lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard);
+      names = lib.unique (
+        lib.concatMap (tabs: lib.concatMap (t: envNames t.data) (builtins.attrValues tabs)) (
+          builtins.attrValues pageData
+        )
+      );
+    in
+    # The `*_VERSION` values already reach the controller (controller.nix).
+    lib.filterAttrs (name: value: value != null && value != "" && !(lib.hasSuffix "_VERSION" name)) (
+      lib.getAttrs (builtins.filter (name: boardEnv ? ${name}) names) boardEnv
+    );
+  # Every page folder this box's UI is built with, the engine's and the
+  # host's (module-pages.nix).
+  allPages = import ./module-pages.nix { inherit lib config; };
+  # A tab a module both declares and answers with its own code.
+  pageDataTwice = lib.concatLists (
+    lib.mapAttrsToList (
+      module: tabs:
+      let
+        dir = allPages.${module} or null;
+      in
+      builtins.filter (key: dir != null && builtins.pathExists (dir + "/${key}.data.ts")) (
+        builtins.attrNames tabs
+      )
+    ) pageData
+  );
+
 in
 {
   options.fleet.daedalus.adapterUids.modules = lib.mkOption {
@@ -651,6 +737,38 @@ in
               }
             );
           };
+          tabs = lib.mkOption {
+            default = { };
+            description = ''
+              The slices the module's pages answer, by `<category>.<tab>`, as
+              data in place of a `page/<category>.<tab>.data.ts` (which only
+              the app can run): the controller evaluates each for `tab.read`
+              (agent/src/service/web/boards/declared.rs says what each
+              source answers). `data` is the slice as JSON, where an object
+              whose keys all begin with `$` is a source: `$env` (a value of
+              `fleet.dashboard.<id>.env`), `$imageTag`, `$imageVersion`
+              (by container), `$pendingGap` and `$pendingBuild` (what the
+              feed reader fills over), `$call` (with `$inputs`: one of this
+              module's `calls`, made by the modules reader); `$at` beside any
+              picks one field. `input` names the controller input that fills
+              the slice (core/bridge.ts): while it does, no call is dialled.
+            '';
+            type = lib.types.attrsOf (
+              lib.types.submodule {
+                options = {
+                  input = lib.mkOption {
+                    type = lib.types.nullOr lib.types.str;
+                    default = null;
+                    description = "The controller input that fills this slice, as a data file's `input` names it.";
+                  };
+                  data = lib.mkOption {
+                    type = lib.types.attrs;
+                    description = "The slice: JSON, its sources as above.";
+                  };
+                };
+              }
+            );
+          };
         };
       }
     );
@@ -690,6 +808,38 @@ in
             "${dir}/modules.sock"
         );
       }
+      {
+        assertions = [
+          {
+            assertion = pageDataTwice == [ ];
+            message = "fleet.daedalus.calls.<module>.tabs: ${lib.concatStringsSep ", " pageDataTwice} is declared and also answered by a page/<key>.data.ts: keep one.";
+          }
+        ]
+        ++ lib.concatLists (
+          lib.mapAttrsToList (
+            module: tabs:
+            lib.mapAttrsToList (key: t: {
+              assertion =
+                builtins.match "[a-z0-9-]+[.][a-z0-9-]+" key != null && templateErrors module t.data == [ ];
+              message = "fleet.daedalus.calls.${module}.tabs.\"${key}\": ${
+                if builtins.match "[a-z0-9-]+[.][a-z0-9-]+" key == null then
+                  "a tab is named `<category>.<tab>`"
+                else
+                  lib.concatStringsSep "; " (templateErrors module t.data)
+              }";
+            }) tabs
+          ) pageData
+        );
+      }
+      # The controller evaluates the declared slices (`tab.read`), and reads
+      # the env they name, each as DAEDALUS_<name>, quoted as controller.nix
+      # quotes the board env.
+      (lib.mkIf (pageData != { }) {
+        systemd.services.daedalus-controller.serviceConfig.Environment = [
+          "DAEDALUS_CONTROLLER_PAGE_DATA=${pageDataFile}"
+        ]
+        ++ lib.mapAttrsToList (name: value: builtins.toJSON "DAEDALUS_${name}=${value}") pageEnv;
+      })
       # The controller reads the table too: which instance serves a call.
       (lib.mkIf (declared != [ ]) {
         systemd.services.daedalus-controller.serviceConfig.Environment = [

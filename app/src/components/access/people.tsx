@@ -48,7 +48,7 @@ export function People({ onChanged }: { onChanged: () => void }) {
       ) : (
         <div className={LIST}>
           {list.map((p) => (
-            <div key={p.username} className={ROW}>
+            <div key={p.username} className={`${ROW} flex-wrap`}>
               <span className={ROW_MAIN}>
                 <Mono>{p.username}</Mono>
                 {p.disabled && ' (disabled)'}

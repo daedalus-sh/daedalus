@@ -163,10 +163,16 @@ impl Selection {
             query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
         })
     }
-    pub(super) fn attach(&mut self, request: &mut Request<Body>) -> Result<()> {
+    /// Bind the mail scope for a read the controller answers itself: Node
+    /// never sees it, so `attach` never runs, but `compose` still needs the
+    /// session's scope to fill a mail section.
+    pub(super) fn bind(&mut self, headers: &hyper::HeaderMap) {
         if let Some(route) = &mut self.route {
-            route.bind_mail(request.headers(), &self.nonce);
+            route.bind_mail(headers, &self.nonce);
         }
+    }
+    pub(super) fn attach(&mut self, request: &mut Request<Body>) -> Result<()> {
+        self.bind(request.headers());
         request.headers_mut().insert(CHALLENGE, self.nonce.parse()?);
         request.headers_mut().remove(inputs::HEADER);
         if !self.inputs.is_empty() {
@@ -904,6 +910,32 @@ mod tests {
             .header(CHALLENGE, &s.nonce)
             .body(full(value.to_string()))
             .unwrap()
+    }
+    // A tab the controller answers itself never reaches `attach`; its mail
+    // section must still be bound to the session (Communications › Relay,
+    // Monitoring › Alerts answered "unbound mail read" before).
+    #[test]
+    fn a_controller_answered_mail_read_is_bound() {
+        let inputs = Inputs {
+            enabled: routes::Enabled::configured(|key| Some(key.into())),
+            ..Default::default()
+        };
+        for tab in [
+            json!({"module":"communications","tab":"relay"}),
+            json!({"module":"monitoring","tab":"alerts"}),
+        ] {
+            let msg = Envelope {
+                id: TAB.into(),
+                request_id: "id".into(),
+                version: 1,
+                revision: "rev".into(),
+                input: tab,
+            };
+            let mut s = Selection::new(&inputs, &msg).unwrap();
+            assert!(!s.route.as_ref().unwrap().mail_bound());
+            s.bind(&hyper::HeaderMap::new());
+            assert!(s.route.as_ref().unwrap().mail_bound());
+        }
     }
     #[tokio::test]
     async fn grant_is_request_bound_and_never_forwarded() {

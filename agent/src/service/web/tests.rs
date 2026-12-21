@@ -198,8 +198,8 @@ fn dispatch_refuses_to_start() {
     for (raw, error) in [
         (r#"{"tab.read":"rust"}"#, "tab.read moves per tab"),
         (
-            r#"{"tab.read.actions.runners":"rust"}"#,
-            "no Rust handler for tab.read.actions.runners",
+            r#"{"tab.read.system.nothing":"rust"}"#,
+            "no Rust handler for tab.read.system.nothing",
         ),
         (
             r#"{"system.memory.metrics":"both"}"#,

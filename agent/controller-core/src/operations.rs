@@ -63,6 +63,36 @@ pub const RUST_TABS: &str = include_str!("../catalog/rust-tabs.json");
 /// Whether the controller answers the board of `module.tab`.
 pub fn rust_tab(key: &str) -> bool {
     serde_json::from_str::<Vec<String>>(RUST_TABS).is_ok_and(|ids| ids.iter().any(|i| i == key))
+        || host_tab(key)
+}
+/// Whether this host's own modules declare the board of `module.tab` as
+/// data (`fleet.daedalus.calls.<module>.tabs`, rendered into the file
+/// `DAEDALUS_CONTROLLER_PAGE_DATA` names: `{ "<host module>": { "<module>.<tab>":
+/// … } }`), which the controller evaluates in place of a `.data.ts` (the
+/// agent's `boards/declared.rs`). A tab only a host draws answers so.
+pub fn host_tab(key: &str) -> bool {
+    use std::sync::OnceLock;
+    static DECLARED: OnceLock<Vec<String>> = OnceLock::new();
+    DECLARED
+        .get_or_init(|| {
+            std::env::var_os("DAEDALUS_CONTROLLER_PAGE_DATA")
+                .and_then(|path| std::fs::read(path).ok())
+                .and_then(|bytes| declared_tabs(&bytes))
+                .unwrap_or_default()
+        })
+        .iter()
+        .any(|k| k == key)
+}
+/// The tab keys a page-data file declares.
+pub fn declared_tabs(bytes: &[u8]) -> Option<Vec<String>> {
+    let by_module: BTreeMap<String, BTreeMap<String, serde_json::Value>> =
+        serde_json::from_slice(bytes).ok()?;
+    Some(
+        by_module
+            .into_values()
+            .flat_map(|tabs| tabs.into_keys())
+            .collect(),
+    )
 }
 /// Whether `id` is a browser operation only the controller serves.
 pub fn rust_only(id: &str) -> bool {
@@ -543,7 +573,6 @@ mod tests {
         assert_eq!(catalog.tab_owner("system.host"), Owner::Legacy);
         // No board, a bare row, or no handler: refused.
         for (raw, error) in [
-            (r#"{"tab.read.actions.runners":"rust"}"#, "no Rust handler"),
             (r#"{"tab.read.system.nothing":"both"}"#, "no Rust handler"),
             (r#"{"tab.read":"rust"}"#, "moves per tab"),
             (r#"{"tab.read":"both"}"#, "moves per tab"),

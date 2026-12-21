@@ -91,6 +91,28 @@ pub struct Collection {
     pub repos: Vec<RepoActions>,
 }
 
+/// One watched repository's self-hosted runners as the reader read them:
+/// the projected page of `Read::Runners`, through the same grant, cache and
+/// allowance as the collection (`registered` in `runners.ts`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RepoRunners {
+    /// `owner/name`.
+    pub full_name: String,
+    pub kind: Kind,
+    /// `ghRead`'s access for the read.
+    pub access: String,
+    /// The projected page, when it was read.
+    pub runners: Option<Value>,
+}
+
+/// What the reader answers a Runners request with, in the host's order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunnersCollection {
+    pub repos: Vec<RepoRunners>,
+}
+
 /// One workflow file's text as the host read it through `contents`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

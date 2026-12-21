@@ -58,7 +58,7 @@ const TRUSTED_EVENTS: [&str; 4] = ["push", "workflow_dispatch", "schedule", "rel
 
 /// `machineLabels`: GitHub's three for a self-hosted runner and the
 /// machine's network name; empty where GitHub's runner does not run.
-fn machine_labels(os: &str, arch: &str, net_name: &str) -> Vec<String> {
+pub(in crate::service::web) fn machine_labels(os: &str, arch: &str, net_name: &str) -> Vec<String> {
     let cpu = match arch {
         "aarch64" | "arm64" => "ARM64",
         "x86_64" | "amd64" => "X64",

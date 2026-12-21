@@ -33,7 +33,7 @@ pub(super) async fn box_providers(env: &Env, value: Value) -> Reply {
 /// `boxProviders`' two reads (host/providers/fleet.ts), for the gateway
 /// sync: whether the `tv` module runs, and the stored policy when
 /// `isBoxProviderPolicy` accepts it. A copy that cannot be read fails.
-pub(super) async fn box_policy(
+pub(in crate::service::web) async fn box_policy(
     export: Option<&std::path::Path>,
 ) -> Result<(bool, Option<Value>), OpError> {
     let stored = with_reader(stored).await?;

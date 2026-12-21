@@ -30,6 +30,7 @@ mod actions;
 mod ai;
 mod communications;
 mod database;
+mod declared;
 mod facts;
 mod gaming;
 mod health;
@@ -38,6 +39,8 @@ mod media;
 mod monitoring;
 mod network;
 mod pages;
+mod providers;
+mod runners;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -303,8 +306,11 @@ fn resolve_tab_of(c: &Category, tab: &str) -> &'static str {
 pub(super) struct Inventory {
     /// `<category>/<tab>` → the modules with a `.page.tsx` there, sorted.
     drawn: BTreeMap<String, Vec<String>>,
-    /// `<category>/<tab>` → the modules with a `.data.ts` there, in file order.
+    /// `<category>/<tab>` → the modules with a `.data.ts` there, in file order,
+    /// or a declared slice (`declared.rs`), in module order.
     data: BTreeMap<String, Vec<String>>,
+    /// The slices the host's modules declare instead of a `.data.ts`.
+    declared: declared::Table,
 }
 /// `<module>/<category>.<tab>.<suffix>`'s three names, as `pageFile` matches
 /// them (`[a-z0-9-]+` each).
@@ -350,6 +356,19 @@ impl Inventory {
         }
         out
     }
+    /// With the slices the host's modules declare: each feeds its tab as a
+    /// `.data.ts` of that module would, in the glob's place (by module).
+    fn with_declared(mut self, table: declared::Table) -> Self {
+        for (key, module) in table.entries() {
+            let modules = self.data.entry(key).or_default();
+            if !modules.iter().any(|m| m == module) {
+                modules.push(module.to_owned());
+                modules.sort();
+            }
+        }
+        self.declared = table;
+        self
+    }
     /// `drawnBy`.
     pub(super) fn drawn_by(&self, category: &str, tab: &str) -> &[String] {
         self.drawn
@@ -366,7 +385,7 @@ impl Inventory {
         let path = std::env::var_os("DAEDALUS_CONTROLLER_MODULE_PAGES").map(PathBuf::from)?;
         let bytes = tokio::fs::read(path).await.ok()?;
         let listing: BTreeMap<String, Vec<String>> = serde_json::from_slice(&bytes).ok()?;
-        Some(Self::of(&listing))
+        Some(Self::of(&listing).with_declared(declared::Table::configured().await?))
     }
 }
 
@@ -617,7 +636,12 @@ pub(super) async fn load_module(f: &Facts, pages: &Inventory, c: &Category, tab:
     ordered.sort_by(|a, b| at(a).cmp(&at(b)).then_with(|| a.cmp(b)));
     let mut slices = vec![(c.id.to_owned(), rest)];
     for m in &ordered {
-        slices.push(((*m).clone(), pages::slice(f, m, c.id, tab).await?));
+        // A slice the module declares, else the engine catalog's page data.
+        let slice = match pages.declared.get(m, c.id, tab) {
+            Some(d) => declared::slice(f, m, d).await?,
+            None => pages::slice(f, m, c.id, tab).await?,
+        };
+        slices.push(((*m).clone(), slice));
     }
     let sliced: Vec<String> = ordered.iter().map(|m| (*m).clone()).collect();
     let view_only: Vec<String> = pages

@@ -1,5 +1,7 @@
 //! The Actions tabs' collection (`collect.ts`), read with the host's Actions
-//! grant: `Request::Actions` answers `actions::tabs::Collection`.
+//! grant: `Request::Actions` answers `actions::tabs::Collection`, and
+//! `Request::Runners` each watched repository's runners page
+//! (`tabs::RunnersCollection`, the Runners tab's `registered`).
 //!
 //! The host (`nix/stacks/daedalus/host/feeds-actions-grant.sh`) publishes
 //! `/run/grant/actions.json`: the repositories the tabs watch, named by the
@@ -32,7 +34,9 @@
 use super::{bounded, Failure, Live};
 use daedalus_queries::actions::{
     minutes::Kind,
-    tabs::{self, Collection, FilesDoc, Jobs, RepoAccess, RepoActions},
+    tabs::{
+        self, Collection, FilesDoc, Jobs, RepoAccess, RepoActions, RepoRunners, RunnersCollection,
+    },
     Binding, Read,
 };
 use serde::Deserialize;
@@ -688,6 +692,55 @@ impl Live {
             return Err(());
         }
         Ok(Collection { repos })
+    }
+
+    /// `registered` (runners.ts): each watched repository's runners page,
+    /// read as `ghRead` reads the list, through the repository's grant. A
+    /// repository no grant covers answers `needs-actions` without a request.
+    pub(super) fn runners(&self) -> Result<RunnersCollection, ()> {
+        let slot = self.slot().ok_or(())?;
+        let deadline = Instant::now() + DEADLINE;
+        let answers: Vec<Answer> = std::thread::scope(|s| {
+            let handles: Vec<_> = slot
+                .watched
+                .iter()
+                .map(|w| {
+                    let grant = slot.grants.iter().find(|g| g.covers(&w.full_name));
+                    let generation = slot.generation;
+                    s.spawn(move || {
+                        let Some(grant) = grant else {
+                            return Answer::of("needs-actions");
+                        };
+                        let binding = Binding {
+                            repo: &w.full_name,
+                            installation: grant.scope.installation,
+                            generation,
+                        };
+                        self.read_actions(grant, binding, Read::Runners, LIST_TTL, deadline)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or(Answer::of("unreachable")))
+                .collect()
+        });
+        if self.slot().as_ref() != Some(&slot) {
+            return Err(());
+        }
+        Ok(RunnersCollection {
+            repos: slot
+                .watched
+                .iter()
+                .zip(answers)
+                .map(|(w, a)| RepoRunners {
+                    full_name: w.full_name.clone(),
+                    kind: w.kind,
+                    access: a.access.into(),
+                    runners: a.value,
+                })
+                .collect(),
+        })
     }
 }
 

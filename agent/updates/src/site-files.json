@@ -19,7 +19,7 @@
       "required": {"exits": "object", "overrides": "object", "allocations": "object"}, "optional": {}
     },
     "nodes.json": {
-      "min": 1, "max": 1, "legacy": [1], "steps": [],
+      "min": 1, "max": 1, "legacy": [1, 2], "steps": [],
       "required": {"nodes": "object", "bindings": "object"}, "optional": {}
     },
     "storage.json": {

@@ -667,7 +667,10 @@ impl Web {
         // A Rust-owned read keeps its selection to itself: Node only
         // authorizes it, so it is never challenged.
         let own = if rust.is_some() {
-            selection.take()
+            selection.take().map(|mut s| {
+                s.bind(request.headers());
+                s
+            })
         } else {
             None
         };

@@ -129,6 +129,13 @@ let
       ) config.fleet.daedalus.modulePages
     )
   );
+  # `<module>.<tab>` the host's own modules declare as data
+  # (`fleet.daedalus.calls.<module>.tabs`, modules-reader.nix): the
+  # controller evaluates those (boards/declared.rs), so a tab only this host
+  # draws is answerable all the same.
+  hostTabs = lib.unique (
+    lib.concatMap (d: builtins.attrNames d.tabs) (builtins.attrValues config.fleet.daedalus.calls)
+  );
   tabOf = id: lib.removePrefix "tab.read." id;
   isTab = id: lib.hasPrefix "tab.read." id;
   isInput = id: inputs ? ${id} || id == "actions.runners.host";
@@ -176,7 +183,7 @@ let
     else if isTab id then
       if value == "node" then
         null
-      else if !(builtins.elem (tabOf id) rustTabs) then
+      else if !(builtins.elem (tabOf id) rustTabs || builtins.elem (tabOf id) hostTabs) then
         "has no Rust board (agent/controller-core/catalog/rust-tabs.json)"
       else if hostData ? ${tabOf id} then
         "this box's own module ${hostData.${tabOf id}} reads it with its own code (page/${tabOf id}.data.ts), which the controller cannot run"

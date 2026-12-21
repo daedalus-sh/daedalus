@@ -36,6 +36,10 @@ pub enum Request {
     /// grant (`edge/src/feed/live/actions.rs`). No parameter: the host names
     /// the repositories beside the grant, never the controller.
     Actions,
+    /// Every watched repository's self-hosted runners
+    /// (`actions::tabs::RunnersCollection`), with the same grant, page cache
+    /// and allowance as `Actions`. No parameter, for the same reason.
+    Runners,
     /// A Java name to the account Mojang says it is (a game server's roster,
     /// `players.add_player`): `api.mojang.com`'s profile lookup and
     /// nothing else. The reply is a [`PlayerLookup`]; none when Mojang did

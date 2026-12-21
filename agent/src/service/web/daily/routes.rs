@@ -293,6 +293,10 @@ pub(super) struct Enabled {
 impl Enabled {
     // The authorization check still runs on every request. Never reuse a
     // reading across sessions or between a browser and the private reader.
+    #[cfg(test)]
+    pub(super) fn mail_bound(&self) -> bool {
+        self.mail_scope.is_some()
+    }
     pub(super) fn bind_mail(&mut self, headers: &hyper::HeaderMap, nonce: &str) {
         if !matches!(self.route.reader, Mail(_)) {
             return;

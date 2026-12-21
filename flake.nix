@@ -319,8 +319,8 @@
                       "t3code.t3_restart_confirm" = "both";
                       # The module boards move per tab, never as one row.
                       "tab.read" = "rust";
-                      # A board tab with no Rust answer yet.
-                      "tab.read.actions.runners" = "rust";
+                      # A board tab the catalog does not have.
+                      "tab.read.system.nothing" = "rust";
                       # Its app handler is gone (6.7.7): no way back to it.
                       "updates.image_update_status" = "both";
                       "viewer.loki" = "both";
@@ -403,7 +403,7 @@
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
               "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.tab.read: tab.read moves per tab: name the row tab.read.<module>.<tab>."
-              "site/dispatch.json operations.tab.read.actions.runners: has no Rust board (agent/controller-core/catalog/rust-tabs.json)."
+              "site/dispatch.json operations.tab.read.system.nothing: has no Rust board (agent/controller-core/catalog/rust-tabs.json)."
               "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
             ];

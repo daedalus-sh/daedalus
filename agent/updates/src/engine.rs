@@ -179,7 +179,7 @@ impl EngineUpdate {
         }
         if !facts.lock_clean {
             return Err(format!(
-                "flake.lock has uncommitted changes in {flake} — commit or restore it first"
+                "{flake} is not clean (an uncommitted or untracked file, or an engine override): commit or remove what `git status` lists there first"
             ));
         }
         let Some(node) = facts.node else {

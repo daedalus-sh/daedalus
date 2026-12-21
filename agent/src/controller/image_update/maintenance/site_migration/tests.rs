@@ -251,6 +251,11 @@ fn only_declared_legacy_inputs_are_left_in_place() {
     t.write(SiteFile::Apps, r#"{"schemaVersion":2,"apps":{}}"#);
     t.write(SiteFile::Nodes,r#"{"schemaVersion":1,"nodes":[{"name":"home","id":"0123456789abcdef","os":"linux","providers":{"lemonade":{"port":13305}}}]}"#);
     assert!(t.plan().unwrap().changes.is_empty());
+    // Format 2 (stored model bindings, wave 6.6.6) is a legacy format too.
+    t.write(SiteFile::Nodes,r#"{"schemaVersion":2,"nodes":[{"name":"home","id":"0123456789abcdef","os":"linux","providers":{"lemonade":{"port":13305}}}],"bindings":{}}"#);
+    assert!(t.plan().unwrap().changes.is_empty());
+    t.change(|files| files["nodes.json"]["legacy"] = json!([1]));
+    assert!(t.plan().is_err());
     t.change(|files| files["nodes.json"]["legacy"] = json!([]));
     assert!(t.plan().is_err());
 }

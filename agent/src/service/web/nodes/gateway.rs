@@ -114,7 +114,7 @@ fn policies_of(v: Option<&Value>) -> Option<Policies> {
 
 /// `hosts.service('subgen')`: where this box's subgen answers, from the
 /// publishing export. A missing or invalid one fails the run, as in Node.
-async fn subgen_base(export: Option<&Path>) -> Result<String, String> {
+pub(in crate::service::web) async fn subgen_base(export: Option<&Path>) -> Result<String, String> {
     let bad = || "Missing or invalid service dependency: subgen".to_owned();
     let dir = export.ok_or_else(bad)?;
     let target = super::super::feeds::snapshot(&dir.join(PUBLISHING), Some(&[1.0]), |data| {

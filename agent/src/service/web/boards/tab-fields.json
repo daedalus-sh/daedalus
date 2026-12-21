@@ -52,6 +52,20 @@
       "actions.minutes.github"
     ]
   },
+  "actions.runners": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "canListRunners",
+      "demand",
+      "here",
+      "machines",
+      "registered",
+      "selfHostedInFiles"
+    ],
+    "metric": null,
+    "inputs": []
+  },
   "ai.consumers": {
     "pages": [
       "open-webui"
@@ -78,6 +92,21 @@
     "inputs": [
       "ai.hermes-agent.gateway",
       "ai.hermes-agent.feeds"
+    ]
+  },
+  "ai.providers": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "chain",
+      "defaultMachine",
+      "logs",
+      "machines"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "ai.providers.routing",
+      "ai.providers.feeds"
     ]
   },
   "communications.relay": {

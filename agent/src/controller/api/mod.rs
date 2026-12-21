@@ -164,6 +164,7 @@ mod deploy_effect;
 mod draft;
 mod phone;
 mod updates;
+pub(crate) use calls::declared as declared_call;
 pub(crate) use updates::recover as recover_updates;
 
 use std::sync::Arc;

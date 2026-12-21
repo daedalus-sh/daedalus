@@ -454,6 +454,18 @@ fn by_id(list: &[J]) -> HashMap<String, J> {
         .collect()
 }
 
+pub(in crate::service::web) use box_providers::box_policy;
+pub(in crate::service::web) use models::default_alias;
+
+/// `listNodes(ctx)` for the boards: every decided machine, the controller
+/// asked here for its word (none, when it could not be asked).
+pub(in crate::service::web) async fn listed(
+    ctx: &super::operations::Context,
+) -> Result<Vec<J>, OpError> {
+    let seen = controller_list().await.ok().and_then(Result::ok);
+    list_nodes(&Env::of(ctx), seen.as_deref()).await
+}
+
 /// `listNodes(ctx, seen)`: every decided machine.
 async fn list_nodes(env: &Env, seen: Option<&[J]>) -> Result<Vec<J>, OpError> {
     let (rows, household) = (rows().await?, household(env).await);

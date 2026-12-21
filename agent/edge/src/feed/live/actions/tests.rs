@@ -481,3 +481,52 @@ fn recheck_the_complete_grant_after_the_last_input_including_expiry() {
     });
     assert!(r.live.actions().is_err());
 }
+
+#[test]
+fn runners_are_read_per_repository_through_its_grant_and_remembered() {
+    let r = rig();
+    r.github.reply(
+        "/repos/org/app/actions/runners?per_page=100",
+        200,
+        json!({"total_count": 1, "runners": [{"id": 4, "name": "dae-mac-1", "os": "macOS",
+            "status": "online", "busy": true, "labels": [{"id": 1, "name": "self-hosted"}]}]}),
+    );
+    r.github.reply(
+        "/repos/org/denied/actions/runners?per_page=100",
+        403,
+        json!({"message": "Resource not accessible by integration"}),
+    );
+    let c = r.live.runners().unwrap();
+    let got: Vec<(&str, &str)> = c
+        .repos
+        .iter()
+        .map(|x| (x.full_name.as_str(), x.access.as_str()))
+        .collect();
+    // In the host's order; org2/site has no runners endpoint (404), and
+    // other/none no grant, so no request.
+    assert_eq!(
+        got,
+        [
+            ("org/app", "app"),
+            ("org/denied", "needs-actions"),
+            ("org2/site", "denied"),
+            ("other/none", "needs-actions")
+        ]
+    );
+    assert_eq!(
+        c.repos[0].runners,
+        Some(
+            json!({"total_count": 1, "runners": [{"name": "dae-mac-1", "os": "macOS",
+            "status": "online", "busy": true, "labels": [{"name": "self-hosted"}]}]})
+        )
+    );
+    assert_eq!(r.github.count(), 3);
+    let asked = r.github.asked.lock().unwrap().clone();
+    assert!(asked.iter().all(|(p, t)| {
+        (p.starts_with("/repos/org/") && t == "ghs_org")
+            || (p.starts_with("/repos/org2/") && t == "ghs_org2")
+    }));
+    // Remembered: a second read sends nothing.
+    r.live.runners().unwrap();
+    assert_eq!(r.github.count(), 3);
+}
