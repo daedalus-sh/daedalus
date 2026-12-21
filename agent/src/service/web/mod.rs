@@ -1,6 +1,7 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 mod access;
+mod boards;
 mod compose;
 mod connectivity;
 pub(super) mod daily;
@@ -511,7 +512,7 @@ impl Web {
                 if daily::DEPLOY_COMPOSED.contains(&id) {
                     selection = daily::Selection::new(&self.metrics, &msg);
                 }
-                match self.owner(id) {
+                match self.owner_for(id, &msg.input).await {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
                     Owner::Legacy => {
@@ -567,7 +568,7 @@ impl Web {
                 // decides only the operations Rust serves. Every other one goes
                 // to Node unchanged, so a Pocket ID session keeps working there
                 // whatever role a session of ours carries.
-                let owner = self.owner(id);
+                let owner = self.owner_for(id, &msg.input).await;
                 if let (Some(gate), Owner::Rust) = (&self.access, owner) {
                     match gate.decide(headers, access).await {
                         access::Decision::Absent => {}
@@ -808,6 +809,21 @@ impl Web {
             .catalog
             .lookup(&Endpoint::Browser, id)
             .map_or(Owner::Legacy, |a| a.owner)
+    }
+    /// [`Self::owner`] for a request: `tab.read` moves per tab, so the board
+    /// its input resolves to (boards.rs) names its row, and an input no
+    /// board answers stays the app's, which refuses it.
+    async fn owner_for(&self, id: &str, input: &serde_json::Value) -> Owner {
+        if id != "tab.read" {
+            return self.owner(id);
+        }
+        let Some((module, tab)) = boards::key(input).await else {
+            return Owner::Legacy;
+        };
+        self.dispatch
+            .live()
+            .catalog
+            .tab_owner(&format!("{module}.{tab}"))
     }
     /// `both`: Node served the request as it always does, and its reply goes
     /// to the browser unchanged. Only a 200 is compared: the handler then

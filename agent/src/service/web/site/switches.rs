@@ -429,6 +429,19 @@ impl Read {
     }
 }
 
+/// Each switch's id and containers, as `moduleSwitches(ctx)` lists them: what
+/// a module board's tab reads (web/boards).
+pub(in crate::service::web) async fn containers(
+    ctx: &Context,
+) -> Result<Vec<(String, Vec<String>)>, OpError> {
+    Ok(read(ctx)
+        .await?
+        .all()
+        .into_iter()
+        .map(|m| (m.id, m.containers))
+        .collect())
+}
+
 /// `modules.module_switches` (`fetchModuleSwitches`).
 pub(in crate::service::web) fn module_switches_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {

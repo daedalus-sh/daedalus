@@ -511,6 +511,16 @@ let
     root = ../../..;
     pages = import ./module-pages.nix { inherit lib config; };
   };
+  # The module pages by module, as file names (`tab.read`'s inventory).
+  modulePagesFile = pkgs.writeText "module-pages.json" (
+    builtins.toJSON (
+      lib.mapAttrs (_: dir: builtins.attrNames (builtins.readDir dir)) (
+        import ./module-pages.nix { inherit lib config; }
+      )
+    )
+  );
+  # The stacks' dashboard env (fleet.dashboard.<id>.env), merged.
+  boardEnv = lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard);
   # No page frames another service: the Grafana log frame went in 6.0.5.
   csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self' https://github.com; base-uri 'self'; object-src 'none'";
   edgeDir = "/run/daedalus-edge-ipc";
@@ -1650,6 +1660,32 @@ in
             lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
           )
         )
+        # What else the module boards' tab reads take from the app's
+        # environment (`tab.read`, agent/src/service/web/boards/facts.rs
+        # `Facts::env`), each as DAEDALUS_<name>, quoted as below: the box's
+        # identity, the router and the ddns job as the app's container sets
+        # them, and the stacks' non-version values the boards draw.
+        ++ lib.mapAttrsToList (name: value: builtins.toJSON "DAEDALUS_${name}=${value}") (
+          lib.filterAttrs (_: value: value != null && value != "") (
+            {
+              BASE_DOMAIN = config.fleet.baseDomain;
+              ROUTER_PRODUCT = config.fleet.daedalus.routerProduct;
+              ROUTER_ADMIN_URL = config.fleet.daedalus.routerAdminUrl;
+              DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
+              DDNS_INTERVAL = config.services.ddclient.interval;
+              DDCLIENT_VERSION = config.services.ddclient.package.version;
+            }
+            // lib.getAttrs (lib.filter (name: boardEnv ? ${name}) [
+              "GETBASED_REV"
+              "GETBASED_AGENTS_REV"
+              "INTERCEPT_TENANTS"
+            ]) boardEnv
+          )
+        )
+        # The module pages this box's UI is built with, `{ module: [file] }`:
+        # which tabs a board answers, and which page slices are the host's
+        # own code (agent/src/service/web/boards.rs `Inventory`).
+        ++ [ "DAEDALUS_CONTROLLER_MODULE_PAGES=${modulePagesFile}" ]
         # Quoted as NixOS quotes `environment` (toJSON): unquoted, systemd
         # splits Environment= at whitespace, and OIDC_PROVIDER_NAME = "Pocket
         # ID" reached the controller as "Pocket".

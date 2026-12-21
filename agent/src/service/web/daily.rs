@@ -774,7 +774,8 @@ pub fn check_daily(args: &[String]) -> Result<()> {
 /// site/doors.rs). At `both` and `rust` they are selected too, so both
 /// sides answer `pending` and the comparison never races two metric reads;
 /// every other operation selects at `legacy` alone.
-pub(super) const DEPLOY_COMPOSED: [&str; 6] = [
+pub(super) const DEPLOY_COMPOSED: [&str; 7] = [
+    "tab.read",
     "apps.list",
     "apps.get",
     "registry.app_tab",
@@ -844,6 +845,29 @@ pub(super) async fn tab_status(input: Value, facts: Value) -> Result<Value> {
     let selected = Selection::new(&Inputs::configured(), &msg).context("missing status")?;
     let (path, target) = selected.direct.context("missing status reader")?;
     target.populate(facts, path, selected.query).await
+}
+
+/// What a `tab.read` of this input selects, as `Selection::new` attaches it:
+/// the nonce's prefix (the metric Node names it by) and the input ids the
+/// controller fills. `None` when nothing is selected: the handler then
+/// answers only what needs no metric (boards.rs).
+pub(super) fn tab_selection(input: &Value) -> Option<(String, Vec<String>)> {
+    let msg = Envelope {
+        id: TAB.to_owned(),
+        version: 1,
+        revision: String::new(),
+        request_id: String::new(),
+        input: input.clone(),
+    };
+    let s = Selection::new(&Inputs::configured(), &msg)?;
+    let prefix = s.nonce[..s.nonce.len() - 32].to_owned();
+    let header = inputs::header(&s.inputs);
+    let ids = header
+        .split(',')
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect();
+    Some((prefix, ids))
 }
 
 #[cfg(test)]

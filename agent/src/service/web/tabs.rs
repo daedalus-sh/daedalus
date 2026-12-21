@@ -125,6 +125,19 @@ async fn tabs(ctx: &Context, input: Value) -> Reply {
     output(&resolve(&read_faces(ctx).await?)?)
 }
 
+/// The modules the export says front one page, sorted (`frontedBy`,
+/// host/modules.ts): none for a page it does not offer, or an export this
+/// version cannot read.
+pub(super) fn fronted_by(bytes: &[u8], category: &str, page: &str) -> Vec<String> {
+    resolve(bytes)
+        .ok()
+        .and_then(|tabs| {
+            let list = tabs.categories.get(category)?;
+            Some(list.iter().find(|t| t.id == page)?.owners.clone())
+        })
+        .unwrap_or_default()
+}
+
 /// A text field of a generic page's subject.
 fn subject_text(p: &Page, field: &str) -> Option<String> {
     let s = p.subject.as_ref()?.get(field)?.as_str()?;

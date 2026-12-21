@@ -16,12 +16,12 @@
 //! answered so, and the empty 500 where its handler threw (a save the decoder
 //! or a rule refused answers that way in the app too, and the page shows the
 //! thrown message it never receives: so the 500 is all there is to match).
-mod doors;
+pub(super) mod doors;
 mod enroll;
 mod network_edit;
 mod profile;
 mod shell;
-mod switches;
+pub(super) mod switches;
 mod tokens;
 use super::machines;
 use super::operations::{input, output, read_bounded, Context, OpError, Reply};
@@ -850,6 +850,26 @@ fn lists(edit: &SiteEdit, field: &str, id: &str) -> Lists {
         settings,
         all,
     }
+}
+
+/// `roster(ctx, id)` (core/site/players.ts): the players as committed and as
+/// the next Apply would write them, each where site.json is silent being
+/// what the module's settings hold (web/boards/gaming.rs).
+pub(in crate::service::web) async fn roster(
+    field: &str,
+    id: &str,
+) -> Result<(Vec<Value>, Vec<Value>), OpError> {
+    let edit = api(|a| a.site_edit()).await?.map_err(|_| OpError::Failed)?;
+    let l = lists(&edit, field, id);
+    let committed = edit
+        .committed
+        .as_ref()
+        .and_then(|c| crate::controller::api::apply::site_edit::get_field(c, field))
+        .and_then(|m| m.get(id))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_else(|| l.settings.clone());
+    Ok((committed, l.desired))
 }
 
 const UUID_LEN: usize = 36;

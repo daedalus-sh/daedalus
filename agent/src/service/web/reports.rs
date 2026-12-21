@@ -954,7 +954,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 /// status file the T3 Code stack's timer writes. The file decodes whole, as
 /// the app's `t3Status` decodes it, or it is no reading.
 pub(super) mod t3 {
-    use super::{date_parse, decode, number, parse, Fallback, ENVELOPE, J, S};
+    use super::{date_parse, decode, number, parse, utf16, Fallback, ENVELOPE, J, S};
 
     /// Five missed runs of a two-minute timer (`STALE_MS`).
     const STALE_MS: f64 = 600_000.0;
@@ -1057,6 +1057,45 @@ pub(super) mod t3 {
         match decode(&S::Nullable(&STATUS), payload.as_ref(), "").ok()? {
             J::Null => None,
             status => Some(status),
+        }
+    }
+
+    /// `readT3Code`'s reading, `{ status, stale, error }`, as `readingOf`
+    /// builds it from `readSnapshot` (web/boards/system.rs): no file is no
+    /// reading and no error; an unreadable one names its error.
+    pub(in super::super) fn reading(bytes: Option<&[u8]>, now: f64) -> J {
+        let reply = |status: Option<J>, stale: bool, error: Option<String>| {
+            J::Obj(vec![
+                (utf16("status"), status.unwrap_or(J::Null)),
+                (utf16("stale"), J::Bool(stale)),
+                (utf16("error"), error.map_or(J::Null, |e| J::Str(utf16(&e)))),
+            ])
+        };
+        let Some(bytes) = bytes else {
+            return reply(None, false, None);
+        };
+        let Some(document) = parse(&String::from_utf8_lossy(bytes)) else {
+            return reply(None, false, Some("unparseable JSON".into()));
+        };
+        let payload = if document.get("daedalusExport").is_some() {
+            if let Err(message) = decode(&ENVELOPE, Some(&document), "") {
+                return reply(None, false, Some(message));
+            }
+            document.get("data").cloned()
+        } else {
+            Some(document)
+        };
+        match decode(&S::Nullable(&STATUS), payload.as_ref(), "") {
+            Err(message) => reply(None, false, Some(message)),
+            Ok(J::Null) => reply(None, false, None),
+            Ok(status) => {
+                let at = match status.get("generatedAt") {
+                    Some(J::Str(g)) => String::from_utf16(g).ok().and_then(|g| date_parse(&g)),
+                    _ => None,
+                };
+                let stale = at.is_none_or(|at| now - at > STALE_MS);
+                reply(Some(status), stale, None)
+            }
         }
     }
 

@@ -161,12 +161,25 @@ pub(in crate::service::web) fn read(mut labels: Labels) -> (Option<String>, Vec<
     (checked, images, engine())
 }
 
-fn engine() -> OJson {
+/// The repo facts' engine lock (decoded, `repoFacts().data.engine`), the
+/// engine's clone (`workspaceFor(ENGINE_REPO)`), each null when absent or
+/// stale, and the committed site's `developer.engineOverride`.
+fn engine_reads() -> (Option<OJson>, Option<OJson>, bool) {
+    const LOCK: Shape = &[
+        ("rev", F::S),
+        ("lastModified", F::Ons),
+        ("type", F::OS("")),
+        ("url", F::Ons),
+        ("ref", F::Ons),
+    ];
     let repo = files::read_snapshot(
         files::path("DAEDALUS_DEPLOY_REPO_FACTS"),
         &[7., 8.],
         Some(15 * 60_000),
-        repo_revision,
+        |doc| {
+            repo_revision(doc)?;
+            files::obj(doc.get("engine")?, LOCK)
+        },
     );
     let workspaces = files::read_snapshot(
         files::path("DAEDALUS_DEPLOY_WORKSPACES"),
@@ -186,11 +199,38 @@ fn engine() -> OJson {
             daedalus_controller_core::render::decodes(&doc)
                 && doc["developer"]["engineOverride"] == true
         });
-    engine_facts(
-        files::str_of(repo.data.as_ref().filter(|_| !repo.stale)),
-        workspaces.data.as_ref().filter(|_| !workspaces.stale),
+    (
+        repo.data.filter(|_| !repo.stale),
+        workspaces.data.filter(|_| !workspaces.stale),
         enabled,
     )
+}
+
+fn engine() -> OJson {
+    let (lock, clone, enabled) = engine_reads();
+    engine_facts(
+        lock.as_ref().and_then(|l| text(l, "rev")),
+        clone.as_ref(),
+        enabled,
+    )
+}
+
+/// `loadEngine` but its status, as compact JSON `{ pinned, clone, verdict,
+/// override }`: System › Updates (web/boards/system.rs).
+pub(in crate::service::web) fn engine_board() -> String {
+    let (lock, clone, enabled) = engine_reads();
+    let facts = engine_facts(
+        lock.as_ref().and_then(|l| text(l, "rev")),
+        clone.as_ref(),
+        enabled,
+    );
+    OJson::obj(vec![
+        ("pinned", lock.unwrap_or(OJson::Null)),
+        ("clone", clone.unwrap_or(OJson::Null)),
+        ("verdict", field(&facts, "verdict")),
+        ("override", OJson::Bool(enabled)),
+    ])
+    .compact()
 }
 
 fn engine_facts(pin: Option<&str>, clone: Option<&OJson>, enabled: bool) -> OJson {
@@ -329,6 +369,13 @@ fn repo_revision(doc: &OJson) -> Option<OJson> {
         ],
     )?;
     pin.get("rev").cloned()
+}
+
+/// `releaseSourceFor(container) !== null` for a pinned container, as the
+/// pending list decides `hasChangelog` (web/boards/system.rs `updateRows`).
+pub(in crate::service::web) fn has_notes(labels_doc: Option<&Value>, id: &str) -> bool {
+    let github = labels(labels_doc).is_some_and(|l| l.github.contains(id));
+    curated(id) || declared().contains(id) || github
 }
 
 #[cfg(test)]

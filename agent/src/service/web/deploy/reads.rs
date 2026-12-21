@@ -220,6 +220,16 @@ pub(in crate::service::web) fn registered_app_names() -> Result<Vec<String>, OpE
         .collect())
 }
 
+/// `registeredApps()` (host/registered-apps.ts): the applied registry's apps
+/// with whether each holds a gateway key and whether it sends mail, by name.
+pub(in crate::service::web) fn registered_apps() -> Result<Vec<(String, bool, bool)>, OpError> {
+    Ok(manifest()?
+        .into_iter()
+        .filter(|e| !e.managed_in_nix)
+        .map(|e| (e.name, e.litellm, e.mail))
+        .collect())
+}
+
 /// `nixApps()`: the hand-declared apps and the operator-secret apps; the
 /// fallback when the export is missing, an error when it is malformed.
 fn nix_apps() -> Result<(serde_json::Map<String, Value>, Vec<String>), ()> {

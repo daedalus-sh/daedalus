@@ -212,6 +212,42 @@ fn image_freshness(
     }
 }
 
+/// `imagePins()` with each pin's `imageFreshness`, in the file's order,
+/// as compact JSON `[[id, pin, freshness], …]`: what `updateRows` reads
+/// (web/boards/system.rs).
+pub(in super::super) fn container_pins() -> String {
+    let (pins, _, _) = images();
+    let probe = freshness();
+    OJson::Array(
+        pins.iter()
+            .map(|(id, pin)| {
+                OJson::Array(vec![
+                    OJson::str(id),
+                    pin.clone(),
+                    image_freshness(id, probe.as_deref(), &pins, pin),
+                ])
+            })
+            .collect(),
+    )
+    .compact()
+}
+/// `manualRows()` as compact JSON (web/boards/system.rs).
+pub(in super::super) fn manual_rows_json() -> String {
+    OJson::Array(manual_rows()).compact()
+}
+
+/// `imageFreshness(id)` as compact JSON, `null` when the probe has no row:
+/// what a module board's tab carries (web/boards/facts.rs).
+pub(in super::super) fn freshness_of(id: &str) -> String {
+    let (pins, manual, _) = images();
+    let probe = freshness();
+    let manual = manual
+        .iter()
+        .find(|(k, _)| k == id)
+        .map_or(OJson::Null, |(_, v)| v.clone());
+    image_freshness(id, probe.as_deref(), &pins, &manual).compact()
+}
+
 /// The MCP list uses the same decoded pins and the same reconciled probe
 /// as the builder. Nix prohibits a shared id between the two pin sets.
 pub(in super::super) fn digest_pins(wanted: Option<&str>) -> String {

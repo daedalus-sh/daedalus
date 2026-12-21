@@ -457,36 +457,9 @@ export function controller(): ControllerClient {
     slot.client = createControllerClient({
       path,
       client: clientName(),
-      // The game frames and pictures a machine sends. Since 6.3.6 the
-      // controller hands itself the desired set, on its own restart too, and
-      // acts on a machine's log-out and settings request itself
-      // (agent/src/service/machines_owner/tail.rs): the app reads neither.
-      onEvent: (event) => {
-        const id = event.p.id
-        // A League frame from a machine (core/league/ingest.ts): kept in order there.
-        if (event.e === 'nodes.league') {
-          const frame = event.p.frame
-          void import('../../core/league/ingest')
-            .then((m) => m.ingest(id, frame))
-            .catch(() => undefined)
-          return
-        }
-        // An Age of Empires frame from a machine (core/aoe/ingest.ts): kept in order there.
-        if (event.e === 'nodes.aoe') {
-          const frame = event.p.frame
-          void import('../../core/aoe/ingest')
-            .then((m) => m.ingest(id, frame))
-            .catch(() => undefined)
-          return
-        }
-        // A part of a picture of a machine's League game (core/league/screen.ts): memory only.
-        if (event.e === 'nodes.screen') {
-          const part = event.p.part
-          void import('../../core/league/screen')
-            .then((m) => m.takePart(id, part))
-            .catch(() => undefined)
-        }
-      },
+      // No `onEvent` since 6.10.1: the game frames and pictures a machine
+      // sends are the controller's (its game store, the League and Age of
+      // Empires reads), so this connection never subscribes to its events.
     })
     slot.path = path
   }

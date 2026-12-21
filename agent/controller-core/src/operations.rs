@@ -54,6 +54,16 @@ pub const RUST_PHONE: &str = include_str!("../catalog/rust-phone.json");
 /// them at evaluation too). Each has a Rust handler (a test holds this file
 /// inside `rust-handlers.json`).
 pub const RUST_BROWSER: &str = include_str!("../catalog/rust-browser.json");
+/// The module tabs whose board the controller answers (`tab.read`, one
+/// dispatch row per tab: `tab.read.<module>.<tab>`; the controller's
+/// `src/service/web/boards.rs` `HANDLED`, which a test holds equal to this
+/// file). A tab missing here has a part only the app can answer (a host
+/// module's page data), so its row may only be `node`.
+pub const RUST_TABS: &str = include_str!("../catalog/rust-tabs.json");
+/// Whether the controller answers the board of `module.tab`.
+pub fn rust_tab(key: &str) -> bool {
+    serde_json::from_str::<Vec<String>>(RUST_TABS).is_ok_and(|ids| ids.iter().any(|i| i == key))
+}
 /// Whether `id` is a browser operation only the controller serves.
 pub fn rust_only(id: &str) -> bool {
     serde_json::from_str::<Vec<String>>(RUST_BROWSER).is_ok_and(|ids| ids.iter().any(|i| i == id))
@@ -181,6 +191,8 @@ pub struct Catalog {
     access: BTreeMap<String, Access>,
     rows: BTreeMap<Endpoint, BTreeMap<String, Adapter>>,
     modes: BTreeMap<String, Mode>,
+    /// `tab.read`'s owner per tab (`module.tab`); a tab not here is the app's.
+    tabs: BTreeMap<String, Owner>,
 }
 impl Catalog {
     pub fn load() -> Result<Self, String> {
@@ -198,6 +210,7 @@ impl Catalog {
             access,
             rows: BTreeMap::new(),
             modes: BTreeMap::new(),
+            tabs: BTreeMap::new(),
         };
         let browser: Vec<(String, String, String, String, Mode)> =
             serde_json::from_str(include_str!("../catalog/browser.json"))
@@ -353,8 +366,25 @@ impl Catalog {
             .ok_or("no browser operations")?;
         let mut owners = Vec::new();
         let mut tools = Vec::new();
+        let mut tabs = Vec::new();
         let mut phones = Vec::new();
         for (id, dispatch) in table {
+            // One module tab's board (`tab.read`, dispatched per tab).
+            if let Some(key) = id.strip_prefix("tab.read.") {
+                let owner = match dispatch {
+                    Dispatch::Node => continue,
+                    Dispatch::Rust => Owner::Rust,
+                    Dispatch::Both => Owner::Compare,
+                };
+                if !rust_tab(key) || !has_handler("tab.read") {
+                    return Err(format!("no Rust handler for {id}"));
+                }
+                tabs.push((key.to_owned(), owner));
+                continue;
+            }
+            if id == "tab.read" && *dispatch != Dispatch::Node {
+                return Err("tab.read moves per tab: tab.read.<module>.<tab>".into());
+            }
             if let Some(operation) = id.strip_prefix("phone.") {
                 let endpoints = self.phone_routes(operation);
                 if endpoints.is_empty() {
@@ -426,6 +456,7 @@ impl Catalog {
                 adapter.owner = owner;
             }
         }
+        self.tabs = tabs.into_iter().collect();
         for (endpoint, operation, owner) in phones {
             self.rows
                 .get_mut(&endpoint)
@@ -476,6 +507,10 @@ impl Catalog {
             .filter(|(endpoint, _)| matches!(endpoint, Endpoint::Phone { .. }))
             .flat_map(|(endpoint, rows)| rows.keys().map(move |id| (endpoint, id.as_str())))
     }
+    /// Who answers the board of `module.tab` (`tab.read`).
+    pub fn tab_owner(&self, key: &str) -> Owner {
+        self.tabs.get(key).copied().unwrap_or(Owner::Legacy)
+    }
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
     }
@@ -490,6 +525,42 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn module_tabs_move_one_row_each() {
+        let tab = |raw: &str| {
+            let mut catalog = Catalog::load().unwrap();
+            catalog
+                .assign(&parse_dispatch(raw).unwrap(), |id| id == "tab.read")
+                .map(|()| catalog)
+        };
+        let catalog = tab(
+            r#"{"tab.read.system.updates":"rust","tab.read.network.dns":"both","tab.read.ai.gateway":"node"}"#,
+        )
+        .unwrap();
+        assert_eq!(catalog.tab_owner("system.updates"), Owner::Rust);
+        assert_eq!(catalog.tab_owner("network.dns"), Owner::Compare);
+        assert_eq!(catalog.tab_owner("ai.gateway"), Owner::Legacy);
+        assert_eq!(catalog.tab_owner("system.host"), Owner::Legacy);
+        // No board, a bare row, or no handler: refused.
+        for (raw, error) in [
+            (r#"{"tab.read.actions.runners":"rust"}"#, "no Rust handler"),
+            (r#"{"tab.read.system.nothing":"both"}"#, "no Rust handler"),
+            (r#"{"tab.read":"rust"}"#, "moves per tab"),
+            (r#"{"tab.read":"both"}"#, "moves per tab"),
+        ] {
+            let e = tab(raw).err().unwrap_or_default();
+            assert!(e.contains(error), "{raw}: {e}");
+        }
+        assert!(tab(r#"{"tab.read":"node"}"#).is_ok());
+        let mut catalog = Catalog::load().unwrap();
+        let e = catalog
+            .assign(
+                &parse_dispatch(r#"{"tab.read.system.updates":"rust"}"#).unwrap(),
+                |_| false,
+            )
+            .unwrap_err();
+        assert!(e.contains("no Rust handler"), "{e}");
+    }
     #[test]
     fn permissions_are_complete_and_closed() {
         let raw = include_str!("../catalog/roles.json");
@@ -839,10 +910,13 @@ mod tests {
             let mut catalog = Catalog::load().unwrap();
             assert!(catalog.assign(&table(&raw), |_| true).is_err(), "{id}");
         }
+        // `tab.read` moves per tab (`tab.read.<module>.<tab>`): its bare
+        // row stays at node, so it is left out of the every-row table.
         for owner in ["rust", "both"] {
             let raw = serde_json::to_string(
                 &exported
                     .iter()
+                    .filter(|id| *id != "tab.read")
                     .filter(|id| owner == "rust" || !(write(id) || rust_only(id)))
                     .map(|id| (id.clone(), owner))
                     .collect::<BTreeMap<_, _>>(),

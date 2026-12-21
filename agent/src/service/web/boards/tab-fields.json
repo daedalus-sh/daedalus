@@ -1,0 +1,877 @@
+{
+  "actions.runs": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "budget",
+      "byEvent",
+      "byRepo",
+      "byWorkflow",
+      "days",
+      "failures",
+      "publicRepos",
+      "recent",
+      "running",
+      "totals",
+      "unreadable",
+      "windowDays"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "actions.runs.github"
+    ]
+  },
+  "actions.workflows": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "repos",
+      "totals"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "actions.workflows.github"
+    ]
+  },
+  "actions.minutes": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "allowance",
+      "byRepo",
+      "byWorkflow",
+      "days",
+      "month",
+      "multipliers",
+      "saving",
+      "totals",
+      "windowDays"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "actions.minutes.github"
+    ]
+  },
+  "ai.consumers": {
+    "pages": [
+      "open-webui"
+    ],
+    "off": false,
+    "keys": [
+      "agents",
+      "apps",
+      "n8n",
+      "openWebui"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "ai.consumers.open-webui",
+      "ai.consumers.n8n",
+      "ai.consumers.feeds"
+    ]
+  },
+  "ai.hermes-agent": {
+    "pages": null,
+    "off": true,
+    "keys": [],
+    "metric": "hermes-agent",
+    "inputs": [
+      "ai.hermes-agent.gateway",
+      "ai.hermes-agent.feeds"
+    ]
+  },
+  "communications.relay": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "callers",
+      "days",
+      "log",
+      "logState",
+      "own",
+      "relay",
+      "senderLogs",
+      "system",
+      "windowDays"
+    ],
+    "metric": "relay-logs",
+    "inputs": [
+      "communications.relay.grafana"
+    ]
+  },
+  "communications.proton": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "gap",
+      "logState",
+      "logs",
+      "metricsState",
+      "report",
+      "resources",
+      "versionFrom"
+    ],
+    "metric": "proton-complete",
+    "inputs": [
+      "communications.proton.feeds"
+    ]
+  },
+  "communications.matrix": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "linkedin",
+      "metricsState",
+      "report",
+      "synapse",
+      "whatsapp"
+    ],
+    "metric": "matrix",
+    "inputs": [
+      "communications.matrix.feeds"
+    ]
+  },
+  "database.postgres": {
+    "pages": [
+      "app-db"
+    ],
+    "off": false,
+    "keys": [
+      "databases",
+      "gap",
+      "mcp",
+      "metricsState",
+      "totals",
+      "up",
+      "version"
+    ],
+    "metric": "postgres",
+    "inputs": [
+      "database.postgres.mcp",
+      "database.postgres.version"
+    ]
+  },
+  "database.garage": {
+    "pages": [
+      "garage"
+    ],
+    "off": false,
+    "keys": [
+      "available",
+      "buckets",
+      "bucketsAge",
+      "console",
+      "consoleUrl",
+      "gap",
+      "metricsState",
+      "s3Url",
+      "totals",
+      "version"
+    ],
+    "metric": "garage",
+    "inputs": [
+      "database.garage.console",
+      "database.garage.version"
+    ]
+  },
+  "gaming.factorio": {
+    "pages": [
+      "factorio"
+    ],
+    "off": false,
+    "keys": [
+      "changelog",
+      "events",
+      "factorio",
+      "live",
+      "logState",
+      "metricsState",
+      "news",
+      "options",
+      "versionStatus"
+    ],
+    "metric": "factorio-complete",
+    "inputs": [
+      "gaming.factorio.feeds"
+    ]
+  },
+  "gaming.minecraft": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "builds",
+      "events",
+      "imageStatus",
+      "images",
+      "logState",
+      "metricsState",
+      "minecraft",
+      "roster",
+      "update",
+      "versionStatus"
+    ],
+    "metric": "minecraft-complete",
+    "inputs": [
+      "gaming.minecraft.feeds",
+      "gaming.minecraft.profiles"
+    ]
+  },
+  "gaming.league": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "games",
+      "live",
+      "storage"
+    ],
+    "metric": null,
+    "inputs": []
+  },
+  "gaming.aoe": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "games",
+      "live",
+      "storage"
+    ],
+    "metric": null,
+    "inputs": []
+  },
+  "health.record": {
+    "pages": [
+      "getbased"
+    ],
+    "off": false,
+    "keys": [
+      "agents",
+      "build",
+      "relay",
+      "relayUrl",
+      "url"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "health.record.rag",
+      "health.record.feeds"
+    ]
+  },
+  "health.pantry": {
+    "pages": [
+      "grocy"
+    ],
+    "off": false,
+    "keys": [
+      "chores",
+      "due",
+      "expired",
+      "gap",
+      "inStock",
+      "mcp",
+      "missing",
+      "overdue",
+      "releaseDate",
+      "tasks",
+      "version"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "health.pantry.grocy",
+      "health.pantry.feeds"
+    ]
+  },
+  "home.house": {
+    "pages": null,
+    "off": true,
+    "keys": [],
+    "metric": "inputs",
+    "inputs": [
+      "home.house.assistant"
+    ]
+  },
+  "home.photos": {
+    "pages": [
+      "immich"
+    ],
+    "off": false,
+    "keys": [
+      "disk",
+      "gap",
+      "metricsState",
+      "photos",
+      "usageBytes",
+      "usagePhotos",
+      "usageVideos",
+      "users",
+      "version",
+      "videos"
+    ],
+    "metric": "photos",
+    "inputs": [
+      "home.photos.immich"
+    ]
+  },
+  "home.files": {
+    "pages": [
+      "nextcloud"
+    ],
+    "off": false,
+    "keys": [
+      "active",
+      "cache",
+      "db",
+      "freeBytes",
+      "gap",
+      "numFiles",
+      "php",
+      "shares",
+      "storages",
+      "users",
+      "version"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "home.files.nextcloud"
+    ]
+  },
+  "home.signin": {
+    "pages": [
+      "pocket-id"
+    ],
+    "off": false,
+    "keys": [
+      "clients",
+      "daily",
+      "devices",
+      "gap",
+      "groups",
+      "nix",
+      "signups",
+      "truncated",
+      "url",
+      "users",
+      "version",
+      "window"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "home.signin.idp",
+      "home.signin.feeds"
+    ]
+  },
+  "home.tools": {
+    "pages": [
+      "stirling-pdf"
+    ],
+    "off": false,
+    "keys": [
+      "gap",
+      "status",
+      "version"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "home.tools.stirling"
+    ]
+  },
+  "media.jellyfin": {
+    "pages": [
+      "tv"
+    ],
+    "off": false,
+    "keys": [
+      "counts",
+      "gap",
+      "library",
+      "metricsState",
+      "pendingRestart",
+      "people",
+      "playing",
+      "serverName",
+      "version"
+    ],
+    "metric": "jellyfin",
+    "inputs": [
+      "media.jellyfin.server"
+    ]
+  },
+  "media.indexer": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "counts",
+      "gap",
+      "health",
+      "indexers",
+      "version"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "media.indexer.prowlarr",
+      "media.indexer.feeds"
+    ]
+  },
+  "media.cleanup": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "cleanuparr",
+      "days",
+      "janitorr",
+      "logState"
+    ],
+    "metric": "media-cleanup",
+    "inputs": [
+      "media.cleanup.feeds"
+    ]
+  },
+  "monitoring.alerts": {
+    "pages": [
+      "monitoring"
+    ],
+    "off": false,
+    "keys": [
+      "active",
+      "byFolder",
+      "delivery",
+      "firing",
+      "gap",
+      "grafana",
+      "logState",
+      "mail",
+      "mcp",
+      "pending",
+      "rules"
+    ],
+    "metric": "alert-mail",
+    "inputs": [
+      "monitoring.alerts.mcp",
+      "monitoring.alerts.grafana"
+    ]
+  },
+  "monitoring.probes": {
+    "pages": [
+      "gatus"
+    ],
+    "off": false,
+    "keys": [
+      "cert",
+      "down",
+      "failing",
+      "gap",
+      "metricsState",
+      "running",
+      "slowest",
+      "up",
+      "uptime24h",
+      "worst"
+    ],
+    "metric": "monitor-probes",
+    "inputs": [
+      "monitoring.probes.version"
+    ]
+  },
+  "monitoring.metrics": {
+    "pages": [
+      "monitoring"
+    ],
+    "off": false,
+    "keys": [
+      "down",
+      "gap",
+      "metricsState",
+      "retention",
+      "samplesPerSec",
+      "series",
+      "seriesTrend",
+      "slowestScrapes",
+      "storageBytes",
+      "targetsDown",
+      "targetsState",
+      "targetsUp",
+      "version"
+    ],
+    "metric": "monitor-metrics-targets",
+    "inputs": [
+      "monitoring.metrics.version"
+    ]
+  },
+  "monitoring.logs": {
+    "pages": [
+      "logging"
+    ],
+    "off": false,
+    "keys": [
+      "alloy",
+      "byLevel",
+      "byStack",
+      "errorHistory",
+      "ingestRate",
+      "lines1h",
+      "logState",
+      "loki",
+      "metricsState",
+      "noisiest",
+      "ship",
+      "unregistered",
+      "volumeHistory"
+    ],
+    "metric": "monitor-complete",
+    "inputs": [
+      "monitoring.logs.alloy",
+      "monitoring.logs.build.loki"
+    ]
+  },
+  "monitoring.jobs": {
+    "pages": [
+      "healthchecks"
+    ],
+    "off": false,
+    "keys": [
+      "checks",
+      "emailOnly",
+      "gap",
+      "jobs",
+      "orphaned",
+      "running",
+      "summary",
+      "unwatchedTimers"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "monitoring.jobs.version",
+      "monitoring.jobs.checks"
+    ]
+  },
+  "network.general": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "currentState",
+      "dns",
+      "historyState",
+      "hops",
+      "line",
+      "proxy",
+      "router",
+      "services",
+      "wire"
+    ],
+    "metric": "general",
+    "inputs": [
+      "network.general.routers",
+      "network.general.domains",
+      "network.general.clients",
+      "network.general.router",
+      "network.general.wan"
+    ]
+  },
+  "network.wireguard": {
+    "pages": [
+      "wg-easy"
+    ],
+    "off": false,
+    "keys": [
+      "ddns",
+      "metricsState",
+      "tunnel",
+      "wireguard"
+    ],
+    "metric": "inbound-complete",
+    "inputs": [
+      "network.wireguard.resolved",
+      "network.wireguard.tunnel",
+      "network.wireguard.ingress",
+      "network.wireguard.feeds"
+    ]
+  },
+  "network.proxy": {
+    "pages": [
+      "traefik"
+    ],
+    "off": false,
+    "keys": [
+      "certs",
+      "codename",
+      "config",
+      "counts",
+      "dashboardUrl",
+      "gap",
+      "routes",
+      "tls",
+      "traffic",
+      "upSeconds",
+      "version",
+      "windowDays"
+    ],
+    "metric": "both",
+    "inputs": [
+      "network.proxy.routes",
+      "network.proxy.traefik"
+    ]
+  },
+  "network.dns": {
+    "pages": [
+      "pihole"
+    ],
+    "off": false,
+    "keys": [
+      "admin",
+      "lan",
+      "resolver",
+      "zone"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "network.dns.registration",
+      "network.dns.upstreams",
+      "network.dns.summary",
+      "network.dns.ftl",
+      "network.dns.cache",
+      "network.dns.types",
+      "network.dns.history",
+      "network.dns.store",
+      "network.dns.blocking",
+      "network.dns.served",
+      "network.dns.records",
+      "network.dns.zone",
+      "network.dns.dnssec",
+      "network.dns.feeds"
+    ]
+  },
+  "network.dhcp": {
+    "pages": [
+      "pihole"
+    ],
+    "off": false,
+    "keys": [
+      "admin",
+      "devices",
+      "dhcp",
+      "version"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "network.dhcp.counters",
+      "network.dhcp.devices"
+    ]
+  },
+  "network.outbound": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "exporter",
+      "gluetun",
+      "metricsState",
+      "note",
+      "tunnels"
+    ],
+    "metric": "outbound",
+    "inputs": [
+      "network.outbound.exits",
+      "network.outbound.feeds",
+      "network.outbound.gluetun.loki"
+    ]
+  },
+  "network.intercept": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "ca",
+      "caExpires",
+      "day",
+      "firstDay",
+      "gap",
+      "hosts",
+      "hourly",
+      "metricsState",
+      "reachable",
+      "recent",
+      "rules",
+      "startedAt",
+      "tenants",
+      "version"
+    ],
+    "metric": "intercept",
+    "inputs": [
+      "network.intercept.state",
+      "network.intercept.feeds"
+    ]
+  },
+  "system.host": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "containers",
+      "controller",
+      "cores",
+      "cpuPct",
+      "cpuSpark",
+      "failedUnits",
+      "failedUnitsList",
+      "generations",
+      "kernel",
+      "load",
+      "metricsState",
+      "pressure",
+      "temps",
+      "uptimeSeconds"
+    ],
+    "metric": "host",
+    "inputs": []
+  },
+  "system.memory": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "arc",
+      "available",
+      "cached",
+      "capped",
+      "dirty",
+      "metricsState",
+      "modules",
+      "oomKilled",
+      "oomKills",
+      "topMemory",
+      "total",
+      "uncapped",
+      "used",
+      "zram"
+    ],
+    "metric": "memory",
+    "inputs": []
+  },
+  "system.disks": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "disks",
+      "io",
+      "metricsState",
+      "smartdActive"
+    ],
+    "metric": "disks",
+    "inputs": []
+  },
+  "system.pools": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "datasets",
+      "pools",
+      "snapshotBytes",
+      "snapshots"
+    ],
+    "metric": null,
+    "inputs": []
+  },
+  "system.build": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "cpu",
+      "fans",
+      "gpu",
+      "hardware",
+      "metricsState",
+      "temps",
+      "volts"
+    ],
+    "metric": "build",
+    "inputs": []
+  },
+  "system.board": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "bios",
+      "form",
+      "model",
+      "releases",
+      "revision",
+      "vendor"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "system.board.feeds"
+    ]
+  },
+  "system.updates": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "behind",
+      "checkedAt",
+      "engine",
+      "groups",
+      "manual",
+      "nixos",
+      "probeMissing",
+      "queue",
+      "rows",
+      "status"
+    ],
+    "metric": null,
+    "inputs": []
+  },
+  "system.backups": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "coverage",
+      "pairs",
+      "totalReplicatedBytes",
+      "unsnapshotted"
+    ],
+    "metric": null,
+    "inputs": []
+  },
+  "system.claude": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "drops",
+      "events",
+      "facts",
+      "gap",
+      "logState",
+      "reporting",
+      "rosterErrors",
+      "rosterMissing"
+    ],
+    "metric": "remote-events",
+    "inputs": [
+      "system.claude.feeds"
+    ]
+  },
+  "system.shotter": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "shotter",
+      "shotterGap"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "system.shotter.feeds"
+    ]
+  },
+  "system.t3code": {
+    "pages": null,
+    "off": false,
+    "keys": [
+      "gap",
+      "hidden",
+      "installed",
+      "reading",
+      "restartConfirm",
+      "url",
+      "versionStatus"
+    ],
+    "metric": "inputs",
+    "inputs": [
+      "system.t3code.feeds"
+    ]
+  }
+}

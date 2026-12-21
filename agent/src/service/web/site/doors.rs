@@ -350,7 +350,7 @@ fn packages_skeleton(url: &str) -> String {
 /// `ctx.hosts.base(app)` (host/hosts.ts): `https://<its hostname>`, or the
 /// bare name when the publishing export names no such web app or does not
 /// decode as `publishingFacts` decodes it (then it is the app's `EMPTY`).
-async fn base(export: Option<&Path>, app: &str) -> String {
+pub(in crate::service::web) async fn base(export: Option<&Path>, app: &str) -> String {
     let hostname = match export {
         Some(dir) => {
             super::super::feeds::snapshot(&dir.join("publishing.json"), Some(&[1.0]), |v| {
@@ -380,7 +380,7 @@ pub(super) async fn web_app_hostname(export: Option<&Path>, app: &str) -> Option
 
 /// `publishingFacts`'s `shape` (host/contract/domains/publishing.ts), whole:
 /// a member that does not decode refuses the file. The hostnames by web app.
-fn web_app_hostnames(v: &Value) -> Option<Vec<(String, String)>> {
+pub(in crate::service::web) fn web_app_hostnames(v: &Value) -> Option<Vec<(String, String)>> {
     let o = v.as_object()?;
     let optional = |k: &str, check: &dyn Fn(&Value) -> bool| o.get(k).is_none_or(check);
     let strings = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));

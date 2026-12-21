@@ -110,6 +110,27 @@ let
   rustOnlyOps = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-browser.json
   );
+  # The module boards' tabs the controller answers (`tab.read`, wave 6.10):
+  # each moves on its own row, `tab.read.<module>.<tab>`
+  # (agent/controller-core/catalog/rust-tabs.json).
+  rustTabs = builtins.fromJSON (
+    builtins.readFile ../../../agent/controller-core/catalog/rust-tabs.json
+  );
+  # `<module>.<tab>` -> the host module whose page reads it with its own code
+  # (`<module>.<tab>.data.ts` under fleet.daedalus.modulePages): the
+  # controller cannot run that code, so the tab stays the app's.
+  hostData = lib.listToAttrs (
+    lib.concatLists (
+      lib.mapAttrsToList (
+        id: dir:
+        map (file: lib.nameValuePair (lib.removeSuffix ".data.ts" file) id) (
+          builtins.filter (file: lib.hasSuffix ".data.ts" file) (builtins.attrNames (builtins.readDir dir))
+        )
+      ) config.fleet.daedalus.modulePages
+    )
+  );
+  tabOf = id: lib.removePrefix "tab.read." id;
+  isTab = id: lib.hasPrefix "tab.read." id;
   isInput = id: inputs ? ${id} || id == "actions.runners.host";
   # An MCP tool, by its row `mcp.<tool>` (waves 6.9.2–6.9.3): [path, tool,
   # operation, mode] from agent/controller-core/catalog/mcp.json.
@@ -152,6 +173,17 @@ let
         "has no Rust tool handler (agent/controller-core/catalog/rust-mcp-tools.json)"
       else
         null
+    else if isTab id then
+      if value == "node" then
+        null
+      else if !(builtins.elem (tabOf id) rustTabs) then
+        "has no Rust board (agent/controller-core/catalog/rust-tabs.json)"
+      else if hostData ? ${tabOf id} then
+        "this box's own module ${hostData.${tabOf id}} reads it with its own code (page/${tabOf id}.data.ts), which the controller cannot run"
+      else
+        null
+    else if id == "tab.read" && value != "node" then
+      "tab.read moves per tab: name the row tab.read.<module>.<tab>"
     else if browser ? ${id} then
       if builtins.elem id rustOnlyOps && value != "rust" then
         "the app no longer serves this operation: rust is its only owner"
@@ -221,6 +253,18 @@ let
     "t3code.t3_restart_confirm" = [
       "DAEDALUS_T3CODE_STATUS_FILE"
       "T3CODE_STATUS_FILE"
+    ];
+    "tab.read.system.t3code" = [
+      "DAEDALUS_T3CODE_STATUS_FILE"
+      "T3CODE_STATUS_FILE"
+    ];
+    "tab.read.communications.proton" = [
+      "DAEDALUS_PROTON_BRIDGE_STATUS_FILE"
+      "PROTON_BRIDGE_STATUS_FILE"
+    ];
+    "tab.read.communications.matrix" = [
+      "DAEDALUS_MATRIX_STATUS_FILE"
+      "MATRIX_STATUS_FILE"
     ];
   };
   fileEnv = lib.concatMap (

@@ -430,6 +430,8 @@ const HANDLERS: &[(&str, Handler)] = &[
         "profile.upload_profile_picture",
         super::site::upload_profile_picture_entry,
     ),
+    // The module boards, per tab (stream T, 2026-12-21).
+    ("tab.read", super::boards::tab_read_entry),
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
