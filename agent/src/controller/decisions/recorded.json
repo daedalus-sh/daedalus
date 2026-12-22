@@ -1298,47 +1298,6 @@
    "op": "nodes.grant_santree",
    "text": "{\"id\":\"0123456789abcdef\"}",
    "ok": false
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{\"id\":\"0123456789abcdef\"}",
-   "ok": true,
-   "value": {
-    "id": "0123456789abcdef"
-   }
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{\"id\":\"0123456789abcdef\",\"extra\":1}",
-   "ok": true,
-   "value": {
-    "id": "0123456789abcdef"
-   }
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{\"id\":\"0123456789ABCDEF\"}",
-   "ok": false
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{\"id\":\"0123456789abcdef0\"}",
-   "ok": false
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{\"id\":\"0123456789abcdef\\n\"}",
-   "ok": false
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "{}",
-   "ok": false
-  },
-  {
-   "op": "nodes.approve_node",
-   "text": "null",
-   "ok": false
   }
  ]
 }

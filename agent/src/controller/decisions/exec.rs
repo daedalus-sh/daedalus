@@ -15,7 +15,7 @@
 //! retry with the same key is refused while it waits.
 use super::{Plan, Reply, Step};
 use crate::controller::{machines, providers};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, ensure, Result};
 use daedalus_store::{
     ownership::{
         machines::{Doubt, Image, Settled, FAMILY},
@@ -31,10 +31,6 @@ use std::{
 
 /// What the executor does outside the store.
 pub trait Effects {
-    /// The key the controller holds pending under `id` (`nodes.get`), as
-    /// the columns of a new row: `public_key`, `hostname`, `os`, `arch`,
-    /// `agent_version`, `mac`, `lan_ip`.
-    fn pending(&mut self, id: &str) -> Result<Option<Image>>;
     /// The desired set from the registry, sent and answered now.
     fn sync_desired(&mut self) -> Result<()>;
     /// A decision's tail: the DHCP lines, then a desired sync and a gateway
@@ -81,59 +77,18 @@ fn text(image: &Image, k: &str) -> Option<String> {
 /// A registry write's new image on `current`: None when it changes no row
 /// (the row is gone, or the condition the SQL holds fails). The outer
 /// Option of the image is the deletion.
-fn image_of(
-    step: &Step,
-    current: Option<&Image>,
-    all: &[Image],
-    t: &Turn<'_>,
-    effects: &mut dyn Effects,
-) -> Result<Option<Option<Image>>> {
+fn image_of(step: &Step, current: Option<&Image>, t: &Turn<'_>) -> Result<Option<Option<Image>>> {
     let stamp = |i: &mut Image| {
         i.insert("policy_changed_by".into(), json!(t.by));
         i.insert("policy_changed_at".into(), json!(t.now));
     };
     Ok(match step {
-        Step::SetApproved { .. } => current.cloned().map(|mut i| {
-            i.insert("state".into(), json!("approved"));
-            i.insert("approved_at".into(), json!(t.now));
-            i.insert("approved_by".into(), json!(t.by));
-            i.insert("revoked_at".into(), Value::Null);
-            Some(i)
-        }),
         Step::SetRevoked { .. } => current.cloned().map(|mut i| {
             i.insert("state".into(), json!("revoked"));
             i.insert("revoked_at".into(), json!(t.now));
             Some(i)
         }),
         Step::DeleteNode { .. } => current.map(|_| None),
-        Step::Enroll { id } => {
-            if current.is_some() {
-                return Ok(None);
-            }
-            let Some(mut i) = effects.pending(id)? else {
-                return Ok(None);
-            };
-            let key = text(&i, "public_key").context("a pending key without its key")?;
-            // `onConflictDoNothing`: the key is unique too.
-            if all
-                .iter()
-                .any(|r| text(r, "public_key").as_deref() == Some(&key))
-            {
-                return Ok(None);
-            }
-            i.insert("id".into(), json!(id));
-            i.insert("state".into(), json!("approved"));
-            for k in ["first_seen_at", "last_seen_at", "approved_at"] {
-                i.insert(k.into(), json!(t.now));
-            }
-            i.insert("approved_by".into(), json!(t.by));
-            i.insert("revoked_at".into(), Value::Null);
-            i.insert("policy".into(), json!({}));
-            for k in ["policy_changed_by", "policy_changed_at", "device"] {
-                i.insert(k.into(), Value::Null);
-            }
-            Some(Some(i))
-        }
         Step::WritePolicy { set, unset, .. } => current.cloned().map(|mut i| {
             // `(policy - unset…) || set`: a shallow merge.
             let mut p = i
@@ -172,10 +127,8 @@ fn image_of(
 
 fn target(step: &Step) -> Option<&str> {
     match step {
-        Step::SetApproved { id }
-        | Step::SetRevoked { id }
+        Step::SetRevoked { id }
         | Step::DeleteNode { id }
-        | Step::Enroll { id }
         | Step::WritePolicy { id, .. }
         | Step::SantreeOn { id, .. } => Some(id),
         _ => None,
@@ -293,7 +246,6 @@ pub fn run(
     }
     Ok(match (&work, reply) {
         (_, Some(Reply::Is(v))) => v.clone(),
-        (_, Some(Reply::OkOf(i))) => json!({"ok": changed[*i]}),
         (_, Some(Reply::AnswerOf(i))) => answers[*i].clone(),
         (Work::Machine(req), None) => machines::answer(req, answers[0].clone()),
         (Work::Provider { effect, .. }, None) => match answers.last() {
@@ -313,16 +265,14 @@ fn one_step(
     effects: &mut dyn Effects,
 ) -> Result<(bool, Value)> {
     Ok(match step {
-        Step::SetApproved { .. }
-        | Step::SetRevoked { .. }
+        Step::SetRevoked { .. }
         | Step::DeleteNode { .. }
-        | Step::Enroll { .. }
         | Step::WritePolicy { .. }
         | Step::SantreeOn { .. } => {
             let id = target(step).expect("a write names its machine");
             let all = store.machines()?;
             let current = all.iter().find(|r| text(r, "id").as_deref() == Some(id));
-            match image_of(step, current, &all, t, effects)? {
+            match image_of(step, current, t)? {
                 Some(image) => {
                     crate::controller::link::write_machines(
                         store,

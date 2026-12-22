@@ -1014,3 +1014,83 @@ fn the_app_s_sign_in_doors_are_retired() {
     assert!(retired("/api/authx").is_none());
     assert!(retired("/api/auth").is_some());
 }
+
+/// Letting a machine in asks an owner's password again; a wrong one is a
+/// failed sign-in for that name, and nothing is asked of the registry.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn approving_a_machine_asks_the_owner_s_password() {
+    const PATH: &str = "/access/api/machine/approve";
+    let f = fixture("machine", HOST, ORIGIN);
+    let web = &f.web;
+    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
+    let setup = json!({"code": code, "username": "ana", "password": PW});
+    let res = send(
+        web.clone(),
+        post(HOST, ORIGIN, "/access/api/setup", None, setup),
+    )
+    .await;
+    let owner = cookie_of(&res).0;
+    let add = json!({"username": "ben", "password": PW, "role": "member"});
+    let added = outcome(web, Some(&owner), "/access/api/people/add", add).await;
+    assert_eq!(added.0, 200);
+    let sign = json!({"username": "ben", "password": PW});
+    let res = send(
+        web.clone(),
+        post(HOST, ORIGIN, "/access/api/sign-in", None, sign),
+    )
+    .await;
+    let member = cookie_of(&res).0;
+
+    let key = [7; 32];
+    let id = daedalus_core::identity::node_id_of(&key);
+    let ask =
+        |password: &str| json!({"id": id, "publicKey": hex::encode(key), "password": password});
+    let refusal = |status: u16, word: &str| (status, json!(word));
+    assert_eq!(
+        outcome(web, None, PATH, ask(PW)).await,
+        refusal(401, "signed-out")
+    );
+    assert_eq!(
+        outcome(web, Some(&member), PATH, ask(PW)).await,
+        refusal(403, "forbidden")
+    );
+    let foreign = post(
+        HOST,
+        "https://elsewhere.invalid",
+        PATH,
+        Some(&owner),
+        ask(PW),
+    );
+    assert_eq!(send(web.clone(), foreign).await.status(), 403);
+    // An id that is not its key's, and a key cut short.
+    for (id, key) in [(id.as_str(), [8; 32].as_slice()), (&id, &key[..31])] {
+        let b = json!({"id": id, "publicKey": hex::encode(key), "password": PW});
+        assert_eq!(
+            outcome(web, Some(&owner), PATH, b).await,
+            refusal(400, "machine")
+        );
+    }
+    // The right password gets as far as the registry, which this test has
+    // not got; that clears no other answer below.
+    assert_eq!(
+        outcome(web, Some(&owner), PATH, ask(PW)).await,
+        refusal(503, "unavailable")
+    );
+    for _ in 0..FREE_FAILURES {
+        assert_eq!(
+            outcome(web, Some(&owner), PATH, ask("not the password")).await,
+            refusal(403, "password")
+        );
+    }
+    // Now even the right one waits, here and at the sign-in.
+    assert_eq!(
+        outcome(web, Some(&owner), PATH, ask(PW)).await,
+        refusal(429, "waiting")
+    );
+    let sign = json!({"username": "ana", "password": PW});
+    assert_eq!(
+        outcome(web, None, "/access/api/sign-in", sign).await,
+        refusal(429, "waiting")
+    );
+}

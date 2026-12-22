@@ -302,7 +302,6 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("aoe.match", super::frames::aoe_match_entry),
     // The machine decisions, once Rust owns the machines (6.3.4): writes,
     // so `rust` only, and refused while the family is Node's.
-    ("nodes.approve_node", super::machine_writes::approve_entry),
     ("nodes.revoke_node", super::machine_writes::revoke_entry),
     ("nodes.forget_node", super::machine_writes::forget_entry),
     ("machine.policy", super::machine_writes::policy_entry),

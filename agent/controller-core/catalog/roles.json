@@ -77,7 +77,6 @@
   ["network.effective", "owner"],
   ["network.save_network_edit", "owner"],
   ["nodes.add_phone", "owner"],
-  ["nodes.approve_node", "owner"],
   ["nodes.box_providers", "owner"],
   ["nodes.forget_node", "owner"],
   ["nodes.gateway_sync", "owner"],

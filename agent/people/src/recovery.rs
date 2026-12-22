@@ -132,7 +132,9 @@ pub struct Restored {
 pub use daedalus_store::people::recovery::Status as RecoveryStatus;
 
 impl People {
-    pub(super) fn verify_own_password(&self, actor: &Principal, password: &str) -> Result<bool> {
+    /// Whether `password` is this person's own, asked again before a
+    /// decision that a session alone may not take.
+    pub fn verify_own_password(&self, actor: &Principal, password: &str) -> Result<bool> {
         if password.len() > PASSWORD_MAX {
             return Ok(false);
         }

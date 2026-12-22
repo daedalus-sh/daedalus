@@ -11,7 +11,7 @@ fn recorded() -> Value {
 /// A decoded input in the shape Node's were recorded in.
 fn shape(op: &str, input: &Value, d: &Decoded) -> Value {
     match d {
-        Decoded::Approve { id } | Decoded::Revoke { id } | Decoded::Forget { id } => {
+        Decoded::Revoke { id } | Decoded::Forget { id } => {
             json!({ "id": id })
         }
         Decoded::Policy { id, set, unset } => {
@@ -116,39 +116,6 @@ fn row() -> Row {
     }
 }
 const ID: &str = "0123456789abcdef";
-
-#[test]
-fn approving_enrolls_a_machine_with_no_row() {
-    let id = || ID.to_owned();
-    let new = plan(Decoded::Approve { id: id() }, &View::default()).unwrap();
-    assert_eq!(
-        new.steps,
-        vec![
-            Step::SetApproved { id: id() },
-            Step::AfterDecision,
-            Step::Enroll { id: id() },
-            Step::AfterDecision
-        ]
-    );
-    assert_eq!(new.reply, Reply::OkOf(2));
-    let known = View {
-        row: Some(row()),
-        ..View::default()
-    };
-    let again = plan(Decoded::Approve { id: id() }, &known).unwrap();
-    assert_eq!(
-        again.steps,
-        vec![Step::SetApproved { id: id() }, Step::AfterDecision]
-    );
-    let phone = View {
-        row: Some(Row {
-            light: true,
-            ..row()
-        }),
-        ..View::default()
-    };
-    assert!(plan(Decoded::Approve { id: id() }, &phone).is_err());
-}
 
 #[test]
 fn a_revoke_tells_the_machine_before_its_tunnel_goes() {
@@ -371,8 +338,6 @@ fn step_json(s: &Step) -> Value {
     };
     match s {
         Step::DropToken { id } => json!({"step": "DropToken", "id": id}),
-        Step::SetApproved { id } => json!({"step": "SetApproved", "id": id}),
-        Step::Enroll { id } => json!({"step": "Enroll", "id": id}),
         Step::SetRevoked { id } => json!({"step": "SetRevoked", "id": id}),
         Step::SyncNow => json!({"step": "SyncNow"}),
         Step::ReleaseTunnel { id } => json!({"step": "ReleaseTunnel", "id": id}),
@@ -549,26 +514,11 @@ fn view_of(v: &Value) -> View {
     }
 }
 
-/// Whether a write changes a row on this view, as the recorder's tables
-/// answer: a row is there to change, a new key has none yet, santree only on
-/// the approved row with this key.
-fn changes(step: &Step, view: &View) -> bool {
-    match step {
-        Step::Enroll { .. } => view.row.is_none(),
-        Step::SantreeOn { public_key, .. } => view
-            .row
-            .as_ref()
-            .is_some_and(|r| r.approved && &r.public_key == public_key),
-        _ => view.row.is_some(),
-    }
-}
-
 /// A plan's reply once its steps ran against the recorder's effects: the
 /// root helper and the gateway sync answer what the recorder makes them.
-fn reply_of(p: &Plan, view: &View) -> Value {
+fn reply_of(p: &Plan) -> Value {
     match &p.reply {
         Reply::Is(v) => v.clone(),
-        Reply::OkOf(i) => json!({"ok": changes(&p.steps[*i], view)}),
         Reply::AnswerOf(i) => match p.steps[*i] {
             Step::RestartSessionHost => json!({"ok": true, "restarted": "turn"}),
             Step::GatewaySync => json!({"summary": "turn"}),
@@ -602,7 +552,7 @@ fn write_turns_on_the_snapshot() {
                     Err(_) => (json!([]), json!({"refused": true})),
                     Ok(p) => (
                         Value::Array(p.steps.iter().map(step_json).collect()),
-                        json!({"value": reply_of(&p, &view)}),
+                        json!({"value": reply_of(&p)}),
                     ),
                 }
             }
