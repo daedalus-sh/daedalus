@@ -10,9 +10,12 @@ m:
   folder,
   # setting ID -> chosen value
   setting,
+  # path -> its URL on the app's own hostname
+  url,
 }:
 let
   web = m.services.web;
+  box = web.signIn == "box";
   when = lib.optionalAttrs;
   # A native resource (a generated file, a socket) comes from the app's own
   # module, which `native` below asks the machine for.
@@ -41,16 +44,30 @@ in
     health = web.healthPath;
   }
   // when (web.isolated or false) { isolated = true; }
+  // when (web ? subnet) { inherit (web) subnet; }
   // when (m ? scrape) { metrics = m.scrape; };
+  route = {
+    address = "web";
+  }
+  // when (web.allowPublic or false) { mayBePublic = true; };
+}
+// when box {
   signIn = {
     address = "web";
     inherit (web) description;
     groups = setting web.groups;
   }
   // when (web ? unauthenticatedGet) { openGet = web.unauthenticatedGet; };
-  route = {
-    address = "web";
-  }
-  // when (web.allowPublic or false) { mayBePublic = true; };
+}
+// when (m.clients != { }) {
+  clients = lib.mapAttrs (
+    _: c:
+    {
+      inherit (c) name description;
+      callbacks = map url c.callbacks;
+    }
+    // when (c ? launch) { launch = url c.launch; }
+    // when (c ? logout) { logout = map url c.logout; }
+  ) m.clients;
 }
 // when (m ? native) { native = m.native.requires; }

@@ -33,7 +33,11 @@ pub struct App {
     pub folders: BTreeMap<String, Folder>,
     pub runs: BTreeMap<String, Run>,
     pub addresses: BTreeMap<String, Address>,
-    pub sign_in: SignIn,
+    /// The box's gate in front of it. Absent: the app signs people in.
+    pub sign_in: Option<SignIn>,
+    /// Its own clients at the box's sign-in, by client ID.
+    #[serde(default)]
+    pub clients: BTreeMap<String, Client>,
     pub route: Route,
     /// Effects from a module written for one kind of machine, with why.
     #[serde(default)]
@@ -88,6 +92,8 @@ pub struct Address {
     /// Only the proxy may reach it.
     #[serde(default)]
     pub isolated: bool,
+    /// The private network asked for, when the machine has none for it yet.
+    pub subnet: Option<String>,
     pub metrics: Option<Metrics>,
 }
 
@@ -109,6 +115,18 @@ pub struct SignIn {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Client {
+    pub name: String,
+    pub description: String,
+    /// Where its tile opens.
+    pub launch: Option<String>,
+    pub callbacks: Vec<String>,
+    #[serde(default)]
+    pub logout: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Route {
     pub address: String,
@@ -125,6 +143,7 @@ pub enum Need<'a> {
     Isolated,
     Metrics,
     OpenGet,
+    Clients,
     MayBePublic,
     Native(&'a str),
 }
@@ -168,7 +187,9 @@ impl Plan {
                         a.run
                     )
                 });
-            let dangling = address("signIn", &app.sign_in.address)
+            let gate = app.sign_in.as_ref();
+            let dangling = gate
+                .and_then(|s| address("signIn", &s.address))
                 .into_iter()
                 .chain(address("route", &app.route.address))
                 .chain(mounts)
@@ -218,10 +239,11 @@ impl Plan {
                 );
             }
             need(
-                app.sign_in.open_get.is_some(),
+                app.sign_in.as_ref().is_some_and(|s| s.open_get.is_some()),
                 "signIn.openGet".into(),
                 Need::OpenGet,
             );
+            need(!app.clients.is_empty(), "clients".into(), Need::Clients);
             need(
                 app.route.may_be_public,
                 "route.mayBePublic".into(),
@@ -346,12 +368,21 @@ mod tests {
         let plan = Plan::read(&document()).unwrap();
         let metube = &plan.apps["metube"];
         assert!(metube.folders["downloads"].given);
-        assert_eq!(metube.sign_in.open_get.as_deref(), Some("/history"));
+        let gate = metube.sign_in.as_ref().unwrap();
+        assert_eq!(gate.open_get.as_deref(), Some("/history"));
+        let own = &plan.apps["cleanuparr"];
+        assert!(own.sign_in.is_none());
+        assert_eq!(
+            own.clients["cleanuparr-app"].logout,
+            ["https://cleanuparr.example.org"]
+        );
         assert_eq!(metube.addresses["web"].port, 8081);
         let needs: Vec<String> = plan.needs().into_iter().map(|(path, _)| path).collect();
         assert_eq!(
             needs,
             [
+                "apps.cleanuparr.addresses.web.isolated",
+                "apps.cleanuparr.clients",
                 "apps.grocy.addresses.web.isolated",
                 "apps.grocy.native.identity",
                 "apps.metube.folders.downloads.given",

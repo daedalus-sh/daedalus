@@ -13,6 +13,12 @@ fn id(x: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
+fn subnet(x: &str) -> bool {
+    x.strip_prefix("10.")
+        .and_then(|x| x.strip_suffix(".0/24"))
+        .is_some_and(|x| x.split('.').count() == 2 && x.split('.').all(|p| p.parse::<u8>().is_ok()))
+}
+
 fn accepts(spec: &Value, x: &Value) -> bool {
     match spec["type"].as_str().unwrap_or("") {
         "boolean" => x.is_boolean(),
@@ -148,13 +154,18 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     }
     for (key, r) in m["resources"].as_object().unwrap() {
         ensure!(
-            ["uid", "native", "state", "data"]
+            ["native", "state", "data"]
                 .iter()
                 .filter(|k| r.get(**k).is_some())
                 .count()
-                == 1
-                && r.get("uid").is_none_or(|v| v.as_u64().is_some())
-                && (r["uid"].is_number() || m.get("native").is_some())
+                <= 1
+                && r.get("uid")
+                    .is_none_or(|v| v.as_u64().is_some() && r.get("native").is_none())
+                && (r["uid"].is_number()
+                    || m.get("native").is_some()
+                        && ["native", "state", "data"]
+                            .iter()
+                            .any(|k| r.get(*k).is_some()))
                 && r.get("mode")
                     .is_none_or(|v| matches!(v.as_str(), Some("ro" | "rw")))
                 && r.get("native")
@@ -259,8 +270,20 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             "root.services.{key}.port"
         );
         ensure!(
-            m["settings"][w["groups"].as_str().unwrap()]["type"] == "stringList",
+            if w["signIn"] == "box" {
+                w["description"].is_string()
+                    && m["settings"][w["groups"].as_str().unwrap_or("")]["type"] == "stringList"
+            } else {
+                ["groups", "description", "unauthenticatedGet", "allowPublic"]
+                    .iter()
+                    .all(|k| w.get(*k).is_none())
+            },
             "root.services.{key}.groups"
+        );
+        ensure!(
+            w.get("subnet")
+                .is_none_or(|v| w["isolated"] == true && subnet(v.as_str().unwrap())),
+            "root.services.{key}.subnet"
         );
         ensure!(
             w.get("unauthenticatedGet").is_none_or(|p| p
@@ -271,7 +294,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                     && x.bytes()
                         .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))))
                 && w["reach"] == "home"
-                && w["signIn"] == "box"
+                && matches!(w["signIn"].as_str(), Some("box" | "own"))
                 && accepts(&json!({"type":"path"}), &w["healthPath"]),
             "root.services.{key}"
         );
@@ -297,6 +320,17 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             k.get("days").is_none_or(|d| d.as_i64().unwrap() > 0),
             "{at}.days"
+        );
+    }
+    for (key, c) in m["clients"].as_object().unwrap() {
+        let paths = |k: &str| c[k].as_array().into_iter().flatten().collect::<Vec<_>>();
+        ensure!(
+            m["services"]["web"].is_object()
+                && !paths("callbacks").is_empty()
+                && paths("callbacks").into_iter().all(path)
+                && paths("logout").into_iter().all(path)
+                && c.get("launch").is_none_or(path),
+            "root.clients.{key}"
         );
     }
     // Setup steps (wave 6.6.6), as default.nix checks them.

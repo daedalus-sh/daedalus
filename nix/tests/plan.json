@@ -1,5 +1,57 @@
 {
   "apps": {
+    "cleanuparr": {
+      "addresses": {
+        "web": {
+          "health": "/health",
+          "isolated": true,
+          "port": 11011,
+          "run": "cleanuparr",
+          "subnet": "10.89.11.0/24"
+        }
+      },
+      "clients": {
+        "cleanuparr-app": {
+          "callbacks": [
+            "https://cleanuparr.example.org/api/auth/oidc/callback",
+            "https://cleanuparr.example.org/api/account/oidc/link/callback"
+          ],
+          "description": "Download-queue cleanup & malware blocking",
+          "launch": "https://cleanuparr.example.org",
+          "logout": [
+            "https://cleanuparr.example.org"
+          ],
+          "name": "Cleanuparr"
+        }
+      },
+      "folders": {
+        "config": {
+          "owner": 1000,
+          "path": "/srv/cleanuparr/config"
+        }
+      },
+      "icon": "icon-cleanuparr.png",
+      "name": "Cleanuparr",
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "cleanuparr": {
+          "environment": {
+            "PGID": "1000",
+            "PORT": "11011",
+            "PUID": "1000"
+          },
+          "image": "ghcr.io/cleanuparr/cleanuparr:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "config",
+              "target": "/config"
+            }
+          ]
+        }
+      }
+    },
     "grocy": {
       "addresses": {
         "web": {

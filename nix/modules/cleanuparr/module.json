@@ -12,7 +12,9 @@
       "reason": "Cleanuparr uses TV and films."
     }
   },
-  "components": {"cleanuparr": {"pin": "cleanuparr"}},
+  "components": {
+    "cleanuparr": {"pin": "cleanuparr", "repository": "ghcr.io/cleanuparr/cleanuparr", "project": "Cleanuparr/Cleanuparr"}
+  },
   "runs": {
     "cleanuparr": {
       "component": "cleanuparr",
@@ -20,26 +22,28 @@
       "environment": {"PORT": "11011", "PUID": "1000", "PGID": "1000"}
     }
   },
-  "resources": {"config": {"target": "/config", "state": "tv/cleanuparr"}},
-  "native": {
-    "requires": {"identity": "Isolated bridge and application OIDC callbacks"},
-    "state": ["tv/cleanuparr"],
-    "databases": [],
-    "slots": [],
-    "registrations": ["cleanuparr-app"],
-    "units": [],
-    "timers": [],
-    "routes": {
-      "cleanuparr": {
-        "run": "cleanuparr",
-        "probe": "/health",
-        "auth": "none",
-        "port": 11011,
-        "reach": "home"
-      }
-    },
-    "listeners": {}
+  "resources": {"config": {"uid": 1000, "target": "/config", "state": "tv/cleanuparr"}},
+  "services": {
+    "web": {
+      "run": "cleanuparr",
+      "port": 11011,
+      "healthPath": "/health",
+      "reach": "home",
+      "signIn": "own",
+      "isolated": true,
+      "subnet": "10.89.11.0/24"
+    }
   },
+  "clients": {
+    "cleanuparr-app": {
+      "name": "Cleanuparr",
+      "description": "Download-queue cleanup & malware blocking",
+      "launch": "/",
+      "callbacks": ["/api/auth/oidc/callback", "/api/account/oidc/link/callback"],
+      "logout": ["/"]
+    }
+  },
+  "metricInputs": {"MEDIA_CLEANUP": "media.cleanup.loki"},
   "faces": {"pages": {
     "cleanup": {"category": "media", "order": 70, "probes": ["cleanuparr"]}
   }}

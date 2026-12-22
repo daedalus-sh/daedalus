@@ -15,6 +15,7 @@
       "runs"
       "addresses"
       "signIn"
+      "clients"
       "route"
       "native"
     ];
@@ -44,6 +45,7 @@
       "port"
       "health"
       "isolated"
+      "subnet"
       "metrics"
     ];
     metrics = [
@@ -55,6 +57,13 @@
       "description"
       "groups"
       "openGet"
+    ];
+    client = [
+      "name"
+      "description"
+      "launch"
+      "callbacks"
+      "logout"
     ];
     route = [
       "address"
@@ -73,11 +82,14 @@
       vault,
       # a file of the catalog entry, by the name the plan gives it
       asset,
+      # bridge -> the subnet it has here, else the one asked for
+      subnet,
     }:
     id: app:
     let
       web = app.addresses.${app.route.address};
       isolated = web.isolated or false;
+      gate = app ? signIn;
       logo = asset app.icon;
       limitFlags =
         limits:
@@ -102,24 +114,41 @@
       fleet.statePaths = lib.mapAttrs' (
         _: f: lib.nameValuePair f.path (lib.optionalAttrs (f.owner != 0) { uid = f.owner; })
       ) (lib.filterAttrs (_: f: !(f.given or false)) app.folders);
+      # The subnet the bridge was made with: an existing one keeps its address.
+      fleet.bridgeSubnets = lib.optionalAttrs (web ? subnet) {
+        "iso-${id}" = lib.mkDefault (subnet "iso-${id}" web.subnet);
+      };
       fleet.webApps.${id} = {
         sitePolicy = lib.mkIf (app.route.mayBePublic or false) {
           ownLogin = false;
           boxLogin = true;
           allowPublic = true;
         };
-        authBypassRule = lib.mkIf (app.signIn ? openGet) "Method(`GET`) && Path(`${app.signIn.openGet}`)";
+        authBypassRule = lib.mkIf (
+          app.signIn.openGet or null != null
+        ) "Method(`GET`) && Path(`${app.signIn.openGet}`)";
         serviceName = web.run;
         inherit (web) port;
         healthPath = web.health;
-        auth = "oidc";
-        authGroups = app.signIn.groups;
+        isolated = lib.mkIf isolated true;
+        auth = lib.mkIf gate "oidc";
+        authGroups = lib.mkIf gate app.signIn.groups;
       };
-      fleet.ssoClients.${id} = {
-        displayName = lib.mkIf (!isolated) app.name;
-        inherit (app.signIn) description;
-        logo = lib.mkIf (builtins.pathExists logo) logo;
-      };
+      fleet.ssoClients =
+        lib.optionalAttrs gate {
+          ${id} = {
+            displayName = app.name;
+            inherit (app.signIn) description;
+            logo = lib.mkIf (builtins.pathExists logo) logo;
+          };
+        }
+        // lib.mapAttrs (_: c: {
+          displayName = c.name;
+          inherit (c) description;
+          launchURL = lib.mkIf (c ? launch) c.launch;
+          callbackURLs = c.callbacks;
+          logoutCallbackURLs = c.logout or [ ];
+        }) (app.clients or { });
       # `<app>-<slot>` is the site's sealed file `<app>/<slot>.sops`.
       sops.secrets = lib.genAttrs (lib.concatMap (r: r.secrets or [ ]) (lib.attrValues app.runs)) (
         name: mkDotenvSecret (vault + "/${id}/${lib.removePrefix "${id}-" name}.sops")

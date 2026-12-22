@@ -1,7 +1,8 @@
-# The first portable deployment shape: a singleton HTTP application whose
-# only login is the platform gate. Reject other shapes before publishing.
+# A module that is only its module.json: one container behind the platform's
+# proxy, or none of it. Reject other shapes before publishing.
 # The manifest becomes an entry in the plan (../plan/resolve.nix), and what
-# is built comes from the plan alone (../plan/nixos.nix).
+# runs is built from the plan alone (../plan/nixos.nix). What the control
+# plane reads about the app comes from the manifest directly.
 dir:
 {
   config,
@@ -15,47 +16,43 @@ let
   reader = import ./. { inherit lib; };
   m = reader.load dir;
   inherit (m) id;
-  cfg = config.fleet.modules.${id};
-  web = m.services.web;
-  run = m.runs.${web.run};
-  image = m.components.${run.component};
+  inherit (config) fleet;
+  cfg = fleet.modules.${id};
   managed = lib.filterAttrs (_: r: !(r ? native)) m.resources;
-  groups = m.settings.${web.groups};
   runner = import ../plan/nixos.nix { inherit lib; };
+  # `<root>/<path>` under one of the machine's named data roots.
+  data =
+    path:
+    let
+      parts = lib.splitString "/" path;
+    in
+    lib.concatStringsSep "/" ([ fleet.data.${lib.head parts} ] ++ lib.tail parts);
+  types = {
+    boolean = lib.types.bool;
+    string = lib.types.str;
+    stringList = lib.types.listOf lib.types.str;
+  };
 in
 assert lib.assertMsg (
-  ((web.isolated or false) == (m ? native))
-  && (
-    !(m ? native)
-    || (
-      builtins.attrNames m.native.requires == [ "identity" ] && builtins.pathExists (dir + "/module.nix")
-    )
-  )
-  && !(run ? ports || run ? dependsOn || run ? externalRoots)
+  (!(m ? native) || builtins.attrNames m.native.requires == [ "identity" ])
+  && lib.all (
+    r:
+    !(r ? ports || r ? dependsOn || r ? externalRoots)
+    && m.components.${r.component} ? repository
+    && m.components.${r.component} ? pin
+  ) (lib.attrValues m.runs)
   && !m.multiple
-  && image ? repository
-  && image ? pin
-  && lib.all (r: r ? uid && !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues managed)
-  && m.kind == "app"
+  && lib.all (r: !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues managed)
   && builtins.attrNames m.services == [ "web" ]
   && builtins.attrNames m.runs == [ id ]
-  && builtins.attrNames m.settings == [ web.groups ]
+  && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
   && m.secrets == { }
   && m.parts == [ ]
   # Steps are shown, not run; a vault slot would be a secret this shape has none of.
   && lib.all (s: !(s ? slot)) m.setup
   && m.provides == { }
   && !(m ? agent)
-  &&
-    builtins.attrNames m.needs == [
-      "http"
-      "login"
-    ]
-  && m.needs.http.role == "ingress"
-  && m.needs.login.role == "sign-in"
-  && lib.all (n: n.version == 1 && n.missing == "block") (lib.attrValues m.needs)
-  && lib.sort builtins.lessThan run.mounts == builtins.attrNames m.resources
-) "${id}: unsupported HTTP application shape";
+) "${id}: unsupported application shape";
 {
   options.fleet.modules.${id} =
     lib.genAttrs (lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources)) (
@@ -65,13 +62,16 @@ assert lib.assertMsg (
         description = "Existing operator-owned directory for ${m.name}.";
       }
     )
+    // lib.mapAttrs (
+      _: s:
+      lib.mkOption {
+        type = types.${s.type};
+        inherit (s) default;
+        description = s.label;
+      }
+    ) m.settings
     // {
       enable = lib.mkEnableOption m.name;
-      ${web.groups} = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        inherit (groups) default;
-        description = groups.label;
-      };
     };
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
@@ -85,19 +85,29 @@ assert lib.assertMsg (
             pinnedImage component.pin component.repository;
           folder =
             name:
-            if m.resources.${name} ? option then
-              cfg.${m.resources.${name}.option}
+            let
+              r = m.resources.${name};
+            in
+            if r ? option then
+              cfg.${r.option}
+            else if r ? data then
+              data r.data
             else
-              "${config.fleet.stateRoot}/${id}/${name}";
+              "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
           setting = name: cfg.${name};
+          url = path: "https://${fleet.webApps.${id}.hostname}${lib.optionalString (path != "/") path}";
         };
+        fleet.daedalus.metricInputs = lib.mapAttrs' (
+          name: input: lib.nameValuePair input name
+        ) m.metricInputs;
       }
       (runner.render {
         inherit mkRootlessContainer mkDotenvSecret;
+        inherit (fleet.allocations) subnet;
         secretPath = name: config.sops.secrets.${name}.path;
-        vault = config.fleet.site.moduleVault;
+        vault = fleet.site.moduleVault;
         asset = file: dir + "/${file}";
-      } id config.fleet.plans.${config.networking.hostName}.apps.${id})
+      } id fleet.plans.${config.networking.hostName}.apps.${id})
     ]
   );
 }

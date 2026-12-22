@@ -20,11 +20,13 @@ let
         }:1.0@sha256:${lib.concatStrings (lib.replicate 64 "0")}";
       folder = name: "/srv/${id}/${name}";
       setting = name: m.settings.${name}.default;
+      url = path: "https://${id}.example.org${lib.optionalString (path != "/") path}";
     };
   document = {
     version = 1;
     machine = "box";
     apps = lib.genAttrs [
+      "cleanuparr"
       "grocy"
       "metube"
       "myspeed"
@@ -42,6 +44,7 @@ let
         secretPath = name: "/run/secrets/${name}";
         vault = "/vault";
         asset = _: /no/such/icon;
+        subnet = _: wanted: wanted;
       }
       "metube"
       (

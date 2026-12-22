@@ -38,7 +38,7 @@ let
         // lib.optionalAttrs generic {
           ${id} = {
             inherit (m.services.web) run port;
-            auth = "oidc";
+            auth = if m.services.web.signIn == "box" then "oidc" else "none";
             probe = m.services.web.healthPath;
           };
         };
@@ -105,13 +105,19 @@ let
       && require "state" (
         same actual.state (
           map state (
-            n.state or (map (k: "${id}/${k}") (names (lib.filterAttrs (_: r: !(r ? option)) m.resources)))
+            n.state or (lib.mapAttrsToList (k: r: r.state or "${id}/${k}") (
+              lib.filterAttrs (_: r: !(r ? option)) m.resources
+            ))
           )
         )
       )
       && require "databases" (same actual.databases (n.databases or [ ]))
       && require "secret slots" (same actual.secretSlots (n.slots or [ ]))
-      && require "registrations" (same actual.registrations (n.registrations or [ id ]))
+      && require "registrations" (
+        same actual.registrations (
+          n.registrations or (lib.optional (m.services.web.signIn == "box") id ++ names m.clients)
+        )
+      )
       && require "services" (same (lib.unique (map unit actual.unitContributions)) (n.units or [ ]))
       && require "timers" (
         same (lib.unique (lib.concatMap names (owned id options.systemd.timers))) (n.timers or [ ])

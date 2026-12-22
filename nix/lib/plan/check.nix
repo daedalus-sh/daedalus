@@ -13,6 +13,7 @@ let
       runs = "map:run";
       addresses = "map:address";
       signIn = "signIn";
+      clients = "map:client";
       route = "route";
       native = "native";
     };

@@ -6,6 +6,7 @@ let
   id = v: builtins.isString v && builtins.match "[a-zA-Z0-9][a-zA-Z0-9_-]*" v != null;
   pathOK =
     v: builtins.isString v && lib.hasPrefix "/" v && !(builtins.elem ".." (lib.splitString "/" v));
+  subnetOK = v: builtins.match "10(\\.[0-9]{1,3}){2}\\.0/24" v != null;
   predicates = {
     inherit id;
     literal = builtins.isString;
@@ -124,12 +125,12 @@ let
         && !lib.hasInfix ":" r.target
         &&
           lib.count (k: r ? ${k}) [
-            "uid"
             "state"
             "data"
             "native"
-          ] == 1
-        && (r ? uid || m ? native)
+          ] <= 1
+        && !(r ? uid && r ? native)
+        && (r ? uid || m ? native && (r ? state || r ? data || r ? native))
         && builtins.elem (r.mode or "rw") [
           "ro"
           "rw"
@@ -240,11 +241,34 @@ let
       p: s:
       require "${p}.run" (m.runs ? ${s.run})
       && require "${p}.port" (s.port > 0 && s.port <= 65535)
-      && require "${p}.groups" ((m.settings.${s.groups}.type or null) == "stringList")
+      # `box`: the platform's gate, with who may pass. `own`: the app signs in.
+      && require "${p}.groups" (
+        if s.signIn == "box" then
+          s ? description && (m.settings.${s.groups or ""}.type or null) == "stringList"
+        else
+          !(s ? groups || s ? description || s ? unauthenticatedGet || s ? allowPublic)
+      )
+      && require "${p}.subnet" (!(s ? subnet) || (s.isolated or false) && subnetOK s.subnet)
       && require p (
         !(s ? unauthenticatedGet) || builtins.match "/[A-Za-z0-9_-]+" s.unauthenticatedGet != null
       )
-      && require p (s.reach == "home" && s.signIn == "box" && pathOK s.healthPath)
+      && require p (
+        s.reach == "home"
+        && builtins.elem s.signIn [
+          "box"
+          "own"
+        ]
+        && pathOK s.healthPath
+      )
+    );
+    # The app's own clients at the box's sign-in. Paths on its web service.
+    assert each "clients" (
+      p: c:
+      require p (
+        m.services ? web
+        && c.callbacks != [ ]
+        && lib.all pathOK (c.callbacks ++ (c.logout or [ ]) ++ lib.optional (c ? launch) c.launch)
+      )
     );
     # Setup the operator does by hand, in order (wave 6.6.6): each step says
     # what to do, where (an https link, or a path on one of the module's own
