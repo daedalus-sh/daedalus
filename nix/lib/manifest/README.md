@@ -36,3 +36,18 @@ evaluated host and an evaluation enabling disabled apps. This compares
 ownership in both directions, including helpers, routes, probes, database
 and secret references. Pass PRIVATE_MODULES to the Rust site test to
 validate a separate directory of manifests without copying it into the engine.
+
+## The plan
+
+`resolve.nix` in [lib/plan](../plan) turns a manifest and the site's choices
+into the app's entry in its machine's plan: `fleet.plans.<machine>`, one JSON
+document with a version. It holds images, folders, environment, addresses,
+health, limits, sign-in, route and the names of secrets, never a value.
+
+A runner carries a plan out on its own kind of machine: check, apply,
+observe, undo. NixOS builds a converted app from the document and nothing
+else (`lib/plan/nixos.nix`), and `platform/runner/nixos.sh` is the only thing
+that runs `nixos-rebuild`. A field a runner does not list in `supports` is
+refused with its path before anything starts (`lib/plan/check.nix`; the agent
+reads the same document in `agent/core/src/plan.rs`). A new field is added in
+all three and in `tests/plan.json`.

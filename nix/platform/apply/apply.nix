@@ -22,9 +22,10 @@ let
       pkgs.util-linux # flock
       pkgs.openssh # git push over ssh
     ];
-    # nix, sudo, nixos-rebuild, systemctl and fleet-switch-guard come from
+    # nix, sudo, systemctl and fleet-switch-guard come from
     # the system PATH: the system's own, not a store copy of them.
     text = ''
+      RUNNER=${lib.getExe config.fleet.runner.package}
       CONFIG=${lib.escapeShellArg config.fleet.config.repo}
       ENGINE=${lib.escapeShellArg "${config.fleet.operator.home}/projects/daedalus"}
       HOST=${lib.escapeShellArg config.networking.hostName}

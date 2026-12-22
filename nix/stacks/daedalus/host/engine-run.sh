@@ -63,7 +63,7 @@ engine_build() {
     [[ "$path" =~ ^site/[a-z][a-z0-9.-]*\.json$ ]] || return 1
   done <"$WORK/changes"
   engine_fingerprint "$STAGE" >"$WORK/after" || return 1
-  log_run "$LOGFILE" "$REBUILD_BIN" build --flake "path:$STAGE#$HOSTNAME" || return 1
+  log_run "$LOGFILE" fleet-runner check "path:$STAGE#$HOSTNAME" || return 1
   built_toplevel "$LOGFILE" >"$WORK/toplevel"
   [ -s "$WORK/toplevel" ]
 }
@@ -100,7 +100,7 @@ engine_rebuild() {
   local pin target
   check_base "$FLAKE" || return 1
   pin="git+file://$FLAKE?rev=$(<"$WORK/commit")#$HOSTNAME"
-  log_run "$LOGFILE" "$REBUILD_BIN" build --flake "$pin" || return 1
+  log_run "$LOGFILE" fleet-runner check "$pin" || return 1
   target="$(built_toplevel "$LOGFILE")"
   [ -n "$target" ] && [ -x "$target/bin/switch-to-configuration" ] || return 1
   printf '%s\n' "$target" >"$WORK/toplevel"
@@ -172,7 +172,7 @@ run_effect() {
       sleep "$SWITCH_DELAY"
     fi
     check_base "$FLAKE" || exit 1
-    logged "switch failed" "$REBUILD_BIN" switch --flake "git+file://$FLAKE?rev=$(<"$WORK/commit")#$HOSTNAME"
+    logged "switch failed" fleet-runner apply switch "git+file://$FLAKE?rev=$(<"$WORK/commit")#$HOSTNAME"
     ;;
   probe)
     if [ "$(effect_field attempt)" != 1 ]; then sleep "$PROBE_DELAY"; fi
@@ -188,7 +188,7 @@ run_effect() {
     ;;
   switch-back)
     check_base "$FLAKE" || exit 1
-    if engine_rebuild && log_run "$LOGFILE" "$REBUILD_BIN" switch --flake "git+file://$FLAKE?rev=$(<"$WORK/commit")#$HOSTNAME"; then
+    if engine_rebuild && log_run "$LOGFILE" fleet-runner undo switch "git+file://$FLAKE?rev=$(<"$WORK/commit")#$HOSTNAME"; then
       for _ in {1..120}; do
         if engine_healthy; then ok; return; fi
         sleep "$PROBE_DELAY"

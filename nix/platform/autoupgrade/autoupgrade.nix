@@ -34,6 +34,7 @@ let
       pkgs.openssh
       pkgs.util-linux
       pkgs.coreutils
+      config.fleet.runner.package
       config.fleet.upgradeGuard.package # fleet-switch-guard, after the boot
     ];
     text = ''

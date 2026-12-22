@@ -1,0 +1,405 @@
+//! A machine's plan and what carries it out (Daedalus 1.0 wave 8.5).
+//!
+//! The plan is one document per machine: what to run there, in full, and no
+//! word of how. Nix writes it (nix/lib/plan/resolve.nix, `fleet.plans`) and
+//! this reads it. Secrets are in it by name, never by value.
+//!
+//! A runner carries a plan out on its own kind of machine. NixOS's is the
+//! agent's `controller::nixos_runner`; the container runner of phase 9.1 is
+//! the next one, on a machine that has only the agent.
+//!
+//! An optional field is absent when unused, so its presence asks for
+//! something. What no runner knows fails the parse; what this runner cannot
+//! do is refused in `Runner::check`, before it has started anything.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+pub const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub version: u32,
+    pub machine: String,
+    pub apps: BTreeMap<String, App>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct App {
+    pub name: String,
+    pub icon: String,
+    pub folders: BTreeMap<String, Folder>,
+    pub runs: BTreeMap<String, Run>,
+    pub addresses: BTreeMap<String, Address>,
+    pub sign_in: SignIn,
+    pub route: Route,
+    /// Effects from a module written for one kind of machine, with why.
+    #[serde(default)]
+    pub native: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Folder {
+    pub path: String,
+    /// The ID inside the container; the machine maps it.
+    pub owner: u32,
+    /// The person's own folder: never created or changed.
+    #[serde(default)]
+    pub given: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub image: String,
+    pub environment: BTreeMap<String, String>,
+    pub mounts: Vec<Mount>,
+    /// Names. How a value reaches the machine is the machine's.
+    #[serde(default)]
+    pub secrets: Vec<String>,
+    pub limits: Option<Limits>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mount {
+    pub folder: String,
+    pub target: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Limits {
+    pub memory_mb: Option<u64>,
+    pub cpus: Option<f64>,
+    pub pids: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Address {
+    pub run: String,
+    pub port: u16,
+    /// A GET; any answer under 500 is alive.
+    pub health: String,
+    /// Only the proxy may reach it.
+    #[serde(default)]
+    pub isolated: bool,
+    pub metrics: Option<Metrics>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Metrics {
+    pub path: String,
+    pub interval: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignIn {
+    pub address: String,
+    pub description: String,
+    pub groups: Vec<String>,
+    /// One path anyone may GET.
+    pub open_get: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Route {
+    pub address: String,
+    #[serde(default)]
+    pub may_be_public: bool,
+}
+
+/// What an optional field asks of a runner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Need<'a> {
+    GivenFolder,
+    Secrets,
+    Limits,
+    Isolated,
+    Metrics,
+    OpenGet,
+    MayBePublic,
+    Native(&'a str),
+}
+
+impl Plan {
+    /// The document, or why it is not one this version can read.
+    pub fn read(document: &serde_json::Value) -> Result<Self, String> {
+        // First, so a newer document is called that and not a bad field.
+        if document["version"] != VERSION {
+            return Err(format!(
+                "the plan is version {}, expected {VERSION}",
+                document["version"]
+            ));
+        }
+        let plan =
+            Plan::deserialize(document).map_err(|e| format!("the plan is not valid: {e}"))?;
+        for (id, app) in &plan.apps {
+            let address = |field: &str, name: &str| {
+                (!app.addresses.contains_key(name)).then(|| {
+                    format!("apps.{id}.{field} names the address {name}, which is not there")
+                })
+            };
+            let mounts = app.runs.iter().flat_map(|(run, r)| {
+                r.mounts
+                    .iter()
+                    .filter(|m| !app.folders.contains_key(&m.folder))
+                    .map(move |m| {
+                        format!(
+                            "apps.{id}.runs.{run} mounts the folder {}, which is not there",
+                            m.folder
+                        )
+                    })
+            });
+            let runs = app
+                .addresses
+                .iter()
+                .filter(|(_, a)| !app.runs.contains_key(&a.run))
+                .map(|(name, a)| {
+                    format!(
+                        "apps.{id}.addresses.{name} names the run {}, which is not there",
+                        a.run
+                    )
+                });
+            let dangling = address("signIn", &app.sign_in.address)
+                .into_iter()
+                .chain(address("route", &app.route.address))
+                .chain(mounts)
+                .chain(runs)
+                .next();
+            if let Some(why) = dangling {
+                return Err(format!("the plan is not valid: {why}"));
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Every optional thing the plan asks for, and where.
+    pub fn needs(&self) -> Vec<(String, Need<'_>)> {
+        let mut all = Vec::new();
+        for (id, app) in &self.apps {
+            let mut need = |asked: bool, path: String, need| {
+                if asked {
+                    all.push((format!("apps.{id}.{path}"), need));
+                }
+            };
+            for (name, f) in &app.folders {
+                need(f.given, format!("folders.{name}.given"), Need::GivenFolder);
+            }
+            for (name, r) in &app.runs {
+                need(
+                    !r.secrets.is_empty(),
+                    format!("runs.{name}.secrets"),
+                    Need::Secrets,
+                );
+                need(
+                    r.limits.is_some(),
+                    format!("runs.{name}.limits"),
+                    Need::Limits,
+                );
+            }
+            for (name, a) in &app.addresses {
+                need(
+                    a.isolated,
+                    format!("addresses.{name}.isolated"),
+                    Need::Isolated,
+                );
+                need(
+                    a.metrics.is_some(),
+                    format!("addresses.{name}.metrics"),
+                    Need::Metrics,
+                );
+            }
+            need(
+                app.sign_in.open_get.is_some(),
+                "signIn.openGet".into(),
+                Need::OpenGet,
+            );
+            need(
+                app.route.may_be_public,
+                "route.mayBePublic".into(),
+                Need::MayBePublic,
+            );
+            for effect in app.native.keys() {
+                need(true, format!("native.{effect}"), Need::Native(effect));
+            }
+        }
+        all
+    }
+}
+
+/// A plan that passed `check` and can be applied.
+#[derive(Debug, PartialEq)]
+pub struct Checked {
+    /// Why it can only start at the machine's next boot, when it can.
+    pub at_boot: Option<String>,
+}
+
+/// Where a runner looks for an answer.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Probe {
+    pub name: String,
+    pub host: String,
+    pub path: String,
+}
+
+/// What a runner found not well, by name.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Observed {
+    /// Not running.
+    pub down: Vec<String>,
+    /// Running or not, it does not answer.
+    pub silent: Vec<String>,
+}
+
+/// Carries a plan out on its machine. An `Err` is the reason in words.
+pub trait Runner {
+    fn name(&self) -> &'static str;
+    fn supports(&self, need: Need) -> bool;
+
+    /// Everything that can be done before anything that runs is touched:
+    /// build, pull, validate. Called by `check` alone.
+    fn prepare(&mut self, plan: &Plan) -> Result<Checked, String>;
+
+    /// Refuse the plan whole when it asks for what this runner cannot do;
+    /// else prepare it. Nothing that runs is touched.
+    fn check(&mut self, plan: &Plan) -> Result<Checked, String> {
+        let refused: Vec<String> = plan
+            .needs()
+            .into_iter()
+            .filter(|(_, need)| !self.supports(*need))
+            .map(|(path, _)| path)
+            .collect();
+        if !refused.is_empty() {
+            return Err(format!(
+                "plan for {}: its runner ({}) cannot carry out {}. Nothing was started.",
+                plan.machine,
+                self.name(),
+                refused.join(", ")
+            ));
+        }
+        self.prepare(plan)
+    }
+
+    /// Make the checked plan run.
+    fn apply(&mut self) -> Result<(), String>;
+
+    /// What is not well: down now and not in `known`, or silent at a probe.
+    /// `settle` gives what just started its time to come up.
+    fn observe(
+        &mut self,
+        known: &[String],
+        probes: &[Probe],
+        settle: bool,
+    ) -> Result<Observed, String>;
+
+    /// Make what ran before this plan run again.
+    fn undo(&mut self) -> Result<(), String>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    /// What nix/tests/plan.nix asserts the resolver writes.
+    fn document() -> Value {
+        serde_json::from_str(include_str!("../../../nix/tests/plan.json")).unwrap()
+    }
+
+    /// Only containers: none of the optional things, and it counts what it did.
+    #[derive(Default)]
+    struct Plain {
+        prepared: usize,
+    }
+    impl Runner for Plain {
+        fn name(&self) -> &'static str {
+            "plain"
+        }
+        fn supports(&self, need: Need) -> bool {
+            !matches!(need, Need::Native(_) | Need::Limits | Need::Secrets)
+        }
+        fn prepare(&mut self, _: &Plan) -> Result<Checked, String> {
+            self.prepared += 1;
+            Ok(Checked { at_boot: None })
+        }
+        fn apply(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn observe(&mut self, _: &[String], _: &[Probe], _: bool) -> Result<Observed, String> {
+            Ok(Observed::default())
+        }
+        fn undo(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn what_nix_resolves_is_read_whole() {
+        let plan = Plan::read(&document()).unwrap();
+        let metube = &plan.apps["metube"];
+        assert!(metube.folders["downloads"].given);
+        assert_eq!(metube.sign_in.open_get.as_deref(), Some("/history"));
+        assert_eq!(metube.addresses["web"].port, 8081);
+        let needs: Vec<String> = plan.needs().into_iter().map(|(path, _)| path).collect();
+        assert_eq!(
+            needs,
+            [
+                "apps.grocy.addresses.web.isolated",
+                "apps.grocy.native.identity",
+                "apps.metube.folders.downloads.given",
+                "apps.metube.signIn.openGet",
+                "apps.myspeed.addresses.web.metrics",
+                "apps.myspeed.route.mayBePublic",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plan_a_runner_cannot_carry_out_is_refused_before_it_starts() {
+        let mut runner = Plain::default();
+        let mut d = document();
+        d["apps"]["metube"]["runs"]["metube"]["limits"] = json!({"memoryMb": 512});
+        assert_eq!(
+            runner.check(&Plan::read(&d).unwrap()).unwrap_err(),
+            "plan for box: its runner (plain) cannot carry out apps.grocy.native.identity, apps.metube.runs.metube.limits. Nothing was started."
+        );
+        assert_eq!(runner.prepared, 0);
+        let mut d = document();
+        d["apps"].as_object_mut().unwrap().remove("grocy");
+        assert!(runner.check(&Plan::read(&d).unwrap()).is_ok());
+        assert_eq!(runner.prepared, 1);
+    }
+
+    #[test]
+    fn an_unknown_field_another_version_and_a_dangling_name_are_refused() {
+        let refused = |path: &str, value: Value| {
+            let mut d = document();
+            let (parent, field) = path.rsplit_once('/').unwrap();
+            d.pointer_mut(parent).unwrap()[field] = value;
+            Plan::read(&d).unwrap_err()
+        };
+        assert!(
+            refused("/apps/metube/runs/metube/devices", json!(["/dev/dri"]))
+                .contains("unknown field `devices`")
+        );
+        assert!(refused("/extra", json!(1)).contains("unknown field `extra`"));
+        assert_eq!(
+            refused("/version", json!(2)),
+            "the plan is version 2, expected 1"
+        );
+        assert!(refused("/apps/metube/route/address", json!("api"))
+            .contains("apps.metube.route names the address api"));
+        assert!(refused("/apps/metube/folders", json!({}))
+            .contains("apps.metube.runs.metube mounts the folder downloads"));
+        assert!(refused("/apps/metube/addresses/web/run", json!("x"))
+            .contains("apps.metube.addresses.web names the run x"));
+    }
+}

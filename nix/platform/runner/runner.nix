@@ -1,7 +1,13 @@
-# The plans: what each machine runs, one document per machine (lib/plan,
-# lib/manifest/README.md). Every converted module adds its app to `planned`
-# and NixOS builds it from what `plans` gives back, never from the module.
-{ config, lib, ... }:
+# The plans (what each machine runs, one document per machine: lib/plan,
+# lib/manifest/README.md) and this machine's runner, which carries its own
+# out. Every converted module adds its app to `planned` and NixOS builds it
+# from what `plans` gives back, never from the module.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   check = import ../../lib/plan/check.nix { inherit lib; };
   # This machine is the only one that runs apps, and its runner is NixOS.
@@ -25,6 +31,23 @@ in
         version = 1;
         inherit machine;
         apps = config.fleet.planned;
+      };
+    };
+    runner.package = lib.mkOption {
+      type = lib.types.package;
+      internal = true;
+      readOnly = true;
+      description = "`fleet-runner`: check, apply, observe and undo this machine's plan (nixos.sh). Nothing else runs `nixos-rebuild`.";
+      default = pkgs.writeShellApplication {
+        name = "fleet-runner";
+        runtimeInputs = [
+          config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
+          config.nix.package
+          config.systemd.package
+          pkgs.gawk
+          pkgs.jq
+        ];
+        text = builtins.readFile ./nixos.sh;
       };
     };
   };

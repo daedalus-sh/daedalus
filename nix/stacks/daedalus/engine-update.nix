@@ -109,7 +109,7 @@ let
       pkgs.util-linux # setpriv, flock
       pkgs.coreutils
       pkgs.gawk # lib.sh log_errtail
-      config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
+      config.fleet.runner.package # fleet-runner: build, activate, look, undo
       config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
       pkgs.openssh # git fetch and push over ssh, as the operator
       pkgs.gnused # host/grafana-lib.sh
@@ -126,7 +126,6 @@ let
         MAINTENANCE_MODE = "update";
         DAEDALUS_ENGINE_READY = "${controllerDir}/engine-ready";
         SITE_LOCK = siteLock;
-        REBUILD_BIN = "${config.system.build.nixos-rebuild}/bin/nixos-rebuild";
         PROBE_DELAY = "5";
         SWITCH_DELAY = "20";
         VERBS_DIR = verbsDir;

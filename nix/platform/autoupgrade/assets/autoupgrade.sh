@@ -11,15 +11,14 @@
 #                    — who owns that checkout, and so who every git call runs as
 #
 # writeShellApplication already prepends `set -euo pipefail` and puts
-# git/openssh/util-linux/coreutils on PATH.
+# git/openssh/util-linux/coreutils and fleet-runner on PATH.
 #
-# `nix` and `nixos-rebuild` are deliberately NOT on that PATH and are called by
-# absolute path below — see the note at each call.
+# `nix` is deliberately NOT on that PATH and is called by absolute path below.
 
 cd "$FLAKE"
 
 # The repo is operator-owned and builds go through the nix daemon, so only
-# `nixos-rebuild boot` needs root. Everything that touches .git runs as
+# `fleet-runner apply boot` needs root. Everything that touches .git runs as
 # the operator, or the repo grows root-owned objects that a later `git` as
 # the operator cannot write. setpriv, not sudo/runuser: no PAM session per call
 # (same reasoning as modules/apps' deploy).
@@ -83,9 +82,9 @@ if as_operator git diff --quiet -- flake.lock; then
   exit 0
 fi
 
-# Build the candidate from the dirty tree. `nix build`, not `nixos-rebuild
-# boot`: nothing is staged until the lock is committed, so the generation
-# that does get staged carries a real configurationRevision.
+# Build the candidate from the dirty tree. `nix build`, not
+# `fleet-runner apply boot`: nothing is staged until the lock is committed, so
+# the generation that does get staged carries a real configurationRevision.
 build_candidate() {
   as_operator /run/current-system/sw/bin/nix build --no-link --print-out-paths \
     "$FLAKE#nixosConfigurations.\"$HOSTNAME\".config.system.build.toplevel"
@@ -111,7 +110,7 @@ as_operator git commit -m "flake.lock: Update" -- flake.lock
 # `boot`, not `switch`: stage the new generation for the next boot and leave
 # the running system alone. Rebooting stays a manual decision. Everything but
 # the revision stamp is already in the store from the build above.
-/run/current-system/sw/bin/nixos-rebuild boot --flake "$FLAKE"
+fleet-runner apply boot "$FLAKE"
 
 # Say whether that generation takes effect at the next switch or only at the
 # next boot (platform/upgrade-guard): after a kernel/ZFS/systemd move every

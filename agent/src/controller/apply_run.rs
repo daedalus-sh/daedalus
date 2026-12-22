@@ -12,6 +12,8 @@
 //! - the two locks are held here, as the verb held them on fds 9 and 7: the
 //!   rebuild lock (`fleet.rebuildLock`, 20 minutes) and the site directory's
 //!   (`SITE_LOCK`, 2 minutes), until the process ends;
+//! - the plan is carried out by this machine's runner (nixos_runner.rs):
+//!   refused or built, activated, looked at, undone;
 //! - every other effect is one call of host/apply-run.sh `--step`, the effect
 //!   on stdin and the reply on stdout, made of the verb's own helpers
 //!   (host/lib.sh, host/site-lib.sh, host/grafana-lib.sh);
@@ -31,7 +33,9 @@
 //! Only a status file that cannot be written ends the run with the status
 //! still `running`: the unit's reaper (`daedalus-apply-reaper`) marks it failed
 //! and closes the quiet window, as it does for a run that was killed.
+use super::nixos_runner::{Mode, Nixos};
 use anyhow::{bail, Context, Result};
+use daedalus_core::plan::{Observed, Probe, Runner};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::File;
@@ -228,6 +232,17 @@ impl Steps for Script {
     }
 }
 
+/// One effect. A step that does not answer is a step that failed: the run
+/// goes on to undo what it did rather than leaving it to nobody.
+pub(super) fn ask(s: &mut impl Steps, effect: &Value) -> Reply {
+    s.step(effect).unwrap_or_else(|| {
+        Reply::Err(format!(
+            "the {} step did not answer (see the journal)",
+            effect["step"].as_str().unwrap_or("?")
+        ))
+    })
+}
+
 /// What a run left behind, in one word for the page and MCP. The status file
 /// carries it beside `note`, the same thing in a sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -268,11 +283,11 @@ pub enum End {
 }
 
 /// What to undo beside the written files.
-struct Undo<'a> {
+struct Undo {
     /// The restore commit, when this run may have committed.
     revert: Value,
     /// The activation to run again on the restored files, when one was tried.
-    activation: Option<&'a Value>,
+    activation: Option<Mode>,
 }
 
 struct Run<'a, S: Steps> {
@@ -286,15 +301,15 @@ struct Run<'a, S: Steps> {
 }
 
 impl<S: Steps> Run<'_, S> {
-    /// One effect. A step that does not answer is a step that failed: the run
-    /// goes on to undo what it did rather than leaving it to nobody.
     fn ask(&mut self, effect: Value) -> Reply {
-        self.s.step(&effect).unwrap_or_else(|| {
-            Reply::Err(format!(
-                "the {} step did not answer (see the journal)",
-                effect["step"].as_str().unwrap_or("?")
-            ))
-        })
+        ask(self.s, &effect)
+    }
+    /// This machine's runner, over the same steps.
+    fn runner(&mut self, mode: Mode) -> Nixos<'_, S> {
+        Nixos {
+            steps: self.s,
+            mode,
+        }
     }
     fn status(&mut self, state: &str, phase: &str, error: &str, end: (&str, &str)) -> bool {
         self.s.status(&json!({
@@ -354,9 +369,9 @@ impl<S: Steps> Run<'_, S> {
             if committed && files {
                 reverted = matches!(self.ask(undo.revert), Reply::Value(_));
             }
-            if let Some(a) = undo.activation {
-                activated = files && self.ask(a.clone()) == Reply::Ok;
-                activation = a["action"].as_str();
+            if let Some(mode) = undo.activation {
+                activated = files && self.runner(mode).undo().is_ok();
+                activation = Some(mode.action);
             }
         }
         let at = match self.before.get(..7) {
@@ -420,26 +435,16 @@ impl<S: Steps> Run<'_, S> {
         let _ = self.s.step(&json!({"step": "log-line", "text": line}));
     }
     /// Is what the Apply touched well? None when all is, else the sentence.
-    fn unwell(&mut self, before: Reply, apps: &Value) -> Option<String> {
-        const UNSEEN: &str =
-            "The change is applied, but the check after it did not answer, so nobody saw whether everything is well. Look at Health.";
-        let Reply::Value(before) = before else {
-            return Some(UNSEEN.into());
+    fn unwell(
+        &mut self,
+        mode: Mode,
+        before: Result<Observed, String>,
+        probes: &[Probe],
+    ) -> Option<String> {
+        let found = before.and_then(|b| self.runner(mode).observe(&b.down, probes, true));
+        let Ok(Observed { down, silent }) = found else {
+            return Some("The change is applied, but the check after it did not answer, so nobody saw whether everything is well. Look at Health.".into());
         };
-        let Reply::Value(found) =
-            self.ask(json!({"step": "health", "before": before, "apps": apps}))
-        else {
-            return Some(UNSEEN.into());
-        };
-        let names = |k: &str| -> Vec<String> {
-            found[k]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        };
-        let (down, silent) = (names("down"), names("silent"));
         let mut what = Vec::new();
         if !down.is_empty() {
             what.push(format!("{} not running", down.join(", ")));
@@ -459,7 +464,7 @@ impl<S: Steps> Run<'_, S> {
 /// The apps whose entry this Apply changes, and where each answers: what the
 /// check after the activation asks. An app that is off, or still waits for its
 /// first image, has nothing to answer with.
-fn changed_apps(env: &Env, payload: &Value, facts: &Value) -> Value {
+fn changed_apps(env: &Env, payload: &Value, facts: &Value) -> Vec<Probe> {
     let apps = |text: &Value| {
         text.as_str()
             .and_then(|t| serde_json::from_str::<Value>(t).ok())
@@ -472,13 +477,12 @@ fn changed_apps(env: &Env, payload: &Value, facts: &Value) -> Value {
         .filter(|(name, a)| {
             old.get(*name) != Some(*a) && a["stage"] != "off" && a["awaitingImage"] != true
         })
-        .map(|(name, a)| {
-            json!({
-                "name": name,
-                "host": a["hostname"].as_str().map_or_else(
-                    || format!("{name}.{}", env.base_domain), str::to_owned),
-                "path": a["auth"]["healthPath"].as_str().unwrap_or("/"),
-            })
+        .map(|(name, a)| Probe {
+            name: name.clone(),
+            host: a["hostname"]
+                .as_str()
+                .map_or_else(|| format!("{name}.{}", env.base_domain), str::to_owned),
+            path: a["auth"]["healthPath"].as_str().unwrap_or("/").to_owned(),
         })
         .collect()
 }
@@ -669,6 +673,10 @@ pub fn apply<S: Steps>(s: &mut S, env: &Env, payload: &Value, app_secrets: &[Str
     } else {
         ("switch", "switching", "complete")
     };
+    let mode = Mode {
+        action: activate,
+        engine,
+    };
 
     // ── stage, and the no-change exit ─────────────────────────────────────
     run.running("committing");
@@ -691,14 +699,15 @@ pub fn apply<S: Steps>(s: &mut S, env: &Env, payload: &Value, app_secrets: &[Str
         return run.done("no-change", "", Outcome::Unchanged, "Nothing was changed.");
     }
 
-    // ── build, before anything is committed ───────────────────────────────
+    // ── the plan, refused or built, before anything is committed ──────────
     run.running("building");
     let _ = run.ask(json!({"step": "log-reset"}));
-    if let Reply::Err(tail) =
-        run.ask(json!({"step": "rebuild", "action": "build", "override": engine}))
-    {
-        return run.put_back("building", tail, None);
-    }
+    let mut runner = run.runner(mode);
+    let checked = runner.plan().and_then(|plan| runner.check(&plan));
+    let reboot = match checked {
+        Ok(checked) => checked.at_boot,
+        Err(why) => return run.put_back("building", why, None),
+    };
 
     // ── commit, if the operator's switch asks ─────────────────────────────
     let want_commit = payload["commit"] == true;
@@ -731,42 +740,26 @@ pub fn apply<S: Steps>(s: &mut S, env: &Env, payload: &Value, app_secrets: &[Str
     }
 
     // ── activate, unless the generation needs a reboot ────────────────────
-    let reboot = match run.ask(json!({"step": "reboot-check"})) {
-        Reply::Value(v) => v["reasons"].as_str().map(str::to_owned),
-        // Never switched into what may need a reboot.
-        _ => {
-            let undo = Undo {
-                revert,
-                activation: None,
-            };
-            return run.put_back(
-                activate_phase,
-                "whether this needs a reboot could not be checked",
-                Some(undo),
-            );
-        }
-    };
     let mut unwell = None;
     if let Some(reasons) = &reboot {
         run.log(reasons);
     } else {
         run.running(activate_phase);
-        let before = run.ask(json!({"step": "health-before"}));
+        let before = run.runner(mode).observe(&[], &[], false);
         // Its restarts are planned: hold back the alerts they set off.
         let _ = run.ask(json!({"step": "quiet-begin",
             "text": format!("daedalus Apply {}: planned restarts", run.operation)}));
-        let activation = json!({"step": "rebuild", "action": activate, "override": engine});
-        if let Reply::Err(_) = run.ask(activation.clone()) {
+        if run.runner(mode).apply().is_err() {
             run.log(&format!(
                 "{activate} failed once — retrying in 20s before rolling back"
             ));
             run.s.sleep(RETRY_AFTER);
-            if let Reply::Err(tail) = run.ask(activation.clone()) {
+            if let Err(tail) = run.runner(mode).apply() {
                 // The tail is the failed activation's, taken before the
-                // rollback's own rebuild appends to the log.
+                // rollback's own appends to the log.
                 let undo = Undo {
                     revert,
-                    activation: Some(&activation),
+                    activation: Some(mode),
                 };
                 return run.put_back(activate_phase, tail, Some(undo));
             }
@@ -775,7 +768,7 @@ pub fn apply<S: Steps>(s: &mut S, env: &Env, payload: &Value, app_secrets: &[Str
             ));
         }
         run.running("checking");
-        unwell = run.unwell(before, &changed_apps(env, payload, &facts));
+        unwell = run.unwell(mode, before, &changed_apps(env, payload, &facts));
     }
 
     // ── push, when this Apply committed ───────────────────────────────────
@@ -887,8 +880,10 @@ mod tests {
                                                  "revision": "r1", "secretsMoved": false})),
                 "commit" => Reply::Value(json!("abc1234")),
                 "reboot-check" => Reply::Value(json!({"reasons": null})),
-                "health-before" => Reply::Value(json!([])),
-                "health" => Reply::Value(json!({"down": [], "silent": []})),
+                "plan" => Reply::Value(
+                    serde_json::from_str(include_str!("../../../nix/tests/plan.json")).unwrap(),
+                ),
+                "observe" => Reply::Value(json!({"down": [], "silent": []})),
                 _ => Reply::Ok,
             })
         }
@@ -951,13 +946,14 @@ mod tests {
                 "stage",
                 "changes",
                 "log-reset",
-                "rebuild",
-                "commit",
+                "plan",
+                "check",
                 "reboot-check",
-                "health-before",
+                "commit",
+                "observe",
                 "quiet-begin",
-                "rebuild",
-                "health",
+                "apply",
+                "observe",
                 "push"
             ]
         );
@@ -966,7 +962,7 @@ mod tests {
             f.steps("commit")[0]["trailer"],
             "Daedalus-Operation: 0123456789abcdef"
         );
-        assert_eq!(f.steps("rebuild")[1]["action"], "switch");
+        assert_eq!(f.steps("apply")[0]["action"], "switch");
         let phases: Vec<&str> = f
             .statuses
             .iter()
@@ -1128,10 +1124,10 @@ mod tests {
         let mut f =
             Fake::default().on("override", Reply::Value(json!({"on": true, "clone": true})));
         assert_eq!(apply(&mut f, &env(), &payload(), &[]), End::Done("tested"));
-        let rebuilds = f.steps("rebuild");
-        assert_eq!(rebuilds[0]["action"], "build");
-        assert_eq!(rebuilds[0]["override"], true);
-        assert_eq!(rebuilds[1]["action"], "test");
+        for step in ["plan", "check", "apply"] {
+            assert_eq!(f.steps(step)[0]["engine"], true);
+        }
+        assert_eq!(f.steps("apply")[0]["action"], "test");
         assert!(f.statuses.iter().any(|s| s["phase"] == "testing"));
         let mut f = Fake::default().on(
             "override",
@@ -1140,7 +1136,7 @@ mod tests {
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.last()["error"], "the engine override is on, but /home/op/projects/daedalus holds no engine clone (no flake.nix). Nothing was rebuilt.");
         assert_eq!(f.steps("restore").len(), 3);
-        assert!(f.steps("rebuild").is_empty());
+        assert!(f.steps("plan").is_empty());
     }
 
     #[test]
@@ -1154,7 +1150,7 @@ mod tests {
             apply(&mut f, &env(), &payload(), &[]),
             End::Done("no-change")
         );
-        assert!(f.steps("rebuild").is_empty());
+        assert!(f.steps("plan").is_empty());
         // An app secret committed since the running generation: rebuild.
         let mut f = Fake::default().on("changes", same("r1", true));
         assert_eq!(
@@ -1182,12 +1178,34 @@ mod tests {
 
     #[test]
     fn a_failed_build_restores_and_commits_nothing() {
-        let mut f = Fake::default().on("rebuild", Reply::Err("error: assertion".into()));
+        let mut f = Fake::default().on("check", Reply::Err("error: assertion".into()));
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.last()["phase"], "building");
         assert_eq!(f.last()["error"], "error: assertion");
         assert_eq!(f.steps("restore").len(), 3);
         assert!(f.steps("commit").is_empty());
+    }
+
+    #[test]
+    fn a_plan_the_runner_refuses_starts_nothing() {
+        let mut newer: Value =
+            serde_json::from_str(include_str!("../../../nix/tests/plan.json")).unwrap();
+        newer["apps"]["metube"]["runs"]["metube"]["devices"] = json!(["/dev/dri"]);
+        for (plan, why) in [
+            (Reply::Value(newer), "unknown field `devices`"),
+            (
+                Reply::Err("error: plan for box: its runner (nixos) cannot".into()),
+                "cannot",
+            ),
+        ] {
+            let mut f = Fake::default().on("plan", plan);
+            apply(&mut f, &env(), &payload(), &[]);
+            assert!(f.last()["error"].as_str().unwrap().contains(why));
+            assert_eq!(f.last()["outcome"], "put-back");
+            for step in ["check", "commit", "apply", "undo"] {
+                assert!(f.steps(step).is_empty(), "{step}");
+            }
+        }
     }
 
     #[test]
@@ -1200,7 +1218,7 @@ mod tests {
             apply(&mut f, &env(), &payload(), &[]),
             End::Done("reboot-required")
         );
-        assert_eq!(f.steps("rebuild").len(), 1);
+        assert!(f.steps("apply").is_empty());
         assert!(f.steps("quiet-begin").is_empty());
         assert_eq!(f.steps("push").len(), 1);
         assert_eq!(
@@ -1211,9 +1229,7 @@ mod tests {
 
     #[test]
     fn a_failed_switch_is_retried_once_after_twenty_seconds() {
-        let mut f = Fake::default()
-            .on("rebuild", Reply::Ok)
-            .on("rebuild", Reply::Err("unit failed".into()));
+        let mut f = Fake::default().on("apply", Reply::Err("unit failed".into()));
         assert_eq!(
             apply(&mut f, &env(), &payload(), &[]),
             End::Done("complete")
@@ -1231,9 +1247,8 @@ mod tests {
     #[test]
     fn a_switch_that_fails_twice_rolls_back_with_a_restore_commit() {
         let mut f = Fake::default()
-            .on("rebuild", Reply::Ok)
-            .on("rebuild", Reply::Err("first".into()))
-            .on("rebuild", Reply::Err("second".into()));
+            .on("apply", Reply::Err("first".into()))
+            .on("apply", Reply::Err("second".into()));
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.last()["phase"], "switching");
         assert_eq!(f.last()["error"], "second");
@@ -1244,21 +1259,19 @@ mod tests {
             commits[1]["subject"],
             "site: revert — site edit (the rebuild failed)"
         );
-        assert_eq!(f.steps("rebuild").len(), 4, "the rollback activates again");
+        assert_eq!(f.steps("undo").len(), 1, "the rollback activates again");
         assert!(f.steps("push").is_empty());
         // Without the commit switch: no restore commit, nothing pushed.
         let mut p = payload();
         p["commit"] = json!(false);
         let mut f = Fake::default()
-            .on("rebuild", Reply::Ok)
-            .on("rebuild", Reply::Err("first".into()))
-            .on("rebuild", Reply::Err("second".into()));
+            .on("apply", Reply::Err("first".into()))
+            .on("apply", Reply::Err("second".into()));
         apply(&mut f, &env(), &p, &[]);
         assert!(f.steps("commit").is_empty());
         let mut f = Fake::default()
-            .on("rebuild", Reply::Ok)
-            .on("rebuild", Reply::Err("first".into()))
-            .on("rebuild", Reply::Err("second".into()))
+            .on("apply", Reply::Err("first".into()))
+            .on("apply", Reply::Err("second".into()))
             .on("commit", Reply::Value(json!("abc")))
             .on("commit", Reply::Err("index.lock".into()));
         apply(&mut f, &env(), &payload(), &[]);
@@ -1282,7 +1295,7 @@ mod tests {
         let mut f = Fake::default().on("commit", Reply::Err(String::new()));
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.last()["error"], "git commit failed");
-        assert_eq!(f.steps("reboot-check").len(), 0);
+        assert!(f.steps("apply").is_empty());
     }
 
     #[test]
@@ -1319,9 +1332,8 @@ mod tests {
     }
     fn failing_switch() -> Fake {
         Fake::default()
-            .on("rebuild", Reply::Ok)
-            .on("rebuild", Reply::Err("first".into()))
-            .on("rebuild", Reply::Err("second".into()))
+            .on("apply", Reply::Err("first".into()))
+            .on("apply", Reply::Err("second".into()))
     }
     const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     /// A host at a full-length HEAD, and the payload planned on it.
@@ -1364,7 +1376,7 @@ mod tests {
         let note = "The files are back to what they were before this Apply (commit aaaaaaa). The running system was never touched.";
         for f in [
             Fake::default().on("stage", Reply::Err(String::new())),
-            Fake::default().on("rebuild", Reply::Err("no".into())),
+            Fake::default().on("check", Reply::Err("no".into())),
             Fake::default().on("commit", Reply::Err(String::new())),
             Fake {
                 silent: vec!["override"],
@@ -1390,7 +1402,7 @@ mod tests {
             assert_eq!(end(&f), ("failed", "put-back", note), "{:?}", f.last());
             assert_eq!(f.steps("restore").len(), 3);
             assert_eq!(f.last()["commit"], "");
-            assert!(f.steps("rebuild").len() <= 1, "nothing was activated");
+            assert!(f.steps("apply").is_empty(), "nothing was activated");
         }
     }
 
@@ -1412,7 +1424,7 @@ mod tests {
     fn a_file_that_cannot_be_restored_is_not_put_back() {
         let (f, p) = at_head(Fake::default());
         let mut f = f
-            .on("rebuild", Reply::Err("no".into()))
+            .on("check", Reply::Err("no".into()))
             .on("restore", Reply::Err(String::new()));
         apply(&mut f, &env(), &p, &[]);
         assert_eq!(
@@ -1428,7 +1440,7 @@ mod tests {
         let mut f = failing_switch().on("restore", Reply::Err(String::new()));
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.steps("commit").len(), 1);
-        assert_eq!(f.steps("rebuild").len(), 3);
+        assert!(f.steps("undo").is_empty());
         assert_eq!(f.last()["commit"], "abc1234");
         let note = end(&f).2;
         assert!(note.contains("commit abc1234 still carries the change; the running system may be"));
@@ -1450,12 +1462,12 @@ mod tests {
                 "This Apply was not undone completely: commit abc1234 still carries the change. Next, on the server: git -C /etc/nixos commit -m 'Put back a failed Apply' -- /etc/nixos/site"
             )
         );
-        assert_eq!(f.steps("rebuild").len(), 4, "the system still goes back");
+        assert_eq!(f.steps("undo").len(), 1, "the system still goes back");
     }
 
     #[test]
     fn a_failed_switch_back_is_not_put_back() {
-        let mut f = failing_switch().on("rebuild", Reply::Err("third".into()));
+        let mut f = failing_switch().on("undo", Reply::Err("third".into()));
         apply(&mut f, &env(), &payload(), &[]);
         assert_eq!(f.last()["error"], "second", "the first cause stays");
         assert_eq!(
@@ -1497,9 +1509,12 @@ mod tests {
                            "apps": json!({"apps": {"same": {"stage": "live"}}}).to_string()});
         let mut f = Fake::default()
             .on("facts", Reply::Value(facts))
-            .on("health-before", Reply::Value(json!(["old.service"])))
             .on(
-                "health",
+                "observe",
+                Reply::Value(json!({"down": ["old.service"], "silent": []})),
+            )
+            .on(
+                "observe",
                 Reply::Value(json!({"down": ["podman-x.service"], "silent": ["iris"]})),
             );
         assert_eq!(apply(&mut f, &env(), &p, &[]), End::Done("complete"));
@@ -1511,20 +1526,23 @@ mod tests {
                 "The change is applied, but something is not well: podman-x.service not running; iris not answering. Nothing was put back."
             )
         );
-        assert_eq!(f.steps("health")[0]["before"], json!(["old.service"]));
+        assert_eq!(f.steps("observe")[1]["known"], json!(["old.service"]));
         assert_eq!(
-            f.steps("health")[0]["apps"],
+            f.steps("observe")[1]["probes"],
             json!([{"name": "iris", "host": "iris.example.org", "path": "/api/healthz"},
                    {"name": "named", "host": "n.example.org", "path": "/"}])
         );
         assert!(f.steps("restore").is_empty());
         assert_eq!(f.steps("push").len(), 1);
         // A check nobody answered is never "all well".
-        for silent in ["health-before", "health"] {
-            let mut f = Fake {
-                silent: vec![silent],
-                ..Default::default()
-            };
+        let look = || Reply::Value(json!({"down": [], "silent": []}));
+        for f in [
+            Fake::default().on("observe", Reply::Err(String::new())),
+            Fake::default()
+                .on("observe", look())
+                .on("observe", Reply::Err(String::new())),
+        ] {
+            let mut f = f;
             apply(&mut f, &env(), &payload(), &[]);
             assert_eq!(end(&f).1, "unhealthy");
         }

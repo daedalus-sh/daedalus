@@ -2,7 +2,7 @@
 # it replaced, host/apply.sh, made every decision itself): every branch is
 # taken by agent/src/controller/apply_run.rs and this file only acts.
 #
-# Runs as root, because only root can `nixos-rebuild switch`. Every git call
+# Runs as root, because only root can activate a system. Every git call
 # drops to the operator (host/lib.sh git_op, setpriv) so the repo never
 # acquires root-owned objects. The container never runs any of this: the
 # controller asks the root helper's `apply` verb with the rendered files as the
@@ -137,17 +137,32 @@ step_log_line() {
   reply_ok
 }
 
-# `build`, `switch` or `test`, with the engine clone as the engine when the
-# adapter says so (the lock left alone). On a failure the reply is the log's
-# tail, taken now: a later rebuild appends to the same log.
-step_rebuild() {
-  local action rc=0
-  local -a flags=()
-  action="$(jq -r '.action' <<<"$EFFECT")"
-  [ "$(jq -r '.override' <<<"$EFFECT")" != true ] ||
-    flags=(--override-input daedalus "path:$ENGINE_CLONE" --no-write-lock-file)
-  log_run "$LOGFILE" nixos-rebuild "$action" --flake "$FLAKE#$HOSTNAME" "${flags[@]}" || rc=$?
-  if [ "$rc" -eq 0 ]; then reply_ok; else reply_err "$(log_errtail "$LOGFILE")"; fi
+# This machine's runner (platform/runner/nixos.sh), with the engine clone as
+# the engine when the adapter says so (the lock left alone).
+runner() {
+  local -a engine=()
+  [ "$(jq -r '.engine' <<<"$EFFECT")" != true ] || engine=(--engine "$ENGINE_CLONE")
+  fleet-runner "${engine[@]}" "$@"
+}
+
+# The document this machine is about to run. Its bytes are the reply; what
+# nix says goes to the log.
+plan_to() { runner plan "$FLAKE#$HOSTNAME" >"$1"; }
+step_plan() {
+  local out
+  out="$(mktemp)"
+  if log_run "$LOGFILE" plan_to "$out"; then
+    jq -c '{reply: "value", value: .}' "$out" >&3
+  else
+    reply_err "$(log_errtail "$LOGFILE")"
+  fi
+  rm -f "$out"
+}
+
+# check, apply or undo, its output in the log. On a failure the reply is the
+# log's tail, taken now: a later one appends to the same log.
+step_runner() {
+  if log_run "$LOGFILE" runner "$@" "$FLAKE#$HOSTNAME"; then reply_ok; else reply_err "$(log_errtail "$LOGFILE")"; fi
 }
 
 # The named files, and nothing else; the operation in the trailer. The reply
@@ -176,32 +191,22 @@ step_quiet_begin() {
   reply_ok
 }
 
-# Every unit that is down now: failed, or a container between two deaths
-# (`Restart=always` waits 15 s, platform/lib/fleet-lib.nix).
-units_down() {
-  systemctl list-units --all --plain --no-legend --state=failed,auto-restart,auto-restart-queued |
-    awk '{print $1}' | jq -Rcn '[inputs | select(. != "")]'
-}
-
-# Assigned first: a systemctl that fails must be no answer, never "none down".
-step_health_before() {
-  local down
-  down="$(units_down)"
-  reply_value "$down"
-}
-
-# What is not well after the activation: units down that were not before it,
-# and changed apps traefik gets no answer for (deploy.sh's rule: under 500 is
-# alive). One look after a settle when all is well; else until the deadline,
-# since an app may take a minute to start.
-step_health() {
-  local before down silent name host path code deadline
-  before="$(jq -c '.before' <<<"$EFFECT")"
-  sleep "${HEALTH_SETTLE:-10}"
-  deadline=$((SECONDS + ${HEALTH_WAIT:-60}))
+# What is not well: units down that are not in `known`, and probes traefik
+# gets no answer for (deploy.sh's rule: under 500 is alive). `settle`, after an
+# activation: one look after a pause when all is well, else until the
+# deadline, since an app may take a minute to start. Without it, one look now.
+# A runner that cannot see its units is no answer, never "none down".
+step_observe() {
+  local known wait=0 down silent name host path code deadline
+  known="$(jq -c '.known' <<<"$EFFECT")"
+  if [ "$(jq -r '.settle' <<<"$EFFECT")" = true ]; then
+    sleep "${HEALTH_SETTLE:-10}"
+    wait="${HEALTH_WAIT:-60}"
+  fi
+  deadline=$((SECONDS + wait))
   while :; do
-    down="$(units_down)"
-    down="$(jq -cn --argjson n "$down" --argjson b "$before" '$n - $b')"
+    down="$(fleet-runner observe)"
+    down="$(jq -cn --argjson n "$down" --argjson k "$known" '$n - $k')"
     silent='[]'
     while IFS=$'\t' read -r name host path; do
       code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 \
@@ -209,7 +214,7 @@ step_health() {
       if [ "$code" = 000 ] || [ "$code" -ge 500 ]; then
         silent="$(jq -c --arg n "$name" '. + [$n]' <<<"$silent")"
       fi
-    done < <(jq -r '.apps[] | [.name, .host, .path] | @tsv' <<<"$EFFECT")
+    done < <(jq -r '.probes[] | [.name, .host, .path] | @tsv' <<<"$EFFECT")
     [ "$down$silent" != '[][]' ] || break
     [ "$SECONDS" -lt "$deadline" ] || break
     sleep 3
@@ -236,12 +241,13 @@ run_step() {
   changes) step_changes ;;
   log-reset) step_log_reset ;;
   log-line) step_log_line ;;
-  rebuild) step_rebuild ;;
+  plan) step_plan ;;
+  check) step_runner check ;;
+  apply | undo) step_runner "$(jq -r .step <<<"$EFFECT")" "$(jq -r .action <<<"$EFFECT")" ;;
   commit) step_commit ;;
   reboot-check) step_reboot_check ;;
   quiet-begin) step_quiet_begin ;;
-  health-before) step_health_before ;;
-  health) step_health ;;
+  observe) step_observe ;;
   push) step_push ;;
   *) exit 2 ;;
   esac

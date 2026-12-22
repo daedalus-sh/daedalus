@@ -4,10 +4,11 @@
 #
 # The root verbs' git and rollback behaviour, run for real against temp
 # repositories. Nothing here is root: the agents' privilege drop (setpriv) is
-# stubbed to run the command as the caller, and nixos-rebuild, curl and gpg
+# stubbed to run the command as the caller, and nix, nixos-rebuild, curl and gpg
 # are stubs that record or fake what they would have done. Each case is the
 # regression test for a bug that cost, or could have cost, the operator's
-# work. Expects HOST (the agents' host/ directory) in the environment.
+# work. Expects HOST (the agents' host/ directory), RUNNER
+# (platform/runner/nixos.sh) and NIX (this nix/ tree) in the environment.
 set -euo pipefail
 
 T="$(mktemp -d)"
@@ -118,8 +119,16 @@ A="$T/apply2"
 mkdir -p "$A" "$T/prev"
 printf '%s' '{"files":{"apps.json":"{\"apps\":\"new\"}\n"}}' >"$A/payload"
 
+# The real runner (platform/runner/nixos.sh) over stubs of what it runs.
+{ echo "#!$BASH"; echo "set -euo pipefail"; cat "$RUNNER"; } >"$T/bin/fleet-runner"
+chmod +x "$T/bin/fleet-runner"
+stub nix <<'EOF'
+echo "nix $*" >>"$CALLS"
+echo "warning: from nix" >&2
+echo '{"version":1,"machine":"testhost","apps":{}}'
+EOF
 stub nixos-rebuild <<'EOF'
-echo "$1" >>"$CALLS"
+echo "$*" >>"$CALLS"
 [ "$1" != build ] || { echo "error: the build failed (test)"; exit 1; }
 EOF
 export CALLS="$T/rebuild-calls"
@@ -139,10 +148,25 @@ check "backup, then put the payload's bytes" \
 check "stage, and the changes say the file moved" \
   '[ "$(step "{\"step\":\"stage\",\"names\":[\"apps.json\"]}")" = "{\"reply\":\"ok\"}" ] && step "{\"step\":\"changes\",\"names\":[\"apps.json\"]}" | jq -e ".value.unchanged == false and .value.toplevel != \"\"" >/dev/null'
 step '{"step":"log-reset"}' >/dev/null
-built="$(step '{"step":"rebuild","action":"build","override":false}')"
+plan="$(step '{"step":"plan","engine":false}')"
+check "the plan is the reply, and what nix says is in the log" \
+  '[ "$(jq -r .value.machine <<<"$plan")" = testhost ] && grep -q "from nix" "$A/apply-last.log" && ! grep -q testhost "$A/apply-last.log"'
+check "it is asked of this machine alone" \
+  'grep -qxF "nix eval --json $R#nixosConfigurations.\"testhost\".config.fleet.plans.\"testhost\"" "$CALLS"'
+: >"$CALLS"
+built="$(step '{"step":"check","engine":false}')"
 check "a failed build answers err with the log's tail" \
   'jq -e ".reply == \"err\" and (.value | contains(\"the build failed\"))" <<<"$built" >/dev/null'
-check "nixos-rebuild only ever built" '[ "$(cat "$CALLS")" = build ]'
+check "the runner only ever built" '[ "$(cat "$CALLS")" = "build --flake $R#testhost" ]'
+: >"$CALLS"
+step '{"step":"apply","action":"test","engine":true}' >/dev/null
+step '{"step":"undo","action":"switch","engine":false}' >/dev/null
+check "apply with the engine clone leaves the lock alone; undo activates the files as they are" \
+  '[ "$(cat "$CALLS")" = "test --flake $R#testhost --override-input daedalus path:$T/none --no-write-lock-file
+switch --flake $R#testhost" ]'
+: >"$CALLS"
+check "the runner takes no verb it does not know" \
+  '! fleet-runner apply build "$R" 2>/dev/null && ! fleet-runner undo boot "$R" 2>/dev/null && ! fleet-runner check 2>/dev/null && [ ! -s "$CALLS" ]'
 step '{"step":"restore","name":"apps.json"}' >/dev/null
 check "nothing was committed" '[ "$(git -C "$R" rev-parse HEAD)" = "$head_before" ]'
 check "apps.json is back, index and work tree" \
@@ -187,17 +211,25 @@ stub curl <<'EOF'
 case "$*" in *good.example*) printf 302 ;; *bad.example*) printf 502 ;; *) printf 000; exit 7 ;; esac
 EOF
 check "units down before the switch are listed" \
-  '[ "$(step "{\"step\":\"health-before\"}" | jq -c .value)" = "[\"old.service\",\"podman-x.service\"]" ]'
-health() { LAN_IP=192.0.2.1 HEALTH_SETTLE=0 HEALTH_WAIT="${HEALTH_WAIT:-0}" step "$1" | jq -c .value; }
+  '[ "$(step "{\"step\":\"observe\",\"known\":[],\"probes\":[],\"settle\":false}" | jq -c .value)" = "{\"down\":[\"old.service\",\"podman-x.service\"],\"silent\":[]}" ]'
+observe() { LAN_IP=192.0.2.1 HEALTH_SETTLE=0 HEALTH_WAIT="${HEALTH_WAIT:-0}" step "$1" | jq -c .value; }
 check "only what is new is named, and an app that answers is not" \
-  '[ "$(health "{\"step\":\"health\",\"before\":[\"old.service\"],\"apps\":[{\"name\":\"good\",\"host\":\"good.example\",\"path\":\"/\"},{\"name\":\"bad\",\"host\":\"bad.example\",\"path\":\"/h\"},{\"name\":\"gone\",\"host\":\"gone.example\",\"path\":\"/\"}]}")" = "{\"down\":[\"podman-x.service\"],\"silent\":[\"bad\",\"gone\"]}" ]'
+  '[ "$(observe "{\"step\":\"observe\",\"settle\":true,\"known\":[\"old.service\"],\"probes\":[{\"name\":\"good\",\"host\":\"good.example\",\"path\":\"/\"},{\"name\":\"bad\",\"host\":\"bad.example\",\"path\":\"/h\"},{\"name\":\"gone\",\"host\":\"gone.example\",\"path\":\"/\"}]}")" = "{\"down\":[\"podman-x.service\"],\"silent\":[\"bad\",\"gone\"]}" ]'
 check "all well: nothing is named, at the first look" \
-  '[ "$(HEALTH_WAIT=600 health "{\"step\":\"health\",\"before\":[\"old.service\",\"podman-x.service\"],\"apps\":[]}")" = "{\"down\":[],\"silent\":[]}" ]'
+  '[ "$(HEALTH_WAIT=600 observe "{\"step\":\"observe\",\"settle\":true,\"known\":[\"old.service\",\"podman-x.service\"],\"probes\":[]}")" = "{\"down\":[],\"silent\":[]}" ]'
 stub systemctl <<'EOF'
 exit 1
 EOF
-check "a systemctl that fails is no answer" '! step "{\"step\":\"health-before\"}" >/dev/null'
+check "a systemctl that fails is no answer" '! step "{\"step\":\"observe\",\"known\":[],\"probes\":[],\"settle\":false}" >/dev/null'
 rm "$T/bin/systemctl" "$T/bin/curl"
+
+# ── the runner is the only one ────────────────────────────────────────────
+# Comments, words for a person and the guard that looks for the process
+# aside, no script or unit runs nixos-rebuild but the runner.
+echo "# nixos-rebuild: the runner alone"
+callers="$(grep -rnE 'nixos-rebuild' "$NIX" --include='*.sh' --include='*.nix' --exclude-dir=tests |
+  grep -vE ':[0-9]+:[[:space:]]*#|\\`nixos-rebuild|pgrep |description = ' || true)"
+check "only platform/runner names it" '[ -n "$callers" ] && ! grep -v "/platform/runner/" <<<"$callers"'
 
 # ── 4. as_operator under a unit that already runs as the operator ─────────
 # Not root, so nothing to drop: the command runs as it is, setpriv never

@@ -122,7 +122,7 @@ step_commit() {
 
 step_build() {
   log_reset "$LOGFILE"
-  if log_run "$LOGFILE" nixos-rebuild build --flake "$FLAKE#$HOSTNAME"; then
+  if log_run "$LOGFILE" fleet-runner check "$FLAKE#$HOSTNAME"; then
     reply_ok
   else
     reply_err "$(errtail)"
@@ -172,7 +172,7 @@ step_switch() {
   attempt="$(jq -r '.attempt' <<<"$EFFECT")"
   if [ "$attempt" = 1 ]; then
     quiet_begin image-update "daedalus image update ${REQ_ID-}: planned restarts"
-    if log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+    if log_run "$LOGFILE" fleet-runner apply switch "$FLAKE#$HOSTNAME"; then
       reply_ok
     else
       log_line "$LOGFILE" "switch failed once — retrying in 20s before rolling back"
@@ -181,7 +181,7 @@ step_switch() {
     return 0
   fi
   sleep 20
-  if log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"; then
+  if log_run "$LOGFILE" fleet-runner apply switch "$FLAKE#$HOSTNAME"; then
     log_line "$LOGFILE" "switch succeeded on retry (first failure was transient)"
     reply_ok
   else
@@ -191,7 +191,7 @@ step_switch() {
 
 step_switch_back() {
   local rc=0
-  log_run "$LOGFILE" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" || rc=$?
+  log_run "$LOGFILE" fleet-runner undo switch "$FLAKE#$HOSTNAME" || rc=$?
   reply_rc "$rc" "switch back failed"
 }
 

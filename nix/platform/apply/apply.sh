@@ -3,9 +3,10 @@
 # record it: the engine clone first (commit, check, push), the lock onto it,
 # then this configuration (format, stage, build, test, switch, commit, push).
 #
-# Parameters (from the wrapper): CONFIG (the configuration checkout), ENGINE
-# (the engine clone), HOST (the nixosConfiguration), LOCKFILE (the rebuild
-# lock the weekly autoupgrade and daedalus's Apply also take).
+# Parameters (from the wrapper): RUNNER (fleet-runner), CONFIG (the
+# configuration checkout), ENGINE (the engine clone), HOST (the
+# nixosConfiguration), LOCKFILE (the rebuild lock the weekly autoupgrade and
+# daedalus's Apply also take).
 #
 # Every change in both trees is taken, `git add -A`: read `git status` in each
 # before running it. It stops at the first thing that fails, and takes back
@@ -17,7 +18,7 @@ usage: fleet-apply [-m MESSAGE] [--skip-checks]
 
 Commits and pushes every change in the engine clone ($ENGINE) and in the
 configuration ($CONFIG), moves the lock onto the engine's HEAD, and makes it
-live: build, \`nixos-rebuild test\`, a check for units that newly failed, then
+live: build, \`test\`, a check for units that newly failed, then
 \`switch\`. A reboot-level change is staged with \`boot\` instead and says so.
 
   -m MESSAGE     the commit message, in both repos (default: what changed)
@@ -163,12 +164,12 @@ failed_units() { systemctl --failed --plain --no-legend | awk '{ print $1 }' | s
 
 if [ "$reboot" -eq 1 ]; then
   step "reboot-level change: staging it as the next boot"
-  sudo nixos-rebuild boot --flake "$CONFIG#$HOST" || fail "nixos-rebuild boot failed"
+  sudo "$RUNNER" apply boot "$CONFIG#$HOST" || fail "the boot activation failed"
 else
-  step "nixos-rebuild test"
+  step "test: live, but not the next boot"
   before=$(failed_units)
-  sudo nixos-rebuild test --flake "$CONFIG#$HOST" ||
-    fail "nixos-rebuild test failed (the system may run part of the new generation; a reboot returns to the last switched one)"
+  sudo "$RUNNER" apply test "$CONFIG#$HOST" ||
+    fail "the test activation failed (the system may run part of the new generation; a reboot returns to the last switched one)"
   new=$(comm -13 <(printf '%s\n' "$before") <(failed_units) | sed '/^$/d')
   if [ -n "$new" ]; then
     printf '%s\n' "$new" | sed 's/^/  failed: /'
@@ -176,8 +177,8 @@ else
   fi
   say "no unit newly failed"
 
-  step "nixos-rebuild switch"
-  sudo nixos-rebuild switch --flake "$CONFIG#$HOST" || fail "nixos-rebuild switch failed"
+  step "switch: live, and the next boot"
+  sudo "$RUNNER" apply switch "$CONFIG#$HOST" || fail "the switch activation failed"
 fi
 
 step "push"

@@ -262,13 +262,6 @@ reboot_required() {
   printf '%s\n' "$out"
 }
 
-# The status text for that outcome: the reasons, then how to take the change.
-# $1 reasons, $2 what happened to the change, in a sentence.
-reboot_note() {
-  printf '%s\n\n%s Install it for the next boot and reboot:\n  sudo nixos-rebuild boot --flake %s#%s && sudo systemctl reboot' \
-    "$1" "$2" "$FLAKE" "$HOSTNAME"
-}
-
 # ── the engine override ───────────────────────────────────────────────────
 #
 # site.json's `developer.engineOverride`: `true` to build from the engine

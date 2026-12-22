@@ -136,12 +136,11 @@ let
       pkgs.coreutils
       pkgs.gnugrep
       pkgs.gawk # lib.sh log_errtail
-      config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
+      config.fleet.runner.package # fleet-runner: build, activate, look, undo
       config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
       pkgs.openssh # git push over ssh
       pkgs.curl # host/grafana-lib.sh
       pkgs.gnused
-      pkgs.systemd # systemctl, the check after an activation
     ];
     vars =
       operatorHomeVars
@@ -279,7 +278,7 @@ let
       pkgs.util-linux # setpriv, flock
       pkgs.coreutils
       pkgs.gawk # lib.sh log_errtail
-      config.system.build.nixos-rebuild # the system's own: ng, named nixos-rebuild
+      config.fleet.runner.package # fleet-runner: build, activate, look, undo
       config.fleet.upgradeGuard.package # fleet-switch-guard (host/lib.sh)
       pkgs.openssh # git push over ssh
       pkgs.curl # host/grafana-lib.sh

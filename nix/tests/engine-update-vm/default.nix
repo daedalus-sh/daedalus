@@ -62,6 +62,12 @@ let
     upgradeGuard.package = pkgs.writeShellScriptBin "fleet-switch-guard" ''
       test "$(</run/vm-case)" != 5
     '';
+    # The real runner over the stand-in below.
+    runner.package = pkgs.writeShellApplication {
+      name = "fleet-runner";
+      runtimeInputs = [ rebuild ];
+      text = builtins.readFile ../../platform/runner/nixos.sh;
+    };
   };
   rebuild = pkgs.writeShellScriptBin "nixos-rebuild" ''
     export PATH="/run/current-system/sw/bin:$PATH"
@@ -115,13 +121,7 @@ pkgs.testers.runNixOSTest {
                 }
               );
           };
-          config = config // {
-            system = config.system // {
-              build = config.system.build // {
-                nixos-rebuild = rebuild;
-              };
-            };
-          };
+          inherit config;
         }
       )
       (_: {

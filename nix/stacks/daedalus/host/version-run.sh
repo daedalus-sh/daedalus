@@ -80,7 +80,7 @@ run_effect() {
   commit) publish_bindings ;;
   build)
     check_base "$FLAKE" || exit 1
-    logged "build failed, see the update log" nixos-rebuild build --flake "$FLAKE#$HOSTNAME"
+    logged "build failed, see the update log" fleet-runner check "$FLAKE#$HOSTNAME"
     ;;
   reboot-check)
     if reasons="$(reboot_required "$LOGFILE")"; then
@@ -97,7 +97,7 @@ run_effect() {
       sleep 20
     fi
     check_base "$FLAKE" || exit 1
-    logged "switch failed, see the update log" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME"
+    logged "switch failed, see the update log" fleet-runner apply switch "$FLAKE#$HOSTNAME"
     ;;
   run-verifier)
     mapfile -d '' -t verify_env < <(jq -j '.env[] | .[0]+"="+.[1]+"\u0000"' <<<"$EFFECT")
@@ -115,7 +115,7 @@ run_effect() {
     logged "revert failed" git_op "$FLAKE" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
       revert --no-edit "$(effect_field commit)"
     ;;
-  switch-back) logged "switch back failed" nixos-rebuild switch --flake "$FLAKE#$HOSTNAME" ;;
+  switch-back) logged "switch back failed" fleet-runner undo switch "$FLAKE#$HOSTNAME" ;;
   prune-snapshots)
     keep="$(effect_field keep)"
     prefix="$(effect_field prefix)"

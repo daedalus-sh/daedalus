@@ -16,6 +16,8 @@ pkgs.runCommand "host-scripts"
       pkgs.util-linux
     ];
     HOST = ../../stacks/daedalus/host;
+    RUNNER = ../../platform/runner/nixos.sh;
+    NIX = ../..;
     # The real renderer's bytes, from the controller-core parity fixture.
     NODES_FIXTURE = ../../../agent/controller-core/src/nodes_file/resolve.json;
   }

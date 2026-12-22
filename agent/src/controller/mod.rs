@@ -24,6 +24,7 @@ pub mod machines;
 #[cfg(target_os = "linux")]
 pub mod mcp_reseal;
 pub mod metrics_page;
+pub mod nixos_runner;
 pub mod providers;
 pub mod root;
 pub mod roster;

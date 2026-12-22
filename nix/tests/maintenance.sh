@@ -41,7 +41,11 @@ git_op() {
   esac
 }
 quiet_begin() { :; }
-nixos-rebuild() { echo "$1" >>"$root/calls"; [ "$CASE" != build-fail ]; }
+# The runner: check is a build, undo activates like apply.
+fleet-runner() {
+  case "$1" in check) echo build ;; *) echo "$2" ;; esac >>"$root/calls"
+  [ "$CASE" != build-fail ]
+}
 reboot_required() { if [ "$CASE" = pending ]; then echo kernel; else return 1; fi; }
 systemctl() { echo stop >>"$root/calls"; [ "$CASE" != stop-fail ]; }
 zfs() { echo "$1" >>"$root/calls"; }
