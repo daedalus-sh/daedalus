@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/registry', () => ({}))
+
 import { failedTitle, leftUnwell } from './apply-bar'
 
 describe('what the bar says of the last Apply', () => {

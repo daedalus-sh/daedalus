@@ -28,16 +28,17 @@ export class ControllerError extends Error {
 }
 // A failed operation says why in one fixed sentence (operations.rs `OpError`),
 // so a write it answered is not a write whose outcome is unknown.
-async function told(response: Response) {
-  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') return
+async function told(response: Response): Promise<ControllerError | undefined> {
+  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') return undefined
   const bytes = await readCapped(response.body, 1024)
-  if (!bytes) return
+  if (!bytes) return undefined
   try {
     const { error } = JSON.parse(new TextDecoder().decode(bytes))
     if (typeof error === 'string' && error !== '') return new ControllerError('refused', error)
   } catch {
     // Not ours: the status alone speaks.
   }
+  return undefined
 }
 async function check(response: Response) {
   if (response.status === 401) throw new ControllerError('sign-in')
