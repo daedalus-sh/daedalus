@@ -35,6 +35,41 @@ char *daedalus_identity_new(void);
 char *daedalus_identity_describe(const char *seed_hex);
 
 /*
+ * Device pairing is independent of the installed profile. Use a new identity
+ * for a new device, store the seed privately, and give the issuer its full
+ * public_key. The seed and handle NEVER leave the phone. The app must pass
+ * the existing site and controller fingerprint when known.
+ *
+ * begin_json: {"seed":"<hex>","invitation":"<copied text>",
+ *              "site":<string or null>,"pin":<string or null>,"remote":bool}
+ * Returns {"ok":{"handle":"<opaque>","hello":{...}}}. A valid new begin
+ * replaces the one pending exchange. Send only hello as application/json to
+ * /api/device/pair/challenge. Both requests require trusted HTTPS, no cookies,
+ * no authorization headers, no redirects, and no automatic retry.
+ *
+ * prove takes the raw challenge response. Send the proof object in its
+ * {"ok":{"proof":{...}}} to /api/device/pair/redeem. Keep this proof private.
+ *
+ * finish takes the raw receipt. Its ok object contains site, pin, exchange
+ * (hex), token (local device bearer), address (link host:port) and wireguard
+ * (the existing local profile shape). For local access, address and
+ * wireguard are null. Save in Keychain only on success. Use the remote
+ * profile with proxy_port 443. This API
+ * never enrolls a machine or grants browser access.
+ *
+ * On failure or abandonment cancel the handle. An accepted cancellation
+ * returns {"ok":true}. Never log any input or output of these calls.
+ */
+char *daedalus_pair_begin(const char *begin_json);
+char *daedalus_pair_prove(const char *handle, const char *challenge_json);
+char *daedalus_pair_finish(const char *handle, const char *receipt_json);
+char *daedalus_pair_cancel(const char *handle);
+/* Local device only. Pass the node child of a start config, with the
+ * installed controller pin and explicitly chosen LAN host at port 7788.
+ * Starts a light link only. No tunnel, proxy or API credential. */
+char *daedalus_start_local(const char *node_json);
+
+/*
  * Start: the tunnel, the loopback proxy and — when the config names a node —
  * the link to the controller. Starting while running replaces the old
  * instance. config_json:

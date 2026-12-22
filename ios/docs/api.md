@@ -22,8 +22,9 @@ is the agent's protocol and is not described here: `agent/README.md`.
 
 ## Transport
 
-The app reaches the box through its own WireGuard tunnel, which it runs
-in-process from the config in the pair link. The tunnel carries exactly two
+For remote access the app reaches the box through its own WireGuard tunnel,
+which runs in-process. Initial signed pairing and local devices use direct
+HTTPS to the origin entered by the operator. The tunnel carries exactly two
 destinations, both at the box's LAN address (`wireguard.allowed_ips[0]`
 without its `/32`):
 
@@ -33,7 +34,7 @@ without its `/32`):
 | the port in `controller.address` | the controller's link (the agent's protocol) |
 
 Nothing else at that address answers (the tunnel's firewall drops it), and
-no DNS is reachable. So every HTTPS request is made **to the LAN address,
+no DNS is reachable. So every tunneled HTTPS request is made **to the LAN address,
 port 443, with the hostname of `app` as both TLS SNI and `Host`**; the
 certificate is a public one for that hostname and is verified normally.
 
@@ -41,6 +42,44 @@ All bodies are JSON, UTF-8. Send `Content-Type: application/json` with a
 body. Every response carries `Cache-Control: no-store`.
 
 ## Pairing
+
+### Signed device invitations
+
+The new flow starts on the unpaired phone under **Use a device invitation**.
+The phone creates its application identity and shows the full public key.
+The owner checks that key and issues a single-use invitation for this person,
+role and device. Paste the private invitation separately from the trusted
+HTTPS origin. Keep the owner session open until the phone joins. Discovery
+addresses alone cannot authorize sending a proof or a token.
+
+1. Send the public hello as JSON to `POST /api/device/pair/challenge`.
+   Use the exact HTTPS origin entered by the operator, normal certificate
+   checks, no redirects, cookies or authorization headers. For remote access
+   the phone includes a fresh WireGuard public key. Both modes use a random
+   device capability with the `ddevice_` prefix and 32 bytes of entropy in unpadded base64url. Its SHA-256 digest is the
+   client nonce. Only the digest enters the exchange.
+2. Verify the returned challenge against the invitation, the device key,
+   site, stored pin when available, expiry and original hello. Send the
+   possession proof once to `POST /api/device/pair/redeem` on that origin.
+   Never log the proof. It contains the single-use invitation secret.
+3. Verify the signed receipt and exchange before storing the Keychain
+   profile. A remote receipt supplies a peer and link address for the same
+   single box IP. The phone finishes its tunnel locally and sends HTTPS
+   through it on port 443. A local receipt has a null body. Local mode uses
+   direct HTTPS and a separate pinned reporting link on port 7788. A manual
+   LAN reporting host changes only that link. Reporting can be unavailable
+   while HTTPS works.
+4. The phone presents its own bearer only on subsequent API requests.
+   A paired device still needs a current grant for each phone operation.
+   A light link cannot accept machine work or act as a browser session.
+   Unpair asks the controller to withdraw access. If receipt or revocation
+   is uncertain, check and revoke the grant on the box before rejoining.
+
+The wire definitions live in `agent/core/src/invitation.rs` and the phone
+boundary in `ios/core/include/daedalus_ios.h`. Existing installed profiles
+and the earlier pairing route remain readable.
+
+### Earlier pairing flow
 
 An admin presses **Add a phone or tablet** on Settings › Machines. The box
 makes a WireGuard client confined to the two ports above and a single-use
@@ -1147,3 +1186,6 @@ Append only. A breaking change is a new `/api/v2`, never an edit to v1.
   `accessory: AccessoryView` and `via`; `404` when the phone has no watch.
   `POST /machines/<phone id>.watch/command` is `409 refused`. A phone's
   `accessories` and `device.accessories` are unchanged.
+- **2026-12-18**, device invitation candidate. Added the signed challenge
+  and redeem routes, device-created capability and optional local transport.
+  Existing v1 requests retain their shape.

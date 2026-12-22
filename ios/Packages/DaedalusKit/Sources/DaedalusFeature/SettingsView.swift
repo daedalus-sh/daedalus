@@ -16,26 +16,33 @@ struct SettingsView: View {
                         FactRow(title: "This node", value: pairing.nodeID)
                         FactRow(title: "Link", value: linkState)
                     }
-                    Section {
-                        FactRow(title: "State", value: tunnelState, level: tunnelLevel)
-                        FactRow(title: "Endpoint", value: pairing.wireguard.endpoint)
-                        FactRow(title: "Address", value: pairing.wireguard.address)
-                        if let ago = status?.tunnel?.handshakeAgoSecs {
-                            FactRow(title: "Last handshake", value: Format.ago(seconds: ago))
+                    if let tunnel = pairing.wireguard {
+                        Section {
+                            FactRow(title: "State", value: tunnelState, level: tunnelLevel)
+                            FactRow(title: "Endpoint", value: tunnel.endpoint)
+                            FactRow(title: "Address", value: tunnel.address)
+                            if let ago = status?.tunnel?.handshakeAgoSecs {
+                                FactRow(title: "Last handshake", value: Format.ago(seconds: ago))
+                            }
+                            if let error = status?.tunnel?.error ?? status?.link?.error {
+                                Text(error).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } header: {
+                            Text("Tunnel")
+                        } footer: {
+                            Text("WireGuard, inside this app. It reaches the box and nothing else, and no other app uses it.")
                         }
-                        if let error = status?.tunnel?.error ?? status?.link?.error {
-                            Text(error).font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Section("Local access") {
+                            FactRow(title: "Reporting address", value: pairing.controller.address)
+                            Text("The app uses HTTPS on your local network. No tunnel is installed.")
                         }
-                    } header: {
-                        Text("Tunnel")
-                    } footer: {
-                        Text("WireGuard, inside this app. It reaches the box and nothing else, and no other app uses it.")
                     }
                 }
                 Section {
                     Button("Unpair this device", role: .destructive) { confirmingUnpair = true }
                 } footer: {
-                    Text("The box forgets this device and deletes its tunnel. Pairing again takes a new code.")
+                    Text("The app asks the box to revoke access. If the box cannot confirm, check its device list. Pairing again takes a new invitation.")
                 }
                 Section {
                     FactRow(title: "Version", value: Self.version)

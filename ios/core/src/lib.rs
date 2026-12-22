@@ -159,32 +159,10 @@ impl Node {
             .map_err(|e| format!("the tunnel could not start: {e}"))?;
         let proxy = Proxy::start(tunnel.clone(), config.proxy_port)
             .map_err(|e| format!("the proxy could not listen on the loopback: {e}"))?;
-        let link = match config.node {
-            None => None,
-            Some(n) => {
-                let light = Light::new(
-                    &n.identity,
-                    Dialer::Tunnel(Arc::clone(&tunnel)),
-                    n.address,
-                    n.pin,
-                    n.hello,
-                )
-                .map_err(|e| format!("the link: {e:#}"))?;
-                let stop = Shutdown::new();
-                let thread = {
-                    let (light, stop) = (Arc::clone(&light), stop.clone());
-                    std::thread::Builder::new()
-                        .name("link".into())
-                        .spawn(move || light.run(&stop))
-                        .map_err(|e| format!("the link's thread: {e}"))?
-                };
-                Some(Link {
-                    light,
-                    stop,
-                    thread: Some(thread),
-                })
-            }
-        };
+        let link = config
+            .node
+            .map(|node| Link::start(node, Dialer::Tunnel(Arc::clone(&tunnel))))
+            .transpose()?;
         Ok(Self {
             tunnel,
             proxy,
@@ -219,19 +197,7 @@ impl Node {
     }
 
     pub fn status(&self) -> Status {
-        let link = match &self.link {
-            None => LinkView::off(),
-            Some(l) => {
-                let s = l.light.status();
-                LinkView {
-                    state: s.state.map_or_else(|| "off".into(), |s| s.to_string()),
-                    connected: s.connected,
-                    controller: s.controller.map(Into::into),
-                    pin: Some(s.pin),
-                    error: s.error,
-                }
-            }
-        };
+        let link = self.link.as_ref().map_or_else(LinkView::off, Link::view);
         Status {
             running: self.proxy.running(),
             tunnel: Some(self.tunnel.status()),
@@ -266,5 +232,45 @@ impl Node {
 impl Drop for Node {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+impl Link {
+    fn start(node: config::CheckedNode, dialer: Dialer) -> Result<Self, String> {
+        let light = Light::new(&node.identity, dialer, node.address, node.pin, node.hello)
+            .map_err(|e| format!("the link: {e:#}"))?;
+        let stop = Shutdown::new();
+        let thread = {
+            let (light, stop) = (Arc::clone(&light), stop.clone());
+            std::thread::Builder::new()
+                .name("link".into())
+                .spawn(move || light.run(&stop))
+                .map_err(|e| format!("the link's thread: {e}"))?
+        };
+        Ok(Self {
+            light,
+            stop,
+            thread: Some(thread),
+        })
+    }
+
+    fn view(&self) -> LinkView {
+        let s = self.light.status();
+        LinkView {
+            state: s.state.map_or_else(|| "off".into(), |s| s.to_string()),
+            connected: s.connected,
+            controller: s.controller.map(Into::into),
+            pin: Some(s.pin),
+            error: s.error,
+        }
+    }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.stop.stop();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 }

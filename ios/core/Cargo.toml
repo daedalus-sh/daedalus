@@ -22,6 +22,7 @@ crate-type = ["staticlib", "rlib"]
 daedalus-core = { path = "../../agent/core" }
 rand_core = { version = "0.6", features = ["getrandom"] }
 base64 = "0.22"
+sha2 = "0.10"
 hex = "0.4"
 zeroize = "1"
 tracing = "0.1"

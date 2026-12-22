@@ -160,3 +160,67 @@ nonisolated enum NodeCore {
         return Data(String(cString: pointer).utf8)
     }
 }
+
+nonisolated extension NodeCore {
+    struct DeviceReceipt: Decodable, Sendable {
+        let site: String
+        let pin: String
+        let exchange: String
+        let token: String
+        let address: String?
+        let wireguard: WireguardConfig?
+    }
+
+    private struct BeginDevice: Encodable {
+        let seed: String
+        let invitation: String
+        let site: String?
+        let pin: String?
+        let remote: Bool
+    }
+
+    /// Forward only the indicated child, never the handle, seed or invitation.
+    /// JSONSerialization preserves the signed integer fields as integers.
+    private static func message(_ pointer: UnsafeMutablePointer<CChar>?, field: String) throws -> (String?, Data) {
+        guard let reply = try? JSONSerialization.jsonObject(with: take(pointer)) as? [String: Any],
+              let ok = reply["ok"] as? [String: Any], let child = ok[field] as? [String: Any]
+        else { throw BoxError.server("Check this device’s key, the invitation and the box fingerprint.") }
+        return (ok["handle"] as? String, try JSONSerialization.data(withJSONObject: child))
+    }
+
+    @concurrent
+    static func beginDevice(_ invitation: DeviceInvitation, identity: NodeIdentity,
+                            site: String?, pin: String?) async throws -> (String, Data) {
+        let input = BeginDevice(seed: identity.seed, invitation: invitation.text, site: site, pin: pin,
+                                remote: invitation.remote)
+        let json = String(decoding: try JSONEncoder().encode(input), as: UTF8.self)
+        let (handle, hello) = try message(json.withCString { daedalus_pair_begin($0) }, field: "hello")
+        guard let handle else { throw BoxError.server("The invitation could not be opened.") }
+        return (handle, hello)
+    }
+
+    @concurrent
+    static func proveDevice(_ handle: String, challenge: String) async throws -> Data {
+        let pointer = handle.withCString { h in challenge.withCString { daedalus_pair_prove(h, $0) } }
+        return try message(pointer, field: "proof").1
+    }
+
+    @concurrent
+    static func finishDevice(_ handle: String, receipt: String) async throws -> DeviceReceipt {
+        let pointer = handle.withCString { h in receipt.withCString { daedalus_pair_finish(h, $0) } }
+        return try unwrap(pointer, as: DeviceReceipt.self, doing: "verify the pairing receipt")
+    }
+
+    static func cancelDevice(_ handle: String) {
+        daedalus_free(handle.withCString { daedalus_pair_cancel($0) })
+    }
+}
+
+nonisolated extension NodeCore {
+    @concurrent
+    static func startLocal(_ node: CoreConfig.Node) async throws {
+        let input = String(decoding: try JSONEncoder().encode(node), as: UTF8.self)
+        let pointer = input.withCString { daedalus_start_local($0) }
+        _ = try unwrap(pointer, as: Bool.self, doing: "start the local reporting link")
+    }
+}
