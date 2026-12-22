@@ -215,6 +215,69 @@
         ]
       }
     },
+    "recyclarr": {
+      "addresses": {
+        "metrics": {
+          "metrics": {
+            "path": "/metrics"
+          },
+          "port": 7983,
+          "run": "recyclarr"
+        }
+      },
+      "dashboards": {
+        "recyclarr": {
+          "file": "assets/recyclarr-dashboard.json",
+          "folder": "Media"
+        }
+      },
+      "files": {
+        "settings": {
+          "asset": "assets/recyclarr.yml",
+          "peers": [
+            "sonarr",
+            "radarr"
+          ]
+        }
+      },
+      "folders": {
+        "config": {
+          "owner": 1000,
+          "path": "/srv/recyclarr/config"
+        }
+      },
+      "icon": "icon-recyclarr.svg",
+      "name": "Recyclarr",
+      "runs": {
+        "recyclarr": {
+          "environment": {},
+          "image": "ghcr.io/recyclarr/recyclarr:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "config",
+              "target": "/config"
+            },
+            {
+              "file": "settings",
+              "target": "/config/recyclarr.yml"
+            }
+          ],
+          "secrets": [
+            "env",
+            "api-key"
+          ]
+        }
+      },
+      "secrets": {
+        "api-key": {
+          "source": "generated",
+          "variable": "RECYCLARR_API_KEY"
+        },
+        "env": {
+          "source": "entered"
+        }
+      }
+    },
     "stirling-pdf": {
       "addresses": {
         "web": {

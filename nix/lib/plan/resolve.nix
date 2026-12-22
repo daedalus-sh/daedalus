@@ -10,17 +10,27 @@ m:
   folder,
   # setting ID -> chosen value
   setting,
+  # entered secret -> whether this site has it
+  entered,
   # path -> its URL on the app's own hostname
   url,
 }:
 let
-  web = m.services.web;
-  box = web.signIn == "box";
+  web = m.services.web or { };
+  box = web.signIn or null == "box";
   when = lib.optionalAttrs;
   # A native resource (a generated file, a socket) comes from the app's own
   # module, which `native` below asks the machine for.
-  folders = lib.filterAttrs (_: r: r ? uid) m.resources;
-  files = lib.filterAttrs (_: r: r ? text) m.resources;
+  folders = lib.filterAttrs (_: r: r ? uid || r ? data) m.resources;
+  files = lib.filterAttrs (_: r: r ? text || r ? asset) m.resources;
+  # An entered secret the app can do without is left out where it is missing.
+  secrets = lib.filterAttrs (
+    name: s: s.source != "entered" || (s.required or true) || entered name
+  ) m.secrets;
+  metrics = {
+    path = m.scrape.path or "/metrics";
+  }
+  // when (m.scrape ? interval) { inherit (m.scrape) interval; };
 in
 {
   inherit (m) name icon;
@@ -28,28 +38,56 @@ in
     id: r:
     {
       path = folder id;
-      owner = r.uid;
     }
-    // when (r ? option) { given = true; }
+    // when (r ? uid) { owner = r.uid; }
+    // when (r ? gid) { group = r.gid; }
+    // when (r ? option || !(r ? uid)) { given = true; }
   ) folders;
 }
-// when (files != { }) { files = lib.mapAttrs (_: r: { inherit (r) text; }) files; }
+// when (files != { }) {
+  files = lib.mapAttrs (
+    _: r: lib.filterAttrs (k: _: k == "text" || k == "asset" || k == "peers") r
+  ) files;
+}
+// when (secrets != { }) {
+  secrets = lib.mapAttrs (_: s: removeAttrs s [ "required" ]) secrets;
+}
 // {
-  runs = lib.mapAttrs (id: r: {
-    image = image id;
-    inherit (r) environment;
-    mounts = map (name: {
-      ${if folders ? ${name} then "folder" else "file"} = name;
-      inherit (m.resources.${name}) target;
-    }) (lib.filter (name: folders ? ${name} || files ? ${name}) r.mounts);
-  }) m.runs;
-  addresses.web = {
-    inherit (web) run port;
-    health = web.healthPath;
-  }
-  // when (web.isolated or false) { isolated = true; }
-  // when (web ? subnet) { inherit (web) subnet; }
-  // when (m ? scrape) { metrics = m.scrape; };
+  runs = lib.mapAttrs (
+    id: r:
+    {
+      image = image id;
+      inherit (r) environment;
+      mounts = map (
+        name:
+        {
+          ${if folders ? ${name} then "folder" else "file"} = name;
+          inherit (m.resources.${name}) target;
+        }
+        // when (m.resources.${name}.mode or "rw" == "ro") { readOnly = true; }
+      ) (lib.filter (name: folders ? ${name} || files ? ${name}) r.mounts);
+    }
+    // when (r ? secrets) { secrets = lib.filter (name: secrets ? ${name}) r.secrets; }
+    // when (r ? limits) { inherit (r) limits; }
+  ) m.runs;
+  addresses =
+    when (m.scrape or { } ? port) {
+      metrics = {
+        inherit (m.scrape) run port;
+        inherit metrics;
+      };
+    }
+    // when (web != { }) {
+      web = {
+        inherit (web) run port;
+        health = web.healthPath;
+      }
+      // when (web.isolated or false) { isolated = true; }
+      // when (web ? subnet) { inherit (web) subnet; }
+      // when (m ? scrape && !(m.scrape ? port)) { inherit metrics; };
+    };
+}
+// when (web != { }) {
   route = {
     address = "web";
   }
@@ -77,4 +115,5 @@ in
     // when (c ? logout) { logout = map url c.logout; }
   ) m.clients;
 }
+// when (m.dashboards != { }) { inherit (m) dashboards; }
 // when (m ? native) { native = m.native.requires; }

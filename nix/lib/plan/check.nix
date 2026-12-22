@@ -11,6 +11,8 @@ let
     app = {
       folders = "map:folder";
       files = "map:file";
+      secrets = "map:secret";
+      dashboards = "map:dashboard";
       runs = "map:run";
       addresses = "map:address";
       signIn = "signIn";

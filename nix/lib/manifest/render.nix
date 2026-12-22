@@ -42,14 +42,11 @@ assert lib.assertMsg (
     && m.components.${r.component} ? pin
   ) (lib.attrValues m.runs)
   && !m.multiple
-  && lib.all (r: !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues m.resources)
-  && builtins.attrNames m.services == [ "web" ]
+  && lib.all (r: !(r ? native) && (!(r ? option) || r.uid == 0)) (lib.attrValues m.resources)
+  && removeAttrs m.services [ "web" ] == { }
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
-  && m.secrets == { }
   && m.parts == [ ]
-  # Steps are shown, not run; a vault slot would be a secret this shape has none of.
-  && lib.all (s: !(s ? slot)) m.setup
   && m.provides == { }
   && !(m ? agent)
 ) "${id}: unsupported application shape";
@@ -95,6 +92,7 @@ assert lib.assertMsg (
             else
               "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
           setting = name: cfg.${name};
+          entered = name: builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops");
           url = path: "https://${fleet.webApps.${id}.hostname}${lib.optionalString (path != "/") path}";
         };
         fleet.daedalus.metricInputs = lib.mapAttrs' (
@@ -102,9 +100,16 @@ assert lib.assertMsg (
         ) m.metricInputs;
       }
       (runner.render {
-        inherit mkRootlessContainer mkDotenvSecret;
+        inherit mkRootlessContainer mkDotenvSecret pkgs;
+        inherit (fleet) machineState operator;
         inherit (fleet.allocations) subnet;
-        inherit (pkgs) writeText;
+        peer =
+          run: name:
+          let
+            inherit (fleet.networkPlan.${run}.peers.${name}) address;
+          in
+          assert address.protocol == "tcp";
+          "http://${address.host}:${toString address.port}";
         secretPath = name: config.sops.secrets.${name}.path;
         vault = fleet.site.moduleVault;
         asset = file: dir + "/${file}";

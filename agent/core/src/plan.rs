@@ -33,6 +33,9 @@ pub struct App {
     pub folders: BTreeMap<String, Folder>,
     #[serde(default)]
     pub files: BTreeMap<String, File>,
+    /// By name. How a value reaches the machine is the machine's.
+    #[serde(default)]
+    pub secrets: BTreeMap<String, Secret>,
     pub runs: BTreeMap<String, Run>,
     pub addresses: BTreeMap<String, Address>,
     /// The box's gate in front of it. Absent: the app signs people in.
@@ -40,7 +43,11 @@ pub struct App {
     /// Its own clients at the box's sign-in, by client ID.
     #[serde(default)]
     pub clients: BTreeMap<String, Client>,
-    pub route: Route,
+    /// Drawings of its metrics, by name.
+    #[serde(default)]
+    pub dashboards: BTreeMap<String, Dashboard>,
+    /// Absent: it has no page.
+    pub route: Option<Route>,
     /// Effects from a module written for one kind of machine, with why.
     #[serde(default)]
     pub native: BTreeMap<String, String>,
@@ -50,9 +57,11 @@ pub struct App {
 #[serde(deny_unknown_fields)]
 pub struct Folder {
     pub path: String,
-    /// The ID inside the container; the machine maps it.
+    /// The IDs inside the container; the machine maps them.
+    #[serde(default)]
     pub owner: u32,
-    /// The person's own folder: never created or changed.
+    pub group: Option<u32>,
+    /// Somebody else's folder: never created or changed.
     #[serde(default)]
     pub given: bool,
 }
@@ -63,7 +72,7 @@ pub struct Run {
     pub image: String,
     pub environment: BTreeMap<String, String>,
     pub mounts: Vec<Mount>,
-    /// Names. How a value reaches the machine is the machine's.
+    /// Of the app's secrets, in order: a later one wins.
     #[serde(default)]
     pub secrets: Vec<String>,
     pub limits: Option<Limits>,
@@ -73,22 +82,59 @@ pub struct Run {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct File {
-    pub text: String,
+    pub text: Option<String>,
+    /// A file of the app's catalog entry.
+    pub asset: Option<String>,
+    /// Services the machine links it to: `@name@` in the file is the URL.
+    #[serde(default)]
+    pub peers: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Secret {
+    pub source: Source,
+    /// The name its value goes by, where the machine writes the file.
+    pub variable: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    /// A person entered it, sealed with the site.
+    Entered,
+    /// The machine makes it once.
+    Generated,
+    /// The app's own database.
+    Database,
+    /// The box's mail relay.
+    Mail,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dashboard {
+    pub folder: String,
+    pub file: String,
 }
 
 /// A folder or a file, never both.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Mount {
     pub folder: Option<String>,
     pub file: Option<String>,
     pub target: String,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Limits {
     pub memory_mb: Option<u64>,
+    /// Memory and swap together.
+    pub swap_mb: Option<u64>,
     pub cpus: Option<f64>,
     pub pids: Option<u32>,
 }
@@ -99,7 +145,7 @@ pub struct Address {
     pub run: String,
     pub port: u16,
     /// A GET; any answer under 500 is alive.
-    pub health: String,
+    pub health: Option<String>,
     /// Only the proxy may reach it.
     #[serde(default)]
     pub isolated: bool,
@@ -112,7 +158,7 @@ pub struct Address {
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
     pub path: String,
-    pub interval: String,
+    pub interval: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -176,7 +222,7 @@ pub struct Route {
 pub enum Need<'a> {
     GivenFolder,
     Files,
-    Secrets,
+    Secret(Source),
     Limits,
     Isolated,
     Metrics,
@@ -184,6 +230,7 @@ pub enum Need<'a> {
     Open,
     SignedInAs,
     Clients,
+    Dashboards,
     MayBePublic,
     Remote,
     Native(&'a str),
@@ -224,6 +271,14 @@ impl Plan {
                     })
                 })
             });
+            let secrets = app.runs.iter().flat_map(|(run, r)| {
+                r.secrets
+                    .iter()
+                    .filter(|s| !app.secrets.contains_key(*s))
+                    .map(move |s| {
+                        format!("apps.{id}.runs.{run} reads the secret {s}, which is not there")
+                    })
+            });
             let runs = app
                 .addresses
                 .iter()
@@ -238,8 +293,13 @@ impl Plan {
             let dangling = gate
                 .and_then(|s| address("signIn", &s.address))
                 .into_iter()
-                .chain(address("route", &app.route.address))
+                .chain(
+                    app.route
+                        .as_ref()
+                        .and_then(|r| address("route", &r.address)),
+                )
                 .chain(mounts)
+                .chain(secrets)
                 .chain(runs)
                 .next();
             if let Some(why) = dangling {
@@ -262,12 +322,10 @@ impl Plan {
                 need(f.given, format!("folders.{name}.given"), Need::GivenFolder);
             }
             need(!app.files.is_empty(), "files".into(), Need::Files);
+            for (name, s) in &app.secrets {
+                need(true, format!("secrets.{name}"), Need::Secret(s.source));
+            }
             for (name, r) in &app.runs {
-                need(
-                    !r.secrets.is_empty(),
-                    format!("runs.{name}.secrets"),
-                    Need::Secrets,
-                );
                 need(
                     r.limits.is_some(),
                     format!("runs.{name}.limits"),
@@ -304,11 +362,21 @@ impl Plan {
             );
             need(!app.clients.is_empty(), "clients".into(), Need::Clients);
             need(
-                app.route.may_be_public,
+                !app.dashboards.is_empty(),
+                "dashboards".into(),
+                Need::Dashboards,
+            );
+            let route = app.route.as_ref();
+            need(
+                route.is_some_and(|r| r.may_be_public),
                 "route.mayBePublic".into(),
                 Need::MayBePublic,
             );
-            need(app.route.remote, "route.remote".into(), Need::Remote);
+            need(
+                route.is_some_and(|r| r.remote),
+                "route.remote".into(),
+                Need::Remote,
+            );
             for effect in app.native.keys() {
                 need(true, format!("native.{effect}"), Need::Native(effect));
             }
@@ -408,7 +476,7 @@ mod tests {
         fn supports(&self, need: Need) -> bool {
             !matches!(
                 need,
-                Need::Native(_) | Need::Limits | Need::Secrets | Need::SignedInAs
+                Need::Native(_) | Need::Limits | Need::Secret(_) | Need::SignedInAs
             )
         }
         fn prepare(&mut self, _: &Plan) -> Result<Checked, String> {
@@ -454,6 +522,11 @@ mod tests {
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",
                 "apps.myspeed.route.mayBePublic",
+                "apps.recyclarr.files",
+                "apps.recyclarr.secrets.api-key",
+                "apps.recyclarr.secrets.env",
+                "apps.recyclarr.addresses.metrics.metrics",
+                "apps.recyclarr.dashboards",
             ]
         );
     }
@@ -461,6 +534,14 @@ mod tests {
     #[test]
     fn a_plan_a_runner_cannot_carry_out_is_refused_before_it_starts() {
         let mut runner = Plain::default();
+        let document = || {
+            let mut d = document();
+            d["apps"]
+                .as_object_mut()
+                .unwrap()
+                .retain(|id, _| matches!(id.as_str(), "grocy" | "metube"));
+            d
+        };
         let mut d = document();
         d["apps"]["metube"]["runs"]["metube"]["limits"] = json!({"memoryMb": 512});
         assert_eq!(
@@ -503,6 +584,8 @@ mod tests {
             .contains("apps.metube.runs.metube mounts the folder downloads"));
         assert!(refused("/apps/grocy/files", json!({}))
             .contains("apps.grocy.runs.grocy mounts the file auth-class"));
+        assert!(refused("/apps/recyclarr/secrets", json!({}))
+            .contains("apps.recyclarr.runs.recyclarr reads the secret env"));
         assert!(refused("/apps/metube/addresses/web/run", json!("x"))
             .contains("apps.metube.addresses.web names the run x"));
     }

@@ -13,19 +13,34 @@
       "icon"
       "folders"
       "files"
+      "secrets"
       "runs"
       "addresses"
       "signIn"
       "clients"
+      "dashboards"
       "route"
       "native"
     ];
     folder = [
       "path"
       "owner"
+      "group"
       "given"
     ];
-    file = [ "text" ];
+    file = [
+      "text"
+      "asset"
+      "peers"
+    ];
+    secret = [
+      "source"
+      "variable"
+    ];
+    dashboard = [
+      "folder"
+      "file"
+    ];
     run = [
       "image"
       "environment"
@@ -37,9 +52,11 @@
       "folder"
       "file"
       "target"
+      "readOnly"
     ];
     limits = [
       "memoryMb"
+      "swapMb"
       "cpus"
       "pids"
     ];
@@ -91,9 +108,14 @@
     {
       mkRootlessContainer,
       mkDotenvSecret,
-      writeText,
-      # secret name -> its path once decrypted
+      pkgs,
+      # sealed file -> its path once decrypted
       secretPath,
+      # where the box keeps what it makes for itself, and who owns it
+      machineState,
+      operator,
+      # run -> a service it was given a link to -> its address there
+      peer,
       # the site's sealed files, one folder per app
       vault,
       # a file of the catalog entry, by the name the plan gives it
@@ -103,8 +125,27 @@
     }:
     id: app:
     let
-      web = app.addresses.${app.route.address};
+      routed = app ? route;
+      web = lib.optionalAttrs routed app.addresses.${app.route.address};
       isolated = web.isolated or false;
+      secrets = app.secrets or { };
+      from = source: lib.filterAttrs (_: s: s.source == source) secrets;
+      unit = name: "${id}-${name}";
+      generated = name: "${machineState}/${id}/${name}.env";
+      envFile =
+        name:
+        {
+          entered = secretPath (unit name);
+          generated = generated name;
+        }
+        .${secrets.${name}.source};
+      podman = map (run: "podman-${run}.service");
+      readers =
+        name:
+        podman (lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs));
+      # The run a scrape reaches where no proxy does.
+      scraped =
+        run: lib.any (a: a ? metrics && a.run == run && !(a ? health)) (lib.attrValues app.addresses);
       gate = app ? signIn;
       logo = asset app.icon;
       quoted = matcher: map (v: "${matcher}(`${v}`)");
@@ -119,55 +160,81 @@
           ++ map (h: "HeaderRegexp(`${h}`, `.+`)") (open.headers or [ ])
         );
       mount =
-        m:
+        run: m:
         if m ? file then
-          "${writeText "${id}-${m.file}" app.files.${m.file}.text}:${m.target}:ro"
+          "${file run m.file app.files.${m.file}}:${m.target}:ro"
         else
-          "${app.folders.${m.folder}.path}:${m.target}";
+          "${app.folders.${m.folder}.path}:${m.target}${lib.optionalString (m.readOnly or false) ":ro"}";
+      file =
+        run: name: f:
+        if f ? text then
+          pkgs.writeText "${id}-${name}" f.text
+        else if f ? peers then
+          pkgs.replaceVars (asset f.asset) (lib.genAttrs f.peers (peer run))
+        else
+          asset f.asset;
       limitFlags =
         limits:
-        lib.optionals (limits ? memoryMb) [
-          "--memory=${toString limits.memoryMb}m"
-          "--memory-swap=${toString limits.memoryMb}m"
-        ]
+        lib.optional (limits ? memoryMb) "--memory=${toString limits.memoryMb}m"
+        ++ lib.optional (limits ? swapMb) "--memory-swap=${toString limits.swapMb}m"
         ++ lib.optional (limits ? cpus) "--cpus=${toString limits.cpus}"
         ++ lib.optional (limits ? pids) "--pids-limit=${toString limits.pids}";
     in
     {
       # An isolated app gets its private bridge from the publish layer.
-      fleet.networkRuns = lib.mapAttrs (_: _: {
-        attachments = lib.mkIf (!isolated) [ "traefik" ];
-      }) app.runs;
-      fleet.prometheusScrapes = lib.optional (web ? metrics) {
-        job_name = id;
-        metrics_path = web.metrics.path;
-        scrape_interval = web.metrics.interval;
-        static_configs = [ { targets = [ "${web.run}:${toString web.port}" ]; } ];
-      };
+      fleet.networkRuns = lib.mapAttrs (
+        run: _:
+        let
+          bridges =
+            lib.optional (routed && !isolated && web.run == run) "traefik"
+            ++ lib.optional (scraped run) "monitoring";
+        in
+        {
+          attachments = lib.mkIf (bridges != [ ]) bridges;
+        }
+      ) app.runs;
+      fleet.prometheusScrapes = map (
+        a:
+        {
+          job_name = id;
+          static_configs = [ { targets = [ "${a.run}:${toString a.port}" ]; } ];
+        }
+        // lib.optionalAttrs (a.metrics.path != "/metrics") { metrics_path = a.metrics.path; }
+        // lib.optionalAttrs (a.metrics ? interval) { scrape_interval = a.metrics.interval; }
+      ) (lib.filter (a: a ? metrics) (lib.attrValues app.addresses));
+      fleet.grafanaDashboardsByFolder = lib.mapAttrs' (
+        name: d: lib.nameValuePair d.folder { ${name} = builtins.readFile (asset d.file); }
+      ) (app.dashboards or { });
       fleet.statePaths = lib.mapAttrs' (
-        _: f: lib.nameValuePair f.path (lib.optionalAttrs (f.owner != 0) { uid = f.owner; })
+        _: f:
+        lib.nameValuePair f.path (
+          lib.optionalAttrs (f.owner != 0) { uid = f.owner; }
+          // lib.optionalAttrs (f ? group) { gid = f.group; }
+        )
       ) (lib.filterAttrs (_: f: !(f.given or false)) app.folders);
       # The subnet the bridge was made with: an existing one keeps its address.
       fleet.bridgeSubnets = lib.optionalAttrs (web ? subnet) {
         "iso-${id}" = lib.mkDefault (subnet "iso-${id}" web.subnet);
       };
-      fleet.webApps.${id} = {
-        sitePolicy = lib.mkIf (app.route.mayBePublic or false) {
-          ownLogin = false;
-          boxLogin = true;
-          allowPublic = true;
+      fleet.webApps = lib.optionalAttrs routed {
+        ${id} = {
+          sitePolicy = lib.mkIf (app.route.mayBePublic or false) {
+            ownLogin = false;
+            boxLogin = true;
+            allowPublic = true;
+          };
+          exposeRemotely = lib.mkIf (app.route.remote or false) true;
+          authBypassRule = lib.mkIf (opened != "") opened;
+          authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
+            ${app.signIn.as.header} = app.signIn.as.user;
+          };
+          serviceName = web.run;
+          inherit (web) port;
+          healthPath = web.health;
+          isolated = lib.mkIf isolated true;
+          auth = lib.mkIf gate "oidc";
+          authGroups = lib.mkIf gate app.signIn.groups;
         };
-        exposeRemotely = lib.mkIf (app.route.remote or false) true;
-        authBypassRule = lib.mkIf (opened != "") opened;
-        authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
-          ${app.signIn.as.header} = app.signIn.as.user;
-        };
-        serviceName = web.run;
-        inherit (web) port;
-        healthPath = web.health;
-        isolated = lib.mkIf isolated true;
-        auth = lib.mkIf gate "oidc";
-        authGroups = lib.mkIf gate app.signIn.groups;
       };
       fleet.ssoClients =
         lib.optionalAttrs gate {
@@ -184,16 +251,45 @@
           callbackURLs = c.callbacks;
           logoutCallbackURLs = c.logout or [ ];
         }) (app.clients or { });
-      # `<app>-<slot>` is the site's sealed file `<app>/<slot>.sops`.
-      sops.secrets = lib.genAttrs (lib.concatMap (r: r.secrets or [ ]) (lib.attrValues app.runs)) (
-        name: mkDotenvSecret (vault + "/${id}/${lib.removePrefix "${id}-" name}.sops")
-      );
+      # `<app>-<name>` is the site's sealed file `<app>/<name>.sops`.
+      sops.secrets = lib.mapAttrs' (
+        name: _: lib.nameValuePair (unit name) (mkDotenvSecret (vault + "/${id}/${name}.sops"))
+      ) (from "entered");
+      systemd.services = lib.mapAttrs' (
+        name: s:
+        lib.nameValuePair (unit name) {
+          description = "Mint ${app.name}'s ${name}";
+          before = readers name;
+          requiredBy = readers name;
+          after = [ "local-fs.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = lib.getExe (
+              pkgs.writeShellApplication {
+                name = unit name;
+                runtimeInputs = [
+                  pkgs.coreutils
+                  pkgs.openssl
+                ];
+                text = ''
+                  FILE=${lib.escapeShellArg (generated name)}
+                  VARIABLE=${s.variable}
+                  OWNER=${lib.escapeShellArg operator.user}
+                  GROUP=${lib.escapeShellArg operator.group}
+                  ${builtins.readFile ./assets/mint-secret.sh}
+                '';
+              }
+            );
+          };
+        }
+      ) (from "generated");
       virtualisation.oci-containers.containers = lib.mapAttrs (
-        _: run:
+        name: run:
         mkRootlessContainer {
           inherit (run) image environment;
-          volumes = map mount run.mounts;
-          environmentFiles = map secretPath (run.secrets or [ ]);
+          volumes = map (mount name) run.mounts;
+          environmentFiles = map envFile (run.secrets or [ ]);
           extraOptions = limitFlags (run.limits or { });
         }
       ) app.runs;

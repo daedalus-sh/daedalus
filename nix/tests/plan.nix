@@ -20,6 +20,7 @@ let
         }:1.0@sha256:${lib.concatStrings (lib.replicate 64 "0")}";
       folder = name: "/srv/${id}/${name}";
       setting = name: m.settings.${name}.default;
+      entered = _: true;
       url = path: "https://${id}.example.org${lib.optionalString (path != "/") path}";
     };
   document = {
@@ -30,6 +31,7 @@ let
       "grocy"
       "metube"
       "myspeed"
+      "recyclarr"
       "stirling-pdf"
     ] entry;
   };
@@ -41,8 +43,14 @@ let
       {
         mkRootlessContainer = x: x;
         mkDotenvSecret = file: file;
-        writeText = name: _: "/store/${name}";
+        inherit pkgs;
         secretPath = name: "/run/secrets/${name}";
+        machineState = "/state";
+        operator = {
+          user = "op";
+          group = "op";
+        };
+        peer = _: _: "http://10.0.0.2:80";
         vault = "/vault";
         asset = _: /no/such/icon;
         subnet = _: wanted: wanted;
@@ -50,10 +58,12 @@ let
       "metube"
       (
         lib.recursiveUpdate document.apps.metube {
+          secrets.env.source = "entered";
           runs.metube = {
-            secrets = [ "metube-env" ];
+            secrets = [ "env" ];
             limits = {
               memoryMb = 512;
+              swapMb = 512;
               cpus = 2;
               pids = 256;
             };

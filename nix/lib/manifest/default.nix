@@ -7,6 +7,18 @@ let
   pathOK =
     v: builtins.isString v && lib.hasPrefix "/" v && !(builtins.elem ".." (lib.splitString "/" v));
   subnetOK = v: builtins.match "10(\\.[0-9]{1,3}){2}\\.0/24" v != null;
+  variableOK = v: builtins.match "[A-Z][A-Z0-9_]*" v != null;
+  # A file of the module's own folder.
+  fileOK =
+    v:
+    lib.all (
+      x:
+      !(builtins.elem x [
+        ""
+        "."
+        ".."
+      ])
+    ) (lib.splitString "/" v);
   headerOK = v: builtins.match "[A-Za-z][A-Za-z0-9-]*" v != null;
   predicates = {
     inherit id;
@@ -117,24 +129,67 @@ let
       && require "${p}.mounts" (
         lib.all (k: m.resources ? ${k}) r.mounts && lib.unique r.mounts == r.mounts
       )
+      # In order: a later file wins.
+      && require "${p}.secrets" (
+        lib.all (k: m.secrets ? ${k}) (r.secrets or [ ])
+        && lib.unique (r.secrets or [ ]) == (r.secrets or [ ])
+      )
+      && require "${p}.limits" (
+        !(r ? limits)
+        ||
+          r.limits != { }
+          && lib.all (v: v > 0) (lib.attrValues r.limits)
+          && (!(r.limits ? swapMb) || r.limits ? memoryMb)
+      )
     );
+    # `entered`: the operator's sealed file. `generated`: made on the box,
+    # once. `database`: the app's own, on the shared cluster. `mail`: the
+    # box's relay password. The last three are never entered anywhere.
+    assert each "secrets" (
+      p: s:
+      require p (
+        builtins.elem s.source [
+          "entered"
+          "generated"
+          "database"
+          "mail"
+        ]
+        &&
+          (s ? variable) == builtins.elem s.source [
+            "generated"
+            "mail"
+          ]
+        && (!(s ? variable) || variableOK s.variable)
+        && (!(s ? required) || s.source == "entered")
+        && lib.any (r: builtins.elem (lib.removePrefix "root.secrets." p) (r.secrets or [ ])) (
+          lib.attrValues m.runs
+        )
+      )
+    );
+    assert each "dashboards" (p: d: require p (fileOK d.file && !lib.hasInfix "/" d.folder));
     assert each "resources" (
       p: r:
       require p (
         (r.uid or 0) >= 0
+        && (r.gid or 0) >= 0
+        && (!(r ? gid) || r ? uid)
         # Without a target it is a folder made ready and not mounted itself.
         && (if r ? target then pathOK r.target && !lib.hasInfix ":" r.target else r ? uid)
+        && (!(r ? asset) || fileOK r.asset)
+        && (!(r ? peers) || r ? asset && lib.all id r.peers)
         &&
           lib.count (k: r ? ${k}) [
             "state"
             "data"
             "native"
             "text"
+            "asset"
           ] <= 1
         # A file of the app's own, read-only: these words.
-        && (!(r ? text) || !(r ? uid || r ? mode || r ? option))
+        && (!(r ? text || r ? asset) || !(r ? uid || r ? mode || r ? option))
         && !(r ? uid && r ? native)
-        && (r ? uid || r ? text || m ? native && (r ? state || r ? data || r ? native))
+        # Without an owner, a data folder belongs to another app.
+        && (r ? uid || r ? text || r ? asset || r ? data || m ? native && (r ? state || r ? native))
         && builtins.elem (r.mode or "rw") [
           "ro"
           "rw"
@@ -169,7 +224,6 @@ let
       m.kind != "app"
       || (
         (m.runs != { } || (m.native.units or [ ]) != [ ])
-        && (m ? native || m.services != { })
         && lib.all (
           k: m.resources.${k} ? target == lib.any (r: builtins.elem k r.mounts) (lib.attrValues m.runs)
         ) (lib.attrNames m.resources)
@@ -183,7 +237,10 @@ let
     assert require "root.scrape" (
       !(m ? scrape)
       || (
-        m.services ? web && pathOK m.scrape.path && builtins.match "[1-9][0-9]*s" m.scrape.interval != null
+        # On the web service, or on a port of its own that nothing else reaches.
+        (if m.scrape ? port then m.runs ? ${m.scrape.run or ""} else !(m.scrape ? run) && m.services ? web)
+        && pathOK (m.scrape.path or "/")
+        && builtins.match "[1-9][0-9]*s" (m.scrape.interval or "1s") != null
       )
     );
     assert require "root.native" (

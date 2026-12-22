@@ -12,28 +12,37 @@
       "reason": "Recyclarr uses TV and films."
     }
   },
-  "components": {"recyclarr": {"pin": "recyclarr"}},
+  "components": {
+    "recyclarr": {
+      "project": "recyclarr/recyclarr",
+      "pin": "recyclarr",
+      "repository": "ghcr.io/recyclarr/recyclarr"
+    }
+  },
+  "secrets": {
+    "env": {"source": "entered"},
+    "api-key": {"source": "generated", "variable": "RECYCLARR_API_KEY"}
+  },
   "runs": {
     "recyclarr": {
       "component": "recyclarr",
-      "mounts": ["config", "config-recyclarr-yml"],
-      "environment": {}
+      "mounts": ["config", "settings"],
+      "environment": {},
+      "secrets": ["env", "api-key"]
     }
   },
   "resources": {
-    "config": {"target": "/config", "state": "tv/recyclarr"},
-    "config-recyclarr-yml": {"target": "/config/recyclarr.yml", "mode": "ro", "native": "generated"}
+    "config": {"uid": 1000, "target": "/config", "state": "tv/recyclarr"},
+    "settings": {
+      "asset": "assets/recyclarr.yml",
+      "peers": ["sonarr", "radarr"],
+      "target": "/config/recyclarr.yml"
+    }
   },
-  "native": {
-    "requires": {"credentials": "Materialize the named encrypted slots at activation"},
-    "state": ["tv/recyclarr"],
-    "databases": [],
-    "slots": ["recyclarr-env"],
-    "registrations": [],
-    "units": ["recyclarr-api-key"],
-    "timers": [],
-    "routes": {},
-    "listeners": {}
+  "scrape": {"run": "recyclarr", "port": 7983},
+  "metricInputs": {"MEDIA_CLEANUP": "media.cleanup.loki"},
+  "dashboards": {
+    "recyclarr": {"folder": "Media", "file": "assets/recyclarr-dashboard.json"}
   },
   "faces": {"pages": {
     "wanted": {"category": "media", "join": true}

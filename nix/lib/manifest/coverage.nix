@@ -19,6 +19,10 @@ let
       actual = inv.${id};
       n = m.native or { };
       generic = m.services ? web;
+      named =
+        source: map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: s.source == source) m.secrets));
+      # One the app can do without is there or it is not.
+      optional = map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: !(s.required or true)) m.secrets));
       state =
         path:
         if lib.hasPrefix "data:" path then
@@ -73,7 +77,8 @@ let
           expected =
             map (k: {
               inherit (m.resources.${k}) target;
-              mode = m.resources.${k}.mode or (if m.resources.${k} ? text then "ro" else "");
+              mode =
+                m.resources.${k}.mode or (if m.resources.${k} ? text || m.resources.${k} ? asset then "ro" else "");
             }) run.mounts
             ++ lib.optionals (run.externalRoots or false) (
               map (target: {
@@ -112,13 +117,19 @@ let
         )
       )
       && require "databases" (same actual.databases (n.databases or [ ]))
-      && require "secret slots" (same actual.secretSlots (n.slots or [ ]))
-      && require "registrations" (
-        same actual.registrations (
-          n.registrations or (lib.optional (m.services.web.signIn == "box") id ++ names m.clients)
+      && require "secret slots" (
+        same (lib.subtractLists optional actual.secretSlots) (
+          lib.subtractLists optional (n.slots or (named "entered"))
         )
       )
-      && require "services" (same (lib.unique (map unit actual.unitContributions)) (n.units or [ ]))
+      && require "registrations" (
+        same actual.registrations (
+          n.registrations or (lib.optional (generic && m.services.web.signIn == "box") id ++ names m.clients)
+        )
+      )
+      && require "services" (
+        same (lib.unique (map unit actual.unitContributions)) (n.units or (named "generated"))
+      )
       && require "timers" (
         same (lib.unique (lib.concatMap names (owned id options.systemd.timers))) (n.timers or [ ])
       )

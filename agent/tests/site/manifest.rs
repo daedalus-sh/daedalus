@@ -152,25 +152,82 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             );
         }
     }
+    let strings = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v.as_str().unwrap().into())
+            .collect()
+    };
+    let file = |v: &Value| {
+        v.as_str()
+            .unwrap()
+            .split('/')
+            .all(|x| !matches!(x, "" | "." | ".."))
+    };
+    for (key, r) in m["runs"].as_object().unwrap() {
+        let secrets = strings(&r["secrets"]);
+        ensure!(
+            secrets.iter().all(|k| m["secrets"].get(k).is_some())
+                && secrets
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len()
+                    == secrets.len(),
+            "root.runs.{key}.secrets"
+        );
+        ensure!(
+            r["limits"].as_object().is_none_or(|l| !l.is_empty()
+                && l.values().all(|v| v.as_i64().unwrap() > 0)
+                && (!l.contains_key("swapMb") || l.contains_key("memoryMb"))),
+            "root.runs.{key}.limits"
+        );
+    }
+    for (key, s) in m["secrets"].as_object().unwrap() {
+        let source = s["source"].as_str().unwrap();
+        ensure!(
+            matches!(source, "entered" | "generated" | "database" | "mail")
+                && s.get("variable").is_some() == matches!(source, "generated" | "mail")
+                && s.get("variable").is_none_or(|v| {
+                    let v = v.as_str().unwrap().as_bytes();
+                    v.first().is_some_and(u8::is_ascii_uppercase)
+                        && v.iter()
+                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_')
+                })
+                && (s.get("required").is_none() || source == "entered")
+                && m["runs"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|r| strings(&r["secrets"]).contains(key)),
+            "root.secrets.{key}"
+        );
+    }
+    for (key, d) in m["dashboards"].as_object().unwrap() {
+        ensure!(
+            file(&d["file"]) && !d["folder"].as_str().unwrap().contains('/'),
+            "root.dashboards.{key}"
+        );
+    }
     for (key, r) in m["resources"].as_object().unwrap() {
         ensure!(
-            ["native", "state", "data", "text"]
+            ["native", "state", "data", "text", "asset"]
                 .iter()
                 .filter(|k| r.get(**k).is_some())
                 .count()
                 <= 1
-                && (r.get("text").is_none()
+                && (r.get("text").or(r.get("asset")).is_none()
                     || ["uid", "mode", "option"]
                         .iter()
                         .all(|k| r.get(*k).is_none()))
                 && r.get("uid")
                     .is_none_or(|v| v.as_u64().is_some() && r.get("native").is_none())
                 && (r["uid"].is_number()
-                    || r.get("text").is_some()
+                    || ["text", "asset", "data"]
+                        .iter()
+                        .any(|k| r.get(*k).is_some())
                     || m.get("native").is_some()
-                        && ["native", "state", "data"]
-                            .iter()
-                            .any(|k| r.get(*k).is_some()))
+                        && ["native", "state"].iter().any(|k| r.get(*k).is_some()))
                 && r.get("mode")
                     .is_none_or(|v| matches!(v.as_str(), Some("ro" | "rw")))
                 && r.get("native")
@@ -180,6 +237,10 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                     .unwrap()
                     .split('/')
                     .all(|x| !matches!(x, "" | "." | "..") && !x.contains(':'))))
+                && (r.get("gid").is_none() || r["uid"].is_number())
+                && r.get("asset").is_none_or(file)
+                && r.get("peers")
+                    .is_none_or(|p| r["asset"].is_string() && strings(p).iter().all(|p| id(p)))
                 && match r.get("target") {
                     Some(t) =>
                         !t.as_str().unwrap().contains(':') && accepts(&json!({"type":"path"}), t),
@@ -195,8 +256,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             (!runs.is_empty()
                 || m["native"]["units"]
                     .as_array()
-                    .is_some_and(|v| !v.is_empty()))
-                && (native || !m["services"].as_object().unwrap().is_empty()),
+                    .is_some_and(|v| !v.is_empty())),
             "root.workload"
         );
         for (k, r) in m["resources"].as_object().unwrap() {
@@ -226,14 +286,20 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     let path = |v: &Value| accepts(&json!({"type":"path"}), v);
     if let Some(scrape) = m.get("scrape") {
         ensure!(
-            m["services"]["web"].is_object()
-                && path(&scrape["path"])
-                && scrape["interval"]
-                    .as_str()
-                    .and_then(|i| i.strip_suffix('s'))
-                    .is_some_and(|n| !n.is_empty()
-                        && !n.starts_with('0')
-                        && n.bytes().all(|b| b.is_ascii_digit())),
+            (if scrape.get("port").is_some() {
+                runs.contains_key(scrape["run"].as_str().unwrap_or(""))
+            } else {
+                scrape.get("run").is_none() && m["services"]["web"].is_object()
+            }) && scrape.get("path").is_none_or(path)
+                && scrape.get("interval").is_none_or(|i| {
+                    i.as_str()
+                        .and_then(|i| i.strip_suffix('s'))
+                        .is_some_and(|n| {
+                            !n.is_empty()
+                                && !n.starts_with('0')
+                                && n.bytes().all(|b| b.is_ascii_digit())
+                        })
+                }),
             "root.scrape"
         );
     }
