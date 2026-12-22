@@ -354,16 +354,7 @@ let
         if url == null then null else builtins.match "http://host[.]containers[.]internal:([0-9]+)/?" url;
     in
     if m == null then null else lib.head m;
-  active = builtins.attrNames (
-    lib.filterAttrs (
-      input: owner:
-      builtins.elem owner [
-        "rust"
-        "both"
-      ]
-      && reads ? ${input}
-    ) cfg.dispatch
-  );
+  active = lib.optionals cfg.privateWeb (builtins.attrNames reads);
   reachable =
     input:
     let

@@ -24,7 +24,6 @@ let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     workspaceIconsDir
     boardsDir
-    legacyCallsDir
     at
     haveGithubApp
     engineRoot
@@ -377,8 +376,6 @@ in
     # operator's, made before the container mounts them.
     fleet.statePaths.${workspaceIconsDir} = { };
     fleet.statePaths.${boardsDir} = { };
-    # Both ends' ledgers of what still reaches Node (6.10.1).
-    fleet.statePaths.${legacyCallsDir} = { };
 
     # The identity headers count only on a request carrying traefik's proof
     # (platform/publishing-options.nix proxyProof; the app's side is

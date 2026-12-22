@@ -8,6 +8,7 @@ use daedalus_store::{
     Store,
 };
 use sha2::{Digest, Sha256};
+use std::time::Duration;
 
 pub(super) async fn execute<F>(
     operation: &'static str,
@@ -81,9 +82,6 @@ async fn dispatch<F>(
 where
     F: FnOnce(&mut Ledger, &str) -> Result<Result<OJson, String>> + Send + 'static,
 {
-    if super::super::comparing() {
-        return Err(OpError::Failed);
-    }
     let grant = crate::service::web::machine_writes::GRANT
         .try_with(Clone::clone)
         .map_err(|_| OpError::Failed)?;
@@ -148,9 +146,6 @@ where
     F: FnOnce(&Ledger, &str) -> Result<Result<verbs::RootCall, E>, OpError> + Send + 'static,
     E: Send + 'static,
 {
-    if super::super::comparing() {
-        return Err(OpError::Failed);
-    }
     let grant = crate::service::web::machine_writes::GRANT
         .try_with(Clone::clone)
         .map_err(|_| OpError::Failed)?;

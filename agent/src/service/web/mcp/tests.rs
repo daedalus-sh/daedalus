@@ -230,14 +230,18 @@ fn pretty_is_json_stringify_with_two_spaces() {
     );
 }
 
-/// The evaluation's list of tools with a handler is the registry's.
+/// Every tool of the catalog has a handler, and no handler is for another.
 #[test]
-fn the_catalog_names_every_tool_handler() {
-    let listed: Vec<String> = serde_json::from_str(include_str!(
-        "../../../../controller-core/catalog/rust-mcp-tools.json"
-    ))
-    .unwrap();
-    assert_eq!(listed, handled());
+fn every_catalog_tool_has_a_handler() {
+    let catalog = Catalog::load().unwrap();
+    for (name, _) in tools::HANDLERS {
+        assert!(catalog.mcp_tool(name).is_some(), "{name}");
+    }
+    for door in DOOR.values() {
+        for name in door.schemas.keys() {
+            assert!(handler(name).is_some(), "{name}");
+        }
+    }
 }
 
 #[tokio::test]

@@ -8,7 +8,6 @@ import {
 } from '../lib/dashboard/log-noise'
 import { redactSecrets } from '../lib/redact'
 import { readCommittedSite } from './contract/domains/site-doc'
-import { diagnosticClaim } from './diagnostics'
 import {
   readClaudeCodeUpdateStatus,
   readEngineUpdateStatus,
@@ -114,19 +113,17 @@ export async function updateStatus(ctx: Ctx) {
 
 const quoteLine = (line: string) => lineShape(redactSecrets(line))
 
+export async function directErrorSummary(): Promise<never> {
+  // The controller answers it (`diagnostics.errors.loki`); the daily
+  // report and the phone's counts still read `errorSummary` below.
+  throw new Error('the error summary is read by the controller only')
+}
+
 /**
  * Errors in the last `hours`, by container, without noise or the nightly
  * reset. `samples` false leaves the quoted lines out (`top` empty): five
  * fewer Loki reads, for a caller that shows the counts alone.
  */
-export async function directErrorSummary(hours: number) {
-  const site = await readCommittedSite()
-  const reset = site.ok ? site.value.doc.network.dailyResetAt : ''
-  // The controller answers this one (`diagnostics.errors.loki`); the daily
-  // report and the phone's counts still read `errorSummary` below.
-  if (diagnosticClaim({ op: 'errors.summary', hours, reset })) return untrusted(null)
-  throw new Error('the error summary is read by the controller only')
-}
 export async function errorSummary(
   ctx: Ctx,
   hours: number,
@@ -218,16 +215,6 @@ export async function searchLogs(input: {
       `${input.container} carries private messages, so its logs are not readable here.`,
     )
   }
-  if (
-    diagnosticClaim({
-      op: 'logs.search',
-      container: input.container,
-      text: input.text,
-      hours: input.hours,
-      limit: input.limit,
-    })
-  )
-    return untrusted(null)
   // The controller answers the search (`diagnostics.search.loki`).
   throw new Error('log search is read by the controller only')
 }

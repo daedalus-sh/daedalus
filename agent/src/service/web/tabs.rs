@@ -12,14 +12,11 @@
 //!
 //! The answer is ids and states only. How a page looks, and the code that
 //! draws it, is the UI's reviewed release code, selected by the page id
-//! (`app/src/lib/modules/faces.ts`). Node answers the same operation from the
-//! UI's own tab lists (`legacyTabs`), byte for byte this shape, so `both`
-//! compares the manifests against today's rail.
+//! (`app/src/lib/modules/faces.ts`).
 //!
 //! A page that selects the generic view (6.6.2) carries that view's id, and
 //! the name and mark from its subject, so the rail can label it before the
 //! page loads; its subject itself is `modules.page`'s (`module_page.rs`).
-//! Node's lists have no such page: `both` reports one as a mismatch.
 use super::operations::{ignored, output, read_bounded, Context, OpError, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

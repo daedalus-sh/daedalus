@@ -1,15 +1,11 @@
-//! The Rust handlers the web front may serve in place of Node, by operation
-//! id. A handler only runs for an id the host moved to Rust
-//! (`rust` in `site/dispatch.json`), and only after Node granted that very
-//! request (authorize-only, `mod.rs`); or beside Node (`both`), after Node
-//! served the request itself, to compare. It never authorizes anything.
+//! Every browser operation's handler, by operation id. A handler runs only
+//! after the front allowed that very request (`mod.rs`); it never authorizes
+//! anything.
 //!
-//! The browser must not be able to tell who answered: the reply is the bytes
-//! `dispatch.ts` `invoke` writes (`Response.json({ version, requestId, value })`,
-//! keys in that order), and every failure is its empty 500 — Node's validator
-//! and handler throw into the same catch. A handler therefore returns its
-//! value already serialized, so a typed output keeps Node's key order, and an
-//! error carries no text: nothing from the input is echoed or logged.
+//! The reply is `{ version, requestId, value }`, keys in that order, and
+//! every failure is an empty 500. A handler returns its value already
+//! serialized, so a typed output keeps its key order, and an error carries
+//! no text: nothing from the input is echoed or logged.
 use hyper::StatusCode;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{value::RawValue, Value};
@@ -71,11 +67,9 @@ fn absolute(name: &str) -> Option<PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
-/// Every handler, by operation id. `catalog/rust-handlers.json` lists the
-/// same ids (a test holds them equal): it is what `site/dispatch.json` is checked
-/// against when the configuration evaluates.
+/// Every handler, by operation id (a test holds the catalog to it).
 const HANDLERS: &[(&str, Handler)] = &[
-    // The deploy platform (card 6.8): beside Node, from the passive copy.
+    // The deploy platform (card 6.8).
     ("apply.discard", super::deploy::writes::discard_entry),
     // The site and the Apply bar (card 6.5, wave 6.5.6): the controller
     // holds the draft, plans the Apply and keeps the preferences.
@@ -106,8 +100,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("shell.controller_link", super::site::controller_link_entry),
     ("shell.shell", super::site::shell_entry),
-    // The login page's read: assignable only with the legacy sign-in off
-    // (6.4.5; mod.rs `has_handler`, controller-core `rust_sign_in`).
+    // The login page's read, signed in or not (6.4.5).
     ("shell.login_shell", super::site::login_shell_entry),
     ("shell.palette", super::site::palette_entry),
     ("shell.rail_badges", super::site::rail_badges_entry),
@@ -469,125 +462,6 @@ pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, Op
     .map_err(|_| OpError::Failed)
 }
 
-/// `both`: Node's reply, as it went to the browser, against the reply the
-/// handler makes for the same request. Byte for byte, since the Rust reply
-/// must be indistinguishable. Only this word is ever logged.
-pub(super) fn verdict(id: &str, legacy: &[u8], request_id: &str, rust: Reply) -> &'static str {
-    match rust.and_then(|value| envelope(request_id, &value)) {
-        Ok(body)
-            if (!HASHED.contains(&id) && body == legacy)
-                || hashed_equal(id, &body, legacy)
-                || on_their_clocks(id, &body, legacy)
-                || in_host_words(id, &body, legacy)
-                || super::deploy::sites::status_rows_in_any_order(id, &body, legacy)
-                || super::machines::own_fields(id, &body, legacy)
-                || super::nodes::own_fields(id, &body, legacy) =>
-        {
-            "match"
-        }
-        Ok(_) => "mismatch",
-        Err(OpError::Invalid) => "rust-refused-input",
-        Err(OpError::Failed) => "rust-failed",
-    }
-}
-/// The operations whose value is a secret's: their two replies are compared
-/// as sha256 digests, so no value is held beside the other past the hash.
-const HASHED: &[&str] = &["apps.variable_reveal"];
-
-fn hashed_equal(id: &str, body: &[u8], legacy: &[u8]) -> bool {
-    use sha2::{Digest, Sha256};
-    HASHED.contains(&id) && Sha256::digest(body) == Sha256::digest(legacy)
-}
-/// Fields of an operation's value that are each side's own clock when it
-/// answered (`updates.nixos_release`'s `checkedAt`: Node's `new Date()`, the
-/// feed reader's `now`): two separate reads a moment apart never agree to the
-/// millisecond.
-const CLOCKS: &[(&str, &str)] = &[("updates.nixos_release", "checkedAt")];
-/// How far apart two clock readings of one request may be: Node's is taken
-/// as its handler starts, the handler's after Node replied, within the
-/// comparison's ten seconds.
-pub(super) const CLOCK_SKEW_MS: i64 = 30_000;
-
-/// Fields that are a root verb's own words (a `RootAnswer`'s `detail`: the unit's
-/// last line), which no plan can know. The plan (deploy/writes.rs)
-/// answers the verb as run, with no words; the comparison takes Node's words
-/// for them and compares everything else, the outcome included, as sent.
-const HOST_WORDS: &[(&str, &str)] = &[
-    ("deploy.trigger", "detail"),
-    ("registry.clone_workspace", "detail"),
-    ("registry.remove_app_secret", "detail"),
-    ("registry.run_task_now", "detail"),
-    ("registry.set_app_secret", "detail"),
-];
-
-fn in_host_words(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
-    let Some((_, field)) = HOST_WORDS.iter().find(|(op, _)| *op == id) else {
-        return false;
-    };
-    let Ok(theirs) = serde_json::from_slice::<Value>(legacy) else {
-        return false;
-    };
-    let Some(Ok(words)) = theirs["value"][field].as_str().map(serde_json::to_string) else {
-        return false;
-    };
-    let from = format!("\"{field}\":\"\"");
-    let mut body = rust.to_vec();
-    let Some(at) = body.windows(from.len()).position(|w| w == from.as_bytes()) else {
-        return false;
-    };
-    body.splice(
-        at..at + from.len(),
-        format!("\"{field}\":{words}").into_bytes(),
-    );
-    body == legacy
-}
-
-/// The handler's body with each clock field of `id` set to Node's reading,
-/// when both are timestamps within `CLOCK_SKEW_MS`, is Node's byte for byte.
-/// Everything else, key order included, is still compared as sent.
-fn on_their_clocks(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
-    let fields: Vec<&str> = CLOCKS
-        .iter()
-        .filter(|(op, _)| *op == id)
-        .map(|(_, field)| *field)
-        .collect();
-    if fields.is_empty() {
-        return false;
-    }
-    let (Ok(ours), Ok(theirs)) = (
-        serde_json::from_slice::<Value>(rust),
-        serde_json::from_slice::<Value>(legacy),
-    ) else {
-        return false;
-    };
-    let mut body = rust.to_vec();
-    for field in fields {
-        let (Some(a), Some(b)) = (
-            ours["value"][field].as_str(),
-            theirs["value"][field].as_str(),
-        ) else {
-            return false;
-        };
-        let (Ok(at), Ok(bt)) = (
-            chrono::DateTime::parse_from_rfc3339(a),
-            chrono::DateTime::parse_from_rfc3339(b),
-        ) else {
-            return false;
-        };
-        if (at - bt).num_milliseconds().abs() > CLOCK_SKEW_MS {
-            return false;
-        }
-        // Both are plain timestamps: serialized as written, no escapes.
-        let from = format!("\"{field}\":\"{a}\"");
-        let to = format!("\"{field}\":\"{b}\"");
-        let Some(at) = body.windows(from.len()).position(|w| w == from.as_bytes()) else {
-            return false;
-        };
-        body.splice(at..at + from.len(), to.bytes());
-    }
-    body == legacy
-}
-
 fn changelog_entry(
     ctx: &Context,
     input: Value,
@@ -709,109 +583,24 @@ pub(super) fn parse_zone_tab(body: &str) -> Vec<String> {
     names
 }
 
-/// The most places a mismatch line names.
-const DIFFERENCES: usize = 6;
-/// Where a mismatched pair parts, as paths below the envelope
-/// (`value.machines[2].sync`, `value (key order)`), at most `DIFFERENCES`
-/// of them: key names, indices and kinds only, never a value, so the log can
-/// say where without saying what. All of them, not the first: a field the
-/// operation's own masking forgives may come before the one that failed.
-pub(super) fn differences(rust: &[u8], legacy: &[u8]) -> String {
-    use super::reports::parse;
-    let side = |b: &[u8]| std::str::from_utf8(b).ok().and_then(parse);
-    let (Some(a), Some(b)) = (side(rust), side(legacy)) else {
-        return "a body is no JSON".into();
-    };
-    let mut found = Vec::new();
-    walk(&a, &b, "", &mut found);
-    if found.is_empty() {
-        return "none once parsed (spacing or number form)".into();
-    }
-    found.join(", ")
-}
-fn walk(a: &super::reports::J, b: &super::reports::J, at: &str, found: &mut Vec<String>) {
-    use super::reports::J;
-    if found.len() >= DIFFERENCES {
-        return;
-    }
-    let here = || {
-        if at.is_empty() {
-            "the body".to_owned()
-        } else {
-            at.to_owned()
-        }
-    };
-    let kind = |v: &J| match v {
-        J::Null => "null",
-        J::Bool(_) => "boolean",
-        J::Num(_) => "number",
-        J::Str(_) => "string",
-        J::Arr(_) => "array",
-        J::Obj(_) => "object",
-    };
-    match (a, b) {
-        (J::Obj(x), J::Obj(y)) => {
-            let path = |k: &[u16]| {
-                let name = String::from_utf16_lossy(k);
-                if at.is_empty() {
-                    name
-                } else {
-                    format!("{at}.{name}")
-                }
-            };
-            for (k, v) in x {
-                match y.iter().find(|(l, _)| l == k) {
-                    Some((_, w)) => walk(v, w, &path(k), found),
-                    None => found.push(format!("{} (Rust only)", path(k))),
-                }
-            }
-            for (k, _) in y.iter().filter(|(k, _)| !x.iter().any(|(l, _)| l == k)) {
-                found.push(format!("{} (Node only)", path(k)));
-            }
-            let shared = |m: &[(Vec<u16>, J)], o: &[(Vec<u16>, J)]| {
-                m.iter()
-                    .filter(|(k, _)| o.iter().any(|(l, _)| l == k))
-                    .map(|(k, _)| k.clone())
-                    .collect::<Vec<_>>()
-            };
-            if shared(x, y) != shared(y, x) {
-                found.push(format!("{} (key order)", here()));
-            }
-        }
-        (J::Arr(x), J::Arr(y)) => {
-            for (i, (v, w)) in x.iter().zip(y).enumerate() {
-                walk(v, w, &format!("{at}[{i}]"), found);
-            }
-            if x.len() != y.len() {
-                found.push(format!(
-                    "{} (length {} vs Node's {})",
-                    here(),
-                    x.len(),
-                    y.len()
-                ));
-            }
-        }
-        _ if a == b => {}
-        _ if kind(a) != kind(b) => {
-            found.push(format!("{} ({} vs Node's {})", here(), kind(a), kind(b)));
-        }
-        _ => found.push(here()),
-    }
-    found.truncate(DIFFERENCES);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use daedalus_controller_core::operations::RUST_HANDLERS;
 
+    /// Every browser operation has a handler, and no handler is for an
+    /// operation the catalog lacks.
     #[test]
-    fn registry_matches_the_exported_list() {
-        let exported: Vec<String> = serde_json::from_str(RUST_HANDLERS).unwrap();
-        let ids: Vec<_> = HANDLERS.iter().map(|(id, _)| id.to_string()).collect();
-        assert_eq!(ids, exported);
-        assert!(handler("apply").is_some());
-        assert!(handler("site.site_commit").is_none());
+    fn every_browser_operation_has_a_handler() {
+        let catalog = daedalus_controller_core::operations::Catalog::load().unwrap();
+        let without: Vec<&str> = catalog
+            .browser()
+            .map(|(id, _)| id)
+            .filter(|id| handler(id).is_none())
+            .collect();
+        assert!(without.is_empty(), "{without:?}");
+        for (id, _) in HANDLERS {
+            assert!(catalog.browser().any(|(row, _)| row == *id), "{id}");
+        }
     }
 
     /// Expected values are Node's own: `fixtures/timezones.json` is written by
@@ -878,78 +667,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fallback.get(), expected["zone.tab"]["value"].to_string());
-    }
-
-    #[test]
-    fn comparison_is_byte_for_byte() {
-        let value = || output(&["UTC"]);
-        let node = br#"{"version":1,"requestId":"r","value":["UTC"]}"#;
-        let id = "settings.timezones";
-        assert_eq!(verdict(id, node, "r", value()), "match");
-        assert_eq!(verdict(id, node, "other", value()), "mismatch");
-        // Same value, another key order: the browser could tell them apart.
-        let reordered = br#"{"requestId":"r","version":1,"value":["UTC"]}"#;
-        assert_eq!(verdict(id, reordered, "r", value()), "mismatch");
-        assert_eq!(
-            verdict(id, node, "r", Err(OpError::Invalid)),
-            "rust-refused-input"
-        );
-        assert_eq!(verdict(id, node, "r", Err(OpError::Failed)), "rust-failed");
-    }
-
-    #[test]
-    fn a_mismatch_says_where_and_never_what() {
-        let rust = br#"{"value":{"a":[1,2],"b":"secret-r","c":null,"r":1,"o":{"x":1,"y":2}}}"#;
-        let node = br#"{"value":{"a":[1,3,4],"b":"secret-n","c":"s","n":1,"o":{"y":2,"x":1}}}"#;
-        let at = differences(rust, node);
-        assert_eq!(
-            at,
-            "value.a[1], value.a (length 2 vs Node's 3), value.b, \
-             value.c (null vs Node's string), value.r (Rust only), value.o (key order)"
-        );
-        assert!(!at.contains("secret"));
-        assert_eq!(
-            differences(br#"{"a":1.0}"#, br#"{"a":1}"#),
-            "none once parsed (spacing or number form)"
-        );
-        assert_eq!(differences(b"{", b"{}"), "a body is no JSON");
-    }
-
-    #[test]
-    fn clock_fields_are_each_sides_own() {
-        let id = "updates.nixos_release";
-        let rust = |at: &str, note: &str| {
-            Ok(RawValue::from_string(format!(
-                r#"{{"checkedAt":"{at}","running":null,"note":"{note}"}}"#
-            ))
-            .unwrap())
-        };
-        let node = br#"{"version":1,"requestId":"r","value":{"checkedAt":"2026-12-17T17:34:01.507Z","running":null,"note":"x"}}"#;
-        assert_eq!(
-            verdict(id, node, "r", rust("2026-12-17T17:34:09.912Z", "x")),
-            "match"
-        );
-        // Another field differs: still a mismatch.
-        assert_eq!(
-            verdict(id, node, "r", rust("2026-12-17T17:34:09.912Z", "y")),
-            "mismatch"
-        );
-        // Readings too far apart, or not a time.
-        assert_eq!(
-            verdict(id, node, "r", rust("2026-12-17T17:40:01.507Z", "x")),
-            "mismatch"
-        );
-        assert_eq!(verdict(id, node, "r", rust("soon", "x")), "mismatch");
-        // Another operation has no clock field.
-        assert_eq!(
-            verdict(
-                "updates.changelog",
-                node,
-                "r",
-                rust("2026-12-17T17:34:09.912Z", "x")
-            ),
-            "mismatch"
-        );
     }
 
     #[tokio::test]

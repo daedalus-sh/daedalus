@@ -86,7 +86,7 @@ for case, name in enumerate(cases, 1):
             assert report == "healthy", report
             assert len(events) == 3
             assert machine.succeed(current) == new
-            machine.succeed("jq -e '.version==2 and .annotations=={} and .operations=={}' /srv/fixture/site/dispatch.json")
+            machine.succeed("jq -e '.version==2 and .annotations=={} and .roles=={}' /srv/fixture/site/infrastructure.json")
             assert machine.succeed(git + "rev-parse HEAD") == machine.succeed(git + "rev-parse origin/main")
             machine.succeed('test "$(jq -r .nodes.daedalus.locked.rev /srv/fixture/flake.lock)" = "$(' + operator + 'git -C /home/fixture/engine rev-parse HEAD)"')
         else:

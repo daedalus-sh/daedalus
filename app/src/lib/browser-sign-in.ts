@@ -7,8 +7,8 @@ import { isRecord } from './is-record'
 // function: the session cookie is HttpOnly and the controller strips it
 // before anything reaches this server, so nothing here could read it.
 //
-// Dormant unless the host turns it on (fleet.daedalus.browserSignIn). Off,
-// the controller does not answer `/access/api/*` and the request lands on
+// Without the private UI (fleet.daedalus.privateWeb) the controller does not
+// answer `/access/api/*` and the request lands on
 // this app's own gate instead, which redirects or refuses: `session()` then
 // says `off`, and the pages say so.
 

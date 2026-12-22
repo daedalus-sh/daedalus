@@ -1,6 +1,0 @@
-{"managedBy":"daedalus","version":1,
-  "operations": {
-    "settings.timezones": "rust",
-    "shell.login_shell": "rust"
-  }
-}

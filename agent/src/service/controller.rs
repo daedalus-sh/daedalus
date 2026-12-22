@@ -114,8 +114,6 @@ pub struct ControllerDoors {
     _webhook: Option<super::webhook::Server>,
     _machines: Option<super::machines_owner::Held>,
     _web: Option<super::web::Server>,
-    // Last, so its clean stop is written once every door above has closed.
-    _legacy_calls: Option<super::legacy_calls::Guard>,
 }
 
 impl ControllerDoors {
@@ -133,9 +131,6 @@ impl ControllerDoors {
         workers: &mut super::Workers,
     ) -> Result<Self> {
         let role = shared.role;
-        // What still reaches Node, counted from before the first door opens
-        // (wave 6.10.1, legacy_calls.rs).
-        let legacy_calls = super::legacy_calls::start();
         let api = if role.api_socket {
             Some(crate::controller::api::serve(cfg, Arc::clone(shared))?)
         } else {
@@ -217,7 +212,7 @@ impl ControllerDoors {
             Ok(catalog) => {
                 tracing::info!(
                     operations = catalog.operation_count(),
-                    "legacy dispatch ready"
+                    "operation catalog ready"
                 );
                 super::web::Server::start(catalog).context("the web adapter")?
             }
@@ -229,7 +224,7 @@ impl ControllerDoors {
                 None
             }
         };
-        // A healthy legacy page alone cannot acknowledge a new controller.
+        // A healthy page alone cannot acknowledge a new controller.
         // Invocation identity prevents reusing an earlier process's receipt.
         if ready && web.is_some() && api.is_some() {
             if let Some(path) = std::env::var_os("DAEDALUS_ENGINE_READY") {
@@ -258,7 +253,6 @@ impl ControllerDoors {
             _webhook: webhook,
             _machines: machines,
             _web: web,
-            _legacy_calls: legacy_calls,
         })
     }
 }

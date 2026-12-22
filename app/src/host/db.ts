@@ -1,7 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { env } from './env'
-import { countQuery } from './legacy-calls'
 import * as schema from './schema'
 
 // Postgres on the shared app-db cluster: role + database `daedalus`, reached at
@@ -23,9 +22,6 @@ const sql =
     // Small ceiling on purpose: this is a single-operator control plane sharing
     // a cluster, not something that should be able to starve its neighbours.
     max: 5,
-    // Every query, counted by its first word while wave 6.10.1 watches what
-    // still uses this database (host/legacy-calls.ts). Never its text.
-    debug: (_connection, query) => countQuery(query),
     // Same reason, in time: a wedged query or a transaction left open must
     // not hold one of the five, or the cluster's locks, indefinitely. Nothing
     // here legitimately runs long — every query is a page read or a small

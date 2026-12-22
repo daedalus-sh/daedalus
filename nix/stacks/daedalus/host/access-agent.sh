@@ -5,8 +5,7 @@
 #
 # Parameters (daedalus-lib.nix `accessVars`): STORE (the controller's
 # store), DATA_DIR (its data dir, where its identity is), OPERATOR (who owns
-# both), SITE (the control plane's origin), MODE
-# (fleet.daedalus.browserSignIn), BINDING (the controller's own
+# both), SITE (the control plane's origin), BINDING (the controller's own
 # DAEDALUS_ENROLLMENT_* settings: the store is guarded once enrollment is
 # Rust's, and opens only with them).
 
@@ -14,7 +13,6 @@ access_agent() {
   local agent run
   agent=$(command -v daedalus-agent)
   run=(env -i
-    "DAEDALUS_WEB_SIGNIN=$MODE"
     "DAEDALUS_CONTROLLER_STORE=$STORE"
     "DAEDALUS_AGENT_DATA_DIR=$DATA_DIR"
     "DAEDALUS_SITE=$SITE"

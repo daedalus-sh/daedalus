@@ -371,22 +371,6 @@ pub(super) fn managed(
                 );
             }
         }
-        SiteFile::Dispatch => {
-            for (name, row) in object(&body["operations"], "operations")? {
-                ensure!(
-                    name.split('.').all(|p| p
-                        .as_bytes()
-                        .first()
-                        .is_some_and(u8::is_ascii_lowercase)
-                        && p.bytes().all(|b| b.is_ascii_lowercase()
-                            || b.is_ascii_digit()
-                            || b"_-".contains(&b)))
-                        && matches!(row.as_str(), Some("node" | "both" | "rust")),
-                    "invalid operations.{}",
-                    field(name)
-                );
-            }
-        }
     }
     Ok(())
 }

@@ -26,7 +26,7 @@ use serde_json::Value;
 
 use super::super::operations::{Context, OpError, Reply};
 use super::files::{self, F};
-use super::{field, mark_stale, raw, site, Boxed, CATCH_UP};
+use super::{field, raw, site, Boxed, CATCH_UP};
 
 /// `ACCESS_WINDOWS`.
 const ACCESS_WINDOWS: [&str; 3] = ["24h", "7d", "30d"];
@@ -50,8 +50,8 @@ where
         OpError::Failed
     };
     let door = crate::service::deploy::door().ok_or_else(|| failed("no deploy copy door"))?;
-    let (fresh, value) = tokio::task::spawn_blocking(move || {
-        let fresh = door.catch_up(CATCH_UP);
+    let value = tokio::task::spawn_blocking(move || {
+        door.catch_up(CATCH_UP);
         let copy = door
             .copy()
             .map_err(|error| {
@@ -59,13 +59,10 @@ where
                 OpError::Failed
             })?
             .ok_or_else(|| failed("the deploy copy is not there yet"))?;
-        Ok::<_, OpError>((fresh, answer(copy)?))
+        answer(copy)
     })
     .await
     .map_err(|_| failed("the copy read panicked"))??;
-    if !fresh {
-        mark_stale();
-    }
     raw(&value).map_err(|_| failed("the answer is not JSON"))
 }
 

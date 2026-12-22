@@ -353,8 +353,8 @@ mod reads {
             }
             Ok::<_, anyhow::Error>(())
         };
-        let pending = diagnostics::own(recheck, Some(query.clone()), None)?.unwrap();
-        let run = diagnostics::MCP.scope(Some(pending), answer(batch));
+        let pending = diagnostics::own(recheck, Some(query.clone()), None);
+        let run = diagnostics::MCP.scope(pending, answer(batch));
         let result =
             tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(run, serve) }).await;
         std::fs::remove_file(query)?;

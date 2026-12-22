@@ -1,12 +1,7 @@
-//! Wave 6.4.2: the controller's own browser sign-in, alongside Pocket ID.
-//!
-//! **Dormant by default.** `DAEDALUS_WEB_SIGNIN` unset or `off`: nothing
-//! here runs, `/access/api/*` is routed as before (a page path, handed to
-//! the app) and the store's people tables are never created. `alongside`:
-//! the endpoints below answer, and a valid session of ours decides the
-//! operations Rust serves. Every operation Node serves still goes to Node
-//! as before, which decides by its own cookies (Auth.js with Pocket ID, the
-//! break-glass local login). Our cookie never reaches Node.
+//! Waves 6.4.2 to 6.10.1: the control plane's browser sign-in, the only one.
+//! A valid session here decides every operation, the bootstrap, the log viewer
+//! and the deploy images; `sole.rs` and `phone/door.rs` answer what holds a
+//! token instead.
 //!
 //! Only JSON here: the pages (`/access`, `/access/sign-in`,
 //! `/access/setup`) are the app's (app/src/routes/access*.tsx), which call
@@ -40,17 +35,11 @@
 //! over plain HTTP (a local controller with no domain) it is the unprefixed
 //! name without Secure.
 //!
-//! **`only` (wave 6.4.5): the legacy panel sign-in is off.** The same
-//! endpoints and sessions, and no request of any kind reaches Node: our
-//! session decides every operation (none of ours is 401), the bootstrap, the
-//! log viewer, the dispatch page and the deploy images, and `sole.rs` and
-//! `phone/door.rs` answer what holds a token instead. Node's own doors are
-//! shut: `/api/auth/*` is not served and `/login` sends the browser to
-//! `/access/sign-in`. Back to `alongside` restores both legacy doors as
-//! they were (nothing of theirs was deleted).
+//! `/login` sends the browser to `/access/sign-in` and `/api/auth/*` is not
+//! served, but for the sign-out the panel links to (`/api/auth/end`).
 //!
 //! **What never makes an owner here:** the peer's uid, a loopback Host or
-//! `X-Forwarded-For`, a Pocket ID or Node cookie, `X-Controller-Required`,
+//! `X-Forwarded-For`, a Pocket ID cookie,
 //! a machine's or a phone's token. Only the setup code the host mints.
 use super::{full, Body};
 use anyhow::Result;
@@ -120,9 +109,6 @@ pub(super) struct Gate {
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
     failures: Mutex<HashMap<String, (u32, i64)>>,
-    /// `only`: the legacy panel sign-in is off (6.4.5), so nothing is
-    /// handed to Node to be authorized.
-    sole: bool,
 }
 
 /// The people store could not answer. A 503 wherever it surfaces, never
@@ -139,7 +125,7 @@ impl std::error::Error for Down {}
 /// What a request's session says about one Rust-served operation.
 #[derive(Debug, PartialEq)]
 pub(super) enum Decision {
-    /// No session of ours: the legacy authority decides, as before.
+    /// No session.
     Absent,
     /// Ours, and its person's role allows it now. The actor names an owner
     /// (an admin), for a write the controller records under them; none for
@@ -182,71 +168,41 @@ fn unavailable() -> Response<Body> {
         "Sign-in is unavailable on this controller right now. Try again shortly.",
     )
 }
-#[cfg(test)]
-thread_local! {
-    /// A test's stand-in for `DAEDALUS_WEB_SIGNIN=only` on its own thread.
-    pub(super) static SIGN_IN_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether this host runs with the legacy panel sign-in off
-/// (`DAEDALUS_WEB_SIGNIN=only`, read as [`Gate::configured`] reads it). Only
-/// then has the controller a handler for the login page's read
-/// (`shell.login_shell`, controller-core `rust_sign_in`): with the legacy
-/// sign-in still on it stays the app's, and a table moving it is refused.
-pub(super) fn sign_in_only() -> bool {
-    #[cfg(test)]
-    if SIGN_IN_ONLY.get() {
-        return true;
-    }
-    std::env::var("DAEDALUS_WEB_SIGNIN").as_deref() == Ok("only")
-}
-
 fn signed_out() -> Response<Body> {
     fail(StatusCode::UNAUTHORIZED, "signed-out", "Sign in first.")
 }
 
 impl Gate {
-    /// The switch, read once at start.
-    pub(super) fn configured(origin: &str) -> Result<Option<Arc<Self>>> {
-        match std::env::var("DAEDALUS_WEB_SIGNIN").ok().as_deref() {
-            None | Some("off") => Ok(None),
-            Some(mode @ ("alongside" | "only")) => {
-                let sole = mode == "only";
-                let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
-                    .map(PathBuf::from)
-                    .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))?;
-                let people = match crate::controller::authority::open_people(&file) {
-                    Ok(p) => {
-                        if sole {
-                            tracing::info!("browser sign-in on, the legacy sign-in off");
-                        } else {
-                            tracing::info!("browser sign-in on, alongside the legacy sign-in");
-                        }
-                        Some(Arc::new(p))
-                    }
-                    // The machines' links and the legacy door must not wait on it.
-                    Err(error) => {
-                        tracing::error!(%error, "browser sign-in unavailable");
-                        None
-                    }
-                };
-                let gate = Self {
-                    file,
-                    ..Self::new(people, origin)
-                };
-                let gate = if sole { gate.only() } else { gate };
-                #[cfg(target_os = "linux")]
-                let gate = Self {
-                    enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
-                        tracing::error!("enrollment unavailable");
-                        None
-                    }),
-                    ..gate
-                };
-                Ok(Some(Arc::new(gate)))
+    /// The gate over the controller's store. One that will not open at start
+    /// is tried again by each request that needs it ([`Self::people`]).
+    pub(super) fn configured(origin: &str) -> Result<Arc<Self>> {
+        let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+            .map(PathBuf::from)
+            .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))?;
+        let people = match crate::controller::authority::open_people(&file) {
+            Ok(p) => {
+                tracing::info!("browser sign-in on");
+                Some(Arc::new(p))
             }
-            Some(other) => anyhow::bail!("DAEDALUS_WEB_SIGNIN: unknown value {other}"),
-        }
+            // The machines' links must not wait on it.
+            Err(error) => {
+                tracing::error!(%error, "browser sign-in unavailable");
+                None
+            }
+        };
+        let gate = Self {
+            file,
+            ..Self::new(people, origin)
+        };
+        #[cfg(target_os = "linux")]
+        let gate = Self {
+            enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
+                tracing::error!("enrollment unavailable");
+                None
+            }),
+            ..gate
+        };
+        Ok(Arc::new(gate))
     }
     pub(super) fn new(people: Option<Arc<People>>, origin: &str) -> Self {
         Self {
@@ -258,17 +214,7 @@ impl Gate {
             origin: origin.into(),
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
-            sole: false,
         }
-    }
-    /// The same gate with the legacy panel sign-in off (`only`).
-    pub(super) fn only(self) -> Self {
-        Self { sole: true, ..self }
-    }
-    /// Whether the legacy panel sign-in is off: our session is then the only
-    /// browser authority, and Node is never asked.
-    pub(super) fn sole(&self) -> bool {
-        self.sole
     }
     fn cookie_name(&self) -> &'static str {
         if self.secure {
@@ -319,8 +265,7 @@ impl Gate {
         blocking(move || people.check(&token, now())).await
     }
 
-    /// The operation route's question for an operation Rust serves, asked
-    /// fresh on every request. Never asked for one Node serves.
+    /// The operation route's question, asked fresh on every request.
     pub(super) async fn decide(&self, headers: &HeaderMap, access: Access) -> Result<Decision> {
         Ok(match self.principal(headers).await? {
             None => Decision::Absent,
@@ -349,8 +294,7 @@ impl Gate {
         link.unwrap_or(Who::Unknown)
     }
 
-    /// This request's person and their role now, for Node to hear (only
-    /// once the legacy sign-in is off): see [`tell`].
+    /// This request's person and their role now.
     pub(super) async fn person(&self, headers: &HeaderMap) -> Result<Option<(String, Role)>> {
         Ok(self
             .principal(headers)
@@ -358,9 +302,7 @@ impl Gate {
             .map(|p| (p.person.username, p.person.role)))
     }
 
-    /// The owner behind this request, asked fresh, or None: the question the
-    /// log viewer, the dispatch page and the GitHub callback put to Node's
-    /// bootstrap until the legacy sign-in is off.
+    /// The owner behind this request, asked fresh, or None.
     pub(super) async fn owner(&self, headers: &HeaderMap) -> Result<Option<String>> {
         Ok(self
             .person(headers)
@@ -706,9 +648,8 @@ impl Gate {
         ))?)
     }
     /// The panel's "Sign out" (its rail menu, Profile and the palette link
-    /// to `GET /api/auth/end`, the legacy sign-in's door) once that sign-in is
-    /// off: ends this browser's session of ours, clears its cookie and sends it
-    /// to our sign-in page, as Auth.js ended its own and went to /login. The
+    /// to `GET /api/auth/end`): ends this browser's session, clears its cookie
+    /// and sends it to the sign-in page. The
     /// cookie is SameSite=Strict, so a link on another site carries none and
     /// ends nothing. The box's other apps are the same site (one registrable
     /// domain): a link there does sign this browser out, and no more.
@@ -751,27 +692,8 @@ fn session(me: Option<&Principal>, owner_exists: bool) -> Value {
     }
 }
 
-/// `Cookie` as Node may see it: every pair but ours. None when nothing is
-/// left. Node never holds a credential of this door.
-pub(super) fn without_ours(value: &HeaderValue) -> Option<HeaderValue> {
-    let Ok(text) = value.to_str() else {
-        return Some(value.clone());
-    };
-    let kept: Vec<&str> = text
-        .split(';')
-        .map(str::trim)
-        .filter(|pair| {
-            let name = pair.split_once('=').map_or(*pair, |(n, _)| n);
-            !pair.is_empty() && name != COOKIE_SECURE && name != COOKIE_PLAIN
-        })
-        .collect();
-    (!kept.is_empty())
-        .then(|| HeaderValue::from_str(&kept.join("; ")).ok())
-        .flatten()
-}
-
-/// The legacy panel sign-in's own doors, once it is off: `/login` sends the
-/// browser to ours, and Auth.js's `/api/auth/*` is not served (its sign-out,
+/// The doors of the sign-in there was before: `/login` sends the browser to
+/// ours, and `/api/auth/*` is not served (its sign-out,
 /// `GET /api/auth/end`, is [`Gate::end_session`], asked first). None for any
 /// other path.
 pub(super) fn retired(path: &str) -> Option<Response<Body>> {
@@ -789,7 +711,7 @@ pub(super) fn retired(path: &str) -> Option<Response<Body>> {
         .then(|| super::refuse(StatusCode::NOT_FOUND))
 }
 
-/// Whether the path is this door's, once it is switched on. The pages
+/// Whether the path is this door's. The pages
 /// beside it (`/access`, `/access/sign-in`, …) are the app's.
 pub(super) fn owns(path: &str) -> bool {
     #[cfg(target_os = "linux")]

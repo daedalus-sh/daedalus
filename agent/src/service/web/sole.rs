@@ -1,7 +1,6 @@
-//! What the controller answers in the app's place once its own sign-in is the
-//! only one (`DAEDALUS_WEB_SIGNIN=only`): the bootstrap, the reader channel's
-//! token and the retired join doors. The phone API's half is `phone/door.rs`.
-//! With these, no request of any kind has the app left to go to.
+//! What the controller answers in the app's place: the bootstrap, the
+//! reader channel's token and the retired join doors. The phone API's half is
+//! `phone/door.rs`.
 use super::*;
 
 /// The reader token's env file (`READER_TOKEN=…`), the one the shotter's
@@ -46,15 +45,14 @@ pub(super) async fn bootstrap(
     } else {
         gate.person(headers).await?
     };
-    let live = web.dispatch.live();
-    let allowed: Vec<&str> = live
+    let allowed: Vec<&str> = web
         .catalog
         .browser()
         .filter(|(id, a)| {
             if by_reader {
                 return reads(a);
             }
-            let Some(access) = live.catalog.access(id) else {
+            let Some(access) = web.catalog.access(id) else {
                 return false;
             };
             access == Access::SignIn

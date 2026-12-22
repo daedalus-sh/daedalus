@@ -11,8 +11,7 @@
 # the tabs watch, and beside them the watched repositories' workflow files
 # as text (actions-files.json), which the host reads with the primary token
 # so the reader needs no `contents`. The primary token never is published.
-# Only where one of the three inputs is `both` or `rust` in
-# site/dispatch.json and the App's key is on the box.
+# Only behind the private UI, and where the App's key is on the box.
 {
   config,
   lib,
@@ -33,14 +32,7 @@ let
     "actions.workflows.github" = "ACTIONS_WORKFLOWS";
     "actions.minutes.github" = "ACTIONS_MINUTES";
   };
-  active = lib.any (
-    id:
-    builtins.elem (config.fleet.daedalus.dispatch.${id} or "node") [
-      "both"
-      "rust"
-    ]
-  ) (builtins.attrNames inputs);
-  grant = config.fleet.modules.daedalus.enable && active && haveGithubApp;
+  grant = config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb && haveGithubApp;
   # controller.nix's `feedGrantDir`: an active Actions input reads the feed,
   # so the reader runs and the directory exists, mounted at /run/grant.
   dir = "/run/daedalus-feeds-grant";

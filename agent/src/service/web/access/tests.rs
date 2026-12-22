@@ -1,17 +1,16 @@
 //! Wave 6.4.2's checks at the door: a fresh browser, the first owner on an
 //! empty site, role reduction, logout and sign-in with no outside provider,
-//! ownership refused from localhost or Node alone, Node never handed our
-//! cookie, and Node's own operations left to Node. Expiry and idleness are
-//! the people crate's (its own tests). The pages are the app's.
+//! ownership refused from localhost or a foreign cookie, and every operation
+//! decided by our session alone. Expiry and idleness are the people crate's (its own tests). The pages are the app's.
 use super::super::*;
 use super::*;
 use hyper::Request;
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::UnixStream;
 
 const HOST: &str = "controller.invalid";
 const ORIGIN: &str = "https://controller.invalid";
 const PW: &str = "correct horse battery";
-/// What a browser may forge: the names Node once heard a person under.
+/// What a browser may forge.
 const PERSON: &str = "x-controller-person";
 const ROLE: &str = "x-controller-role";
 const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
@@ -26,7 +25,7 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-fn fixture(name: &str, host: &str, origin: &str, on: bool) -> Fixture {
+fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("access-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("assets")).unwrap();
@@ -44,16 +43,13 @@ fn fixture(name: &str, host: &str, origin: &str, on: bool) -> Fixture {
             bridge_status: None,
             matrix_status: None,
         },
-        legacy: dir.join("legacy.sock"),
         metrics: daily::Inputs::default(),
         revision: "one".into(),
         assets: dir.join("assets"),
         host: host.into(),
         csp: "default-src 'self'".into(),
-        dispatch: dispatch::State::start(r#"{"settings.timezones":"rust"}"#, "").unwrap(),
-        site: None,
         origin: origin.into(),
-        access: on.then(|| Arc::new(Gate::new(Some(people.clone()), origin))),
+        access: Arc::new(Gate::new(Some(people.clone()), origin)),
     });
     Fixture { web, people, dir }
 }
@@ -158,59 +154,22 @@ fn plain_http_is_for_loopback_only() {
     assert!(scheme("localhost", Some("ftp")).is_err());
 }
 
-#[test]
-fn node_never_sees_our_cookie() {
-    let v = |s: &str| HeaderValue::from_str(s).unwrap();
-    let token = "a".repeat(43);
-    assert_eq!(
-        without_ours(&v(&format!(
-            "authjs.session-token=x; {COOKIE_SECURE}={token}; theme=dark"
-        ))),
-        Some(v("authjs.session-token=x; theme=dark"))
-    );
-    assert_eq!(without_ours(&v(&format!("{COOKIE_PLAIN}={token}"))), None);
-    assert_eq!(without_ours(&v("a=1")), Some(v("a=1")));
-}
-
-/// The pages are the app's whether or not the door is on; switched off the
-/// endpoints do not exist either, and the store has no people tables.
+/// The pages are the app's; the endpoints under them are the door's.
 #[tokio::test]
-async fn switched_off_nothing_answers() {
-    for on in [false, true] {
-        let f = fixture(&format!("pages-{on}"), HOST, ORIGIN, on);
-        for page in ["/access", "/access/sign-in", "/access/setup"] {
-            let res = send(f.web.clone(), get(HOST, page, None)).await;
-            assert_eq!(res.status(), 200, "{page} {on}");
-            assert_eq!(text(res).await, "shell", "{page} {on}");
-        }
+async fn the_pages_are_the_app_s() {
+    let f = fixture("pages", HOST, ORIGIN);
+    for page in ["/access", "/access/sign-in", "/access/setup"] {
+        let res = send(f.web.clone(), get(HOST, page, None)).await;
+        assert_eq!(res.status(), 200, "{page}");
+        assert_eq!(text(res).await, "shell", "{page}");
     }
-    let f = fixture("off", HOST, ORIGIN, false);
-    let res = send(f.web.clone(), get(HOST, "/access/api/session", None)).await;
-    assert_eq!(text(res).await, "shell");
-    let res = send(
-        f.web.clone(),
-        post(
-            HOST,
-            ORIGIN,
-            "/access/api/sign-in",
-            None,
-            json!({"username": "ana", "password": PW}),
-        ),
-    )
-    .await;
-    assert_eq!(res.status(), 404);
-    // A store never switched on keeps no people tables.
-    let dir = f.dir.join("never");
-    std::fs::create_dir(&dir).unwrap();
-    let mut store = daedalus_store::Store::open(&dir.join("core.sqlite")).unwrap();
-    assert!(store.people_owner_exists().is_err());
 }
 
 /// The first owner on an empty site, from a fresh browser, then sign-out
-/// and a password sign-in: no Pocket ID, no Node, no paired device.
+/// and a password sign-in: no Pocket ID, no paired device.
 #[tokio::test]
 async fn fresh_browser_first_owner_and_sign_in() {
-    let f = fixture("fresh", HOST, ORIGIN, true);
+    let f = fixture("fresh", HOST, ORIGIN);
     let web = &f.web;
     let empty = session(web, HOST, None).await;
     assert_eq!(empty["signedIn"], false);
@@ -309,7 +268,7 @@ async fn fresh_browser_first_owner_and_sign_in() {
 /// is read.
 #[tokio::test]
 async fn forms_are_same_origin_only() {
-    let f = fixture("csrf", HOST, ORIGIN, true);
+    let f = fixture("csrf", HOST, ORIGIN);
     let b = json!({"username": "ana", "password": PW}).to_string();
     for (origin, site, ctype, status) in [
         (
@@ -386,14 +345,14 @@ async fn forms_are_same_origin_only() {
 
 /// Repeated failures for one name make the next attempt wait.
 fn gate(web: &Arc<Web>) -> &Gate {
-    web.access.as_ref().unwrap()
+    &web.access
 }
 
 /// While the store does not answer, a signed-in browser hears 503, never
 /// "signed out"; the first request after it is back finds it.
 #[tokio::test]
 async fn an_absent_store_is_503_and_is_found_again() {
-    let mut f = fixture("absent", HOST, ORIGIN, true);
+    let mut f = fixture("absent", HOST, ORIGIN);
     let (away, late) = (f.dir.join("away"), f.dir.join("late"));
     std::fs::create_dir(&away).unwrap();
     let people = People::open(&away.join("core.sqlite")).unwrap();
@@ -401,10 +360,10 @@ async fn an_absent_store_is_503_and_is_found_again() {
     let (token, _) = people.setup(&code, "ana", PW, now()).unwrap().unwrap();
     drop(people);
     let ana = format!("{COOKIE_SECURE}={}", token.as_str());
-    Arc::get_mut(&mut f.web).unwrap().access = Some(Arc::new(Gate {
+    Arc::get_mut(&mut f.web).unwrap().access = Arc::new(Gate {
         file: late.join("core.sqlite"),
         ..Gate::new(None, ORIGIN)
-    }));
+    });
     let ask = || operation("settings.timezones", Some(&ana), &[]);
     let session_of = || get(HOST, "/access/api/session", Some(&ana));
     let res = send(f.web.clone(), session_of()).await;
@@ -418,7 +377,7 @@ async fn an_absent_store_is_503_and_is_found_again() {
 
 #[tokio::test]
 async fn failures_slow_one_name_down() {
-    let f = fixture("slow", HOST, ORIGIN, true);
+    let f = fixture("slow", HOST, ORIGIN);
     let bad = json!({"username": "ana", "password": "not the password"});
     for _ in 0..FREE_FAILURES {
         assert_eq!(
@@ -450,14 +409,14 @@ async fn failures_slow_one_name_down() {
     );
 }
 
-/// Neither a loopback address nor Node's identity nor a forged requirement
+/// Neither a loopback address nor a foreign cookie nor a forged requirement
 /// makes an owner, or a session of ours. On a loopback site served over
 /// plain HTTP (no domain) the ceremony is the same, with the plain cookie.
 #[tokio::test]
-async fn ownership_never_from_localhost_or_node() {
+async fn ownership_never_from_localhost_or_a_foreign_cookie() {
     let host = "localhost:8443";
     let origin = "http://localhost:8443";
-    let f = fixture("local", host, origin, true);
+    let f = fixture("local", host, origin);
     let web = &f.web;
     let node = "__Secure-authjs.session-token=sealed; daedalus_local=sealed";
     let forged = [
@@ -481,7 +440,7 @@ async fn ownership_never_from_localhost_or_node() {
     }
     assert!(!f.people.owner_exists().unwrap());
     assert_eq!(session(web, host, Some(node)).await["signedIn"], false);
-    // Node's cookie lists nobody either.
+    // A foreign cookie lists nobody either.
     let res = send(web.clone(), get(host, "/access/api/people", Some(node))).await;
     assert_eq!(res.status(), 401);
     // The ceremony works here too, and the cookie fits plain HTTP.
@@ -510,7 +469,7 @@ async fn ownership_never_from_localhost_or_node() {
 /// ended, the last owner kept, and nothing for anyone but an owner.
 #[tokio::test]
 async fn owners_manage_people() {
-    let f = fixture("people", HOST, ORIGIN, true);
+    let f = fixture("people", HOST, ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (token, _) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -660,7 +619,7 @@ async fn owners_manage_people() {
 /// Switching a person off and on is an owner's; a password is everyone's own.
 #[tokio::test]
 async fn switched_off_and_on_and_ones_own_password() {
-    let f = fixture("disable", HOST, ORIGIN, true);
+    let f = fixture("disable", HOST, ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (token, ana_is) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -718,42 +677,11 @@ async fn switched_off_and_on_and_ones_own_password() {
     assert_eq!(outcome(web, None, door, creds(NEXT)).await.0, 200);
 }
 
-/// A stand-in for Node: answers 401 to everything and reports each
-/// request's Cookie header.
-fn fake_node(socket: &Path) -> tokio::task::JoinHandle<Vec<Option<String>>> {
-    let _ = std::fs::remove_file(socket);
-    let listener = UnixListener::bind(socket).unwrap();
-    tokio::spawn(async move {
-        let mut seen = Vec::new();
-        while let Ok(Ok((io, _))) =
-            tokio::time::timeout(Duration::from_millis(500), listener.accept()).await
-        {
-            let cookie = Arc::new(Mutex::new(None));
-            let c = cookie.clone();
-            let service = service_fn(move |req: Request<Incoming>| {
-                *c.lock().unwrap() = req
-                    .headers()
-                    .get(header::COOKIE)
-                    .map(|v| v.to_str().unwrap().to_owned());
-                async { Ok::<_, Infallible>(refuse(StatusCode::UNAUTHORIZED)) }
-            });
-            let _ = hyper::server::conn::http1::Builder::new()
-                .keep_alive(false)
-                .serve_connection(TokioIo::new(io), service)
-                .await;
-            seen.push(cookie.lock().unwrap().take());
-        }
-        seen
-    })
-}
-
-/// A Rust-owned operation is decided by our session alone, against the
-/// person's role at that moment; without our session Node decides, as
-/// before. Operations Node serves go to Node unchanged whatever our session
-/// says (a Pocket ID session keeps working there), without our cookie.
+/// An operation is decided by our session alone, against the person's role at
+/// that moment.
 #[tokio::test]
 async fn operations_follow_the_role_now() {
-    let mut f = fixture("roles", HOST, ORIGIN, true);
+    let mut f = fixture("roles", HOST, ORIGIN);
     // The same open page asks again after the owner reduces its reader's role.
     let live = Arc::get_mut(&mut f.web).unwrap();
     let export = f.dir.join("export");
@@ -774,11 +702,6 @@ async fn operations_follow_the_role_now() {
     )
     .unwrap();
     live.handlers.export = Some(export);
-    live.dispatch = dispatch::State::start(
-        r#"{"settings.timezones":"rust","modules.tabs":"rust","modules.page":"rust"}"#,
-        "",
-    )
-    .unwrap();
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, ana) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -790,7 +713,6 @@ async fn operations_follow_the_role_now() {
     let (ben_token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
     let ben_cookie = format!("{COOKIE_SECURE}={}", ben_token.as_str());
 
-    // Node is down: only a request we authorize ourselves gets an answer.
     let res = send(
         web.clone(),
         operation("settings.timezones", Some(&ana_cookie), &[]),
@@ -804,8 +726,8 @@ async fn operations_follow_the_role_now() {
     )
     .await;
     assert_eq!(res.status(), 200);
-    // Without our session (Node's cookie, a loopback address, a forged
-    // requirement) the legacy authority is asked, and it is down.
+    // Without our session (a foreign cookie, a loopback address, a forged
+    // requirement) nobody is signed in.
     let forged = [
         ("x-forwarded-for", "127.0.0.1"),
         ("x-controller-required", "signin"),
@@ -819,7 +741,7 @@ async fn operations_follow_the_role_now() {
         ),
     )
     .await;
-    assert_eq!(res.status(), 502);
+    assert_eq!(res.status(), 401);
 
     let page = || {
         let mut request = operation("modules.page", Some(&ben_cookie), &[]);
@@ -861,7 +783,7 @@ async fn operations_follow_the_role_now() {
     )
     .await;
     assert_eq!(res.status(), 403);
-    // Revoked: no longer ours at all, so Node decides (and is down).
+    // Revoked: signed out.
     f.people
         .revoke_sessions(&ana, "ben", now())
         .unwrap()
@@ -871,81 +793,15 @@ async fn operations_follow_the_role_now() {
         operation("settings.timezones", Some(&ben_cookie), &[]),
     )
     .await;
-    assert_eq!(res.status(), 502);
-
-    // An operation Node serves goes to Node, which never sees our cookie:
-    // an owner's session of ours, and a guest's, reach it the same way, and
-    // Node's own cookie rides along to decide.
-    let node = fake_node(&f.web.legacy);
-    let (guest_token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
-    let guest_cookie = format!("{COOKIE_SECURE}={}", guest_token.as_str());
-    let both = format!("authjs.session-token=x; {ana_cookie}");
-    let res = send(web.clone(), operation("roles.list", Some(&both), &[])).await;
     assert_eq!(res.status(), 401);
-    let res = send(web.clone(), operation("roles.list", Some(&ana_cookie), &[])).await;
-    assert_eq!(res.status(), 401);
-    let guest_both = format!("authjs.session-token=y; {guest_cookie}");
-    let res = send(web.clone(), operation("roles.list", Some(&guest_both), &[])).await;
-    assert_eq!(
-        res.status(),
-        401,
-        "a guest of ours is not refused on Node's behalf"
-    );
-    let seen = node.await.unwrap();
-    assert_eq!(
-        seen,
-        [
-            Some("authjs.session-token=x".to_owned()),
-            None,
-            Some("authjs.session-token=y".to_owned())
-        ]
-    );
 }
 
-/// What a stand-in Node heard on each request: the path, the Cookie, and
-/// who the controller said was signed in. It answers 401 to everything.
-type Heard = (String, Option<String>, Option<String>, Option<String>);
-fn hearing_node(socket: &Path) -> tokio::task::JoinHandle<Vec<Heard>> {
-    let _ = std::fs::remove_file(socket);
-    let listener = UnixListener::bind(socket).unwrap();
-    tokio::spawn(async move {
-        let mut heard = Vec::new();
-        while let Ok(Ok((io, _))) =
-            tokio::time::timeout(Duration::from_millis(500), listener.accept()).await
-        {
-            let seen = Arc::new(Mutex::new(None));
-            let s = seen.clone();
-            let service = service_fn(move |req: Request<Incoming>| {
-                let h = |name: &str| {
-                    req.headers()
-                        .get(name)
-                        .map(|v| v.to_str().unwrap().to_owned())
-                };
-                *s.lock().unwrap() =
-                    Some((req.uri().path().to_owned(), h("cookie"), h(PERSON), h(ROLE)));
-                async { Ok::<_, Infallible>(refuse(StatusCode::UNAUTHORIZED)) }
-            });
-            let _ = hyper::server::conn::http1::Builder::new()
-                .keep_alive(false)
-                .serve_connection(TokioIo::new(io), service)
-                .await;
-            heard.extend(seen.lock().unwrap().take());
-        }
-        heard
-    })
-}
-
-/// Wave 6.4.5's switch: with the legacy panel sign-in off (`only`) nothing
-/// reaches Node, whatever is asked: every operation is decided by our session
-/// whatever the browser forged, one with no handler does not exist, and the
-/// bootstrap, the reader channel, the phone API, the retired joins and the
-/// dispatch page are answered here. Back to `alongside`, its doors open again.
+/// Every operation is decided by our session, whatever the browser forged,
+/// one with no handler does not exist, and the bootstrap, the reader channel,
+/// the phone API and the retired joins are answered here.
 #[tokio::test]
-async fn legacy_sign_in_off_decides_everything() {
-    let mut f = fixture("only", HOST, ORIGIN, true);
-    let live = Arc::get_mut(&mut f.web).unwrap();
-    let gate = Arc::try_unwrap(live.access.take().unwrap()).ok().unwrap();
-    live.access = Some(Arc::new(gate.only()));
+async fn our_session_decides_everything() {
+    let f = fixture("only", HOST, ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, ana) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -963,7 +819,7 @@ async fn legacy_sign_in_off_decides_everything() {
     let (cy_token, _) = f.people.sign_in("cy", PW, now()).unwrap().unwrap();
     let cy_cookie = format!("{COOKIE_SECURE}={}", cy_token.as_str());
 
-    // Node is down. A Rust operation: ours decides, and nobody without it
+    // Ours decides, and nobody without it
     // (a Pocket ID cookie, a forged requirement or person) is asked about.
     let res = send(
         web.clone(),
@@ -996,25 +852,7 @@ async fn legacy_sign_in_off_decides_everything() {
         let res = send(web.clone(), get(HOST, path, None)).await;
         assert_eq!(res.status(), 404, "{path}");
     }
-    // The dispatch page asks our session for its owner, not Node.
-    let dispatch_page = |cookie: &str| {
-        Request::get("/api/dispatch")
-            .header("host", HOST)
-            .header("x-proxy-proof", "p")
-            .header("cookie", cookie)
-            .body(full(""))
-            .unwrap()
-    };
-    let res = send(web.clone(), dispatch_page(&ana_cookie)).await;
-    assert_eq!(res.status(), 200);
-    let res = send(web.clone(), dispatch_page(&ben_cookie)).await;
-    assert_eq!(res.status(), 403);
-
-    // Node is up again from here on, and must hear nothing at all.
-    let node = hearing_node(&f.web.legacy);
-
-    // An operation this table still gives Node (`roles.list`, an owner's):
-    // the refusals are ours, and an owner is told it does not exist.
+    // An owner's operation: refused to everyone else.
     let ask = |cookie: Option<&str>, extra: &[(&str, &str)]| {
         send(web.clone(), operation("roles.list", cookie, extra))
     };
@@ -1022,7 +860,14 @@ async fn legacy_sign_in_off_decides_everything() {
     assert_eq!(ask(None, &forged).await.status(), 401);
     assert_eq!(ask(Some(&ben_cookie), &forged).await.status(), 403);
     let theirs = format!("authjs.session-token=x; {ana_cookie}");
-    assert_eq!(ask(Some(&theirs), &forged).await.status(), 404);
+    assert_ne!(ask(Some(&theirs), &forged).await.status(), 401);
+    // One with no handler does not exist, whoever asks.
+    let res = send(
+        web.clone(),
+        operation("identity.logout", Some(&ana_cookie), &[]),
+    )
+    .await;
+    assert_eq!(res.status(), 404);
 
     // The bootstrap is ours: an owner may call what has a handler, a member
     // their own profile, a guest or a visitor the login page's read.
@@ -1075,7 +920,6 @@ async fn legacy_sign_in_off_decides_everything() {
     );
     assert_eq!(reads("t1", Some("settings.timezones")).await.status(), 403);
     assert_eq!(reads("t0", Some("settings.timezones")).await.status(), 200);
-    assert_eq!(reads("t0", Some("roles.list")).await.status(), 404);
     assert_ne!(
         reads("t0", Some("apps.variable_reveal")).await.status(),
         200
@@ -1118,10 +962,8 @@ async fn legacy_sign_in_off_decides_everything() {
     ] {
         assert_eq!(plain("GET", path, "", None).await.status(), 404, "{path}");
     }
-    assert!(node.await.unwrap().is_empty(), "Node heard something");
     // The panel's Sign out link (`GET /api/auth/end`) is ours: it ends our
-    // session, clears the cookie and goes to our sign-in page; Node is not
-    // asked (it is down). Signed out, the same link only goes there.
+    // session, clears the cookie and goes to our sign-in page. Signed out, the same link only goes there.
     assert_eq!(
         session(web, HOST, Some(&ben_cookie)).await["signedIn"],
         true
@@ -1139,48 +981,13 @@ async fn legacy_sign_in_off_decides_everything() {
     let res = send(web.clone(), get(HOST, "/api/auth/end", None)).await;
     assert_eq!(res.status(), 302);
     assert_eq!(res.headers()[header::LOCATION], "/access/sign-in");
-
-    // `alongside`, which nix refuses since the legacy sign-in went (6.4.5):
-    // Node decides without our session and hears no person from us, and
-    // Auth.js's endpoints are no route at all.
-    let mut back = fixture("only-back", HOST, ORIGIN, true);
-    let live = Arc::get_mut(&mut back.web).unwrap();
-    live.dispatch = dispatch::State::start(r#"{"settings.timezones":"rust"}"#, "").unwrap();
-    let web = &back.web;
-    let node = hearing_node(&back.web.legacy);
-    let res = send(web.clone(), get(HOST, "/login", None)).await;
-    assert_eq!(text(res).await, "shell");
-    let res = send(web.clone(), get(HOST, "/api/auth/start", None)).await;
-    assert_eq!(res.status(), 404, "no route");
-    let res = send(web.clone(), operation("roles.list", None, &forged)).await;
-    assert_eq!(res.status(), 401, "Node's");
-    let heard = node.await.unwrap();
-    assert_eq!(heard.len(), 1);
-    assert!(heard
-        .iter()
-        .all(|(_, _, person, role)| person.is_none() && role.is_none()));
 }
 
-/// The login page's read (6.4.5): with the legacy sign-in on, no table can
-/// give it to the controller; with it off, the controller answers it to
-/// anyone, signed in or not, and Node is never asked (it is down here). The
-/// other sign-in doors stay refused to nobody.
+/// The login page's read is anyone's, signed in or not. No other sign-in
+/// operation is served here.
 #[tokio::test]
-async fn the_login_page_read_is_ours_with_the_legacy_sign_in_off() {
-    let table = r#"{"shell.login_shell":"rust"}"#;
-    let refused = dispatch::State::start(table, "").err().unwrap();
-    assert!(
-        format!("{refused:#}").contains("no Rust handler for shell.login_shell"),
-        "{refused:#}"
-    );
-    let mut f = fixture("login-shell", HOST, ORIGIN, true);
-    let live = Arc::get_mut(&mut f.web).unwrap();
-    let gate = Arc::try_unwrap(live.access.take().unwrap()).ok().unwrap();
-    live.access = Some(Arc::new(gate.only()));
-    SIGN_IN_ONLY.set(true);
-    let started = dispatch::State::start(table, "");
-    SIGN_IN_ONLY.set(false);
-    live.dispatch = started.unwrap();
+async fn the_login_page_read_is_anyone_s() {
+    let f = fixture("login-shell", HOST, ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, _) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();

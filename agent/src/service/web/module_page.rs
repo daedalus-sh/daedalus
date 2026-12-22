@@ -118,9 +118,7 @@ pub(super) fn preview_entry(ctx: &Context, v: Value) -> Entry<'_> {
         let Some(action) = declared(&data, &q.module, &q.action) else {
             return output(&Value::Null);
         };
-        let interrupted = if super::deploy::comparing() {
-            None
-        } else {
+        let interrupted = {
             let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
                 .map(std::path::PathBuf::from)
                 .filter(|p| p.is_file())
@@ -301,15 +299,6 @@ async fn execute(data: &Data, q: RunIn, store_path: Option<std::path::PathBuf>) 
     };
     let intent = binding(&q.module, &q.action, action);
     let current = current_plan(&q.binding, &intent)?;
-    // Node's adapter refuses all named actions. Record a different decision
-    // when Rust has a valid plan. Never reserve a run or contact root here.
-    if super::deploy::comparing() {
-        return refused(if current.is_some() {
-            "A current preview would permit the named action."
-        } else {
-            CHANGED
-        });
-    }
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let actor = grant.actor.ok_or(OpError::Failed)?;
     let interrupted = current
@@ -571,19 +560,6 @@ mod tests {
         forged = click(&p);
         forged.action = "stop".into();
         assert_eq!(admitted(&d, &forged), None);
-    }
-
-    #[tokio::test]
-    async fn comparing_a_valid_preview_never_needs_the_store_or_root() {
-        let d = data(true, "Ends it.", "t3code-restart.service");
-        let p = issue(&d, ask("t3code", "restart"), "ana".into())
-            .unwrap()
-            .unwrap();
-        let answer = super::super::COMPARING
-            .scope(std::cell::Cell::new(false), execute(&d, click(&p), None))
-            .await
-            .unwrap();
-        assert!(answer.get().contains("would permit"));
     }
 
     #[tokio::test]

@@ -1,7 +1,6 @@
 //! Wave 6.4.4: the recovery key and the console code at the door
 //! (agent/people/src/recovery.rs holds the rules). The same JSON, origin and
-//! cookie rules as the rest of `/access/api/`, under both `alongside` and
-//! `only`: nothing here asks Pocket ID, Node or a paired device.
+//! cookie rules as the rest of `/access/api/`: nothing here asks Pocket ID, Node or a paired device.
 //!
 //! | endpoint                                    | who      | what                                              |
 //! |---------------------------------------------|----------|---------------------------------------------------|

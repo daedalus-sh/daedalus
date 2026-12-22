@@ -400,8 +400,7 @@ than around it.
 
 **It is an adapter, not a second implementation.** Every read tool answers
 with the read the corresponding page makes; every write tool goes through the
-same operation and root verb the button does (`site/dispatch.json` names the
-owner of each; every `mcp.*` row is `rust`). So an MCP call can do nothing the UI cannot, and an MCP answer
+same operation and root verb the button does. So an MCP call can do nothing the UI cannot, and an MCP answer
 cannot disagree with the page that mirrors it. The tools (`app/src/lib/mcp.ts` is the whole catalogue):
 
 | | |

@@ -1,15 +1,9 @@
-//! The deploy platform's operations beside Node (card 6.8, wave 6.8.2).
+//! The deploy platform's operations (card 6.8).
 //!
-//! Every handler here answers from the passive copy of Node's deploy tables
-//! (service/deploy.rs, daedalus-deploy `projection`) through the decisions
-//! daedalus-deploy holds, after one bounded catch-up with the copy's
-//! follower: Node has just read its tables, so the copy is first brought to
-//! at least that point. A copy still behind after `CATCH_UP` marks the
-//! comparison `stale` (web/mod.rs `COMPARING`), never a mismatch.
-//!
-//! The writes compute their plan only, and only under a `both` comparison:
-//! Node stays the one writer until 6.8.4 (spec 4: "In `both` only Node
-//! executes writes"). Served anywhere else, a write handler refuses.
+//! A read answers from the owned ledger's copy (service/deploy.rs,
+//! daedalus-deploy `projection`) through the decisions daedalus-deploy holds,
+//! after one bounded catch-up with the copy's follower. The writes are in
+//! `writes.rs`.
 
 use std::time::Duration;
 
@@ -23,7 +17,7 @@ use serde_json::{value::RawValue, Value};
 use super::operations::{Context, OpError, Reply};
 use std::{future::Future, pin::Pin};
 
-/// How long a comparison waits for the copy to reach Node's read.
+/// How long a read waits for the copy to reach the ledger's head.
 const CATCH_UP: Duration = Duration::from_secs(1);
 
 mod apply_inputs;
@@ -51,30 +45,6 @@ pub(in crate::service) mod writes;
 
 type Boxed<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
-/// Whether this handler runs as a `both` comparison (web/mod.rs `compared`).
-pub(super) fn comparing() -> bool {
-    super::COMPARING.try_with(|_| ()).is_ok()
-}
-
-/// The comparison's verdict is `stale`: the copy was behind Node.
-fn mark_stale() {
-    let _ = super::COMPARING.try_with(|stale| stale.set(true));
-}
-
-/// A write's guard: it plans beside Node only. Served at `rust` (or
-/// anywhere but a comparison) it refuses, because before 6.8.4 the only
-/// writer of the deploy platform is Node.
-fn plan_only() -> Result<(), OpError> {
-    if comparing() {
-        Ok(())
-    } else {
-        tracing::warn!(
-            "deploy write refused: it plans beside Node (both) only; Node is the writer until 6.8.4"
-        );
-        Err(OpError::Failed)
-    }
-}
-
 /// The box's identity as Node's container reads it (host/site.ts `readSite`,
 /// lib/site.ts `siteFrom`'s fallbacks), from the variables nix sets on both.
 pub(super) fn site() -> Site {
@@ -99,8 +69,8 @@ where
     F: FnOnce(&Copy) -> Result<OJson, OpError> + Send + 'static,
 {
     let door = crate::service::deploy::door().ok_or(OpError::Failed)?;
-    let (fresh, value) = tokio::task::spawn_blocking(move || {
-        let fresh = door.catch_up(CATCH_UP);
+    let value = tokio::task::spawn_blocking(move || {
+        door.catch_up(CATCH_UP);
         let copy = door
             .copy()
             .map_err(|error| {
@@ -108,13 +78,10 @@ where
                 OpError::Failed
             })?
             .ok_or(OpError::Failed)?;
-        Ok::<_, OpError>((fresh, answer(&copy)?))
+        answer(&copy)
     })
     .await
     .map_err(|_| OpError::Failed)??;
-    if !fresh {
-        mark_stale();
-    }
     raw(&value)
 }
 
@@ -409,27 +376,5 @@ mod tests {
             Ok("iris".into())
         );
         assert_eq!(object(&serde_json::json!([])), Err(OpError::Invalid));
-    }
-
-    #[tokio::test]
-    async fn a_write_refuses_outside_a_comparison() {
-        assert_eq!(plan_only(), Err(OpError::Failed));
-        let inside = super::super::COMPARING
-            .scope(std::cell::Cell::new(false), async { plan_only() })
-            .await;
-        assert_eq!(inside, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn a_stale_copy_marks_the_comparison() {
-        let stale = super::super::COMPARING
-            .scope(std::cell::Cell::new(false), async {
-                mark_stale();
-                super::super::COMPARING.with(std::cell::Cell::get)
-            })
-            .await;
-        assert!(stale);
-        // Outside a comparison it marks nothing, and does not panic.
-        mark_stale();
     }
 }

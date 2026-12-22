@@ -2,23 +2,10 @@
 //! the shared operations, in the app's own words (`app/src/host/api/v1/
 //! handle.ts` and `views.ts`; the contract is `ios/docs/api.md`).
 //!
-//! The paths, the payloads, the status codes and the token's scope stay as
-//! they are: the app still checks the node token (or a paired device's
-//! credential, which only Rust authorizes), still validates the query and
-//! the body strictly, still writes the `[audit]` line of a write, and the
-//! controller then answers in the same shape. Each route's operation moves
-//! by its own row `phone.<operation>` in `site/dispatch.json`, apart from
-//! the browser operation and the MCP tool of the same name: a phone row
-//! grants nothing on another door, and no browser or MCP grant follows from
-//! a phone token.
-//!
-//! - `rust`: the request goes to the app authorize-only (the header names
-//!   the operation this side planned). Only a 204 echoing the nonce once,
-//!   naming the node (and, on a write, the actor), lets the controller run
-//!   the operation; any refusal is the app's, passed through as sent.
-//! - `both` (reads only): the app answers as it always does and names the
-//!   node in its reply; the controller computes its own reply off the
-//!   request's path and logs one verdict, never a value.
+//! `door.rs` proves the token (a paired device's credential, or an approved
+//! node's), validates the query and the body strictly, writes the `[audit]`
+//! line of a write, and answers here. No browser or MCP grant follows from a
+//! phone token.
 //!
 //! The in-app tunnel and the machine reports never cross this adapter: the
 //! phone's WireGuard peer and its `machine.report` are the node link's.
@@ -28,13 +15,9 @@ use super::*;
 use serde_json::{json, Value};
 use std::{collections::HashMap, future::Future, pin::Pin};
 
-/// The operation the controller planned, sent to the app with the request.
-pub(super) const OPERATION: &str = "x-controller-phone-operation";
-/// The node the app let in: `encodeURIComponent(JSON.stringify({id,name,os}))`.
-pub(super) const NODE: &str = "x-controller-phone-node";
 const PREFIX: &str = "/api/v1";
-/// handle.ts `MAX_BODY_BYTES`: a larger body is the app's 413, never read here.
-pub(super) const MAX_BODY: usize = 16 * 1024;
+/// A larger body is a 413.
+const MAX_BODY: usize = 16 * 1024;
 
 /// `catalog/phone.json`, as handle.ts matches it: method, route under the
 /// prefix, the operations its body selects among (a test holds them equal).
@@ -76,55 +59,12 @@ const ROUTES: &[(&str, &str, &[&str])] = &[
     ("GET", "/apps", &["apps.list"]),
 ];
 
-/// The operations this side answers (`catalog/rust-phone.json`, a test holds
-/// them equal): every route but `/logs` and `/errors`, which already read
-/// through the controller's private reader (`daily/diagnostics.rs`) on every
-/// owner. The writes run the executors the MCP tools run (`mcp/writes.rs`),
-/// under the actor the app named, in the app's words.
-pub(super) const HANDLED: &[&str] = &[
-    "alerts.recent",
-    "apply",
-    "apply.discard",
-    "apply.preview",
-    "apps.list",
-    "claude.action",
-    "claude.restart",
-    "claude.session",
-    "claude.state",
-    "claude_code.update",
-    "engine.update",
-    "identity.me",
-    "image.update",
-    "machine.command",
-    "machine.detail",
-    "machine.list",
-    "overview",
-    "updates.changelog",
-    "updates.pending",
-    "updates.queue_add",
-    "updates.queue_clear",
-    "updates.queue_remove",
-    "updates.queue_run",
-    "updates.status",
-];
-
-/// Whether `phone.<operation>` has a handler here.
-pub(super) fn handler(operation: &str) -> bool {
-    HANDLED.contains(&operation)
-}
-
-/// A request the controller answers or compares.
+/// A request the controller answers.
 pub(super) struct Call {
     pub(super) op: &'static str,
     params: Vec<(String, String)>,
     query: Vec<(String, String)>,
     body: Value,
-}
-
-pub(super) enum Plan {
-    Legacy,
-    Rust(Call),
-    Compare(Call),
 }
 
 /// The route a method and path name, with its `:name` segments.
@@ -184,58 +124,6 @@ pub(super) fn endpoint(method: &hyper::Method, path: &str) -> bool {
     matches!(*method, hyper::Method::GET | hyper::Method::POST) && path.starts_with("/api/v1/")
 }
 
-/// Who serves this request. Anything this side cannot read the way the app
-/// does (an unknown route, a body the app will refuse) stays the app's.
-pub(super) fn plan(
-    catalog: &Catalog,
-    method: &hyper::Method,
-    path: &str,
-    query: Option<&str>,
-    body: &[u8],
-) -> Plan {
-    let Some((i, params)) = matched(method.as_str(), path) else {
-        return Plan::Legacy;
-    };
-    let (m, route, ops) = ROUTES[i];
-    let body = if m == "POST" {
-        if body.len() > MAX_BODY {
-            return Plan::Legacy;
-        }
-        if body.is_empty() {
-            json!({})
-        } else {
-            match std::str::from_utf8(body)
-                .ok()
-                .and_then(|t| serde_json::from_str(t).ok())
-            {
-                Some(v) => v,
-                None => return Plan::Legacy,
-            }
-        }
-    } else {
-        json!({})
-    };
-    let Some(op) = selected(ops, &body) else {
-        return Plan::Legacy;
-    };
-    let whole = format!("{PREFIX}{route}");
-    let owner = catalog.phone_owner(m, &whole, op);
-    let Ok(query) = query_of(query.unwrap_or_default()) else {
-        return Plan::Legacy;
-    };
-    let call = Call {
-        op,
-        params,
-        query,
-        body,
-    };
-    match owner {
-        Some(Owner::Rust) if handler(op) => Plan::Rust(call),
-        Some(Owner::Compare) if handler(op) && m == "GET" => Plan::Compare(call),
-        _ => Plan::Legacy,
-    }
-}
-
 /// `URLSearchParams`: `+` is a space, `%XX` an octet; a malformed escape
 /// stays as written. The name when one repeats (a `bad_request`).
 fn query_of(raw: &str) -> Result<Vec<(String, String)>, String> {
@@ -275,38 +163,13 @@ fn form_decoded(s: &str) -> String {
 fn hex(c: u8) -> Option<u8> {
     (c as char).to_digit(16).map(|d| d as u8)
 }
-/// `decodeURIComponent`, exactly; None if malformed.
-fn uri_decoded(text: &str) -> Option<String> {
-    let b = text.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
-            let (h, l) = (hex(*b.get(i + 1)?)?, hex(*b.get(i + 2)?)?);
-            out.push(h * 16 + l);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
 
 /// The node the app let in, as its route sees it (`NodeIdentity`).
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Who {
     id: String,
     name: String,
     os: String,
-}
-fn who(headers: &hyper::HeaderMap) -> Option<Who> {
-    if headers.get_all(NODE).iter().count() != 1 {
-        return None;
-    }
-    let raw = uri_decoded(headers.get(NODE)?.to_str().ok()?)?;
-    serde_json::from_str(&raw).ok()
 }
 
 // ── the envelope ────────────────────────────────────────────────────────────
@@ -455,177 +318,6 @@ fn body_of(outcome: &Result<J, Fail>) -> (StatusCode, String) {
                 obj(vec![("code", s(f.code)), ("message", s(&f.message))]),
             )]))),
         ),
-    }
-}
-
-// ── serving and comparing ───────────────────────────────────────────────────
-
-/// After an authorize-only request: the app's refusal passes through as
-/// sent; only a 204 echoing this nonce once and naming the node runs the
-/// operation, under the actor the app named for a write.
-pub(super) async fn serve<S: Source>(
-    src: &S,
-    nonce: &str,
-    call: Call,
-    mut response: Response<Body>,
-) -> Result<Response<Body>> {
-    let unique = response.headers().get_all(AUTHORIZE_ONLY).iter().count() == 1;
-    let echo = response.headers_mut().remove(AUTHORIZE_ONLY);
-    let node = who(response.headers());
-    response.headers_mut().remove(NODE);
-    let status = response.status();
-    if !status.is_success() && !status.is_informational() {
-        return Ok(response);
-    }
-    let (Some(node), true, true) = (
-        node,
-        status == StatusCode::NO_CONTENT && unique,
-        echo.is_some_and(|v| v == nonce),
-    ) else {
-        tracing::warn!(operation = call.op, %status, "phone authorize-only answer without its grant");
-        return Ok(refuse(StatusCode::BAD_GATEWAY));
-    };
-    let grant = machine_writes::Grant::of(response.headers(), nonce);
-    drop(response);
-    let outcome = machine_writes::GRANT
-        .scope(grant, answer(src, &call, &node))
-        .await;
-    let (status, body) = body_of(&outcome);
-    Ok(respond(status, body))
-}
-
-/// At `both`: the app's 200 goes to the phone unchanged (less the node it
-/// named for this side); the controller's own reply is computed after and
-/// compared byte for byte, one verdict logged.
-pub(super) async fn compare(
-    ctx: operations::Context,
-    call: Call,
-    mut response: Response<Body>,
-) -> Result<Response<Body>> {
-    let node = who(response.headers());
-    response.headers_mut().remove(NODE);
-    if response.status() != StatusCode::OK
-        || response.headers().contains_key(header::CONTENT_ENCODING)
-    {
-        return Ok(response);
-    }
-    let Some(node) = node else {
-        return Ok(response);
-    };
-    let (parts, body) = response.into_parts();
-    let Ok(Some(legacy)) = timeout(Duration::from_secs(20), read_reply(body)).await else {
-        return Ok(refuse(StatusCode::BAD_GATEWAY));
-    };
-    tokio::spawn(judge(ctx, call, node, legacy.clone()));
-    Ok(Response::from_parts(parts, full(legacy)))
-}
-/// The comparison itself, off the request, on the reply the app sent.
-fn judge(
-    ctx: operations::Context,
-    call: Call,
-    node: Who,
-    legacy: Bytes,
-) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-    Box::pin(async move {
-        let id = format!("phone.{}", call.op);
-        let live = Live(&ctx);
-        let rust = timeout(Duration::from_secs(10), answer(&live, &call, &node)).await;
-        let verdict = match &rust {
-            Ok(outcome) => verdict(call.op, outcome, &legacy),
-            Err(_) => "rust-failed",
-        };
-        crate::service::comparisons::record(&id, verdict);
-        match (verdict, &rust) {
-            ("match", _) => tracing::info!(operation = %id, verdict, "dispatch comparison"),
-            ("mismatch", Ok(outcome)) => {
-                let (_, body) = body_of(outcome);
-                let at = operations::differences(body.as_bytes(), &legacy);
-                tracing::warn!(operation = %id, verdict, at = %at, "dispatch comparison");
-            }
-            _ => tracing::warn!(operation = %id, verdict, "dispatch comparison"),
-        }
-    })
-}
-/// A comparison's verdict: the controller's reply against the app's 200.
-fn verdict(op: &str, outcome: &Result<J, Fail>, legacy: &[u8]) -> &'static str {
-    let (status, body) = body_of(outcome);
-    let same = body.as_bytes() == legacy
-        || (!clocked(op).is_empty() && unclocked(op, body.as_bytes()) == unclocked(op, legacy));
-    if status == StatusCode::OK && same {
-        "match"
-    } else {
-        "mismatch"
-    }
-}
-
-/// The fields of a composed view the two sides read moments apart: a
-/// clock (`Date.now()`, a release list's `checkedAt`, a watch's sample time)
-/// or a live metric the app reads from Prometheus and the controller from
-/// its own reader. Blanked on both before the bytes are compared, as
-/// `nodes.rs` `masked_fields` does for the pages' reads; `[]` is every item.
-fn clocked(op: &str) -> &'static [&'static [&'static str]] {
-    match op {
-        "machine.list" => &[
-            &["machines", "[]", "lastSeenAgo"],
-            &["machines", "[]", "lastSeenAt"],
-        ],
-        "machine.detail" => &[
-            &["machine", "lastSeenAgo"],
-            &["machine", "lastSeenAt"],
-            &["cpuSpark"],
-            &["host", "cpuPct"],
-            &["host", "cpuSpark"],
-            &["host", "load"],
-            &["host", "uptimeSeconds"],
-            &["host", "temps"],
-            &["host", "pressure"],
-            &["memory", "usedBytes"],
-            &["memory", "availableBytes"],
-            &["memory", "arcBytes"],
-            &["memory", "swapUsedBytes"],
-            &["osReleases", "checkedAt"],
-            &["device", "accessories", "[]", "at"],
-            &["device", "accessories", "[]", "osReleases", "checkedAt"],
-            &["accessory", "at"],
-            &["accessory", "osReleases", "checkedAt"],
-        ],
-        "overview" => &[
-            &["at"],
-            &["host", "cpuPct"],
-            &["host", "cpuSpark"],
-            &["host", "load"],
-            &["host", "uptimeSeconds"],
-            &["host", "temps"],
-            &["host", "pressure"],
-            &["memory", "usedBytes"],
-            &["memory", "availableBytes"],
-            &["memory", "arcBytes"],
-            &["memory", "swapUsedBytes"],
-        ],
-        _ => &[],
-    }
-}
-fn unclocked(op: &str, body: &[u8]) -> Option<String> {
-    let mut v = reports::parse(std::str::from_utf8(body).ok()?)?;
-    for path in clocked(op) {
-        blank(&mut v, path);
-    }
-    Some(reports::stringify(Some(&v)))
-}
-fn blank(v: &mut J, path: &[&str]) {
-    let Some((head, rest)) = path.split_first() else {
-        *v = J::Null;
-        return;
-    };
-    match v {
-        J::Arr(items) if *head == "[]" => items.iter_mut().for_each(|x| blank(x, rest)),
-        J::Obj(fields) => {
-            let key: Vec<u16> = head.encode_utf16().collect();
-            if let Some((_, x)) = fields.iter_mut().find(|(k, _)| *k == key) {
-                blank(x, rest);
-            }
-        }
-        _ => {}
     }
 }
 

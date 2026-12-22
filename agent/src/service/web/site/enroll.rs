@@ -3,10 +3,8 @@
 //!
 //! - `enroll.enroll_page` (server/enroll.ts `fetchEnrollPageFn` →
 //!   host/enroll.ts `enrollPage`): the page answers only the document load of
-//!   `/agent/enroll`. Every request the dispatch sees is a fetch of
-//!   `/api/controller/enroll.enroll_page`, which the app refuses as `invalid`
-//!   before anything is read. The page's own load stays the app's server
-//!   render, which never goes through the dispatch.
+//!   `/agent/enroll`. Every request the operation route sees is a fetch,
+//!   refused as `invalid` before anything is read.
 //! - `enroll.confirm_enroll` (`confirmEnrollFn`) and `nodes.add_phone`
 //!   (server/nodes.ts `addPhoneFn`): with no wg-easy bound (`WG_EASY_URL` or
 //!   `WG_EASY_CREDENTIALS` unset in the app), the box cannot make tunnels;
@@ -15,10 +13,9 @@
 //!   any owner but `legacy` (host/legacy-enrollment.ts `enrollmentOwner`).
 //!   The controller is handed the app's three settings
 //!   (`DAEDALUS_CONTROLLER_WG_EASY_URL`, `…_WG_EASY_CREDENTIALS`,
-//!   `…_ENROLLMENT_OWNER`, dispatch.nix) while it serves these. Under the
-//!   legacy owner the app's flow writes its own tables: the controller cannot
-//!   serve that, refuses (the empty 500), and dispatch.nix refuses `rust` for
-//!   these two on such a host.
+//!   `…_ENROLLMENT_OWNER`, controller-facts.nix). Under the legacy owner the
+//!   app's flow writes its own tables: the controller cannot serve that and
+//!   refuses (the empty 500).
 use super::super::operations::{ignored, Context, OpError};
 use super::{raw_text, Boxed};
 use serde_json::Value;

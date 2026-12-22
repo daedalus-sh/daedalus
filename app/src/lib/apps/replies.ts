@@ -5,7 +5,7 @@
 // replies keep, byte for byte (6.8.1's recorded exchanges). They stay here,
 // as types alone, because the server functions in server/{registry,builds,
 // settings}.ts still declare each operation's request and reply for the
-// browser build (controller-web/build.mjs) and the authorize-only gate. They
+// browser build (controller-web/build.mjs). They
 // go with the app at 6.10.
 
 import type { AppAccess } from '../../host/access'

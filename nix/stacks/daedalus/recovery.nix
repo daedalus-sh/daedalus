@@ -1,8 +1,7 @@
 # recovery — wave 6.4.4: the two ways back in after losing every device, for
 # the controller's own browser sign-in (access.nix; agent/people/src/
 # recovery.rs). One of the daedalusModules (flake.nix); on whenever that
-# sign-in is (`alongside` or `only`), and needs nothing of Pocket ID,
-# Postgres or Node.
+# sign-in is, and needs nothing of Pocket ID, Postgres or Node.
 #
 # - The recovery key is the controller's alone: made at the first owner's
 #   setup and on an owner's request, shown once in the browser.
@@ -34,7 +33,7 @@ let
     accessVars
     ;
   cfg = config.fleet.daedalus;
-  on = config.fleet.modules.daedalus.enable && cfg.browserSignIn != "off";
+  on = config.fleet.modules.daedalus.enable && cfg.privateWeb;
   tty = cfg.recovery.consoleTty;
   request = "${controllerDataDir}/console-request";
   inputs = [

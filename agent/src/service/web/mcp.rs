@@ -247,16 +247,6 @@ pub(super) fn handler(tool: &str) -> Option<Tool> {
         .find(|(name, _)| *name == tool)
         .map(|(_, handler)| *handler)
 }
-/// The `mcp.<tool>` dispatch ids with a handler, for the evaluation's check
-/// (`catalog/rust-mcp-tools.json`, which a test holds equal to this).
-#[cfg(test)]
-pub(super) fn handled() -> Vec<String> {
-    tools::HANDLERS
-        .iter()
-        .map(|(name, _)| format!("mcp.{name}"))
-        .collect()
-}
-
 /// The reply to a call, for a token the gate proved with `scope` (`read` or
 /// `write`).
 pub(super) async fn answer(

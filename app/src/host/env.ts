@@ -260,11 +260,6 @@ export const SCHEMA = {
     about: 'The controller’s local API socket (host/controller/client.ts).',
     source: DAEDALUS,
   },
-  LEGACY_CALLS_FILE: {
-    kind: 'path',
-    about: 'Where this app counts what still reaches it, for wave 6.10.1 (host/legacy-calls.ts).',
-    source: DAEDALUS,
-  },
   // ── wg-easy's API: a Mac's log-in (host/enroll.ts) ───────────────────────
   WG_EASY_URL: {
     kind: 'url',

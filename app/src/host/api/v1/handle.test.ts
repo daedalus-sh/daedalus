@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { runOnControllerSocket } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { ControllerError } from '../../controller/wire'
 import type { NodeIdentity } from '../../node-tokens'
@@ -377,38 +376,4 @@ describe('a phone’s watch', () => {
       expect((await errorOf(r)).code).toBe('bad_request')
     }
   })
-})
-
-it('claims only validated, approved diagnostic reads and rechecks revocation without dispatch', async () => {
-  const nonce = '1'.repeat(32)
-  const run = (path: string, identity: NodeIdentity | null = NODE, confirm = false) => {
-    const r = req('GET', path)
-    r.headers.set(
-      confirm ? 'x-controller-log-confirm' : 'x-controller-log-challenge',
-      confirm ? nonce : `s-${nonce}`,
-    )
-    return runOnControllerSocket(() => handleApiV1(r, deps(identity)))
-  }
-  for (const r of [
-    await run('/logs?container=matrix-test'),
-    await run('/logs?container=a&hours=999'),
-    await run('/logs?container=test', null),
-  ]) {
-    expect(r.headers.has('x-controller-log-grant')).toBe(false)
-  }
-  const r = await run('/logs?container=test&text=example')
-  const g = JSON.parse(
-    Buffer.from(r.headers.get('x-controller-log-grant') ?? '', 'base64url').toString(),
-  )
-  expect(g).toMatchObject({
-    nonce,
-    input: { op: 'logs.search', container: 'test', text: 'example', limit: 50 },
-  })
-  expect(await r.json()).toMatchObject({ content: null })
-  const stamps = h.stamped.length
-  expect((await run('/logs', NODE, true)).headers.get('x-controller-log-grant')).toBe(
-    `${nonce}.${g.actor}`,
-  )
-  expect((await run('/logs', null, true)).status).toBe(401)
-  expect(h.stamped.length).toBe(stamps)
 })

@@ -169,10 +169,8 @@ export const saveTheme = adminFn
 // ── Settings › Developer › MCP tokens ──────────────────────────────────────
 //
 // The credentials that reach /mcp. Since 6.9.5 the controller alone holds
-// them (agent/src/service/web/mcp/settings.rs): these three are its door, at
-// `rust` in site/dispatch.json, and the controller answers them before the
-// app is asked. The app holds no token table, so a host that routes them here
-// is told so. The VALUE of a minted token is returned exactly once, by the
+// them (agent/src/service/web/mcp/settings.rs): these three are its door's
+// types. The VALUE of a minted token is returned exactly once, by the
 // controller, and the panel shows it once and then forgets it too.
 
 const NO_TOKENS =

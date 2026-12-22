@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { runOnControllerSocket } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import type { EnrollmentDeviceParams } from '../../controller/generated'
 import { identifyNodeToken } from '../../node-tokens'
@@ -118,24 +117,6 @@ it('never echoes controller failures or accepts a malformed id', async () => {
   }
   expect(console.warn).not.toHaveBeenCalled()
   expect(console.info).not.toHaveBeenCalled()
-})
-
-it('checks the grant again on diagnostic confirmation and honors withdrawal', async () => {
-  const nonce = '3'.repeat(32)
-  const run = (confirm: boolean) => {
-    const r = request('GET', confirm ? '/logs' : '/logs?container=test')
-    r.headers.set(
-      confirm ? 'x-controller-log-confirm' : 'x-controller-log-challenge',
-      confirm ? nonce : `s-${nonce}`,
-    )
-    return runOnControllerSocket(() => handleApiV1(r, deps))
-  }
-  decision.mockReturnValueOnce({ id }).mockReturnValueOnce({ id })
-  const grant = (await run(false)).headers.get('x-controller-log-grant')
-  const actor = JSON.parse(Buffer.from(grant ?? '', 'base64url').toString()).actor
-  expect((await run(true)).headers.get('x-controller-log-grant')).toBe(`${nonce}.${actor}`)
-  expect((await run(true)).status).toBe(401)
-  expect(calls).toHaveLength(3)
 })
 
 it('identifies the device without consulting a machine row', async () => {

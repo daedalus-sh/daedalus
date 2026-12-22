@@ -177,12 +177,6 @@ fn access_cmd(args: &[String]) -> Result<()> {
     if !matches!(args, [v] if v == "setup") {
         bail!("usage: daedalus-agent access setup");
     }
-    if !matches!(
-        std::env::var("DAEDALUS_WEB_SIGNIN").as_deref(),
-        Ok("alongside" | "only")
-    ) {
-        bail!("browser sign-in is off on this host (DAEDALUS_WEB_SIGNIN)");
-    }
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
         .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
     #[cfg(target_os = "linux")]

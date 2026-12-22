@@ -2,7 +2,6 @@
 //! Keep log text out of diagnostics, credentials out of the reader and
 //! preserve the warning on both caller protocols.
 use super::*;
-use base64::Engine as _;
 use daedalus_queries::loki::diagnostics::{Lines, Reply, Request as Query, OUTPUT};
 use regex_automata::meta::Regex;
 use std::sync::OnceLock;
@@ -124,20 +123,6 @@ fn view(reply: Reply, hours: u64, reset: &str) -> Option<Value> {
     Some(json!({"notice":NOTICE,"content":content}))
 }
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-const GRANT: &str = "x-controller-log-grant";
-const CHALLENGE: &str = "x-controller-log-challenge";
-const CONFIRM: &str = "x-controller-log-confirm";
-const SEARCH: &str = "/api/v1/logs";
-const ERRORS: &str = "/api/v1/errors";
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Grant {
-    nonce: String,
-    actor: String,
-    input: Input,
-}
 #[derive(Clone, Deserialize, PartialEq)]
 #[serde(tag = "op", deny_unknown_fields)]
 pub(in crate::service::web) enum Input {
@@ -151,73 +136,12 @@ pub(in crate::service::web) enum Input {
     #[serde(rename = "errors.summary")]
     Summary { hours: u64, reset: String },
 }
+/// The log readers of one authorized call, and its token's own confirmation.
 #[derive(Clone)]
 pub(in crate::service::web) struct Pending {
-    /// The store-proved token's own confirmation (mcp/gate.rs): an /mcp
-    /// call's; None for a phone route, which Node confirms.
-    own: Option<Recheck>,
-    nonce: String,
-    confirm: Request<Full<Bytes>>,
-    start: std::time::Instant,
+    own: Recheck,
     search: Option<PathBuf>,
     errors: Option<PathBuf>,
-}
-fn fresh() -> String {
-    let mut bytes = [0; 16];
-    OsRng.fill_bytes(&mut bytes);
-    format!("{:032x}", u128::from_le_bytes(bytes))
-}
-pub(in crate::service::web) fn attach(
-    req: &mut Request<Body>,
-    search: Option<PathBuf>,
-    errors: Option<PathBuf>,
-) -> Result<Option<Pending>> {
-    // A phone route's: /mcp never reaches Node (6.9.5), so only `own`
-    // makes an /mcp pending.
-    let path = req.uri().path();
-    let phone = req.method() == hyper::Method::GET;
-    let search = search.filter(|_| phone && path == SEARCH);
-    let errors = errors.filter(|_| phone && path == ERRORS);
-    let flags = match (search.is_some(), errors.is_some()) {
-        (true, true) => "se",
-        (true, false) => "s",
-        (false, true) => "e",
-        _ => return Ok(None),
-    };
-    let h = req.headers();
-    if h.get_all(header::AUTHORIZATION).iter().count() != 1
-        || h.contains_key("x-reader-token")
-        || h.contains_key(header::COOKIE)
-    {
-        return Ok(None);
-    }
-    let mut confirm = Request::builder()
-        .method(req.method())
-        .uri(path)
-        .body(Full::new(Bytes::new()))?;
-    for name in [
-        "host",
-        "x-forwarded-host",
-        "x-forwarded-proto",
-        "x-controller-revision",
-        "authorization",
-        "x-proxy-proof",
-    ] {
-        if let Some(v) = h.get(name) {
-            confirm.headers_mut().insert(name, v.clone());
-        }
-    }
-    let nonce = fresh();
-    req.headers_mut()
-        .insert(CHALLENGE, format!("{flags}-{nonce}").parse()?);
-    Ok(Some(Pending {
-        own: None,
-        nonce,
-        confirm,
-        start: std::time::Instant::now(),
-        search,
-        errors,
-    }))
 }
 /// A store-proved token's principal now: None once it no longer holds.
 pub(in crate::service::web) type Recheck = std::sync::Arc<
@@ -226,29 +150,18 @@ pub(in crate::service::web) type Recheck = std::sync::Arc<
         + Sync,
 >;
 
-/// The pending reads of an /mcp call the controller authenticated itself:
-/// no request to Node, and `recheck` asked on both sides of each read, as
-/// `principal` asks Node.
+/// The pending reads of a call the store authenticated: `recheck` is asked on
+/// both sides of each.
 pub(in crate::service::web) fn own(
     recheck: Recheck,
     search: Option<PathBuf>,
     errors: Option<PathBuf>,
-) -> Result<Option<Pending>> {
-    if search.is_none() && errors.is_none() {
-        return Ok(None);
-    }
-    let confirm = Request::builder()
-        .method(hyper::Method::POST)
-        .uri("/mcp")
-        .body(Full::new(Bytes::new()))?;
-    Ok(Some(Pending {
-        own: Some(recheck),
-        nonce: fresh(),
-        confirm,
-        start: std::time::Instant::now(),
+) -> Option<Pending> {
+    (search.is_some() || errors.is_some()).then_some(Pending {
+        own: recheck,
         search,
         errors,
-    }))
+    })
 }
 
 /// A recheck answering `principals` in turn, then None (a revoked token).
@@ -262,25 +175,6 @@ pub(in crate::service::web) fn answering(principals: Vec<Option<String>>) -> Rec
 }
 
 impl Pending {
-    fn authorize(&self, value: &header::HeaderValue) -> Result<Grant> {
-        ensure!(value.len() <= 4096, "oversized grant");
-        let g: Grant = serde_json::from_slice(&B64.decode(value.as_bytes())?)?;
-        ensure!(
-            self.nonce == g.nonce
-                && g.actor.len() == 64
-                && g.actor.bytes().all(|b| b.is_ascii_hexdigit())
-                && self.start.elapsed() < Duration::from_secs(10),
-            "invalid diagnostic grant"
-        );
-        ensure!(
-            match g.input {
-                Input::Search { .. } => self.search.is_some(),
-                Input::Summary { .. } => self.errors.is_some(),
-            },
-            "operation mismatch"
-        );
-        Ok(g)
-    }
     async fn read(&mut self, input: Input) -> Option<Value> {
         let now = Local::now();
         let time = Daily::now(now.timestamp().try_into().ok()?)?;
@@ -347,45 +241,6 @@ pub(in crate::service::web) async fn error_counts(hours: u64, reset: &str) -> Op
     };
     ask(path, q, time, hours, reset).await
 }
-async fn recheck(path: PathBuf, request: Request<Full<Bytes>>, actor: String) -> Result<()> {
-    ensure!(
-        principal(path, request).await? == actor,
-        "diagnostic authorization changed"
-    );
-    Ok(())
-}
-
-async fn principal(path: PathBuf, mut request: Request<Full<Bytes>>) -> Result<String> {
-    let nonce = fresh();
-    request.headers_mut().insert(CONFIRM, nonce.parse()?);
-    crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "diagnostics");
-    let socket = UnixStream::connect(path).await?;
-    ensure!(
-        Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
-        "unexpected peer"
-    );
-    let (mut sender, connection) =
-        hyper::client::conn::http1::handshake::<_, Full<Bytes>>(TokioIo::new(socket)).await?;
-    tokio::spawn(async move {
-        let _ = timeout(Duration::from_secs(3), connection).await;
-    });
-    let response = sender.send_request(request).await?;
-    let mut values = response.headers().get_all(GRANT).iter();
-    let actor = values
-        .next()
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix(&nonce))
-        .and_then(|s| s.strip_prefix('.'))
-        .context("missing diagnostic grant")?;
-    ensure!(
-        response.status() == StatusCode::NO_CONTENT
-            && values.next().is_none()
-            && actor.len() == 64
-            && actor.bytes().all(|b| b.is_ascii_hexdigit()),
-        "diagnostic authorization changed"
-    );
-    Ok(actor.to_owned())
-}
 
 // Scoped to the authorized MCP handler. No credential reaches a query
 // socket. Reconfirm the subject and scope on
@@ -397,7 +252,7 @@ tokio::task_local! {
 pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'static str> {
     const DENIED: &str = "Diagnostic authorization unavailable.";
     let mut pending = MCP.try_with(Clone::clone).ok().flatten().ok_or(DENIED)?;
-    let own = pending.own.clone().ok_or(DENIED)?;
+    let own = pending.own.clone();
     let path = match input {
         Input::Search { .. } => pending.search.as_deref(),
         Input::Summary { .. } => pending.errors.as_deref(),
@@ -424,70 +279,6 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
     .and_then(Result::ok)
     .ok_or(DENIED)?;
     value.ok_or("Loki logs unavailable. The result is unknown.")
-}
-
-fn placeholder(bytes: &[u8]) -> Result<()> {
-    let body: Value = serde_json::from_slice(bytes)?;
-    let empty = json!({"notice":NOTICE,"content":null});
-    ensure!(body == empty, "unexpected phone response");
-    Ok(())
-}
-pub(in crate::service::web) async fn compose(
-    pending: Option<Pending>,
-    mut response: Response<Body>,
-    legacy: PathBuf,
-) -> Result<Response<Body>> {
-    let h = response.headers_mut();
-    h.remove(CHALLENGE);
-    h.remove(CONFIRM);
-    let unique = h.get_all(GRANT).iter().count() == 1;
-    let Some(value) = h.remove(GRANT) else {
-        return Ok(response);
-    };
-    ensure!(
-        unique && response.status() == StatusCode::OK,
-        "unexpected diagnostic reply"
-    );
-    let mut pending = pending.context("unsolicited diagnostic grant")?;
-    let grant = pending.authorize(&value)?;
-    let bytes = timeout(
-        Duration::from_secs(2),
-        bounded_bytes(response.into_body(), 16384),
-    )
-    .await??;
-    placeholder(&bytes)?;
-    let path = match grant.input {
-        Input::Search { .. } => pending.search.as_deref(),
-        Input::Summary { .. } => pending.errors.as_deref(),
-    };
-    let disabled = path == Some(Path::new("disabled"));
-    let data = if disabled {
-        None
-    } else {
-        pending.read(grant.input).await
-    };
-    timeout(
-        Duration::from_secs(3),
-        recheck(legacy, pending.confirm, grant.actor),
-    )
-    .await??;
-    let unavailable = if disabled {
-        "Logging is disabled on this controller."
-    } else {
-        "Loki logs unavailable. The result is unknown."
-    };
-    let (status, body) = match data {
-        Some(v) => (StatusCode::OK, v),
-        None => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({"error":{"code":"unavailable","message":unavailable}}),
-        ),
-    };
-    Ok(Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(full(serde_json::to_vec(&body)?))?)
 }
 
 #[cfg(test)]

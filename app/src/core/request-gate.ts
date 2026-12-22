@@ -2,7 +2,6 @@ import { env } from '../host/env'
 import { safeEqual } from '../host/github-app-crypto'
 import { isAccessPage } from '../lib/browser-sign-in'
 import { provenByProxy } from './auth'
-import { openControllerRequest } from './bridge'
 
 // The one gate in front of every request this app serves — pages, server
 // functions and `api.*` routes alike — run as request middleware (src/start.ts)
@@ -13,7 +12,7 @@ import { openControllerRequest } from './bridge'
 // production server answers any Host. The proxy proof on its own only blanks
 // the identity headers (core/auth.ts); a read — a GET server function, a
 // page's loader — would still answer whoever dialled. So a request needs one
-// of four things:
+// of three things:
 //
 //   traefik's proof    — `X-Proxy-Proof`, which only traefik can send. Every
 //                        request through the app's own routers carries it,
@@ -27,13 +26,6 @@ import { openControllerRequest } from './bridge'
 //                        browser). A GET or HEAD only, and no identity rides
 //                        with it — the identity headers stay unproven — so it
 //                        reads pages and never passes `adminFn`.
-//   the controller's socket — one of the requests the controller itself
-//                        makes, by its exact method and path
-//                        (core/bridge.ts `openControllerRequest`), arriving
-//                        on the Unix socket only the controller's user can
-//                        dial (server.mjs, mode 0600). That fact is the
-//                        listener's, never a header's: the controller sends
-//                        no proof, because no browser stands behind these.
 //
 // Static files never reach this: the production server answers them before
 // the app handler (server.mjs), and the dev server before Start's.
@@ -73,7 +65,7 @@ export function selfAuthenticating(pathname: string): boolean {
 export const READER_TOKEN_HEADER = 'x-reader-token'
 
 /** Why a request may proceed, or that it may not. */
-export type Verdict = 'proxied' | 'exempt' | 'reader' | 'controller' | 'unproven'
+export type Verdict = 'proxied' | 'exempt' | 'reader' | 'unproven'
 
 const READS = new Set(['GET', 'HEAD'])
 
@@ -90,11 +82,6 @@ export function verdictOf(request: Request): Verdict {
   const { pathname } = new URL(request.url)
   if (selfAuthenticating(pathname)) return 'exempt'
   if (READS.has(request.method) && readerTokenMatches(get(READER_TOKEN_HEADER))) return 'reader'
-  // Last: it may only claim what would otherwise be refused. Ahead of the
-  // reader it took the headless browser's bootstrap (the reader's GET on this
-  // socket, forwarded by the controller), and core/dispatch.ts serves only
-  // `proxied` and `reader`: every page then failed with a 403.
-  if (openControllerRequest(pathname, request.method)) return 'controller'
   return 'unproven'
 }
 
@@ -120,7 +107,6 @@ function logRefusal(request: Request): void {
 export function isOpen(request: Request): boolean {
   const { pathname } = new URL(request.url)
   return (
-    openControllerRequest(pathname, request.method) ||
     // The controller's own sign-in pages: nothing in them until the browser
     // asks the controller, which holds that session (lib/browser-sign-in.ts).
     (READS.has(request.method) && isAccessPage(pathname)) ||

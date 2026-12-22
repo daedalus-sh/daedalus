@@ -260,9 +260,7 @@ async fn logs(web: &Web, credential: &Credential, call: &Call) -> Result<J, Fail
         credential.recheck(),
         web.metrics.search.clone(),
         web.metrics.errors.clone(),
-    )
-    .ok()
-    .flatten();
+    );
     let value = diagnostics::MCP
         .scope(pending, diagnostics::direct(input))
         .await

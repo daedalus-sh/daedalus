@@ -3,7 +3,6 @@
 //! validators would have refused.
 use super::super::super::machine_writes::{Grant, GRANT};
 use super::super::super::machines::{Fake, FAKE};
-use super::super::super::COMPARING;
 use super::*;
 use crate::ipc::rpc::{ApiError, ErrorCode};
 use serde_json::{json, value::to_raw_value};
@@ -36,19 +35,11 @@ fn a_flow_answers_as_define_flow_does() {
 }
 
 #[tokio::test]
-async fn a_write_needs_a_grant_and_never_runs_in_a_comparison() {
+async fn a_write_needs_a_grant() {
     assert!(writer("engine.update").is_err());
     let grant = Grant::own(Some("santiago".into()), "nonce");
     let actor = GRANT.scope(grant, async { writer("engine.update") }).await;
     assert_eq!(actor.unwrap(), "santiago");
-    let grant = Grant::own(Some("santiago".into()), "nonce");
-    let refused = COMPARING
-        .scope(
-            std::cell::Cell::new(false),
-            GRANT.scope(grant, async { writer("engine.update") }),
-        )
-        .await;
-    assert!(refused.is_err());
 }
 
 #[test]

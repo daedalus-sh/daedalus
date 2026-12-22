@@ -70,7 +70,7 @@ macro_rules! input {
             tag: $tag,
             fields: &[$($at),+],
             source: "feed",
-            moves: &[],
+
             fill: |data, path| {
                 Box::pin(fill(data, path, &[$(Item { read: Read::$kind($($arg),+), at: $at }),+]))
             },
@@ -214,7 +214,6 @@ pub(super) const BOARD: Spec = Spec {
     // cache (`LIST_CACHE`, the feed reader's `BOARD_TTL`): `machine.report`
     // masks the same field (web/nodes.rs). A day covers one side refilling a
     // full TTL after the other.
-    moves: &[("/releases/checkedAt", 24.0 * 3600.0)],
     fill: |data, path| Box::pin(board(data, path)),
 };
 
@@ -244,7 +243,7 @@ pub(super) const MINECRAFT_PROFILES: Spec = Spec {
     tag: "MINECRAFT_PROFILES",
     fields: &["/roster"],
     source: "feed",
-    moves: &[],
+
     fill: |data, path| Box::pin(super::vendors::profiles(data, path)),
 };
 /// AI › Providers: each Lemonade machine's update (`lemonadeUpdate`), its
@@ -258,7 +257,7 @@ pub(super) const PROVIDERS: Spec = Spec {
     tag: "PROVIDERS_FEEDS",
     fields: &["/machines"],
     source: "feed",
-    moves: &[],
+
     fill: |data, path| Box::pin(providers(data, path)),
 };
 /// The native app's Claude view (`/api/v1/claude`, `daily/views.rs`): each
@@ -271,7 +270,7 @@ pub(super) const API_CLAUDE: Spec = Spec {
     tag: "API_CLAUDE_FEEDS",
     fields: &["/machines"],
     source: "feed",
-    moves: &[],
+
     fill: |data, path| Box::pin(claude_view(data, path)),
 };
 /// Network › Outbound: gluetun's build commit from its startup banner
@@ -283,7 +282,7 @@ pub(super) const GLUETUN: Spec = Spec {
     tag: "GLUETUN_BANNER",
     fields: &["/gluetun"],
     source: "metrics+feed",
-    moves: &[],
+
     fill: |data, path| Box::pin(gluetun(data, path)),
 };
 /// AI › Gateway: SearXNG's version from its startup banner, and master since
@@ -295,7 +294,7 @@ pub(super) const SEARXNG: Spec = Spec {
     tag: "SEARXNG_BANNER",
     fields: &["/neighbours/0/version", "/neighbours/0/build"],
     source: "metrics+feed",
-    moves: &[],
+
     fill: |data, path| Box::pin(searxng(data, path)),
 };
 

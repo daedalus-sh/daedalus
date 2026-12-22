@@ -98,6 +98,7 @@
         "builder.nix"
         "claude-logs.nix"
         "container.nix"
+        "controller-facts.nix"
         "controller.nix"
         "daedalus-github.nix"
         "daedalus-runners.nix"
@@ -109,7 +110,6 @@
         "daedalus.nix"
         "dashboard-keys.nix"
         "deploy-reader.nix"
-        "dispatch.nix"
         "engine-update.nix"
         "mcp-tokens.nix"
         "modules-reader.nix"
@@ -262,7 +262,7 @@
             host.config.fleet.daedalus.callsTable.services."grocy.grocy".address == "grocy:80"
             && host.config.fleet.daedalus.callsTable.calls.metube ? history
             || throw "the declared calls are not in the modules reader's table";
-          # The controller checks the shotter's reader token itself (6.10.1).
+          # The controller checks the shotter's reader token itself.
           assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_READER_TOKEN_FILE=")
             host.config.systemd.services.daedalus-controller.serviceConfig.Environment;
           assert builtins.deepSeq inventory true;
@@ -276,8 +276,7 @@
         daedalus-minimal =
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;
-            # A local controller can select readers on a machine without
-            # monitoring.
+            # The private UI on a machine without monitoring.
             unmonitored =
               (host.extendModules {
                 modules = [
@@ -285,80 +284,19 @@
                     fleet.daedalus = {
                       source = "local";
                       privateWeb = true;
-                      # In place of the example's site/dispatch.json.
-                      dispatch = nixpkgs.lib.mkForce {
-                        "network.proxy.daily" = "rust";
-                        "viewer.loki" = "rust";
-                        "diagnostics.search.loki" = "rust";
-                        "diagnostics.errors.loki" = "rust";
-                        "roles.list" = "both";
-                      };
                     };
                   }
                 ];
               }).config;
             env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
-            refusing =
-              (host.extendModules {
-                modules = [
-                  {
-                    fleet.daedalus.dispatch = nixpkgs.lib.mkForce {
-                      # Its app handler is gone (6.5.6): no way back to it.
-                      "apply" = "node";
-                      # Known to the catalog, its module off here: inactive.
-                      "gaming.factorio.metrics" = "rust";
-                      # The app serves no MCP (6.9.5): a tool left beside it.
-                      "mcp.engine.update" = "both";
-                      "nope.nope" = "node";
-                      # A phone route with no handler (the diagnostic reads stay the
-                      # app's door), and a phone write beside the app.
-                      "phone.logs.search" = "rust";
-                      "phone.machine.command" = "both";
-                      "settings.timezones" = "rust";
-                      # The login page's read beside the app, which `only` never asks.
-                      "shell.login_shell" = "both";
-                      # Its app handler is gone (6.1.6): no rollback to it.
-                      "t3code.t3_restart_confirm" = "both";
-                      # The module boards' reader is gone from the app (6.10.1).
-                      "tab.read" = "node";
-                      # A board tab the catalog does not have.
-                      "tab.read.system.nothing" = "rust";
-                      "tab.read.system.updates" = "both";
-                      # Its app handler is gone (6.7.7): no way back to it.
-                      "updates.image_update_status" = "both";
-                      "viewer.loki" = "both";
-                    };
-                  }
-                ];
-              }).config;
-            dispatchEnv = builtins.filter (nixpkgs.lib.hasPrefix ''"DAEDALUS_DISPATCH='') env;
-            # The two Updates reads moved to Rust: their feed reader joins,
-            # with its socket as its one mount, on the default network.
-            feeds =
-              (host.extendModules {
-                modules = [
-                  {
-                    fleet.daedalus = {
-                      source = "local";
-                      privateWeb = true;
-                      dispatch = nixpkgs.lib.mkForce {
-                        "updates.changelog" = "rust";
-                        "updates.nixos_release" = "rust";
-                      };
-                    };
-                  }
-                ];
-              }).config;
-            feedsEnv = feeds.systemd.services.daedalus-controller.serviceConfig.Environment;
-            reader = feeds.virtualisation.oci-containers.containers.daedalus-feeds;
+            reader = unmonitored.virtualisation.oci-containers.containers.daedalus-feeds;
           in
-          assert builtins.elem
-            (builtins.toJSON "DAEDALUS_DISPATCH={\"updates.changelog\":\"rust\",\"updates.nixos_release\":\"rust\"}")
-            feedsEnv;
-          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" feedsEnv;
-          assert builtins.elem "DAEDALUS_FEEDS_UID=164003" feedsEnv;
+          # Its feed reader joins, with its socket as its one mount, on the
+          # default network.
+          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" env;
+          assert builtins.elem "DAEDALUS_FEEDS_UID=164003" env;
           assert reader.user == "64004:64004";
-          assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_CONTROLLER_IMAGE_LABELS=") feedsEnv;
+          assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_CONTROLLER_IMAGE_LABELS=") env;
           assert reader.cmd == [ "--feed-reader" ];
           # The socket directory, and the release bindings the box's modules
           # declare (a store file, read-only).
@@ -374,77 +312,11 @@
               "TZ"
             ];
           assert reader.environmentFiles == [ ];
-          assert feeds.fleet.networkRuns.daedalus-feeds.attachments == [ ];
-          assert builtins.elem "daedalus-feeds" feeds.fleet.logStacks.daedalus;
-          # The tabs' release feeds are the controller's alone behind the private
-          # UI (6.2.4, rust-inputs.json): the feed reader joins without monitoring.
-          assert unmonitored.virtualisation.oci-containers.containers ? daedalus-feeds;
-          assert builtins.elem "DAEDALUS_FEED_SOCKET=/run/daedalus-feeds-ipc/feed.sock" env;
+          assert unmonitored.fleet.networkRuns.daedalus-feeds.attachments == [ ];
+          assert builtins.elem "daedalus-feeds" unmonitored.fleet.logStacks.daedalus;
           assert !unmonitored.fleet.modules.monitoring.enable;
-          # The whole table, one variable, as the controller parses it.
-          assert
-            map builtins.fromJSON dispatchEnv == [
-              ''DAEDALUS_DISPATCH={"diagnostics.errors.loki":"rust","diagnostics.search.loki":"rust","network.proxy.daily":"rust","roles.list":"both","viewer.loki":"rust"}''
-            ];
-          # The example's sample evaluates: its one row is `rust`, the only owner
-          # of an operation whose app handler is gone, and every such operation
-          # it leaves out is `rust` too; anything else it omits stays the app's.
-          # The login page's read beside it: `only` needs it in Rust (6.4.5).
-          assert
-            host.config.fleet.daedalus.dispatch == {
-              "settings.timezones" = "rust";
-              "shell.login_shell" = "rust";
-            };
-          assert builtins.all (id: host.config.fleet.daedalus.dispatchOwners.${id} == "rust") (
-            builtins.fromJSON (builtins.readFile ./agent/controller-core/catalog/rust-browser.json)
-          );
-          assert host.config.fleet.daedalus.dispatchOwners.apply == "rust";
-          assert !(host.config.fleet.daedalus.dispatchOwners ? "roles.list");
-          # What the engine cannot serve is refused, each id by its path.
-          assert
-            map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
-              "site/dispatch.json operations.apply: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.mcp.engine.update: the app no longer serves MCP (6.9.5): rust is its only owner."
-              "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
-              "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
-              "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
-              "site/dispatch.json operations.shell.login_shell: the login page's read moves only to rust: with the legacy sign-in off the app is not asked."
-              "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.tab.read: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.tab.read.system.nothing: has no Rust board (agent/controller-core/catalog/rust-tabs.json)."
-              "site/dispatch.json operations.tab.read.system.updates: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
-              "fleet.daedalus.browserSignIn = \"only\" needs site/dispatch.json operations.\"shell.login_shell\" = \"rust\": with the legacy panel sign-in off only the controller answers the login page's read to a visitor."
-            ];
-          # An input whose module is off is kept, warned about and flagged, never refused.
-          assert builtins.elem
-            "site/dispatch.json operations.gaming.factorio.metrics: no enabled module provides this input; it stays in the file, inactive, until one does."
-            refusing.warnings;
-          assert
-            refusing.systemd.services.daedalus-controller.environment.DAEDALUS_DISPATCH_INACTIVE
-            == ''["gaming.factorio.metrics"]'';
-          # The file's form: header, field, values, duplicates, order.
-          assert
-            let
-              read = import ./nix/platform/lib/dispatch-lib.nix { inherit (nixpkgs) lib; };
-              ok = source: (builtins.tryEval (builtins.deepSeq (read source) true)).success;
-              doc = body: ''{"managedBy":"daedalus","version":1,'' + "\n" + body + "\n";
-            in
-            ok (doc ''"operations":{"a.b":"rust","c.d":"node"}}'')
-            && read (doc ''"operations":{"a.b":"both"}}'') == { "a.b" = "both"; }
-            && builtins.all (source: !(ok source)) [
-              (doc ''"operations":{"c.d":"node","a.b":"rust"}}'')
-              (doc ''"operations":{"a.b":"rust","a.b":"node"}}'')
-              (doc ''"operations":{"a.b":"later"}}'')
-              (doc ''"operations":{"a..b":"rust"}}'')
-              (doc ''"operations":{},"extra":1}'')
-              ''{"managedBy":"daedalus","version":1,"operations":{}}''
-              (''{"version":1,"managedBy":"daedalus","operations":{}}'' + "\n")
-            ];
-          # The proxy's own reads are the controller's alone (6.1.6,
-          # rust-inputs.json): the metrics reader joins for Traefik's API
-          # without monitoring, and the Prometheus and Loki inputs stay disabled.
+          # The metrics reader joins for Traefik's API without monitoring, and
+          # the Prometheus and Loki inputs stay disabled.
           assert unmonitored.virtualisation.oci-containers.containers ? daedalus-metrics;
           assert builtins.elem "DAEDALUS_TRAEFIK_SOCKET=/run/daedalus-metrics-ipc/metrics.sock" env;
           assert builtins.all (name: builtins.elem ("DAEDALUS_" + name + "_SOCKET=disabled") env) [

@@ -783,9 +783,9 @@ mod tests {
                 &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
             )
             .unwrap();
-            // `keys` is each side's own, compared as `both` compares it.
+            // `keys` is each side's own.
             if op == "league.match"
-                && super::super::machines::own_fields(op, &rust, node.as_bytes())
+                && super::super::machines::recorded::own_fields(op, &rust, node.as_bytes())
             {
                 continue;
             }
@@ -913,8 +913,8 @@ mod tests {
                 &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
             )
             .unwrap();
-            // `storage` is the store's own, compared as `both` compares it.
-            if super::super::machines::own_fields(op, &rust, node.as_bytes()) {
+            // `storage` is the store's own.
+            if super::super::machines::recorded::own_fields(op, &rust, node.as_bytes()) {
                 continue;
             }
             let rust = String::from_utf8_lossy(&rust);

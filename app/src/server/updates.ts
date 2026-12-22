@@ -41,17 +41,14 @@ const queueForm = withMessage(
 //
 // What a container name is lives in lib/contract/fields.ts.
 //
-// The controller answers every one of them before the app is asked
-// (Daedalus 1.0 wave 6.7.7: agent web/mcp/browser.rs, `rust` in
-// site/dispatch.json). The app authorizes the call; the validator and the
-// reply type stay, as the door it authorizes and the type the page binds.
-// A host that routes one here is told so.
+// The controller answers every one of them (agent web/mcp/browser.rs); the
+// validator and the reply type stay, as the types the page binds.
 
 const CONTROLLER = (what: string) => new Error(`${what} is served by the controller only`)
 
 /**
  * The notes for one container, on demand. The controller answers it
- * (`updates.changelog`, agent web/feeds), before the app is asked; the
+ * (`updates.changelog`, agent web/feeds); the
  * validator and the reply type stay, as the door it authorizes.
  */
 export const fetchUpdateNotes = readFn

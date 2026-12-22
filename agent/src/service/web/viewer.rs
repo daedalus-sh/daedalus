@@ -27,20 +27,12 @@ struct Input {
 }
 struct Session {
     headers: HeaderMap,
-    legacy: PathBuf,
-    /// Our sign-in with the legacy one off (6.4.5): it, not Node, names the
-    /// owner, asked again at every page of the stream.
-    sole: Option<Arc<access::Gate>>,
+    /// Names the owner, asked again at every page of the stream.
+    gate: Arc<access::Gate>,
     socket: PathBuf,
     allowed: BTreeSet<Source>,
     owner: String,
     input: Input,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Grant {
-    check: String,
-    owner: String,
 }
 fn nonce() -> [u8; 16] {
     let mut bytes = [0; 16];
@@ -54,63 +46,9 @@ fn now() -> Option<u64> {
         .as_secs()
         .checked_sub(2)
 }
-/// The browser's identity, as Node's bootstrap reads it, and nothing else.
-pub(super) fn identity(web: &Web, h: &HeaderMap) -> Result<HeaderMap> {
-    let mut headers = HeaderMap::new();
-    for name in ["host", "cookie", "x-proxy-proof", "user-agent"] {
-        for v in h.get_all(name) {
-            headers.append(name, v.clone());
-        }
-    }
-    headers.insert("x-forwarded-host", web.host.parse()?);
-    headers.insert("x-forwarded-proto", "https".parse()?);
-    headers.insert("x-controller-revision", web.revision.parse()?);
-    Ok(headers)
-}
-/// Asks Node, now, whether the browser behind `headers` is an
-/// administrator: the bootstrap with a fresh check it must echo beside the
-/// owner. None on any doubt; nothing is kept.
-pub(super) async fn administrator(legacy: PathBuf, headers: HeaderMap) -> Option<String> {
-    timeout(Duration::from_secs(3), async {
-        let check = format!("{:032x}", u128::from_le_bytes(nonce()));
-        let mut req = Request::get("/api/controller/bootstrap")
-            .body(Full::new(Bytes::new()))
-            .ok()?;
-        *req.headers_mut() = headers;
-        req.headers_mut()
-            .insert("x-controller-viewer", check.parse().ok()?);
-        crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "viewer");
-        let socket = UnixStream::connect(&legacy).await.ok()?;
-        if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
-            return None;
-        }
-        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
-            .await
-            .ok()?;
-        tokio::spawn(async move {
-            let _ = timeout(Duration::from_secs(3), conn).await;
-        });
-        let response = sender.send_request(req).await.ok()?;
-        if response.status() != StatusCode::OK {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), 2048)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes();
-        let g: Grant = serde_json::from_slice(&bytes).ok()?;
-        (g.check == check && !g.owner.is_empty()).then_some(g.owner)
-    })
-    .await
-    .ok()?
-}
 impl Session {
     async fn authorize(&self) -> Result<Option<String>> {
-        match &self.sole {
-            Some(gate) => gate.owner(&self.headers).await,
-            None => Ok(administrator(self.legacy.clone(), self.headers.clone()).await),
-        }
+        self.gate.owner(&self.headers).await
     }
     async fn page(&self, range: Range, end: u64) -> Option<daedalus_queries::loki::viewer::Page> {
         let q = Query {
@@ -203,8 +141,7 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
         || !h.contains_key("x-proxy-proof")
         || !h.contains_key(header::COOKIE)
         || h.get_all(header::ORIGIN).iter().count() != 1
-        || h.get(header::ORIGIN).and_then(|v| v.to_str().ok())
-            != Some(format!("https://{}", web.host).as_str())
+        || h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(web.origin.as_str())
         || h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) != Some("application/json")
     {
         return Ok(refuse(StatusCode::FORBIDDEN));
@@ -212,13 +149,11 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
     let Ok(input) = serde_json::from_slice::<Input>(&bytes.to_bytes()) else {
         return Ok(refuse(StatusCode::BAD_REQUEST));
     };
-    let headers = identity(web, h)?;
     let allowed = serde_json::from_str(&env::var("DAEDALUS_VIEWER_SOURCES")?)?;
     let mut session = Session {
-        headers,
+        headers: h.clone(),
         socket,
-        legacy: web.legacy.clone(),
-        sole: web.access.clone().filter(|gate| gate.sole()),
+        gate: web.access.clone(),
         input,
         allowed,
         owner: String::new(),
@@ -272,13 +207,13 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use daedalus_people::People;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    fn session(dir: &Path) -> Session {
+    fn session(dir: &Path, gate: access::Gate, headers: HeaderMap) -> Session {
         let source = Source::Container("demo".into());
         Session {
-            headers: HeaderMap::new(),
-            legacy: dir.join("grant"),
-            sole: None,
+            headers,
+            gate: Arc::new(gate),
             socket: dir.join("query"),
             owner: "owner".into(),
             allowed: BTreeSet::from([source.clone()]),
@@ -289,23 +224,6 @@ mod tests {
                 live: true,
             },
         }
-    }
-    async fn issue(listener: &UnixListener, owner: &'static str) {
-        let (socket, _) = listener.accept().await.unwrap();
-        hyper::server::conn::http1::Builder::new()
-            .keep_alive(false)
-            .serve_connection(
-                TokioIo::new(socket),
-                service_fn(move |r: Request<Incoming>| async move {
-                    assert_eq!(r.uri(), "/api/controller/bootstrap");
-                    let check = r.headers()["x-controller-viewer"].to_str().unwrap();
-                    Ok::<_, Infallible>(Response::new(full(
-                        serde_json::json!({"check":check,"owner":owner}).to_string(),
-                    )))
-                }),
-            )
-            .await
-            .unwrap();
     }
     async fn reply(listener: &UnixListener, end: u64) {
         let (mut socket, _) = listener.accept().await.unwrap();
@@ -318,23 +236,40 @@ mod tests {
         let data = serde_json::json!([t,id,{"entries":[{"atNs":(t*1_000_000_000-1).to_string(),"line":"fixture","shortened":false}],"truncated":false}]);
         socket.write_all(data.to_string().as_bytes()).await.unwrap();
     }
+    /// The owner is asked again at every page: signed out, or no longer an
+    /// owner, the next page is refused.
     #[tokio::test]
     async fn recheck_after_read_and_disconnect_while_waiting() {
         let dir = std::env::temp_dir().join(format!("log-{}", OsRng.next_u64()));
         std::fs::create_dir(&dir).unwrap();
-        let s = session(&dir);
-        let grants = UnixListener::bind(&s.legacy).unwrap();
+        let origin = "https://controller.invalid";
+        let people = Arc::new(People::open(&dir.join("core.sqlite")).unwrap());
+        let at = now().unwrap() as i64 + 2;
+        let code = people.mint_setup_code(at).unwrap().unwrap();
+        let pw = "correct horse battery";
+        let (token, owner) = people.setup(&code, "owner", pw, at).unwrap().unwrap();
+        let mut headers = HeaderMap::new();
+        let cookie = format!("{}={}", access::COOKIE_SECURE, token.as_str());
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        let gate = access::Gate::new(Some(people.clone()), origin);
+        let s = session(&dir, gate, headers);
         let pages = UnixListener::bind(&s.socket).unwrap();
         timeout(Duration::from_secs(10), async {
             let end = now().unwrap();
-            for actor in ["owner", "changed"] {
-                let (result, _, _) = tokio::join!(
-                    s.page(Range::History(Window::Hour), end),
-                    reply(&pages, end),
-                    issue(&grants, actor)
-                );
-                assert_eq!(result.is_some(), actor == "owner");
-            }
+            let (page, _) = tokio::join!(
+                s.page(Range::History(Window::Hour), end),
+                reply(&pages, end)
+            );
+            assert!(page.is_some());
+            let ended = async {
+                people
+                    .revoke_sessions(&owner, "owner", at)
+                    .unwrap()
+                    .unwrap();
+                reply(&pages, end).await;
+            };
+            let (page, _) = tokio::join!(s.page(Range::History(Window::Hour), end), ended);
+            assert!(page.is_none());
             let mut blocked = Box::pin(s.page(Range::History(Window::Hour), end));
             let (mut connection, _) = tokio::select! {
             _=&mut blocked=>panic!("unexpected reply"),
@@ -350,9 +285,8 @@ mod tests {
         })
         .await
         .unwrap();
-        std::fs::remove_file(s.legacy).unwrap();
-        std::fs::remove_file(s.socket).unwrap();
-        std::fs::remove_dir(dir).unwrap();
+        drop(s);
+        std::fs::remove_dir_all(dir).unwrap();
     }
     #[tokio::test]
     async fn stalled_consumers_leave_capacity_and_release_on_drop() {
@@ -364,7 +298,11 @@ mod tests {
                 let mut stream = Stream {
                     first: Some(Bytes::from_static(b"first")),
                     pending: next(Tail {
-                        session: session(Path::new("/unused")),
+                        session: session(
+                            Path::new("/unused"),
+                            access::Gate::new(None, "https://controller.invalid"),
+                            HeaderMap::new(),
+                        ),
                         subscription,
                         _slot: slot,
                     }),

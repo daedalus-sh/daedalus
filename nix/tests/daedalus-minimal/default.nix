@@ -49,11 +49,6 @@
           fleet.modules = lib.genAttrs (lib.subtractLists keep (lib.attrNames options.fleet.modules)) (_: {
             enable = lib.mkForce false;
           });
-          # The only value since wave 6.4.5 (and the default): the
-          # controller's sign-in, the panel's legacy one retired.
-          fleet.daedalus.browserSignIn = "only";
-          # Which then needs the login page's read in Rust (dispatch.nix).
-          fleet.daedalus.dispatch."shell.login_shell" = "rust";
         }
       )
     ];

@@ -39,7 +39,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 /// session it carried (`access.rs` `Gate::pocket_id_of`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::service::web) enum Who {
-    /// No session of the controller's (the legacy sign-in authorized it).
+    /// No session of the controller's.
     Nobody,
     /// Signed in, with no Pocket ID account linked.
     Unlinked,

@@ -170,12 +170,6 @@ fn logged(client: &str) -> String {
     client.chars().take(CLIENT_LOGGED).collect()
 }
 
-/// Whether a client's self-description names the app (host/controller/client.ts
-/// `clientName`: `daedalus` or `daedalus/<version>`).
-fn from_node(client: &str) -> bool {
-    client == "daedalus" || client.starts_with("daedalus/")
-}
-
 /// Serve one connection until the peer closes it, a write fails, or the
 /// first line does not come in time.
 pub fn serve_connection(api: Arc<Api>, conn: Conn) {
@@ -230,7 +224,6 @@ pub fn serve_connection(api: Arc<Api>, conn: Conn) {
             }
         };
         let id = req.id;
-        let method = req.m.clone();
         let req = match req.typed::<ApiRequest>() {
             Ok(r) => r,
             Err(e) => {
@@ -266,11 +259,6 @@ pub fn serve_connection(api: Arc<Api>, conn: Conn) {
             continue;
         }
 
-        // Node's calls, counted (wave 6.10.1): its jobs at work here.
-        let node = client.as_deref().is_some_and(from_node);
-        if node {
-            crate::service::legacy_calls::record(crate::service::legacy_calls::API, &method);
-        }
         if let ApiRequest::EventsSubscribe = req {
             // Subscribed before the answer goes out, so no event can fall
             // between the two; the thread starts after it, so none comes
@@ -287,16 +275,7 @@ pub fn serve_connection(api: Arc<Api>, conn: Conn) {
                             return;
                         }
                         match rx.recv_timeout(Duration::from_millis(200)) {
-                            Ok(line) => {
-                                // What the controller still pushes to Node.
-                                if node {
-                                    crate::service::legacy_calls::record(
-                                        crate::service::legacy_calls::EVENT,
-                                        "events",
-                                    );
-                                }
-                                out.line(&line)
-                            }
+                            Ok(line) => out.line(&line),
                             Err(RecvTimeoutError::Timeout) => {}
                             Err(RecvTimeoutError::Disconnected) => return,
                         }

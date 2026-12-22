@@ -54,8 +54,8 @@ fn build(data: &mut Value, routers: &Value, clients: &Value) {
         .flatten()
         .filter_map(client_host)
         .collect();
-    // A request count the tab already carries for a host (the app's, at
-    // `both`, joined after it read) stays with that host's row.
+    // A request count the tab already carries for a host stays with that
+    // host's row.
     let requests = |host: &str| {
         data["routes"]
             .as_array()

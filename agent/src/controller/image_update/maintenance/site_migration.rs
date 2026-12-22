@@ -34,10 +34,9 @@ pub enum SiteFile {
     Storage,
     Images,
     Apps,
-    Dispatch,
 }
 impl SiteFile {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 8] = [
         Self::Site,
         Self::Infrastructure,
         Self::Modules,
@@ -46,7 +45,6 @@ impl SiteFile {
         Self::Storage,
         Self::Images,
         Self::Apps,
-        Self::Dispatch,
     ];
     pub fn path(self) -> &'static str {
         match self {
@@ -58,7 +56,6 @@ impl SiteFile {
             Self::Storage => "site/storage.json",
             Self::Images => "site/images.lock.json",
             Self::Apps => "site/apps.json",
-            Self::Dispatch => "site/dispatch.json",
         }
     }
     fn name(self) -> &'static str {

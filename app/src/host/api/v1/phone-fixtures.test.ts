@@ -1,19 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runOnControllerSocket } from '../../../core/bridge'
 import type { Ctx } from '../../../core/ctx'
 import { ControllerError } from '../../controller/wire'
 import type { NodeIdentity } from '../../node-tokens'
-import { type ApiDeps, handleApiV1, matchRoute, ROUTES, TARGETS, targetOf } from './handle'
+import { type ApiDeps, handleApiV1, matchRoute, ROUTES, TARGETS } from './handle'
 
 // The phone routes the controller answers (wave 6.9.6, agent
 // src/service/web/phone.rs) against this handler: each case in the shared
 // fixtures runs here with the same values its shared operations answer, and
 // its status and bytes must be the fixture's, which the Rust adapter's test
-// holds too. The door's own refusals (a revoked token, a bad query, a header
-// anywhere but the controller's socket) are this side's alone: the
-// controller passes them through as sent.
+// holds too. The controller answers the phone; this handler goes
+// with the app in 6.10.2.
 
 type Case = {
   name: string
@@ -236,7 +234,6 @@ const ctx = {
 
 const NODE: NodeIdentity = { ...FX.node, state: 'approved' }
 const TOKEN = `dnode_${'t'.repeat(43)}`
-const NONCE = '0123456789abcdef0123456789abcdef'
 
 function deps(identity: NodeIdentity | null = NODE): ApiDeps {
   return {
@@ -246,7 +243,7 @@ function deps(identity: NodeIdentity | null = NODE): ApiDeps {
   }
 }
 
-function req(c: Case, headers: Record<string, string> = {}, token: string = TOKEN): Request {
+function req(c: Case, token: string = TOKEN): Request {
   return new Request(
     `https://daedalus-app.example.org${c.path}${c.query === '' ? '' : `?${c.query}`}`,
     {
@@ -254,26 +251,23 @@ function req(c: Case, headers: Record<string, string> = {}, token: string = TOKE
       headers: {
         authorization: `Bearer ${token}`,
         ...(c.body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...headers,
       },
       ...(c.body === undefined ? {} : { body: JSON.stringify(c.body) }),
     },
   )
 }
 
-/** The operation the controller would plan for this case. */
+/** The operation this case runs: its body's, or the route's. */
 function planned(c: Case): string {
   const m = matchRoute(c.method, c.path.slice('/api/v1'.length))
   if (m === null) throw new Error(`${c.name}: no route`)
-  const op = targetOf(m.route, c.body ?? {})
+  const op = m.route.operation?.(c.body ?? {}) ?? TARGETS[`${c.method} ${m.route.path}`]
   if (op === undefined) throw new Error(`${c.name}: no operation`)
   return op
 }
 
-const nodeHeader = encodeURIComponent(JSON.stringify(FX.node))
-
 // Operations whose Node half is gone: the controller alone answers them, so
-// only the authorize-only grant is Node's (6.8.6: the apps list).
+// its case is Rust's to hold (6.8.6: the apps list).
 const RETIRED = new Set(['apps.list'])
 const retired = (c: Case) => RETIRED.has(planned(c))
 
@@ -291,7 +285,7 @@ beforeEach(() => {
 const CONTROLLER_FILLS = new Set(['Claude on the box and a Mac'])
 
 // The update writes the controller alone serves since wave 6.7.7 (agent
-// web/mcp/writes.rs): this side authorizes them and answers nothing else, so
+// web/mcp/writes.rs): this side answers nothing, so
 // a case their flow answers is the controller's to hold (phone.rs's test).
 const CONTROLLER_ONLY = new Set([
   'image.update',
@@ -327,114 +321,7 @@ describe.each(FX.cases)('$name', (c) => {
     expect(r.status).toBe(c.expect.status)
     expect(await r.text()).toBe(JSON.stringify(c.expect.body))
     expect(r.headers.get('cache-control')).toBe('no-store')
-    expect(r.headers.get('x-controller-phone-node')).toBeNull()
     expect(h.writes).toBe(c.writes ?? 0)
-  })
-
-  it.skipIf(CONTROLLER_FILLS.has(c.name) || retired(c))(
-    'at both, names the node beside the same reply',
-    async () => {
-      const r = await runOnControllerSocket(() =>
-        handleApiV1(req(c, { 'x-controller-phone-operation': planned(c) }), deps()),
-      )
-      if (controllerOnly(c)) {
-        expect(r.status).toBe(503)
-        return
-      }
-      expect(r.status).toBe(c.expect.status)
-      expect(await r.text()).toBe(JSON.stringify(c.expect.body))
-      if (r.status === 200) expect(r.headers.get('x-controller-phone-node')).toBe(nodeHeader)
-    },
-  )
-
-  it('at rust, grants without running anything', async () => {
-    const r = await runOnControllerSocket(() =>
-      handleApiV1(
-        req(c, {
-          'x-controller-phone-operation': planned(c),
-          'x-controller-authorize-only': NONCE,
-        }),
-        deps(),
-      ),
-    )
-    expect(r.status).toBe(204)
-    expect(await r.text()).toBe('')
-    expect(r.headers.get('x-controller-authorize-only')).toBe(NONCE)
-    expect(r.headers.get('x-controller-phone-node')).toBe(nodeHeader)
-    const actor = r.headers.get('x-controller-actor')
-    expect(actor !== null).toBe(c.method === 'POST')
-    expect(h.touched + h.writes).toBe(0)
-  })
-
-  it('refuses a revoked token before any grant', async () => {
-    const r = await runOnControllerSocket(() =>
-      handleApiV1(
-        req(c, {
-          'x-controller-phone-operation': planned(c),
-          'x-controller-authorize-only': NONCE,
-        }),
-        deps(null),
-      ),
-    )
-    expect(r.status).toBe(401)
-    expect(r.headers.get('www-authenticate')).toBe('Bearer realm="daedalus"')
-    expect(await r.text()).toBe(
-      JSON.stringify({ error: { code: 'unauthorized', message: 'bad or missing node token' } }),
-    )
-    expect(r.headers.get('x-controller-authorize-only')).toBeNull()
-    expect(h.touched + h.writes).toBe(0)
-  })
-})
-
-describe('the controller’s headers', () => {
-  const me = FX.cases.find((c) => c.path === '/api/v1/me') as Case
-  const discard = FX.cases.find((c) => c.path === '/api/v1/apply/discard') as Case
-
-  it('are refused off the controller’s socket', async () => {
-    const variants: Record<string, string>[] = [
-      { 'x-controller-phone-operation': 'identity.me' },
-      { 'x-controller-phone-operation': 'identity.me', 'x-controller-authorize-only': NONCE },
-      { 'x-controller-authorize-only': NONCE },
-    ]
-    for (const headers of variants) {
-      h.sources = me.sources
-      const r = await handleApiV1(req(me, headers), deps())
-      expect(r.status).toBe(400)
-      expect(r.headers.get('x-controller-phone-node')).toBeNull()
-    }
-    expect(h.touched).toBe(0)
-  })
-
-  it('must name the operation this request selects, and a nonce of the right shape', async () => {
-    for (const [c, headers] of [
-      [me, { 'x-controller-phone-operation': 'apps.list' }],
-      [me, { 'x-controller-authorize-only': NONCE }],
-      [me, { 'x-controller-phone-operation': 'identity.me', 'x-controller-authorize-only': 'x' }],
-      [discard, { 'x-controller-phone-operation': 'apply', 'x-controller-authorize-only': NONCE }],
-    ] as const) {
-      h.sources = c.sources
-      const r = await runOnControllerSocket(() => handleApiV1(req(c, headers), deps()))
-      expect(r.status).toBe(400)
-      expect(await r.text()).toBe(
-        JSON.stringify({ error: { code: 'bad_request', message: 'bad request' } }),
-      )
-    }
-    expect(h.touched + h.writes).toBe(0)
-  })
-
-  it('never outrun the door’s own checks', async () => {
-    const alerts = FX.cases.find((c) => c.path === '/api/v1/alerts') as Case
-    const r = await runOnControllerSocket(() =>
-      handleApiV1(
-        req(
-          { ...alerts, query: 'hours=500' },
-          { 'x-controller-phone-operation': 'alerts.recent', 'x-controller-authorize-only': NONCE },
-        ),
-        deps(),
-      ),
-    )
-    expect(r.status).toBe(400)
-    expect(r.headers.get('x-controller-authorize-only')).toBeNull()
   })
 })
 

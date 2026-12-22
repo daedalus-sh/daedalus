@@ -1,5 +1,4 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { onControllerSocket, runOnControllerSocket } from './core/bridge'
 import { selfAuthenticating } from './core/request-gate'
 import { withSecurityHeaders } from './core/security-headers'
 
@@ -10,15 +9,13 @@ import { withSecurityHeaders } from './core/security-headers'
 // listens and stops it, and the pool, when it is told to stop. Dev mode loads
 // host/background.ts itself (vite.config.ts) and uses only the default export.
 
-const privateResource = /^\/(?:api\/(?:controller\/[^/]+|auth\/.+|profile-picture))$/
-
 const app = createServerEntry({
   fetch: async (...args: Parameters<typeof handler.fetch>) => {
-    // Keep the generated handler registry for private dispatch. Neither
-    // listener needs page rendering or the public server-function adapter.
+    // The controller serves the browser: of this app only the doors that
+    // authenticate their caller themselves are left.
     if (process.env.CONTROLLER_API_ONLY === '1') {
       const path = new URL(args[0].url).pathname
-      if (!selfAuthenticating(path) && !(onControllerSocket() && privateResource.test(path))) {
+      if (!selfAuthenticating(path)) {
         return new Response(null, { status: 404 })
       }
     }
@@ -27,8 +24,6 @@ const app = createServerEntry({
 })
 
 export { start as startBackground, stop as stopBackground } from './host/background'
-export { countRequest, startLegacyCalls, stopLegacyCalls } from './host/legacy-calls'
 export { closeDb } from './lib/repo/pool'
 
 export default app
-export const controllerFetch = (request: Request) => runOnControllerSocket(() => app.fetch(request))

@@ -1,6 +1,6 @@
 // Phase 6.2 moved the tabs' release, commit and vendor reads to the
 // controller's feed reader (agent/edge/src/feed/live, the feed ids
-// `rust-inputs.json` names), and 6.2.4 removed the app's own copies: the
+// agent/controller-core/catalog/inputs.json names), and 6.2.4 removed the app's own copies: the
 // tabs leave a pending gap (lib/dashboard/feed-gap.ts) for the controller to
 // fill, and Updates' changelog and NixOS release are answered by the
 // controller alone. The module pages have no data files left: the controller

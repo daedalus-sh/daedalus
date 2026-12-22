@@ -10,11 +10,8 @@
 //! error (a moving queue, a controller refusal the flow let through, a
 //! validator that refused the input) is the empty 500.
 //!
-//! The statuses are reads and may run beside Node. Every write is the
-//! controller's alone: under a `both` comparison it refuses (the empty 500)
-//! and starts nothing, as the deploy discard does, so a write can never run
-//! twice. The actor is the grant's (`machine_writes::GRANT`, the operator
-//! Node admitted), never an argument.
+//! The actor of a write is the grant's (`machine_writes::GRANT`), never an
+//! argument.
 use super::super::{
     machine_writes::GRANT,
     machines,
@@ -65,12 +62,8 @@ fn queue(flow: Flow) -> Result<J, OpError> {
     }
 }
 
-/// The write's actor, after the comparison check, with Node's `[audit]`
-/// line (server/fn.ts `adminFn`).
+/// The write's actor, with the `[audit]` line.
 fn writer(id: &str) -> Result<String, OpError> {
-    if crate::service::web::deploy::comparing() {
-        return Err(OpError::Failed);
-    }
     let actor = GRANT
         .try_with(|g| g.actor.clone())
         .ok()

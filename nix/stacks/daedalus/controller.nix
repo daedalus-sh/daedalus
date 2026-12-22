@@ -26,7 +26,6 @@ let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     controllerDir
     controllerDataDir
-    legacyCallsDir
     claudeUnit
     imageDir
     rootSocket
@@ -44,58 +43,31 @@ let
   # The adapter cannot inherit any controller or root code. Keep its
   # closure independent of the app and the platform agent.
   inherit (config.fleet.daedalus) privateWeb metricInputs viewer;
-  # The inputs Rust fills: those site/dispatch.json gives it, and, behind the
-  # private controller UI, every provided input whose app reader is gone
-  # (rust-inputs.json, 6.0.5), which the file may leave out (dispatch.nix
-  # refuses any other owner for them). One that reads a version from metrics
+  # The inputs the controller fills behind the private UI: every one an enabled
+  # module provides. One that reads a version from metrics
   # and its release gap from the feed is wired that way only where its metrics
   # upstream runs: without it there is no version to compare, and wiring it
   # would start the feed reader for nothing.
-  selectedMetrics = lib.unique (
-    builtins.attrNames (
-      lib.filterAttrs (
-        input: owner: owner == "rust" && builtins.hasAttr input metricInputs
-      ) config.fleet.daedalus.dispatch
+  selectedMetrics = lib.optionals privateWeb (
+    builtins.filter (input: sourceOf input != "metrics+feed" || reachable input) (
+      builtins.attrNames metricInputs
     )
-    ++ lib.optionals privateWeb (
-      builtins.filter (
-        input: builtins.hasAttr input metricInputs && (sourceOf input != "metrics+feed" || reachable input)
-      ) (builtins.fromJSON (builtins.readFile ../../../agent/controller-core/catalog/rust-inputs.json))
-    )
-  );
-  # The inputs at `both`: the app still computes them, and the controller
-  # reads its own beside it to compare (dispatch.nix admits only those in
-  # agent/controller-core/catalog/compared-inputs.json).
-  comparedMetrics = builtins.attrNames (
-    lib.filterAttrs (
-      input: owner: owner == "both" && builtins.hasAttr input metricInputs
-    ) config.fleet.daedalus.dispatch
   );
   # What each input reads through (agent/controller-core/catalog/
   # input-sources.json; an input it does not name reads the metrics reader):
   # `metrics`, `feed`, `metrics+feed`, `local` (a file the controller
-  # reads itself) or `host` (the host reader, below). The socket a `rust` or `both` input is given is the one
-  # it reads, so a feed-only input needs no monitoring.
+  # reads itself) or `host` (the host reader, below). The socket an input is given is the one it
+  # reads, so a feed-only input needs no monitoring.
   inputSources = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/input-sources.json
   );
   sourceOf = input: inputSources.${input} or "metrics";
-  activeInputs = selectedMetrics ++ comparedMetrics;
   readsMetrics =
     input:
     builtins.elem (sourceOf input) [
       "metrics"
       "metrics+feed"
       "metrics+services"
-    ];
-  readsFeed =
-    input:
-    builtins.elem (sourceOf input) [
-      "feed"
-      "metrics+feed"
-      "services+feed"
-      "modules+feed"
-      "cloudflare+feed"
     ];
   inputSocket =
     input:
@@ -140,7 +112,7 @@ let
         config.fleet.modules.monitoring.enable
         && (!(lib.hasSuffix ".loki" input) || config.fleet.modules.logging.enable)
     );
-  metricsReader = lib.any reachable activeInputs;
+  metricsReader = lib.any reachable selectedMetrics;
   # The host reader (agent/edge/src/host.rs): Pi-hole's FTL on the host's
   # loopback and the router's onboarding page, from the host's own network
   # namespace, where both are. A unit, not a container: a container in the
@@ -156,7 +128,7 @@ let
       config.fleet.gateway != ""
     else
       config.fleet.modules.pihole.enable;
-  hostReader = lib.any (input: sourceOf input == "host" && hostReachable input) activeInputs;
+  hostReader = lib.any (input: sourceOf input == "host" && hostReachable input) selectedMetrics;
   # The services reader (agent/edge/src/services.rs): healthchecks and
   # Grafana, each read with its own key on an internal bridge the services
   # it reads share with it alone. Each input names the service it reads (a
@@ -228,15 +200,9 @@ let
         && config.fleet.modules.${servicesOf.${input}.module}.enable
         && (config.sops.secrets ? ${serviceKeyStore.${servicesOf.${input}.container}})
     );
-  # MCP reads can move before the corresponding tab. Reuse exactly the
-  # service admission checks for that tab, without selecting its inputs.
-  mcpRead = name: (config.fleet.daedalus.dispatch."mcp.${name}" or "node") != "node";
-  mcpServices =
-    lib.optional (mcpRead "jobs.status" || mcpRead "report.daily") "monitoring.jobs.checks"
-    ++ lib.optional (mcpRead "alerts.recent" || mcpRead "report.daily") "monitoring.alerts.grafana";
   servicesRead = lib.unique (
     map (input: servicesOf.${input}.container) (
-      lib.filter (input: servicesReachable input && servicesOf ? ${input}) (activeInputs ++ mcpServices)
+      lib.filter (input: servicesReachable input && servicesOf ? ${input}) selectedMetrics
     )
   );
   # The VPN exits whose control servers the services reader reads (each on
@@ -257,14 +223,14 @@ let
     "network.outbound.exits"
     "media.downloaders.vpn"
   ];
-  readsExits = lib.any (i: builtins.elem i activeInputs) exitInputs && exitNames != [ ];
+  readsExits = lib.any (i: builtins.elem i selectedMetrics) exitInputs && exitNames != [ ];
   exitLinks = map (
     e: "${e}-control:ip=${config.fleet.allocations.peer "${e}-control" "controllerReader"}"
   ) exitNames;
   # The intercept addon's state API, where the host says it is: a pair
   # bridge with the proxy, its name there and the port.
   interceptReader = config.fleet.daedalus.interceptReader;
-  readsIntercept = builtins.elem "network.intercept.state" activeInputs && interceptReader != null;
+  readsIntercept = builtins.elem "network.intercept.state" selectedMetrics && interceptReader != null;
   bridgeMembers =
     bridge:
     lib.sort builtins.lessThan (
@@ -343,13 +309,8 @@ let
   # (6.5.6): its token verify, zone and tunnel reads, and the candidate
   # check, which verifies a pasted token and lists, creates and deletes one
   # TXT record with it (agent/queries/src/cloudflare/candidate.rs).
-  cloudflareOps =
-    cf.zoneId != ""
-    && lib.any (id: (config.fleet.daedalus.dispatchOwners.${id} or "node") != "node") [
-      "settings.integration_status"
-      "settings.replace_cloudflare_token"
-    ];
-  cloudflareReader = lib.any cloudflareReachable activeInputs || cloudflareOps;
+  cloudflareOps = privateWeb && cf.zoneId != "";
+  cloudflareReader = lib.any cloudflareReachable selectedMetrics || cloudflareOps;
   # The run reader (agent/edge/src/runners.rs), for the controller's runner
   # pass while Rust owns the machines (wave 6.3.4): what started a workflow
   # run, the one GET it may send, with the installation token of the run's
@@ -388,8 +349,8 @@ let
       owner = servicesUser.host;
       group = servicesUser.host;
     };
-  traefikReader = lib.any (input: readsTraefik input && reachable input) activeInputs;
-  promReader = lib.any (input: !(readsTraefik input) && reachable input) activeInputs;
+  traefikReader = lib.any (input: readsTraefik input && reachable input) selectedMetrics;
+  promReader = lib.any (input: !(readsTraefik input) && reachable input) selectedMetrics;
   viewerEnabled = reachable "viewer.loki" && builtins.elem "viewer.loki" selectedMetrics;
   # Both ends check the same applied inventory. Private bridge streams
   # retain their existing Grafana path during the viewer transition.
@@ -436,22 +397,10 @@ let
   clientDir = dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString edgeUser.host} -";
   metricsDir = "/run/daedalus-metrics-ipc";
   feedsUser = adapter "feeds";
-  # The live feed reader (agent/edge/src/feed/live.rs), for Updates and MCP
-  # reads the controller serves once site/dispatch.json gives them to Rust
-  # (`rust`, or `both`, where Rust runs beside the app). Its own container:
-  # the only edge role with a route out, and nothing of the box in it.
-  feedReader =
-    lib.any readsFeed activeInputs
-    || lib.any mcpRead [
-      "versions.pending"
-      "updates.changelog"
-      "updates.pending"
-      "report.daily"
-    ]
-    || lib.any (id: (config.fleet.daedalus.dispatchOwners.${id} or "node") != "node") [
-      "updates.changelog"
-      "updates.nixos_release"
-    ];
+  # The live feed reader (agent/edge/src/feed/live.rs), for the Updates pages,
+  # the tabs' release feeds and the MCP reads the controller serves. Its own
+  # container: the only edge role with a route out, and nothing of the box in it.
+  feedReader = privateWeb;
   feedsDir = "/run/daedalus-feeds-ipc";
   moduleReleases = pkgs.writeText "module-releases.json" (
     builtins.toJSON (config.fleet.export.domains.updates.data.releases or { })
@@ -1580,8 +1529,6 @@ in
           # serving the metrics reader's (adapterUids).
           "DAEDALUS_EDGE_UID=${toString edgeUser.host}"
           "DAEDALUS_CONTROLLER_STORE=${storeDir}/core.sqlite"
-          # Its ledger of what still reaches Node, beside the app's (6.10.1).
-          "DAEDALUS_LEGACY_CALLS=${legacyCallsDir}"
           "DAEDALUS_CONTROLLER_SITE=${config.fleet.config.repo}/site"
           "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
           "HOME=${config.fleet.operator.home}"
@@ -1591,10 +1538,6 @@ in
           "MALLOC_ARENA_MAX=2"
         ]
         ++ map (input: "DAEDALUS_${metricInputs.${input}}_SOCKET=${inputSocket input}") selectedMetrics
-        # A compared input: the controller's own read, beside the app's.
-        ++ map (
-          input: "DAEDALUS_${metricInputs.${input}}_COMPARE_SOCKET=${inputSocket input}"
-        ) comparedMetrics
         ++ lib.optional metricsReader "DAEDALUS_QUERY_UID=${toString metricsUser.host}"
         # The metrics reader itself, for what the controller asks it outside
         # a tab input: the MCP monitoring tools (agent/src/service/web/mcp/ops.rs).
@@ -1653,12 +1596,11 @@ in
           # (settings.zones, agent/src/service/web/site.rs).
           "DAEDALUS_CLOUDFLARE_SOCKET=${cloudflareDir}/cloudflare.sock"
         ]
-        # With the legacy sign-in off the controller checks the shotter's reader
-        # token itself (agent/src/service/web/sole.rs), against the file the app
-        # is handed (fleet.dashboard.shotter).
-        ++ lib.optionals (
-          config.fleet.daedalus.browserSignIn == "only" && config.fleet.dashboard ? shotter
-        ) (map (file: "DAEDALUS_READER_TOKEN_FILE=${file}") config.fleet.dashboard.shotter.envFiles)
+        # The shotter's reader token, which the controller checks itself
+        # (agent/src/service/web/sole.rs).
+        ++ lib.optionals (privateWeb && config.fleet.dashboard ? shotter) (
+          map (file: "DAEDALUS_READER_TOKEN_FILE=${file}") config.fleet.dashboard.shotter.envFiles
+        )
         # Where site.get's Grafana link points (fleet.dashboard.monitoring).
         ++ lib.optional (
           config.fleet.dashboard ? monitoring
@@ -1692,7 +1634,6 @@ in
         ++ lib.optionals privateWeb [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_MCP_VERBS=${verbsDir}"
-          "DAEDALUS_WEB_LEGACY=${controllerDir}/legacy.sock"
           "DAEDALUS_WEB_ASSETS=${assets}"
           "DAEDALUS_WEB_HOST=${currentWeb.hostname}"
           (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
@@ -1723,7 +1664,6 @@ in
           controllerDir
           edgeDir
           storeDir
-          legacyCallsDir
         ]
         ++ lib.optional directHook hookDir
         ++ lib.optional privateWeb webDir;

@@ -2,7 +2,6 @@ import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
 import type { McpTokenRow } from '../../lib/mcp'
 import { Chip } from '../viz'
-import { Dispatch } from './dispatch'
 import { McpTokens } from './mcp-tokens'
 import { ASIDE, Line, Mono, NOTE, SECTIONS, Section, Value } from './shared'
 import { SiteSwitch, SiteUnwritten } from './site-fields'
@@ -94,8 +93,6 @@ export function Developer({
           what switches the box back onto the pinned engine.
         </p>
       </Section>
-
-      <Dispatch />
 
       <McpTokens tokens={tokens} />
     </div>

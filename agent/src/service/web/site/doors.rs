@@ -7,9 +7,7 @@
 //!   refusal an old tab gets; the restart itself is the named action.
 //! - `shell.login_shell` (server/shell.ts `fetchLoginShell`): the stored
 //!   theme (`preferences.theme`, apply/preferences.rs) or the default, and the
-//!   box's identity (`site.get`'s). Built, not registered: a sign-in
-//!   operation stays with the app (dispatch.nix `signIn`, controller-core
-//!   `Catalog::assign`) until that rule changes.
+//!   box's identity (`site.get`'s).
 //! - `settings.test_oidc_issuer` (core/settings/sign-in.ts `testIssuer`): the
 //!   issuer's discovery document, read with the app's `getJson` (lib/http.ts):
 //!   the same attempt ladder, no redirect followed, a non-2xx answer final, a
@@ -63,9 +61,7 @@ const RESTART_REFUSED: &str =
 /// `preferences.theme` (`{ presetId, scheme }`, carried over first when it
 /// never was), the default when there is none, it is no choice, or the store
 /// cannot be read: the login page never fails over its colours.
-// The one sign-in operation the controller serves (6.4.5), and only with the
-// legacy panel sign-in off: controller-core `rust_sign_in`, mod.rs
-// `has_handler`, dispatch.nix. Anyone may read it, signed in or not.
+// Anyone may read it, signed in or not.
 pub(in crate::service::web) fn login_shell_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);

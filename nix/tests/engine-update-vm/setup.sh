@@ -19,7 +19,7 @@ cd /srv/fixture
 git init -q -b main
 mkdir site
 echo '{"managedBy":"daedalus","version":1,"identity":{"id":"home"}}' >site/site.json
-echo '{"managedBy":"daedalus","version":1,"operations":{}}' >site/dispatch.json
+echo '{"managedBy":"daedalus","version":1,"roles":{},"accounts":{}}' >site/infrastructure.json
 cat >flake.nix <<'FLAKE'
 {
   inputs.daedalus.url = "git+file:///home/fixture/engine?ref=main";
@@ -42,7 +42,7 @@ git fetch -q origin
 cd /home/fixture
 git clone -q engine.git next
 cd next
-jq '.files["dispatch.json"] |= (.min=2 | .max=2 | .steps=[{"from":1,"defaults":{"annotations":{}}}])' "$contract" >new
+jq '.files["infrastructure.json"] |= (.min=2 | .max=2 | .steps=[{"from":1,"defaults":{"annotations":{}}}])' "$contract" >new
 mv new "$contract"
 git commit -qam candidate
 git push -q origin main

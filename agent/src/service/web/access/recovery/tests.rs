@@ -1,5 +1,5 @@
 //! Wave 6.4.4's checks at the door: every device lost, a fresh browser, no
-//! Pocket ID, no Node (its socket answers nothing here), no paired device.
+//! Pocket ID, no paired device.
 //! The recovery key and then the console code each restore the owner once;
 //! rotation and revocation need the owner's password; the print request
 //! only touches the host's request file. The people crate holds the rules'
@@ -23,7 +23,7 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-fn fixture(name: &str, host: &str, origin: &str, on: bool) -> Fixture {
+fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("access-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("assets")).unwrap();
@@ -41,16 +41,13 @@ fn fixture(name: &str, host: &str, origin: &str, on: bool) -> Fixture {
             bridge_status: None,
             matrix_status: None,
         },
-        legacy: dir.join("legacy.sock"),
         metrics: daily::Inputs::default(),
         revision: "one".into(),
         assets: dir.join("assets"),
         host: host.into(),
         csp: "default-src 'self'".into(),
-        dispatch: dispatch::State::start(r#"{"settings.timezones":"rust"}"#, "").unwrap(),
-        site: None,
         origin: origin.into(),
-        access: on.then(|| Arc::new(Gate::new(Some(people.clone()), origin))),
+        access: Arc::new(Gate::new(Some(people.clone()), origin)),
     });
     Fixture { web, people, dir }
 }
@@ -137,7 +134,7 @@ async fn signs_in(web: &Arc<Web>, path: &str, b: Value) -> (String, Value) {
 /// is lost and a fresh browser comes back with the key alone.
 #[tokio::test]
 async fn the_key_restores_the_owner_once() {
-    let f = fixture("rec-key", HOST, ORIGIN, true);
+    let f = fixture("rec-key", HOST, ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (lost, me) = signs_in(
@@ -291,7 +288,7 @@ async fn the_key_restores_the_owner_once() {
 /// owner restored once with a key in place of the lost one.
 #[tokio::test]
 async fn the_console_code_restores_the_owner_once() {
-    let f = fixture("rec-console", HOST, ORIGIN, true);
+    let f = fixture("rec-console", HOST, ORIGIN);
     let web = &f.web;
     let request = f.dir.join("console-request");
     // SAFETY of the test: the only test that reads this variable.
@@ -414,26 +411,9 @@ async fn the_console_code_restores_the_owner_once() {
     );
 }
 
-/// Switched off, none of it exists: the paths are the app's like any other.
-#[tokio::test]
-async fn switched_off_there_is_no_recovery() {
-    let f = fixture("rec-off", HOST, ORIGIN, false);
-    for path in ["/access/api/recover", "/access/api/recovery"] {
-        let res = send(f.web.clone(), get(HOST, path, None)).await;
-        assert_eq!(text(res).await, "shell", "{path}");
-    }
-    let res = send(
-        f.web.clone(),
-        post(
-            HOST,
-            ORIGIN,
-            "/access/api/recover/key",
-            None,
-            json!({"key": "x"}),
-        ),
-    )
-    .await;
-    assert_eq!(res.status(), 404);
+/// The endpoints this module owns, by their exact names.
+#[test]
+fn its_paths_are_exact() {
     assert!(
         super::owns("recover/console-print")
             && !super::owns("recovery/x")

@@ -315,9 +315,7 @@ const LEDGER: &[&str] = &[
     "mcpServers",
 ];
 
-/// The latency a row already carries, by its key: the metrics join's, when
-/// the app's reply is compared after the routes filled it (`both`). In
-/// `rust` the rows are the app's empty ones and carry none.
+/// The latency a row already carries, by its key: the metrics join's.
 fn latencies(rows: &Value, key: impl Fn(&Value) -> String) -> Vec<(String, Value)> {
     rows.as_array()
         .into_iter()
@@ -574,7 +572,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/tasks",
         ],
         source: "modules+feed",
-        moves: &[],
         fill: |data, path| Box::pin(pantry(data, path)),
     },
     Spec {
@@ -584,7 +581,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "TOOLS_STIRLING",
         fields: &["/version", "/status", "/gap"],
         source: "modules+feed",
-        moves: &[],
         fill: |data, path| Box::pin(tools(data, path)),
     },
     Spec {
@@ -599,12 +595,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/metube/recent",
         ],
         source: "modules",
-        // A download can finish between the app's read and the reader's.
-        moves: &[
-            ("/metube/queued", 2.0),
-            ("/metube/pending", 2.0),
-            ("/metube/done", 2.0),
-        ],
         fill: |data, path| Box::pin(metube(data, path)),
     },
     Spec {
@@ -614,8 +604,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "RECORD_RAG",
         fields: &["/agents/rag/health"],
         source: "modules",
-        // A document can be indexed between the app's read and the reader's.
-        moves: &[("/agents/rag/health/chunks", 50.0)],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -643,14 +631,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/users",
         ],
         source: "modules+feed",
-        // An upload can land between the two reads.
-        moves: &[
-            ("/photos", 5.0),
-            ("/videos", 2.0),
-            ("/usageBytes", 5e8),
-            ("/usagePhotos", 5e8),
-            ("/usageVideos", 5e8),
-        ],
         fill: |data, path| Box::pin(fields(data, path, Read::Photos, "", PHOTOS, Some("immich"))),
     },
     Spec {
@@ -672,13 +652,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/cache",
         ],
         source: "modules+feed",
-        // Free space and the file count move with every sync.
-        moves: &[
-            ("/freeBytes", 5e8),
-            ("/numFiles", 20.0),
-            ("/php/opcacheHitRate", 1.0),
-            ("/db/sizeBytes", 5e7),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -705,11 +678,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/people",
         ],
         source: "modules+feed",
-        moves: &[
-            ("/counts/movies", 2.0),
-            ("/counts/series", 2.0),
-            ("/counts/episodes", 10.0),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -728,7 +696,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "CALIBRE_STATS",
         fields: &["/books", "/authors", "/series", "/categories"],
         source: "modules",
-        moves: &[("/books", 2.0), ("/authors", 2.0), ("/series", 2.0)],
         fill: |data, path| Box::pin(fields(data, path, Read::Calibre, "", CALIBRE, None)),
     },
     Spec {
@@ -746,8 +713,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/openWebui/note",
         ],
         source: "modules+feed",
-        // A chat can start or end between the two reads.
-        moves: &[("/openWebui/generating", 2.0)],
         fill: |data, path| Box::pin(open_webui(data, path)),
     },
     Spec {
@@ -764,14 +729,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/seerr/people",
         ],
         source: "modules+feed",
-        // A request can be made or move on between the two reads.
-        moves: &[
-            ("/seerr/counts/total", 2.0),
-            ("/seerr/counts/pending", 2.0),
-            ("/seerr/counts/approved", 2.0),
-            ("/seerr/counts/processing", 2.0),
-            ("/seerr/counts/available", 2.0),
-        ],
         fill: |data, path| Box::pin(seerr(data, path)),
     },
     Spec {
@@ -790,12 +747,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/n8n/nameNote",
         ],
         source: "modules",
-        // A workflow can run between the two reads.
-        moves: &[
-            ("/n8n/window/runs", 5.0),
-            ("/n8n/window/running", 3.0),
-            ("/n8n/window/failed", 2.0),
-        ],
         fill: |data, path| Box::pin(n8n(data, path)),
     },
     Spec {
@@ -812,11 +763,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/bazarr/subgen",
         ],
         source: "modules+feed",
-        // A subtitle can be found between the two reads.
-        moves: &[
-            ("/bazarr/wanted/episodes", 5.0),
-            ("/bazarr/wanted/movies", 3.0),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -850,17 +796,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/nzb/groups",
         ],
         source: "modules+feed",
-        // A download moves every second.
-        moves: &[
-            ("/nzb/rate", 5e7),
-            ("/nzb/remainingBytes", 5e8),
-            ("/nzb/downloadedBytes", 5e8),
-            ("/nzb/monthBytes", 5e8),
-            ("/nzb/dayBytes", 5e8),
-            ("/nzb/uptimeSeconds", 30.0),
-            ("/nzb/downloadSeconds", 30.0),
-            ("/nzb/freeBytes", 5e8),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -891,17 +826,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/qbt/counts",
         ],
         source: "modules+feed",
-        // Torrents move every second.
-        moves: &[
-            ("/qbt/down", 5e7),
-            ("/qbt/up", 5e7),
-            ("/qbt/sessionDown", 5e8),
-            ("/qbt/sessionUp", 5e8),
-            ("/qbt/freeBytes", 5e8),
-            ("/qbt/counts/leeching", 2.0),
-            ("/qbt/counts/seeding", 2.0),
-            ("/qbt/counts/stalled", 2.0),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -920,12 +844,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "DOWNLOADS_SHELFMARK",
         fields: &["/shelfmark/jobs", "/shelfmark/counts"],
         source: "modules",
-        // A book can move on between the two reads.
-        moves: &[
-            ("/shelfmark/counts/downloading", 2.0),
-            ("/shelfmark/counts/queued", 2.0),
-            ("/shelfmark/counts/done", 2.0),
-        ],
         // Its version is the image's, and stays the app's, as its gap.
         fill: |data, path| {
             Box::pin(fields(
@@ -961,13 +879,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/integrations",
         ],
         source: "modules+feed",
-        // A light or a sensor can change between the two reads.
-        moves: &[
-            ("/lightsOn", 2.0),
-            ("/switchesOn", 2.0),
-            ("/unavailable", 3.0),
-            ("/entities", 3.0),
-        ],
         fill: |data, path| {
             Box::pin(fields(
                 data,
@@ -999,7 +910,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/callerLinks",
         ],
         source: "modules+feed",
-        moves: &[],
         fill: |data, path| Box::pin(gateway(data, path)),
     },
     Spec {
@@ -1009,8 +919,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "HERMES_GATEWAY",
         fields: &["/gateway", "/callerKeys"],
         source: "modules",
-        // Seconds since the key was last used: it runs on between the reads.
-        moves: &[("/gateway/key/lastActiveAgo", 60.0)],
         fill: |data, path| Box::pin(hermes_gateway(data, path)),
     },
     // System › Registry: zot's catalog and Verdaccio's package counts (6.1.4);
@@ -1022,7 +930,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "REGISTRY_CATALOG",
         fields: &["/repositories", "/cachedRepos", "/reachable"],
         source: "modules",
-        moves: &[],
         fill: |data, path| Box::pin(fields(data, path, Read::Images, "", IMAGES, None)),
     },
     Spec {
@@ -1039,13 +946,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/reachable",
         ],
         source: "modules",
-        // A build can cache a package between the reads.
-        moves: &[
-            ("/cached", 3.0),
-            ("/versions", 10.0),
-            ("/withTarball", 10.0),
-            ("/multiVersion", 3.0),
-        ],
         fill: |data, path| Box::pin(fields(data, path, Read::Packages, "", PACKAGES, None)),
     },
     // Media › Wanted's Sonarr and Radarr, and Media › Indexer's Prowlarr
@@ -1057,11 +957,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "WANTED_SONARR",
         fields: ARR_SONARR,
         source: "modules",
-        moves: &[
-            ("/sonarr/counts", 2.0),
-            ("/sonarr/queue", 5.0),
-            ("/sonarr/disk", 1e9),
-        ],
         fill: |data, path| Box::pin(arr(data, path, Read::Sonarr, "/sonarr")),
     },
     Spec {
@@ -1071,11 +966,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "WANTED_RADARR",
         fields: ARR_RADARR,
         source: "modules",
-        moves: &[
-            ("/radarr/counts", 2.0),
-            ("/radarr/queue", 5.0),
-            ("/radarr/disk", 1e9),
-        ],
         fill: |data, path| Box::pin(arr(data, path, Read::Radarr, "/radarr")),
     },
     Spec {
@@ -1085,8 +975,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "INDEXER_PROWLARR",
         fields: &["/version", "/health", "/counts", "/indexers"],
         source: "modules",
-        // Query and grab counts run on between the reads.
-        moves: &[("/indexers", 5.0)],
         fill: |data, path| Box::pin(fields(data, path, Read::Indexer, "", PROWLARR, None)),
     },
     // AI › Gateway's routing table and AI › Providers' two service reads
@@ -1098,7 +986,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
         tag: "GATEWAY_ROUTES",
         fields: &["/routing"],
         source: "modules",
-        moves: &[],
         fill: |data, path| Box::pin(gateway_routes(data, path)),
     },
     Spec {
@@ -1113,7 +1000,6 @@ pub(in super::super) const SPECS: &[Spec] = &[
             "/defaultMachine",
         ],
         source: "modules",
-        moves: &[],
         fill: |data, path| Box::pin(providers(data, path)),
     },
 ];

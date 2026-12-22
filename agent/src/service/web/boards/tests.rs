@@ -1,17 +1,6 @@
 //! Each tab's answer, against Node's (the expected bytes are what Node's
 //! loader writes for the same facts: the fixtures say which code path).
 use super::*;
-use daedalus_controller_core::operations::RUST_TABS;
-
-#[test]
-fn every_handled_tab_is_a_manifest_tab() {
-    let tabs: Vec<String> = serde_json::from_str(RUST_TABS).unwrap();
-    for key in &tabs {
-        let (c, t) = key.split_once('.').unwrap();
-        let c = category(c).unwrap_or_else(|| panic!("{key}"));
-        assert!(c.tabs.iter().any(|s| s.id == t), "{key}");
-    }
-}
 
 use super::super::reports::{parse, stringify, J};
 
@@ -303,10 +292,8 @@ fn every_tab_answers_nodes_fields() {
         .enable_all()
         .build()
         .unwrap();
-    let tabs: Vec<String> = serde_json::from_str(RUST_TABS).unwrap();
     let mut checked = 0;
     for (key, want) in recorded.as_object().unwrap() {
-        assert!(tabs.contains(key), "{key} is not a Rust tab");
         let (m, t) = key.split_once('.').unwrap();
         let c = category(m).unwrap();
         let sliced: Vec<&str> = want["pages"]
@@ -321,7 +308,7 @@ fn every_tab_answers_nodes_fields() {
             on.extend(spec.nix.iter().map(|n| (*n, true)));
         }
         // The selection the live controller made for it (`daily::tab_selection`
-        // under this box's dispatch), recorded beside the fields.
+        // on this box), recorded beside the fields.
         let metric = want["metric"].as_str().map(|name| {
             metric(&format!("{name}-"), m, t)
                 .unwrap_or_else(|| SELECTIONS.iter().find(|s| s.3 == name).unwrap().3)

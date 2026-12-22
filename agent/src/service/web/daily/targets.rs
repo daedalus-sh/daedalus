@@ -47,22 +47,6 @@ async fn read(path: PathBuf) -> Option<Value> {
     .ok()?;
     targets::decode(&bytes)
 }
-/// The fields this input fills, as `compare` matches them.
-const FIELDS: [&str; 3] = ["targetsUp", "targetsDown", "down"];
-/// `both`: the reader's own read against what Node put in the same three
-/// fields. Only the verdict leaves.
-pub(super) async fn compare(node: &Value, path: PathBuf) -> &'static str {
-    let Some(reply) = read(path).await else {
-        return "rust-failed";
-    };
-    let mut data = json!({"targetsState":"pending","targetsUp":null,"targetsDown":null,"down":[]});
-    apply(&mut data, false, Some(reply));
-    if FIELDS.iter().all(|f| data[f] == node[f]) {
-        "match"
-    } else {
-        "mismatch"
-    }
-}
 fn apply(data: &mut Value, disabled: bool, reply: Option<Value>) {
     data["targetsState"] = json!(match (&reply, disabled) {
         (_, true) => "disabled",

@@ -904,73 +904,26 @@ serves it. It has no dispatch or forwarding commands. A failed
 probe leaves the machine link and existing API running. The adapter has
 no network until a service explicitly requires one.
 
-### Dispatch
+### Operations
 
-The private web front (`src/service/web/`) routes every browser operation
-the catalog lists, on its two channels: the browser's `POST
-/operations/<id>` and the reader's `GET`. By default the app serves all of
-them but those whose app handler is gone (`controller-core/catalog/rust-browser.json`),
-which the controller serves whatever the table says: `Catalog::load` starts
-them at `rust`, and `assign` refuses `node` or `both` for them. Until the app is retired (6.10.1) the host's `site/dispatch.json`
-says who serves each one that is moving: `node`, `both` or `rust` (the file,
-and what the evaluation refuses: nix/README.md, "The controller"). The
-applied table reaches the controller whole as `DAEDALUS_DISPATCH`, one JSON
-object, and `Catalog::assign` (`controller-core/src/operations.rs`) applies
-it: a browser operation at `rust` or `both` must not be a sign-in door (the
-login page's read, `shell.login_shell`, is the one exception, and the
-controller has its handler only with `DAEDALUS_WEB_SIGNIN=only`) and
-must have a handler in `src/service/web/operations.rs` (the ids with one are
-`controller-core/catalog/rust-handlers.json`, which the evaluation checks the
-file against), and at `both` it must be a read. Any other id is a tab input,
-which the controller fills through its `DAEDALUS_<TAG>_SOCKET` (the host sets
-one for each input at `rust`); an input may be at `both` only when
-`controller-core/catalog/compared-inputs.json` lists it ("Tab inputs at
-`both`" below), and any other is refused. A malformed table, a duplicate id
-or any refusal stops the
-controller at start: it never serves part of a table.
+The private web front (`src/service/web/`) answers every browser operation
+the catalog lists (`controller-core/catalog/browser.json`), on its two
+channels: the browser's `POST /operations/<id>` and the reader's `GET`. The
+controller's own session (`src/service/web/access.rs`) decides each one: role,
+origin, content type, envelope and revision. Nothing is handed to the app; a
+path or operation the controller does not know is a 404.
 
-**`both`.** The app serves the request exactly as for `node`, with no
-authorize-only header, and its reply goes to the browser unchanged. Only on
-its 200 does the front then run the handler on the same input, off the
-request's path, rebuild the envelope with the same `requestId`, and compare
-the two bodies byte for byte. It logs `dispatch comparison` with the
-operation id and one verdict, `match`, `mismatch`, `rust-refused-input` or
-`rust-failed` (a warning unless it matched), and never the input or either
-value. A reply over 8 MiB or one that cannot be read is a 502.
-
-**Who serves what.** `GET /api/dispatch`, for an administrator's browser
-(the same check of the app as the log viewer: the bootstrap with a fresh
-`x-controller-viewer` echo), answers `{"version":1,"requestedError":…,
-"operations":[{id, effective, requested, pending, reason}]}`: the owner this
-controller applied, the one the checkout's `site/dispatch.json` asks for
-now, whether that change waits for the next Apply, and why, in a sentence.
-It carries ids and owners alone.
-
-The app stays the authority. For an operation at `rust` the front sends the
-app the request it would have forwarded, plus `x-controller-authorize-only:
-<32 hex, fresh per request>`. `app/src/core/dispatch.ts` runs every check
-it runs today (actor, role, origin, content type, required role, envelope,
-revision) and, where all pass, answers `204` with the same header echoed and
-calls no handler. The front runs its handler only on that 204 with exactly
-one matching echo. A refusal (401, 403, 412, any non-2xx) reaches the
-browser as the app sent it; any other success (no echo, a wrong one, a 200)
-is a 502. No grant is kept. The header is not on the inbound allow-list,
-and the app refuses it beside a daily challenge or on bootstrap.
-
-A handler takes the envelope's `input` as a typed value and returns its
-value serialized, so the reply is byte for byte what `dispatch.ts` writes:
-`{"version":1,"requestId":…,"value":…}`. Every failure is the app's empty
-500; nothing from the input is echoed or logged. Each handler has a parity
-test against the app's own output: `settings.timezones`, the first, against
-`src/service/web/fixtures/timezones.json`, which
-`src/service/web/fixtures/timezones.sh` writes by running the app's
-TypeScript in a throwaway node:24.
+A handler (`src/service/web/operations.rs`) takes the envelope's `input` as a
+typed value and returns its value serialized:
+`{"version":1,"requestId":…,"value":…}`. Every failure is an empty 500;
+nothing from the input is echoed or logged. The fixtures beside the handlers
+are what the app's own loaders answered, recorded before each was removed.
 
 `updates.changelog` and `updates.nixos_release` need the network, which
 the controller does not get. The controller reads what the box runs as the
 app reads it (the export's `images.json` and `site.json`, the image
 labels) and asks the feed reader, `daedalus-edge --feed-reader` in its own
-container (`daedalus-feeds`, started when either id is Rust-owned), over
+container (`daedalus-feeds`), over
 `/run/daedalus-feeds/feed.sock` with one typed request
 (`queries/src/release/wire.rs`). The reader holds no file of the box and
 no credential: it resolves the row against the compiled feed catalog, asks
@@ -987,23 +940,11 @@ Two differences are deliberate: a container no feed module names gets no
 notes (the app fell back to the image's source label), and a reader's
 cached answer is not served past a day.
 
-**Tab inputs at `both`.** The app computes the input as for `node` (the
-controller sends it no challenge for it) and its reply reaches the browser
-unchanged. On a 200 for the tab the input belongs to, the controller reads the
-same input through its own reader, off the request's path, from
-`DAEDALUS_<TAG>_COMPARE_SOCKET`, and logs `dispatch comparison` with the
-input's id and one verdict, `match`, `mismatch` or `rust-failed`, counted in
-`daedalus_dispatch_comparisons_total`. The two reads are a moment apart, so a
-field that moves between them is a mismatch the reader did not cause. The
-comparisons are `src/service/web/daily/compare.rs` (a test holds its list
-equal to `compared-inputs.json`).
-
 **Any number of inputs per tab.** A tab's route input and its log input
 (`daily/routes.rs`) are joined by the inputs of `daily/inputs.rs`, each its
 own id. The board leaves each named field at the value a failed read gives,
 for the controller to fill. A fill that fails keeps that value
-and logs `tab input unavailable`. At `both` the controller fills a copy of
-the app's reply and compares the input's fields. The first two:
+and logs `tab input unavailable`. The first two:
 `database.postgres.version` (`pg_static` through the metrics reader's
 `PROMLABEL` frame, then the feed reader's `Vendor` Postgres gap) and
 `database.garage.version` (`garage_build_info`, then the `Gap` of binding
@@ -1014,8 +955,8 @@ reader and the controller to it.
 
 `communications.bridge_report` and `communications.matrix_report` read the
 status file each stack writes (Proton Bridge's supervisor, the Matrix
-bridges' poller). While either is at `both` or `rust`, the evaluation passes
-its host path, taken from the stack's own `fleet.dashboard` volume, as
+bridges' poller). The evaluation passes each
+host path, taken from the stack's own `fleet.dashboard` volume, as
 `DAEDALUS_PROTON_BRIDGE_STATUS_FILE` or `DAEDALUS_MATRIX_STATUS_FILE`. No
 file, or none bound, is the app's `{"status":null,"reporting":false,
 "error":null}`; a file over 8 MiB is a 500. `src/service/web/reports.rs`
@@ -1026,7 +967,7 @@ text. Its parity test replays `fixtures/reports/{bridge,matrix}/*` against
 app's `readBridge` and `readMatrix` with a fixed clock.
 
 Monitoring › Metrics has a second input, `monitoring.metrics.targets`
-(`DAEDALUS_MONITOR_TARGETS_SOCKET`, or `_COMPARE_SOCKET` at `both`). The
+(`DAEDALUS_MONITOR_TARGETS_SOCKET`). The
 metrics reader asks Prometheus for `/api/v1/targets?state=active` with the
 fixed frame `PROMTARGETS`. `daedalus_queries::targets::project` keeps the
 app's `loadTargets` shape, `{up, down, list}`, with each `lastError` redacted

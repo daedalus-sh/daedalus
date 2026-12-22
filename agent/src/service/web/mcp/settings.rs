@@ -1,9 +1,8 @@
 //! Settings › Developer's MCP tokens once the store holds them (wave 6.9.4):
 //! `fetchMcpTokens`, `mintMcpTokenFn`, `revokeMcpTokenFn`
 //! (`app/src/server/settings.ts` over `host/mcp/tokens.ts`), with their
-//! words and shapes. Node never writes a token again: under the app's
-//! authority these refuse (`Failed`), so a dispatch row flipped before the
-//! handoff answers 500 rather than writing a second copy.
+//! words and shapes. Before the handoff these refuse (`Failed`) rather than
+//! write a second copy.
 use super::super::operations::{input, output, Context, OpError, Reply};
 use super::gate::{self, js_trim};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};

@@ -12,8 +12,8 @@ use std::{future::Future, pin::Pin};
 
 pub(super) type Run<'a> = Pin<Box<dyn Future<Output = Result<Outcome, OpError>> + Send + 'a>>;
 
-/// Every tool with a handler. `catalog/rust-mcp-tools.json` lists the same
-/// names as `mcp.<name>` (a test holds them equal).
+/// Every tool of `catalog/mcp.json` with a handler; both name the same
+/// tools (a test holds them equal).
 pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("alerts.recent", super::ops::alerts),
     ("aoe.history", aoe_history),
@@ -533,8 +533,8 @@ fn aoe_match<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
 }
 
 // ── the machine writes (host/mcp/server.ts, aoe.ts) ─────────────────────────
-// Writes: `rust` only, never beside the app. The scope gate is `run`'s
-// (mcp.rs); the actor is the grant's, Node's `mcp:<label>`.
+// The scope gate is `run`'s (mcp.rs); the actor is the grant's,
+// `mcp:<label>`.
 
 /// The arguments as JSON, for an operation's input.
 fn input(args: &J) -> Result<serde_json::Value, OpError> {

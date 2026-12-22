@@ -1,5 +1,5 @@
 // Phase 6.0 moved the tabs' metric and log reads to the controller
-// (agent/queries, the ids `rust-inputs.json` names), and 6.0.5 removed the
+// (agent/queries, the ids agent/controller-core/catalog/inputs.json names), and 6.0.5 removed the
 // app's own copies. This keeps them removed.
 //
 // A Prometheus or Loki read is a call on the Ctx's `prom` or `loki` client.
@@ -24,7 +24,7 @@ const READERS = [
   // MCP report_daily (6.8.4).
   'src/host/ops.ts',
   // loadHealth: the phone (6.9.6), report_daily (6.8.4) and the module pages'
-  // probe dots (`modules.probe_health`, at `node`).
+  // probe dots (`modules.probe_health`).
   'src/lib/dashboard/health.ts',
   // The relay's mail through loadAlerts: the phone (6.9.6) and report_daily.
   'src/lib/dashboard/mail-relay.ts',

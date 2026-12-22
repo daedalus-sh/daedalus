@@ -1,5 +1,4 @@
 import { reportEnvOnce } from './env'
-import { countCall } from './legacy-calls'
 import { enrollmentOwner } from './legacy-enrollment'
 
 // The process's own work, the part no request asks for: the environment's
@@ -29,7 +28,6 @@ const holder = globalThis as unknown as Record<symbol, Slot | undefined>
 // its own expired tickets, tokens and peers (agent/src/controller/enrollment/
 // cleanup.rs), and this sweep would find its store paused (wave 6.10.1).
 function sweepExpired(): void {
-  countCall('job', 'pair-sweep')
   void Promise.all([import('./pair'), import('../lib/repo/pair'), import('./wg-easy')])
     .then(([pair, repo, wg]) => pair.sweepTickets({ store: repo.pairStore, wg: wg.wgEasy() }))
     .catch(() => console.warn('pair: maintenance unavailable'))

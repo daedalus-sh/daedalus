@@ -4,7 +4,7 @@ use super::super::{files, hook, reader, reads, reporting, site};
 use super::{now_ms, owned, secret, OJson, Reply, Value};
 use crate::{
     controller::api::Api,
-    service::web::{self, access, machine_writes, machines, viewer},
+    service::web::{self, access, machine_writes, machines},
 };
 use anyhow::{Context, Result};
 use daedalus_controller_core::{operations::Access, vault};
@@ -372,32 +372,10 @@ impl GithubAppHost for Host<'_> {
 }
 
 async fn admin(web: &web::Web, headers: &HeaderMap) -> Result<Option<String>> {
-    if let Some(gate) = &web.access {
-        match gate.decide(headers, Access::Owner).await? {
-            access::Decision::Allowed { actor } => return Ok(actor),
-            access::Decision::Denied => return Ok(None),
-            // The legacy sign-in is off (6.4.5): nobody else to ask.
-            access::Decision::Absent if gate.sole() => return Ok(None),
-            access::Decision::Absent => {}
-        }
-    }
-    // The same nonce-bound identity check as log viewing. Never forward
-    // the callback query, state, conversion code or a client-supplied actor.
-    let Ok(mut identity) = viewer::identity(web, headers) else {
-        return Ok(None);
-    };
-    if web.access.is_some() {
-        let cookies: Vec<_> = identity
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(access::without_ours)
-            .collect();
-        identity.remove(header::COOKIE);
-        for cookie in cookies {
-            identity.append(header::COOKIE, cookie);
-        }
-    }
-    Ok(viewer::administrator(web.legacy.clone(), identity).await)
+    Ok(match web.access.decide(headers, Access::Owner).await? {
+        access::Decision::Allowed { actor } => actor,
+        access::Decision::Denied | access::Decision::Absent => None,
+    })
 }
 
 pub(in crate::service::web) async fn callback(

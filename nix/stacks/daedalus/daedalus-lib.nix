@@ -21,12 +21,6 @@ rec {
   workspaceIconsDir = "${config.fleet.stateRoot}/apps/daedalus/workspace-icons";
   boardsDir = "${config.fleet.stateRoot}/apps/daedalus/boards";
 
-  # What still reaches Node, counted at both ends (wave 6.10.1): the
-  # controller writes agent.json, the container node.json (the app's
-  # host/legacy-calls.ts). Snapshotted with the rest of selfhost, so a count
-  # survives a restart and a reboot. Leaves with the container in 6.10.2.
-  legacyCallsDir = "${config.fleet.stateRoot}/apps/daedalus/legacy-calls";
-
   # Where the container dropped requests for root before the root helper:
   # emptied once, as the operator (daedalus-verbs.nix).
   retiredApplyDir = "${config.fleet.stateRoot}/apps/daedalus/apply";
@@ -340,7 +334,6 @@ rec {
     DATA_DIR = controllerDataDir;
     OPERATOR = config.fleet.operator.user;
     SITE = "https://${config.fleet.webApps.daedalus.hostname}";
-    MODE = config.fleet.daedalus.browserSignIn;
     # The controller's binding to the enrollment authority, as the host gave
     # it: once enrollment is Rust's the store opens only under it.
     BINDING = lib.filter (lib.hasPrefix "DAEDALUS_ENROLLMENT_") (

@@ -1,4 +1,4 @@
-//! Only named resources cross the temporary legacy channel. No path
+//! Only named resources are served. No path
 //! normalization by the receiving server can expand this allow-list.
 use daedalus_controller_core::operations::{Catalog, Endpoint, Mode, Policy};
 use hyper::Method;
@@ -7,7 +7,6 @@ pub(super) enum Route<'a> {
     Operation(&'a str),
     Bootstrap,
     Viewer,
-    Dispatch,
     Reader(&'a str),
     Resource,
     Page,
@@ -26,8 +25,6 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
         if method == Method::GET && id == "bootstrap" {
             return Bootstrap;
         }
-        // Either owner: who serves a routed operation is decided in
-        // `Web::handle`, after the same authorization in both cases.
         if method == Method::GET
             && catalog.lookup(&Endpoint::Browser, id).is_some_and(|a| {
                 a.mode == Mode::Read && matches!(a.policy, Policy::Session | Policy::SignIn)
@@ -42,9 +39,6 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
     }
     if path == "/api/log-viewer" && method == Method::POST {
         return Viewer;
-    }
-    if path == "/api/dispatch" && method == Method::GET {
-        return Dispatch;
     }
     let parts: Vec<_> = path[1..].split('/').collect();
     let valid = match parts.as_slice() {

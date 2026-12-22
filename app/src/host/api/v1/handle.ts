@@ -10,10 +10,8 @@ import { PRIVATE_CONTAINER } from '../../../lib/dashboard/log-noise'
 import { readCapped } from '../../../lib/read-capped'
 import { errorText } from '../../../lib/redact'
 import { ControllerError } from '../../controller/wire'
-import { confirmation, diagnosticResponse, principal } from '../../diagnostics'
 import { enrollmentOwner } from '../../legacy-enrollment'
 import type { NodeIdentity } from '../../node-tokens'
-import { viewResponse } from '../../view-inputs'
 import { BOX } from './views'
 
 // The native app's API: `/api/v1/*`, JSON over HTTPS, for the phones and
@@ -106,9 +104,7 @@ function parse<S extends z.ZodType>(schema: S, value: unknown, what: string): z.
 }
 
 /**
- * A write the controller serves (`rust` in site/dispatch.json, Daedalus 1.0
- * wave 6.7.7): the app authorizes it and keeps its schema, and a host that
- * routes it here is told so.
+ * A write the controller alone serves: this door keeps its schema, and says so
  */
 function controllerOnly(what: string): never {
   throw new ApiFail('unavailable', `${what} is served by the controller only`)
@@ -209,8 +205,8 @@ export const ROUTES: readonly Route[] = [
     }
   }),
 
-  route('GET', '/errors', { query: z.strictObject({ hours }) }, async ({ query }) =>
-    (await ops()).directErrorSummary(query.hours),
+  route('GET', '/errors', { query: z.strictObject({ hours }) }, async () =>
+    (await ops()).directErrorSummary(),
   ),
 
   route(
@@ -443,23 +439,6 @@ export const TARGETS: Readonly<Record<string, string>> = {
   'GET /apps': 'apps.list',
 }
 
-/** The operation a validated request runs: its body's, or the route's. */
-export const targetOf = (r: Route, body: unknown): string | undefined =>
-  r.operation?.(body) ?? TARGETS[`${r.method} ${r.path}`]
-
-// The controller serves or compares a route whose `phone.<operation>` row in
-// site/dispatch.json is `rust` or `both` (wave 6.9.6, agent
-// src/service/web/phone.rs). It names the operation it planned; every check
-// below runs as it always does, and the operation must be the one this
-// request selects. At `rust` it also asks authorize-only: a request let in
-// is answered 204, echoing the nonce, naming the node and, on a write, the
-// actor the audit line names, and no route runs. At `both` the route runs
-// and its reply names the node. Only the controller sets these headers, and
-// only on its private socket; anywhere else they are refused.
-const PHONE_OPERATION = 'x-controller-phone-operation'
-const PHONE_NODE = 'x-controller-phone-node'
-const AUTHORIZE_ONLY = 'x-controller-authorize-only'
-
 /* ── the handler ──────────────────────────────────────────────────────── */
 
 type Match = { route: Route; params: Record<string, string> }
@@ -550,7 +529,6 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
     let deviceCtx: Ctx | undefined
     let node: NodeIdentity | null
     let body: unknown
-    let scope: string
     if (presented?.startsWith('ddevice_')) {
       // Refuse malformed and unmatched requests uniformly. Do not consult
       // the node-token store even if the controller is unavailable.
@@ -571,22 +549,12 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
         // This credential has no approved machine row. Do not read
         // potentially stale display metadata by short id.
         node = { id, name: id, os: 'unknown', state: 'approved' }
-        // Bind the diagnostics recheck to this credential even after re-pairing.
-        scope = `device:${digest}`
       } catch {
         return denied()
       }
     } else {
       node = await deps.identify(presented)
       if (node === null || node.state !== 'approved') return denied()
-      scope = node.state
-    }
-    const identity = principal('phone', node.id, scope)
-    const diagnostics =
-      request.method === 'GET' && ['/api/v1/logs', '/api/v1/errors'].includes(url.pathname)
-    if (diagnostics) {
-      const check = confirmation(request, identity)
-      if (check) return check
     }
     if (!deviceCtx) deps.stamp(node.id)
     if (match === null) return errorResponse('not_found', 'No such route.')
@@ -612,50 +580,15 @@ export async function handleApiV1(request: Request, deps: ApiDeps = realDeps): P
       console.info(`[audit] ${actor} (${node.id}) ${r.method} ${PREFIX}${r.path}`)
     }
 
-    const planned = request.headers.get(PHONE_OPERATION)
-    const authorizeOnly = request.headers.get(AUTHORIZE_ONLY)
-    let phoneNode: string | null = null
-    if (planned !== null || authorizeOnly !== null) {
-      const { onControllerSocket } = await import('../../../core/bridge')
-      if (
-        !onControllerSocket() ||
-        planned === null ||
-        planned !== targetOf(r, body) ||
-        (authorizeOnly !== null && !/^[0-9a-f]{32}$/.test(authorizeOnly))
-      ) {
-        return errorResponse('bad_request', 'bad request')
-      }
-      phoneNode = encodeURIComponent(JSON.stringify({ id: node.id, name: node.name, os: node.os }))
-      if (authorizeOnly !== null) {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            'cache-control': 'no-store',
-            [AUTHORIZE_ONLY]: authorizeOnly,
-            [PHONE_NODE]: phoneNode,
-            ...(r.write ? { 'x-controller-actor': encodeURIComponent(actor) } : {}),
-          },
-        })
-      }
-    }
-
-    const run = async () => {
-      const value = await r.run({
-        ctx: deviceCtx ?? (await deps.ctx()),
-        node,
-        actor,
-        params,
-        query,
-        body,
-      })
-      return new Response(JSON.stringify(value), {
-        status: 200,
-        headers: phoneNode === null ? HEADERS : { ...HEADERS, [PHONE_NODE]: phoneNode },
-      })
-    }
-    return await (diagnostics
-      ? diagnosticResponse(request, identity, run)
-      : viewResponse(request, run))
+    const value = await r.run({
+      ctx: deviceCtx ?? (await deps.ctx()),
+      node,
+      actor,
+      params,
+      query,
+      body,
+    })
+    return new Response(JSON.stringify(value), { status: 200, headers: HEADERS })
   } catch (e) {
     if (e instanceof ApiFail) return errorResponse(e.code, e.message, e.status)
     if (e instanceof ControllerError) {

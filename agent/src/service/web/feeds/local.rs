@@ -1,8 +1,7 @@
 //! A `local` manual pin's notes: the configuration checkout's own history of
 //! the file that holds the pin, read here with git — no project publishes
-//! them. The same rule is Node's (`app/src/lib/dashboard/local-pins.ts`, from
-//! the facts `host/repo-snapshot.sh` reads with the same two commands), so
-//! the two answers compare at `both`.
+//! them. The same rule is `app/src/lib/dashboard/local-pins.ts`'s, from the
+//! facts `host/repo-snapshot.sh` reads with the same two commands.
 //!
 //! The rule, for a pin whose file is `path`, whose version is `v` and whose
 //! declared sources (the code the image is built from) are `sources`:

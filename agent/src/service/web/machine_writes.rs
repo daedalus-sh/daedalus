@@ -1,7 +1,6 @@
 //! 6.3.4: the machine decisions the controller serves once Rust owns the
-//! family (decisions.rs `OPERATIONS`; site/dispatch.json `rust`). Node still
-//! authorizes each request, and its grant names the actor the write is
-//! recorded under (core/dispatch.ts); the request id is the run's key, so a
+//! family (decisions.rs `OPERATIONS`). The write is recorded under the
+//! session's or the token's actor; the request id is the run's key, so a
 //! repeat of the same request is refused rather than run twice.
 //!
 //! The view is read from the registry the controller now holds; the
@@ -32,7 +31,7 @@ use sha2::{Digest, Sha256};
 
 use std::sync::Arc;
 
-/// What Node's grant said of this request: who asked, and its id.
+/// Who asked this request, and its id.
 #[derive(Clone, Debug)]
 pub(super) struct Grant {
     pub(super) actor: Option<String>,
@@ -42,41 +41,13 @@ tokio::task_local! {
     pub(super) static GRANT: Grant;
 }
 impl Grant {
-    /// Node's grant of `request`: the actor its `x-controller-actor` names,
-    /// URI-encoded as core/dispatch.ts sends it.
-    pub(super) fn of(headers: &hyper::HeaderMap, request: &str) -> Self {
-        let actor = headers
-            .get("x-controller-actor")
-            .and_then(|v| v.to_str().ok())
-            .and_then(uri_decoded);
-        Self::own(actor, request)
-    }
-    /// The controller's own sign-in's grant (access.rs): its owner, if one.
+    /// The sign-in's grant (access.rs): its owner, if one.
     pub(super) fn own(actor: Option<String>, request: &str) -> Self {
         Self {
             actor: actor.filter(|a| !a.is_empty() && !a.chars().any(char::is_control)),
             request: request.to_owned(),
         }
     }
-}
-
-/// `decodeURIComponent`, exactly: `%XX` escapes and nothing else (a `+`
-/// stays a `+`, as `encodeURIComponent` leaves it). None if malformed.
-fn uri_decoded(text: &str) -> Option<String> {
-    let b = text.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
-            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
@@ -1035,26 +1006,6 @@ mod tests {
         assert!(
             pinned(&json!({"url": "https://example.com/v1/x", "size": 1, "sha256": sha})).is_none()
         );
-    }
-
-    #[test]
-    fn the_actor_is_decoded_as_node_encoded_it() {
-        let grant = |v: &str| {
-            let mut h = hyper::HeaderMap::new();
-            h.insert("x-controller-actor", v.parse().unwrap());
-            Grant::of(&h, "r").actor
-        };
-        // encodeURIComponent('a+b c@x.org'): a `+` is kept, a space escaped.
-        assert_eq!(grant("a+b%20c%40x.org").as_deref(), Some("a+b c@x.org"));
-        assert_eq!(grant("%C3%A9").as_deref(), Some("é"));
-        assert_eq!(grant("bad%2"), None);
-        assert_eq!(grant("%0Aowner"), None);
-        assert_eq!(grant(""), None);
-        assert_eq!(
-            Grant::own(Some("ada".into()), "r").actor.as_deref(),
-            Some("ada")
-        );
-        assert_eq!(Grant::own(None, "r").actor, None);
     }
 
     #[test]

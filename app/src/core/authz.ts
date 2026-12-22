@@ -1,19 +1,14 @@
-import { getRequest } from '@tanstack/react-start/server'
 import type { Result } from '../lib/result'
 import { type Actor, NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
-import { type ControllerPerson, controllerPerson } from './controller-person'
 
 // Who may CHANGE this box, as opposed to who is signed in.
 //
 // The seam reaches this module only through server/fn.ts's `adminOnly`, with
 // `await import`.
 //
-// THE CONTROLLER DECIDES FIRST. Since wave 6.4.5 the panel has no sign-in of
-// its own: the controller's session (agent/src/service/web/access.rs) checks
-// every operation's role before forwarding it, and tells this process who the
-// browser is (core/controller-person.ts). An owner is an admin here; a member
-// or a guest carries that role and nothing more. This module is defence in
-// depth at the thing that actually writes.
+// THE CONTROLLER SERVES THE BROWSER. Its session (agent/src/service/web/
+// access.rs) decides every operation, and it asks this app nothing: nobody is
+// signed in here, and nobody may change anything through a server function.
 //
 // MACHINE CALLERS DO NOT USE THE GATE ABOVE. /api/v1 (a node's token)
 // authenticates something that has no session to carry a role. It keeps its
@@ -23,31 +18,20 @@ import { type ControllerPerson, controllerPerson } from './controller-person'
 
 /** What an authorization decision knows. */
 export type Authorization = {
-  /** The controller's role for a person who is not an owner. */
-  role?: 'member' | 'guest'
   /** The signed-in actor, or the refusal from the identity gate. */
   actor: Actor
   /** Whether the person is an owner. */
   admin: boolean
 }
 
-/** The decision the controller's word yields. */
-export function personAuthorization(person: ControllerPerson | null): Authorization {
-  if (person === null) return { actor: { ok: false, reason: NO_ACTOR_REASON }, admin: false }
-  const actor: Actor = { ok: true, value: person.username }
-  return person.role === 'owner'
-    ? { actor, admin: true }
-    : { actor, admin: false, role: person.role }
-}
-
 /** The decision for the request this server function is running inside. */
 export async function authorize(): Promise<Authorization> {
-  return personAuthorization(controllerPerson(getRequest()))
+  return { actor: { ok: false, reason: NO_ACTOR_REASON }, admin: false }
 }
 
-/** Whether the controller names a person for this request: the request gate's question. */
-export async function signedIn(request: Request): Promise<boolean> {
-  return controllerPerson(request) !== null
+/** Whether somebody is signed in to this app: nobody is. */
+export async function signedIn(_request: Request): Promise<boolean> {
+  return false
 }
 
 /**
@@ -76,9 +60,8 @@ async function requireAdmin(): Promise<Result<string>> {
  * choice is deliberate. lib/result.ts's
  * rule is `throw` when the caller can do nothing and `Result` when the refusal
  * is an answer worth rendering — and a refusal here is the first kind. The
- * controller refuses a non-owner before forwarding an owner's operation, so a
- * mutation that refuses here is reporting a broken gate, not a decision the
- * person can revisit by editing a form.
+ * controller serves every page and write, so a mutation that reaches this is
+ * a broken gate, not a decision the person can revisit by editing a form.
  *
  * It also keeps the wiring honest: the admin functions return many different
  * shapes, and threading a refusal through each would mean changing every one

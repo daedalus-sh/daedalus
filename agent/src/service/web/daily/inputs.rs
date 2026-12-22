@@ -1,16 +1,13 @@
 //! A tab's inputs beyond its one route input and one log input (`routes.rs`):
-//! any number per tab, each its own id in `site/dispatch.json`.
+//! any number per tab, each with its own id.
 //!
-//! At `rust` the controller names the input in `x-controller-inputs` beside
-//! the challenge; the app leaves the input's fields at the value its own
-//! read gives when that read fails (a version `null`, an empty gap), and the
-//! controller fills them. A failed fill leaves that value, so the tab reads
-//! as it would had the app's read failed. At `both` the app computes the
-//! input and `compare.rs` fills a copy of its reply to compare the fields.
+//! The tab's handler leaves the input's fields at the value a failed read
+//! gives (a version `null`, an empty gap) and the controller fills them, so a
+//! failed fill reads as a failed read.
 //!
-//! Each input's source is fixed here: `DAEDALUS_<TAG>_SOCKET` (or
-//! `_COMPARE_SOCKET`) names the metrics reader's socket, or `disabled`; a
-//! feed the input asks is the feed reader's own socket.
+//! Each input's source is fixed here: `DAEDALUS_<TAG>_SOCKET` names the
+//! metrics reader's socket, or `disabled`; a feed the input asks is the feed
+//! reader's own socket.
 use super::*;
 use daedalus_queries::{buildinfo::Build, labels::Series};
 use std::{future::Future, pin::Pin};
@@ -22,13 +19,10 @@ mod host;
 mod intercept;
 pub(super) mod modules;
 pub(super) mod releases;
-use super::compare::Verdict;
 mod routes;
 pub(in crate::service::web) mod services;
 mod signin;
 mod vendors;
-
-pub(super) const HEADER: &str = "x-controller-inputs";
 
 type Fill =
     for<'a> fn(&'a mut Value, &'a Path) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
@@ -40,7 +34,7 @@ pub(super) struct Spec {
     /// `DAEDALUS_<tag>_SOCKET`, as `fleet.daedalus.metricInputs` names it.
     pub(super) tag: &'static str,
     /// The fields of `data` the input owns, as JSON pointers (`/version`,
-    /// `/minecraft/latestVersion`): all it fills, all it compares.
+    /// `/minecraft/latestVersion`): all it fills.
     fields: &'static [&'static str],
     /// What it reads through, as `controller-core/catalog/input-sources.json`
     /// says (the evaluation gives it that socket): `metrics`, `feed`,
@@ -52,12 +46,6 @@ pub(super) struct Spec {
     /// or `cloudflare` (the sealed Cloudflare reader, `inputs/cloudflare.rs`;
     /// `cloudflare+feed` with `DAEDALUS_FEED_SOCKET`).
     source: &'static str,
-    /// Fields that are ages at the moment read (they move between the app's
-    /// read and the controller's): at `both`, a number within this many
-    /// units of the app's is the same. Two RFC 3339 instants under a move
-    /// (a list's `checkedAt`, each side's own cache fill) are the same within
-    /// this many seconds.
-    moves: &'static [(&'static str, f64)],
     fill: Fill,
 }
 pub(super) const SPECS: &[Spec] = &[
@@ -70,8 +58,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "ACTIONS_RUNS",
         fields: actions::RUNS,
         source: "feed",
-        // A live run's age is the reader's clock against the app's.
-        moves: &[("/running", 60.0), ("/recent", 60.0)],
         fill: |data, path| Box::pin(actions::runs(data, path)),
     },
     Spec {
@@ -81,7 +67,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "ACTIONS_WORKFLOWS",
         fields: actions::WORKFLOWS,
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(actions::workflows(data, path)),
     },
     Spec {
@@ -91,7 +76,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "ACTIONS_MINUTES",
         fields: actions::MINUTES,
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(actions::minutes(data, path)),
     },
     Spec {
@@ -101,7 +85,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "MINECRAFT_FEEDS",
         fields: &["/minecraft/latestVersion", "/builds", "/update"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(vendors::minecraft(data, path)),
     },
     Spec {
@@ -117,7 +100,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/changelog",
         ],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(vendors::factorio(data, path)),
     },
     Spec {
@@ -138,12 +120,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/zone/registration/note",
         ],
         source: "feed",
-        // Ages in seconds, read a moment apart.
-        moves: &[
-            ("/zone/registration/expiresIn", 60.0),
-            ("/zone/registration/registeredAgo", 60.0),
-            ("/zone/registration/changedAgo", 60.0),
-        ],
         fill: |data, path| Box::pin(vendors::registration(data, path)),
     },
     Spec {
@@ -153,7 +129,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "GRAFANA_MCP",
         fields: &["/mcp"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(mcp(data, path, "mcp-grafana")),
     },
     Spec {
@@ -163,7 +138,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "JOBS_VERSION",
         fields: &["/running", "/gap"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(pinned(data, path, "healthchecks", "")),
     },
     Spec {
@@ -173,7 +147,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PROBES_VERSION",
         fields: &["/running", "/gap"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(pinned(data, path, "gatus", "")),
     },
     Spec {
@@ -183,7 +156,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "ALLOY_VERSION",
         fields: &["/alloy"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(pinned(data, path, "alloy", "/alloy")),
     },
     Spec {
@@ -193,7 +165,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "LOKI_VERSION",
         fields: &["/loki"],
         source: "metrics+feed",
-        moves: &[],
         fill: |data, path| Box::pin(built(data, path, Build::Loki, "/loki")),
     },
     Spec {
@@ -203,7 +174,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PROMETHEUS_VERSION",
         fields: &["/version", "/gap"],
         source: "metrics+feed",
-        moves: &[],
         fill: |data, path| Box::pin(built(data, path, Build::Prometheus, "")),
     },
     Spec {
@@ -213,7 +183,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "GENERAL_ROUTERS",
         fields: &["/proxy/routers"],
         source: "metrics",
-        moves: &[],
         fill: |data, path| Box::pin(routers(data, path)),
     },
     Spec {
@@ -227,11 +196,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/resolver/upstreams",
         ],
         source: "host",
-        moves: &[
-            ("/resolver/answered", 500.0),
-            ("/resolver/queries/total", 500.0),
-            ("/resolver/upstreams", 500.0),
-        ],
         fill: |data, path| Box::pin(host::upstreams(data, path)),
     },
     Spec {
@@ -241,7 +205,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_SUMMARY",
         fields: &["/resolver/queries/blockedPct", "/resolver/lists/gravity"],
         source: "host",
-        moves: &[("/resolver/queries/blockedPct", 1.0)],
         fill: |data, path| Box::pin(host::summary(data, path)),
     },
     Spec {
@@ -256,10 +219,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/resolver/lists/denied",
         ],
         source: "host",
-        moves: &[
-            ("/resolver/queries/perSecond", 5.0),
-            ("/resolver/clients", 5.0),
-        ],
         fill: |data, path| Box::pin(host::ftl(data, path)),
     },
     Spec {
@@ -269,7 +228,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_CACHE",
         fields: &["/resolver/cache"],
         source: "host",
-        moves: &[("/resolver/cache", 500.0)],
         fill: |data, path| Box::pin(host::cache(data, path)),
     },
     Spec {
@@ -279,7 +237,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_TYPES",
         fields: &["/resolver/types"],
         source: "host",
-        moves: &[("/resolver/types", 500.0)],
         fill: |data, path| Box::pin(host::types(data, path)),
     },
     Spec {
@@ -289,7 +246,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_HISTORY",
         fields: &["/resolver/history"],
         source: "host",
-        moves: &[("/resolver/history", 500.0)],
         fill: |data, path| Box::pin(host::history(data, path)),
     },
     Spec {
@@ -299,7 +255,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_STORE",
         fields: &["/resolver/store"],
         source: "host",
-        moves: &[("/resolver/store", 1048576.0)],
         fill: |data, path| Box::pin(host::store(data, path)),
     },
     Spec {
@@ -309,7 +264,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_BLOCKING",
         fields: &["/resolver/blocking"],
         source: "host",
-        moves: &[("/resolver/blocking", 60.0)],
         fill: |data, path| Box::pin(host::blocking(data, path)),
     },
     Spec {
@@ -319,7 +273,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_DOMAINS",
         fields: &["/dns/queries", "/dns/topDomains"],
         source: "host",
-        moves: &[("/dns/queries", 500.0), ("/dns/topDomains", 500.0)],
         fill: |data, path| Box::pin(host::domains(data, path)),
     },
     Spec {
@@ -329,7 +282,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PIHOLE_CLIENTS",
         fields: &["/dns/fromBox"],
         source: "host",
-        moves: &[("/dns/fromBox", 500.0)],
         fill: |data, path| Box::pin(host::clients(data, path)),
     },
     Spec {
@@ -344,7 +296,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/router/built",
         ],
         source: "host",
-        moves: &[],
         fill: |data, path| Box::pin(host::router(data, path)),
     },
     Spec {
@@ -354,7 +305,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DHCP_COUNTERS",
         fields: &["/dhcp/counters"],
         source: "host",
-        moves: &[("/dhcp/counters", 50.0)],
         fill: |data, path| Box::pin(host::counters(data, path)),
     },
     Spec {
@@ -364,7 +314,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DHCP_DEVICES",
         fields: &["/devices"],
         source: "host",
-        moves: &[("/devices", 500.0)],
         fill: |data, path| Box::pin(host::devices(data, path)),
     },
     Spec {
@@ -374,7 +323,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "PROXY_ROUTES",
         fields: &["/routes", "/routerNames"],
         source: "metrics+services",
-        moves: &[],
         fill: |data, path| Box::pin(routes::routes(data, path)),
     },
     Spec {
@@ -384,7 +332,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "RELAY_GRAFANA",
         fields: &["/own/grafana"],
         source: "services",
-        moves: &[],
         fill: |data, path| Box::pin(services::mailers(data, path)),
     },
     Spec {
@@ -403,7 +350,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/recent",
         ],
         source: "services",
-        moves: &[("/rules", 60.0), ("/tenants", 60.0), ("/hosts", 60.0)],
         fill: |data, path| Box::pin(intercept::intercept(data, path)),
     },
     Spec {
@@ -413,7 +359,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "OUTBOUND_EXITS",
         fields: &["/tunnels"],
         source: "services",
-        moves: &[],
         fill: |data, path| Box::pin(exits::exits(data, path)),
     },
     Spec {
@@ -423,7 +368,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DOWNLOADS_VPN",
         fields: &["/vpn/country", "/vpn/port"],
         source: "services",
-        moves: &[],
         fill: |data, path| Box::pin(exits::downloads(data, path)),
     },
     Spec {
@@ -443,7 +387,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/nix",
         ],
         source: "services",
-        moves: &[],
         fill: |data, path| Box::pin(signin::idp(data, path)),
     },
     Spec {
@@ -453,7 +396,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "HEALTHCHECKS_CHECKS",
         fields: &["/summary", "/checks", "/orphaned", "/jobs"],
         source: "services",
-        moves: &[("/checks", 60.0), ("/jobs", 60.0)],
         fill: |data, path| Box::pin(services::jobs(data, path)),
     },
     Spec {
@@ -472,7 +414,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/gap",
         ],
         source: "services+feed",
-        moves: &[],
         fill: |data, path| Box::pin(services::alerts(data, path)),
     },
     Spec {
@@ -482,8 +423,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DDNS_RESOLVED",
         fields: &["/ddns/resolved", "/ddns/ttl"],
         source: "feed",
-        // A cached answer's TTL counts down between the two reads.
-        moves: &[("/ddns/ttl", 300.0)],
         fill: |data, path| Box::pin(resolved(data, path)),
     },
     Spec {
@@ -493,7 +432,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DNS_SERVED",
         fields: &["/lan", "/zone/drift/lanWithoutRoute"],
         source: "metrics",
-        moves: &[],
         fill: |data, path| Box::pin(served(data, path)),
     },
     // Cloudflare's own view, through the sealed `daedalus-cloudflare`
@@ -519,15 +457,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/lan",
         ],
         source: "cloudflare",
-        // Each record's age, in seconds, read a moment apart.
-        moves: &[
-            ("/zone/names", 60.0),
-            ("/zone/elsewhere", 60.0),
-            ("/zone/leftovers", 60.0),
-            ("/zone/mail", 60.0),
-            ("/zone/unclassified", 60.0),
-            ("/zone/changed", 60.0),
-        ],
         fill: |data, path| Box::pin(cloudflare::records(data, path)),
     },
     Spec {
@@ -537,7 +466,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DNS_ZONE",
         fields: &["/zone/cf/status", "/zone/cf/plan", "/zone/cf/createdAgo"],
         source: "cloudflare",
-        moves: &[("/zone/cf/createdAgo", 60.0)],
         fill: |data, path| Box::pin(cloudflare::zone(data, path)),
     },
     Spec {
@@ -547,7 +475,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "DNS_DNSSEC",
         fields: &["/zone/cf/dnssec"],
         source: "cloudflare",
-        moves: &[],
         fill: |data, path| Box::pin(cloudflare::dnssec(data, path)),
     },
     Spec {
@@ -557,7 +484,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "GENERAL_WAN",
         fields: &["/router/wan", "/router/wanError"],
         source: "cloudflare",
-        moves: &[],
         fill: |data, path| Box::pin(cloudflare::wan(data, path)),
     },
     Spec {
@@ -577,7 +503,6 @@ pub(super) const SPECS: &[Spec] = &[
             "/ddns/actual",
         ],
         source: "cloudflare+feed",
-        moves: &[("/tunnel/heldForSeconds", 60.0)],
         fill: |data, path| Box::pin(cloudflare::tunnel(data, path)),
     },
     Spec {
@@ -587,7 +512,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "INBOUND_INGRESS",
         fields: &["/tunnel/published"],
         source: "cloudflare",
-        moves: &[],
         fill: |data, path| Box::pin(cloudflare::ingress(data, path)),
     },
     Spec {
@@ -597,7 +521,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "TRAEFIK",
         fields: &["/version", "/codename", "/gap", "/upSeconds", "/counts"],
         source: "metrics+feed",
-        moves: &[("/upSeconds", 60.0)],
         fill: |data, path| Box::pin(traefik(data, path)),
     },
     Spec {
@@ -607,7 +530,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "POSTGRES_MCP",
         fields: &["/mcp"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(mcp(data, path, "mcp-app-db")),
     },
     Spec {
@@ -617,7 +539,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "GARAGE_CONSOLE",
         fields: &["/console"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(garage_console(data, path)),
     },
     Spec {
@@ -627,7 +548,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "POSTGRES_VERSION",
         fields: &["/version", "/gap"],
         source: "metrics+feed",
-        moves: &[],
         fill: |data, path| Box::pin(postgres_version(data, path)),
     },
     Spec {
@@ -637,7 +557,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "GARAGE_VERSION",
         fields: &["/version", "/gap"],
         source: "metrics+feed",
-        moves: &[],
         fill: |data, path| Box::pin(garage_version(data, path)),
     },
     // System › Registry's versions (6.1.4): zot's from `zot_info`, Verdaccio's
@@ -649,7 +568,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "REGISTRY_VERSION",
         fields: &["/version", "/gap"],
         source: "metrics+feed",
-        moves: &[],
         fill: |data, path| Box::pin(zot_version(data, path)),
     },
     Spec {
@@ -659,7 +577,6 @@ pub(super) const SPECS: &[Spec] = &[
         tag: "VERDACCIO_VERSION",
         fields: &["/running", "/gap"],
         source: "feed",
-        moves: &[],
         fill: |data, path| Box::pin(pinned(data, path, "verdaccio", "")),
     },
 ];
@@ -747,11 +664,6 @@ pub(in crate::service::web) fn direct_tab(
         .map(|&(_, module, tab)| (module, tab))
 }
 
-/// Whether `module`/`tab` is a direct operation's reply (`DIRECT`).
-pub(in crate::service::web) fn is_direct(module: &str, tab: &str) -> bool {
-    DIRECT.iter().any(|&(_, m, t)| m == module && t == tab)
-}
-
 /// Fill every selected input. One that fails keeps the app's value and is
 /// logged by id; the tab is still answered.
 pub(super) async fn fill(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
@@ -816,60 +728,6 @@ async fn fill_selected(data: &mut Value, selected: Vec<Enabled>) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// `both`: fill a copy of the app's tab with the controller's read and
-/// compare the input's fields. A mismatch carries where they part.
-pub(super) async fn compare(id: &str, node: &Value, path: PathBuf) -> Verdict {
-    let Some(spec) = SPECS
-        .iter()
-        .chain(modules::SPECS)
-        .chain(releases::SPECS)
-        .find(|s| s.id == id)
-    else {
-        return "rust-failed".into();
-    };
-    let mut copy = node.clone();
-    // Inside the comparison's own 10 s, so a read that hangs is logged as
-    // one rather than ending as a bare verdict.
-    let filled = timeout(Duration::from_secs(9), (spec.fill)(&mut copy, &path))
-        .await
-        .unwrap_or_else(|_| Err(anyhow::anyhow!("no answer in 9 s")));
-    match filled {
-        Ok(()) => {
-            let mut at = Vec::new();
-            if outside_indexed_fields_changed(node, &copy, spec.fields) {
-                at.push("outside-declared-fields".to_owned());
-            }
-            for f in spec.fields {
-                differs(copy.pointer(f), node.pointer(f), f, spec.moves, &mut at);
-            }
-            if at.is_empty() {
-                return "match".into();
-            }
-            // Where the input differs: JSON pointers, never a value.
-            let more = at.len().saturating_sub(AT_MOST);
-            at.truncate(AT_MOST);
-            if more > 0 {
-                at.push(format!("+{more} more"));
-            }
-            Verdict {
-                word: "mismatch",
-                at: Some(at.join(",")),
-            }
-        }
-        // The error chain names the read and how it failed (the socket, the
-        // peer, the reply), never a value: no secret reaches it.
-        Err(error) => {
-            tracing::warn!(
-                input = id,
-                source = spec.source,
-                error = format!("{error:#}"),
-                "comparison read failed"
-            );
-            "rust-failed".into()
-        }
-    }
 }
 
 async fn labels(path: &Path, series: Series) -> Result<Vec<serde_json::Map<String, Value>>> {
@@ -980,8 +838,7 @@ async fn image_labels() -> std::collections::BTreeMap<String, Labels> {
 }
 
 /// Every input of the tab `module`/`tab` the controller reads, in this
-/// table's order, each at its socket (`_SOCKET` at `rust`, else
-/// `_COMPARE_SOCKET` at `both`): a whole-tab composer's fills over the base
+/// table's order, each at its socket: a whole-tab composer's fills over the base
 /// it built (`web/compose.rs`). `data` carries `tab`, as the app's answer
 /// does; an input that fails keeps the base's value.
 pub(in crate::service::web) async fn fill_tab(
@@ -989,11 +846,7 @@ pub(in crate::service::web) async fn fill_tab(
     module: &str,
     tab: &str,
 ) -> Result<()> {
-    let socket = |tag: &str| {
-        env::var_os(format!("DAEDALUS_{tag}_SOCKET"))
-            .or_else(|| env::var_os(format!("DAEDALUS_{tag}_COMPARE_SOCKET")))
-            .map(PathBuf::from)
-    };
+    let socket = |tag: &str| env::var_os(format!("DAEDALUS_{tag}_SOCKET")).map(PathBuf::from);
     let selected = configured(socket)
         .into_iter()
         .filter(|Enabled(spec, _)| spec.module == module && spec.tab == tab)
@@ -1143,76 +996,6 @@ async fn resolved(data: &mut Value, _socket: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Equal, or for a field that moves, two numbers within its allowance.
-/// How many differing paths one mismatch line names.
-const AT_MOST: usize = 20;
-
-/// The allowance for the number at `path`: the most specific move whose
-/// pointer is `path` or one of its parents. A move on a structure of counts
-/// (a table, a chart) covers every number in it; one on a single count
-/// inside a field covers that count alone.
-fn allowance(moves: &[(&str, f64)], path: &str) -> Option<f64> {
-    moves
-        .iter()
-        .filter(|(m, _)| {
-            path.strip_prefix(m)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })
-        .max_by_key(|(m, _)| m.len())
-        .map(|m| m.1)
-}
-
-/// Push to `out` every JSON pointer under `path` where `a` and `b` differ:
-/// a number beyond its allowance, any other value unequal, a key on one side
-/// only, arrays of different lengths. Never a value.
-fn differs(
-    a: Option<&Value>,
-    b: Option<&Value>,
-    path: &str,
-    moves: &[(&str, f64)],
-    out: &mut Vec<String>,
-) {
-    let key = |k: &str| format!("{path}/{}", k.replace('~', "~0").replace('/', "~1"));
-    match (a, b) {
-        (Some(Value::Number(x)), Some(Value::Number(y))) => {
-            let within = match (allowance(moves, path), x.as_f64(), y.as_f64()) {
-                (Some(by), Some(x), Some(y)) => (x - y).abs() <= by,
-                _ => x == y,
-            };
-            if !within {
-                out.push(path.to_owned());
-            }
-        }
-        // Two instants under a move: seconds apart, within its allowance.
-        // Any other string is equal or not, as `==` says.
-        (Some(Value::String(x)), Some(Value::String(y))) if x != y => {
-            let instant = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();
-            let within = match (allowance(moves, path), instant(x), instant(y)) {
-                (Some(by), Some(x), Some(y)) => {
-                    ((x - y).num_milliseconds() as f64 / 1000.0).abs() <= by
-                }
-                _ => false,
-            };
-            if !within {
-                out.push(path.to_owned());
-            }
-        }
-        (Some(Value::Array(x)), Some(Value::Array(y))) if x.len() == y.len() => {
-            for (i, (x, y)) in x.iter().zip(y).enumerate() {
-                differs(Some(x), Some(y), &format!("{path}/{i}"), moves, out);
-            }
-        }
-        (Some(Value::Object(x)), Some(Value::Object(y))) => {
-            for (k, v) in x {
-                differs(Some(v), y.get(k), &key(k), moves, out);
-            }
-            out.extend(y.keys().filter(|k| !x.contains_key(*k)).map(|k| key(k)));
-        }
-        _ if a != b => out.push(path.to_owned()),
-        _ => {}
-    }
-}
-
 /// Network › General's router count (`network/data/general.ts`):
 /// `overview?.http?.routers?.total ?? null`, from Traefik's `/api/overview`.
 async fn routers(data: &mut Value, path: &Path) -> Result<()> {
@@ -1349,21 +1132,6 @@ fn index_segment(key: &str) -> bool {
     !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// An indexed fill may change only its declared leaves. Comparing the
-/// leaves alone misses a replaced array or a lost sibling field.
-fn outside_indexed_fields_changed(node: &Value, copy: &Value, fields: &[&str]) -> bool {
-    if !fields.iter().any(|p| p.split('/').any(index_segment)) {
-        return false;
-    }
-    let mut projected = node.clone();
-    for field in fields {
-        if let Some(value) = copy.pointer(field) {
-            put(&mut projected, field, value.clone());
-        }
-    }
-    projected != *copy
-}
-
 #[test]
 fn gateway_fills_preserve_the_array_and_undeclared_fields() {
     let original = json!({"neighbours":[
@@ -1378,13 +1146,7 @@ fn gateway_fills_preserve_the_array_and_undeclared_fields() {
     for order in [[0, 1, 2], [1, 2, 0]] {
         let mut data = original.clone();
         for i in order {
-            let before = data.clone();
             put(&mut data, fields[i], json!(i));
-            assert!(!outside_indexed_fields_changed(
-                &before,
-                &data,
-                &[fields[i]]
-            ));
             assert_eq!(data.pointer(fields[i]), Some(&json!(i)));
         }
         assert_eq!(
@@ -1394,9 +1156,6 @@ fn gateway_fills_preserve_the_array_and_undeclared_fields() {
                 {"container":"vector","build":0,"label":"Vector"}
             ]})
         );
-        let mut broken = data.clone();
-        broken["neighbours"] = json!({"0":{"version":1,"build":2},"1":{"build":0}});
-        assert!(outside_indexed_fields_changed(&data, &broken, &fields));
         put(&mut data, "/neighbours/2/build", json!(3));
         assert_eq!(data["neighbours"].as_array().unwrap().len(), 2);
     }
@@ -1434,87 +1193,6 @@ fn pg_version(rows: &[serde_json::Map<String, Value>]) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::Map;
-    fn at(a: &Value, b: &Value, moves: &[(&str, f64)]) -> Vec<String> {
-        let mut out = Vec::new();
-        differs(Some(a), Some(b), "", moves, &mut out);
-        out.sort();
-        out
-    }
-    #[test]
-    fn a_move_inside_a_field_is_honoured() {
-        let node =
-            json!({"php": {"version": "8.4", "hit": 98.82}, "db": {"size": 600, "type": "pgsql"}});
-        let rust =
-            json!({"php": {"version": "8.4", "hit": 98.86}, "db": {"size": 640, "type": "pgsql"}});
-        assert_eq!(at(&rust, &node, &[]), ["/db/size", "/php/hit"]);
-        assert!(at(&rust, &node, &[("/php/hit", 1.0), ("/db/size", 50.0)]).is_empty());
-        // A move on the field covers every number in it, never a string.
-        assert!(at(&rust, &node, &[("/php", 1.0), ("/db", 50.0)]).is_empty());
-        let other =
-            json!({"php": {"version": "8.5", "hit": 98.86}, "db": {"size": 640, "type": "pgsql"}});
-        assert_eq!(
-            at(&other, &node, &[("/php", 1.0), ("/db", 50.0)]),
-            ["/php/version"]
-        );
-        // The most specific move wins, and a sibling's name is no prefix.
-        assert_eq!(
-            at(
-                &rust,
-                &node,
-                &[("/php", 0.01), ("/php/hit", 1.0), ("/d", 50.0)]
-            ),
-            ["/db/size"]
-        );
-    }
-    #[test]
-    fn two_instants_under_a_move_are_seconds_apart() {
-        let node =
-            json!({"releases": {"checkedAt": "2026-12-20T09:00:00.000Z", "running": "7E02v1G"}});
-        let rust =
-            json!({"releases": {"checkedAt": "2026-12-20T20:30:00.000Z", "running": "7E02v1G"}});
-        // Without a move, an instant is a string like any other.
-        assert_eq!(at(&rust, &node, &[]), ["/releases/checkedAt"]);
-        let moves = [("/releases/checkedAt", 12.0 * 3600.0)];
-        assert!(at(&rust, &node, &moves).is_empty());
-        // Beyond the allowance, or a side with no read, is a difference.
-        assert_eq!(
-            at(&rust, &node, &[("/releases/checkedAt", 3600.0)]),
-            ["/releases/checkedAt"]
-        );
-        let none = json!({"releases": {"checkedAt": null, "running": "7E02v1G"}});
-        assert_eq!(at(&rust, &none, &moves), ["/releases/checkedAt"]);
-        // A string that is no instant stays compared as one, move or not.
-        let other =
-            json!({"releases": {"checkedAt": "2026-12-20T09:00:00.000Z", "running": "7E02v1H"}});
-        assert_eq!(
-            at(&other, &node, &[("/releases", 1e9)]),
-            ["/releases/running"]
-        );
-    }
-    #[test]
-    fn every_move_lies_inside_a_field() {
-        for spec in SPECS.iter().chain(modules::SPECS).chain(releases::SPECS) {
-            for (m, _) in spec.moves {
-                assert!(
-                    spec.fields.iter().any(|f| m
-                        .strip_prefix(f)
-                        .is_some_and(|r| r.is_empty() || r.starts_with('/'))),
-                    "{}: {m} is in no field",
-                    spec.id
-                );
-            }
-        }
-    }
-    #[test]
-    fn differences_are_paths_never_values() {
-        let node = json!({"a": [1, 2], "b": {"x/y": "secret"}, "c": null});
-        let rust = json!({"a": [1, 2, 3], "b": {"x/y": "other", "z": 1}});
-        assert_eq!(at(&rust, &node, &[]), ["/a", "/b/x~1y", "/b/z", "/c"]);
-        assert!(at(&node, &node, &[]).is_empty());
-        // 1 and 1.0 stay apart without an allowance, as `==` keeps them.
-        assert_eq!(at(&json!(1), &json!(1.0), &[]), [""]);
-        assert!(at(&json!(1), &json!(1.0), &[("", 0.0)]).is_empty());
-    }
     fn row(pairs: &[(&str, &str)]) -> Map<String, Value> {
         pairs.iter().map(|(k, v)| ((*k).into(), json!(v))).collect()
     }

@@ -8,8 +8,6 @@
 //! all down in order.
 
 #[cfg(feature = "controller")]
-pub mod comparisons;
-#[cfg(feature = "controller")]
 mod controller;
 #[cfg(feature = "controller")]
 mod deploy;
@@ -18,8 +16,6 @@ mod edge;
 #[cfg(feature = "controller")]
 pub mod faults;
 mod hold;
-#[cfg(feature = "controller")]
-pub mod legacy_calls;
 #[cfg(feature = "controller")]
 mod machines_owner;
 mod node;

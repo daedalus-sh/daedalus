@@ -25,7 +25,7 @@ impl Trial {
             SiteFile::Site,
             include_str!("../../../../../tests/site/site.json"),
         );
-        trial.write(SiteFile::Dispatch,"{\"managedBy\":\"daedalus\",\"version\":1,\n  \"operations\": {\"read\": \"rust\"}\n}\n");
+        trial.write(SiteFile::Infrastructure,"{\"managedBy\":\"daedalus\",\"version\":1,\n  \"roles\": {\"read\": \"rust\"},\n  \"accounts\": {}\n}\n");
         trial
     }
     fn write(&self, file: SiteFile, data: &str) {
@@ -41,7 +41,7 @@ impl Trial {
     }
     fn upgrade(&self) {
         self.change(|files| {
-            let rule = &mut files["dispatch.json"];
+            let rule = &mut files["infrastructure.json"];
             rule["min"] = json!(2);
             rule["max"] = json!(2);
             rule["steps"] = json!([{"from":1,"defaults":{"annotations":{"z":[2,1],"a":true}}}]);
@@ -57,7 +57,7 @@ impl Drop for Trial {
 #[test]
 fn required_upgrade_is_idempotent_and_reversible_with_exact_bytes() {
     let t = Trial::new();
-    let file = t.stage.join(SiteFile::Dispatch.path());
+    let file = t.stage.join(SiteFile::Infrastructure.path());
     let source = t.base.join("before");
     fs::hard_link(&file, &source).unwrap();
     let old = fs::read(&source).unwrap();
@@ -65,7 +65,7 @@ fn required_upgrade_is_idempotent_and_reversible_with_exact_bytes() {
     let plan = t.plan().unwrap();
     assert_eq!(plan.changes.len(), 1);
     let c = &plan.changes[0];
-    assert_eq!(c.file.path(), "site/dispatch.json");
+    assert_eq!(c.file.path(), "site/infrastructure.json");
     assert_eq!(c.before, old);
     assert_eq!(fs::read(&source).unwrap(), old);
     assert_eq!(fs::read(&file).unwrap(), c.after);
@@ -73,7 +73,7 @@ fn required_upgrade_is_idempotent_and_reversible_with_exact_bytes() {
         .after
         .starts_with(b"{\"managedBy\":\"daedalus\",\"version\":2,\n"));
     let doc = unique::parse(&c.after).unwrap();
-    assert_eq!(doc["operations"]["read"], "rust");
+    assert_eq!(doc["roles"]["read"], "rust");
     assert_eq!(doc["annotations"]["z"], json!([2, 1]));
     assert!(t.plan().unwrap().changes.is_empty());
     plan.verify(&t.stage, true).unwrap();
@@ -105,7 +105,7 @@ fn release_paths_ranges_and_steps_cannot_override_the_schema() {
         ("steps", json!([])),
     ] {
         t.change(|files| {
-            let rule = &mut files["dispatch.json"];
+            let rule = &mut files["infrastructure.json"];
             if key == "steps" {
                 rule["max"] = json!(2);
             }
@@ -114,13 +114,13 @@ fn release_paths_ranges_and_steps_cannot_override_the_schema() {
         assert!(t.plan().is_err(), "{key}");
     }
     for step in [
-        json!({"from":1,"defaults":{"operations":{}}}),
+        json!({"from":1,"defaults":{"roles":{}}}),
         json!({"from":2,"defaults":{}}),
         json!({"from":1,"defaults":{"../escape":0}}),
         json!({"from":1,"defaults":{"version":99}}),
     ] {
         t.change(|files| {
-            let rule = &mut files["dispatch.json"];
+            let rule = &mut files["infrastructure.json"];
             rule["max"] = json!(2);
             rule["steps"] = json!([step]);
         });
@@ -168,17 +168,17 @@ fn invalid_data_does_not_stage_an_earlier_change_or_disclose_values() {
     let first = t.stage.join(SiteFile::Site.path());
     let before = fs::read(&first).unwrap();
     for body in [
-        r#""operations":{"x":"node","\u0078":"rust"}"#,
-        r#""operations":{"x":"example-private-text"}"#,
-        r#""operations":[],"extra":1"#,
-        r#""operations":{},"extra":"example-private-text""#,
+        r#""accounts":{},"roles":{"x":"node","\u0078":"rust"}"#,
+        r#""roles":{},"accounts":{"x":"example-private-text"}"#,
+        r#""accounts":{},"roles":[]"#,
+        r#""accounts":{},"roles":{},"extra":"example-private-text""#,
     ] {
         t.write(
-            SiteFile::Dispatch,
+            SiteFile::Infrastructure,
             &format!("{{\"managedBy\":\"daedalus\",\"version\":1,{body}}}\n"),
         );
         let err = format!("{:#}", t.plan().err().unwrap());
-        assert!(err.contains("site/dispatch.json"));
+        assert!(err.contains("site/infrastructure.json"));
         assert!(!err.contains("example-private-text"));
         assert_eq!(fs::read(&first).unwrap(), before);
     }
@@ -337,7 +337,6 @@ fn every_current_format_and_the_example_host_pass_untouched() {
                 managed(json!({"arcMaxBytes":1,"datasets":{},"replications":{},"roots":{}}))
             }
             SiteFile::Images => managed(json!({"images":{}})),
-            SiteFile::Dispatch => managed(json!({"operations":{"read":"rust"}})),
         };
         t.write(file, &body);
         // Each on its own, so a refusal names the file that caused it.
@@ -362,7 +361,7 @@ fn every_current_format_and_the_example_host_pass_untouched() {
         fs::copy(&path, t.stage.join("site").join(name)).unwrap();
         seen += 1;
     }
-    assert!(seen >= 4);
+    assert!(seen >= 3);
     assert!(migrate(repo, &t.stage).unwrap().changes.is_empty());
 }
 

@@ -83,7 +83,6 @@ pub mod litellm;
 pub mod nodes_file;
 pub mod operations;
 pub mod placement;
-pub mod record;
 pub mod render;
 pub mod runners;
 pub mod site_modules;

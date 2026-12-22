@@ -1,9 +1,7 @@
 //! Selected inputs on an authorized tab. The separate operator
 //! diagnostic deliberately issues a second query for parity checks.
 use super::*;
-pub(super) mod compare;
 pub(super) mod diagnostics;
-pub(super) mod views;
 use chrono::{Local, TimeZone};
 use daedalus_queries::{
     summary::{Projection, Summary, LIMIT},
@@ -44,8 +42,6 @@ pub(super) struct Inputs {
     enabled: Vec<routes::Enabled>,
     /// Any number of inputs per tab (`inputs.rs`).
     tab: Vec<inputs::Enabled>,
-    /// The inputs at `both` (`compare.rs`).
-    pub(super) compare: Vec<compare::Compared>,
     current: Option<PathBuf>,
 }
 impl Inputs {
@@ -72,7 +68,6 @@ impl Inputs {
             history: socket("HISTORY"),
             enabled: routes::Enabled::configured(socket),
             tab: inputs::configured(socket),
-            compare: compare::configured(socket),
             current: socket("CURRENT"),
         }
     }
@@ -155,9 +150,9 @@ impl Selection {
             query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
         })
     }
-    /// The selection a read the controller answers itself runs under: one of
-    /// `DEPLOY_COMPOSED`, its mail scope bound to the request's own session, for
-    /// `attach` never runs. `compose` refuses a mail section left unbound.
+    /// The selection a read runs under: one of `DEPLOY_COMPOSED`, its mail
+    /// scope bound to the request's own session. `compose` refuses a mail
+    /// section left unbound.
     pub(super) fn own(inputs: &Inputs, msg: &Envelope, headers: &hyper::HeaderMap) -> Option<Self> {
         let mut own = DEPLOY_COMPOSED
             .contains(&msg.id.as_str())
@@ -166,27 +161,13 @@ impl Selection {
         own.bind(headers);
         Some(own)
     }
-    /// Bind the mail scope for a read the controller answers itself: Node
-    /// never sees it, so `attach` never runs, but `compose` still needs the
-    /// session's scope to fill a mail section.
-    pub(super) fn bind(&mut self, headers: &hyper::HeaderMap) {
+    /// Bind the mail scope to this request's session.
+    fn bind(&mut self, headers: &hyper::HeaderMap) {
         if let Some(route) = &mut self.route {
             route.bind_mail(headers, &self.nonce);
         }
     }
-    pub(super) fn attach(&mut self, request: &mut Request<Body>) -> Result<()> {
-        self.bind(request.headers());
-        request.headers_mut().insert(CHALLENGE, self.nonce.parse()?);
-        request.headers_mut().remove(inputs::HEADER);
-        if !self.inputs.is_empty() {
-            request
-                .headers_mut()
-                .insert(inputs::HEADER, inputs::header(&self.inputs).parse()?);
-        }
-        Ok(())
-    }
-    /// Mark a reply the controller made itself as answering this selection,
-    /// as Node marks its own: `compose` then fills it the same way.
+    /// Mark a reply as answering this selection: `compose` then fills it.
     pub(super) fn stamp(&self, response: &mut Response<Body>) -> Result<()> {
         response
             .headers_mut()
@@ -584,10 +565,7 @@ fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
 
 /// The deploy platform's reads whose metrics the controller fills
 /// (`direct`'s roster, app and webhook targets), and the two registry tabs
-/// (its registry targets; the handler answers the app's skeleton,
-/// site/doors.rs). At `both` and `rust` they are selected too, so both
-/// sides answer `pending` and the comparison never races two metric reads;
-/// every other operation selects at `legacy` alone.
+/// (its registry targets; the handler answers the skeleton, site/doors.rs).
 pub(super) const DEPLOY_COMPOSED: [&str; 7] = [
     "tab.read",
     "apps.list",

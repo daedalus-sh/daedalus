@@ -243,25 +243,6 @@ impl Source for Fake {
     }
 }
 
-/// The catalog with every handled phone operation at `rust`.
-fn all_rust() -> Catalog {
-    let rows: Vec<String> = HANDLED
-        .iter()
-        .map(|op| format!("\"phone.{op}\":\"rust\""))
-        .collect();
-    catalog(&format!("{{{}}}", rows.join(",")))
-}
-fn catalog(raw: &str) -> Catalog {
-    let mut c = Catalog::load().unwrap();
-    c.assign(&parse_dispatch(raw).unwrap(), |id| {
-        id.strip_prefix("phone.").is_some_and(handler)
-    })
-    .unwrap();
-    c
-}
-fn get_method(m: &str) -> hyper::Method {
-    m.parse().unwrap()
-}
 fn who_of(fx: &J) -> Who {
     let n = field(fx, "node");
     Who {
@@ -270,27 +251,24 @@ fn who_of(fx: &J) -> Who {
         os: string(field(n, "os")),
     }
 }
-fn body_bytes(case: &J) -> Vec<u8> {
-    match get(case, "body") {
-        Some(b) => reports::stringify(Some(b)).into_bytes(),
-        None => Vec::new(),
+fn call_of(case: &J) -> Call {
+    let (i, params) =
+        matched(&string(field(case, "method")), &string(field(case, "path"))).unwrap();
+    let body = match get(case, "body") {
+        Some(b) => serde_json::from_str(&reports::stringify(Some(b))).unwrap(),
+        None => json!({}),
+    };
+    Call {
+        op: selected(ROUTES[i].2, &body).unwrap(),
+        params,
+        query: query_of(&string(field(case, "query"))).unwrap(),
+        body,
     }
-}
-fn call_of(catalog: &Catalog, case: &J) -> Plan {
-    let query = string(field(case, "query"));
-    plan(
-        catalog,
-        &get_method(&string(field(case, "method"))),
-        &string(field(case, "path")),
-        Some(&query).filter(|q| !q.is_empty()).map(String::as_str),
-        &body_bytes(case),
-    )
 }
 
 #[tokio::test]
 async fn every_fixture_answers_as_the_app_does() {
     let fx = fixtures();
-    let catalog = all_rust();
     let node = who_of(&fx);
     let J::Arr(cases) = field(&fx, "cases") else {
         panic!("cases")
@@ -298,9 +276,7 @@ async fn every_fixture_answers_as_the_app_does() {
     let mut seen = std::collections::BTreeSet::new();
     for case in cases {
         let name = string(field(case, "name"));
-        let Plan::Rust(call) = call_of(&catalog, case) else {
-            panic!("{name}: not planned for the controller")
-        };
+        let call = call_of(case);
         seen.insert(call.op);
         let fake = Fake::new(
             field(case, "sources").clone(),
@@ -326,8 +302,14 @@ async fn every_fixture_answers_as_the_app_does() {
             assert_eq!(fake.writes(), 0, "{name}: a read wrote");
         }
     }
-    // Every operation this side answers has at least one case.
-    assert_eq!(seen.into_iter().collect::<Vec<_>>(), HANDLED.to_vec());
+    // Every operation has at least one case, but for the two that read the
+    // logs (`door.rs`).
+    let want: std::collections::BTreeSet<_> = ROUTES
+        .iter()
+        .flat_map(|(_, _, ops)| ops.iter().copied())
+        .filter(|op| !matches!(*op, "logs.search" | "errors.summary"))
+        .collect();
+    assert_eq!(seen, want);
 }
 
 /// The installed app's Apply has no digest: it is held to the list this
@@ -335,16 +317,12 @@ async fn every_fixture_answers_as_the_app_does() {
 #[tokio::test]
 async fn an_apply_is_held_to_the_list_its_device_was_shown() {
     let fx = fixtures();
-    let catalog = all_rust();
     let J::Arr(cases) = field(&fx, "cases") else {
         panic!("cases")
     };
     let call = |name: &str| {
         let case = cases.iter().find(|c| string(field(c, "name")) == name);
-        let Plan::Rust(call) = call_of(&catalog, case.unwrap()) else {
-            panic!("{name}")
-        };
-        call
+        call_of(case.unwrap())
     };
     let (read, write) = (call("the Apply bar"), call("apply, started"));
     let sources = r#"{"applyBar":{"changed":[],"digest":"cd34","status":{"state":"idle"}},
@@ -374,7 +352,6 @@ async fn an_apply_is_held_to_the_list_its_device_was_shown() {
 #[tokio::test]
 async fn the_writes_name_their_targets_to_the_shared_operation() {
     let fx = fixtures();
-    let catalog = all_rust();
     let node = who_of(&fx);
     let J::Arr(cases) = field(&fx, "cases") else {
         panic!("cases")
@@ -465,9 +442,7 @@ async fn the_writes_name_their_targets_to_the_shared_operation() {
             .iter()
             .find(|c| string(field(c, "name")) == *name)
             .unwrap();
-        let Plan::Rust(call) = call_of(&catalog, case) else {
-            panic!("{name}")
-        };
+        let call = call_of(case);
         let fake = Fake::new(
             field(case, "sources").clone(),
             field(&fx, "machines").clone(),
@@ -491,110 +466,10 @@ fn the_routes_are_the_catalog_s() {
         assert_eq!(path, &format!("{PREFIX}{route}"));
         assert_eq!(ops, &these.join(" / "));
     }
-    let handled: Vec<String> =
-        serde_json::from_str(daedalus_controller_core::operations::RUST_PHONE).unwrap();
-    let ours: Vec<String> = HANDLED.iter().map(|op| format!("phone.{op}")).collect();
-    assert_eq!(handled, ours);
-    for op in HANDLED {
-        assert!(
-            ROUTES.iter().any(|(_, _, ops)| ops.contains(op)),
-            "{op} names no route"
-        );
-    }
 }
 
 #[test]
-fn a_route_is_planned_by_its_own_row() {
-    let body = br#"{"command":"check_update"}"#;
-    let get = hyper::Method::GET;
-    let post = hyper::Method::POST;
-    // No row: the app's.
-    let none = catalog("{}");
-    assert!(matches!(
-        plan(&none, &get, "/api/v1/alerts", None, b""),
-        Plan::Legacy
-    ));
-    // A read at both is compared; a write at rust is served.
-    let c = catalog(r#"{"phone.alerts.recent":"both","phone.machine.command":"rust"}"#);
-    assert!(matches!(
-        plan(&c, &get, "/api/v1/alerts", Some("hours=6"), b""),
-        Plan::Compare(_)
-    ));
-    let Plan::Rust(call) = plan(
-        &c,
-        &post,
-        "/api/v1/machines/1111111111111111/command",
-        None,
-        body,
-    ) else {
-        panic!("not served")
-    };
-    assert_eq!(call.op, "machine.command");
-    assert_eq!(param(&call, "id").as_deref(), Some("1111111111111111"));
-    // Another operation's row moves nothing here.
-    assert!(matches!(
-        plan(&c, &get, "/api/v1/apps", None, b""),
-        Plan::Legacy
-    ));
-    // What the app will refuse stays the app's: a body that is not JSON, a
-    // repeated query name, an empty `:id`, a path or a method not in the table.
-    for (m, path, query, body) in [
-        (
-            &post,
-            "/api/v1/machines/1111111111111111/command",
-            None,
-            &b"{"[..],
-        ),
-        (&post, "/api/v1/machines//command", None, &body[..]),
-        (&get, "/api/v1/alerts", Some("hours=1&hours=2"), &b""[..]),
-        (&get, "/api/v1/alerts/", None, &b""[..]),
-        (
-            &get,
-            "/api/v1/machines/1111111111111111/command",
-            None,
-            &b""[..],
-        ),
-        (&get, "/api/v2/alerts", None, &b""[..]),
-    ] {
-        assert!(
-            matches!(plan(&c, m, path, query, body), Plan::Legacy),
-            "{path}"
-        );
-    }
-    let big = vec![b' '; MAX_BODY + 1];
-    assert!(matches!(
-        plan(
-            &c,
-            &post,
-            "/api/v1/machines/1111111111111111/command",
-            None,
-            &big
-        ),
-        Plan::Legacy
-    ));
-    // The multiplexed routes select by body, each operation by its own row.
-    let all = all_rust();
-    let Plan::Rust(call) = plan(
-        &all,
-        &post,
-        "/api/v1/updates/queue",
-        None,
-        br#"{"clear":true}"#,
-    ) else {
-        panic!("not served")
-    };
-    assert_eq!(call.op, "updates.queue_clear");
-    let add = catalog(r#"{"phone.updates.queue_add":"rust"}"#);
-    assert!(matches!(
-        plan(
-            &add,
-            &post,
-            "/api/v1/updates/queue",
-            None,
-            br#"{"remove":"gatus"}"#
-        ),
-        Plan::Legacy
-    ));
+fn a_body_selects_among_a_routes_operations() {
     assert_eq!(
         selected(ROUTES[8].2, &json!({"remove": "gatus"})),
         Some("updates.queue_remove")
@@ -605,12 +480,6 @@ fn a_route_is_planned_by_its_own_row() {
     );
     assert_eq!(selected(ROUTES[9].2, &json!({})), Some("updates.queue_run"));
     assert_eq!(selected(ROUTES[9].2, &json!([])), None);
-    // A write is never compared, whatever the plan is handed.
-    let both = Catalog::load().unwrap();
-    assert!(matches!(
-        plan(&both, &post, "/api/v1/apply/discard", None, b""),
-        Plan::Legacy
-    ));
 }
 
 #[test]
@@ -627,12 +496,6 @@ fn a_query_decodes_as_url_search_params_does() {
     );
     assert_eq!(query_of("a=1&a=2"), Err("a".to_owned()));
     assert_eq!(query_of("a%3D=1&a==2").unwrap()[1].1, "=2");
-    assert_eq!(
-        uri_decoded("%7B%22a%22%3A1%7D").as_deref(),
-        Some("{\"a\":1}")
-    );
-    assert_eq!(uri_decoded("%7"), None);
-    assert_eq!(uri_decoded("%FF"), None);
 }
 
 #[test]
@@ -701,149 +564,6 @@ fn the_engine_rev_follows_repo_facts() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-fn grant(status: u16, headers: &[(&str, &str)]) -> Response<Body> {
-    let mut b = Response::builder().status(status);
-    for (k, v) in headers {
-        b = b.header(*k, *v);
-    }
-    b.body(full("")).unwrap()
-}
-async fn bytes(r: Response<Body>) -> (StatusCode, hyper::HeaderMap, Vec<u8>) {
-    let (parts, body) = r.into_parts();
-    let b = body.collect().await.unwrap().to_bytes().to_vec();
-    (parts.status, parts.headers, b)
-}
-const NONCE: &str = "0123456789abcdef0123456789abcdef";
-fn encoded_node() -> String {
-    // encodeURIComponent(JSON.stringify({id,name,os})) for the fixture's node.
-    "%7B%22id%22%3A%220123456789abcdef%22%2C%22name%22%3A%22Test%20phone%22%2C%22os%22%3A%22ios%22%7D"
-        .into()
-}
-fn me_call() -> Call {
-    Call {
-        op: "identity.me",
-        params: vec![],
-        query: vec![],
-        body: json!({}),
-    }
-}
-
-#[tokio::test]
-async fn only_the_app_s_grant_runs_the_operation() {
-    let fake = Fake::new(
-        reports::parse(r#"{"hostname":"box-a","engineRev":null}"#).unwrap(),
-        J::Arr(vec![]),
-    );
-    let node = encoded_node();
-    // The grant: the controller's reply, in the app's headers.
-    let (status, headers, body) = bytes(
-        serve(
-            &fake,
-            NONCE,
-            me_call(),
-            grant(204, &[(AUTHORIZE_ONLY, NONCE), (NODE, &node)]),
-        )
-        .await
-        .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
-    assert_eq!(
-        headers[header::CONTENT_TYPE],
-        "application/json; charset=utf-8"
-    );
-    assert!(!headers.contains_key(NODE));
-    assert_eq!(
-        String::from_utf8(body).unwrap(),
-        r#"{"node":{"id":"0123456789abcdef","name":"Test phone","os":"ios"},"box":{"hostname":"box-a","engineRev":null},"api":1}"#
-    );
-    // Anything else is no grant: nothing runs.
-    for response in [
-        grant(204, &[(NODE, &node)]),
-        grant(
-            204,
-            &[
-                (AUTHORIZE_ONLY, "ffffffffffffffffffffffffffffffff"),
-                (NODE, &node),
-            ],
-        ),
-        grant(
-            204,
-            &[
-                (AUTHORIZE_ONLY, NONCE),
-                (AUTHORIZE_ONLY, NONCE),
-                (NODE, &node),
-            ],
-        ),
-        grant(204, &[(AUTHORIZE_ONLY, NONCE)]),
-        grant(
-            204,
-            &[(AUTHORIZE_ONLY, NONCE), (NODE, &node), (NODE, &node)],
-        ),
-        grant(
-            204,
-            &[(AUTHORIZE_ONLY, NONCE), (NODE, "%7B%22id%22%3A1%7D")],
-        ),
-        grant(200, &[(AUTHORIZE_ONLY, NONCE), (NODE, &node)]),
-    ] {
-        let calls_before = fake.calls.lock().unwrap().len();
-        let (status, _, _) = bytes(serve(&fake, NONCE, me_call(), response).await.unwrap()).await;
-        assert_eq!(status, StatusCode::BAD_GATEWAY);
-        assert_eq!(fake.calls.lock().unwrap().len(), calls_before);
-    }
-}
-
-#[tokio::test]
-async fn the_app_s_refusal_passes_through_as_sent() {
-    let fake = Fake::new(J::Obj(vec![]), J::Arr(vec![]));
-    // A revoked token: the app's 401, its challenge and its envelope.
-    let refused = r#"{"error":{"code":"unauthorized","message":"bad or missing node token"}}"#;
-    for (status, body, extra) in [
-        (
-            401,
-            refused,
-            Some((
-                header::WWW_AUTHENTICATE.as_str(),
-                "Bearer realm=\"daedalus\"",
-            )),
-        ),
-        (
-            400,
-            r#"{"error":{"code":"bad_request","message":"query: hours: Too big"}}"#,
-            None,
-        ),
-        (
-            404,
-            r#"{"error":{"code":"not_found","message":"No such route."}}"#,
-            None,
-        ),
-        (
-            413,
-            r#"{"error":{"code":"bad_request","message":"the body is too large"}}"#,
-            None,
-        ),
-    ] {
-        let mut b = Response::builder()
-            .status(status)
-            .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
-            .header(NODE, encoded_node());
-        if let Some((k, v)) = extra {
-            b = b.header(k, v);
-        }
-        let response = b.body(full(body)).unwrap();
-        let (got, headers, bytes) =
-            bytes(serve(&fake, NONCE, me_call(), response).await.unwrap()).await;
-        assert_eq!(got.as_u16(), status);
-        assert_eq!(String::from_utf8(bytes).unwrap(), body);
-        assert!(!headers.contains_key(NODE));
-        if let Some((k, v)) = extra {
-            assert_eq!(headers[k], v);
-        }
-    }
-    assert!(fake.calls.lock().unwrap().is_empty());
-}
-
 #[test]
 fn the_envelope_is_the_app_s() {
     let (status, body) = body_of(&Err(Fail::new("refused", "No.")));
@@ -863,34 +583,6 @@ fn the_envelope_is_the_app_s() {
     ] {
         assert_eq!(Fail::new(code, "").status().as_u16(), want);
     }
-    assert_eq!(verdict("identity.me", &Ok(J::Num(1.0)), b"1"), "match");
-    assert_eq!(verdict("identity.me", &Ok(J::Num(1.0)), b"1.0"), "mismatch");
-    assert_eq!(
-        verdict("identity.me", &Err(Fail::failed()), b"1"),
-        "mismatch"
-    );
-    // A composed view's clocks and live metrics are read moments apart on
-    // each side: only those differ and it still matches; nothing else may.
-    let ours = reports::parse(
-        r#"{"machines":[{"id":"box","lastSeenAgo":0,"lastSeenAt":"2026-12-19T09:00:00.100Z","name":"box-a"}]}"#,
-    )
-    .unwrap();
-    let theirs = br#"{"machines":[{"id":"box","lastSeenAgo":1,"lastSeenAt":"2026-12-19T09:00:00.000Z","name":"box-a"}]}"#;
-    assert_eq!(verdict("machine.list", &Ok(ours.clone()), theirs), "match");
-    assert_eq!(
-        verdict("claude.state", &Ok(ours.clone()), theirs),
-        "mismatch"
-    );
-    let renamed = br#"{"machines":[{"id":"box","lastSeenAgo":1,"lastSeenAt":"2026-12-19T09:00:00.000Z","name":"box-b"}]}"#;
-    assert_eq!(verdict("machine.list", &Ok(ours), renamed), "mismatch");
-    let page = reports::parse(
-        r#"{"machine":{"lastSeenAgo":0},"kind":"box","host":{"cpuPct":7,"cores":16}}"#,
-    )
-    .unwrap();
-    let later = br#"{"machine":{"lastSeenAgo":2},"kind":"box","host":{"cpuPct":9,"cores":16}}"#;
-    assert_eq!(verdict("machine.detail", &Ok(page.clone()), later), "match");
-    let fewer = br#"{"machine":{"lastSeenAgo":2},"kind":"box","host":{"cpuPct":9,"cores":8}}"#;
-    assert_eq!(verdict("machine.detail", &Ok(page), fewer), "mismatch");
     // A failed controller operation is the app's `unavailable`, which the
     // phone retries; a failed reader its `internal`.
     assert_eq!(Fail::unanswered().status().as_u16(), 503);

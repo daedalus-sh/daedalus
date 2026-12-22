@@ -29,7 +29,6 @@ import { bool, type Decoder, recordOf } from '../lib/contract/decode'
 import { getJson, getText } from '../lib/http'
 import type { ModuleState } from '../lib/modules/active'
 import type { Site } from '../lib/site'
-import { controllerMetric } from './bridge'
 import type { GhResult } from './github-app'
 
 // The capability set a reader is handed instead of reaching for process.env.
@@ -92,7 +91,6 @@ export type Ctx = {
     scalars: typeof promScalars
     matrix: typeof promMatrix
     series: typeof promSeries
-    controllerMetric?: ReturnType<typeof controllerMetric>
     bars: typeof promBars
   }
   /** The Loki client, same rule; one patient attempt per query (host/loki.ts). */
@@ -182,7 +180,6 @@ export async function makeCtx(): Promise<Ctx> {
       scalars: promScalars,
       matrix: promMatrix,
       series: promSeries,
-      controllerMetric: controllerMetric(),
       bars: promBars,
     },
     loki: {

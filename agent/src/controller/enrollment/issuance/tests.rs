@@ -64,7 +64,6 @@ fn launch(root: &Fixture, action: &str) -> Result<(File, Child)> {
         .env("TEST_SSH_CHILD", action)
         .env("SSH_CONNECTION", "192.168.1.20 43210 192.168.1.5 22")
         .env("SSH_TTY", tty)
-        .env("DAEDALUS_WEB_SIGNIN", "alongside")
         .env("DAEDALUS_AGENT_DATA_DIR", &root.0)
         .env("DAEDALUS_CONTROLLER_STORE", root.0.join("store"))
         .env("DAEDALUS_ENROLLMENT_AUTHORITY", root.0.join("authority"))

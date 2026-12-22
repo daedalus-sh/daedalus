@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     process::{Command, Stdio},
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub(super) async fn execute(name: String, key: String, value: Option<String>) -> Reply {

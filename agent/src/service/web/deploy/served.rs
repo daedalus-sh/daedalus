@@ -5,23 +5,18 @@
 //!
 //! What each route answers is `daedalus_deploy::icons`'; here are its
 //! sources (the owned ledger's apps, the box's identity, the off-box list,
-//! the shotter archive) and the gate Node's request middleware was: a
+//! the shotter archive) and the gate: a
 //! signed-in browser, or the reader token on a GET.
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use daedalus_controller_core::operations::Access;
 use daedalus_deploy::apps::{App, Site};
 use daedalus_deploy::icons::{self, ExportHost, ExternalSite, IconRouteHost, Served, Workspace};
 use daedalus_deploy::ojson::OJson;
-use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Bytes;
-use hyper::{header, HeaderMap, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
-use tokio::net::UnixStream;
-use tokio::time::{timeout, Duration};
+use hyper::{header, HeaderMap, Response, StatusCode};
 
 use super::super::{access, full, refuse, sole, Body, Web};
 use super::{files, reader, reader::Reader, sites};
@@ -96,90 +91,15 @@ fn shotter() -> Option<PathBuf> {
     files::path("DAEDALUS_DEPLOY_SHOTTER")
 }
 
-/// Node's request gate for these paths: a GET with the reader token, or a
-/// signed-in browser (any role: the gate asked `signedIn`, nothing more).
-/// The controller's own session decides first; without one, Node's
-/// bootstrap answers, as it does for every page.
+/// A GET with the reader token, or a signed-in browser of any role.
 async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> anyhow::Result<bool> {
-    if reader_request && web.access.as_ref().is_some_and(|gate| gate.sole()) {
+    if reader_request {
         return Ok(sole::reader(headers));
     }
-    if !reader_request {
-        if let Some(gate) = &web.access {
-            match gate.decide(headers, Access::SignIn).await? {
-                access::Decision::Allowed { .. } => return Ok(true),
-                access::Decision::Denied => return Ok(false),
-                // The legacy sign-in is off (6.4.5): nobody else to ask.
-                access::Decision::Absent if gate.sole() => return Ok(false),
-                access::Decision::Absent => {}
-            }
-        }
-    }
-    Ok(legacy_admits(web, headers, reader_request).await)
-}
-
-/// Node's bootstrap with the browser's identity alone: 200 for the reader
-/// token (which only Node holds) and `signedIn: true` for a session.
-async fn legacy_admits(web: &Web, h: &HeaderMap, reader_request: bool) -> bool {
-    let mut identity = HeaderMap::new();
-    let names: &[&str] = if reader_request {
-        &["host", "x-reader-token", "user-agent"]
-    } else {
-        &["host", "cookie", "x-proxy-proof", "user-agent"]
-    };
-    for name in names {
-        for v in h.get_all(*name) {
-            if *name == "cookie" && web.access.is_some() {
-                if let Some(v) = access::without_ours(v) {
-                    identity.append(*name, v);
-                }
-            } else {
-                identity.append(*name, v.clone());
-            }
-        }
-    }
-    let (Ok(host), Ok(revision)) = (web.host.parse(), web.revision.parse()) else {
-        return false;
-    };
-    identity.insert("x-forwarded-host", host);
-    identity.insert(
-        "x-forwarded-proto",
-        header::HeaderValue::from_static("https"),
-    );
-    identity.insert("x-controller-revision", revision);
-    let legacy = web.legacy.clone();
-    timeout(Duration::from_secs(3), async move {
-        let mut req = Request::get("/api/controller/bootstrap")
-            .body(Full::new(Bytes::new()))
-            .ok()?;
-        *req.headers_mut() = identity;
-        crate::service::legacy_calls::record(crate::service::legacy_calls::AUTHORIZE, "image");
-        let socket = UnixStream::connect(&legacy).await.ok()?;
-        if Some(socket.peer_cred().ok()?.uid()) != crate::os::own_uid() {
-            return None;
-        }
-        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
-            .await
-            .ok()?;
-        tokio::spawn(async move {
-            let _ = timeout(Duration::from_secs(3), conn).await;
-        });
-        let response = sender.send_request(req).await.ok()?;
-        if response.status() != StatusCode::OK {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), 64 * 1024)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes();
-        let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-        Some(reader_request || v.get("signedIn") == Some(&serde_json::Value::Bool(true)))
-    })
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(false)
+    Ok(matches!(
+        web.access.decide(headers, Access::SignIn).await?,
+        access::Decision::Allowed { .. }
+    ))
 }
 
 /// The owned ledger's apps, by name; empty when it cannot be read.

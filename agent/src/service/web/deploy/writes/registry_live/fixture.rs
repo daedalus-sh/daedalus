@@ -244,11 +244,9 @@ async fn mcp_deploy() -> Result<()> {
         let mcp::Plan::Rust(call) = mcp::plan("/mcp", &headers, &body) else {
             panic!("expected Rust dispatch")
         };
-        let mut grant = HeaderMap::new();
-        grant.insert("x-controller-actor", label.parse().unwrap());
         let reply = GRANT
             .scope(
-                Grant::of(&grant, id),
+                Grant::own(Some(label.into()), id),
                 mcp::answer(
                     &operations::Context::configured(),
                     &Catalog::load().unwrap(),
@@ -260,7 +258,7 @@ async fn mcp_deploy() -> Result<()> {
         let bytes = reply.into_body().collect().await.unwrap().to_bytes();
         serde_json::from_slice::<Value>(&bytes).unwrap()
     };
-    let actor = "mcp%3Afixture";
+    let actor = "mcp:fixture";
     let error = |detail: &str| json!({"jsonrpc":"2.0","id":12,"result":{"isError":true,"content":[{"type":"text","text":detail}]}});
     assert_eq!(
         invoke("read", "read", actor, "demo").await,

@@ -173,9 +173,4 @@ fn a_source_the_controller_does_not_know_refuses_the_table() {
         t.entries().collect::<Vec<_>>(),
         vec![("health/training".to_owned(), "workout-log")]
     );
-    // The controller-core reads the same keys for its dispatch check.
-    assert_eq!(
-        daedalus_controller_core::operations::declared_tabs(TRAINING.as_bytes()).unwrap(),
-        vec!["health.training".to_owned()]
-    );
 }

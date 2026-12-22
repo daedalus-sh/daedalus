@@ -74,14 +74,14 @@ let
   '';
   launch = pkgs.writeShellScript "controller" ''
     if [ -n "''${VM_CANDIDATE-}" ]; then
-      ${pkgs.jq}/bin/jq -e '.version==2 and .annotations=={}' /srv/fixture/site/dispatch.json >/dev/null || exit 1
+      ${pkgs.jq}/bin/jq -e '.version==2 and .annotations=={}' /srv/fixture/site/infrastructure.json >/dev/null || exit 1
       case "$(</run/vm-case)" in
         1) echo "candidate failure 1, deny store"; export DAEDALUS_CONTROLLER_STORE=/root/denied.sqlite ;;
         2) export DAEDALUS_ENGINE_READY=/run/daedalus-controller/withheld ;;
         3) echo "candidate failure 3, deny startup"; export DAEDALUS_AGENT_DATA_DIR=/root/denied ;;
       esac
-    elif [ -e /srv/fixture/site/dispatch.json ]; then
-      ${pkgs.jq}/bin/jq -e '.version==1 and (has("annotations")|not)' /srv/fixture/site/dispatch.json >/dev/null || exit 1
+    elif [ -e /srv/fixture/site/infrastructure.json ]; then
+      ${pkgs.jq}/bin/jq -e '.version==1 and (has("annotations")|not)' /srv/fixture/site/infrastructure.json >/dev/null || exit 1
     fi
     exec ${lib.getExe agent} run
   '';
@@ -201,7 +201,6 @@ pkgs.testers.runNixOSTest {
         DAEDALUS_WEB_CSP = "default-src 'self'";
         DAEDALUS_WEB_SOCKET = "/run/daedalus-controller/web.sock";
         DAEDALUS_WEB_ASSETS = assets;
-        DAEDALUS_WEB_LEGACY = "/run/daedalus-controller/unused.sock";
       };
       serviceConfig = {
         User = operator.user;

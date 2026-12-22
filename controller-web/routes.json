@@ -1,6 +1,5 @@
 {
   "/api/agent/enroll": ["POST", "agent", "enrollment"],
-  "/api/controller/$": ["GET POST", "internal", "legacy operation adapter"],
   "/api/healthz": ["GET", "probe", "health"],
   "/api/node/pair": ["POST", "node", "pairing"],
   "/api/profile-picture": ["GET", "browser", "image"],

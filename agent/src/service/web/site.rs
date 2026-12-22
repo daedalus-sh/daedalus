@@ -6,12 +6,6 @@
 //! the draft (`site.draft`, 6.5.3), plans and runs every Apply (6.5.4) and
 //! writes the module files (6.5.5).
 //!
-//! Reads answer Node's bytes, so they can run beside it (`both`). Writes are
-//! `rust` only: each is a draft or store write that must not happen twice,
-//! and a plan beside Node's would read the draft after Node had written it
-//! (there is no copy taken before the write, as the deploy writes have), so a
-//! comparison could not see the state the write started from.
-//!
 //! A refusal keeps the app's words: `{ ok: false, reason }` where the app
 //! answered so, and the empty 500 where its handler threw (a save the decoder
 //! or a rule refused answers that way in the app too, and the page shows the
@@ -87,12 +81,8 @@ fn not_ok(reason: &str) -> J {
     jobj(vec![("ok", J::Bool(false)), ("reason", jstr(reason))])
 }
 
-/// A write's actor: the grant Node made for this very request.
+/// A write's actor: this very request's grant.
 fn actor() -> Result<String, OpError> {
-    if super::deploy::comparing() {
-        // Writes never run beside the app (catalog: not planned writes).
-        return Err(OpError::Failed);
-    }
     super::machine_writes::GRANT
         .try_with(|g| g.actor.clone())
         .ok()
