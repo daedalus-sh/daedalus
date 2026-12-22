@@ -20,8 +20,8 @@
  *
  * `module` is a catalog module id under nix/modules; the site build fails if a module directory has no
  * entry here or an entry names one that does not exist. `hidden` keeps a module covered without a tile
- * (the apps platform and cloudflared have no mark of their own apart from Daedalus and Cloudflare, and
- * MeTube is left off the wall). */
+ * (the apps platform and cloudflared have no mark of their own apart from Daedalus and Cloudflare;
+ * MeTube, the download tier and the helpers are left off the wall). */
 
 export type IconSource = "app" | "di" | "si" | "sso";
 
@@ -69,23 +69,34 @@ export const SERVICES: Service[] = [
   cat("intel-gpu", "Intel GPU exporter", "si", { module: "intel-gpu-exporter" }),
   cat("apps", "Apps platform", "app", { module: "apps", hidden: true }),
   cat("cloudflared", "cloudflared", "app", { module: "cloudflared", hidden: true }),
+  cat("cleanuparr", "Cleanuparr", "app", { module: "cleanuparr", hidden: true }),
+  cat("downloads", "Downloads", "app", { module: "downloads", hidden: true }),
+  cat("intercept", "Intercept", "app", { module: "intercept", hidden: true }),
+  cat("janitorr", "Janitorr", "app", { module: "janitorr", hidden: true }),
+  cat("matrix", "Matrix", "app", { module: "matrix", hidden: true }),
+  cat("proton-bridge", "Proton Mail Bridge", "app", { module: "proton-bridge", hidden: true }),
+  cat("recyclarr", "Recyclarr", "app", { module: "recyclarr", hidden: true }),
+  cat("seerr", "Seerr", "app", { module: "seerr", hidden: true }),
+  cat("shelfmark", "Shelfmark", "app", { module: "shelfmark", hidden: true }),
+  cat("shotter", "Shotter", "app", { module: "shotter", hidden: true }),
+  cat("t3code", "T3 Code", "app", { module: "t3code", hidden: true }),
 
-  // — run on the reference box beside the engine: stacks/* in /etc/nixos, most read by an app page —
-  bes("nextcloud", "Nextcloud", "app", { focus: true }),
-  bes("immich", "Immich", "app"),
-  bes("jellyfin", "Jellyfin", "app", { focus: true }),
-  bes("home-assistant", "Home Assistant", "app"),
-  bes("minecraft", "Minecraft", "app"),
-  bes("calibre-web", "Calibre-Web", "app"),
-  bes("ryot", "Ryot", "app"),
-  bes("n8n", "n8n", "app"),
-  bes("open-webui", "Open WebUI", "app"),
-  bes("litellm", "LiteLLM", "app"),
+  // — run on the reference box beside the engine or from its catalog (`module`), most read by a page —
+  bes("nextcloud", "Nextcloud", "app", { module: "nextcloud", focus: true }),
+  bes("immich", "Immich", "app", { module: "immich" }),
+  bes("jellyfin", "Jellyfin", "app", { module: "tv", focus: true }),
+  bes("home-assistant", "Home Assistant", "app", { module: "home-assistant" }),
+  bes("minecraft", "Minecraft", "app", { module: "minecraft" }),
+  bes("calibre-web", "Calibre-Web", "app", { module: "calibre-web" }),
+  bes("ryot", "Ryot", "app", { module: "ryot" }),
+  bes("n8n", "n8n", "app", { module: "n8n" }),
+  bes("open-webui", "Open WebUI", "app", { module: "open-webui" }),
+  bes("litellm", "LiteLLM", "app", { module: "litellm" }),
   bes("searxng", "SearXNG", "di"),
   bes("lemonade", "Lemonade", "app"),
   bes("wealthfolio", "Wealthfolio", "app"),
-  bes("getbased", "getbased", "app"),
-  bes("hermes-agent", "Hermes Agent", "app"),
+  bes("getbased", "getbased", "app", { module: "getbased" }),
+  bes("hermes-agent", "Hermes Agent", "app", { module: "hermes-agent" }),
 
   // — outside services the control plane or the box's gateway talks to —
   out("cloudflare", "Cloudflare", "app", { focus: true }),
