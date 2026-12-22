@@ -23,10 +23,13 @@ use {
     std::{env::var_os, path::PathBuf},
 };
 
+#[cfg(all(feature = "testing", not(debug_assertions)))]
+compile_error!("`testing` lets machines link without an authority: never in a release build");
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Binding {
     /// The link's own tests, which run without an authority.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     Unmigrated,
     /// Nothing decided: shown to the owner, and nothing else.
     #[cfg(target_os = "linux")]
@@ -56,22 +59,22 @@ impl Binding {
     }
 }
 
-#[cfg_attr(not(test), derive(Default))]
+#[cfg_attr(not(any(test, feature = "testing")), derive(Default))]
 pub(super) struct Guard {
     #[cfg(target_os = "linux")]
     pub(super) host: Option<HostConfig>,
     /// The link's own tests run without an authority; `new` never does.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     open: bool,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Default for Guard {
     fn default() -> Self {
         Self {
             #[cfg(target_os = "linux")]
             host: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             open: true,
         }
     }
@@ -256,7 +259,7 @@ impl Guard {
                 )?;
                 return Ok(Self {
                     host: Some(host),
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "testing"))]
                     open: false,
                 });
             }
@@ -275,13 +278,13 @@ impl Guard {
         Self {
             #[cfg(target_os = "linux")]
             host: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             open: false,
         }
     }
     /// The answer where the host names no enrollment authority: nobody links.
     fn unguarded(&self) -> Result<Binding> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if self.open {
             return Ok(Binding::Unmigrated);
         }
@@ -451,7 +454,7 @@ impl Guard {
     }
 
     pub(super) fn current(&self, key: &[u8; 32], binding: Binding) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if binding == Binding::Unmigrated {
             return true;
         }

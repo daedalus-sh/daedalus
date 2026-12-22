@@ -43,6 +43,9 @@ default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
 controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder"]
+# Registries that link machines without an enrollment authority, for a test
+# crate outside this one (session-host/interop). Never in a build that ships.
+testing = []
 # The tray's dependencies: tray-icon everywhere, tao's event loop and Login
 # Items' status on macOS, GTK's on Linux.
 tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
