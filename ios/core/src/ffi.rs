@@ -30,26 +30,7 @@ use crate::{Node, Status};
 pub mod pair;
 
 /// The one instance.
-static NODE: Mutex<Option<Running>> = Mutex::new(None);
-
-enum Running {
-    Remote(Box<Node>),
-    Local(crate::Link),
-}
-
-impl Running {
-    fn status(&self) -> Status {
-        match self {
-            Self::Remote(node) => node.status(),
-            Self::Local(link) => Status {
-                running: true,
-                tunnel: None,
-                link: link.view(),
-                connections: 0,
-            },
-        }
-    }
-}
+static NODE: Mutex<Option<Box<Node>>> = Mutex::new(None);
 
 /// The most a telemetry sample may be, in bytes: far more than a device's
 /// document, far less than a line of the link.
@@ -92,13 +73,17 @@ unsafe fn text<'a>(p: *const c_char, what: &str) -> Result<&'a str, String> {
         .map_err(|_| format!("{what} is not UTF-8"))
 }
 
-fn describe(id: &Identity) -> Value {
-    ok(&json!({
+fn identity(id: &Identity) -> Value {
+    json!({
         "seed": hex::encode(*id.seed()),
         "public_key": id.public_key_hex(),
         "node_id": id.node_id(),
         "fingerprint": id.fingerprint(),
-    }))
+    })
+}
+
+fn describe(id: &Identity) -> Value {
+    ok(&identity(id))
 }
 
 /// A new identity key. The app keeps `seed` in the Keychain and passes it
@@ -147,38 +132,10 @@ pub unsafe extern "C" fn daedalus_start(config_json: *const c_char) -> *mut c_ch
         match Node::start(config) {
             Ok(node) => {
                 let proxy = node.proxy();
-                *slot = Some(Running::Remote(Box::new(node)));
+                *slot = Some(Box::new(node));
                 ok(&json!({ "proxy": proxy }))
             }
             Err(e) => error(e),
-        }
-    })
-}
-
-/// Start only the pinned light link for a local device. This never
-/// downgrades a failed tunnel or opens an HTTP proxy.
-///
-/// # Safety
-/// The argument is null or a valid NUL-terminated C string for this call.
-#[no_mangle]
-pub unsafe extern "C" fn daedalus_start_local(node_json: *const c_char) -> *mut c_char {
-    guarded(|| {
-        // SAFETY: the caller supplies a valid string or null.
-        let node = unsafe { text(node_json, "the node") }
-            .ok()
-            .and_then(|s| serde_json::from_str::<crate::config::NodeConfig>(s).ok())
-            .and_then(|n| n.checked(None).ok());
-        let Some(node) = node else {
-            return error("invalid local node");
-        };
-        let mut slot = NODE.lock_ok();
-        drop(slot.take());
-        match crate::Link::start(node, crate::Dialer::Direct) {
-            Ok(link) => {
-                *slot = Some(Running::Local(link));
-                ok(&true)
-            }
-            Err(_) => error("could not start local link"),
         }
     })
 }
@@ -208,8 +165,7 @@ pub unsafe extern "C" fn daedalus_report(telemetry_json: *const c_char) -> *mut 
         };
         let result = match NODE.lock_ok().as_ref() {
             None => return error("not started"),
-            Some(Running::Remote(node)) => node.report(&sample),
-            Some(Running::Local(link)) => link.light.report(&sample),
+            Some(node) => node.report(&sample),
         };
         match result {
             Ok(()) => ok(&true),
@@ -233,8 +189,7 @@ pub extern "C" fn daedalus_leave() -> *mut c_char {
         // The link, out of the lock: a leave waits on the network.
         let light = match NODE.lock_ok().as_ref() {
             None => return error("not started"),
-            Some(Running::Remote(node)) => node.link_handle(),
-            Some(Running::Local(link)) => Some(link.light.clone()),
+            Some(node) => node.link_handle(),
         };
         let sent = light.is_some_and(|l| l.leave(std::time::Duration::from_secs(5)).is_ok());
         drop(NODE.lock_ok().take());
@@ -249,7 +204,7 @@ pub extern "C" fn daedalus_status() -> *mut c_char {
         let status = NODE
             .lock_ok()
             .as_ref()
-            .map_or_else(Status::stopped, Running::status);
+            .map_or_else(Status::stopped, |n| n.status());
         serde_json::to_value(status).unwrap_or_else(|e| error(e.to_string()))
     })
 }
@@ -428,20 +383,6 @@ mod tests {
         daedalus_stop();
         assert!(started.elapsed() < std::time::Duration::from_secs(15));
         assert_eq!(take(daedalus_status()), stopped);
-        // A local profile owns only the pinned light link. No implicit
-        // fallback from a bad profile, or off-port dial.
-        let seed = hex::encode([7; 32]);
-        let pin = Identity::from_seed([8; 32]).fingerprint();
-        let request = |host: &str, key: &str| {
-            let config = c(&node(&seed, key, host, "ios"));
-            // SAFETY: valid C string held until the call returns.
-            unsafe { take(daedalus_start_local(config.as_ptr())) }
-        };
-        assert!(request("127.0.0.1:443", &pin)["error"].is_string());
-        assert!(request("127.0.0.1:7788", "missing")["error"].is_string());
-        assert!(request("127.0.0.1:7788", &pin)["ok"] == true);
-        let status = take(daedalus_status());
-        assert!(status["tunnel"].is_null() && status["link"]["pin"] == pin);
         daedalus_stop();
     }
 }

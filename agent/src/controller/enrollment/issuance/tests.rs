@@ -2,6 +2,7 @@ use super::*;
 use crate::controller::authority::Authority;
 use daedalus_core::{identity::Identity, tunnel::wg_key};
 use daedalus_store::ownership::{enrollment::Snapshot, Executor};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Permissions},
     io::Read,
@@ -171,11 +172,7 @@ fn migration_over_lan_ssh() -> Result<()> {
         }
         let prompt = until(&mut terminal, "username? ")?;
         ensure!(!prompt.contains(&password));
-        for (answer, next) in [
-            ("recipient", "machine/device"),
-            ("machine", "remote/local"),
-            ("remote", "hex digits"),
-        ] {
+        for (answer, next) in [("recipient", "remote/local"), ("remote", "hex digits")] {
             writeln!(terminal, "{answer}")?;
             until(&mut terminal, next)?;
         }
@@ -227,7 +224,7 @@ fn migration_over_lan_ssh() -> Result<()> {
                 }
                 ensure!(!child.wait()?.success());
             }
-            manage::tests::exercise(&mut host, &owner, &site, &machine)?;
+            manage::tests::exercise(&mut host, &owner, &machine)?;
             continue;
         }
         let attempt = invitation.begin(

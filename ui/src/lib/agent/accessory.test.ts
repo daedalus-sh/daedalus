@@ -173,10 +173,10 @@ describe('who can come by a watch', () => {
 
   it('is the pages that draw one, and the name’s one writer', () => {
     expect(importers).toEqual([
-      // The Machines table and the System picker and page.
+      // The phones list and the System picker and page.
       'components/machine-picker.tsx',
-      'components/settings/machines/index.tsx',
       'components/settings/machines/light.tsx',
+      'components/settings/machines/phones.tsx',
       'components/settings/machines/watch.tsx',
       // An id's decoder.
       'lib/contract/fields.ts',

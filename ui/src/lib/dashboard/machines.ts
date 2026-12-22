@@ -64,8 +64,6 @@ export type MachinesData = {
   machines: Machine[]
   /** Why the controller's list of machines could not be read, when it could not. */
   listError: string | null
-  /** The box can make a tunnel for a phone or tablet (it binds a wg-easy). */
-  canPair: boolean
   /**
    * Machine changes sent without an answer, with nothing to show whether
    * they ran (wave 6.3.4): never sent again, so the operator re-issues one

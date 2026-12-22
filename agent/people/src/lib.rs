@@ -118,7 +118,8 @@ impl Token {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-    fn digest(&self) -> [u8; 32] {
+    /// What the store keeps of it, and what an invitation is bound to.
+    pub fn digest(&self) -> [u8; 32] {
         sha256(self.0.as_bytes())
     }
 }
@@ -251,6 +252,9 @@ impl People {
         // The recovery tables (wave 6.4.4) join a store that already has
         // people before the guarded check below reads them.
         store.people_upgrade()?;
+        // The phones' levels, the same way (wave 6.11.3).
+        #[cfg(target_os = "linux")]
+        store.devices_upgrade()?;
         #[cfg(target_os = "linux")]
         match &authority {
             Some(a) => store.with_current_sessions(a.witness(), a.fence(), |s| {

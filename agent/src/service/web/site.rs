@@ -9,7 +9,6 @@
 //! A refusal keeps the app's words: `{ ok: false, reason }` where the app
 //! answered so, and an `OpError`'s fixed sentence where its handler threw.
 pub(super) mod doors;
-mod enroll;
 mod network_edit;
 mod profile;
 mod shell;
@@ -25,7 +24,6 @@ pub(super) use doors::{
     images_tab_entry, login_shell_entry, packages_tab_entry, probe_health_entry,
     restart_t3_code_entry, test_oidc_issuer_entry,
 };
-pub(super) use enroll::add_phone_entry;
 pub(super) use network_edit::{network_draft_entry, save_network_edit_entry};
 pub(super) use profile::{
     account_entry, operator_entry, profile_entry, profile_picture, reset_profile_picture_entry,

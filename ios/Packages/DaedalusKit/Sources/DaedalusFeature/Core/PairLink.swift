@@ -1,6 +1,6 @@
 import Foundation
 
-/// The box's WireGuard client config for this device, as the pair link carries it and the tunnel takes it.
+/// The box's WireGuard client config for this device, as the core hands it over and takes it back.
 nonisolated struct WireguardConfig: Codable, Hashable, Sendable {
     var privateKey: String
     var address: String
@@ -19,42 +19,32 @@ nonisolated struct WireguardConfig: Codable, Hashable, Sendable {
     }
 }
 
-/// What the QR code in Settings › Machines says: `daedalus://pair?p=<base64url JSON>`.
-/// The tunnel config is usable at once; the code is spent once, through the tunnel, for this device's token.
-nonisolated struct PairLink: Codable, Hashable, Sendable {
-    var v: Int
-    /// The control plane's origin, `https://host`.
-    var app: String
-    /// The box's hostname, for display.
-    var box: String
-    var code: String
-    var wireguard: WireguardConfig
+/// What the QR code in Settings › Machines says: `daedalus://pair?p=<base64url JSON>`. The Rust core reads
+/// it; this only tells such a link from any other, and names the box before anything is sent to it.
+nonisolated struct PairLink: Hashable, Sendable {
+    let text: String
+    /// The box's address, as the link gives it.
+    let host: String
 
-    static let scheme = "daedalus"
-    static let version = 1
+    static let version = 2
 
-    init?(string: String) {
-        guard let url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
-        self.init(url: url)
+    private struct Content: Decodable {
+        var v: Int
+        var app: String
     }
 
-    init?(url: URL) {
-        guard url.scheme?.lowercased() == Self.scheme, url.host() == "pair",
+    init?(string: String) {
+        let text = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), url.scheme == "daedalus", url.host() == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let payload = items.first(where: { $0.name == "p" })?.value,
               let data = Data(base64URL: payload),
-              let link = try? JSONDecoder().decode(PairLink.self, from: data),
-              link.v == Self.version, link.appURL != nil, !link.code.isEmpty
+              let content = try? JSONDecoder().decode(Content.self, from: data),
+              content.v == Self.version,
+              let app = URL(string: content.app), app.scheme == "https", let host = app.host(), !host.isEmpty
         else { return nil }
-        self = link
-    }
-
-    /// The origin as a URL: https, a host, no path.
-    var appURL: URL? {
-        guard let url = URL(string: app), url.scheme == "https", let host = url.host(), !host.isEmpty,
-              url.path().isEmpty || url.path() == "/"
-        else { return nil }
-        return url
+        self.text = text
+        self.host = host
     }
 }
 

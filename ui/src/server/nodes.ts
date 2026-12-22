@@ -64,16 +64,6 @@ export const fetchMachinesFn = readFn.handler(
   async (): Promise<MachinesData> => controllerOwned('machine.list'),
 )
 
-/**
- * "Add a phone or tablet": a confined tunnel, a single-use ticket, and the
- * pair link as a QR code. The one answer here that holds a secret — shown
- * once, kept nowhere.
- */
-export const addPhoneFn = adminFn.handler(
-  async (): Promise<Outcome<{ svg: string; expiresAt: string }>> =>
-    controllerOwned('nodes.add_phone'),
-)
-
 /** A change to a policy, recorded under who made it (the card's "Last changed by"). */
 export const saveNodePolicyFn = adminFn
   .validator(nodePolicyPatch)

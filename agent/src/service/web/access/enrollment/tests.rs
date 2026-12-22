@@ -15,14 +15,17 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-struct Scratch(PathBuf);
+pub(in crate::service::web::access) struct Scratch(PathBuf);
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-async fn send(gate: Arc<Gate>, req: Http<Body>) -> Result<(StatusCode, Vec<u8>)> {
+pub(in crate::service::web::access) async fn send(
+    gate: Arc<Gate>,
+    req: Http<Body>,
+) -> Result<(StatusCode, Vec<u8>)> {
     assert!(super::super::owns(req.uri().path()));
     let (client, server) = tokio::net::UnixStream::pair()?;
     tokio::spawn(async move {
@@ -47,7 +50,10 @@ async fn send(gate: Arc<Gate>, req: Http<Body>) -> Result<(StatusCode, Vec<u8>)>
         res.into_body().collect().await?.to_bytes().to_vec(),
     ))
 }
-fn post<T: serde::Serialize>(path: &str, input: &T) -> Http<Body> {
+pub(in crate::service::web::access) fn post<T: serde::Serialize>(
+    path: &str,
+    input: &T,
+) -> Http<Body> {
     Http::post(path)
         .header("content-type", "application/json")
         .body(full(serde_json::to_vec(input).unwrap()))
@@ -136,15 +142,13 @@ async fn a_busy_witness_never_says_signed_out(
     Ok(())
 }
 
-async fn exchange(
-    purpose: Purpose,
-    challenge_path: &str,
-    redeem_path: &str,
-    wrong_challenge: &str,
-    wrong_redeem: &str,
-) -> Result<()> {
-    let server = Identity::generate();
-    let client = Identity::generate();
+type Built = (Scratch, Enrollment, Arc<People>);
+/// A controller store with its people, authority and witness, and the door
+/// over it. None unless root, as the authority's record must be.
+pub(in crate::service::web::access) fn paired_store(
+    server: &Identity,
+    people_in: impl FnOnce(&People) -> Result<()>,
+) -> Result<Option<Built>> {
     let dir = Scratch(std::env::temp_dir().join(format!("private-login-{}", server.node_id())));
     fs::create_dir(&dir.0)?;
     let root = dir.0.join("authority");
@@ -155,13 +159,12 @@ async fn exchange(
     for (path, mode) in [(&dir.0, 0o755), (&root, 0o755), (&witness, 0o700)] {
         fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
     }
-    let site = "a".repeat(32);
     let record = root.join("record");
     let body = format!(
         r#"{{"controller":"{}","generation":1,"nonce":"{}","site":"{}","version":1}}"#,
         server.public_key_hex(),
         "b".repeat(32),
-        site
+        "a".repeat(32),
     );
     fs::write(
         &record,
@@ -169,24 +172,13 @@ async fn exchange(
     )?;
     fs::set_permissions(&record, fs::Permissions::from_mode(0o644))?;
     if fs::metadata(&dir.0)?.uid() != 0 {
-        assert!(Authority::load(&root, &server).is_err());
-        return Ok(());
+        assert!(Authority::load(&root, server).is_err());
+        return Ok(None);
     }
     let people = Arc::new(People::open(&file)?);
-    let mut gate = Gate::new(Some(people), "https://example.invalid");
+    people_in(&people)?;
     let mut db = Store::open(&file)?;
-    let at = now();
-    let session = [5; 32];
-    db.setup_code_mint(&[2; 32], at, 600)?;
-    db.setup_first_owner(
-        &[2; 32],
-        "fixture",
-        "$argon2id$fixture",
-        &session,
-        at,
-        TIMING,
-    )?;
-    let a = Authority::load(&root, &server)?;
+    let a = Authority::load(&root, server)?;
     let old = a.fence(Executor::Legacy, 1);
     db.enroll_family(old)?;
     db.pause(old)?;
@@ -200,6 +192,73 @@ async fn exchange(
     db.enable_invitations(f)?;
     db.initialize_enrollment_witness(&witness, f)?;
     db.witnessed_enrollment(&witness, f, |s| s.bind_legacy_peers(f, &[], &[]))?;
+    let enrollment = Enrollment {
+        authority: root,
+        witness,
+        file,
+        identity: server.clone(),
+        generation: 2,
+        provider: None,
+        slot: Semaphore::new(1),
+        tickets: Mutex::default(),
+    };
+    Ok(Some((dir, enrollment, people)))
+}
+impl Enrollment {
+    pub(in crate::service::web::access) fn with_vpn(
+        self,
+        provision: impl Fn(Purpose, &[u8; 32], &str) -> Result<Remote> + Send + Sync + 'static,
+        remove: impl Fn(&[u8; 32], &str) -> Result<()> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            provider: Some(Vpn {
+                provision: Box::new(provision),
+                remove: Box::new(remove),
+            }),
+            ..self
+        }
+    }
+}
+
+async fn exchange(
+    purpose: Purpose,
+    challenge_path: &str,
+    redeem_path: &str,
+    wrong_challenge: &str,
+    wrong_redeem: &str,
+) -> Result<()> {
+    let server = Identity::generate();
+    let client = Identity::generate();
+    let session = [5; 32];
+    let Some((_dir, enrollment, people)) = paired_store(&server, |_| {
+        let at = now();
+        let mut db = Store::open(
+            &std::env::temp_dir().join(format!("private-login-{}/db", server.node_id())),
+        )?;
+        db.setup_code_mint(&[2; 32], at, 600)?;
+        db.setup_first_owner(
+            &[2; 32],
+            "fixture",
+            "$argon2id$fixture",
+            &session,
+            at,
+            TIMING,
+        )?;
+        Ok(())
+    })?
+    else {
+        return Ok(());
+    };
+    let (root, witness, file) = (
+        enrollment.authority.clone(),
+        enrollment.witness.clone(),
+        enrollment.file.clone(),
+    );
+    let site = "a".repeat(32);
+    let record = root.join("record");
+    let mut gate = Gate::new(Some(people), "https://example.invalid");
+    let mut db = Store::open(&file)?;
+    let a = Authority::load(&root, &server)?;
     if purpose == Purpose::Machine {
         a_busy_witness_never_says_signed_out(&file, &witness, a).await?;
     } else {
@@ -244,15 +303,17 @@ async fn exchange(
             },
         })
     };
-    gate.enrollment = Some(Arc::new(Enrollment {
-        authority: root.clone(),
-        witness: witness.clone(),
-        file: file.clone(),
-        identity: server.clone(),
-        generation: 2,
-        provider: Some(Box::new(provider)),
-        slot: Semaphore::new(1),
-    }));
+    gate.enrollment = Some(Arc::new(
+        enrollment.with_vpn(provider, |_, _| anyhow::bail!("no removal here")),
+    ));
+    if purpose == Purpose::Device {
+        // The page's half of a phone's join has its own tests (phones/tests.rs).
+        gate.enrollment
+            .as_ref()
+            .unwrap()
+            .tickets()
+            .approved_for_test(id, local.public_key(), now() + 60);
+    }
     let probe = || Http::head(challenge_path).body(full("")).unwrap();
     let mut plain = Gate::new(gate.people.get().cloned(), "http://localhost");
     plain.enrollment = gate.enrollment.clone();

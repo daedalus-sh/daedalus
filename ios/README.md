@@ -5,7 +5,7 @@ doing, and the buttons for the things worth doing from a sofa. Detail stays on t
 
 ## How it reaches the box
 
-The app is a **light node** of the box. Pairing (a QR code from Settings › Machines) gives it:
+The app is a **light node** of the box. Pairing (a QR code from Settings › Machines, six digits to compare, the owner's approval) gives it:
 
 - a WireGuard client of the box, confined to two ports, that the app runs **inside itself**. No VPN
   profile and no Network Extension: nothing else on the device uses the tunnel, and the app works
@@ -30,7 +30,7 @@ agent itself is built from. The contract with the box is [`docs/api.md`](docs/ap
 | Path | What |
 |---|---|
 | `Daedalus/`, `Daedalus.xcodeproj`, `Config/` | The thin app target: `@main`, assets, identity (`App.xcconfig`) |
-| `Packages/DaedalusKit/Sources/DaedalusFeature/Core/` | Pure logic, Foundation only: the API, the contract's types, the pair link |
+| `Packages/DaedalusKit/Sources/DaedalusFeature/Core/` | Pure logic, Foundation only: the API, the contract's types, the pair link, a join's requests |
 | `Packages/DaedalusKit/Sources/DaedalusFeature/` | `Box` (pairing, transport, calls), `NodeCore` (the Rust library), the screens |
 | `DaedalusWatch/`, `Sources/WatchFeature/` | The watch app: it reads the watch (battery, watchOS, model) and hands that to the iPhone app, which reports it to the box as an accessory of its own node. It also shows the box as the iPhone last saw it |
 | `Sources/DaedalusShared/` | What the two apps say to each other (WatchConnectivity's application context) |

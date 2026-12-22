@@ -1,7 +1,7 @@
 # The native app's contract with the box
 
 Everything the iPhone and iPad app exchanges with the control plane: the pair
-link, the redeem, and `/api/v1`. The server side is
+link, the join, and `/api/v1`. The server side is
 `agent/src/service/web/access/enrollment.rs` and
 `agent/src/service/web/phone.rs`; its tests hold each answer to recorded ones. A change to either is a
 change here in the same commit, with a line under [Changes](#changes).
@@ -12,7 +12,7 @@ is the agent's protocol and is not described here: `agent/README.md`.
 ## Contents
 
 - [Transport](#transport)
-- [Pairing](#pairing): [the link](#the-pair-link), [the redeem](#post-apinodepair)
+- [Pairing](#pairing): [the link](#the-pair-link), [the join](#the-join)
 - [`/api/v1`](#apiv1): [auth](#auth), [errors](#errors), [conventions](#conventions)
 - Endpoints: [me](#get-apiv1me) · [overview](#get-apiv1overview) ·
   [alerts](#get-apiv1alerts) · [errors](#get-apiv1errors) · [logs](#get-apiv1logs) ·
@@ -22,15 +22,15 @@ is the agent's protocol and is not described here: `agent/README.md`.
 
 ## Transport
 
-For remote access the app reaches the box through its own WireGuard tunnel,
-which runs in-process. Initial signed pairing and local devices use direct
-HTTPS to the origin entered by the operator. The tunnel carries exactly two
+The app reaches the box through its own WireGuard tunnel, which runs
+in-process. Only the join itself uses direct HTTPS to the box's address, so
+the phone must be on a network that reaches it. The tunnel carries exactly two
 destinations, both at the box's LAN address (`wireguard.allowed_ips[0]`
 without its `/32`):
 
 | Port | What |
 |---|---|
-| 443/tcp | traefik: `POST /api/node/pair` and `/api/v1/*`, HTTPS |
+| 443/tcp | traefik: `/api/v1/*`, HTTPS |
 | the port in `controller.address` | the controller's link (the agent's protocol) |
 
 Nothing else at that address answers (the tunnel's firewall drops it), and
@@ -43,56 +43,13 @@ body. Every response carries `Cache-Control: no-store`.
 
 ## Pairing
 
-### Signed device invitations
-
-The new flow starts on the unpaired phone under **Use a device invitation**.
-The phone creates its application identity and shows the full public key.
-The owner checks that key and issues a single-use invitation for this person,
-role and device. Paste the private invitation separately from the trusted
-HTTPS origin. Keep the owner session open until the phone joins. Discovery
-addresses alone cannot authorize sending a proof or a token.
-
-1. Send the public hello as JSON to `POST /api/device/pair/challenge`.
-   Use the exact HTTPS origin entered by the operator, normal certificate
-   checks, no redirects, cookies or authorization headers. For remote access
-   the phone includes a fresh WireGuard public key. Both modes use a random
-   device capability with the `ddevice_` prefix and 32 bytes of entropy in unpadded base64url. Its SHA-256 digest is the
-   client nonce. Only the digest enters the exchange.
-2. Verify the returned challenge against the invitation, the device key,
-   site, stored pin when available, expiry and original hello. Send the
-   possession proof once to `POST /api/device/pair/redeem` on that origin.
-   Never log the proof. It contains the single-use invitation secret.
-3. Verify the signed receipt and exchange before storing the Keychain
-   profile. A remote receipt supplies a peer and link address for the same
-   single box IP. The phone finishes its tunnel locally and sends HTTPS
-   through it on port 443. A local receipt has a null body. Local mode uses
-   direct HTTPS and a separate pinned reporting link on port 7788. A manual
-   LAN reporting host changes only that link. Reporting can be unavailable
-   while HTTPS works.
-4. The phone presents its own bearer only on subsequent API requests.
-   A paired device still needs a current grant for each phone operation.
-   A light link cannot accept machine work or act as a browser session.
-   Unpair asks the controller to withdraw access. If receipt or revocation
-   is uncertain, check and revoke the grant on the box before rejoining.
-
-The wire definitions live in `agent/core/src/invitation.rs` and the phone
-boundary in `ios/core/include/daedalus_ios.h`. Existing installed profiles
-and the earlier pairing route remain readable.
-
-### Earlier pairing flow
-
-An admin presses **Add a phone or tablet** on Settings › Machines. The box
-makes a WireGuard client confined to the two ports above and a single-use
-ticket, and shows them once as a QR code. The ticket lives 5 minutes and is
-spent by its first redeem, right or wrong.
-
-1. Scan the QR code and decode [the link](#the-pair-link).
-2. Generate the node's ed25519 key (kept in the Keychain; a device that is
-   pairing again reuses its key).
-3. Bring the tunnel up from `wireguard`.
-4. [Redeem](#post-apinodepair) the ticket through the tunnel.
-5. Keep the `token`, the `controller` pin and address, `app` and the tunnel
-   config. Link to the controller, pinning its key.
+An owner presses **Add a phone** on Settings › Machines, chooses whose it is
+and whether it can look or also act, and gets a QR code. The phone scans it,
+both show the same six digits, and the owner approves with their password.
+Before the approval nothing is provisioned and nothing is stored. Bodies and
+checks are the Rust library's (`agent/core/src/joining.rs`, then
+`agent/core/src/invitation.rs`); the app carries them
+(`ios/core/include/daedalus_ios.h`).
 
 ### The pair link
 
@@ -102,122 +59,56 @@ daedalus://pair?p=<base64url(UTF-8 JSON), unpadded>
 
 ```ts
 type PairPayload = {
-  v: 1
-  /** The control plane's origin, "https://<hostname>": SNI and Host of every call. */
+  v: 2
+  /** The control plane's origin, "https://<hostname>". */
   app: string
-  /** The box's hostname, to show. */
-  box: string
-  /** The single-use ticket: 43 characters of [A-Za-z0-9_-]. */
-  code: string
-  wireguard: {
-    /** The device's WireGuard private key, base64. Exists here and in wg-easy only. */
-    private_key: string
-    /** The device inside the tunnel, "a.b.c.d". */
-    address: string
-    server_public_key: string
-    /** Absent when the server sets none. */
-    preshared_key?: string
-    /** "host:port", UDP. */
-    endpoint: string
-    /** Exactly one entry: "<the box's LAN address>/32". */
-    allowed_ips: string[]
-  }
+  /** The controller key's fingerprint: every answer of the join is held to it. */
+  pin: string
+  /** 32 random bytes, base64url: the one-use ticket. The box keeps its hash. */
+  secret: string
 }
 ```
 
-A payload whose `v` is not `1` is from a newer box: refuse it and say the app
-needs an update. Use MTU 1280 and a persistent keepalive of 25 s.
+It lives five minutes and its first valid claim uses it up. A payload whose
+`v` is not `2` is refused.
 
-```json
-{
-  "v": 1,
-  "app": "https://daedalus-app.example.org",
-  "box": "s2-server",
-  "code": "q0b3yJ0Qm1cXwq2m3Cw0n8l1v2o9d5t7u4s6r8a0bCd",
-  "wireguard": {
-    "private_key": "oK56DE9Ue9zK76rAc8pBl6opph+1v36lm7cXXsQKrQM=",
-    "address": "10.8.0.9",
-    "server_public_key": "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw=",
-    "preshared_key": "FpCyhws9cxwWoV4xELtfJvjJN+zQVRPISllRWgeopVE=",
-    "endpoint": "s2.example.org:51820",
-    "allowed_ips": ["192.168.0.2/32"]
-  }
-}
-```
+### The join
 
-### `POST /api/node/pair`
+Every step is a `POST` of JSON to the origin in the link, with no cookie, no
+`Authorization` and no redirect followed.
 
-No `Authorization` header: the ticket is the authorization. The body is at
-most 4096 bytes and holds exactly these seven fields; anything else is
-refused.
-
-```ts
-type PairRequest = {
-  /** `code` from the link. */
-  code: string
-  /** The node's ed25519 public key: 64 lowercase hex characters. */
-  public_key: string
-  /** The device's name ("Santi’s iPhone"): 1 to 253 characters, no control characters. */
-  hostname: string
-  /** `watchos` only on a watch's list (`AccessoryView.osReleases`). */
-  os: 'ios' | 'ipados' | 'watchos'
-  /** `[a-z0-9_]{1,16}`: "arm64". */
-  arch: string
-  /** The app's version: `[0-9A-Za-z][0-9A-Za-z.+-]{0,31}`. */
-  version: string
-  /** The device identifier ("iPhone17,1"): 1 to 64 characters, no control characters. */
-  model: string
-}
-
-type PairResponse = {
-  /** The node id the box approved: the first 16 hex characters of SHA-256(public key bytes). Not this device's: stop. */
-  node: string
-  controller: {
-    /** The controller key's fingerprint to pin: SHA-256 of the key, hex in groups of four joined by ":". */
-    pin: string
-    /** "<LAN address>:<port>", through the tunnel. */
-    address: string
-  }
-  box: { hostname: string }
-  /** The node's API token, "dnode_" + 43 characters. Exists only in this answer. */
-  token: string
-}
-
-type PairError = { error: string }
-```
+| Step | Path | What |
+|---|---|---|
+| 1 | `/api/device/pair/ask` | The ticket's hash and a nonce. The box signs both: the phone checks its key against the link's `pin` before the secret leaves it. |
+| 2 | `/api/device/pair/claim` | The secret, the phone's new key, its WireGuard public key and its name, signed by that key. The box answers a nonce it drew then, signed. The six digits come from both keys and that nonce. |
+| 3 | `/api/device/pair/pickup` | Every 2 seconds, signed by the same key: `waiting`, `declined`, or `approved` with a signed invitation for exactly this key. |
+| 4 | `/api/device/pair/challenge` | The invitation's hello, with the hash of the bearer this phone made for itself. |
+| 5 | `/api/device/pair/redeem` | The proof. The box makes the tunnel and answers a signed receipt. |
 
 | Status | When |
 |---|---|
-| 200 | Paired. |
-| 400 | The body is malformed, the code is unknown, used or expired, or a field is not as above. |
-| 409 | `public_key` belongs to a machine that is not a phone or tablet. |
-| 413 | The body is over 4096 bytes. |
-| 502 | The controller did not take the approval, or the pairing could not be recorded. |
-| 503 | The box cannot make tunnels. |
-| 500 | Anything else. |
+| 200 | The step's answer. |
+| 403 | Refused. It does not say why: used, expired, another key, not approved, or the owner's session or the person's role changed. |
+| 429 | Over 60 requests a minute from one address. |
+| 503 | The box was busy and did nothing: send the same again. |
 
-Every failure after a well-formed `code` was presented has spent the ticket
-and deleted its tunnel: the only way forward is a new QR code. The `error`
-sentence says so ("…; add the device again") and is fit to show.
+What the phone may do is its **level**, under its person's own role: `look` is
+every `GET` below, `act` is all of it. An owner changes it at any time, and it
+counts from the next request. Today every operation needs an owner.
 
-**Pairing again.** A device that pairs again with the same key keeps its node
-id: its old tunnel is deleted, its old token stops working, and it is approved
-again if it had been revoked. So "pair again" is the recovery for a lost
-token, a deleted tunnel or a revoke.
-
-**Leaving.** Revoke and Forget on Settings › Machines, and the node's own
-`leave` over the link, delete the token and the tunnel. After that
-`/api/v1` answers 401 and the tunnel carries nothing.
+**Leaving.** Revoke on Settings › Machines, and the phone's own `leave` over
+the link, end its access and delete its tunnel. After that `/api/v1` answers 401.
+Joining again takes a new code.
 
 ## `/api/v1`
 
 ### Auth
 
 ```
-Authorization: Bearer dnode_…
+Authorization: Bearer ddevice_…
 ```
 
-on every request. A missing, unknown or malformed token, and the token of a
+on every request (`dnode_…` for a phone that joined before 2026-12-22). A missing, unknown or malformed token, and the token of a
 node that is no longer approved, all answer the same:
 
 ```
@@ -1189,3 +1080,7 @@ Append only. A breaking change is a new `/api/v2`, never an edit to v1.
 - **2026-12-18**, device invitation candidate. Added the signed challenge
   and redeem routes, device-created capability and optional local transport.
   Existing v1 requests retain their shape.
+- **2026-12-22**, pairing is a code, six digits and an approval
+  (`daedalus://pair` v2, `ask`, `claim` and `pickup` before the invitation).
+  `POST /api/node/pair`, the typed invitation and local transport are gone.
+  `/api/v1` is unchanged.

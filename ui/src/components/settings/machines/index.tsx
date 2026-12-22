@@ -1,26 +1,23 @@
 import { useRouter, useSearch } from '@tanstack/react-router'
-import { Fragment } from 'react'
-import { accessoryOf } from '../../../lib/agent/accessory'
 import type { MachinesData } from '../../../lib/dashboard/machines'
 import { fetchMachinesFn } from '../../../server/nodes'
 import { Ago } from '../../ago'
 import { usePoll } from '../../poll'
 import { BoxProvider, GatewaySync } from '../provider-models'
 import { ASIDE, Band, Mono, NOTE_SHOWN, SECTIONS, Section } from '../shared'
-import { AddPhone } from './add-phone'
 import { ApplyEverywhere } from './agent-release'
 import { Install } from './install'
 import { BACK } from './machine-cells'
 import { MachineRow, MachinesHead, PendingRow } from './machine-section'
+import { Phones } from './phones'
 import { RotateKey, RotationState } from './rotate'
 import { SessionHost, SessionHostRestart } from './session-host'
-import { WatchRow } from './watch'
 
 // Settings › Machines — the other computers that run the agent: what each
 // one is, whether the box trusts it, and what the box asks of it. One card
 // per machine, and the whole story on it: the decision about a machine and
-// the policy sent to it are read together, so they sit together. A phone's
-// watch has a row too (./watch.tsx), though it is no machine of the box.
+// the policy sent to it are read together, so they sit together. Phones
+// and tablets are a section of their own (./phones.tsx).
 //
 // Every machine keeps one link to the controller — the agent on this box —
 // and the page reads them all from it (lib/dashboard/machines.ts). A key
@@ -36,7 +33,7 @@ import { WatchRow } from './watch'
 //
 // This file is the tab: the machine table (./machine-section.tsx, its cells ./machine-cells.tsx); the trust buttons are
 // ./decision.tsx, letting a waiting one in ./approve.tsx, the policy rows ./policy.tsx over ./use-policy-editor.ts (the agent release row and "apply to every machine" ./agent-release.tsx),
-// the install lines ./install.tsx, a phone's code ./add-phone.tsx and its cells ./light.tsx, the controller's key rotation ./rotate.tsx, the
+// the install lines ./install.tsx, the phones ./phones.tsx with a new one's code and approval ./add-phone.tsx, the controller's key rotation ./rotate.tsx, the
 // session host's line ./session-host.tsx.
 
 /** A run's target as the page names it: the machine's name, the box, or its id. */
@@ -75,17 +72,17 @@ export function Machines({ d }: { d: MachinesData }) {
   const c = d.controller
   const sync = d.sync
   const waiting = d.machines.filter((m) => m.node === null).length
-  // A phone's watch is a row of its own, under its phone: drawn here from the
-  // phone's row, never a machine the list itself holds (lib/agent/accessory.ts).
-  const rows = d.machines.map((m) => ({ m, watch: m.node === null ? null : accessoryOf(m.node) }))
-  const count = rows.length + rows.filter((r) => r.watch !== null).length
+  // Phones have their own section: this table is the computers.
+  const rows = d.machines.filter((m) => m.node?.light !== true)
+  const old = d.machines.filter((m) => m.node?.light === true)
+  const count = rows.length
   return (
     <div className={SECTIONS}>
       <Section
         title="Machines"
         description="The other computers that run the agent: what each one is, whether the box trusts it, and what it asks of them. Open one for its whole story."
         aside={
-          d.machines.length === 0 ? undefined : (
+          count === 0 ? undefined : (
             <>
               {String(count)} machine{count === 1 ? '' : 's'}
               {waiting > 0 && ` · ${String(waiting)} waiting`}
@@ -93,7 +90,7 @@ export function Machines({ d }: { d: MachinesData }) {
           )
         }
         body={
-          d.machines.length === 0 ? (
+          count === 0 ? (
             <Band>
               <p className={NOTE_SHOWN}>
                 {d.listError !== null
@@ -105,7 +102,7 @@ export function Machines({ d }: { d: MachinesData }) {
             <>
               <ul className="m-0 list-none p-0">
                 <MachinesHead />
-                {rows.map(({ m, watch }) =>
+                {rows.map((m) =>
                   m.node === null ? (
                     <PendingRow
                       key={m.pending?.id ?? ''}
@@ -113,15 +110,13 @@ export function Machines({ d }: { d: MachinesData }) {
                       controllerFingerprint={c.reachable ? c.fingerprint : null}
                     />
                   ) : (
-                    <Fragment key={m.node.id}>
-                      <MachineRow
-                        m={m}
-                        lanDomain={d.lanDomain}
-                        open={search.node === m.node.id || count === 1}
-                        askSantree={search.santree === 'on' && search.node === m.node.id}
-                      />
-                      {watch !== null && <WatchRow w={watch} open={search.node === watch.id} />}
-                    </Fragment>
+                    <MachineRow
+                      key={m.node.id}
+                      m={m}
+                      lanDomain={d.lanDomain}
+                      open={search.node === m.node.id || count === 1}
+                      askSantree={search.santree === 'on' && search.node === m.node.id}
+                    />
                   ),
                 )}
               </ul>
@@ -130,6 +125,8 @@ export function Machines({ d }: { d: MachinesData }) {
           )
         }
       />
+
+      <Phones old={old} lanDomain={d.lanDomain} openId={search.node} />
 
       {d.unknownRuns.length > 0 && (
         <Section
@@ -235,13 +232,8 @@ export function Machines({ d }: { d: MachinesData }) {
 
       <Section
         title="How a machine joins"
-        description="One line per system, carrying this box's controller and the key to pin. A phone or tablet scans a code instead."
-        body={
-          <>
-            <Install controller={c} />
-            <AddPhone canPair={d.canPair} />
-          </>
-        }
+        description="One line per system, carrying this box's controller and the key to pin."
+        body={<Install controller={c} />}
       />
     </div>
   )

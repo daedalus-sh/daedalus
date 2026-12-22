@@ -32,17 +32,12 @@ struct SettingsView: View {
                         } footer: {
                             Text("WireGuard, inside this app. It reaches the box and nothing else, and no other app uses it.")
                         }
-                    } else {
-                        Section("Local access") {
-                            FactRow(title: "Reporting address", value: pairing.controller.address)
-                            Text("The app uses HTTPS on your local network. No tunnel is installed.")
-                        }
                     }
                 }
                 Section {
                     Button("Unpair this device", role: .destructive) { confirmingUnpair = true }
                 } footer: {
-                    Text("The app asks the box to revoke access. If the box cannot confirm, check its device list. Pairing again takes a new invitation.")
+                    Text("The app asks the box to revoke access. Pairing again takes a new code.")
                 }
                 Section {
                     FactRow(title: "Version", value: Self.version)

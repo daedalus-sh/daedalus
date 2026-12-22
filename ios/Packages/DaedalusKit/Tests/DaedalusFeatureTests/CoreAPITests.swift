@@ -32,17 +32,6 @@ struct CoreAPITests {
         #expect(try JSONDecoder().decode(JSONValue.self, from: #require(request.httpBody)) == [:])
     }
 
-    @Test func thePairingCallNamesTheKeyAsTheBoxDoes() throws {
-        let body = API.PairBody(code: "c", publicKey: "ab", hostname: "Phone", os: "ios", arch: "arm64",
-                                version: "0.1.0", model: "iPhone17,1")
-        let request = try API.pairRequest(app: app, body: body)
-        #expect(request.url?.path() == "/api/node/pair")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
-        let sent = try JSONDecoder().decode(JSONValue.self, from: #require(request.httpBody))
-        #expect(sent["public_key"] == "ab")
-        #expect(sent["publicKey"] == nil)
-    }
-
     @Test func aByteCountStaysAWholeNumberOnTheWire() throws {
         let json = String(decoding: try JSONEncoder().encode(JSONValue.integer(64_000_000_000)), as: UTF8.self)
         #expect(json == "64000000000")
@@ -56,12 +45,6 @@ struct CoreAPITests {
         #expect(API.error(status: 500, data: body("internal")) == .server("why"))
         #expect(API.error(status: 502, data: Data("<html>".utf8)) == .server("The box answered 502."))
         #expect(API.error(status: 401, data: Data()) == .unauthorized)
-    }
-
-    @Test func aPairingRefusalIsItsSentence() {
-        #expect(throws: BoxError.refused("this code expired; add the device again")) {
-            try API.paired(status: 400, data: Data(#"{"error":"this code expired; add the device again"}"#.utf8))
-        }
     }
 
     @Test func aWrongShapeNamesTheField() {

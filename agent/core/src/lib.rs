@@ -17,6 +17,8 @@
 pub mod identity;
 pub mod invitation;
 pub mod ipc;
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
+pub mod joining;
 pub mod link;
 pub mod net;
 pub mod pairing_code;

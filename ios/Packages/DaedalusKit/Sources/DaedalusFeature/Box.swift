@@ -12,12 +12,10 @@ nonisolated struct Pairing: Codable, Hashable, Sendable {
     var nodeID: String
     var token: String
     var wireguard: WireguardConfig?
-    var controller: API.Paired.Controller
-    // The original profile decodes all three as nil. A missing tunnel
-    // alone can never select direct transport.
+    var controller: API.Controller
+    /// The box's id, for a device that joined with an approval. Nil on one from before that, whose key is
+    /// under another Keychain account.
     var site: String?
-    var exchange: String?
-    var local: Bool?
 
     var appURL: URL? { URL(string: app) }
 }
@@ -34,6 +32,8 @@ final class Box {
     private(set) var pairing: Pairing?
     private(set) var isPairing = false
     private(set) var pairError: String?
+    /// Shown here and on the box while the owner decides.
+    private(set) var pairDigits: String?
     /// The box answered 401: this node was revoked or forgotten in Settings › Machines.
     private(set) var removed = false
     /// The last transport failure, cleared by the next answer.
@@ -43,6 +43,7 @@ final class Box {
 
     @ObservationIgnored private var session: URLSession?
     @ObservationIgnored private var opening: Task<URLSession, Error>?
+    @ObservationIgnored private var joining: Task<Void, Never>?
     /// Out of the foreground: the screens make no calls. True from the start when iOS launched the app
     /// in the background (a refresh, or the watch asking).
     @ObservationIgnored private var suspended = false
@@ -59,115 +60,79 @@ final class Box {
 
     // MARK: Pairing
 
-    /// Bring the link's tunnel up, spend its ticket through it as this device's node key, and keep what
-    /// comes back. A device that paired before reuses its key, so the box knows it as the same machine.
-    @discardableResult
-    func pair(_ link: PairLink) async -> Bool {
-        guard !isPairing, !isPaired else { return false }
-        guard let app = link.appURL else {
-            pairError = "That code does not name a box."
-            return false
-        }
+    /// Join the box a scanned or opened link names: this device makes its own keys, the owner compares the
+    /// digits and approves on the box, and only then does the box make this device's tunnel.
+    func pair(_ link: PairLink) {
+        guard !isPairing, !isPaired else { return }
         isPairing = true
         pairError = nil
-        defer { isPairing = false }
-        do {
-            await close()
-            let identity = try await identity()
-            let facts = DeviceFacts.current()
-            let access = try await NodeCore.start(
-                CoreConfig(wireguard: link.wireguard, proxyPort: app.port ?? 443, node: nil))
-            let session = try Self.session(through: access)
-            defer { session.finishTasksAndInvalidate() }
-            let body = API.PairBody(code: link.code, publicKey: identity.publicKey, hostname: facts.name,
-                                    os: facts.os, arch: facts.arch, version: facts.version, model: facts.model)
-            let (data, response) = try await send(API.pairRequest(app: app, body: body), on: session)
-            let paired = try API.paired(status: response.statusCode, data: data)
-            guard paired.node == identity.nodeID else {
-                throw BoxError.server("The box paired a different device. Add this one again.")
+        joining = Task {
+            do {
+                try await join(link)
+            } catch is CancellationError {
+                // The person stopped it.
+            } catch {
+                pairError = error.localizedDescription
             }
-            let pairing = Pairing(app: link.app, boxName: paired.box.hostname, nodeID: paired.node,
-                                  token: paired.token, wireguard: link.wireguard, controller: paired.controller)
-            guard Keychain.save(pairing, account: Keychain.pairing) else {
-                throw BoxError.server("The pairing could not be saved to the Keychain.")
-            }
-            await close()
-            self.pairing = pairing
-            removed = false
-            unreachable = nil
-            return true
-        } catch {
-            await close()
-            pairError = error.localizedDescription
-            return false
+            pairDigits = nil
+            isPairing = false
         }
     }
 
-    /// User-approved public half for the owner to check before issuing
-    /// an invitation. A legacy profile never has its identity replaced.
-    func joiningKey() async throws -> String {
-        guard !isPaired, !isPairing else { throw BoxError.server("This device is already pairing.") }
-        isPairing = true
-        defer { isPairing = false }
-        let key = try await identity(account: Keychain.device)
-        return key.publicKey
-    }
+    func cancelPairing() { joining?.cancel() }
 
-    func join(_ invitation: DeviceInvitation, linkHost: String) async throws {
-        guard !isPaired, !isPairing, !suspended,
-              let identity = Keychain.read(NodeIdentity.self, account: Keychain.device),
-              let host = invitation.origin.host()
-        else { throw BoxError.server("Show the device key first.") }
-        let local = invitation.localAddress(override: linkHost)
-        guard invitation.remote || local != nil else {
-            throw BoxError.server("Enter a LAN host name or IPv4 address without a port.")
+    private func join(_ link: PairLink) async throws {
+        var step = try await NodeCore.beginJoin(link, name: DeviceFacts.current().name)
+        guard let handle = step.handle, let app = step.app else {
+            throw BoxError.server("That code could not be read.")
         }
-        isPairing = true
-        defer { isPairing = false }
-        let known = try Keychain.trust(site: invitation.site, host: host)
-        let (handle, hello) = try await NodeCore.beginDevice(invitation, identity: identity,
-                                                            site: known?.site, pin: known?.pin)
-        defer { NodeCore.cancelDevice(handle) }
+        defer { NodeCore.cancelJoin(handle) }
         let session = Self.direct()
         defer { session.invalidateAndCancel() }
-        let challenge = try await exchange(invitation.request(.challenge, body: hello), on: session)
-        let proof = try await NodeCore.proveDevice(handle, challenge: challenge)
-        try Task.checkCancellation()
-        let result: NodeCore.DeviceReceipt
-        do {
-            let receipt = try await exchange(invitation.request(.redeem, body: proof), on: session)
-            result = try await NodeCore.finishDevice(handle, receipt: receipt)
-        } catch {
-            throw BoxError.server("No verified receipt. Check the device on the box and revoke any new grant before trying again.")
+        while let send = step.send {
+            let request = try Joining.request(app: app, path: send.path, body: send.body)
+            let reply = try await carry(request, waiting: step.wait == true, on: session)
+            step = try await NodeCore.nextJoin(handle, reply: reply)
+            if let digits = step.digits { pairDigits = digits }
         }
-        guard !isPaired, result.site == invitation.site, invitation.remote == (result.wireguard != nil),
-              invitation.remote == (result.address != nil), let address = result.address ?? local
-        else { throw BoxError.server("The signed receipt did not match this pairing.") }
-        let profile = Pairing(app: invitation.origin.absoluteString, boxName: host, nodeID: identity.nodeID,
-                              token: result.token, wireguard: result.wireguard,
-                              controller: .init(pin: result.pin, address: address),
-                              site: result.site, exchange: result.exchange, local: !invitation.remote)
-        guard Keychain.remember(profile), Keychain.save(profile, account: Keychain.pairing) else {
-            throw BoxError.server("The device joined but could not save its profile. Revoke it on the box.")
+        guard let done = step.done else {
+            throw BoxError.server(step.declined == true
+                ? "The owner declined this device." : "The box did not finish. Show a new code and scan it.")
         }
-        pairError = nil
+        let profile = Pairing(app: app, boxName: link.host, nodeID: done.identity.nodeID, token: done.token,
+                              wireguard: done.wireguard, controller: .init(pin: done.pin, address: done.address),
+                              site: done.site)
+        guard Keychain.save(done.identity, account: Keychain.device), Keychain.save(profile, account: Keychain.pairing)
+        else { throw BoxError.server("This device joined but could not save its keys. Revoke it on the box, then add it again.") }
+        await close()
         pairing = profile
         removed = false
         unreachable = nil
     }
 
-    private func exchange(_ request: URLRequest, on session: URLSession) async throws -> String {
-        let failure = BoxError.server("Pairing did not finish. Check the address and invitation with the owner.")
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, DeviceInvitation.accepts(http, for: request)
-        else { throw failure }
-        var data = Data()
-        for try await byte in bytes {
-            guard byte != 0, data.count < 32 * 1024 else { throw failure }
-            data.append(byte)
+    /// One request of the join and its answer. While the owner decides, a lost connection is tried again
+    /// (the app may have been in the background); a busy box is, always, since it did nothing.
+    private func carry(_ request: URLRequest, waiting: Bool, on session: URLSession) async throws -> String {
+        if waiting { try await Task.sleep(for: .seconds(2)) }
+        let deadline = Date.now.addingTimeInterval(Joining.lifetime)
+        while true {
+            try Task.checkCancellation()
+            do {
+                let (data, response) = try await session.data(for: request)
+                switch Joining.read(response, for: request, data: data) {
+                case .answer(let text): return text
+                case .busy: break
+                case .refused: throw BoxError.refused(Joining.refusal(request))
+                }
+            } catch let error as URLError {
+                if error.code == .cancelled { throw CancellationError() }
+                guard waiting else {
+                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Join the box's network and scan again, with a new code if this one was used.")
+                }
+            }
+            guard Date.now < deadline else { throw BoxError.unreachable("The box stopped answering. Show a new code and scan it.") }
+            try await Task.sleep(for: .seconds(2))
         }
-        guard let text = String(data: data, encoding: .utf8) else { throw failure }
-        return text
     }
 
     private static func direct() -> URLSession {
@@ -177,6 +142,8 @@ final class Box {
         config.urlCredentialStorage = nil
         config.urlCache = nil
         config.timeoutIntervalForResource = 30
+        // The first request makes iOS ask about the local network: wait for that answer, do not fail on it.
+        config.waitsForConnectivity = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
     }
@@ -184,21 +151,16 @@ final class Box {
     func clearPairError() { pairError = nil }
 
     /// Leave the box: tell it over the link (it deletes this node's token and tunnel), then forget it
-    /// here. The node key stays, so pairing again is the same machine.
+    /// here.
     func unpair() async {
-        guard let profile = pairing, !isPairing else { return }
-        guard Keychain.remember(profile) else {
-            unreachable = "Could not retain the box fingerprint. Unlock this device and try again."
-            return
-        }
+        guard pairing != nil, !isPairing else { return }
         isPairing = true
         defer { isPairing = false }
         var confirm = false
         if !removed {
             _ = try? await transport()
-            let heard = await NodeCore.leave()
-            // An acknowledgement only proves delivery, not withdrawal.
-            confirm = !heard || profile.site != nil
+            // Heard means withdrawn: the box ends this device's access before it answers.
+            confirm = !(await NodeCore.leave())
         }
         guard Keychain.delete(account: Keychain.pairing) else {
             unreachable = "Could not forget this pairing in Keychain. Unlock this device and try again."
@@ -206,7 +168,7 @@ final class Box {
             return
         }
         if confirm {
-            pairError = "This device was forgotten here. Confirm revocation on the box before pairing again."
+            pairError = "This device was forgotten here, but the box did not confirm it. Revoke it in Settings › Machines."
         }
         pairing = nil
         removed = false
@@ -220,7 +182,6 @@ final class Box {
     func call<T: Decodable & Sendable>(_ endpoint: API.Endpoint, as type: T.Type = T.self) async throws -> T {
         guard let pairing, let app = pairing.appURL, !removed else { throw BoxError.notPaired }
         if suspended { throw CancellationError() }
-        if pairing.site != nil, DeviceInvitation.origin(pairing.app) == nil { throw BoxError.notPaired }
         let request = try API.request(endpoint, app: app, token: pairing.token)
         do {
             let (data, response) = try await send(request, on: try await transport())
@@ -312,7 +273,7 @@ final class Box {
         let status = await NodeCore.status()
         if let pin = status?.link?.pin, var pairing, Self.bare(pin) != Self.bare(pairing.controller.pin) {
             pairing.controller.pin = pin
-            if Keychain.remember(pairing), Keychain.save(pairing, account: Keychain.pairing) { self.pairing = pairing }
+            if Keychain.save(pairing, account: Keychain.pairing) { self.pairing = pairing }
         }
         return status
     }
@@ -322,15 +283,6 @@ final class Box {
     }
 
     // MARK: Transport
-
-    private func identity(account: String = Keychain.identity) async throws -> NodeIdentity {
-        if let stored = Keychain.read(NodeIdentity.self, account: account) { return stored }
-        let made = try await NodeCore.newIdentity()
-        guard Keychain.save(made, account: account) else {
-            throw BoxError.server("This device's key could not be saved to the Keychain.")
-        }
-        return made
-    }
 
     private func transport() async throws -> URLSession {
         if let session { return session }
@@ -345,28 +297,15 @@ final class Box {
     }
 
     private func open(_ pairing: Pairing, app: URL) async throws -> URLSession {
-        let identity: NodeIdentity
-        if pairing.site != nil {
-            guard let stored = Keychain.read(NodeIdentity.self, account: Keychain.device),
-                  stored.nodeID == pairing.nodeID else { throw BoxError.notPaired }
-            identity = stored
-        } else {
-            identity = try await self.identity()
-        }
+        let account = pairing.site == nil ? Keychain.identity : Keychain.device
+        guard let identity = Keychain.read(NodeIdentity.self, account: account), identity.nodeID == pairing.nodeID
+        else { throw BoxError.notPaired }
         let facts = DeviceFacts.current()
         let node = CoreConfig.Node(
             seed: identity.seed, controller: pairing.controller,
             hello: .init(hostname: facts.name, os: facts.os, arch: facts.arch, agentVersion: facts.version,
                          model: facts.model, osName: facts.os == "ipados" ? "iPadOS" : "iOS",
                          osVersion: facts.osVersion))
-        if pairing.local == true {
-            guard pairing.wireguard == nil, pairing.site != nil, pairing.exchange != nil,
-                  DeviceInvitation.origin(pairing.app) != nil else { throw BoxError.notPaired }
-            // The HTTPS API remains available while the pinned telemetry
-            // link is reconnecting, or even if its thread cannot start.
-            try? await NodeCore.startLocal(node)
-            return Self.direct()
-        }
         guard let tunnel = pairing.wireguard else { throw BoxError.notPaired }
         let access = try await NodeCore.start(
             CoreConfig(wireguard: tunnel, proxyPort: app.port ?? 443, node: node))
@@ -412,12 +351,12 @@ final class Box {
         }
     }
 
-    private static func reason(_ error: URLError) -> String {
+    private static func reason(_ error: URLError, through: String = " through the tunnel") -> String {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
             "This device is offline."
         case .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
-            "The box did not answer through the tunnel."
+            "The box did not answer\(through)."
         case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
              .secureConnectionFailed:
             "The box's certificate was not accepted."
@@ -434,40 +373,6 @@ enum Keychain {
     static let pairing = "box"
     static let identity = "node"
     static let device = "invited-device"
-
-    struct Trust: Codable {
-        var site: String?
-        var host: String
-        var pin: String
-    }
-
-    /// Retain the pin on explicit unpair. A changed address cannot change
-    /// the site pin and an invitation cannot replace a known site's identity.
-    static func trust(site: String, host: String) throws -> Trust? {
-        let records = try trusted()
-        let knownSite = records.first(where: { $0.site == site })
-        let knownHost = records.first(where: { $0.host.lowercased() == host.lowercased() })
-        if let knownSite, let knownHost, knownHost.pin != knownSite.pin {
-            throw BoxError.server("The site and the address have different saved box fingerprints.")
-        }
-        return knownSite ?? knownHost
-    }
-
-    private static func trusted() throws -> [Trust] {
-        let account = "controller-pins"
-        if SecItemCopyMatching(query(account) as CFDictionary, nil) == errSecItemNotFound { return [] }
-        guard let items = read([Trust].self, account: account)
-        else { throw BoxError.server("Could not read the saved box fingerprint.") }
-        return items
-    }
-
-    static func remember(_ profile: Pairing) -> Bool {
-        guard var records = try? trusted(), let host = profile.appURL?.host() else { return false }
-        records.removeAll { ($0.site != nil && $0.site == profile.site) ||
-            ($0.site == nil && $0.host.lowercased() == host.lowercased()) }
-        records.append(Trust(site: profile.site, host: host, pin: profile.controller.pin))
-        return save(records, account: "controller-pins")
-    }
 
     private static let service = "com.santiagotoscanini.daedalus"
 

@@ -1,16 +1,19 @@
-//! One in-memory device invitation. Swift owns the HTTPS transport, never
-//! the ephemeral WireGuard secret. Nothing here starts or replaces a node.
+//! Joining a box, as one conversation the app only carries (the messages:
+//! daedalus_core::joining, then daedalus_core::invitation). Swift posts the
+//! body it is given to the path it is given and hands the answer back; it
+//! never sees the ticket's secret, the tunnel's key or the invitation apart.
+//! Nothing here starts or replaces a running node.
 use super::*;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use daedalus_core::identity::parse_fingerprint;
 use daedalus_core::invitation::{Attempt, Challenge, Invitation, Pending, Purpose, Receipt};
+use daedalus_core::joining::{self, device_name, Answer, Asking, Claiming, PickUp, Ticket};
 use daedalus_core::tunnel::enrollment::{LocalKey, PeerConfig};
 use rand_core::{OsRng, RngCore};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::net::SocketAddrV4;
 use std::time::{SystemTime, UNIX_EPOCH};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 const REFUSED: &str = "device pairing refused";
 const MAX_INPUT: usize = 32 * 1024;
@@ -19,17 +22,12 @@ static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Begin {
-    seed: String,
-    invitation: String,
-    site: Option<String>,
-    pin: Option<String>,
-    remote: bool,
+    link: String,
+    name: String,
 }
-
 impl Drop for Begin {
     fn drop(&mut self) {
-        self.seed.zeroize();
-        self.invitation.zeroize();
+        self.link.zeroize();
     }
 }
 
@@ -43,15 +41,20 @@ struct Remote {
 
 struct Session {
     handle: String,
-    site: String,
-    key: Option<LocalKey>,
-    token: Zeroizing<String>,
+    /// The box's key, from the code: every later message is held to it.
+    pin: [u8; 32],
+    /// Made for this join alone.
+    id: Identity,
+    key: LocalKey,
     step: Step,
 }
 
 enum Step {
-    Offered(Identity, Box<Attempt>),
-    Proved(Pending, [u8; 32]),
+    Asked(Asking, String),
+    Claimed(Claiming),
+    Waiting(PickUp),
+    Offered(Box<Attempt>, String, Zeroizing<String>),
+    Proved(Box<Pending>, [u8; 32], String, Zeroizing<String>),
 }
 
 fn now() -> Option<i64> {
@@ -63,52 +66,28 @@ fn now() -> Option<i64> {
         .ok()
 }
 
+/// The body is a string: the app sends its bytes and reads nothing in it.
+fn send<T: Serialize>(path: &str, body: &T) -> Option<Value> {
+    Some(json!({"path": path, "body": serde_json::to_string(body).ok()?}))
+}
+
 fn begin(input: &str) -> Option<Value> {
     let data: Begin = serde_json::from_str(input).ok()?;
-    let id = identity_of(&data.seed).ok()?;
-    let invite: Invitation = serde_json::from_str(&data.invitation).ok()?;
-    let site = data
-        .site
-        .as_deref()
-        .unwrap_or_else(|| invite.site())
-        .to_owned();
-    let pin = data
-        .pin
-        .as_deref()
-        .map(parse_fingerprint)
-        .transpose()
-        .ok()?;
-    let key = data.remote.then(LocalKey::generate);
-    let mut attempt = invite
-        .begin(
-            &id,
-            Purpose::Device,
-            &site,
-            pin.as_ref(),
-            key.as_ref().map(LocalKey::public_key),
-            now()?,
-        )
-        .ok()?;
-    let mut random = Zeroizing::new([0u8; 32]);
-    OsRng.fill_bytes(&mut *random);
-    let mut token = Zeroizing::new(String::with_capacity(51));
-    token.push_str("ddevice_");
-    URL_SAFE_NO_PAD.encode_string(random.as_slice(), &mut token);
-    attempt
-        .bind_device_token(Sha256::digest(token.as_bytes()).into())
-        .ok()?;
+    let ticket = Ticket::parse(&data.link).ok()?;
+    let name = device_name(&data.name).unwrap_or_else(|| "Phone".into());
+    let (app, pin) = (ticket.app.clone(), ticket.pin);
+    let (ask, asking) = ticket.ask();
     let mut nonce = [0; 16];
     OsRng.fill_bytes(&mut nonce);
     let handle = hex::encode(nonce);
-    let reply = json!({"handle":handle, "hello":attempt.hello()});
-    // A new valid attempt cancels its predecessor. Invalid input cannot
-    // cancel an existing exchange.
+    let reply = json!({"handle": handle, "app": app, "send": send(joining::ASK, &ask)?});
+    // A new valid code cancels its predecessor. A bad one cannot.
     *SESSION.lock_ok() = Some(Session {
         handle,
-        site,
-        key,
-        token,
-        step: Step::Offered(id, Box::new(attempt)),
+        pin,
+        id: Identity::generate(),
+        key: LocalKey::generate(),
+        step: Step::Asked(asking, name),
     });
     Some(reply)
 }
@@ -120,42 +99,102 @@ fn take(slot: &mut Option<Session>, handle: &str) -> Option<Session> {
     slot.take()
 }
 
-fn prove(handle: &str, input: &str) -> Option<Value> {
+/// The box's answer to what was last sent. Anything but the expected message,
+/// signed by the box the code named, ends the join.
+fn next(handle: &str, input: &str) -> Option<Value> {
     let mut slot = SESSION.lock_ok();
-    let mut session = take(&mut slot, handle)?;
-    let Step::Offered(id, attempt) = session.step else {
-        return None;
+    let Session {
+        handle,
+        pin,
+        id,
+        key,
+        step,
+    } = take(&mut slot, handle)?;
+    let (step, reply) = match step {
+        Step::Asked(asking, name) => {
+            let shown = serde_json::from_str(input).ok()?;
+            let (claim, claiming) = asking.claim(&id, &shown, key.public_key(), name).ok()?;
+            let reply = json!({"send": send(joining::CLAIM, &claim)?});
+            (Step::Claimed(claiming), reply)
+        }
+        Step::Claimed(claiming) => {
+            let waiting = claiming
+                .wait(&id, &serde_json::from_str(input).ok()?)
+                .ok()?;
+            let reply = json!({
+                "send": send(joining::PICK_UP, &waiting.pick_up)?,
+                "digits": waiting.digits,
+                "wait": true,
+            });
+            (Step::Waiting(waiting.pick_up), reply)
+        }
+        Step::Waiting(pick_up) => match serde_json::from_str(input).ok()? {
+            Answer::Waiting => {
+                let reply = json!({"send": send(joining::PICK_UP, &pick_up)?, "wait": true});
+                (Step::Waiting(pick_up), reply)
+            }
+            Answer::Declined => return Some(json!({"declined": true})),
+            Answer::Approved { invitation } => offer(&id, &key, &pin, &invitation)?,
+        },
+        Step::Offered(attempt, site, token) => {
+            let challenge: Challenge = serde_json::from_str(input).ok()?;
+            let exchange = challenge.exchange().ok()?;
+            let (proof, pending) = attempt.prove(&id, challenge, now()?).ok()?;
+            let reply = json!({"send": send(joining::REDEEM, &proof)?});
+            (
+                Step::Proved(Box::new(pending), exchange, site, token),
+                reply,
+            )
+        }
+        Step::Proved(pending, exchange, site, token) => {
+            let signed: Receipt<Remote> = serde_json::from_str(input).ok()?;
+            let (pin, remote) = pending.accept(signed, now()?).ok()?;
+            let wireguard = key.finish(remote.peer).ok()?;
+            let target = wireguard.checked().ok()?.target;
+            if remote.address.port() == 0 || *remote.address.ip() != target {
+                return None;
+            }
+            return Some(json!({"done": {
+                "site": site,
+                "pin": pin,
+                "exchange": hex::encode(exchange),
+                "token": token.as_str(),
+                "address": remote.address,
+                "wireguard": wireguard,
+                "identity": identity(&id),
+            }}));
+        }
     };
-    let challenge: Challenge = serde_json::from_str(input).ok()?;
-    let exchange = challenge.exchange().ok()?;
-    let (proof, pending) = attempt.prove(&id, challenge, now()?).ok()?;
-    session.step = Step::Proved(pending, exchange);
-    *slot = Some(session);
-    Some(json!({"proof":proof}))
+    *slot = Some(Session {
+        handle,
+        pin,
+        id,
+        key,
+        step,
+    });
+    Some(reply)
 }
 
-fn finish(handle: &str, input: &str) -> Option<Value> {
-    let session = take(&mut SESSION.lock_ok(), handle)?;
-    let Step::Proved(pending, exchange) = session.step else {
-        return None;
-    };
-    let (pin, address, wireguard) = if let Some(key) = session.key {
-        let signed: Receipt<Remote> = serde_json::from_str(input).ok()?;
-        let (pin, remote) = pending.accept(signed, now()?).ok()?;
-        let config = key.finish(remote.peer).ok()?;
-        if remote.address.port() == 0 || *remote.address.ip() != config.checked().ok()?.target {
-            return None;
-        }
-        (pin, Some(remote.address), Some(config))
-    } else {
-        let signed: Receipt<()> = serde_json::from_str(input).ok()?;
-        let (pin, ()) = pending.accept(signed, now()?).ok()?;
-        (pin, None, None)
-    };
-    Some(
-        json!({"site": session.site, "pin":pin, "exchange":hex::encode(exchange),
-                "address":address, "wireguard":wireguard, "token":session.token.as_str()}),
-    )
+/// The owner said yes: the invitation must be for this key, by the box the
+/// code named, and bring a tunnel. This device makes its own API token and
+/// sends only its hash.
+fn offer(id: &Identity, key: &LocalKey, pin: &[u8; 32], invitation: &str) -> Option<(Step, Value)> {
+    let invite: Invitation = serde_json::from_str(invitation).ok()?;
+    let site = invite.site().to_owned();
+    let peer = Some(key.public_key());
+    let mut attempt = invite
+        .begin(id, Purpose::Device, &site, Some(pin), peer, now()?)
+        .ok()?;
+    let mut random = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(&mut *random);
+    let mut token = Zeroizing::new(String::with_capacity(51));
+    token.push_str("ddevice_");
+    URL_SAFE_NO_PAD.encode_string(random.as_slice(), &mut token);
+    attempt
+        .bind_device_token(Sha256::digest(token.as_bytes()).into())
+        .ok()?;
+    let reply = json!({"send": send(joining::CHALLENGE, &attempt.hello())?});
+    Some((Step::Offered(Box::new(attempt), site, token), reply))
 }
 
 // SAFETY: all callers require a valid C string or null for this call.
@@ -167,19 +206,10 @@ unsafe fn input<'a>(p: *const c_char) -> Option<&'a str> {
 }
 
 fn pairing(f: impl FnOnce() -> Option<Value>) -> *mut c_char {
-    guarded(|| {
-        f().map_or_else(
-            || error(REFUSED),
-            |v| {
-                let mut answer = serde_json::Map::new();
-                answer.insert("ok".into(), v);
-                Value::Object(answer)
-            },
-        )
-    })
+    guarded(|| f().map_or_else(|| error(REFUSED), |v| ok(&v)))
 }
 
-/// Start device pairing using the phone's own identity.
+/// Start joining the box a scanned code or link names.
 ///
 /// # Safety
 /// The argument is null or a valid C string for the call.
@@ -189,33 +219,20 @@ pub unsafe extern "C" fn daedalus_pair_begin(data: *const c_char) -> *mut c_char
     pairing(|| begin(unsafe { input(data) }?))
 }
 
-/// Verify the challenge and release a single proof.
+/// Hand over the box's answer and learn what to do next.
 ///
 /// # Safety
 /// Both arguments are null or valid C strings for the call.
 #[no_mangle]
-pub unsafe extern "C" fn daedalus_pair_prove(
+pub unsafe extern "C" fn daedalus_pair_next(
     handle: *const c_char,
-    challenge: *const c_char,
+    reply: *const c_char,
 ) -> *mut c_char {
     // SAFETY: the caller supplies valid strings or null.
-    pairing(|| unsafe { prove(input(handle)?, input(challenge)?) })
+    pairing(|| unsafe { next(input(handle)?, input(reply)?) })
 }
 
-/// Accept the signed receipt before returning the local profile.
-///
-/// # Safety
-/// Both arguments are null or valid C strings for the call.
-#[no_mangle]
-pub unsafe extern "C" fn daedalus_pair_finish(
-    handle: *const c_char,
-    receipt: *const c_char,
-) -> *mut c_char {
-    // SAFETY: the caller supplies valid strings or null.
-    pairing(|| unsafe { finish(input(handle)?, input(receipt)?) })
-}
-
-/// Drop one abandoned exchange without affecting an installed profile.
+/// Drop one abandoned join without affecting an installed profile.
 ///
 /// # Safety
 /// The argument is null or a valid C string for the call.

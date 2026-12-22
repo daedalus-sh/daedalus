@@ -209,10 +209,6 @@ in
     # `traefik` first and eth0: the tunnel's egress (the header).
     fleet.networkRuns.wg-easy.attachments = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
     fleet.internalBridges = lib.optional controlPlane "wg-easy-api";
-    # Whether a phone's tunnel can be made here, for the controller's answer.
-    systemd.services.daedalus-controller.environment = lib.mkIf controlPlane {
-      DAEDALUS_CONTROLLER_CAN_PAIR = if config.fleet.podman.hostAlias != "" then "1" else "0";
-    };
 
     fleet.webApps.wg-easy = {
       serviceName = "wg-easy";

@@ -944,16 +944,11 @@ async fn our_session_decides_everything() {
         assert_eq!(answer["error"]["code"], "unauthorized", "{answer}");
     }
     for path in ["/api/node/pair", "/api/agent/enroll"] {
-        let big = "x".repeat(4097);
-        for (b, status, why) in [
-            (r#"{"code":"x"}"#, 503, "Enrollment is paused"),
-            ("{", 400, "the body is not JSON"),
-            (big.as_str(), 413, "the body is too large"),
-        ] {
-            let res = plain("POST", path, b, None).await;
-            assert_eq!(res.status(), status, "{path}");
-            assert_eq!(body(res).await, json!({ "error": why }));
-        }
+        assert_eq!(
+            plain("POST", path, "{}", None).await.status(),
+            404,
+            "{path}"
+        );
     }
     for path in [
         "/api/controller/preferences",

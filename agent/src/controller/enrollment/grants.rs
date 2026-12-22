@@ -3,7 +3,7 @@
 //! enrollment, never cached permission. Every use needs the current authority.
 use super::*;
 use crate::node::enroll::Remote;
-use daedalus_controller_core::operations::{Access, Catalog, Endpoint};
+use daedalus_controller_core::operations::{Access, Catalog, Endpoint, Mode};
 use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::enrollment::grants::{Authority, Claim, Grant};
 
@@ -35,15 +35,30 @@ pub enum MachineMessage {
     DeclineAssignment,
 }
 
-fn phone_access(catalog: &Catalog, endpoint: &Endpoint, op: &str) -> Result<Access> {
+fn phone_access(catalog: &Catalog, endpoint: &Endpoint, op: &str) -> Result<(Access, Mode)> {
     ensure!(
-        matches!(endpoint, Endpoint::Phone { .. }) && catalog.lookup(endpoint, op).is_some(),
-        "unknown device operation"
+        matches!(endpoint, Endpoint::Phone { .. }),
+        "not a phone route"
     );
-    catalog
+    let mode = catalog
+        .lookup(endpoint, op)
+        .ok_or_else(|| anyhow::anyhow!("unknown device operation"))?
+        .mode;
+    let access = catalog
         .access(op)
         .filter(|a| *a != Access::SignIn)
-        .ok_or_else(|| anyhow::anyhow!("invalid device access"))
+        .ok_or_else(|| anyhow::anyhow!("invalid device access"))?;
+    Ok((access, mode))
+}
+
+/// A level is read against the catalog compiled into this controller, at
+/// every use: a read added later is inside "look", a write never is.
+fn within(level: Option<Level>, mode: Mode) -> bool {
+    match level {
+        Some(Level::Act) => true,
+        Some(Level::Look) => mode == Mode::Read,
+        None => false,
+    }
 }
 
 impl<'a> Controller<'a> {
@@ -124,7 +139,6 @@ impl<'a> Controller<'a> {
             &self.authority(),
             &verified_key,
             purpose_name(purpose),
-            None,
             now,
         )?;
         Ok(Link {
@@ -134,12 +148,11 @@ impl<'a> Controller<'a> {
         })
     }
 
-    fn current(&mut self, link: &Link, operation: Option<&str>, now: i64) -> Result<Grant> {
+    fn current(&mut self, link: &Link, now: i64) -> Result<Grant> {
         let g = self.store.current_enrollment(
             &self.authority(),
             &link.key,
             purpose_name(link.purpose),
-            operation,
             now,
         )?;
         ensure!(g.exchange == link.exchange, "obsolete enrollment");
@@ -157,26 +170,23 @@ impl<'a> Controller<'a> {
             link.purpose == Purpose::Machine && subject == &link.key,
             "wrong machine"
         );
-        self.current(link, None, now)?;
+        self.current(link, now)?;
         Ok(())
     }
 
-    /// Pairing alone gives the device no operations. An owner must also
-    /// approve a specific phone operation. The person still needs the role.
-    pub fn allow_phone(
+    /// An owner's new choice for one phone, in force at its next request.
+    pub fn set_level(
         &mut self,
         session: &[u8; 32],
         exchange: &[u8; 32],
-        catalog: &Catalog,
-        endpoint: &Endpoint,
-        op: &str,
+        level: Level,
         now: i64,
     ) -> Result<()> {
-        phone_access(catalog, endpoint, op)?;
         self.store
-            .manage_enrollment(&self.authority(), session, exchange, Some(op), now, TIMING)
+            .set_device_level(&self.authority(), session, exchange, level, now, TIMING)
     }
 
+    /// The key and the grant behind a device's token, allowed `op` now.
     pub fn device_operation(
         &mut self,
         digest: &[u8; 32],
@@ -184,17 +194,15 @@ impl<'a> Controller<'a> {
         endpoint: &Endpoint,
         op: &str,
         now: i64,
-    ) -> Result<([u8; 32], i64)> {
+    ) -> Result<([u8; 32], [u8; 32])> {
         let (key, exchange) = self.store.device_subject(self.fence, digest)?;
         let link = Link {
             key,
             exchange,
             purpose: Purpose::Device,
         };
-        Ok((
-            key,
-            self.phone_operation(&link, catalog, endpoint, op, now)?,
-        ))
+        self.phone_operation(&link, catalog, endpoint, op, now)?;
+        Ok((key, exchange))
     }
 
     /// Return only the subject id, never a browser session. Own-profile
@@ -208,8 +216,9 @@ impl<'a> Controller<'a> {
         now: i64,
     ) -> Result<i64> {
         ensure!(link.purpose == Purpose::Device, "not a paired device");
-        let access = phone_access(catalog, endpoint, op)?;
-        let g = self.current(link, Some(op), now)?;
+        let (access, mode) = phone_access(catalog, endpoint, op)?;
+        let g = self.current(link, now)?;
+        ensure!(within(g.level, mode), "level refused");
         ensure!(
             matches!(
                 (access, g.role),
@@ -227,7 +236,7 @@ impl<'a> Controller<'a> {
         now: i64,
     ) -> Result<()> {
         self.store
-            .manage_enrollment(&self.authority(), session, exchange, None, now, TIMING)
+            .revoke_enrollment(&self.authority(), session, exchange, now, TIMING)
     }
 
     /// A tunnel for a machine already approved, asked for over its own link:

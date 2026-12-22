@@ -431,7 +431,6 @@ pub(in crate::service::web) async fn box_board(
         site: None,
         export: None,
         dhcp: None,
-        can_pair: false,
         feeds: Some(feeds.to_owned()),
         boards: std::env::var_os("DAEDALUS_CONTROLLER_BOARDS").map(PathBuf::from),
     };
@@ -820,7 +819,6 @@ mod tests {
             site: None,
             export: None,
             dhcp: None,
-            can_pair: false,
             feeds: None,
             boards: Some(dir.clone()),
         };

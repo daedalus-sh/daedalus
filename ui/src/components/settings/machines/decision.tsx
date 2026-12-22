@@ -41,9 +41,11 @@ export function Decision({ m }: { m: Machine }) {
         Approved {node.approvedAt !== null && <Ago at={node.approvedAt} />}
         {node.approvedBy !== null && ` by ${node.approvedBy}`};{' '}
         {node.light ? <LightLink n={node} /> : linkWords(node)}.
+        {node.light &&
+          ' It joined before phones had a level: it can look and act. To limit it, revoke it and add it again.'}
       </>
     ) : node?.light === true ? (
-      'Revoked; its tunnel and token are gone. Pair it again with “Add a phone or tablet”, or forget it.'
+      'Revoked; its tunnel and token are gone. Add it again with a new code, or forget it.'
     ) : (
       'Revoked; the controller turns its key away. Forget it, and it can ask to join again.'
     )

@@ -1,102 +1,315 @@
-import { useRouter } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
-import { addPhoneFn } from '../../../server/nodes'
+import { type Person, post, session } from '../../../lib/browser-sign-in'
+import { isRecord } from '../../../lib/is-record'
+import { type Joining, LEVEL_OPTIONS, type Level, qrPath } from '../../../lib/phones'
+import { FIELD } from '../../access/frame'
 import { Until } from '../../ago'
 import { Button } from '../../ui/button'
+import { Input } from '../../ui/input'
+import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
-import { ASIDE, Band, ERROR_NOTE, NOTE_SHOWN } from '../shared'
+import { ASIDE, Band, CONTROL_H, ERROR_NOTE, FIELD_LABEL, NOTE_SHOWN } from '../shared'
 
-// How a phone or tablet joins: no line to run, a code to scan. The box makes
-// it a tunnel and a ticket that works once (host/pair.ts) and answers with
-// the two as a QR code; the app on the device scans it, and the device is in
-// the table above, approved, without a decision here.
+// How a phone or tablet joins: a code to scan, six digits to compare, and
+// the owner's password. The controller holds every rule (agent/src/service/
+// web/access/phones.rs); this draws where the request stands.
 //
-// The code is a secret, shown once. It lives in this component's state and
-// nowhere else — not the URL, not a cache, not storage — and it is dropped on
-// Done and when its five minutes are up, whichever comes first. The table is
-// read again at both, which is when the new device shows.
+// The code is a secret. It lives in this component's state alone: a page
+// loaded again cannot show it, and asks for a new one.
 
-type Offer = { svg: string; expiresAt: string }
+type Offer = { id: string; link: string }
 
-/** The ticket's life when its own stamp does not parse. */
-const LIFE_MS = 5 * 60_000
+const BODY = 'flex min-w-0 flex-1 basis-56 flex-col items-start gap-2'
 
-// A fixed square, so the row is the same height whatever the code holds. The
-// SVG draws its own white ground and quiet zone, which is what keeps it
-// scannable on either theme; the box only rounds it.
-const QR = 'size-52 flex-none overflow-hidden rounded-xl [&>svg]:block [&>svg]:size-full'
-
-export function AddPhone({ canPair }: { canPair: boolean }) {
-  const router = useRouter()
-  const { run, busy, error } = useAction()
+export function AddPhone({
+  canAdd,
+  joining,
+  people,
+  onChanged,
+}: {
+  canAdd: boolean
+  joining: Joining | null
+  people: Person[]
+  onChanged: () => void
+}) {
   const [offer, setOffer] = useState<Offer | null>(null)
-  const [ranOut, setRanOut] = useState(false)
+  const [seen, setSeen] = useState<string | null>(null)
 
-  // The code dies with its ticket.
+  // Used, answered or run out: the code is worth nothing now.
+  const open = joining?.state === 'open' && offer?.id === joining.id
+  const mine = offer?.id
   useEffect(() => {
-    if (offer === null) return
-    const left = Date.parse(offer.expiresAt) - Date.now()
-    const timer = setTimeout(
-      () => {
-        setOffer(null)
-        setRanOut(true)
-        void router.invalidate()
-      },
-      Number.isFinite(left) ? Math.max(0, left) : LIFE_MS,
+    if (joining !== null && joining.id === mine && joining.state !== 'open') setOffer(null)
+  }, [joining, mine])
+
+  if (joining !== null && open && offer !== null) {
+    return <Code joining={joining} link={offer.link} onChanged={onChanged} />
+  }
+  if (joining?.state === 'waiting' && joining.phone !== null) {
+    return (
+      <Approve key={joining.id} joining={joining} phone={joining.phone} onChanged={onChanged} />
     )
-    return () => clearTimeout(timer)
-  }, [offer, router])
-
-  const add = () => {
-    setRanOut(false)
-    run(() => addPhoneFn(), {
-      // Nothing in the table changed yet: the device is not there until it scans.
-      invalidate: false,
-      onDone: (r) => setOffer({ svg: r.value.svg, expiresAt: r.value.expiresAt }),
-    })
   }
-  const done = () => {
-    setOffer(null)
-    void router.invalidate()
-  }
-
-  if (offer !== null) {
+  if (joining?.state === 'approved') {
     return (
       <Band>
-        <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-          <div
-            role="img"
-            aria-label="Pairing code"
-            className={QR}
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: the QR code this box's own server drew (lib/pair-link.ts), not user input
-            dangerouslySetInnerHTML={{ __html: offer.svg }}
-          />
-          <div className="flex min-w-0 flex-1 basis-56 flex-col items-start gap-2">
-            <p className={NOTE_SHOWN}>
-              Open Daedalus on the iPhone or iPad and scan this. It works once, for 5 minutes.
-            </p>
-            <p className={`${ASIDE} m-0 tabular-nums`}>
-              expires in <Until at={offer.expiresAt} />
-            </p>
-            <Button size="sm" onClick={done}>
-              Done
-            </Button>
-          </div>
-        </div>
+        <p className={NOTE_SHOWN}>
+          Approved. {joining.phone?.name ?? 'The phone'} is finishing by itself: keep its app open.
+        </p>
       </Band>
     )
   }
   return (
+    <>
+      {joining !== null && joining.state !== 'open' && seen !== joining.id && (
+        <Band>
+          <p className={NOTE_SHOWN}>
+            {joining.state === 'joined'
+              ? `${joining.phone?.name ?? 'The phone'} has joined.`
+              : 'Declined. That phone did not join.'}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => setSeen(joining.id)}>
+            Done
+          </Button>
+        </Band>
+      )}
+      <Ask
+        canAdd={canAdd}
+        people={people}
+        onOffer={(o) => {
+          setOffer(o)
+          onChanged()
+        }}
+      />
+    </>
+  )
+}
+
+/** For whom, and what it may do. */
+function Ask({
+  canAdd,
+  people,
+  onOffer,
+}: {
+  canAdd: boolean
+  people: Person[]
+  onOffer: (o: Offer) => void
+}) {
+  const ids = { who: useId(), level: useId() }
+  const [me, setMe] = useState('')
+  const [who, setWho] = useState<string | null>(null)
+  const [level, setLevel] = useState<Level>('look')
+  const { run, busy, error } = useAction()
+
+  useEffect(() => {
+    session()
+      .then((s) => setMe(s.state === 'signed-in' ? s.username : ''))
+      .catch(() => setMe(''))
+  }, [])
+
+  const username = who ?? me
+  const role = people.find((p) => p.username === username)?.role
+  const add = () =>
+    run(() => post('phones/add', { username, level }), {
+      invalidate: false,
+      onDone: (v) => {
+        if (isRecord(v) && typeof v.id === 'string' && typeof v.link === 'string') {
+          onOffer({ id: v.id, link: v.link })
+        }
+      },
+    })
+
+  return (
     <Band>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="sm" variant="outline" disabled={busy || !canPair} onClick={add}>
-          Add a phone or tablet
+      <div className="flex flex-wrap items-end gap-3">
+        {people.length > 1 && (
+          <div className={FIELD}>
+            <label className={FIELD_LABEL} htmlFor={ids.who}>
+              Whose phone
+            </label>
+            <Picker
+              id={ids.who}
+              value={username}
+              options={people
+                .filter((p) => !p.disabled)
+                .map((p) => ({ value: p.username, label: p.username }))}
+              onChange={setWho}
+              className={`${CONTROL_H} w-40`}
+            />
+          </div>
+        )}
+        <div className={FIELD}>
+          <label className={FIELD_LABEL} htmlFor={ids.level}>
+            What it can do
+          </label>
+          <Picker
+            id={ids.level}
+            value={level}
+            options={LEVEL_OPTIONS}
+            onChange={(v) => setLevel(v as Level)}
+            className={`${CONTROL_H} w-44`}
+          />
+        </div>
+        <Button size="sm" disabled={busy || !canAdd || username === ''} onClick={add}>
+          Add a phone
         </Button>
-        {!canPair && <span className={ASIDE}>This box cannot make tunnels yet.</span>}
       </div>
-      {ranOut && <p className={NOTE_SHOWN}>The code ran out. Add again for a new one.</p>}
+      {!canAdd && <p className={NOTE_SHOWN}>This box cannot make tunnels yet.</p>}
+      {role !== undefined && role !== 'owner' && (
+        <p className={NOTE_SHOWN}>
+          The phone app works for owners only today. {username} is a {role}, so this phone would
+          join and show nothing.
+        </p>
+      )}
       {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+    </Band>
+  )
+}
+
+function Code({
+  joining,
+  link,
+  onChanged,
+}: {
+  joining: Joining
+  link: string
+  onChanged: () => void
+}) {
+  const { run, busy, error, notice } = useAction()
+  const { size, d } = qrPath(link)
+  return (
+    <Band>
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+        <svg
+          role="img"
+          aria-label="The code to scan"
+          viewBox={`0 0 ${String(size)} ${String(size)}`}
+          shapeRendering="crispEdges"
+          className="size-64 flex-none rounded-xl"
+        >
+          <rect width={size} height={size} fill="#fff" />
+          <path d={d} fill="#000" />
+        </svg>
+        <div className={BODY}>
+          <p className={NOTE_SHOWN}>
+            Open Daedalus on the phone and scan this. It works once. Nothing joins until you approve
+            it here.
+          </p>
+          <p className={`${ASIDE} m-0 tabular-nums`}>
+            expires in <Until at={joining.expiresAt * 1000} />
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                run(() => navigator.clipboard.writeText(link), {
+                  invalidate: false,
+                  notice: 'Copied. Send it only to the phone it is for.',
+                })
+              }
+            >
+              Copy as a link
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                run(() => post('phones/decline', { id: joining.id }), {
+                  invalidate: false,
+                  onDone: onChanged,
+                })
+              }
+            >
+              Cancel
+            </Button>
+          </div>
+          {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
+          {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+        </div>
+      </div>
+    </Band>
+  )
+}
+
+function Approve({
+  joining,
+  phone,
+  onChanged,
+}: {
+  joining: Joining
+  phone: { key: string; name: string; digits: string }
+  onChanged: () => void
+}) {
+  const id = useId()
+  const [password, setPassword] = useState('')
+  const { run, busy, error } = useAction()
+  const act = joining.level === 'act'
+  return (
+    <Band>
+      <form
+        className={BODY}
+        onSubmit={(e) => {
+          e.preventDefault()
+          run(() => post('phones/approve', { id: joining.id, key: phone.key, password }), {
+            invalidate: false,
+            onDone: onChanged,
+          })
+          setPassword('')
+        }}
+      >
+        <p className={NOTE_SHOWN}>
+          <strong className="text-foreground">{phone.name}</strong> wants to join
+          {joining.username !== null && ` as ${joining.username}’s phone`}. It will be able to{' '}
+          {act ? 'look and act' : 'look'}.
+        </p>
+        <p className="m-0 font-mono text-[1.75rem] text-foreground tabular-nums leading-tight tracking-[0.12em]">
+          {phone.digits}
+        </p>
+        <p className={NOTE_SHOWN}>
+          Approve only if the phone in your hand shows these digits. If it shows others, or an
+          error, someone else used the code: decline.
+        </p>
+        <div className={FIELD}>
+          <label className={FIELD_LABEL} htmlFor={id}>
+            Your password
+          </label>
+          <Input
+            id={id}
+            type="password"
+            value={password}
+            autoComplete="current-password"
+            className={`${CONTROL_H} w-64`}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" disabled={busy || password === ''}>
+            The digits match, approve
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              run(() => post('phones/decline', { id: joining.id }), {
+                invalidate: false,
+                onDone: onChanged,
+              })
+            }
+          >
+            Decline
+          </Button>
+          <span className={`${ASIDE} tabular-nums`}>
+            expires in <Until at={joining.expiresAt * 1000} />
+          </span>
+        </div>
+        {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+      </form>
     </Band>
   )
 }
