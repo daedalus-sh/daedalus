@@ -168,27 +168,44 @@ impl<'a> Controller<'a> {
         action: &Action,
         now: i64,
     ) -> Result<([u8; 32], [u8; 32])> {
+        let (key, exchange, caller) = self.device_caller(digest, now)?;
+        ensure!(admits(action, caller), "refused");
+        Ok((key, exchange))
+    }
+
+    /// Who holds a device's token now: its key, its grant, and what `admits`
+    /// is asked with.
+    pub(crate) fn device_caller(
+        &mut self,
+        digest: &[u8; 32],
+        now: i64,
+    ) -> Result<([u8; 32], [u8; 32], Caller)> {
         let (key, exchange) = self.store.device_subject(self.epoch, digest)?;
         let link = Link {
             key,
             exchange,
             purpose: Purpose::Device,
         };
-        self.phone_operation(&link, action, now)?;
-        Ok((key, exchange))
+        let (_, caller) = self.device(&link, now)?;
+        Ok((key, exchange, caller))
+    }
+
+    fn device(&mut self, link: &Link, now: i64) -> Result<(i64, Caller)> {
+        ensure!(link.purpose == Purpose::Device, "not a paired device");
+        let g = self.current(link, now)?;
+        let caller = Caller::Device {
+            role: g.role,
+            level: g.level,
+        };
+        Ok((g.person, caller))
     }
 
     /// Return only the subject id, never a browser session. Own-profile
     /// handlers must derive their target from this result.
     pub fn phone_operation(&mut self, link: &Link, action: &Action, now: i64) -> Result<i64> {
-        ensure!(link.purpose == Purpose::Device, "not a paired device");
-        let g = self.current(link, now)?;
-        let device = Caller::Device {
-            role: g.role,
-            level: g.level,
-        };
-        ensure!(admits(action, device), "refused");
-        Ok(g.person)
+        let (person, caller) = self.device(link, now)?;
+        ensure!(admits(action, caller), "refused");
+        Ok(person)
     }
 
     pub fn revoke_enrollment(

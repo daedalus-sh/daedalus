@@ -160,6 +160,16 @@ impl Fixture {
     }
     /// From the invitation to the receipt; the phone's bearer digest.
     async fn redeem(&self, phone: &Phone, invitation: Invitation) -> Result<[u8; 32], u16> {
+        let digest = phone.id.public_key().to_bytes();
+        self.redeem_as(phone, invitation, digest).await?;
+        Ok(digest)
+    }
+    async fn redeem_as(
+        &self,
+        phone: &Phone,
+        invitation: Invitation,
+        digest: [u8; 32],
+    ) -> Result<(), u16> {
         let site = invitation.site().to_owned();
         let mut attempt = invitation
             .begin(
@@ -171,13 +181,12 @@ impl Fixture {
                 now(),
             )
             .unwrap();
-        let digest = phone.id.public_key().to_bytes();
         attempt.bind_device_token(digest).unwrap();
         let challenge: Challenge = self.phone(PAIR_CHALLENGE, &attempt.hello()).await?;
         let (proof, pending) = attempt.prove(&phone.id, challenge, now()).unwrap();
         let receipt: Receipt<Remote> = self.phone(PAIR_REDEEM, &proof).await?;
         pending.accept(receipt, now()).unwrap();
-        Ok(digest)
+        Ok(())
     }
     async fn approve(&self, id: &str, phone: &Phone, password: &str) -> Result<(u16, Value)> {
         let key = phone.id.public_key_hex();
@@ -252,6 +261,73 @@ async fn a_phone_joins_with_a_code_and_one_approval() -> Result<()> {
     );
     // Spent: neither the ticket nor the invitation says anything again.
     assert_eq!(f.invitation(&phone).await.err(), Some(403));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
+    use super::super::tests::{self as page, HOST, REQUEST_ID};
+    use sha2::{Digest, Sha256};
+    let Some(f) = fixture()? else { return Ok(()) };
+    let mut at = page::fixture("device", HOST, ORIGIN);
+    Arc::get_mut(&mut at.web).unwrap().access = f.gate.clone();
+    let mut tokens = Vec::new();
+    for (level, letter) in [("look", "l"), ("act", "a")] {
+        let token = format!("ddevice_{}", letter.repeat(43));
+        let (id, ticket) = f.offer("ana", level).await?;
+        let phone = f.scan(ticket, level).await.unwrap();
+        assert_eq!(f.approve(&id, &phone, PASSWORD).await?.0, 200);
+        let invitation = f.invitation(&phone).await.unwrap();
+        let digest = Sha256::digest(token.as_bytes()).into();
+        f.redeem_as(&phone, invitation, digest).await.unwrap();
+        tokens.push(token);
+    }
+    let ask = |token: String, id: &'static str, cookie: bool| {
+        let body = json!({"id": id, "version": 1, "revision": "one", "requestId": REQUEST_ID});
+        let mut b = Request::post(format!("/operations/{id}"))
+            .header("host", HOST)
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json");
+        if cookie {
+            b = b.header("cookie", format!("{COOKIE_SECURE}={}", f.owner.as_str()));
+        }
+        let web = at.web.clone();
+        async move { page::send(web, b.body(full(body.to_string())).unwrap()).await }
+    };
+    let (look, act) = (tokens[0].clone(), tokens[1].clone());
+    let (read, write, pages) = ("apps.list", "updates.queue_clear", "registry.app_tab");
+    let refused = |s: StatusCode| [401, 403].contains(&s.as_u16());
+    assert!(!refused(ask(look.clone(), read, false).await.status()));
+    assert_eq!(ask(look.clone(), write, false).await.status(), 403);
+    assert!(!refused(ask(act.clone(), read, false).await.status()));
+    assert!(!refused(ask(act.clone(), write, false).await.status()));
+    // What is offered to a page alone stays a page's.
+    assert_eq!(ask(act.clone(), pages, false).await.status(), 403);
+    // A token nobody holds, and one beside a cookie with no Origin.
+    let nobody = format!("ddevice_{}", "n".repeat(43));
+    assert_eq!(ask(nobody, read, false).await.status(), 401);
+    assert_eq!(ask("else".into(), read, false).await.status(), 403);
+    assert_eq!(ask(act.clone(), read, true).await.status(), 403);
+
+    // What the Controller says each may ask is what the door answers.
+    for (token, writes) in [(&look, false), (&act, true)] {
+        let req = Request::get("/operations/bootstrap")
+            .header("host", HOST)
+            .header("authorization", format!("Bearer {token}"));
+        let res = page::send(at.web.clone(), req.body(full(""))?).await;
+        let bytes = res.into_body().collect().await?.to_bytes();
+        let said: Value = serde_json::from_slice(&bytes)?;
+        let allowed = said["allowed"].as_array().unwrap();
+        assert!(said["signedIn"] == true && allowed.contains(&json!(read)));
+        assert_eq!(allowed.contains(&json!(write)), writes);
+        assert!(!allowed.contains(&json!(pages)));
+    }
+
+    let list = f.list().await?;
+    let row = |r: &&Value| r["name"] == "act";
+    let id = list["phones"].as_array().unwrap().iter().find(row).unwrap()["id"].clone();
+    assert_eq!(f.page("phones/revoke", json!({ "id": id })).await?.0, 200);
+    assert_eq!(ask(act, read, false).await.status(), 401);
     Ok(())
 }
 

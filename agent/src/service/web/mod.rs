@@ -27,6 +27,7 @@ mod tabs;
 mod viewer;
 use crate::controller::admission::{admits, Caller};
 use anyhow::{ensure, Context, Result};
+use daedalus_controller_core::operations::Mode;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -238,6 +239,11 @@ fn valid_uuid(id: &str) -> bool {
             _ => c.is_ascii_hexdigit(),
         })
 }
+/// The digest of a device's token. A request with a cookie is a page's.
+fn device_token(headers: &hyper::HeaderMap) -> Option<[u8; 32]> {
+    phone::door::presented(headers).filter(|_| !headers.contains_key(header::COOKIE))
+}
+
 impl Web {
     async fn handle(&self, req: Request<Incoming>) -> Result<Response<Body>> {
         let (parts, body) = req.into_parts();
@@ -301,13 +307,15 @@ impl Web {
                     .await
             }
             Route::Operation(action) => {
-                if headers.get_all(header::ORIGIN).iter().count() != 1
-                    || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
-                        != Some(&self.origin)
-                    || headers
+                // A page's request says where it came from; a device's is sent
+                // by no page.
+                let ours = headers.get_all(header::ORIGIN).iter().count() == 1
+                    && headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
+                        == Some(&self.origin)
+                    && headers
                         .get("sec-fetch-site")
-                        .is_some_and(|v| v != "same-origin")
-                {
+                        .is_none_or(|v| v == "same-origin");
+                if device_token(headers).is_none() && !ours {
                     return Ok(refuse(StatusCode::FORBIDDEN));
                 }
                 if parts.uri.query().is_some()
@@ -330,12 +338,27 @@ impl Web {
                     Ok(msg) => msg,
                     Err(status) => return Ok(refuse(status)),
                 };
-                let actor = match gate.decide(headers, action).await? {
-                    access::Decision::Allowed { actor } => actor,
-                    // The login page's read is anyone's, signed in or not.
-                    access::Decision::Absent if admits(action, Caller::Stranger) => None,
-                    access::Decision::Absent => return Ok(refuse(StatusCode::UNAUTHORIZED)),
-                    access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
+                let device = match self.device(headers).await {
+                    Ok(device) => device,
+                    Err(status) => return Ok(refuse(status)),
+                };
+                let actor = if let Some((caller, name)) = device {
+                    if !admits(action, caller) {
+                        return Ok(refuse(StatusCode::FORBIDDEN));
+                    }
+                    let actor = (action.mode == Mode::Write).then(|| format!("node:{name}"));
+                    if let Some(actor) = &actor {
+                        tracing::info!("[audit] {actor} {}", action.id);
+                    }
+                    actor
+                } else {
+                    match gate.decide(headers, action).await? {
+                        access::Decision::Allowed { actor } => actor,
+                        // The login page's read is anyone's, signed in or not.
+                        access::Decision::Absent if admits(action, Caller::Stranger) => None,
+                        access::Decision::Absent => return Ok(refuse(StatusCode::UNAUTHORIZED)),
+                        access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
+                    }
                 };
                 // Its owner is the grant.
                 let grant = machine_writes::Grant::own(actor, &msg.request_id);
@@ -355,6 +378,17 @@ impl Web {
                     .await
             }
         }
+    }
+    /// The paired device behind a request, and its name; None for a page's.
+    async fn device(
+        &self,
+        headers: &hyper::HeaderMap,
+    ) -> Result<Option<(Caller, String)>, StatusCode> {
+        let Some(digest) = device_token(headers) else {
+            return Ok(None);
+        };
+        let device = self.access.device(digest).await;
+        device.map(Some).ok_or(StatusCode::UNAUTHORIZED)
     }
     /// The named resources beside the operations, each with its own credential.
     async fn resource(

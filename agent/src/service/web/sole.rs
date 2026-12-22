@@ -29,18 +29,21 @@ pub(super) async fn bootstrap(
     if by_reader && !reader(headers) {
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
-    let person = if by_reader {
-        None
-    } else {
-        gate.person(headers).await?
+    let device = match web.device(headers).await {
+        Ok(device) => device.map(|(caller, _)| caller),
+        Err(status) => return Ok(refuse(status)),
     };
-    let caller = match &person {
-        _ if by_reader => Caller::Reader,
-        Some((_, role)) => Caller::Person(*role),
-        None => Caller::Stranger,
+    let caller = if by_reader {
+        Caller::Reader
+    } else if let Some(device) = device {
+        device
+    } else {
+        let person = gate.person(headers).await?;
+        person.map_or(Caller::Stranger, |(_, role)| Caller::Person(role))
     };
     let allowed: Vec<&str> = all()
-        .filter(|a| admits(a, caller) && operations::handler(a.id).is_some())
+        .filter(|a| a.browser.is_some() && admits(a, caller))
+        .filter(|a| operations::handler(a.id).is_some())
         .map(|a| a.id)
         .collect();
     let mut value = serde_json::json!({
@@ -49,10 +52,11 @@ pub(super) async fn bootstrap(
         "allowed": allowed,
     });
     if !by_reader {
-        value["signedIn"] = person.is_some().into();
+        value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();
     }
     let mut response = said(StatusCode::OK, &value);
     if !by_reader
+        && device.is_none()
         && env::var_os("DAEDALUS_VIEWER_SOCKET").is_some_and(|s| Path::new(&s).is_absolute())
     {
         response

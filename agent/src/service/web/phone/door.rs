@@ -43,6 +43,12 @@ fn device(token: &str) -> bool {
     })
 }
 
+/// The digest of the paired device's token a request carries.
+pub(in crate::service::web) fn presented(headers: &hyper::HeaderMap) -> Option<[u8; 32]> {
+    let token = bearer(headers).filter(|t| device(t))?;
+    Some(Sha256::digest(token.as_bytes()).into())
+}
+
 /// The credential behind a request, kept so a log read can be confirmed on
 /// both sides: the same token, asked again.
 #[derive(Clone)]

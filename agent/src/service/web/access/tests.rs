@@ -7,16 +7,16 @@ use super::*;
 use hyper::Request;
 use tokio::net::UnixStream;
 
-const HOST: &str = "controller.invalid";
+pub(super) const HOST: &str = "controller.invalid";
 const ORIGIN: &str = "https://controller.invalid";
 const PW: &str = "correct horse battery";
 /// What a browser may forge.
 const PERSON: &str = "x-controller-person";
 const ROLE: &str = "x-controller-role";
-const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
+pub(super) const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
 
-struct Fixture {
-    web: Arc<Web>,
+pub(super) struct Fixture {
+    pub(super) web: Arc<Web>,
     people: Arc<People>,
     dir: PathBuf,
 }
@@ -25,7 +25,7 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
+pub(super) fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("access-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("assets")).unwrap();
@@ -53,7 +53,7 @@ fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
     Fixture { web, people, dir }
 }
 
-async fn send(web: Arc<Web>, req: Request<Body>) -> Response<Incoming> {
+pub(super) async fn send(web: Arc<Web>, req: Request<Body>) -> Response<Incoming> {
     let (client, server) = UnixStream::pair().unwrap();
     tokio::spawn(async move {
         let service = service_fn(move |req| {

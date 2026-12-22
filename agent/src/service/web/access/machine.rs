@@ -14,7 +14,6 @@
 //! eyes is never what they approve. The store reads the session, the role
 //! and the authority once more in the transaction that writes the grant.
 use super::*;
-use anyhow::Context as _;
 use daedalus_core::identity::node_id_of;
 use sha2::{Digest, Sha256};
 

@@ -45,7 +45,7 @@
 //! a machine's or a phone's token. Only the setup code the host mints.
 use super::{full, Body};
 use crate::controller::admission::{admits, Caller};
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use daedalus_controller_core::operations::Action;
 use daedalus_people::{People, Principal, Refusal, Role, Token, TIMING};
 use http_body_util::{BodyExt, Limited};
@@ -313,6 +313,31 @@ impl Gate {
             .principal(headers)
             .await?
             .map(|p| (p.person.username, p.person.role)))
+    }
+
+    /// The device a token's digest names and its owner's word for it, asked
+    /// fresh; None on any doubt.
+    pub(super) async fn device(&self, digest: [u8; 32]) -> Option<(Caller, String)> {
+        let enrollment = self.enrollment.clone()?;
+        let asked = blocking(move || {
+            let (caller, name, exchange, due) = enrollment.patient(|host| {
+                host.inspect(|c, at| {
+                    let (_, exchange, caller) = c.device_caller(&digest, at)?;
+                    let (name, seen) = c
+                        .store
+                        .device_seen(&exchange)?
+                        .context("missing device record")?;
+                    Ok((caller, name, exchange, seen.is_none_or(|t| at - t >= 60)))
+                })
+            })?;
+            if due {
+                // Shown on the owner's list; it decides nothing.
+                let _ = enrollment
+                    .patient(|host| host.inspect(|c, at| c.store.touch_device(&exchange, at)));
+            }
+            Ok((caller, name))
+        });
+        asked.await.ok()
     }
 
     /// The owner behind this request, asked fresh, or None.
